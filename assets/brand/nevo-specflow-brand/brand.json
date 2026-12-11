@@ -1,0 +1,2966 @@
+{
+  "$comment": "Single source of truth for the Nevo SpecFlow brand system. Every generated file in this package is built from this file by tools/brand/build.mjs. Values owned by the product (mark geometry, UI theme tokens, UI type scale, radii, icon and logo sizes) are referenced through `readFrom` and read from product source at build time, never copied here. Status: existing = documented from the repository (with `sources`), proposal = new brand guidance, pending-decision = waits for the owner (see `decisions`). `tools/brand/build.mjs --check` verifies every quoted source line, every derived colour and every contrast minimum.",
+  "meta": {
+    "name": "Nevo SpecFlow brand system",
+    "version": "0.1.0",
+    "date": "2026-12-11",
+    "language": "en",
+    "statusLegend": {
+      "existing": "Documented from the repository as it is today. Carries sources.",
+      "proposal": "New brand guidance, not yet used by the product. Not wired into the product UI.",
+      "pending-decision": "Waits for an owner decision; see decisions. A provisional choice is used until then.",
+      "owner-decision": "Decided by the owner on the date shown; not yet written down in the repository."
+    },
+    "sourceNote": "Source paths next to a fact (packages/…, docs/…, README.md, assets/brand/…) are source in the Nevo SpecFlow repository: they are not part of this package and are only needed to verify the fact."
+  },
+  "identity": {
+    "name": {
+      "value": "Nevo SpecFlow",
+      "status": "existing",
+      "sources": [
+        {
+          "path": "docs/architecture/decisions/0008-product-naming-and-surfaces.md",
+          "line": 43,
+          "quote": "The product is **Nevo SpecFlow**."
+        }
+      ]
+    },
+    "writtenLockup": {
+      "value": "nevo SpecFlow",
+      "status": "existing",
+      "sources": [
+        {
+          "path": "docs/architecture/decisions/0008-product-naming-and-surfaces.md",
+          "line": 103,
+          "quote": "The canonical written lockup is **nevo SpecFlow**: the shared Nevo mark and brand name"
+        }
+      ]
+    },
+    "tagline": {
+      "value": "Spec-driven development with workflows you define.",
+      "status": "existing",
+      "note": "Approved by the owner as the main line.",
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 9,
+          "quote": "Spec-driven development with workflows you define."
+        }
+      ]
+    },
+    "description": {
+      "value": "Nevo SpecFlow runs development workflows defined in your Git repository. Its engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and CLI.",
+      "status": "existing",
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 11,
+          "quote": "runs development workflows defined in your Git repository. Its engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and CLI."
+        }
+      ]
+    },
+    "principles": [
+      {
+        "id": "human-led",
+        "title": "Human-led",
+        "summary": "The repository owner decides; agents propose options with a recommendation and implement approved work.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/overview.md",
+            "line": 30,
+            "quote": "The work is **human-led**. The repository owner makes architectural and scope"
+          },
+          {
+            "path": "docs/product/specflow/overview.md",
+            "line": 31,
+            "quote": "AI agents propose options with a recommendation and implement approved"
+          }
+        ]
+      },
+      {
+        "id": "spec-anchored",
+        "title": "Spec-anchored",
+        "summary": "Every non-trivial change is anchored to a Specification.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/overview.md",
+            "line": 34,
+            "quote": "Every non-trivial change is **anchored to a specification**."
+          }
+        ]
+      },
+      {
+        "id": "deterministic",
+        "title": "Tool-enforced and deterministic",
+        "summary": "The workflow runs through commands with stable, machine-readable output.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/overview.md",
+            "line": 37,
+            "quote": "The workflow is **tool-enforced and deterministic**."
+          }
+        ]
+      },
+      {
+        "id": "vendor-neutral",
+        "title": "Vendor-neutral",
+        "summary": "Agents reach the workflow through thin adapters over one source of truth, not one tool.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/overview.md",
+            "line": 40,
+            "quote": "It is **vendor-neutral**."
+          }
+        ]
+      },
+      {
+        "id": "your-repository",
+        "title": "Self-hosted, in your repository",
+        "summary": "Workflow definitions live in your Git repository; you host Nevo SpecFlow yourself.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "README.md",
+            "line": 61,
+            "quote": "Workflow definitions live in your Git repository, alongside the code."
+          },
+          {
+            "path": "README.md",
+            "line": 11,
+            "quote": "You host Nevo SpecFlow yourself"
+          }
+        ]
+      }
+    ],
+    "personality": {
+      "status": "proposal",
+      "basis": "Derived from the principles and the existing UI copy rules (see Voice and tone).",
+      "words": ["calm", "plain", "specific", "honest about limits"],
+      "notWords": ["hype", "clever", "alarmist", "vague"]
+    },
+    "audience": [
+      {
+        "id": "owner",
+        "title": "Repository owner (monitor & steer)",
+        "summary": "Sees the state of active Specifications, separates what requires attention from what is ready, and takes the owner action.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/ui/personas.md",
+            "line": 22,
+            "quote": "## 1. Repository owner (monitor & steer)"
+          }
+        ]
+      },
+      {
+        "id": "reviewer",
+        "title": "Reviewer",
+        "summary": "Reads the Specification against the implementation and inspects the change; may not be the owner.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/ui/personas.md",
+            "line": 34,
+            "quote": "## 2. Reviewer"
+          }
+        ]
+      }
+    ],
+    "naming": {
+      "rules": [
+        {
+          "id": "formal-name",
+          "rule": "Product prose and branding use Nevo SpecFlow as the formal product name.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/vocabulary.md",
+              "line": 42,
+              "quote": "Product prose and branding MUST use **Nevo SpecFlow** as the formal product name."
+            }
+          ]
+        },
+        {
+          "id": "no-nevo-spec",
+          "rule": "The executable is nevo-specflow; never introduce nevo-spec.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/vocabulary.md",
+              "line": 49,
+              "quote": "The executable MUST be `nevo-specflow`. `nevo-spec` MUST NOT be introduced in new commands,"
+            }
+          ]
+        },
+        {
+          "id": "not-translated",
+          "rule": "Product and brand names are never translated.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/localization.md",
+              "line": 29,
+              "quote": "Product and brand names remain literal."
+            }
+          ]
+        },
+        {
+          "id": "no-slogan",
+          "rule": "Do not use the slogan \"Interfaces built together\": it belongs to Nevo UI, not to Nevo SpecFlow.",
+          "status": "existing",
+          "note": "Owner decision 2026-12-11 (brand audit)."
+        }
+      ],
+      "family": [
+        {
+          "term": "Nevo SpecFlow",
+          "meaning": "The product as a whole.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/vocabulary.md",
+              "line": 30,
+              "quote": "| **Nevo SpecFlow**"
+            }
+          ]
+        },
+        {
+          "term": "Nevo SpecFlow CLI",
+          "meaning": "The command-line surface.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/vocabulary.md",
+              "line": 31,
+              "quote": "| **Nevo SpecFlow CLI**"
+            }
+          ]
+        },
+        {
+          "term": "nevo-specflow",
+          "meaning": "The installed executable.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/vocabulary.md",
+              "line": 32,
+              "quote": "| **`nevo-specflow`**"
+            }
+          ]
+        },
+        {
+          "term": "Nevo SpecFlow Runtime",
+          "meaning": "The long-lived local runtime.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/vocabulary.md",
+              "line": 33,
+              "quote": "| **Nevo SpecFlow Runtime**"
+            }
+          ]
+        },
+        {
+          "term": "Nevo SpecFlow UI",
+          "meaning": "The interactive product UI.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/vocabulary.md",
+              "line": 34,
+              "quote": "| **Nevo SpecFlow UI**"
+            }
+          ]
+        },
+        {
+          "term": "Nevo UI",
+          "meaning": "The reusable design system, not the product UI.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/product/shared/vocabulary.md",
+              "line": 35,
+              "quote": "| **Nevo UI**"
+            }
+          ]
+        }
+      ],
+      "knownGaps": [
+        {
+          "id": "bare-specflow",
+          "gap": "UI copy says \"SpecFlow\" and \"SpecFlow Runtime\" without \"Nevo\".",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/i18n/locales/en.json",
+              "line": 74,
+              "quote": "Access your SpecFlow workspace."
+            },
+            {
+              "path": "packages/specflow-ui/src/i18n/locales/en.json",
+              "line": 95,
+              "quote": "SpecFlow Runtime did not respond."
+            }
+          ]
+        },
+        {
+          "id": "bare-nevo",
+          "gap": "UI copy also names the product \"Nevo\" alone.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/i18n/locales/en.json",
+              "line": 667,
+              "quote": "Nevo started preparing the workspace but did not confirm the result."
+            }
+          ]
+        },
+        {
+          "id": "nevo-spec-in-packaging",
+          "gap": "The packaging CLI still prints nevo-spec.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow/packaging/cli.ts",
+              "line": 23,
+              "quote": "esbuild the self-contained nevo-spec bundle"
+            },
+            {
+              "path": "packages/specflow/packaging/cli.ts",
+              "line": 73,
+              "quote": "nevo-spec is on PATH via"
+            }
+          ]
+        },
+        {
+          "id": "domain-noun-case",
+          "gap": "UI copy writes domain nouns in lowercase (\"specification\"); README and docs capitalise them (\"Specification\", \"Task\").",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/i18n/locales/en.json",
+              "line": 680,
+              "quote": "The specification was not created."
+            },
+            {
+              "path": "README.md",
+              "line": 11,
+              "quote": "where each Specification and Task stands"
+            }
+          ]
+        },
+        {
+          "id": "wordmark-font-fallback",
+          "gap": "The \"nevo\" wordmark is live text in Arial Rounded MT Bold; where that font is missing it falls back to Trebuchet MS (the next font in the stack). \"SpecFlow\" asks for Segoe UI Variable Display, which is licensed for use with Microsoft products only.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 155,
+              "quote": "fontFamily: '\"Arial Rounded MT Bold\", ui-rounded, \"Trebuchet MS\", sans-serif',"
+            },
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 168,
+              "quote": "fontFamily: '\"Segoe UI Variable Display\", \"Aptos Display\", Inter, sans-serif',"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "architecture": {
+    "status": "proposal",
+    "basis": "Minimal two-layer model; only what exists today. No rules for future products.",
+    "layers": [
+      {
+        "id": "nevo",
+        "title": "Nevo family (shared)",
+        "owns": [
+          "the N mark geometry",
+          "the \"nevo\" wordmark",
+          "Inter",
+          "the geometry language (rounded bands, radii)",
+          "the voice principles",
+          "neutral ink and paper",
+          "the mark palette as the default Nevo palette"
+        ]
+      },
+      {
+        "id": "specflow",
+        "title": "Nevo SpecFlow (product)",
+        "owns": [
+          "the product name in the lockup",
+          "the product colour Azure (the \"SpecFlow\" word)",
+          "the tagline",
+          "product screenshots",
+          "the domain vocabulary"
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "id": "parametric-mark",
+        "fact": "The mark palette is parametric in code: it is derived from a core colour and an optional secondary colour.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/palette.ts",
+            "line": 14,
+            "quote": "coreColor: string;"
+          },
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/palette.ts",
+            "line": 15,
+            "quote": "secondaryColor?: string;"
+          }
+        ]
+      },
+      {
+        "id": "family-products",
+        "fact": "Future products under the Nevo family can reuse Nevo UI and the Nevo mark, so a product accent may differ in future. No rule is set for that now.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/architecture/decisions/0008-product-naming-and-surfaces.md",
+            "line": 118,
+            "quote": "Future products under the Nevo family can reuse Nevo UI and the Nevo mark without"
+          }
+        ]
+      }
+    ]
+  },
+  "colour": {
+    "brand": {
+      "title": "Brand colours",
+      "summary": "Official and fixed. Values are measured from the mark (the README logo SVG and the palette the product derives from its two seeds); names are proposals.",
+      "colours": [
+        {
+          "id": "nevo-blue",
+          "name": "Nevo Blue",
+          "hex": "#2b6bff",
+          "role": "Core seed; the top-left end of the ribbon; the default product action colour; the information colour in communication (main path, active element).",
+          "markRole": "ribbonStart",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 10,
+              "quote": "coreColor: '#2b6bff',"
+            },
+            {
+              "path": "packages/nevo-ui/src/design-system/brand.ts",
+              "line": 12,
+              "quote": "export const DEFAULT_BRAND_PRIMARY = '#2b6bff';"
+            }
+          ]
+        },
+        {
+          "id": "azure",
+          "name": "Azure",
+          "hex": "#00aff1",
+          "role": "Middle of the ribbon; the \"SpecFlow\" word.",
+          "markRole": "ribbonMid",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 6,
+              "quote": "<stop offset=\".49666\" stop-color=\"#00aff1\"/>"
+            },
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 167,
+              "quote": "color: appearance === 'brand' ? palette.ribbonMid : undefined,"
+            }
+          ]
+        },
+        {
+          "id": "cyan",
+          "name": "Cyan",
+          "hex": "#21d7e8",
+          "role": "Secondary seed; the bottom-right end of the ribbon.",
+          "markRole": "ribbonEnd",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 11,
+              "quote": "secondaryColor: '#21d7e8',"
+            }
+          ]
+        },
+        {
+          "id": "deep-blue",
+          "name": "Deep Blue",
+          "hex": "#2548ac",
+          "role": "Top of the upright bands.",
+          "markRole": "backStart",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 2,
+              "quote": "<stop stop-color=\"#2548ac\"/>"
+            }
+          ]
+        },
+        {
+          "id": "steel-teal",
+          "name": "Steel Teal",
+          "hex": "#277aa5",
+          "role": "Middle of the upright bands.",
+          "markRole": "backMid",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 2,
+              "quote": "<stop offset=\".5\" stop-color=\"#277aa5\"/>"
+            }
+          ]
+        },
+        {
+          "id": "teal",
+          "name": "Teal",
+          "hex": "#39a8b3",
+          "role": "Bottom of the upright bands.",
+          "markRole": "backEnd",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 2,
+              "quote": "<stop offset=\"1\" stop-color=\"#39a8b3\"/>"
+            }
+          ]
+        },
+        {
+          "id": "ink",
+          "name": "Ink",
+          "hex": "#071827",
+          "role": "The \"nevo\" word on light grounds; text on light grounds.",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 7,
+              "quote": "fill=\"#071827\""
+            }
+          ]
+        },
+        {
+          "id": "night",
+          "name": "Night",
+          "hex": "#011322",
+          "role": "The fold shadow; the darkest brand neutral; dark grounds.",
+          "markRole": "shadow",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 4,
+              "quote": "<stop stop-color=\"#011322\"/>"
+            }
+          ]
+        },
+        {
+          "id": "snow",
+          "name": "Snow",
+          "hex": "#f7fafc",
+          "role": "The \"nevo\" word on dark grounds; text on dark grounds.",
+          "status": "existing",
+          "nameStatus": "proposal",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-dark.svg",
+              "line": 7,
+              "quote": "fill=\"#f7fafc\""
+            }
+          ]
+        }
+      ],
+      "markPalette": {
+        "status": "existing",
+        "fact": "The product derives the mark palette from the two seeds (Nevo Blue core, Cyan secondary); the build verifies that the derived palette equals the brand colours above.",
+        "readFrom": {
+          "path": "packages/specflow-ui/src/brand/nevo/palette.ts",
+          "export": "deriveNevoMarkPalette"
+        },
+        "sources": [
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/palette.ts",
+            "line": 175,
+            "quote": "export function deriveNevoMarkPalette({"
+          }
+        ]
+      },
+      "gradients": [
+        {
+          "id": "ribbon",
+          "name": "Ribbon",
+          "stops": [
+            {
+              "colour": "cyan",
+              "offset": 0
+            },
+            {
+              "colour": "azure",
+              "offset": 0.49666
+            },
+            {
+              "colour": "nevo-blue",
+              "offset": 1
+            }
+          ],
+          "direction": "From the bottom-right (Cyan) to the top-left (Nevo Blue), along the diagonal of the mark field.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 6,
+              "quote": "<linearGradient id=\"light-ribbon\" x1=\"188\" x2=\"0\" y1=\"176\" y2=\"0\" gradientUnits=\"userSpaceOnUse\"><stop stop-color=\"#21d7e8\"/><stop offset=\".49666\" stop-color=\"#00aff1\"/><stop offset=\"1\" stop-color=\"#2b6bff\"/>"
+            }
+          ]
+        },
+        {
+          "id": "band",
+          "name": "Band",
+          "stops": [
+            {
+              "colour": "deep-blue",
+              "offset": 0
+            },
+            {
+              "colour": "steel-teal",
+              "offset": 0.5
+            },
+            {
+              "colour": "teal",
+              "offset": 1
+            }
+          ],
+          "direction": "Top to bottom along each upright band.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 2,
+              "quote": "<linearGradient id=\"light-back-left\" x1=\"28\" x2=\"28\" y1=\"12\" y2=\"176\" gradientUnits=\"userSpaceOnUse\"><stop stop-color=\"#2548ac\"/><stop offset=\".5\" stop-color=\"#277aa5\"/><stop offset=\"1\" stop-color=\"#39a8b3\"/>"
+            }
+          ]
+        }
+      ]
+    },
+    "product": {
+      "title": "Product colour (Nevo SpecFlow)",
+      "colours": [
+        {
+          "id": "specflow-azure",
+          "name": "SpecFlow Azure",
+          "ref": "azure",
+          "role": "The primary product colour: the \"SpecFlow\" word in the lockup.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 7,
+              "quote": "fill=\"#00aff1\""
+            }
+          ]
+        },
+        {
+          "id": "azure-on-light-aa",
+          "name": "Azure on light (AA)",
+          "hex": "#017eaf",
+          "derivation": {
+            "oklch": {
+              "from": "azure",
+              "l": 0.56,
+              "hue": 234.6,
+              "maxChroma": 0.15,
+              "chromaStep": 0.002
+            }
+          },
+          "role": "Candidate \"SpecFlow\" colour for the light-ground lockup; passes 4.5:1 on white, so it also holds at small sizes.",
+          "status": "pending-decision",
+          "decision": "specflow-on-light",
+          "recommended": true
+        },
+        {
+          "id": "azure-on-light-large",
+          "name": "Azure on light (large)",
+          "hex": "#0491c8",
+          "derivation": {
+            "oklch": {
+              "from": "azure",
+              "l": 0.62,
+              "hue": 234.6,
+              "maxChroma": 0.15,
+              "chromaStep": 0.002
+            }
+          },
+          "role": "Candidate \"SpecFlow\" colour for the light-ground lockup; passes 3:1 on white (large text only).",
+          "status": "pending-decision",
+          "decision": "specflow-on-light"
+        }
+      ],
+      "rules": [
+        {
+          "id": "azure-primary",
+          "rule": "Azure stays the primary product colour. The light-ground variant only darkens it, at the same OKLCH hue (234.6), for the \"SpecFlow\" word on white or Mist.",
+          "status": "proposal"
+        },
+        {
+          "id": "light-accessible",
+          "rule": "In communication, every light-ground lockup uses the accessible variant, at every size. The product's own light lockup keeps Azure (existing) until the owner decides.",
+          "status": "proposal"
+        }
+      ]
+    },
+    "ui": {
+      "title": "Product UI palette (reference)",
+      "status": "existing",
+      "summary": "Configurable tokens owned by @nevo/ui; shown for reference, not brand definitions.",
+      "readFrom": {
+        "path": "packages/nevo-ui/src/design-system/themes.ts",
+        "export": "themePalettes"
+      },
+      "show": [
+        "canvas",
+        "surface",
+        "surface-raised",
+        "content-primary",
+        "content-secondary",
+        "content-muted",
+        "content-link",
+        "status-info",
+        "status-success",
+        "status-attention",
+        "status-danger"
+      ],
+      "rules": [
+        {
+          "id": "brand-scope",
+          "rule": "The in-app brand and action colour is configurable at runtime (brandScopeStyle).",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/design-system/implementation/theming.md",
+              "line": 138,
+              "quote": "## Brand scope"
+            },
+            {
+              "path": "docs/design-system/implementation/theming.md",
+              "line": 151,
+              "quote": "(`brandScopeStyle`)"
+            }
+          ]
+        },
+        {
+          "id": "brand-scope-identity",
+          "rule": "Changing the in-app brand colour never changes the brand identity.",
+          "status": "owner-decision",
+          "decided": "2026-12-11"
+        },
+        {
+          "id": "not-brand",
+          "rule": "UI tokens are not brand colours: do not use them in communication artwork except where the communication palette names them (Mist, secondary text, state colours).",
+          "status": "proposal"
+        }
+      ]
+    },
+    "communication": {
+      "title": "Communication palette",
+      "status": "proposal",
+      "summary": "For diagrams, slides and marketing. Built only from brand colours and neutrals; no new hues.",
+      "colours": [
+        {
+          "id": "paper",
+          "name": "Paper",
+          "hex": "#ffffff",
+          "group": "ground",
+          "theme": "light",
+          "role": "Main light ground.",
+          "status": "proposal"
+        },
+        {
+          "id": "mist",
+          "name": "Mist",
+          "hex": "#f0f1f3",
+          "group": "ground",
+          "theme": "light",
+          "role": "Secondary light ground and panels; equals the UI light canvas.",
+          "equalsUiToken": {
+            "theme": "light",
+            "role": "canvas"
+          },
+          "status": "proposal"
+        },
+        {
+          "id": "night-ground",
+          "name": "Night",
+          "ref": "night",
+          "group": "ground",
+          "theme": "dark",
+          "role": "Main dark ground.",
+          "status": "proposal"
+        },
+        {
+          "id": "ink-ground",
+          "name": "Ink",
+          "ref": "ink",
+          "group": "ground",
+          "theme": "dark",
+          "role": "Alternative dark ground.",
+          "status": "proposal"
+        },
+        {
+          "id": "night-surface",
+          "name": "Night Surface",
+          "hex": "#0e2434",
+          "derivation": {
+            "oklch": {
+              "from": "night",
+              "dl": 0.07
+            }
+          },
+          "group": "ground",
+          "theme": "dark",
+          "role": "One raised surface step on dark grounds (nodes, cards). Derived: Night + 0.07 OKLCH lightness.",
+          "status": "proposal"
+        },
+        {
+          "id": "text-light",
+          "name": "Ink text",
+          "ref": "ink",
+          "group": "text",
+          "theme": "light",
+          "role": "Primary text on light grounds.",
+          "status": "proposal"
+        },
+        {
+          "id": "text-secondary-light",
+          "name": "Slate text",
+          "hex": "#555a63",
+          "group": "text",
+          "theme": "light",
+          "role": "Secondary text on light grounds; equals the UI light content-secondary.",
+          "equalsUiToken": {
+            "theme": "light",
+            "role": "content-secondary"
+          },
+          "status": "proposal"
+        },
+        {
+          "id": "text-dark",
+          "name": "Snow text",
+          "ref": "snow",
+          "group": "text",
+          "theme": "dark",
+          "role": "Primary text on dark grounds.",
+          "status": "proposal"
+        },
+        {
+          "id": "text-secondary-dark",
+          "name": "Fog text",
+          "hex": "#b3b5bb",
+          "group": "text",
+          "theme": "dark",
+          "role": "Secondary text on dark grounds; equals the UI dark content-secondary.",
+          "equalsUiToken": {
+            "theme": "dark",
+            "role": "content-secondary"
+          },
+          "status": "proposal"
+        },
+        {
+          "id": "line-light",
+          "name": "Line",
+          "hex": "#d7dadc",
+          "derivation": {
+            "mix": {
+              "colour": "ink",
+              "ground": "paper",
+              "amount": 0.16
+            }
+          },
+          "group": "line",
+          "theme": "light",
+          "role": "Hairlines and dividers on light grounds (decorative, no contrast requirement).",
+          "status": "proposal"
+        },
+        {
+          "id": "line-strong-light",
+          "name": "Line strong",
+          "hex": "#838c93",
+          "derivation": {
+            "mix": {
+              "colour": "ink",
+              "ground": "paper",
+              "amount": 0.5
+            }
+          },
+          "group": "line",
+          "theme": "light",
+          "role": "Diagram strokes and arrows on light grounds (3:1 non-text).",
+          "status": "proposal"
+        },
+        {
+          "id": "line-dark",
+          "name": "Line (dark)",
+          "hex": "#283845",
+          "derivation": {
+            "mix": {
+              "colour": "snow",
+              "ground": "night",
+              "amount": 0.16
+            }
+          },
+          "group": "line",
+          "theme": "dark",
+          "role": "Hairlines and dividers on dark grounds (decorative).",
+          "status": "proposal"
+        },
+        {
+          "id": "line-strong-dark",
+          "name": "Line strong (dark)",
+          "hex": "#636f79",
+          "derivation": {
+            "mix": {
+              "colour": "snow",
+              "ground": "night",
+              "amount": 0.4
+            }
+          },
+          "group": "line",
+          "theme": "dark",
+          "role": "Diagram strokes and arrows on dark grounds (3:1 non-text).",
+          "status": "proposal"
+        },
+        {
+          "id": "highlight",
+          "name": "Highlight",
+          "ref": "nevo-blue",
+          "group": "highlight",
+          "theme": "both",
+          "role": "The information colour: a main path, an active or key node, one emphasised word on light grounds. Repeat it when it means the same thing; explain it in a legend.",
+          "status": "proposal"
+        },
+        {
+          "id": "highlight-text-dark",
+          "name": "Highlight text (dark)",
+          "ref": "azure",
+          "group": "highlight",
+          "theme": "dark",
+          "role": "Highlight colour for text on dark grounds, where Nevo Blue stays below 4.5:1.",
+          "status": "proposal"
+        }
+      ],
+      "series": {
+        "status": "proposal",
+        "order": ["nevo-blue", "teal", "deep-blue", "cyan", "steel-teal"],
+        "maxCategories": 4,
+        "rule": "Use the series colours in this fixed order. At most 4 categories in one graphic (the fifth colour is a spare, so a category can be swapped without reordering); beyond that use shape or direct labels. A series colour below 3:1 against its ground never stands alone: label it directly or outline it in the text colour."
+      },
+      "states": {
+        "status": "proposal",
+        "rule": "Success, attention and danger reuse the product status colours of the matching theme, and only for state.",
+        "readFrom": {
+          "path": "packages/nevo-ui/src/design-system/themes.ts",
+          "export": "themePalettes"
+        },
+        "roles": ["status-success", "status-attention", "status-danger"]
+      },
+      "themes": {
+        "status": "proposal",
+        "summary": "Which communication colour plays which role in a light or a dark composition. Every example, the book and the tokens use these roles; nothing else picks colours.",
+        "roles": {
+          "ground": "Page or slide ground.",
+          "surface": "Panels, nodes and neutral bands on the ground.",
+          "text": "Primary text.",
+          "textSecondary": "Secondary text, captions, labels.",
+          "line": "Hairlines and dividers (decorative).",
+          "lineStrong": "Diagram strokes, arrows and outlines (3:1 non-text).",
+          "highlight": "The one highlight: a highlighted path or key node fill.",
+          "highlightText": "Text in the highlight colour.",
+          "onHighlight": "Text on a highlight fill."
+        },
+        "light": {
+          "ground": "paper",
+          "surface": "mist",
+          "text": "ink",
+          "textSecondary": "text-secondary-light",
+          "line": "line-light",
+          "lineStrong": "line-strong-light",
+          "highlight": "nevo-blue",
+          "highlightText": "nevo-blue",
+          "onHighlight": "paper"
+        },
+        "dark": {
+          "ground": "night-ground",
+          "surface": "night-surface",
+          "text": "snow",
+          "textSecondary": "text-secondary-dark",
+          "line": "line-dark",
+          "lineStrong": "line-strong-dark",
+          "highlight": "nevo-blue",
+          "highlightText": "azure",
+          "onHighlight": "paper"
+        },
+        "rule": "Highlight text on light grounds sits on Paper (on Mist, Nevo Blue is large text only)."
+      },
+      "rules": [
+        {
+          "id": "gradient-once",
+          "rule": "Use the ribbon gradient at most once per composition, as the decorative hero element. Never as a text fill or a background wash.",
+          "status": "proposal"
+        },
+        {
+          "id": "colour-by-function",
+          "rule": "Colour is used by function and intensity. Information encoding (the main path, an active or selected element, a type of relation) may use Nevo Blue and the series colours consistently and repeatedly, explained by a legend. A decorative accent (the ribbon gradient, a hero shape) appears at most once per composition. Everything without a meaning stays in text, line and ground colours.",
+          "status": "owner-decision",
+          "decided": "2026-12-11"
+        },
+        {
+          "id": "no-new-hues",
+          "rule": "No colours outside brand colours, neutrals and the product status colours.",
+          "status": "proposal"
+        }
+      ],
+      "contrastPairs": [
+        {
+          "fg": "ink",
+          "bg": "paper",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "ink",
+          "bg": "mist",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "text-secondary-light",
+          "bg": "paper",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "text-secondary-light",
+          "bg": "mist",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "nevo-blue",
+          "bg": "paper",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "nevo-blue",
+          "bg": "mist",
+          "use": "large text",
+          "min": 3
+        },
+        {
+          "fg": "paper",
+          "bg": "nevo-blue",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "azure-on-light-aa",
+          "bg": "paper",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "azure-on-light-aa",
+          "bg": "mist",
+          "use": "large text",
+          "min": 3
+        },
+        {
+          "fg": "azure-on-light-large",
+          "bg": "paper",
+          "use": "large text",
+          "min": 3
+        },
+        {
+          "fg": "azure-on-light-large",
+          "bg": "mist",
+          "use": "large text",
+          "min": 3
+        },
+        {
+          "fg": "line-strong-light",
+          "bg": "paper",
+          "use": "graphics",
+          "min": 3
+        },
+        {
+          "fg": "line-strong-light",
+          "bg": "mist",
+          "use": "graphics",
+          "min": 3
+        },
+        {
+          "fg": "snow",
+          "bg": "night",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "snow",
+          "bg": "ink",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "snow",
+          "bg": "night-surface",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "text-secondary-dark",
+          "bg": "night",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "text-secondary-dark",
+          "bg": "night-surface",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "azure",
+          "bg": "night",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "azure",
+          "bg": "night-surface",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "nevo-blue",
+          "bg": "night",
+          "use": "graphics",
+          "min": 3
+        },
+        {
+          "fg": "line-strong-dark",
+          "bg": "night",
+          "use": "graphics",
+          "min": 3
+        },
+        {
+          "fg": "line-strong-dark",
+          "bg": "night-surface",
+          "use": "graphics",
+          "min": 3
+        }
+      ],
+      "knownGaps": [
+        {
+          "id": "small-specflow-on-light",
+          "gap": "In the app, \"SpecFlow\" in the brand lockup is Azure at every size, also on light grounds at 14–16 px, where Azure on white is below the 3:1 large-text minimum.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 167,
+              "quote": "color: appearance === 'brand' ? palette.ribbonMid : undefined,"
+            },
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 94,
+              "quote": "export const nevoBrandLogoWordmarkPixelSizes = { sm: 14, md: 16, lg: 24 } as const;"
+            }
+          ],
+          "contrast": {
+            "fg": "azure",
+            "bg": "paper"
+          }
+        },
+        {
+          "id": "readme-live-text",
+          "gap": "The README logo sets both words as live text, so every viewer sees a different font (see the wordmark decision).",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "assets/brand/nevo-specflow-repository-light.svg",
+              "line": 7,
+              "quote": "<text x=\"170\" y=\"128\" fill=\"#00aff1\""
+            }
+          ]
+        }
+      ],
+      "logoContrastNote": {
+        "status": "proposal",
+        "rule": "Logotypes are exempt from WCAG text contrast. The existing light lockup sets \"SpecFlow\" in Azure on white; the accessible light-ground variant (a proposal) is used in all communication so the word also reads as text."
+      },
+      "lockupWord": {
+        "id": "specflow-on-light",
+        "colour": "azure-on-light-aa",
+        "status": "proposal",
+        "decision": "specflow-on-light",
+        "tokenNote": "proposal — owner decision 2026-12-11 (accessible Azure on light grounds)",
+        "alternativeNote": "alternative candidate, decision \"specflow-on-light\" pending: not used",
+        "summary": "\"SpecFlow\" in every light-ground lockup in communication, at every size: {colour:azure-on-light-aa} (proposal, owner decision 2026-12-11; the alternative candidate stays open in the decision)."
+      }
+    }
+  },
+  "logo": {
+    "mark": {
+      "status": "existing",
+      "description": "Three bands: two upright bands and a diagonal ribbon that connects them, with fold shadows where the ribbon passes (left band darkened at the top, right band at the bottom).",
+      "readFrom": {
+        "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+        "export": "nevoMarkGeometry",
+        "also": ["nevoMarkFoldShadowOpacity", "nevoMarkPixelSizes"]
+      },
+      "sources": [
+        {
+          "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+          "line": 46,
+          "quote": "export const nevoMarkGeometry = {"
+        },
+        {
+          "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+          "line": 10,
+          "quote": "export const nevoMarkFoldShadowOpacity = { left: 0.8, right: 0.16 } as const;"
+        },
+        {
+          "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+          "line": 95,
+          "quote": "<g transform=\"translate(18 24)\">"
+        }
+      ],
+      "appearances": [
+        {
+          "id": "brand",
+          "title": "Brand (gradient)",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+              "line": 21,
+              "quote": "brand: '',"
+            }
+          ]
+        },
+        {
+          "id": "monochrome",
+          "title": "Monochrome (one colour, the silhouette without fold shadows)",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+              "line": 98,
+              "quote": "<path d={nevoMarkGeometry.leftBack} fill=\"currentColor\" />"
+            }
+          ]
+        }
+      ]
+    },
+    "compositions": {
+      "status": "existing",
+      "items": [
+        {
+          "id": "mark",
+          "title": "Mark",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 22,
+              "quote": "mark: 'items-center gap-0',"
+            }
+          ]
+        },
+        {
+          "id": "horizontal",
+          "title": "Horizontal lockup",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 23,
+              "quote": "horizontal: 'flex-row items-center',"
+            }
+          ]
+        },
+        {
+          "id": "stacked",
+          "title": "Stacked lockup",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 24,
+              "quote": "stacked: 'flex-col items-center',"
+            }
+          ]
+        },
+        {
+          "id": "signature",
+          "title": "Signature (lockup with a slogan line; used without a slogan)",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+              "line": 25,
+              "quote": "signature: 'flex-row items-center',"
+            }
+          ]
+        }
+      ],
+      "readFrom": {
+        "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+        "export": "nevoBrandLogoHorizontalMarkPixelSizes",
+        "also": ["nevoBrandLogoWordmarkPixelSizes"]
+      },
+      "usage": [
+        {
+          "id": "repository-horizontal",
+          "rule": "Repository branding uses the horizontal lockup; the standalone mark is used where a square icon or avatar is required.",
+          "status": "existing",
+          "sources": [
+            {
+              "path": "docs/architecture/decisions/0008-product-naming-and-surfaces.md",
+              "line": 106,
+              "quote": "Repository branding uses the horizontal lockup. The standalone Nevo mark is used where"
+            }
+          ]
+        }
+      ]
+    },
+    "wordmark": {
+      "selected": "w1",
+      "status": "owner-decision",
+      "decision": "wordmark-typeface",
+      "sourceDir": "source/wordmarks",
+      "candidates": [
+        {
+          "id": "w1",
+          "family": "Nunito",
+          "weight": 900,
+          "file": "w1-nunito-900.svg",
+          "licence": "SIL OFL 1.1",
+          "note": "Closest overall to the intended rounded wordmark; same weight (900) the current lockup asks for.",
+          "font": {
+            "package": "@fontsource-variable/nunito",
+            "file": "files/nunito-latin-wght-normal.woff2",
+            "variableAxis": true
+          },
+          "licenceRefs": ["ofl"]
+        },
+        {
+          "id": "w2",
+          "family": "Nunito",
+          "weight": 1000,
+          "file": "w2-nunito-1000.svg",
+          "licence": "SIL OFL 1.1",
+          "note": "Same skeleton as W1, heavier (variable axis maximum).",
+          "font": {
+            "package": "@fontsource-variable/nunito",
+            "file": "files/nunito-latin-wght-normal.woff2",
+            "variableAxis": true
+          },
+          "licenceRefs": ["ofl"]
+        },
+        {
+          "id": "w3",
+          "family": "M PLUS Rounded 1c",
+          "weight": 800,
+          "file": "w3-m-plus-rounded-1c-800.svg",
+          "licence": "SIL OFL 1.1",
+          "note": "Plain grotesque skeleton with round terminals; tallest x-height of the set.",
+          "font": {
+            "package": "@fontsource/m-plus-rounded-1c",
+            "file": "files/m-plus-rounded-1c-latin-800-normal.woff",
+            "variableAxis": false
+          },
+          "licenceRefs": ["ofl"]
+        },
+        {
+          "id": "w4",
+          "family": "M PLUS Rounded 1c",
+          "weight": 900,
+          "file": "w4-m-plus-rounded-1c-900.svg",
+          "licence": "SIL OFL 1.1",
+          "note": "W3 at its heaviest weight.",
+          "font": {
+            "package": "@fontsource/m-plus-rounded-1c",
+            "file": "files/m-plus-rounded-1c-latin-900-normal.woff",
+            "variableAxis": false
+          },
+          "licenceRefs": ["ofl"]
+        },
+        {
+          "id": "w5",
+          "family": "Baloo 2",
+          "weight": 800,
+          "file": "w5-baloo-2-800.svg",
+          "licence": "SIL OFL 1.1",
+          "note": "Bubblier, softer letterforms; the furthest from the intended look.",
+          "font": {
+            "package": "@fontsource/baloo-2",
+            "file": "files/baloo-2-latin-800-normal.woff",
+            "variableAxis": false
+          },
+          "licenceRefs": ["ofl"]
+        }
+      ],
+      "productWord": {
+        "text": "SpecFlow",
+        "selected": "specflow-inter-500",
+        "status": "owner-decision",
+        "decision": "wordmark-typeface",
+        "candidates": [
+          {
+            "id": "specflow-inter-500",
+            "family": "Inter",
+            "weight": 500,
+            "file": "specflow-inter-500.svg",
+            "licence": "SIL OFL 1.1",
+            "note": "Chosen by the owner on 2026-12-11: the product font, at the weight the product lockup uses at small and medium sizes.",
+            "recommended": true,
+            "font": {
+              "package": "@fontsource-variable/inter",
+              "file": "files/inter-latin-wght-normal.woff2",
+              "variableAxis": true
+            },
+            "licenceRefs": ["ofl"]
+          },
+          {
+            "id": "specflow-inter-600",
+            "family": "Inter",
+            "weight": 600,
+            "file": "specflow-inter-600.svg",
+            "licence": "SIL OFL 1.1",
+            "note": "Heavier alternative; closer in colour to the heavy \"nevo\".",
+            "font": {
+              "package": "@fontsource-variable/inter",
+              "file": "files/inter-latin-wght-normal.woff2",
+              "variableAxis": true
+            },
+            "licenceRefs": ["ofl"]
+          }
+        ],
+        "decided": "2026-12-11"
+      },
+      "geometry": {
+        "status": "existing",
+        "basis": "The README lockup: the mark is 176 units tall, both words are set at 68 units with the baseline 104 units below the top of the mark, \"nevo\" starts 44 units after the mark's right edge, and \"SpecFlow\" starts 170 units after \"nevo\" — a word gap of 0.24 em after the Trebuchet MS Bold fallback (advance 153.6 units at 68).",
+        "markHeight": 176,
+        "fontSize": 68,
+        "baselineFromMarkTop": 104,
+        "markToWordGap": 44,
+        "wordGapEm": 0.24,
+        "sources": [
+          {
+            "path": "assets/brand/nevo-specflow-repository-light.svg",
+            "line": 7,
+            "quote": "<g transform=\"translate(250 0)\"><text x=\"0\" y=\"128\""
+          },
+          {
+            "path": "assets/brand/nevo-specflow-repository-light.svg",
+            "line": 7,
+            "quote": "<text x=\"170\" y=\"128\" fill=\"#00aff1\""
+          }
+        ]
+      },
+      "xHeightAlignment": {
+        "status": "proposal",
+        "rule": "\"nevo\" is scaled so that its x-height equals the x-height of \"SpecFlow\"; both words share one baseline."
+      },
+      "stacked": {
+        "status": "existing",
+        "basis": "The product's stacked lockup sets the wordmark at 0.48 × the visible mark height (size lg: text-2xl, 24 px, under a 64 px mark box whose visible mark is 176/224 of it).",
+        "fontSizeToMarkHeight": 0.48,
+        "gapToMarkHeight": 0.16,
+        "gapNote": "The gap (0.16 × mark height to the cap height) is a proposal; the product uses Tailwind gap-1.5.",
+        "sources": [
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+            "line": 85,
+            "quote": "lg: 'text-2xl leading-none',"
+          },
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+            "line": 9,
+            "quote": "lg: 64"
+          }
+        ],
+        "alternative": {
+          "status": "pending-decision",
+          "fontSizeToMarkHeight": 0.36,
+          "basis": "A smaller word row (0.36 × mark height) so the mark leads; shown only in the comparison until the owner chooses.",
+          "decision": "stacked-proportion"
+        }
+      },
+      "decisionSheets": {
+        "size": [1920, 1080],
+        "markHeight": 96,
+        "columns": {
+          "light": "Light ground (Paper)",
+          "dark": "Dark ground (Night)"
+        },
+        "sheets": [
+          {
+            "id": "nevo",
+            "file": "examples/decision-wordmark-nevo.png",
+            "title": "Which \"nevo\"? W1–W5 at the same scale",
+            "lead": "Full horizontal lockups at the same mark height, \"SpecFlow\" in Inter 500. The owner chose W1 on 2026-12-11; the other candidates stay as the rationale.",
+            "footnote": "All five candidates are SIL OFL 1.1 fonts (see the OFL FAQ linked in BRAND.md). Licence summaries are not legal advice.",
+            "bookTitle": "Comparison: \"nevo\" candidates",
+            "eyebrow": "Decided: W1 + Inter 500",
+            "status": "owner-decision",
+            "decided": "2026-12-11",
+            "chosenTag": "Chosen"
+          },
+          {
+            "id": "specflow",
+            "file": "examples/decision-wordmark-specflow.png",
+            "title": "Which weight for \"SpecFlow\"? Inter 500 or 600",
+            "lead": "Both with W1 \"nevo\", large and at a small size. The owner chose Inter 500 on 2026-12-11.",
+            "footnote": "Inter is SIL OFL 1.1, the product UI font.",
+            "bookTitle": "Comparison: \"SpecFlow\" weight",
+            "eyebrow": "Decided: W1 + Inter 500",
+            "status": "owner-decision",
+            "decided": "2026-12-11"
+          },
+          {
+            "id": "stacked",
+            "file": "examples/decision-stacked-ratio.png",
+            "title": "Stacked lockup: word row 0.48 or 0.36 × the mark",
+            "lead": "0.48 is what the product uses today (existing); 0.36 is the proposal, so the mark leads. Same mark height in every cell.",
+            "footnote": "Both rows use the same mark height (150 px). The existing ratio is measured from the product; the alternative is a proposal.",
+            "rowLabels": {
+              "existing": "What the product uses today",
+              "alternative": "Alternative: the mark leads"
+            },
+            "bookTitle": "Comparison: stacked proportion",
+            "eyebrow": "Decision pending — not final",
+            "status": "pending-decision",
+            "decision": "stacked-proportion",
+            "tags": {
+              "existing": "Existing",
+              "alternative": "Alternative"
+            }
+          }
+        ]
+      },
+      "decided": "2026-12-11"
+    },
+    "variants": [
+      {
+        "id": "colour-on-light",
+        "title": "Colour, light ground (product today)",
+        "mark": "brand",
+        "brandWord": "ink",
+        "productWord": "azure",
+        "grounds": ["paper", "mist"],
+        "status": "existing",
+        "sources": [
+          {
+            "path": "assets/brand/nevo-specflow-repository-light.svg",
+            "line": 7,
+            "quote": "fill=\"#071827\""
+          }
+        ]
+      },
+      {
+        "id": "colour-on-light-accessible",
+        "title": "Colour, light ground, accessible",
+        "mark": "brand",
+        "brandWord": "ink",
+        "productWord": "azure-on-light-aa",
+        "grounds": ["paper", "mist"],
+        "status": "proposal",
+        "decision": "specflow-on-light",
+        "basis": "\"SpecFlow\" in the recommended darker Azure, so the word passes 4.5:1 on white at every size. Which darker Azure is final is the pending decision."
+      },
+      {
+        "id": "colour-on-dark",
+        "title": "Colour, dark ground",
+        "mark": "brand",
+        "brandWord": "snow",
+        "productWord": "azure",
+        "grounds": ["night", "ink"],
+        "status": "existing",
+        "sources": [
+          {
+            "path": "assets/brand/nevo-specflow-repository-dark.svg",
+            "line": 7,
+            "quote": "fill=\"#f7fafc\""
+          }
+        ]
+      },
+      {
+        "id": "mono-ink",
+        "title": "Monochrome Ink",
+        "mark": "monochrome",
+        "colour": "ink",
+        "grounds": ["paper", "mist"],
+        "status": "proposal",
+        "basis": "The monochrome appearance exists in code (currentColor); fixing it to Ink is the proposal."
+      },
+      {
+        "id": "mono-white",
+        "title": "Monochrome white",
+        "mark": "monochrome",
+        "colour": "paper",
+        "grounds": ["night", "ink", "nevo-blue"],
+        "status": "proposal",
+        "basis": "The monochrome appearance exists in code (currentColor); white is the proposal for dark and Nevo Blue grounds."
+      }
+    ],
+    "exports": {
+      "status": "proposal",
+      "pngScales": [1, 2, 4],
+      "pngHeight": {
+        "mark": 64,
+        "horizontal": 64,
+        "stacked": 160
+      },
+      "compositions": ["mark", "horizontal", "stacked"]
+    },
+    "usage": [
+      {
+        "id": "clear-space",
+        "rule": "Keep clear space of one band width on every side of the mark or lockup (the band is 56 of the mark's 188 units, about 0.3 × the mark width).",
+        "status": "proposal"
+      },
+      {
+        "id": "min-size",
+        "rule": "Minimum sizes: mark 16 px tall on screen; horizontal lockup with a 20 px tall mark.",
+        "status": "proposal"
+      },
+      {
+        "id": "grounds",
+        "rule": "Allowed grounds: Paper, Mist, Night and Ink for every variant made for them; Nevo Blue only for the monochrome white variant. Never place the gradient mark on Nevo Blue or on busy imagery; over a screenshot or a gradient, put the logo on a solid Paper or Night scrim.",
+        "status": "proposal"
+      },
+      {
+        "id": "existing-sizes",
+        "rule": "In the product, the mark is used at 20, 32 and 64 px; the horizontal lockup pairs a 20, 28 or 42 px mark with a 14, 16 or 24 px wordmark.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+            "line": 9,
+            "quote": "export const nevoMarkPixelSizes = { sm: 20, md: 32, lg: 64 } as const;"
+          },
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+            "line": 94,
+            "quote": "export const nevoBrandLogoWordmarkPixelSizes = { sm: 14, md: 16, lg: 24 } as const;"
+          },
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+            "line": 95,
+            "quote": "export const nevoBrandLogoHorizontalMarkPixelSizes = { sm: 20, md: 28, lg: 42 } as const;"
+          }
+        ]
+      }
+    ],
+    "donts": {
+      "status": "proposal",
+      "items": [
+        "Recolour the bands or the ribbon",
+        "Stretch or squash",
+        "Rotate",
+        "Outline the mark or the words",
+        "Add effects, glows or shadows",
+        "Place the gradient mark on a low-contrast or busy ground",
+        "Retype the wordmark in another font",
+        "Set \"nevo\" and \"SpecFlow\" in other weights or sizes than specified",
+        "Separate the words or change their order"
+      ]
+    },
+    "lockupProportion": {
+      "status": "pending-decision",
+      "decision": "lockup-proportion",
+      "file": "examples/decision-lockup-proportion.png",
+      "size": [1920, 1080],
+      "eyebrow": "Decision pending — not final",
+      "title": "Is the mark too large next to the words?",
+      "bookTitle": "Comparison: mark size in the lockup",
+      "lead": "The W1 horizontal lockup in three real contexts at the product's mark-to-word proportions, next to one alternative.",
+      "markScale": 0.85,
+      "columns": {
+        "light": "Light ground",
+        "dark": "Dark ground",
+        "current": "Current (existing)",
+        "alternative": "Mark 15% smaller (comparison only, not proposed)"
+      },
+      "markBox": {
+        "size": 224,
+        "sources": [
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+            "line": 88,
+            "quote": "viewBox=\"0 0 224 224\""
+          }
+        ]
+      },
+      "contexts": [
+        {
+          "id": "app-header",
+          "title": "Application header",
+          "ground": "ui",
+          "size": "md",
+          "markBox": 28,
+          "word": 16,
+          "gap": 6,
+          "scale": {
+            "png": 1,
+            "book": 1
+          }
+        },
+        {
+          "id": "hero",
+          "title": "Product page header",
+          "ground": "communication",
+          "size": "lg",
+          "markBox": 42,
+          "word": 24,
+          "gap": 8,
+          "scale": {
+            "png": 1.5,
+            "book": 1
+          }
+        },
+        {
+          "id": "footer",
+          "title": "Document footer",
+          "ground": "communication",
+          "size": "sm",
+          "markBox": 20,
+          "word": 14,
+          "gap": 8,
+          "scale": {
+            "png": 1,
+            "book": 1
+          }
+        }
+      ],
+      "sources": [
+        {
+          "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+          "line": 94,
+          "quote": "export const nevoBrandLogoWordmarkPixelSizes = { sm: 14, md: 16, lg: 24 } as const;"
+        },
+        {
+          "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+          "line": 95,
+          "quote": "export const nevoBrandLogoHorizontalMarkPixelSizes = { sm: 20, md: 28, lg: 42 } as const;"
+        },
+        {
+          "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+          "line": 35,
+          "quote": "{ type: 'horizontal', size: 'md', class: 'gap-1.5' },"
+        }
+      ],
+      "footnote": "Word-to-mark gaps follow the product (gap-2 = 8 px, gap-1.5 = 6 px). No proportion changes until the owner decides.",
+      "noteTemplate": "Horizontal {size}: mark box {box} px, wordmark {word} px, shown at {scale}×."
+    }
+  },
+  "typography": {
+    "family": {
+      "name": "Inter",
+      "status": "existing",
+      "use": "The product UI: every screen of the app.",
+      "licence": "SIL OFL 1.1",
+      "package": "@fontsource-variable/inter",
+      "files": ["inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2"],
+      "sources": [
+        {
+          "path": "packages/nevo-ui/src/design-system.css",
+          "line": 27,
+          "quote": "Inter, ui-sans-serif, system-ui"
+        },
+        {
+          "path": "packages/nevo-ui/src/design-system/fonts.css",
+          "line": 6,
+          "quote": "`@fontsource-variable/inter` package (SIL OFL 1.1)"
+        }
+      ],
+      "extendedUse": {
+        "rule": "Use Inter also for documentation graphics and all communication: slides, diagrams, announcements and this book.",
+        "status": "proposal"
+      },
+      "productWord": {
+        "fact": "In the app lockup, \"SpecFlow\" is set in Segoe UI Variable Display today (Aptos Display, then Inter as fallbacks). Whether it moves to Inter is part of the wordmark decision.",
+        "status": "pending-decision",
+        "decision": "wordmark-typeface",
+        "sources": [
+          {
+            "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
+            "line": 168,
+            "quote": "\"Segoe UI Variable Display\", \"Aptos Display\", Inter"
+          }
+        ]
+      }
+    },
+    "productScale": {
+      "status": "existing",
+      "summary": "The product UI type scale and radii, read from the design system.",
+      "readFrom": {
+        "path": "packages/nevo-ui/src/design-system.css",
+        "tokens": ["--text-*", "--radius-*", "--font-mono", "--spacing-icon-*"]
+      }
+    },
+    "communicationScale": {
+      "status": "proposal",
+      "summary": "For slides, graphics and the brand book. Sizes and line heights in px at 1920 × 1080.",
+      "styles": [
+        {
+          "id": "display",
+          "size": 64,
+          "lineHeight": 72,
+          "weight": 700,
+          "tracking": "-0.02em"
+        },
+        {
+          "id": "title",
+          "size": 40,
+          "lineHeight": 48,
+          "weight": 600,
+          "tracking": "-0.015em"
+        },
+        {
+          "id": "heading",
+          "size": 28,
+          "lineHeight": 36,
+          "weight": 600,
+          "tracking": "-0.01em"
+        },
+        {
+          "id": "lead",
+          "size": 20,
+          "lineHeight": 30,
+          "weight": 400,
+          "tracking": "0"
+        },
+        {
+          "id": "body",
+          "size": 16,
+          "lineHeight": 24,
+          "weight": 400,
+          "tracking": "0"
+        },
+        {
+          "id": "caption",
+          "size": 13,
+          "lineHeight": 18,
+          "weight": 500,
+          "tracking": "0"
+        },
+        {
+          "id": "label",
+          "size": 12,
+          "lineHeight": 16,
+          "weight": 600,
+          "tracking": "0.12em",
+          "transform": "uppercase",
+          "equals": "--text-section-label"
+        }
+      ]
+    },
+    "rules": [
+      {
+        "id": "no-mono-brand-face",
+        "rule": "There is no monospace brand face. Code samples use the UI mono stack.",
+        "status": "proposal"
+      },
+      {
+        "id": "sentence-case",
+        "rule": "Headings and titles in sentence case, left-aligned.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/design-system/principles/information-hierarchy.md",
+            "line": 80,
+            "quote": "sentence case"
+          }
+        ]
+      }
+    ]
+  },
+  "iconography": {
+    "library": {
+      "name": "Lucide",
+      "package": "lucide-react",
+      "version": "1.87.0",
+      "style": "outline",
+      "status": "existing",
+      "sources": [
+        {
+          "path": "packages/specflow-ui/package.json",
+          "line": 38,
+          "quote": "\"lucide-react\": \"1.87.0\","
+        }
+      ]
+    },
+    "productSizes": {
+      "status": "existing",
+      "readFrom": {
+        "path": "packages/nevo-ui/src/design-system.css",
+        "tokens": ["--spacing-icon-*"]
+      }
+    },
+    "rules": [
+      {
+        "id": "stroke",
+        "rule": "In communication, draw icons on a 24 px grid with a 2 px stroke and round caps and joins (the Lucide defaults).",
+        "status": "proposal"
+      },
+      {
+        "id": "colour",
+        "rule": "An icon takes the text colour, or Nevo Blue when it carries the same meaning as the Nevo Blue elements around it. Never multi-coloured.",
+        "status": "proposal"
+      },
+      {
+        "id": "support-labels",
+        "rule": "Icons support labels; they do not replace them. State uses colour and shape together.",
+        "status": "proposal"
+      },
+      {
+        "id": "type-shape",
+        "rule": "Type uses shape; state uses colour.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/design-system/principles/ui-ux-guidelines.md",
+            "line": 99,
+            "quote": "**Type uses shape; state uses colour.**"
+          }
+        ]
+      }
+    ],
+    "examples": {
+      "status": "existing",
+      "summary": "Lucide icons the product imports, drawn from the installed lucide-react package.",
+      "readFrom": {
+        "path": "packages/specflow-ui/node_modules/lucide-react/dist/esm/icons",
+        "export": "__iconData"
+      },
+      "names": [
+        "file-text",
+        "list-checks",
+        "layers",
+        "shield-check",
+        "flag",
+        "clock",
+        "send",
+        "message-circle-question-mark"
+      ]
+    }
+  },
+  "geometry": {
+    "status": "proposal",
+    "motif": "Bands and folds",
+    "summary": "Derived from the mark: upright rounded bands, a diagonal ribbon that connects them, and the fold shadow where the ribbon passes.",
+    "bandRadiusRatio": {
+      "status": "existing",
+      "fact": "The mark's band is 56 units wide with a 12-unit corner radius (radius ≈ 0.21 × band width). The build measures both from the mark geometry.",
+      "readFrom": {
+        "path": "packages/specflow-ui/src/brand/nevo/NevoMark.tsx",
+        "export": "nevoMarkGeometry"
+      }
+    },
+    "meanings": [
+      {
+        "shape": "band",
+        "means": "Stable things: the repository, a Specification, a gate."
+      },
+      {
+        "shape": "ribbon",
+        "means": "Flow and hand-off: Specification → Task → agent → review."
+      },
+      {
+        "shape": "fold",
+        "means": "The point where work passes from one band to the next."
+      }
+    ],
+    "rules": [
+      {
+        "id": "radius",
+        "rule": "Round corners in proportion: radius ≈ 0.21 × the band (or node) width, as in the mark."
+      },
+      {
+        "id": "flat",
+        "rule": "Flat shapes; no drop shadows (the product's diagram rule is the same)."
+      },
+      {
+        "id": "one-gradient",
+        "rule": "One gradient moment per composition."
+      },
+      {
+        "id": "whitespace",
+        "rule": "Generous whitespace; left-aligned Inter typography."
+      },
+      {
+        "id": "no-app-chrome",
+        "rule": "Communication graphics never imitate the app: no sidebars, app chrome, glass panels or invented app screens. Real screenshots appear only as framed product imagery."
+      }
+    ],
+    "illustration": {
+      "style": "Abstract geometric compositions made from bands, ribbons, nodes and paths in the brand palette.",
+      "avoid": [
+        "people",
+        "mascots",
+        "3D renders",
+        "stock photos",
+        "neon or glow",
+        "purple gradients",
+        "generic \"AI brain\" or robot imagery"
+      ]
+    },
+    "layout": {
+      "status": "proposal",
+      "canvas": [1920, 1080],
+      "margin": 64,
+      "grid": 8,
+      "rule": "Measure every artwork on the 8 px grid; keep content 64 px from the edges at 1920 px wide and scale the margin with the canvas width."
+    }
+  },
+  "diagrams": {
+    "existing": [
+      {
+        "id": "mermaid-plain",
+        "rule": "Documentation Mermaid source carries no decorative styling; the renderer takes its colours from the tokens.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/engineering/shared/code-organization.md",
+            "line": 500,
+            "quote": "Keep the Mermaid source free of decorative styling and HTML labels."
+          }
+        ]
+      },
+      {
+        "id": "mermaid-flat",
+        "rule": "Flat shapes: diagram blocks carry no shadows.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "packages/nevo-ui/src/components/content/MarkdownDocument/mermaidDiagram.ts",
+            "line": 84,
+            "quote": "// Flat shapes: the document's blocks carry no shadows."
+          }
+        ]
+      }
+    ],
+    "designed": {
+      "status": "proposal",
+      "summary": "For slides and marketing diagrams.",
+      "nodeRadius": 12,
+      "strokeWidth": 1.5,
+      "rules": [
+        "Rounded nodes (radius 12 at 1x) with a 1.5 px stroke in the strong line colour.",
+        "Node titles in Inter 600, sub-labels in Inter 400.",
+        "Arrows are thin lines with small heads.",
+        "Nevo Blue marks one meaning per diagram (for example the main path) and the legend names it; end states are outlined, so they do not compete with it.",
+        "Actors differ by shape, not colour: person = circle badge, agent = rounded-square badge, gate = diamond.",
+        "Number the layers of an architecture diagram."
+      ]
+    }
+  },
+  "voice": {
+    "rules": [
+      {
+        "id": "sentence-case",
+        "rule": "Sentence case for titles and labels.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/ui/interaction-model.md",
+            "line": 401,
+            "quote": "sentence case"
+          }
+        ]
+      },
+      {
+        "id": "no-ellipsis-actions",
+        "rule": "Action labels carry no trailing ellipsis; only status text for work in flight may end with one (Saving…).",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/design-system/principles/ui-ux-guidelines.md",
+            "line": 181,
+            "quote": "Action labels (buttons, menu items, header actions) carry **no trailing ellipsis**"
+          },
+          {
+            "path": "docs/design-system/principles/ui-ux-guidelines.md",
+            "line": 184,
+            "quote": "Status and progress text for work in flight may end with an ellipsis"
+          }
+        ]
+      },
+      {
+        "id": "waiting-not-attention",
+        "rule": "Waiting is not attention: passive waiting is shown calmly; alert styling is reserved for what needs the person.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/ui/ai-session-ux.md",
+            "line": 41,
+            "quote": "**Waiting is not attention.**"
+          }
+        ]
+      },
+      {
+        "id": "plain-reasons",
+        "rule": "Give the reason in plain words with the action, never a vague \"not available now\".",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/specification-creation.md",
+            "line": 179,
+            "quote": "The copy says exactly that in plain words and gives the action"
+          },
+          {
+            "path": "docs/product/specflow/specification-creation.md",
+            "line": 183,
+            "quote": "there is no vague \"not"
+          }
+        ]
+      },
+      {
+        "id": "error-shape",
+        "rule": "Errors say what happened, what was (or was not) created, and the next action.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/specflow/specification-create-admission-and-errors.md",
+            "line": 72,
+            "quote": "**Nothing was created.**"
+          },
+          {
+            "path": "packages/specflow-ui/src/i18n/locales/en.json",
+            "line": 680,
+            "quote": "The specification was not created. Enter a different branch name or let Nevo generate one automatically."
+          }
+        ]
+      },
+      {
+        "id": "run-with-agent",
+        "rule": "The action is \"Run with agent\", never \"Ask agent\".",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/architecture/decisions/0026-agent-step-execution.md",
+            "line": 77,
+            "quote": "\"Ask agent\" is not used in product copy."
+          }
+        ]
+      },
+      {
+        "id": "one-term",
+        "rule": "One concept has one term.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "docs/product/shared/localization.md",
+            "line": 90,
+            "quote": "one concept has one rendering per language"
+          }
+        ]
+      },
+      {
+        "id": "no-exclamation",
+        "rule": "No exclamation marks. The English UI catalogue has none.",
+        "status": "existing",
+        "check": {
+          "path": "packages/specflow-ui/src/i18n/locales/en.json",
+          "absent": "!"
+        }
+      },
+      {
+        "id": "honest-limits",
+        "rule": "State limitations plainly, as the README does.",
+        "status": "existing",
+        "sources": [
+          {
+            "path": "README.md",
+            "line": 126,
+            "quote": "Codex and Antigravity are listed as session providers but haven't been verified end to end."
+          },
+          {
+            "path": "README.md",
+            "line": 151,
+            "quote": "Standalone downloads and npm distribution aren't public yet."
+          }
+        ]
+      }
+    ],
+    "weAre": {
+      "status": "proposal",
+      "rows": [
+        {
+          "are": "Calm",
+          "areNot": "Alarmist",
+          "example": "Waiting for tasks — not a red alert for something that is merely in progress."
+        },
+        {
+          "are": "Plain",
+          "areNot": "Clever",
+          "example": "\"Run with agent\", not a pun or a metaphor."
+        },
+        {
+          "are": "Specific",
+          "areNot": "Vague",
+          "example": "\"The specification was not created. … Enter a different branch name — the other settings are kept.\" — not \"Not available now\".",
+          "sources": [
+            {
+              "path": "packages/specflow-ui/src/i18n/locales/en.json",
+              "line": 735,
+              "quote": "Enter a different branch name — the other settings are kept."
+            }
+          ]
+        },
+        {
+          "are": "Honest about limits",
+          "areNot": "Hype",
+          "example": "\"Codex and Antigravity … haven't been verified end to end.\""
+        },
+        {
+          "are": "Human-led",
+          "areNot": "Autonomous",
+          "example": "Agents propose with a recommendation; the owner decides."
+        },
+        {
+          "are": "Consistent",
+          "areNot": "Synonym-hopping",
+          "example": "Specification is always Specification, never spec ticket, story or change."
+        }
+      ]
+    },
+    "vocabulary": {
+      "status": "proposal",
+      "use": [
+        "Specification",
+        "Task",
+        "workflow",
+        "step",
+        "review",
+        "gate",
+        "attempt",
+        "owner",
+        "agent",
+        "Run with agent",
+        "your repository"
+      ],
+      "avoid": [
+        "revolutionary",
+        "magic",
+        "effortless",
+        "supercharge",
+        "10x",
+        "\"AI-powered\" as a headline",
+        "\"autonomous\" for agents that need approval",
+        "Ask agent",
+        "dashboard (as the product name)",
+        "server (as the name of the backend)",
+        "nevo-spec"
+      ]
+    },
+    "registers": {
+      "status": "proposal",
+      "items": [
+        {
+          "id": "product",
+          "name": "Product",
+          "where": "UI and documentation",
+          "how": "Calm, exact, sentence case; the existing UI copy rules apply.",
+          "sample": "Review asked for changes on the session cookie Task, so its next Implementation attempt is ready to start."
+        },
+        {
+          "id": "announcement",
+          "name": "Announcement",
+          "where": "Release notes and social posts",
+          "how": "Warmer and shorter, but no hype and no exclamation marks; the concrete outcome comes first.",
+          "sample": "Agents can now leave notes. An issue outside the Task or an idea goes to the Specification's Notes page instead of getting lost in the chat."
+        }
+      ],
+      "boundary": "Announcements never change product terms; they only shorten the sentence around them."
+    }
+  },
+  "applications": {
+    "status": "proposal",
+    "summary": "Reference artwork rendered from this file into examples/ (light and dark where it applies). Every claim in an example must stay true; sources name where each claim comes from.",
+    "rules": [
+      "Keep the identity, never the app: no sidebars, app chrome, glass panels or invented screens. Real screenshots appear only as framed product imagery.",
+      "Every claim is true and sourced. Workflow and architecture diagrams are read from the repository, not redrawn from memory.",
+      "Colour carries meaning: information colour may repeat with a legend; at most one decorative gradient moment per artwork; everything else is text, line and ground colours."
+    ],
+    "items": [
+      {
+        "id": "presentation",
+        "title": "Product presentation",
+        "size": [1920, 1080],
+        "themes": ["light", "dark"],
+        "slides": [
+          {
+            "id": "cover",
+            "title": "Cover",
+            "eyebrow": "Product overview",
+            "headline": "{tagline}",
+            "lead": "Nevo SpecFlow runs development workflows defined in your Git repository."
+          },
+          {
+            "id": "divider",
+            "title": "Section divider",
+            "number": "02",
+            "headline": "Workflows defined in your repository",
+            "lead": "Workflow definitions live in your Git repository, alongside the code."
+          },
+          {
+            "id": "content",
+            "title": "Content slide with a diagram",
+            "number": "02",
+            "section": "Workflows defined in your repository",
+            "headline": "Implement, then an independent review",
+            "points": [
+              "A workflow defines the steps, who executes them and which results allow a transition.",
+              "Changes requested sends the Task back to implementation, with the feedback it requires.",
+              "When the workflow continues automatically, corrections can begin in a fresh agent session."
+            ],
+            "workflow": "packages/specflow-engine/definitions/workflow/task-standard.yaml",
+            "caption": "The standard Task workflow, read from its definition."
+          }
+        ],
+        "footer": "Nevo SpecFlow · Product overview",
+        "sources": [
+          {
+            "path": "README.md",
+            "line": 59,
+            "quote": "## Workflows defined in your repository"
+          },
+          {
+            "path": "README.md",
+            "line": 61,
+            "quote": "Workflow definitions live in your Git repository, alongside the code."
+          },
+          {
+            "path": "README.md",
+            "line": 63,
+            "quote": "A **workflow** defines the steps, who executes them, which results allow a transition"
+          },
+          {
+            "path": "README.md",
+            "line": 24,
+            "quote": "corrections can begin in a fresh agent session"
+          },
+          {
+            "path": "packages/specflow-engine/definitions/workflow/task-standard.yaml",
+            "line": 6,
+            "quote": "description: Implement the Task, then an independent review; a rejected review goes back to implementation with its feedback."
+          }
+        ]
+      },
+      {
+        "id": "process-diagram",
+        "title": "Specification lifecycle",
+        "size": [1920, 1080],
+        "themes": ["light", "dark"],
+        "readFrom": {
+          "specification": "packages/specflow-engine/definitions/workflow/specification-standard.yaml",
+          "task": "packages/specflow-engine/definitions/workflow/task-standard.yaml"
+        },
+        "eyebrow": "Business process",
+        "headline": "Specification lifecycle",
+        "labels": {
+          "person": "Person",
+          "agent": "Agent",
+          "gate": "Gate: a pass or fail result",
+          "mainPath": "Main path",
+          "returnPath": "Back, with required feedback",
+          "taskPanel": "Each Task runs its own workflow",
+          "escalation": "A Task needs a Specification change",
+          "completed": "Completed",
+          "waiting": "No executor: waits for every Task"
+        },
+        "attempt": "Review asked for changes: the Task is back in Implementation, and attempt 2 runs with the review feedback beside it.",
+        "sources": [
+          {
+            "path": "packages/specflow-engine/definitions/workflow/specification-standard.yaml",
+            "line": 6,
+            "quote": "description: Requirements with the owner, Specification, solution design, a breakdown into draft Tasks with a review that approves them, then waiting for the Tasks and owner acceptance."
+          },
+          {
+            "path": "packages/specflow-engine/definitions/workflow/task-standard.yaml",
+            "line": 35,
+            "quote": "label: Changes requested"
+          },
+          {
+            "path": "README.md",
+            "line": 50,
+            "quote": "The Task is back in Implementation. Claude runs attempt 2, and the review feedback opens beside it."
+          }
+        ]
+      },
+      {
+        "id": "architecture-diagram",
+        "title": "Architecture",
+        "size": [1920, 1080],
+        "themes": ["light", "dark"],
+        "eyebrow": "Architecture",
+        "headline": "Logical layers and process boundaries",
+        "lead": "The layers are a logical responsibility map, not a call chain. The offline CLI and Runtime are alternative entry paths to the same SpecFlow Engine.",
+        "highlight": "SpecFlow Engine",
+        "layers": [
+          {
+            "number": 1,
+            "title": "Presentation and commands",
+            "parts": ["SpecFlow UI", "Offline CLI"]
+          },
+          {
+            "number": 2,
+            "title": "Host and adapters",
+            "parts": ["Runtime", "CLI command adapters"]
+          },
+          {
+            "number": 3,
+            "title": "SpecFlow application core",
+            "parts": ["SpecFlow Engine", "Specs, Tasks, Documents, Git, Workflow adapter"]
+          },
+          {
+            "number": 4,
+            "title": "Product-neutral core",
+            "parts": ["Workflow Kernel", "Definitions, Runs, Coordinator, Replay"]
+          }
+        ],
+        "processesTitle": "Process boundaries",
+        "processes": [
+          {
+            "name": "Browser",
+            "text": "Runs the built SpecFlow UI; talks to Runtime over HTTP JSON and SSE."
+          },
+          {
+            "name": "nevo-specflow start",
+            "text": "The long-lived Runtime host, with an in-process Engine and managed provider child processes.",
+            "code": true
+          },
+          {
+            "name": "nevo-specflow <command>",
+            "text": "The offline CLI, with its own short-lived in-process Engine. Does not start Runtime.",
+            "code": true
+          },
+          {
+            "name": "Managed provider CLI",
+            "text": "Started by Runtime; uses native tools in a bound workspace."
+          },
+          {
+            "name": "External agent launched by a person",
+            "text": "Works in its own process, uses the offline CLI and edits files with native tools. Does not need Runtime."
+          }
+        ],
+        "sources": [
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 56,
+            "quote": "1. Presentation and commands"
+          },
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 62,
+            "quote": "2. Host and adapters"
+          },
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 68,
+            "quote": "3. SpecFlow application core"
+          },
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 74,
+            "quote": "4. Product-neutral core"
+          },
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 94,
+            "quote": "**Browser:** runs the built SpecFlow UI and communicates with Runtime over HTTP JSON and SSE."
+          },
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 100,
+            "quote": "**Managed provider CLI:** is started by Runtime"
+          },
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 45,
+            "quote": "SpecFlow Engine. The Workflow Kernel is its pure library dependency, not another process."
+          },
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 98,
+            "quote": "runs the offline CLI and its own short-lived in-process"
+          },
+          {
+            "path": "docs/architecture/overview.md",
+            "line": 102,
+            "quote": "**External agent launched by a person:** works in its own process, uses the product's"
+          }
+        ]
+      },
+      {
+        "id": "product-graphic",
+        "title": "Product graphic",
+        "size": [1920, 1080],
+        "themes": ["light", "dark"],
+        "headline": "{tagline}",
+        "lead": "Specifications and Tasks, where each one stands, and what needs your attention.",
+        "caption": "All screenshots are real Nevo SpecFlow screens showing demo data.",
+        "imagery": {
+          "light": "assets/readme/specflow-hero.webp",
+          "dark": "assets/readme/specflow-hero-dark.webp"
+        },
+        "rule": "Real screenshots only, shown as the README presents them (desktop window and phone on a soft gradient ground) without a second frame, with the demo-data caption.",
+        "sources": [
+          {
+            "path": "README.md",
+            "line": 20,
+            "quote": "All screenshots are real Nevo SpecFlow screens showing demo data."
+          },
+          {
+            "path": "README.md",
+            "line": 93,
+            "quote": "The workbench shows which Specifications and Tasks are active, what's finished, and what needs your attention."
+          }
+        ]
+      },
+      {
+        "id": "feature-announcement",
+        "title": "Feature announcement: Agent notes",
+        "formats": [
+          {
+            "id": "social",
+            "size": [1200, 675],
+            "claims": 1
+          },
+          {
+            "id": "square",
+            "size": [1080, 1080],
+            "claims": 3
+          }
+        ],
+        "themes": ["light", "dark"],
+        "eyebrow": "New in Nevo SpecFlow",
+        "headline": "Agents can leave notes",
+        "lead": "An agent records an issue outside its Task, or an idea, as a note instead of stopping its work.",
+        "claims": [
+          "Open notes and the owner's handling instructions reach agents in the brief.",
+          "Each Specification has a Notes page (Open, Done, Rejected, All) and a preview on its Overview.",
+          "The owner resolves, rejects, reopens or retargets a note."
+        ],
+        "sources": [
+          {
+            "path": "docs/architecture/decisions/0031-agent-notes.md",
+            "line": 11,
+            "quote": "An agent records a non-blocking observation (an issue outside its Task, an idea)"
+          },
+          {
+            "path": "docs/product/specflow/ui/specification-notes.md",
+            "line": 14,
+            "quote": "status, the Open/Done/Rejected/All filter with counts"
+          },
+          {
+            "path": "docs/product/specflow/ui/specification-notes.md",
+            "line": 16,
+            "quote": "and the Overview preview."
+          }
+        ],
+        "commits": [
+          "0389dea8d feat(notes): agent note lifecycle as append-only events (#352)",
+          "1501a076b feat(notes): deliver open agent notes and handling instructions in the brief (#354)",
+          "6f16c4449 feat(notes): notes page and Overview preview for agent notes (#355)",
+          "231d8a7a4 fix(notes): context under the title and consistent spacing in note details (#358)"
+        ],
+        "claimIcons": ["send", "list-checks", "shield-check"]
+      },
+      {
+        "id": "illustrations",
+        "title": "Illustration style",
+        "size": [1920, 1080],
+        "themes": ["light", "dark"],
+        "spots": [
+          {
+            "id": "specification",
+            "title": "Specification",
+            "meaning": "A tall band with its documents beside it: one stable, owner-confirmed Specification."
+          },
+          {
+            "id": "breakdown",
+            "title": "Task breakdown",
+            "meaning": "One band divided into shorter bands: verifiable Tasks."
+          },
+          {
+            "id": "session",
+            "title": "Agent session",
+            "meaning": "A rounded-square agent badge; the ribbon hands its work to a band, with the fold where it lands."
+          },
+          {
+            "id": "review",
+            "title": "Review and approval",
+            "meaning": "A diamond gate between two bands: only a pass moves the work on."
+          }
+        ],
+        "donts": [
+          {
+            "title": "Generic AI robot",
+            "reason": "Robots and \"AI brains\" say nothing about workflows and suggest an autonomy the product does not claim."
+          },
+          {
+            "title": "Purple neon glow",
+            "reason": "Purple is not a brand hue, and glow breaks the flat style."
+          },
+          {
+            "title": "3D render",
+            "reason": "Shapes stay flat: no depth, no drop shadows, no lighting."
+          }
+        ],
+        "dontRule": "Don'ts are described in text only; off-brand art is never drawn."
+      },
+      {
+        "id": "logo-grounds",
+        "title": "Logo on grounds",
+        "size": [1920, 1080],
+        "grounds": [
+          {
+            "ground": "paper",
+            "variant": "colour-on-light",
+            "allowed": true
+          },
+          {
+            "ground": "mist",
+            "variant": "colour-on-light",
+            "allowed": true
+          },
+          {
+            "ground": "night",
+            "variant": "colour-on-dark",
+            "allowed": true
+          },
+          {
+            "ground": "ink",
+            "variant": "colour-on-dark",
+            "allowed": true
+          },
+          {
+            "ground": "nevo-blue",
+            "variant": "mono-white",
+            "allowed": true
+          },
+          {
+            "ground": "nevo-blue",
+            "variant": "colour-on-dark",
+            "allowed": false,
+            "note": "The gradient mark disappears into Nevo Blue."
+          },
+          {
+            "ground": "screenshot",
+            "variant": "colour-on-light",
+            "allowed": false,
+            "note": "Directly on a screenshot: busy ground."
+          },
+          {
+            "ground": "screenshot",
+            "variant": "colour-on-light",
+            "scrim": "paper",
+            "allowed": true,
+            "note": "On a screenshot, only on a solid scrim."
+          }
+        ],
+        "screenshot": "assets/readme/workflow-specification-waiting.webp"
+      },
+      {
+        "id": "icons",
+        "title": "Favicon and app icon",
+        "size": [1920, 1080],
+        "sizes": [512, 180, 32, 16],
+        "status": "proposal",
+        "shownAtNote": "{size} px, shown at {shown} px",
+        "bookMaxSize": 256
+      }
+    ]
+  },
+  "icons": {
+    "status": "proposal",
+    "summary": "Favicon and app icon proposals; not wired into the product.",
+    "tiles": [
+      {
+        "id": "dark",
+        "ground": "night",
+        "mark": "brand"
+      },
+      {
+        "id": "light",
+        "ground": "paper",
+        "mark": "brand",
+        "border": "line-light"
+      }
+    ],
+    "cornerRadius": 0.22,
+    "markWidth": {
+      "favicon": 0.78,
+      "app": 0.6
+    },
+    "files": [
+      {
+        "file": "favicon.svg",
+        "tile": "dark",
+        "kind": "favicon"
+      },
+      {
+        "file": "favicon-16.png",
+        "tile": "dark",
+        "kind": "favicon",
+        "size": 16
+      },
+      {
+        "file": "favicon-32.png",
+        "tile": "dark",
+        "kind": "favicon",
+        "size": 32
+      },
+      {
+        "file": "apple-touch-icon-180.png",
+        "tile": "dark",
+        "kind": "app",
+        "size": 180,
+        "fullBleed": true
+      },
+      {
+        "file": "app-icon-512.png",
+        "tile": "dark",
+        "kind": "app",
+        "size": 512
+      },
+      {
+        "file": "app-icon-1024.png",
+        "tile": "dark",
+        "kind": "app",
+        "size": 1024
+      },
+      {
+        "file": "app-icon-light-512.png",
+        "tile": "light",
+        "kind": "app",
+        "size": 512
+      },
+      {
+        "file": "app-icon-light-1024.png",
+        "tile": "light",
+        "kind": "app",
+        "size": 1024
+      }
+    ]
+  },
+  "aiImageGuide": {
+    "status": "proposal",
+    "audience": "People who make images for Nevo SpecFlow with Gemini, ChatGPT or a similar image model, without the repository.",
+    "attachRule": "Attach the logo PNG named in the prompt. Image models redraw lettering badly: ask the model to keep the attached logo unchanged, or to leave its area empty so you can place the logo afterwards.",
+    "composition": [
+      "Flat, geometric and calm: rounded upright bands, one diagonal ribbon, nodes and thin paths.",
+      "Generous whitespace, content left-aligned, 64 px outer margin at 1920 px wide.",
+      "Nevo Blue marks one meaning (for example the main path) and may repeat for it; the ribbon gradient appears at most once, as decoration.",
+      "Text in Inter (or a plain neo-grotesque sans-serif), sentence case, no exclamation marks.",
+      "Light images on Paper or Mist; dark images on Night or Ink."
+    ],
+    "do": [
+      "Use only the listed colours.",
+      "Keep shapes flat, with rounded corners and no shadows.",
+      "Let shapes stand for things: bands for stable things (repository, Specification, gate), ribbons for hand-offs.",
+      "Keep product claims to what the brief says."
+    ],
+    "dont": [
+      "Redraw, recolour, stretch or outline the logo, or type the name in another font.",
+      "Fake app screens, sidebars, dashboards or glass panels.",
+      "People, mascots, robots, \"AI brains\", 3D renders, stock photos.",
+      "Neon, glow, purple gradients, lens flares, drop shadows.",
+      "Hype words: revolutionary, magic, effortless, supercharge, 10x."
+    ],
+    "prompts": [
+      {
+        "id": "slide-cover",
+        "title": "Slide cover",
+        "attach": [
+          "logos/png/horizontal-colour-on-dark@2x.png",
+          "examples/presentation-cover-dark.png"
+        ],
+        "prompt": "Create a 16:9 presentation cover (1920 × 1080 px) for the software product Nevo SpecFlow. Ground: solid {colour:night}. Top-left, 64 px from the edges: place the attached logo horizontal-colour-on-dark@2x.png exactly as given, about 64 px tall; do not redraw or retype it. Headline, left-aligned below the middle, in a bold clean sans-serif (Inter) in {colour:snow}: \"{tagline}\" On the right, one abstract shape: two rounded upright bands joined by a single diagonal ribbon that runs from {colour:cyan} through {colour:azure} to {colour:nevo-blue}, flat, no shadow. Nothing else: no icons, no people, no screens, no glow."
+      },
+      {
+        "id": "process-diagram",
+        "title": "Process diagram",
+        "attach": ["logos/png/mark-colour@2x.png", "examples/process-diagram-light.png"],
+        "prompt": "Create a simple, abstract process graphic (1920 × 1080 px) on a {colour:paper} ground: four or five rounded rectangles in a row, left to right, with a 1.5 px {colour:line-strong-light} outline, connected by thin arrows. Leave the rectangles without text (image models misspell labels; add the words afterwards, or build the real diagram from the rules in BRAND.md, using the attached process-diagram-light.png as the reference). Mark the main path with arrows in {colour:nevo-blue}; return paths dashed in {colour:line-strong-light}. Put the attached mark-colour@2x.png small in the top-right corner, unchanged. No shadows, no 3D, no people, no extra colours."
+      },
+      {
+        "id": "feature-announcement",
+        "title": "Feature announcement",
+        "attach": [
+          "logos/png/horizontal-colour-on-light-accessible@2x.png",
+          "examples/feature-announcement-social-light.png"
+        ],
+        "prompt": "Create a social card (1200 × 675 px) announcing a Nevo SpecFlow feature. Ground: {colour:paper}. Top-left, 40 px from the edges: the attached logo horizontal-colour-on-light-accessible@2x.png, unchanged, about 40 px tall. The text block sits on the bottom-left margin, left-aligned and about two thirds of the width, with the space between it and the logo left empty: a small uppercase eyebrow in {colour:nevo-blue}, the headline in a bold clean sans-serif (Inter), {colour:ink}: \"{featureHeadline}\", one supporting line below in {colour:text-secondary-light}: \"{featureClaim}\", then a thin rule and one short claim. On the right, an abstract composition like the attached example: two rounded upright bands ({colour:deep-blue}, then {colour:teal} running off the bottom edge) joined by one diagonal ribbon from {colour:nevo-blue} to {colour:cyan}. Flat, calm, generous whitespace. No app screenshots, no lists or interface elements, no robots, no exclamation marks."
+      },
+      {
+        "id": "abstract-illustration",
+        "title": "Abstract illustration",
+        "attach": ["logos/png/mark-colour@4x.png", "examples/illustrations-dark.png"],
+        "prompt": "Create an abstract illustration (1600 × 1200 px) in the visual language of the attached mark mark-colour@4x.png: rounded upright bands, a diagonal ribbon connecting them and a darker fold where the ribbon passes. Do not copy the mark or make an N; compose new shapes from those parts. Ground: {colour:night}. Bands in {colour:deep-blue}, {colour:steel-teal} and {colour:teal}; one ribbon in the gradient {colour:cyan} → {colour:azure} → {colour:nevo-blue}. Flat shapes, rounded corners, no text, no glow, no 3D, no people or robots."
+      }
+    ],
+    "referenceRule": "Attach the reference example too: it shows the composition, spacing and colour balance. Ask the model to follow its style, not to copy its text.",
+    "colourByFunction": {
+      "information": "Information (main path, active element, one relation type): {colour:nevo-blue}; it may repeat, and a legend names what it means.",
+      "decorative": "Decorative accent: the ribbon gradient or one hero shape, once per image, never on text:"
+    },
+    "perPromptRule": "Each prompt below names its own files; attach only those."
+  },
+  "decisions": [
+    {
+      "id": "wordmark-typeface",
+      "title": "Wordmark typeface",
+      "status": "owner-decision",
+      "decided": "2026-12-11",
+      "question": "Which outlined typeface sets \"nevo\", and which Inter weight sets \"SpecFlow\"?",
+      "outcome": "W1 (Nunito 900) for \"nevo\" and Inter 500 for \"SpecFlow\". Final.",
+      "reasons": [
+        "The rounded letterforms of Nunito match the geometry of the N mark.",
+        "\"nevo\" gets its own personality, independent of the product name.",
+        "Nunito 900 next to Inter 500 gives a natural brand > product hierarchy.",
+        "It works on light and dark grounds.",
+        "It is a suitable base for the wider Nevo family."
+      ],
+      "runnerUp": "W3 (M PLUS Rounded 1c 800) was the runner-up: more technical, less distinctive.",
+      "context": "Arial Rounded MT Bold, the intended face, is a commercial Monotype font and needs a licence for logo use. Segoe UI Variable is licensed for use with Microsoft products only. Trebuchet MS is only today's accidental fallback; the owner asked not to cement it.",
+      "evidence": ["examples/decision-wordmark-nevo.png", "examples/decision-wordmark-specflow.png"]
+    },
+    {
+      "id": "stacked-proportion",
+      "title": "Stacked lockup proportion",
+      "status": "pending-decision",
+      "question": "Is the word row of the stacked lockup 0.48 × the mark height (the product today) or 0.36 × (the mark leads)?",
+      "options": ["0.48", "0.36"],
+      "recommendation": "No recommendation yet; 0.48 (existing) is used until the owner decides.",
+      "evidence": ["examples/decision-stacked-ratio.png"]
+    },
+    {
+      "id": "lockup-proportion",
+      "title": "Mark size in the horizontal lockup",
+      "status": "pending-decision",
+      "question": "The N mark looks relatively large next to the wordmark. Should the mark be smaller relative to the words?",
+      "options": ["current", "mark about 15% smaller"],
+      "context": "Raised by the owner on 2026-12-11. The comparison shows the current proportion in three real contexts next to one alternative with the mark about 15% smaller relative to the wordmark.",
+      "recommendation": "None yet: the alternative is for comparison only and is not proposed.",
+      "evidence": ["examples/decision-lockup-proportion.png"]
+    },
+    {
+      "id": "specflow-on-light",
+      "title": "\"SpecFlow\" colour on light grounds",
+      "status": "pending-decision",
+      "question": "Which darker Azure sets \"SpecFlow\" in the accessible light-ground lockup?",
+      "options": ["azure-on-light-aa", "azure-on-light-large"],
+      "recommendation": "{colour:azure-on-light-aa}: it passes 4.5:1 on white, so the word stays readable at 24 px and below. Azure stays the primary product colour.",
+      "apply": "Keep the chosen colour for \"SpecFlow\" in the accessible light-ground variant, remove the other candidate from brand.json and run pnpm brand:build."
+    }
+  ],
+  "book": {
+    "status": "proposal",
+    "title": "Brand book",
+    "subtitle": "The identity as it exists in the repository, with every proposal and pending decision marked.",
+    "html": "book/nevo-specflow-brand-book.html",
+    "pdf": "book/nevo-specflow-brand-book.pdf",
+    "spread": [1440, 900],
+    "ground": "mist",
+    "chrome": {
+      "head": "Nevo SpecFlow — Brand book",
+      "foot": "{name} v{version} · {date}"
+    },
+    "leads": {
+      "essence": "What the product is, in the repository's own words.",
+      "principles": "How the product works decides how the brand speaks.",
+      "lockups": "Every lockup is generated from the mark geometry and one outlined wordmark source; none is retyped.",
+      "brand-palette": "The colours of the mark, read from the product code at build time.",
+      "product-colour": "How the brand colours appear inside the app today, and the open question about \"SpecFlow\" on light grounds.",
+      "ui-tokens": "The app's own theme tokens, shown as they are. Communication does not reuse them as a palette.",
+      "accessibility": "Every text and ground pair the communication palette allows, measured.",
+      "typography": "One family for everything. The communication scale is set for 1920 × 1080 artwork.",
+      "product-type": "The type scale inside the app, read from the design system.",
+      "iconography": "Product icons come from one library, in one stroke style.",
+      "illustrations": "Illustrations are built only from bands, folds and the ribbon.",
+      "process": "Steps, gates and return paths are read from the workflow YAML at build time; pnpm brand:check fails when the YAML changed and the diagram was not rebuilt.",
+      "architecture": "Layer and component names are exact quotes from the architecture overview; the process descriptions are shortened paraphrases of it.",
+      "presentations": "Three slide types, each in light and dark. Every value comes from the brand package.",
+      "product-graphics": "A real screenshot next to a short sourced claim; the screenshot carries the only frame.",
+      "announcements": "Announcements claim only what merged work supports.",
+      "voice": "Rules taken from the product's own copy conventions.",
+      "vocabulary": "The words the product uses, and the two registers.",
+      "icons": "Generated from the mark; the favicon and the app icon share one tile shape.",
+      "known-gaps": "Places where the product today differs from these guidelines. They are recorded, not fixed here.",
+      "quick-reference": "The essentials on one page.",
+      "colophon": "How this book was made and where every fact comes from.",
+      "communication-roles": "Artwork picks colours through roles, so one layout renders in light and dark.",
+      "diagram-rules": "How diagrams are drawn: the existing rules for documentation Mermaid, and the proposed rules for designed diagrams like the one on the previous page.",
+      "wordmark-sheets": "The three wordmark comparisons at full size. None of them is final."
+    },
+    "colophonNote": "Every generated file in this package is built from brand.json by tools/brand/build.mjs. Values the product owns (mark geometry, UI theme tokens, the UI type scale, radii, icon and logo sizes, the workflows) are read from the product source at build time, never copied. pnpm brand:check verifies every quoted source line, every derived colour, every contrast minimum and whether each image is up to date with its inputs.",
+    "plateNotes": {
+      "lightLockup": "Light-ground artwork uses the accessible logo variant ({colour:azure-on-light-aa}): a proposal until the product colour decision.",
+      "dark": "Dark version: {file}."
+    },
+    "plateArtwork": [1328, 640]
+  },
+  "legal": {
+    "note": "Licence notes summarise the public vendor pages below; they are not legal advice. Check the current terms before shipping a logo.",
+    "references": [
+      {
+        "id": "ofl",
+        "title": "SIL Open Font License FAQ",
+        "url": "https://openfontlicense.org/ofl-faq/"
+      },
+      {
+        "id": "microsoft-fonts",
+        "title": "Microsoft typography font FAQ",
+        "url": "https://learn.microsoft.com/en-us/typography/fonts/font-faq"
+      },
+      {
+        "id": "arial-rounded",
+        "title": "Arial Rounded MT (Microsoft font list)",
+        "url": "https://learn.microsoft.com/en-us/typography/font-list/arial-rounded-mt"
+      },
+      {
+        "id": "monotype",
+        "title": "Monotype / MyFonts licensing FAQ",
+        "url": "https://www.myfonts.com/pages/faq?id=408"
+      }
+    ]
+  }
+}

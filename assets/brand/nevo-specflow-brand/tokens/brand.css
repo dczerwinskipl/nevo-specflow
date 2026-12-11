@@ -1,0 +1,61 @@
+/* Generated from brand.json by tools/brand/build.mjs — do not edit. Brand, product and communication layers; not UI tokens. */
+:root {
+  /* Brand colours */
+  --nevo-brand-nevo-blue: #2b6bff; /* oklch(57.9% 0.230 263.3) */
+  --nevo-brand-azure: #00aff1; /* oklch(71.1% 0.150 234.6) */
+  --nevo-brand-cyan: #21d7e8; /* oklch(80.4% 0.133 205.3) */
+  --nevo-brand-deep-blue: #2548ac; /* oklch(44.0% 0.165 265.3) */
+  --nevo-brand-steel-teal: #277aa5; /* oklch(55.0% 0.102 236.0) */
+  --nevo-brand-teal: #39a8b3; /* oklch(67.4% 0.099 204.6) */
+  --nevo-brand-ink: #071827; /* oklch(20.3% 0.038 247.1) */
+  --nevo-brand-night: #011322; /* oklch(18.0% 0.041 243.3) */
+  --nevo-brand-snow: #f7fafc; /* oklch(98.3% 0.004 236.5) */
+  /* Product colours (Nevo SpecFlow) */
+  --nevo-product-specflow-azure: #00aff1; /* oklch(71.1% 0.150 234.6) */
+  --nevo-product-azure-on-light-large-candidate: #0491c8; /* oklch(61.9% 0.130 234.5); alternative candidate, decision "specflow-on-light" pending: not used */
+  /* Communication palette (proposal) */
+  --nevo-comm-paper: #ffffff; /* oklch(100.0% 0.000 0.0) */
+  --nevo-comm-mist: #f0f1f3; /* oklch(95.8% 0.003 264.5) */
+  --nevo-comm-night-ground: #011322; /* oklch(18.0% 0.041 243.3) */
+  --nevo-comm-ink-ground: #071827; /* oklch(20.3% 0.038 247.1) */
+  --nevo-comm-night-surface: #0e2434; /* oklch(25.1% 0.041 242.4) */
+  --nevo-comm-text-light: #071827; /* oklch(20.3% 0.038 247.1) */
+  --nevo-comm-text-secondary-light: #555a63; /* oklch(46.6% 0.016 262.3) */
+  --nevo-comm-text-dark: #f7fafc; /* oklch(98.3% 0.004 236.5) */
+  --nevo-comm-text-secondary-dark: #b3b5bb; /* oklch(77.3% 0.009 271.3) */
+  --nevo-comm-line-light: #d7dadc; /* oklch(88.7% 0.004 236.5) */
+  --nevo-comm-line-strong-light: #838c93; /* oklch(63.5% 0.015 241.1) */
+  --nevo-comm-line-dark: #283845; /* oklch(33.2% 0.031 243.4) */
+  --nevo-comm-line-strong-dark: #636f79; /* oklch(53.5% 0.021 243.2) */
+  --nevo-comm-highlight: #2b6bff; /* oklch(57.9% 0.230 263.3) */
+  --nevo-comm-highlight-text-dark: #00aff1; /* oklch(71.1% 0.150 234.6) */
+  --nevo-comm-specflow-on-light: #017eaf; /* oklch(56.0% 0.118 234.7); proposal — owner decision 2026-12-11 (accessible Azure on light grounds) */
+  --nevo-comm-state-success-light: #23745b;
+  --nevo-comm-state-attention-light: #946018;
+  --nevo-comm-state-danger-light: #c62828;
+  --nevo-comm-state-success-dark: #82d1ac;
+  --nevo-comm-state-attention-dark: #e0b775;
+  --nevo-comm-state-danger-dark: #f87171;
+  --nevo-comm-series-1: var(--nevo-brand-nevo-blue);
+  --nevo-comm-series-2: var(--nevo-brand-teal);
+  --nevo-comm-series-3: var(--nevo-brand-deep-blue);
+  --nevo-comm-series-4: var(--nevo-brand-cyan);
+  --nevo-comm-series-5: var(--nevo-brand-steel-teal);
+  --nevo-gradient-ribbon: linear-gradient(to top left, #21d7e8 0%, #00aff1 49.666%, #2b6bff 100%);
+  --nevo-gradient-band: linear-gradient(to bottom, #2548ac 0%, #277aa5 50%, #39a8b3 100%);
+  --nevo-font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --nevo-comm-text-display: 700 64px/72px var(--nevo-font-family);
+  --nevo-comm-text-display-tracking: -0.02em;
+  --nevo-comm-text-title: 600 40px/48px var(--nevo-font-family);
+  --nevo-comm-text-title-tracking: -0.015em;
+  --nevo-comm-text-heading: 600 28px/36px var(--nevo-font-family);
+  --nevo-comm-text-heading-tracking: -0.01em;
+  --nevo-comm-text-lead: 400 20px/30px var(--nevo-font-family);
+  --nevo-comm-text-lead-tracking: 0;
+  --nevo-comm-text-body: 400 16px/24px var(--nevo-font-family);
+  --nevo-comm-text-body-tracking: 0;
+  --nevo-comm-text-caption: 500 13px/18px var(--nevo-font-family);
+  --nevo-comm-text-caption-tracking: 0;
+  --nevo-comm-text-label: 600 12px/16px var(--nevo-font-family);
+  --nevo-comm-text-label-tracking: 0.12em;
+}

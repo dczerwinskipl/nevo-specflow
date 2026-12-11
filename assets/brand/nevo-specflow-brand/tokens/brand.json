@@ -1,0 +1,335 @@
+{
+  "$comment": "Generated from brand.json by tools/brand/build.mjs — do not edit",
+  "brand": [
+    {
+      "id": "nevo-blue",
+      "name": "Nevo Blue",
+      "hex": "#2b6bff",
+      "oklch": "oklch(57.9% 0.230 263.3)",
+      "status": "existing"
+    },
+    {
+      "id": "azure",
+      "name": "Azure",
+      "hex": "#00aff1",
+      "oklch": "oklch(71.1% 0.150 234.6)",
+      "status": "existing"
+    },
+    {
+      "id": "cyan",
+      "name": "Cyan",
+      "hex": "#21d7e8",
+      "oklch": "oklch(80.4% 0.133 205.3)",
+      "status": "existing"
+    },
+    {
+      "id": "deep-blue",
+      "name": "Deep Blue",
+      "hex": "#2548ac",
+      "oklch": "oklch(44.0% 0.165 265.3)",
+      "status": "existing"
+    },
+    {
+      "id": "steel-teal",
+      "name": "Steel Teal",
+      "hex": "#277aa5",
+      "oklch": "oklch(55.0% 0.102 236.0)",
+      "status": "existing"
+    },
+    {
+      "id": "teal",
+      "name": "Teal",
+      "hex": "#39a8b3",
+      "oklch": "oklch(67.4% 0.099 204.6)",
+      "status": "existing"
+    },
+    {
+      "id": "ink",
+      "name": "Ink",
+      "hex": "#071827",
+      "oklch": "oklch(20.3% 0.038 247.1)",
+      "status": "existing"
+    },
+    {
+      "id": "night",
+      "name": "Night",
+      "hex": "#011322",
+      "oklch": "oklch(18.0% 0.041 243.3)",
+      "status": "existing"
+    },
+    {
+      "id": "snow",
+      "name": "Snow",
+      "hex": "#f7fafc",
+      "oklch": "oklch(98.3% 0.004 236.5)",
+      "status": "existing"
+    }
+  ],
+  "product": [
+    {
+      "id": "specflow-azure",
+      "name": "SpecFlow Azure",
+      "hex": "#00aff1",
+      "oklch": "oklch(71.1% 0.150 234.6)",
+      "status": "existing",
+      "ref": "azure"
+    },
+    {
+      "id": "azure-on-light-large-candidate",
+      "name": "Azure on light (large)",
+      "hex": "#0491c8",
+      "oklch": "oklch(61.9% 0.130 234.5)",
+      "status": "pending-decision",
+      "decision": "specflow-on-light"
+    }
+  ],
+  "communication": [
+    {
+      "id": "paper",
+      "name": "Paper",
+      "hex": "#ffffff",
+      "oklch": "oklch(100.0% 0.000 0.0)",
+      "status": "proposal",
+      "group": "ground",
+      "theme": "light"
+    },
+    {
+      "id": "mist",
+      "name": "Mist",
+      "hex": "#f0f1f3",
+      "oklch": "oklch(95.8% 0.003 264.5)",
+      "status": "proposal",
+      "group": "ground",
+      "theme": "light"
+    },
+    {
+      "id": "night-ground",
+      "name": "Night",
+      "hex": "#011322",
+      "oklch": "oklch(18.0% 0.041 243.3)",
+      "status": "proposal",
+      "ref": "night",
+      "group": "ground",
+      "theme": "dark"
+    },
+    {
+      "id": "ink-ground",
+      "name": "Ink",
+      "hex": "#071827",
+      "oklch": "oklch(20.3% 0.038 247.1)",
+      "status": "proposal",
+      "ref": "ink",
+      "group": "ground",
+      "theme": "dark"
+    },
+    {
+      "id": "night-surface",
+      "name": "Night Surface",
+      "hex": "#0e2434",
+      "oklch": "oklch(25.1% 0.041 242.4)",
+      "status": "proposal",
+      "group": "ground",
+      "theme": "dark"
+    },
+    {
+      "id": "text-light",
+      "name": "Ink text",
+      "hex": "#071827",
+      "oklch": "oklch(20.3% 0.038 247.1)",
+      "status": "proposal",
+      "ref": "ink",
+      "group": "text",
+      "theme": "light"
+    },
+    {
+      "id": "text-secondary-light",
+      "name": "Slate text",
+      "hex": "#555a63",
+      "oklch": "oklch(46.6% 0.016 262.3)",
+      "status": "proposal",
+      "group": "text",
+      "theme": "light"
+    },
+    {
+      "id": "text-dark",
+      "name": "Snow text",
+      "hex": "#f7fafc",
+      "oklch": "oklch(98.3% 0.004 236.5)",
+      "status": "proposal",
+      "ref": "snow",
+      "group": "text",
+      "theme": "dark"
+    },
+    {
+      "id": "text-secondary-dark",
+      "name": "Fog text",
+      "hex": "#b3b5bb",
+      "oklch": "oklch(77.3% 0.009 271.3)",
+      "status": "proposal",
+      "group": "text",
+      "theme": "dark"
+    },
+    {
+      "id": "line-light",
+      "name": "Line",
+      "hex": "#d7dadc",
+      "oklch": "oklch(88.7% 0.004 236.5)",
+      "status": "proposal",
+      "group": "line",
+      "theme": "light"
+    },
+    {
+      "id": "line-strong-light",
+      "name": "Line strong",
+      "hex": "#838c93",
+      "oklch": "oklch(63.5% 0.015 241.1)",
+      "status": "proposal",
+      "group": "line",
+      "theme": "light"
+    },
+    {
+      "id": "line-dark",
+      "name": "Line (dark)",
+      "hex": "#283845",
+      "oklch": "oklch(33.2% 0.031 243.4)",
+      "status": "proposal",
+      "group": "line",
+      "theme": "dark"
+    },
+    {
+      "id": "line-strong-dark",
+      "name": "Line strong (dark)",
+      "hex": "#636f79",
+      "oklch": "oklch(53.5% 0.021 243.2)",
+      "status": "proposal",
+      "group": "line",
+      "theme": "dark"
+    },
+    {
+      "id": "highlight",
+      "name": "Highlight",
+      "hex": "#2b6bff",
+      "oklch": "oklch(57.9% 0.230 263.3)",
+      "status": "proposal",
+      "ref": "nevo-blue",
+      "group": "highlight",
+      "theme": "both"
+    },
+    {
+      "id": "highlight-text-dark",
+      "name": "Highlight text (dark)",
+      "hex": "#00aff1",
+      "oklch": "oklch(71.1% 0.150 234.6)",
+      "status": "proposal",
+      "ref": "azure",
+      "group": "highlight",
+      "theme": "dark"
+    }
+  ],
+  "lockupWord": {
+    "id": "specflow-on-light",
+    "name": "Azure on light (AA)",
+    "hex": "#017eaf",
+    "oklch": "oklch(56.0% 0.118 234.7)",
+    "status": "proposal",
+    "note": "proposal — owner decision 2026-12-11 (accessible Azure on light grounds)"
+  },
+  "states": {
+    "light": {
+      "success": {
+        "hex": "#23745b",
+        "oklch": "oklch(50.3% 0.087 168.5)"
+      },
+      "attention": {
+        "hex": "#946018",
+        "oklch": "oklch(53.4% 0.106 69.3)"
+      },
+      "danger": {
+        "hex": "#c62828",
+        "oklch": "oklch(53.9% 0.194 26.7)"
+      }
+    },
+    "dark": {
+      "success": {
+        "hex": "#82d1ac",
+        "oklch": "oklch(79.9% 0.095 163.0)"
+      },
+      "attention": {
+        "hex": "#e0b775",
+        "oklch": "oklch(80.1% 0.096 78.6)"
+      },
+      "danger": {
+        "hex": "#f87171",
+        "oklch": "oklch(71.1% 0.166 22.2)"
+      }
+    }
+  },
+  "series": [
+    "nevo-blue",
+    "teal",
+    "deep-blue",
+    "cyan",
+    "steel-teal"
+  ],
+  "gradients": {
+    "ribbon": "linear-gradient(to top left, #21d7e8 0%, #00aff1 49.666%, #2b6bff 100%)",
+    "band": "linear-gradient(to bottom, #2548ac 0%, #277aa5 50%, #39a8b3 100%)"
+  },
+  "typography": {
+    "family": "Inter",
+    "fallback": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    "communicationScale": [
+      {
+        "id": "display",
+        "size": 64,
+        "lineHeight": 72,
+        "weight": 700,
+        "tracking": "-0.02em"
+      },
+      {
+        "id": "title",
+        "size": 40,
+        "lineHeight": 48,
+        "weight": 600,
+        "tracking": "-0.015em"
+      },
+      {
+        "id": "heading",
+        "size": 28,
+        "lineHeight": 36,
+        "weight": 600,
+        "tracking": "-0.01em"
+      },
+      {
+        "id": "lead",
+        "size": 20,
+        "lineHeight": 30,
+        "weight": 400,
+        "tracking": "0"
+      },
+      {
+        "id": "body",
+        "size": 16,
+        "lineHeight": 24,
+        "weight": 400,
+        "tracking": "0"
+      },
+      {
+        "id": "caption",
+        "size": 13,
+        "lineHeight": 18,
+        "weight": 500,
+        "tracking": "0"
+      },
+      {
+        "id": "label",
+        "size": 12,
+        "lineHeight": 16,
+        "weight": 600,
+        "tracking": "0.12em",
+        "transform": "uppercase",
+        "equals": "--text-section-label"
+      }
+    ]
+  }
+}

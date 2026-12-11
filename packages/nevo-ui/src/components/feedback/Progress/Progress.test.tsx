@@ -204,21 +204,24 @@ describe('Progress', () => {
       expect(html).not.toMatch(/h-progress-track(?!-)/);
     });
 
-    it('draws the passed steps of a compact track as done, as the phase bar does', () => {
-      const html = renderToStaticMarkup(
-        <Progress
-          aria-label="Step 3 of 4"
-          variant="segmented"
-          size="compact"
-          total={4}
-          position={{ state: 'current', step: 3 }}
-        />,
-      );
-      expect(
-        html.match(/data-progress-segment="before" class="[^"]*bg-status-success/g),
-      ).toHaveLength(2);
-      expect(html).toMatch(/data-progress-segment="current" class="[^"]*bg-status-info/);
-      expect(html).toMatch(/data-progress-segment="after" class="[^"]*bg-progress-track/);
-    });
+    it.each(['default', 'compact'] as const)(
+      'draws the passed steps as done, as the phase bar does (%s)',
+      (size) => {
+        const html = renderToStaticMarkup(
+          <Progress
+            aria-label="Step 3 of 4"
+            variant="segmented"
+            size={size}
+            total={4}
+            position={{ state: 'current', step: 3 }}
+          />,
+        );
+        expect(
+          html.match(/data-progress-segment="before" class="[^"]*bg-status-success/g),
+        ).toHaveLength(2);
+        expect(html).toMatch(/data-progress-segment="current" class="[^"]*bg-status-info/);
+        expect(html).toMatch(/data-progress-segment="after" class="[^"]*bg-progress-track/);
+      },
+    );
   });
 });

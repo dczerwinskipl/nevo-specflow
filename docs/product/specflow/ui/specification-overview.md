@@ -87,8 +87,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   ("Step 2 of 7 · next: Design the solution") is the count's tooltip. Then one quiet line "In
   progress since 11:18 · started by you" ("Attempt 2 · …" only from a second attempt on, never
   "Attempt 1"). The step's purpose is not repeated in Now: it is on the Workflow panel's current step card. The track and the number show the step's position in the
-  workflow definition, not progress (a workflow may loop or branch, and after a return the current
-  segment moves back). The track is one image named "Step 2 of 7: Write the specification"; its
+  workflow definition (a workflow may loop or branch, and after a return the current segment moves
+  back): the steps declared before the current one green (done), the current one blue, later steps
+  the empty track, as the phase bar (owner, 2026-12-11). The track is one image named "Step 2 of 7: Write the specification"; its
   visible count is not read twice. Before the first start the track outlines the first segment and
   the count reads "7 steps", with "First step · Gather requirements" in words under it (as in the
   list, never only in the tooltip); a completed workflow fills every segment ("All 7 steps done"); an

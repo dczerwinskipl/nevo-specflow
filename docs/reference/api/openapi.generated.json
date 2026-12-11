@@ -38191,6 +38191,10 @@
                                               "readyToStart": {
                                                 "type": "integer",
                                                 "minimum": 0
+                                              },
+                                              "running": {
+                                                "type": "integer",
+                                                "minimum": 0
                                               }
                                             },
                                             "additionalProperties": false

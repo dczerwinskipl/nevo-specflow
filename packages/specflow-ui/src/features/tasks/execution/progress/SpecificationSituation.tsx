@@ -194,11 +194,23 @@ export function readyToStartOf(workflow: CurrentSpecWorkflow | undefined): numbe
     : undefined;
 }
 
-/** Tasks being worked on while the workflow waits for its Tasks: the blue part of the row's Task bar. */
-export function inProgressOf(workflow: CurrentSpecWorkflow | undefined): number | undefined {
-  return workflow?.kind === 'step' && workflow.state === 'waiting' && workflow.tasks
-    ? workflow.tasks.inProgress || undefined
-    : undefined;
+/**
+ * The Tasks' work while the workflow waits for its Tasks, as the Now's Task bar counts it
+ * (`NowTaskProgress`): the Tasks whose work runs now, those started but not running (an interrupted
+ * attempt, a result to confirm, a continuation) and those that can start. Without the Runtime's
+ * running count (its attempts were not read) no started Task is said to run.
+ */
+export function taskWorkOf(
+  workflow: CurrentSpecWorkflow | undefined,
+): { readonly running: number; readonly started: number; readonly ready: number } | undefined {
+  if (workflow?.kind !== 'step' || workflow.state !== 'waiting' || !workflow.tasks) {
+    return undefined;
+  }
+
+  const { inProgress, readyToStart } = workflow.tasks;
+  const running = Math.min(workflow.tasks.running ?? 0, inProgress);
+
+  return { running, started: inProgress - running, ready: readyToStart };
 }
 
 const TONES = {

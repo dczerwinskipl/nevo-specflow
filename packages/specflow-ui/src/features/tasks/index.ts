@@ -21,11 +21,10 @@ export {
 export type { PushSecondaryStack } from './execution/inspector/workflowInspectorScreen';
 export {
   SpecificationSituation,
-  readyToStartOf,
-  inProgressOf,
+  taskWorkOf,
   type SituationAttention,
 } from './execution/progress/SpecificationSituation';
-export { TaskProgress } from './execution/progress/TaskProgress';
+export { NowTaskProgress, TaskProgress } from './execution/progress/TaskProgress';
 // Run with agent (workflow-execution.md): the agent and model picker of a fresh Session, the dialog
 // and the blocker explanation, also used by Create with an agent.
 export {

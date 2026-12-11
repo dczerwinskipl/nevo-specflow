@@ -9,7 +9,7 @@ import { getCurrentOverview } from '../../src/features/specs/overview/current/ge
 import type { InspectionBasis } from '../../src/features/tasks/engine/projection';
 import type { TaskEngine } from '../../src/features/tasks/engine/sources';
 import {
-  createEngineAttemptAttention,
+  createEngineRowAttempts,
   createEngineWorkspaceTasks,
 } from '../../src/features/tasks/workspace/engine-contribution';
 import type { AgentTurnActivity } from '../../src/features/tasks/workspace/active-works';
@@ -101,7 +101,7 @@ async function overviewAndRow(turn: AgentTurnActivity | undefined) {
       readArchive: () => Promise.resolve({ revision: 'r', items: [] }),
     },
     sections: ['requires-attention', 'in-progress', 'not-started', 'ended'],
-    rowAttention: { attemptAttention: createEngineAttemptAttention(source, agentTurns) },
+    rowAttention: { attempts: createEngineRowAttempts(source, agentTurns) },
   });
   expect(Value.Check(CurrentSpecsOverviewSchema, list)).toBe(true);
 

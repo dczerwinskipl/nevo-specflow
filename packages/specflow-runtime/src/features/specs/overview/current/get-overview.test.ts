@@ -189,13 +189,13 @@ describe('getCurrentOverview', () => {
 
           return Promise.resolve({ attention: [], identities: [] });
         },
-        attemptAttention: (specId) => {
+        attempts: (specId) => {
           attemptReads.push(specId);
           if (specId === 'broken') {
             return Promise.reject(new Error('unexpected'));
           }
 
-          return Promise.resolve([interrupted]);
+          return Promise.resolve({ attention: [interrupted], works: [] });
         },
       },
       log: { error: (_details, message) => errors.push(message) },
@@ -204,6 +204,8 @@ describe('getCurrentOverview', () => {
     expect(overview.items.find((item) => item.id === 'stopped')).toMatchObject({
       classification: { section: 'requires-attention', count: 1 },
       attention: { first: { code: 'attempt-interrupted', targetId: 'T-1' } },
+      // Started, but nothing runs: the interrupted attempt is not running work.
+      workflow: { tasks: { inProgress: 1, running: 0 } },
     });
     // Only rows with a Task in progress are read for attempts; an ended row is not read at all.
     expect(attemptReads.sort()).toEqual(['broken', 'stopped']);

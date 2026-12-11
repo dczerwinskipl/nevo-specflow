@@ -131,13 +131,19 @@ no trailing arrow and no row actions menu.
   Specification**, with why (`unreadable.reason`: its files are not valid, could not be read, the
   project was busy, or something unexpected the Runtime logged); the other rows are unaffected.
 
-- **Tasks**: the Overview's Task progress, compact (`TaskProgress`), in the same grammar as the
-  workflow: "N of M tasks done" with what else matters about the Tasks on the right of the same
-  label line ("3 ready to start · 1 on hold", the Now's side text), the Now's Task bar across the
-  full width under it (one segment per Task by state, done first; a stacked bar above 24 Tasks; in
-  progress and ready are coloured while the workflow waits for its Tasks, the list's only read of
-  them, otherwise those Tasks sit in the track); **No tasks yet** (muted) when the Specification has
-  no Tasks, an explicit unknown/invalid text, and nothing for an abandoned run.
+- **Tasks**: the Overview's Task progress, compact, in the same grammar as the workflow. While the
+  workflow waits for its Tasks it is the Now's (`NowTaskProgress`, owner, 2026-12-11): "N of M
+  tasks done" with "1 running · 2 ready" on the right of the same label line and the Now's Task bar
+  under it: done (green), running now (blue: an agent's Turn working or stopping, a person working
+  on the attempt), started but not running (the lighter blue: an interrupted attempt, a result to
+  confirm, a Session that waits for input, a continuation), the rest the track. The running count is
+  the Runtime's (`workflow.tasks.running`, counted from the same reading of the open attempts as the
+  row's attempt attention, with no other read); without it no started Task is said to run. "Ready"
+  is the Runtime's Ready to start group (the Now's also counts continuations). Away from the wait
+  step: `TaskProgress` compact, "N of M tasks done" with its cancelled, ended or on hold Tasks on
+  the right ("1 on hold") and the bar (a stacked bar above 24 Tasks);
+  **No tasks yet** (muted) when the Specification has no Tasks, an explicit unknown/invalid text,
+  and nothing for an abandoned run.
 
 Both bars have the compact height and the same alignment, and their empty part is the
 `progress-track` token of the DS `Progress`, shared with the Overview's Now. **Narrow rows read as

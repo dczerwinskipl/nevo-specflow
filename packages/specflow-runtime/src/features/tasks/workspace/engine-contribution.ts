@@ -302,24 +302,30 @@ export function createEngineWorkspaceTasks(
 }
 
 /**
- * The Requires attention items open agent attempts add (`attempt-interrupted`,
- * `attempt-outcome-unknown`: the Specification's own and its Tasks'), from the same reading as the
- * workspace `tasks` section, for the Specifications list row (dogfood round 5, D9): an interrupted
- * attempt needs the owner there as on the Overview. `undefined` when the Tasks cannot be read now.
+ * A Specifications list row's open attempts (dogfood round 5, D9), from the same reading as the
+ * workspace `tasks` section: the Requires attention items they add (`attempt-interrupted`,
+ * `attempt-outcome-unknown`: the Specification's own and its Tasks'), so an interrupted attempt
+ * needs the owner there as on the Overview, and the Tasks' active works, so the row counts the
+ * running Tasks as the Overview's Now does. `undefined` when the Tasks cannot be read now.
  */
-export function createEngineAttemptAttention(
+export function createEngineRowAttempts(
   source: TaskEngine,
   agentTurns?: AgentTurnActivitySource,
-): (specId: string) => Promise<WorkspaceAttention[] | undefined> {
+): (
+  specId: string,
+) => Promise<{ attention: WorkspaceAttention[]; works: ActiveWork[] } | undefined> {
   const tasks = createEngineWorkspaceTasks(source, agentTurns);
 
   return async (specId) => {
     const { section } = await tasks(specId);
 
     return section.state === 'available'
-      ? section.data.attention.filter(
-          (item) => item.code === ATTEMPT_INTERRUPTED || item.code === ATTEMPT_OUTCOME_UNKNOWN,
-        )
+      ? {
+          attention: section.data.attention.filter(
+            (item) => item.code === ATTEMPT_INTERRUPTED || item.code === ATTEMPT_OUTCOME_UNKNOWN,
+          ),
+          works: section.data.activeWorks,
+        }
       : undefined;
   };
 }

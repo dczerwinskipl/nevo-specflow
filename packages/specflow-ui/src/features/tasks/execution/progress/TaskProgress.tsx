@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { RUNNING_WORK_STATES, type ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { useTranslation } from 'react-i18next';
 import { ProgressDistribution, Typography, cn, type ProgressDistributionPart } from '@nevo/ui';
 import type { TaskProgressData } from '../../../specs/read-model';
@@ -48,9 +48,6 @@ function taskProgressSummary(
     : count;
 }
 
-/** The open attempts whose work runs now (the Task bar's "running"). */
-const RUNNING: ReadonlySet<ActiveWork['state']> = new Set(['working', 'stopping', 'owner-working']);
-
 /**
  * The Tasks' work by state, as NOW's Task bar counts it: work that runs now (an agent's Turn, a
  * person's attempt) and Tasks started but idle (the rest of the Runtime's "In progress" group).
@@ -59,7 +56,7 @@ export function taskWorkStatesOf(
   activeWorks: readonly ActiveWork[],
   inProgress: number | undefined,
 ): { readonly running: number; readonly started: number } {
-  const running = activeWorks.filter((work) => RUNNING.has(work.state)).length;
+  const running = activeWorks.filter((work) => RUNNING_WORK_STATES.has(work.state)).length;
 
   return { running, started: Math.max(0, (inProgress ?? 0) - running) };
 }
@@ -90,17 +87,26 @@ export function taskWorkParts(
  * NOW's Task progress at the wait step (owner, 2026-12-11): "5 of 12 tasks done" and, at its right,
  * "1 running · 4 ready"; the bar over the full width of NOW, the same width as the phase bar above
  * it. `ready` counts every Task Next may start (started ones ready to continue included).
+ *
+ * `compact`: the same words and bar on a Specifications list row, in the row's grammar (body text,
+ * the compact bar, as `TaskProgress` compact); `label` names the Specification for assistive
+ * technology, which does not see the row. The list's `ready` is the Runtime's Ready to start group.
  */
 export function NowTaskProgress({
   progress,
   running,
   started,
   ready,
+  variant = 'block',
+  label,
 }: {
   readonly progress: TaskProgressData;
   readonly running: number;
   readonly started: number;
   readonly ready: number;
+  readonly variant?: 'block' | 'compact';
+  /** Compact only: names the Specification in the bar's accessible summary. */
+  readonly label?: string;
 }) {
   const { t } = useTranslation();
   const count = t('taskOverview.progress.tasksDone', {
@@ -119,6 +125,26 @@ export function NowTaskProgress({
   ]
     .filter(Boolean)
     .join(' · ');
+
+  if (variant === 'compact') {
+    return (
+      <span className="flex min-w-0 flex-col gap-1" data-task-progress="">
+        <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+          <span className="min-w-0 text-content-secondary">{count}</span>
+          {side ? (
+            <span className="min-w-0 text-content-muted" data-task-progress-side="">
+              {side}
+            </span>
+          ) : null}
+        </span>
+        <ProgressDistribution
+          parts={parts}
+          size="compact"
+          aria-label={label ? `${label}. ${summary}` : summary}
+        />
+      </span>
+    );
+  }
 
   return (
     <div className="grid min-w-0 gap-2 border-t border-divider pt-3" data-now-tasks-progress="">

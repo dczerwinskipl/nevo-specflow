@@ -265,6 +265,18 @@ export const OverviewEmpty: Story = {
 };
 
 /**
+ * `element` once the document it belongs to has appeared: the first read of a document the
+ * disclosure opens fades it in from opacity 0 (`initial-content-appearance`, after the loading
+ * placeholder), so its text is in the DOM before it can be seen.
+ */
+async function afterAppearance(element: HTMLElement): Promise<HTMLElement> {
+  const appearing = element.closest<HTMLElement>('.initial-content-appearance');
+  await Promise.all((appearing?.getAnimations() ?? []).map((animation) => animation.finished));
+
+  return element;
+}
+
+/**
  * The Task screen (spec §5.2): the scope row expands `task.md` in place, NOW then the Task's
  * Sessions in Main, Notes in Secondary; All sessions only when the read has more.
  */
@@ -276,7 +288,9 @@ export const TaskScreen: Story = {
     const show = await canvas.findByRole('button', { name: 'Show task scope' }, { timeout: 10000 });
     await expect(show).toHaveAttribute('aria-expanded', 'false');
     show.click();
-    await expect(await canvas.findByText(/restore the project, document and scroll/)).toBeVisible();
+    await expect(
+      await afterAppearance(await canvas.findByText(/restore the project, document and scroll/)),
+    ).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Hide task scope' })).toHaveAttribute(
       'aria-expanded',
       'true',
@@ -346,7 +360,9 @@ export const TaskScreenBaselineScope: Story = {
     await expect(await scope.findByText('Initial content only')).toBeVisible();
     await expect(scope.getByRole('button', { name: 'Use as scope' })).toBeVisible();
     scope.getByRole('button', { name: 'Show task scope' }).click();
-    await expect(await scope.findByText(/identity provider redirected them away/)).toBeVisible();
+    await expect(
+      await afterAppearance(await scope.findByText(/identity provider redirected them away/)),
+    ).toBeVisible();
   },
 };
 /**

@@ -153,3 +153,21 @@ the full execution model. Reference images (structure and density, not exact CSS
 7. Visual correction only: no Engine, Runtime, permission or workflow-semantics changes. Use
    existing Nevo UI components. Show representative renders, especially an ordinary day on a phone,
    Next available and blocked, a simple and an iterative Workflow panel.
+
+## Owner decision: primary action hierarchy in NOW (2026-12-11)
+
+Keep the documented one-primary rule: NOW highlights the most useful action in the current
+situation, and no action is highlighted when none deserves it.
+
+| Situation                          | Primary action                         |
+| ---------------------------------- | -------------------------------------- |
+| Agent working, Next start held     | Open session                           |
+| Agent waits for an answer          | Answer question                        |
+| Result needs confirmation          | Review result                          |
+| A Task can be started or continued | Run with agent                         |
+| Several Tasks available            | Run with agent on the recommended Task |
+
+Responsive priority: readability of content first, then compactness; actions stay on the right
+while the layout looks natural, not at any cost. A never-started Task shows its type instead of a
+guessed first step (no contract extension for one label). No further scope; final renders of the
+production components follow the fixes.

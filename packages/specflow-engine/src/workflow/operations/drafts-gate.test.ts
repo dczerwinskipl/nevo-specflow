@@ -189,7 +189,11 @@ describe('a drafts gate of the breakdown (content: non-baseline)', () => {
       `\`specs documents accept-initial ${SPEC} <document-id> --task <task-id> --expected-revision <revision>\``,
     );
     expect(refusal.message).toContain(`\`specs documents list ${SPEC} --task <task-id>\``);
-    expect(refusal.message).toContain(`\`tasks create ${SPEC} ... --content-file <file>\``);
+    // The agent planner is told to draft such Tasks first and list them, not the owner's way.
+    expect(refusal.message).toContain(
+      `create the draft first with its scope (\`tasks create ${SPEC} ... --content-file <file>\`), then list it`,
+    );
+    expect(refusal.message).not.toContain('leave it out of the `--tasks-file` list');
     // Nothing of the finish exists: no Task, no transition, no record written.
     expect(await stateOf(dependencies)).toEqual(before);
     expect(before.snapshot.index).toBeUndefined();
@@ -198,6 +202,34 @@ describe('a drafts gate of the breakdown (content: non-baseline)', () => {
       step: 'breakdown',
       attempt: 1,
     });
+  });
+
+  it('tells the owner to add Tasks by hand and keep them out of the --tasks-file list', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    for (let index = 0; index < 3; index += 1) {
+      await work(dependencies, specification);
+    }
+
+    await startSpecification(dependencies, owner);
+    const before = await stateOf(dependencies);
+
+    const refusal = await refusalOf(
+      finishStep(dependencies, {
+        subject: specification,
+        step: 'breakdown',
+        attempt: 1,
+        input: { tasks: [proposal('api')] },
+        actor: owner,
+      }),
+    );
+
+    expect(refusal.message).toContain('Task api "API v2" (task.md: content-baseline)');
+    // A Task the owner creates is manual: listing it would be refused, so the advice keeps it out.
+    expect(refusal.message).toContain(
+      `add it by hand instead (New task, or \`tasks create ${SPEC} ...\`, optionally with \`--content-file <file>\`) and leave it out of the \`--tasks-file\` list`,
+    );
+    expect(refusal.message).not.toContain('create the draft first');
+    expect(await stateOf(dependencies)).toEqual(before);
   });
 
   it('refuses a mix of five Tasks when one fails, leaving all five as they were', async () => {

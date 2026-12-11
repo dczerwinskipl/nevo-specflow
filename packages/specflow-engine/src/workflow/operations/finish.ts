@@ -3,7 +3,7 @@ import { activeAttempt, decide, findStep, type RunPosition } from '@nevo/workflo
 import { WorkflowError } from '../errors';
 import { exitGatesFor } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
-import { assertGatesSatisfied } from '../gates/read';
+import { assertGatesSatisfied, type DraftsAdvice } from '../gates/read';
 import {
   assertActorShape,
   assertFinishInput,
@@ -322,6 +322,7 @@ export async function planFinish(
     decision,
     taskDecisions,
     ...(request.input.feedback !== undefined ? { feedback: request.input.feedback } : {}),
+    advice: request.actor.class === 'agent' ? 'agent' : 'owner',
   });
   const [summary] = finishSummaries(request);
   if (forOwner) {
@@ -430,6 +431,8 @@ export interface FinishCompletion {
   readonly decision: Decision;
   readonly taskDecisions: readonly TaskDecision[];
   readonly feedback?: string;
+  /** Whose fix a refused `drafts` gate describes: an agent planner's or the owner's. */
+  readonly advice: DraftsAdvice;
 }
 
 /**
@@ -495,6 +498,7 @@ export async function completeFinish(
           planned: (taskId) => context.set.plannedTaskDocument(taskId),
         })
       : undefined,
+    completion.advice,
   );
 
   const held =

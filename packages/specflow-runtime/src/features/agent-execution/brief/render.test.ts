@@ -390,7 +390,8 @@ describe('agent brief', () => {
       "- Each draft Task's task.md is written, or its initial content accepted.",
     );
     expect(brief).toContain('nothing of it is applied, and the refusal names the Tasks to fix');
-    expect(brief).toContain('A Task that only your `--tasks-file` creates gets just the generated');
+    expect(brief).toContain('A Task that only the `--tasks-file` creates gets just the generated');
+    expect(brief).toContain('An agent planner creates such a draft first');
   });
 
   it('tells a single-exit step to finish without --result', () => {

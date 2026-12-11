@@ -49,8 +49,9 @@ export interface DocumentGate {
   readonly scope: WorkflowGateScope;
   readonly requiredSections: readonly string[];
   /**
-   * `non-baseline`: no registered document of the type may hold only its initial content (content
-   * state `baseline`). Absent when the file declares none, so the gate keeps its revision.
+   * `non-baseline`: the document that satisfies the gate (one registered document of the type with
+   * every required section) must also be past its initial content (content state not `baseline`).
+   * Absent when the file declares none, so the gate keeps its revision.
    */
   readonly content?: WorkflowGateContent;
 }

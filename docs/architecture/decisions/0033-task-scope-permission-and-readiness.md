@@ -60,20 +60,29 @@ keeps writing its own drafts' `task.md`: that right comes from `produces: tasks`
   names what the content is not, not who wrote it.
 - A gate scope `drafts`, valid only in an exit gate of a step that produces Tasks, judges the gate
   on each Task the step owns as a draft, in the state the finish would leave (new drafts with the
-  `task.md` the same change writes, so `baseline`; revised drafts as they are; dropped and manual
-  drafts not judged); every such draft must satisfy the gate in its own Task scope (for `task`, its
-  single `task.md`). No drafts: the gate shows as satisfied, but a finish whose list creates new
-  Tasks is refused, since those get only their generated `task.md`. Unsatisfied: the status and the refusal name every
-  failing Task (id, title, document, reason) and how to fix it.
+  `task.md` the same change writes, so `baseline`; revised drafts as they are; dropped drafts not
+  judged); every such draft must satisfy the gate in its own Task scope (for `task`, its single
+  `task.md`). Unsatisfied: the status and the refusal name every failing Task (id, title, document,
+  reason) and how to fix it, for the actor who finishes.
+- **The gate judges only the drafts the step itself produced** (origin `produced` by the step: the
+  Tasks its attempts create with `tasks create` and the Tasks its finish's list creates). A manual
+  Task, one the owner creates by hand (New task, `tasks create`), is never judged, also when the
+  owner creates it while the Breakdown runs. In practice the gate applies to the drafts the step's
+  attempts make. No drafts: the gate shows as satisfied, but a finish whose list creates new Tasks
+  is refused, since those get only their generated `task.md`. The fix differs by actor: an agent
+  planner creates the draft first (`tasks create --content-file`) and lists it; an owner adds the
+  Task by hand and leaves it out of the `--tasks-file` list, since a list entry naming a Task
+  created by hand is refused (a breakdown cannot revise it).
 - `accept-initial` is a documents operation for Specification and Task registries: the registry
   entry drops `baselineRevision` in one Engine change, the file is unchanged, and a document past
   its initial content is a no-op. Owner: HTTP `document-operations` and
-  `specs documents accept-initial`; agent: broker `documents.accept-initial`, admitted like `documents.save` and judged
-  by the #360 rule (a planner accepts its drafts' `task.md`; a Task attempt cannot accept a
-  read-only one).
+  `specs documents accept-initial`; agent: broker `documents.accept-initial`, admitted like
+  `documents.save` and judged by the #360 rule (a planner accepts its drafts' `task.md`; a Task
+  attempt cannot accept a read-only one).
 - The `specification-standard` Breakdown declares the gate, in the repository's definitions and in
   the Engine's shipped seed alike. It stays optional configuration: projects already installed are
-  not migrated (ADR 0017). Task workflows declare nothing. A finish's `--tasks-file` is not restricted and gains no fields: the gate decides.
+  not migrated (ADR 0017). Task workflows declare nothing. A finish's `--tasks-file` is not
+  restricted and gains no fields: the gate decides.
 - **Atomicity.** The exit gates are part of planning the finish (`completeFinish`), for the owner's
   finish, an agent's proposal and finalize, and a confirmation alike. A refused finish applies
   nothing: no Task, no `task.md`, no run, journal or transition change, no attempt commit, no claim
@@ -81,8 +90,10 @@ keeps writing its own drafts' `task.md`: that right comes from `produces: tasks`
 
 ## Consequences
 
-- An agent drafting Tasks writes each scope (`tasks create --content-file`, `specs documents save
---task`) or accepts the generated text; the brief and the refusal say so.
+- An agent drafting Tasks writes each scope (`tasks create --content-file`,
+  `specs documents save --task`) or accepts the generated text; the brief and the refusal say so.
+- An owner finishing a Breakdown adds Tasks by hand and leaves them out of the `--tasks-file`
+  list; the refusal tells the owner that, the brief and the CLI help say both ways.
 - The content state `authored` now also covers accepted initial content; texts say "written or
   accepted". The contract value is unchanged.
 - Projects whose installed definitions predate this keep their Breakdown without the gate until

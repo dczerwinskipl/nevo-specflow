@@ -243,7 +243,7 @@ describe('startLines', () => {
       'Finish needs: --tasks-file <path>. List every draft Task.',
       'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
       "- Each draft Task's task.md is written, or its initial content accepted.",
-      'A Task that only your `--tasks-file` creates gets just the generated `task.md`, which does not count as written: draft such Tasks with `tasks create` first and write or accept their `task.md` before you finish.',
+      'A Task that only the `--tasks-file` creates gets just the generated `task.md`, which does not count as written. An agent planner creates such a draft first (`tasks create --content-file`, or write or accept its `task.md`) and then lists it; an owner adds Tasks by hand (New task or `tasks create`) and leaves them out of the `--tasks-file` list, as Tasks created by hand are not judged.',
     ]);
   });
 });

@@ -86,10 +86,34 @@ function draftDocumentName(documentId: string | undefined, documentType: string)
 }
 
 /**
- * How one unsatisfied gate reads in a refusal. A `drafts` gate names each failing Task and its
- * document, and says how to fix it: write the content, or accept the initial content as it is.
+ * Who a `drafts` gate refusal advises: an agent planner drafts with `tasks create` and lists the
+ * draft; an owner's Tasks created by hand are manual, never judged and never listed. Absent: both.
  */
-function refusalText(gate: GateStatus): string {
+export type DraftsAdvice = 'agent' | 'owner';
+
+/** How to fix a draft whose document is still at its initial content, for whoever finishes. */
+function initialContentAdvice(specId: string, advice: DraftsAdvice | undefined): string {
+  const write = `write it (\`specs documents save ${specId} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`) or accept its initial content as it is (\`specs documents accept-initial ${specId} <document-id> --task <task-id> --expected-revision <revision>\`); the revision is the document's in \`specs documents list ${specId} --task <task-id>\``;
+  const agent = `A Task that only your \`--tasks-file\` creates gets just its generated document: create the draft first with its scope (\`tasks create ${specId} ... --content-file <file>\`), then list it.`;
+  const owner = `A Task that only the \`--tasks-file\` creates cannot pass: add it by hand instead (New task, or \`tasks create ${specId} ...\`, optionally with \`--content-file <file>\`) and leave it out of the \`--tasks-file\` list; Tasks created by hand are not judged.`;
+  const listed = `For a draft the step produced, ${write}.`;
+
+  switch (advice) {
+    case 'agent':
+      return `${listed} ${agent} Then finish again.`;
+    case 'owner':
+      return `${listed} ${owner} Then finish again.`;
+    case undefined:
+      return `${listed} An agent planner: ${agent} An owner: ${owner} Then finish again.`;
+  }
+}
+
+/**
+ * How one unsatisfied gate reads in a refusal. A `drafts` gate names each failing Task and its
+ * document, and says how to fix it for whoever finishes (`advice`): write the content, or accept
+ * the initial content as it is; and what to do about a Task only the finish's list would create.
+ */
+function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
   if (gate.drafts === undefined) {
     return `${gate.label} (${gate.reason ?? 'unsatisfied'})`;
   }
@@ -100,9 +124,8 @@ function refusalText(gate: GateStatus): string {
         `Task ${draft.taskId} "${draft.title}" (${draftDocumentName(draft.documentId, gate.documentType)}: ${draft.reason})`,
     )
     .join(', ');
-  const specId = gate.scope.specId;
   const initial = gate.drafts.some((draft) => draft.reason === 'content-baseline')
-    ? ` A document at its initial content is written (\`specs documents save ${specId} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`, or a draft created with \`tasks create ${specId} ... --content-file <file>\`) or its initial content accepted as it is (\`specs documents accept-initial ${specId} <document-id> --task <task-id> --expected-revision <revision>\`); the revision is the document's in \`specs documents list ${specId} --task <task-id>\`. Then finish again.`
+    ? ` ${initialContentAdvice(gate.scope.specId, advice)}`
     : '';
 
   return `${gate.label}: not yet for ${tasks}.${initial}`;
@@ -118,12 +141,17 @@ export class GateUnsatisfiedError extends WorkflowError {
   /** Every unsatisfied gate, in declared order. */
   readonly gates: readonly GateStatus[];
 
-  constructor(phase: 'entry' | 'exit', step: GateStep, gates: readonly GateStatus[]) {
+  constructor(
+    phase: 'entry' | 'exit',
+    step: GateStep,
+    gates: readonly GateStatus[],
+    advice?: DraftsAdvice,
+  ) {
     super(
       'WORKFLOW_GATE_UNSATISFIED',
       sentence(
         `The step "${step.title}" cannot ${phase === 'entry' ? 'start' : 'finish'} yet: ${gates
-          .map(refusalText)
+          .map((gate) => refusalText(gate, advice))
           .join('; ')}`,
       ),
     );
@@ -148,6 +176,7 @@ export async function assertGatesSatisfied(
   step: GateStep,
   gates: readonly DocumentGate[],
   drafts?: GateDrafts,
+  advice?: DraftsAdvice,
 ): Promise<void> {
   if (gates.length === 0) {
     return;
@@ -157,6 +186,6 @@ export async function assertGatesSatisfied(
     (gate) => gate.status === 'unsatisfied',
   );
   if (unsatisfied.length > 0) {
-    throw new GateUnsatisfiedError(phase, step, unsatisfied);
+    throw new GateUnsatisfiedError(phase, step, unsatisfied, advice);
   }
 }

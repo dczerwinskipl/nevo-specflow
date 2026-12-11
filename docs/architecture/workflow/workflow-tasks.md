@@ -148,12 +148,24 @@ registry entry records that text as the initial content (content state `baseline
 one-line label, not the scope. A producing step may require each draft's scope to be past that first
 text with an exit gate `type: document`, `documentType: task`, `scope: drafts`,
 `content: non-baseline` ([gates](workflow-definitions-and-gates.md#document-and-section-gates),
-issue 361). The `specification-standard` Breakdown declares it, in this repository's definitions and in the Engine's shipped seed (installed projects are not migrated). Its drafts then need a
+issue 361). The `specification-standard` Breakdown declares it, in this repository's definitions
+and in the Engine's shipped seed (installed projects are not migrated). Its drafts then need a
 `task.md` that was written (the draft created with `tasks create --content-file`, or saved with
 `specs documents save <spec-id> task --task <task-id>`) or whose initial content was accepted as it
-is (`specs documents accept-initial <spec-id> task --task <task-id>`). A finish whose list creates a
-new Task can therefore not pass that gate: the agent or person drafts such Tasks first. The gate is
-judged on the state the finish would leave and refuses it whole (nothing of it is applied).
+is (`specs documents accept-initial <spec-id> task --task <task-id>`). The gate is judged on the
+state the finish would leave and refuses it whole (nothing of it is applied).
+
+The gate judges only the drafts the step itself produced: the Tasks its attempts create and the
+Tasks its finish's list creates. A manual Task (created by hand, New task or `tasks create` by the
+owner) is never judged, also when it is created while the Breakdown runs, so in practice the gate
+applies to the drafts the step's attempts make. A finish whose list creates a new Task can
+therefore not pass that gate, and the fix depends on who finishes:
+
+- An agent planner creates the draft first, with its scope (`tasks create --content-file`, or writes
+  or accepts its `task.md` afterwards), then lists it in the `--tasks-file`.
+- An owner adds the Task by hand (New task, or `tasks create`, optionally with `--content-file`) and
+  leaves it out of the `--tasks-file` list: a list entry naming a Task created by hand is refused
+  (a breakdown cannot revise it), and Tasks created by hand are not judged.
 
 ### Status
 

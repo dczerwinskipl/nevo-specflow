@@ -44,7 +44,10 @@ export const GATE_UNSATISFIED_REASONS = [
   'sections-missing',
   /** The only documents of the type with a file could not be read. */
   'unreadable',
-  /** `content: non-baseline`: a document of the type still holds only its initial content. */
+  /**
+   * `content: non-baseline`: no document of the type meets every condition; one has every required
+   * section but still holds only its initial content.
+   */
   'content-baseline',
 ] as const;
 export type GateUnsatisfiedReason = (typeof GATE_UNSATISFIED_REASONS)[number];
@@ -60,14 +63,14 @@ export interface GateStatus {
   readonly documentType: string;
   /** The section headings the document needs, in declared order (may be empty). */
   readonly requiredSections: readonly string[];
-  /** `non-baseline`: no document of the type may still hold only its initial content. */
+  /** `non-baseline`: the document that satisfies the gate must be past its initial content. */
   readonly content?: 'non-baseline';
   readonly scope: GateStatusScope;
   readonly status: 'satisfied' | 'unsatisfied';
   /**
    * Satisfied: the document that satisfies it; `sections-missing`: the closest document;
    * `unreadable`: the first document that could not be read; `content-baseline`: the first document
-   * still at its initial content. Never set on a `drafts` gate (each draft names its own).
+   * with every required section still at its initial content. Never set on a `drafts` gate (each draft names its own).
    */
   readonly documentId?: string;
   /** A `drafts` gate: the reason of its first failing draft. */

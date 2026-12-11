@@ -1300,7 +1300,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--tasks-file <path>",
         "long": "--tasks-file",
         "required": false,
-        "description": "A step that produces Tasks: YAML/JSON list of the complete draft Tasks. A Task only this list creates gets just its generated task.md; when the step requires written or accepted task.md (see \"workflow start\"), create the draft first (tasks create --content-file) or accept its task.md (specs documents accept-initial)"
+        "description": "A step that produces Tasks: YAML/JSON list of the complete draft Tasks. A Task only this list creates gets just its generated task.md, which a step requiring written or accepted task.md (see \"workflow start\") refuses: an agent planner creates the draft first (tasks create --content-file) and lists it; an owner adds Tasks by hand (tasks create) and leaves them out of this list"
       },
       {
         "flags": "--task-decisions-file <path>",

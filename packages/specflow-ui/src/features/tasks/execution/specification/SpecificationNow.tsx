@@ -59,6 +59,8 @@ export interface SpecificationNowProps {
   readonly onOpenReadyTasks?: () => void;
   readonly onOpenDocument: (documentId: string) => void;
   readonly onOpenHistory: () => void;
+  /** Opens the Specification's Workflow inspector (the header's "Workflow"). */
+  readonly onOpenWorkflow?: () => void;
   /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
   readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
 }
@@ -140,6 +142,7 @@ function SpecificationNowBlock({
   onOpenReadyTasks,
   onOpenDocument,
   onOpenHistory,
+  onOpenWorkflow,
   onOpenFeedback,
   documentName,
   projection,
@@ -309,7 +312,7 @@ function SpecificationNowBlock({
           ? documentName(gate.documentId)
           : undefined
       }
-      onOpenHistory={onOpenHistory}
+      {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
       {...(summary ? { summary } : {})}
       {...(phases
         ? {

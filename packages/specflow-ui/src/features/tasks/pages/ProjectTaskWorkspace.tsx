@@ -13,7 +13,10 @@ import {
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
-import { ApplicationLocationIdentity } from '../../../app/navigation/ApplicationLocation';
+import {
+  ApplicationLocationIdentity,
+  type LocationParent,
+} from '../../../app/navigation/ApplicationLocation';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { TaskDocumentEditorHost, taskDocumentStack } from '../../documents';
 import { useSpecificationWorkspace } from '../../specs/read-model';
@@ -34,14 +37,18 @@ export interface ProjectTaskWorkspaceProps {
   readonly specId: string;
   readonly task: FullTaskData;
   readonly resource: TaskResourceFacts;
-  /** The header Back of the stacked page (Narrow): "Back to Tasks". */
+  /** The header Back of the stacked page (Narrow): "Back to Tasks" or "Back to Overview". */
   readonly back: AppWorkspaceBack;
+  /** The trail's parent crumb: the screen the Task was opened from (Back's own target). */
+  readonly trailParent?: LocationParent;
   readonly stale?: boolean;
   readonly onRetry?: () => void;
   /** Reads the Task again (revision conflicts); resolves with the latest Task. */
   readonly reload: () => Promise<FullTaskData | undefined>;
   /** Narrow: opens the Task history as a pushed page (the header's history toggle). */
   readonly onOpenHistory: () => void;
+  /** Opens the Task's Workflow inspector (Secondary on split layouts, a stacked screen on Narrow). */
+  readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback: (ref: FeedbackRef) => void;
 }
@@ -84,10 +91,12 @@ function Workspace({
   task,
   resource,
   back,
+  trailParent,
   stale,
   onRetry,
   reload,
   onOpenHistory,
+  onOpenWorkflow,
   onOpenFeedback,
 }: ProjectTaskWorkspaceProps) {
   const { t } = useTranslation();
@@ -153,6 +162,7 @@ function Workspace({
                   view="task"
                   specId={specId}
                   detailLabel={task.id}
+                  {...(trailParent ? { parent: trailParent } : {})}
                 />
               }
               icon={productIcons.task.item}
@@ -197,6 +207,7 @@ function Workspace({
                       : {})}
                     onOpenDocument={openDocument}
                     onOpenHistory={onOpenHistory}
+                    {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
                     onOpenFeedback={onOpenFeedback}
                     onReload={() => void reload()}
                   />

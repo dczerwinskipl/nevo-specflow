@@ -40,6 +40,7 @@ import {
   SpecificationWorkflowProvider,
   useSpecificationExitActions,
   feedbackStack,
+  specificationInspectorStack,
   type FeedbackRef,
 } from '../../tasks';
 import { productIcons } from '../../../shared/product-icons';
@@ -150,6 +151,11 @@ function SpecificationWorkspaceInner({
     recordOpen(secondaryNavigation.open(historyStack, { specId }), false);
   }, [secondaryNavigation, specId, recordOpen]);
 
+  // The Workflow inspector: a flow over the Activity history (split), a stacked screen (Narrow).
+  const handleOpenWorkflow = useCallback(() => {
+    recordOpen(secondaryNavigation.open(specificationInspectorStack, { specId }), false);
+  }, [secondaryNavigation, specId, recordOpen]);
+
   const handleOpenFeedback = useCallback(
     (ref: FeedbackRef, taskId?: string) => {
       // The one Feedback view: Back (or Close) returns to where the reader came from.
@@ -227,6 +233,7 @@ function SpecificationWorkspaceInner({
       openRepository: () => onOpenRepository?.(),
       openChanges: (source) => onOpenChanges?.(source),
       openHistory: handleOpenHistory,
+      openWorkflow: handleOpenWorkflow,
       openFeedback: handleOpenFeedback,
       openNewSession: () => onNewSession?.(),
       refresh: () => {
@@ -247,6 +254,7 @@ function SpecificationWorkspaceInner({
       onOpenChanges,
       handleOpenDoc,
       handleOpenHistory,
+      handleOpenWorkflow,
       handleOpenFeedback,
       onOpenTasks,
       secondaryNavigation,

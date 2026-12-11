@@ -160,6 +160,7 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
         onOpenTask={(taskId, section) => runtime.openTask(taskId, section)}
         onOpenDocument={(documentId) => runtime.openDoc(documentId)}
         onOpenHistory={runtime.openHistory}
+        onOpenWorkflow={runtime.openWorkflow}
         onOpenFeedback={runtime.openFeedback}
         fallback={preparationShown ? <PreparationSection startSession={data.startSession} /> : null}
       />

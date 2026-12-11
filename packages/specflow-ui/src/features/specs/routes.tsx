@@ -279,6 +279,11 @@ function SpecificationRouteScreen() {
           params: { specId, taskId },
           search: { collection },
           ...(section ? { hash: TASK_SECTION_HEADINGS[section] } : {}),
+          // The Task's Back steps back to this Overview visit (spec §5.7).
+          state: {
+            specflowTaskReturnTo: 'overview',
+            specflowTaskReturnIndex: router.state.location.state.__TSR_index,
+          },
         });
       }}
       onOpenTasks={(target) =>

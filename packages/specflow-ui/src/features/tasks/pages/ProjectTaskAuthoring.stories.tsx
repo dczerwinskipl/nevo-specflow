@@ -281,3 +281,30 @@ export const TaskScreenLongNames: Story = {
 export const TaskScreenPolish: Story = {
   args: { scenario: 'started', notes: true, locale: 'pl' },
 };
+/**
+ * NOW's "Workflow" entry on the Task screen opens the Task's Workflow inspector (spec §5.7): the
+ * active step, its results with where each goes, the path so far and the definition's steps.
+ */
+export const TaskScreenWorkflow: Story = {
+  tags: ['capture'],
+  args: { scenario: 'started' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const entry = await waitFor(
+      () => {
+        const button = canvasElement.querySelector<HTMLElement>('[data-now-workflow-entry]');
+        if (!button) {
+          throw new Error('NOW has no Workflow entry yet');
+        }
+
+        return button;
+      },
+      { timeout: 10000 },
+    );
+    entry.click();
+    await expect(
+      await canvas.findByRole('region', { name: 'Where it is now' }, { timeout: 5000 }),
+    ).toBeVisible();
+    await expect(canvas.getByRole('region', { name: /^All steps/ })).toBeVisible();
+  },
+};

@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote, Typography } from '@nevo/ui';
+import { TextAction } from '../../../shared/actions';
+import { productIcons } from '../../../shared/product-icons';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { subscribeTaskAttention } from '../overview/attentionRequests';
 import { NowOperationsMenu } from './NowOperationsMenu';
@@ -61,8 +63,11 @@ export interface WorkflowNowProps {
   readonly summary?: ReactNode;
   /** The subject is on hold (a Task): Now leads with it and its reason. */
   readonly hold?: { readonly reason?: string };
-  /** Opens the subject's workflow history from the ⋯ menu. */
-  readonly onOpenHistory?: () => void;
+  /**
+   * Opens the subject's Workflow inspector: the header's named "Workflow" entry (spec §5.3). Return,
+   * the step id and the workflow revision are there, not in the ⋯ menu.
+   */
+  readonly onOpenWorkflow?: () => void;
   /** The phase bar heading (Specification, O4 = D). */
   readonly phase?: NowBlockProps['phase'];
   /** Last completed (B1), in place of the latest hand-off. */
@@ -107,12 +112,13 @@ function previewOf(position: WorkflowActionProjection['position']): PinPreview |
 }
 
 /**
- * The Now block with its workflow actions: Start (a Task's first start confirms its binding), Finish
- * step and Return to an earlier step, each from the projection. Only the main action is a button
- * (an unmet gate's fix when every result needs it, with Finish step beside it); Return, an
- * unavailable Finish step, Workflow history and the step id and revision are in the ⋯ menu. The
+ * The Now block with its workflow actions: Start (a Task's first start confirms its binding) and
+ * Finish step, each from the projection. Only the main action is a button (an unmet gate's fix when
+ * every result needs it, with Finish step beside it); an unavailable Finish step and Hand to agent
+ * beside another secondary are in the ⋯ menu. "Workflow" beside it opens the inspector, where Return,
+ * the step id and the revision are (spec §5.3); the Workflow history is the page header's. The
  * finish draft lives here, so a gate action can close the Finish dialog and the owner can come back
- * to it unchanged.
+ * to it unchanged. Return also opens here from a NOW attention row ("return to an earlier step").
  */
 export function WorkflowNow({
   subject,
@@ -126,7 +132,7 @@ export function WorkflowNow({
   gateAction,
   gateDocument,
   summary,
-  onOpenHistory,
+  onOpenWorkflow,
   hold,
   specification,
   phase,
@@ -304,11 +310,6 @@ export function WorkflowNow({
           },
         }
       : undefined;
-  };
-
-  const openReturn = () => {
-    commands.returnTo.reset();
-    setDialog('return');
   };
 
   const startLabel =
@@ -497,28 +498,6 @@ export function WorkflowNow({
       </Button>
     ) : undefined);
 
-  const returnTargets = actions.return?.targets ?? [];
-  // A return to the step the run is at starts it again: say so, not "Return to" where it is.
-  const returnLabel = () => {
-    const only = returnTargets.length === 1 ? returnTargets[0] : undefined;
-    if (!only) {
-      return t('workflowExecution.now.return');
-    }
-
-    const current =
-      position.kind === 'active' || position.kind === 'waiting' ? position.step.id : undefined;
-
-    return only.step === current
-      ? t('workflowExecution.now.restart', { step: only.title })
-      : t('workflowExecution.now.returnTo', { step: only.title });
-  };
-
-  const technicalStep =
-    position.kind === 'active' || position.kind === 'waiting'
-      ? position.step.id
-      : position.kind === 'ready'
-        ? position.next.step.id
-        : undefined;
   const menu = (
     <NowOperationsMenu
       operations={[
@@ -528,16 +507,6 @@ export function WorkflowNow({
                 id: 'hand-to-agent',
                 label: t('workflowExecution.now.handToAgent'),
                 onSelect: () => setDialog('hand'),
-                disabled: busy,
-              },
-            ]
-          : []),
-        ...(actions.return
-          ? [
-              {
-                id: 'return',
-                label: returnLabel(),
-                onSelect: openReturn,
                 disabled: busy,
               },
             ]
@@ -553,29 +522,47 @@ export function WorkflowNow({
             ]
           : []),
       ]}
-      {...(onOpenHistory ? { onOpenHistory } : {})}
       note={[
         ...(gateBlocksFinish && !finishIsSecondary
           ? [t('workflowExecution.now.finishAfterGate')]
           : []),
         ...(tasksBlockFinish ? [t('workflowExecution.now.finishAfterTasks')] : []),
-        ...(projection.workflow
-          ? [
-              t(
-                technicalStep
-                  ? 'workflowExecution.now.technicalStep'
-                  : 'workflowExecution.now.technical',
-                {
-                  step: technicalStep,
-                  title: projection.workflow.title,
-                  version: projection.workflow.version,
-                },
-              ),
-            ]
-          : []),
       ]}
     />
   );
+  // The named Workflow entry (inspection and Return): a quiet link beside the step title of the
+  // phase heading, a ghost button beside "Now" (the accepted mock's two headings).
+  const workflowEntry = onOpenWorkflow ? (
+    phase ? (
+      <TextAction
+        chevron="navigate"
+        className="text-body-sm"
+        onClick={onOpenWorkflow}
+        data-now-workflow-entry=""
+      >
+        {t('workflowExecution.inspector.open')}
+      </TextAction>
+    ) : (
+      <Button
+        variant="ghost"
+        size="sm"
+        leadingIcon={productIcons.workflowStep}
+        onClick={onOpenWorkflow}
+        data-now-workflow-entry=""
+      >
+        {t('workflowExecution.inspector.open')}
+      </Button>
+    )
+  ) : undefined;
+  const headerActions =
+    agentNow?.keepsMenu === false ? (
+      workflowEntry
+    ) : (
+      <>
+        {workflowEntry}
+        {menu}
+      </>
+    );
 
   // The Overview's Return also opens from Requires attention (a "return to an earlier step" item).
   const canReturn = actions.return !== undefined;
@@ -737,8 +724,9 @@ export function WorkflowNow({
           )
         }
         starting={starting}
-        // The agent's attempt names its own state; a stop that waits for proof locks the menu.
-        menu={agentNow?.keepsMenu === false ? undefined : menu}
+        // The agent's attempt names its own state; a stop that waits for proof locks the menu (the
+        // inspector stays reachable and says why Return waits).
+        menu={headerActions}
         summary={summary}
         {...(agentNow?.executor ? { executor: agentNow.executor } : {})}
         {...(agentNow?.activity ? { activity: agentNow.activity } : {})}

@@ -27,6 +27,7 @@ import { WorkflowNow } from '../WorkflowNow';
 import { needsPolling } from './agentAttempt';
 import { ContinueDialog } from './ContinueDialog';
 import { POLL_MS, usePolling } from './usePolling';
+import { returnHeld } from '../inspector/inspectorModel';
 import {
   ATTEMPT_ID,
   agentAttemptProjection,
@@ -820,13 +821,15 @@ describe('a return that waits for the agent to stop', () => {
     await waitFor(() => expect(stop).toHaveBeenCalledOnce());
   });
 
-  it('keeps Return in the menu once the agent stopped, and offers no dead button', () => {
+  it('keeps Return available in Workflow once the agent stopped, and offers no dead button', () => {
     const { container } = renderNow('return-next-action');
 
     expect(screen.getByText(/the agent has stopped/)).toBeTruthy();
-    expect(screen.getByText(/choose Return in the menu/)).toBeTruthy();
+    expect(screen.getByText(/choose Return… in Workflow/)).toBeTruthy();
     expect(actions(container)).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Workflow operations' })).toBeTruthy();
+    // The inspector offers Return (spec §5.3); only a stop still waiting for proof holds it.
+    expect(returnHeld(agentAttemptProjection('return-next-action'), false)).toBeUndefined();
+    expect(returnHeld(agentAttemptProjection('return-requested'), false)).toBe('return-requested');
   });
 });
 

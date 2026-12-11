@@ -48,9 +48,10 @@ Specification Overview and the Tasks page are described in
    `ready`, `active`, `waiting`, `blocked`, `terminal`) and the actions allowed now. It never branches
    on step ids, never invents results and never mutates to discover actions.
 2. **Titles, not ids.** Steps, workflows, transitions and returns are shown by their title. The step id
-   and the workflow revision are detail: only in the Now block's ⋯ note ("Step implement · Standard
-   Task rev 1") and the history meta, for a Specification and a Task alike. An attempt number is
-   shown only from the second attempt on ("Attempt 2 · …").
+   and the workflow revision are detail: only in the [Workflow inspector](#workflow-inspector)'s
+   header ("Version 1 · rev-std-1 · step implement"), the history meta and, for the revision, the
+   Specification's Details; for a Specification and a Task alike. An attempt number is shown only
+   from the second attempt on ("Attempt 2 · …").
 3. **Only allowed actions are shown.** A disallowed action is omitted. When nothing is allowed and the
    reason is not evident, one sentence says why. Exception: **Put on hold** during an active attempt
    stays visible, disabled, with its reason ("finish or return the current step first").
@@ -153,10 +154,12 @@ In reading order:
    alike (one rule, `nowActionPlan`). Finish step is the main action while some result can be taken.
    When every result waits for an unmet gate whose document exists, opening it is the main action
    ("Open task.md", with "Add the Verification section to task.md to finish.") and Finish step is the
-   secondary. Return to an earlier step (named "Restart Implement" when its only target is the
-   step the run is at), an unavailable Finish step, Workflow history and the step id and revision
-   are in the ⋯ menu. A lifecycle main action (Approve, Resume) replaces the workflow
-   actions and is not repeated in the header.
+   secondary. An unavailable Finish step and Hand to agent beside another secondary are in the ⋯
+   menu, which is left out when it has nothing to hold. Beside it, **Workflow** opens the
+   [Workflow inspector](#workflow-inspector) (on the Specification Overview it is "Workflow ›" in
+   the phase heading): Return to an earlier step, the step id and the revision are there. Workflow
+   history is the page header's Activity history. A lifecycle main action (Approve, Resume) replaces
+   the workflow actions and is not repeated in the header.
 
 **Rows and the step's own Now** (T3, see
 [Specification Overview](specification-overview.md#sections-and-order)): the Overview's work groups
@@ -230,8 +233,9 @@ opened by the header's history toggle.
   to untick those drafts instead of naming them as open. A refused finish (the Tasks changed after
   the projection was read) shows the same explanation. Abandon remains the way to end a
   Specification with open Tasks.
-- **Return to an earlier step.** The projection's allowed steps and the reason, required when the
-  return requires it.
+- **Return to an earlier step.** Opened from the Workflow inspector (and from a NOW attention row
+  that asks for it): the projection's allowed steps and the reason, required when the return
+  requires it.
 - **First start of a Task** confirms what will be pinned: Task Type, workflow and revision, first step.
   Confirming sends the previewed revision; when the workflow changed in between, nothing starts and the
   dialog shows the new revision and the change ("Not started: the workflow changed just now", **Start
@@ -241,10 +245,42 @@ opened by the header's history toggle.
   and saying the Task cannot start until it is fixed. Awaited process artifacts give no warning.
 - A wait step has no Finish: it settles by itself; only Return is offered when allowed.
 
+## Workflow inspector
+
+**Workflow** in a Now block (a Specification's or a Task's) and the workflow title in the
+Specification's Details open the subject's Workflow inspector: the Secondary on split layouts, its
+own stacked screen with "Back to <screen>" on Narrow. It reads only what exists (the subject's
+projection, its `/workflow/history`, and the steps: the Specification projection's
+`outline.steps`, a Task read's definition section) and changes nothing except through Return, the
+existing command. Four facts stay apart and the steps are never drawn as progress:
+
+- **The header**: the workflow's title, then "Version N · <revision> · step <id>".
+- **Where it is now**: the current step's title, "Next to start" for a step not started yet,
+  "Step N of M" when the steps are known, "Task execution" for the wait step, and its purpose; an
+  ended run says Completed or Abandoned.
+- **Can go next**: the active step's results ("goes to Review" / "ends the workflow", with "<result>
+  · when the step finishes with this result"), a result waiting for confirmation ("once you confirm
+  the result"), the wait step's own way on ("goes to Close", "Every task done or cancelled ·
+  automatically · 4 tasks still open"), and each Return target ("back to Design", "· when you
+  choose it") with **Return…**: on the row for one target, under the rows for several, opening the
+  Return dialog. When Return cannot be sent now it stays visible, disabled, with why under it: the
+  page could not be read again (stale), the agent's work is being committed, the agent is stopping,
+  the agent's outcome is unknown, or a return is already requested.
+- **Path so far**: the executed history, oldest first; repeated steps with their attempt number,
+  the owner's returns as "Returned to <step>", the attempt the run is at marked now. Older records
+  left out by the history read, a failed read and an empty run are each said in one line.
+- **All steps**: the definition's steps in declared order with their count, the current one marked
+  (`aria-current`), the wait step "· waits for tasks", and for a Task each step's results and where
+  they lead ("Ready for review → Review"). Steps that could not be read are said in one line.
+
 ## Full Task (`/specs/:specId/tasks/:taskId`)
 
-Back to the Tasks page; the header (Narrow) or the trail's last item (Wide) names the Task by its icon
-and key. The identity leads: the title, then "[Task] Task · Task Type" with the copyable key on the
+Back returns to where the Task was opened from: opened from the Specification Overview, it steps
+back to the Overview visit (its scroll kept, focus on its title); opened from the Tasks page, it
+steps back to that page with its filter; otherwise (a deep link, a reload of one, another tab) it
+leads to the unfiltered Tasks page. The Narrow Back label and the Wide trail's parent name the same
+screen, and a Back never loops. The header (Narrow) or the trail's last item (Wide) names the Task
+by its icon and key. The identity leads: the title, then "[Task] Task · Task Type" with the copyable key on the
 same line (see [Page identity](interaction-model.md#page-identity-and-product-icons)), the
 preparation notice (draft, cancelled with its reason, or on hold with its reason when Now is not
 shown), the summary on one line with **Show more** when it runs past it (Show less folds it back),
@@ -649,7 +685,8 @@ of the provider after a restart.
   names the agent and, under it, the attempt ("Attempt 2 · agent working since <time>", blue), with
   **Open session** beside it and **Stop agent** (secondary, small, stop icon) under the state, then
   "You don't need to do anything until it finishes.". Goal, "Done when" and the hand-off stay as for
-  a person's attempt; the viewer has no Finish step and the action row is empty. The ⋯ menu stays.
+  a person's attempt; the viewer has no Finish step and the action row is empty. The ⋯ menu stays
+  when it holds an operation.
   While the agent waits for you (a question or a permission), the title is the step without the
   spinner, the state is yellow, Stop agent stays in the executor group and the action row holds
   the way to answer in the Session.
@@ -657,16 +694,17 @@ of the provider after a restart.
   <Session>", **Stopping…** (disabled, busy) in the executor group and an
   info note with a spinning icon: the step stays locked until SpecFlow sees the agent's process has
   ended; then you can continue or return. It never says stopped before that proof. The ⋯ menu is
-  gone.
-- **Return requested**: Return in ⋯ during an agent attempt is a request. The Runtime stops the
+  gone and Return in the Workflow inspector waits, saying why.
+- **Return requested**: Return in the Workflow inspector during an agent attempt is a request. The Runtime stops the
   agent and the step goes back only once its process is proven ended. Until then: "Attempt 2 ·
   return requested · waiting for the agent to stop · <Session>", **Returning…** (disabled) and an
   info note: the step goes back to <target step> only once the agent's process has ended, so nothing
-  it still writes is lost or mixed into the next attempt. The ⋯ menu is gone. If stopping failed, an
+  it still writes is lost or mixed into the next attempt. The ⋯ menu is gone and the inspector's
+  Return says a return is already requested. If stopping failed, an
   attention note says the agent may still be working and the return waits, with **Stop again** in
   the executor group. Once
   the agent has stopped, the line reads "return requested · the agent has stopped" and the note
-  says the return applies when you next act on this step (choose Return in the menu, which stays).
+  says the return applies when you next act on this step (choose Return… in Workflow).
   A refused return shows "The return to <target> was not applied: <reason> (<code>). The attempt
   stays as it is."
 - **Outcome unknown** (the agent's process may still run): "Attempt 2 · the agent's outcome is
@@ -676,7 +714,8 @@ of the provider after a restart.
   and changes to the project's workflow definitions; specifications in their own worktrees go on);
   **Check outcome** (main) asks the machine running SpecFlow again; if it still cannot tell, end the
   agent's process there, then check again. Distinct from Stopping: nobody asked it to stop, and it
-  blocks its whole checkout, not one step. The ⋯ menu is gone. An agent SpecFlow stopped itself
+  blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
+  until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
   once it is proven ended the attempt is **Stopped without a result**, with the reason in its
   Session.
@@ -702,7 +741,8 @@ Every other subject in the same checkout shows one note above its own content in
   attempt**", where a Task's documents are named with the Task's title ("Kept so far: Sign-in
   screen: task.md, screens.md; Audit log: task.md", since every Task has its own `task.md`; the
   titles come from the Specification's Tasks and the drafts the attempt produced, bare names only
-  when a title is not known). Actions **Continue** (main) and **Take over** (secondary); Return stays in ⋯.
+  when a title is not known). Actions **Continue** (main) and **Take over** (secondary); Return stays
+  in the Workflow inspector.
   **Continue** opens a small dialog "Continue <step>" whose description also names the session's
   work mode ("The agent works in the Auto mode.") when the provider lists it, with an optional
   **Note for the agent** (at most 4000 characters) and Cancel / **Continue** (**Continue with the note** once a note is
@@ -733,7 +773,7 @@ Every other subject in the same checkout shows one note above its own content in
   step yourself." with **Check again** inside the note. **Continue** is disabled; **Take over**
   stays. There is no "keep as the agent's" action.
 - **Continue refused, its session is gone**: "The agent cannot continue: its session no longer
-  exists." SpecFlow does not start another in its place: take over, or return from the ⋯ menu. The
+  exists." SpecFlow does not start another in its place: take over, or return from Workflow. The
   Session title is struck through. Any other reason Continue is refused shows the same blocker
   alert as the dialog.
 - **Kept work**: nothing is undone or discarded. The kept-work line links the Task's documents (the
@@ -839,7 +879,7 @@ far the workflow moved since (the next step running, the workflow completed, lat
 | What finished, with what result ("Implementation · Done") | the finished attempt's record                                          |
 | Who the work was handed to ("Handed off to: Review")      | the transition it performed (`transitionTarget`)                       |
 | Where it goes on (recipient and Session)                  | the actor of the target step's attempt right after it, once it started |
-| "Task workflow completed" and **Open the Task**           | only an attempt whose transition ended the workflow                    |
+| "Task workflow completed" and the ways on                 | only an attempt whose transition ended the workflow                    |
 | "Returned to Implementation"                              | the owner's Return, its own record                                     |
 
 The history's attempt items carry `transitionTarget` (`{kind: 'step', step, stepTitle}` or
@@ -862,7 +902,10 @@ their line (under it on a narrow phone):
 - the owner **returned** the work before the next step started: "Handed off to: Review" and
   "Returned to Implementation"; returned during the attempt: "Returned to Implementation";
 - the attempt **completed the workflow**: "Task workflow completed" (or Specification, or
-  abandoned) and **Open the Task** (or the Specification), only in that attempt's Session.
+  abandoned), only in that attempt's Session, and the ways on (spec §5.7): **Open the
+  Specification** first, the one bordered (secondary) button of the records since nothing waits
+  here, then **Open the Task** as a link; a Specification's attempt has Open the Specification
+  only.
 
 In Polish the UI
 calls a workflow attempt "próba" everywhere (the brief's header "Review · próba 3" included). Four states are worded apart, and "done" or "completed" is never said before the
@@ -870,7 +913,8 @@ workflow took the result:
 
 - **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving
   the result" with the compact busy mark after the words): no action. If saving failed: "The result
-  was not saved" and **Open the Task** (Retry commit is in the Now block).
+  was not saved", **Open the Task** (Retry commit is in its Now block, so that route stays the
+  button) and **Open the Specification** as a link.
 - **The agent finished, its result waits for the owner's confirmation** ("Implementation · The
   agent finished", "Result to confirm: Design approved ›", one short line "Confirming moves to
   Review." or "Confirming completes the workflow.", and one more only when Confirm does more than
@@ -880,8 +924,8 @@ workflow took the result:
   Now block's own actions with the same rules, Reject dialog, stale protection (Confirm names the
   step, the attempt and the digest of what it applies as shown) and disabled state while the
   attempt commit runs or failed. While the commit runs the line says "Saving the result" and no
-  decision is offered; once it failed, "The result was not saved" and **Open the Task** (Retry
-  commit is in the Now block). The result's name opens its preview (below), where the owner reads
+  decision is offered; once it failed, "The result was not saved", **Open the Task** (Retry
+  commit is in its Now block) and **Open the Specification** as a link. The result's name opens its preview (below), where the owner reads
   what Confirm applies before deciding; a viewer gets the preview and Open the Task. The Now block
   keeps Confirm and Reject too: the Session adds a path, it does not move it.
 - **The step is done and the workflow moved on**: three short lines and one action. "Implementation
@@ -917,7 +961,8 @@ workflow took the result:
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held
   by an agent's commit in the Specification says why in place of the quiet line: "Waiting for
   another agent's work to be saved" while it runs (no action; it comes back by itself), "Another
-  agent's work was not saved – retry it from its step" with **Open the Task** when it failed. Once
+  agent's work was not saved – retry it from its step" with **Open the Task** and **Open the
+  Specification** (a link) when it failed. Once
   the next step started, ran or the workflow ended, nothing here acts: the attempt's hand-off record
   (above) says where its work went.
 
@@ -1015,7 +1060,8 @@ confirmation.") with only Open the Task. It reads nothing of its own.
 block** (its heading, by the page's section
 anchor): the route scrolls it into view and moves focus to it once it rendered, waiting a few
 seconds for the page's data. Navigating on (or leaving) before then drops the wait, so focus never
-jumps afterwards. A view-only Session gets only the quiet Open the Task link.
+jumps afterwards. A view-only Session gets only quiet links: Open the Specification and, for a
+Task's Session, Open the Task.
 
 ### The attempt commit
 

@@ -25,7 +25,7 @@ const never = () => new Promise<never>(() => undefined);
 
 function renderTaskNow(
   scenario: TaskWorkflowScenario,
-  props: Partial<Pick<TaskNowProps, 'primary' | 'onOpenDocument'>> = {},
+  props: Partial<Pick<TaskNowProps, 'primary' | 'onOpenDocument' | 'onOpenWorkflow'>> = {},
 ) {
   stubLayoutApis();
   const services = createSpecFlowAppServices({
@@ -58,6 +58,7 @@ function renderTaskNow(
       projection={taskWorkflowProjection(scenario)}
       onOpenDocument={props.onOpenDocument ?? vi.fn()}
       {...(props.primary ? { primary: props.primary } : {})}
+      {...(props.onOpenWorkflow ? { onOpenWorkflow: props.onOpenWorkflow } : {})}
     />
   );
 
@@ -108,8 +109,9 @@ describe('the Task Now block', () => {
     expect(onOpenDocument).toHaveBeenCalledWith('task');
   });
 
-  it('keeps the step id, the workflow revision, a first attempt and Return out of the body', () => {
-    renderTaskNow('implement-gate');
+  it('keeps the step id, the workflow revision, a first attempt and Return in the Workflow inspector', () => {
+    const onOpenWorkflow = vi.fn();
+    renderTaskNow('implement-gate', { onOpenWorkflow });
 
     const text = now().textContent ?? '';
     expect(text).toContain('In progress since');
@@ -117,12 +119,10 @@ describe('the Task Now block', () => {
       expect(text).not.toContain(token);
     }
 
-    fireEvent.keyDown(within(now()).getByRole('button', { name: 'Workflow operations' }), {
-      key: 'Enter',
-    });
-    const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Return to Design' })).toBeTruthy();
-    expect(menu.textContent).toContain('Step implement · Standard Task rev 1');
+    // Return moved to the inspector (spec §5.3): nothing is left for a ⋯ menu here.
+    expect(within(now()).queryByRole('button', { name: 'Workflow operations' })).toBeNull();
+    fireEvent.click(within(now()).getByRole('button', { name: 'Workflow' }));
+    expect(onOpenWorkflow).toHaveBeenCalledTimes(1);
   });
 
   it('shows the last hand-off as the Specification does: its result, then the step', () => {
@@ -142,7 +142,7 @@ describe('the Task Now block', () => {
     expect(within(now()).getByText('Then: Review')).toBeTruthy();
   });
 
-  it('says what finishes a step an agent runs, per result, with Restart for the step itself', () => {
+  it('says what finishes a step an agent runs, per result, and leaves Restart to the inspector', () => {
     renderTaskNow('review-agent');
 
     // No Finish step for the viewer, yet the step's results are read: only Approved needs a gate.
@@ -152,13 +152,8 @@ describe('the Task Now block', () => {
     );
     // The results part ways (done or back to Implementation): no "Then".
     expect(now().textContent).not.toContain('Then:');
-
-    fireEvent.keyDown(within(now()).getByRole('button', { name: 'Workflow operations' }), {
-      key: 'Enter',
-    });
-    expect(
-      within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Restart Review' }),
-    ).toBeTruthy();
+    // Restart (Return to the step itself) is the inspector's, not a ⋯ item.
+    expect(within(now()).queryByRole('button', { name: 'Workflow operations' })).toBeNull();
   });
 
   it('on hold leads with the hold and its reason, the position secondary, Resume the one action', () => {

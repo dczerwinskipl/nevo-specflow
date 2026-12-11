@@ -218,7 +218,8 @@ are equal areas of a Specification, reached from the navigation. On Narrow they 
 trigger in the header and have no Back in their body; the Specifications list stays reachable from
 the navigation (the Specification switcher and its list). A peer area never replaces the navigation
 trigger. A subordinate screen (a document opened from Documents, a documentation article, Activity
-history, a Task page, and so on) is a stacked screen: on Narrow its header shows a
+history, the Workflow inspector, a Task page, and so on) is a stacked screen: on Narrow its header
+shows a
 Back instead, icon only, named for the parent ("Back to <parent>", "Wróć do: <parent>"; never a bare
 "Back", also at depth 1), with a 44 px touch target. Wide and Compact layouts carry the way back in
 the location trail (breadcrumbs, the split Secondary's detail header row).
@@ -235,18 +236,23 @@ screen opened from a deep link, a reload or another tab (`app/navigation/backPar
 | A document promoted from the Overview | the Overview it came from (that visit's router state; see below)  |
 | A documentation article               | the previous article, then the documentation (the reader's rules) |
 | Activity history                      | the Overview (the owning Primary)                                 |
-| A Task page                           | the Tasks page (the navigation's Tasks), a deep link included     |
+| The Workflow inspector                | the screen it was opened from (the owning Primary)                |
+| A Task opened from the Overview       | the Overview it came from (that visit's router state)             |
+| Any other Task page                   | the Tasks page (the navigation's Tasks), a deep link included     |
 | A refused new Session (Sessions off)  | the Overview (not the turned-off Sessions area)                   |
 | A deeper Secondary screen             | its parent in the same stack                                      |
 
 Back keeps the context the existing contracts provide: the selected Specification and its
 collection, and the documentation's workspace, search and reading positions (the reader's own
-rules). A Task page's Back, and its Tasks crumb on Wide and Compact, open the Tasks page
-unfiltered: a `group` or `blocking` filter of the Tasks page the Task was opened from is not carried
-to the Task page. A Back to a routed parent moves in one of two ways:
+rules). A Task page's Back and its parent crumb on Wide and Compact name the same screen: the
+Overview for a Task opened from it (the visit's router state `specflowTaskReturnTo`), else the
+Tasks page. A Tasks page filter (`group`, `blocking`) is not carried into the Task page; it comes
+back with the history step below, and a Back that navigates instead opens the Tasks page
+unfiltered. A Back to a routed parent moves in one of two ways:
 
-- when the previous history entry is the parent's own visit (a document opened from the Overview
-  records that entry's index), Back steps back in history, also after a reload of the document
+- when the previous history entry is the parent's own visit (a document or a Task opened from the
+  Overview, or a Task opened from the Tasks page, records that entry's index), Back steps back in
+  history, also after a reload of the document or Task
   (the history entries survive it): the Overview returns at the scroll it was left at, through the
   router's own scroll restoration (per history entry, kept in `sessionStorage` across a reload,
   enabled for the Overview only), and its title takes the focus;

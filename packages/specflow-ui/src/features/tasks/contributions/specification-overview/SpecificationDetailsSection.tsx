@@ -1,15 +1,17 @@
 import { DescriptionList } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
+import { TextAction } from '../../../../shared/actions';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
 
 /**
  * The Overview's Details (spec §5.5, Secondary, last): the technical metadata a person rarely needs
- * first: the workflow the Specification runs (its title and pinned revision, from the
- * Specification projection) and the Specification's key. Nothing without either.
+ * first: the workflow the Specification runs (its title, which opens the Workflow inspector, and
+ * its pinned revision, from the Specification projection) and the Specification's key. Nothing
+ * without either.
  */
-export function SpecificationDetailsSection({ data }: SpecificationWorkSectionContext) {
+export function SpecificationDetailsSection({ data, actions }: SpecificationWorkSectionContext) {
   const { t } = useTranslation();
   const workflow = useSpecificationWorkflow()?.projection?.workflow;
   if (!workflow && !data.key) {
@@ -29,7 +31,16 @@ export function SpecificationDetailsSection({ data }: SpecificationWorkSectionCo
           <>
             <DescriptionList.Item>
               <DescriptionList.Term>{t('specification.details.workflow')}</DescriptionList.Term>
-              <DescriptionList.Detail>{workflow.title}</DescriptionList.Detail>
+              <DescriptionList.Detail>
+                <TextAction
+                  chevron="navigate"
+                  className="[overflow-wrap:anywhere]"
+                  onClick={actions.openWorkflow}
+                  data-overview-details-workflow=""
+                >
+                  {workflow.title}
+                </TextAction>
+              </DescriptionList.Detail>
             </DescriptionList.Item>
             <DescriptionList.Item>
               <DescriptionList.Term>{t('specification.details.revision')}</DescriptionList.Term>

@@ -591,7 +591,8 @@ function useAgentAttemptNowParts({
           {t('workflowExecution.agentAttempt.returning')}
         </Button>
       ),
-      // Once the agent stopped, the owner's next action applies the return: Return stays in the menu.
+      // Once the agent stopped, the owner's next action applies the return: Return in the Workflow
+      // inspector, the ⋯ menu kept for the other operations.
       keepsMenu: applies,
       showHandoff: true,
     };

@@ -135,7 +135,7 @@ export interface NowBlockProps {
    * Run with agent) on the start action; nothing else in the block changes for it.
    */
   readonly actions?: ReactNode;
-  /** The block's ⋯ menu beside its heading (other workflow operations, the step id and revision). */
+  /** Beside its heading: the Workflow inspector entry and the ⋯ menu of other workflow operations. */
   readonly menu?: ReactNode;
   /** Show the latest hand-off (default); the Specification Overview leaves it to the history. */
   readonly showHandoff?: boolean;

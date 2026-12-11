@@ -242,3 +242,29 @@ export const RowCommandMovedOn: Story = {
 };
 /** The same groups in Polish (plural forms, long words). */
 export const Polish: Story = { tags: ['capture'], args: { scenario: 'parallel', locale: 'pl' } };
+
+/**
+ * NOW's "Workflow" entry opens the Workflow inspector (spec §5.7): the Secondary on split layouts,
+ * its own screen on Narrow. Where the run is, what can happen next (the wait goes on by itself;
+ * Return with today's dialog), the path so far and the definition's steps, the current one marked.
+ */
+export const WorkflowInspector: Story = {
+  tags: ['capture', 'contract'],
+  args: { scenario: 'parallel' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await findGroup(canvasElement, 'Needs you');
+    const entry = canvasElement.querySelector<HTMLElement>('[data-now-workflow-entry]')!;
+    await expect(entry).toHaveTextContent('Workflow');
+    await userEvent.click(entry);
+    const where = await canvas.findByRole('region', { name: 'Where it is now' }, wait);
+    await expect(within(where).getByText('Waiting for tasks')).toBeVisible();
+    const next = canvas.getByRole('region', { name: 'Can go next' });
+    await expect(within(next).getByText('goes to Close')).toBeVisible();
+    const steps = canvas.getByRole('region', { name: /^All steps/ });
+    await expect(within(steps).getByText('Waiting for tasks')).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+  },
+};

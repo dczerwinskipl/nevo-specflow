@@ -1,0 +1,83 @@
+import { defineSecondaryStack, type SecondaryData } from '@nevo/ui';
+import { translateNow } from '../../../../i18n/message';
+import { appI18n } from '../../../../i18n';
+import {
+  specificationKeys,
+  useRefreshFailed,
+  useSpecificationWorkspace,
+} from '../../../specs/read-model';
+import { useSpecificationActions } from '../../read-model';
+import { useWorkflowHistory } from '../agent/useWorkflowHistory';
+import { useSpecificationWorkflow } from '../specification/SpecificationWorkflow';
+import { outlineSteps } from './inspectorModel';
+import {
+  WorkflowInspectorHeader,
+  WorkflowInspectorScreen,
+  type WorkflowInspectorData,
+  type WorkflowInspectorPages,
+} from './workflowInspectorScreen';
+
+/**
+ * The Specification's inspector data: its projection (the steps from `outline.steps`), its
+ * `/workflow/history`, and whether the Overview is stale (the projection's or the workspace's reads
+ * kept failing, F6), the same reads the Overview's NOW already makes.
+ */
+function useSpecificationInspectorData({
+  specId,
+}: {
+  specId: string;
+}): SecondaryData<WorkflowInspectorData> {
+  const actions = useSpecificationActions(specId);
+  const history = useWorkflowHistory({ specId });
+  const workflow = useSpecificationWorkflow();
+  const workspace = useSpecificationWorkspace(specId);
+  const workspaceStale = useRefreshFailed({
+    queryKey: specificationKeys.detail(specId),
+    isError: workspace.isError,
+    hasData: workspace.data !== undefined,
+    dataUpdatedAt: workspace.dataUpdatedAt,
+    errorUpdateCount: workspace.errorUpdateCount,
+  });
+  const projection = actions.data;
+  if (!projection) {
+    return actions.isError
+      ? {
+          status: 'error',
+          message: appI18n.t('workflowExecution.inspector.unavailable'),
+          retry: () => void actions.refetch(),
+        }
+      : { status: 'loading' };
+  }
+
+  return {
+    status: 'ready',
+    data: {
+      subject: { specId },
+      projection,
+      steps: projection.outline ? outlineSteps(projection.outline) : undefined,
+      history: history.data,
+      historyFailed: history.isError,
+      stale: workspaceStale || (workflow?.readStale ?? false),
+    },
+  };
+}
+
+/** The Specification's Workflow inspector (NOW's "Workflow", Details' workflow line). */
+export const specificationInspectorStack = defineSecondaryStack<
+  { specId: string },
+  WorkflowInspectorData,
+  WorkflowInspectorPages
+>({
+  id: 'specification-workflow-inspector',
+  initial: 'inspector',
+  useData: useSpecificationInspectorData,
+  screens: {
+    inspector: {
+      get title() {
+        return translateNow('workflowExecution.inspector.title');
+      },
+      header: WorkflowInspectorHeader,
+      component: WorkflowInspectorScreen,
+    },
+  },
+});

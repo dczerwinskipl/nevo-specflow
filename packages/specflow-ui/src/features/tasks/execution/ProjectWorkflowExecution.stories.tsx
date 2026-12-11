@@ -35,7 +35,8 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * Implement with its one exit gate unmet: Goal, "Done when" (the gate, then Review), and opening
- * task.md as the main action with Finish step beside it. Return and the step id are in ⋯.
+ * task.md as the main action with Finish step beside it. Return and the step id are in the
+ * Workflow inspector.
  */
 export const TaskImplementGate: Story = {
   tags: ['capture'],
@@ -44,7 +45,7 @@ export const TaskImplementGate: Story = {
 /**
  * Review run by an agent: no Finish step for the viewer, yet "Done when" lists the gate that only
  * Approved needs (with its missing section) and no next step, since the results part ways.
- * Starting Review again is in ⋯ as "Restart Review".
+ * Starting Review again is the Workflow inspector's Return to Review.
  */
 export const TaskReviewByAgent: Story = {
   tags: ['capture'],
@@ -70,7 +71,7 @@ export const TaskWaitingForDependencies: Story = {
   },
 };
 /**
- * Rework after a review asked for changes: the hand-off, Finish step, and Return in ⋯. Changes
+ * Rework after a review asked for changes: the hand-off, Finish step, and Return in Workflow. Changes
  * requested reads in the attention tone, in the Last hand-off and in the Feedback view alike.
  */
 export const TaskRework: Story = {

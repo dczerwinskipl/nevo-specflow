@@ -129,7 +129,7 @@ export const WriteSpec: Story = {
     await expect(
       canvas.getByText('Documents that state what to build and how to tell it is done.'),
     ).toBeVisible();
-    // A first attempt is not named; the step id and revision are in the ⋯ note only.
+    // A first attempt is not named; the step id and revision are in the Workflow inspector only.
     // With the phase bar the step's title is Now's heading.
     const now = canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
     await expect(now).not.toHaveTextContent(/Attempt|rev 1/);

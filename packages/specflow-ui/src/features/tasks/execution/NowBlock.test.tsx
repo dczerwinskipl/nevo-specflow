@@ -237,7 +237,7 @@ describe('the Specification Now block', () => {
     const region = screen.getByRole('region', { name: 'Now' });
     expect(within(region).getByText(/^In progress since .+ · started by /)).toBeTruthy();
     expect(region.textContent).not.toMatch(/Attempt|rev 1/);
-    // The step id is in the ⋯ note only.
+    // The step id is in the Workflow inspector only.
     expect(within(region).queryByText(/^breakdown$/)).toBeNull();
     expect(region.querySelector('.font-mono')).toBeNull();
   });

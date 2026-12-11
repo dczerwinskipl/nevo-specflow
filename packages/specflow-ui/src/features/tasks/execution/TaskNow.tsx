@@ -39,8 +39,10 @@ export interface TaskNowProps {
   readonly onCancelTask?: () => void;
   readonly onRemoveTask?: () => void;
   readonly onOpenDocument: (documentId: string) => void;
-  /** Opens the Task history (the ⋯ menu's Workflow history). */
+  /** Opens the Task history (the attempt link; the page header's history action has it too). */
   readonly onOpenHistory?: () => void;
+  /** Opens the Task's Workflow inspector (the header's "Workflow"). */
+  readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
 }
@@ -86,7 +88,7 @@ function TaskGoal({ goal }: { goal: { readonly text: string; readonly more?: str
  * (Approve or Resume while the Task is a draft or on hold). An unmet exit gate whose document
  * exists makes opening it the main action, with Finish step beside it; a missing Task document of
  * an exit gate is created from the gate and opened in the Secondary editor, and the finish draft
- * is kept meanwhile. Return to an earlier step is in the ⋯ menu.
+ * is kept meanwhile. Return to an earlier step is in the Workflow inspector.
  */
 export function TaskNow({
   specId,
@@ -99,6 +101,7 @@ export function TaskNow({
   onRemoveTask,
   onOpenDocument,
   onOpenHistory,
+  onOpenWorkflow,
   onOpenFeedback,
 }: TaskNowProps) {
   const { t } = useTranslation();
@@ -216,7 +219,7 @@ export function TaskNow({
                 hold: resource.statusChange?.reason ? { reason: resource.statusChange.reason } : {},
               }
             : {})}
-          {...(onOpenHistory ? { onOpenHistory } : {})}
+          {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
           {...(results.length > 0
             ? {
                 lastCompleted: (

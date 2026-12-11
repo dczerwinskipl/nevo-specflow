@@ -14,7 +14,7 @@ import { useOpenSession } from '../../execution/agent/useOpenSession';
 import { actorLabel, personLabel } from '../../execution/presentation';
 import { useViewer } from '../../execution/useViewer';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { openSubjectLabel, useShowStep } from './sessionStepState';
+import { SubjectRoutes } from './SubjectRoutes';
 import { StepLead } from './StepOutcomeNotice';
 
 type HistoryItem = WorkflowHistory['items'][number];
@@ -66,7 +66,6 @@ export function AttemptHandoffEntry({
   const { sessionId, specId, collection } = context;
   const titles = useAgentTitles(specId);
   const { taskId } = attempt;
-  const showStep = useShowStep(specId, taskId, collection);
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // The subject's history (shared with the result's commit line): the facts of the record.
   const enabled = collection === 'current';
@@ -159,11 +158,18 @@ export function AttemptHandoffEntry({
           : t('workflowExecution.sessionNotice.next.abandonedSpecification');
 
       return {
+        // The run ended and nothing waits here: the Specification leads, its Task is a link
+        // (spec §5.7 "Finished Task Session").
         title: withLink(
           line,
-          <TextAction className="text-body-sm" onClick={showStep}>
-            {openSubjectLabel(t, taskId)}
-          </TextAction>,
+          <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">
+            <SubjectRoutes
+              specId={specId}
+              taskId={taskId}
+              collection={collection}
+              emphasis="specification"
+            />
+          </span>,
         ),
       };
     }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
+import { Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
@@ -15,12 +15,8 @@ import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPrevie
 import { NextStepStartButtons } from './NextStepStartButtons';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import {
-  openSubjectLabel,
-  sessionAttemptEnd,
-  useShowStep,
-  type NoticePlacement,
-} from './sessionStepState';
+import { sessionAttemptEnd, type NoticePlacement } from './sessionStepState';
+import { SubjectRoutes } from './SubjectRoutes';
 
 /**
  * What already happened, in one line where it fits ("Implementation · Done"): a long step name is
@@ -184,7 +180,6 @@ export function StepOutcomeNotice({
   const { t } = useTranslation();
   const { sessionId, specId, collection, step: session, canManage } = context;
   const { taskId } = session;
-  const showStep = useShowStep(specId, taskId, collection);
   const navigation = useSecondaryNavigation();
   const { supportsSplit } = useWorkspaceCapabilities();
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -208,17 +203,14 @@ export function StepOutcomeNotice({
 
   const { position, attemptCommit, handoff } = projection;
   const label = session.title;
-  const showStepLabel = openSubjectLabel(t, taskId);
-  const showStepButton = (text: string = showStepLabel) => (
-    <Button size="sm" variant="secondary" onClick={showStep}>
-      {text}
-    </Button>
+  // The ways on (spec §5.7). Every button route here follows a save that failed: its Retry commit
+  // is on the subject's NOW, so that route stays the button and the Specification is a link. A
+  // viewer's ways on are links.
+  const showStepButton = () => (
+    <SubjectRoutes specId={specId} taskId={taskId} collection={collection} emphasis="subject" />
   );
   const quietShowStep = (
-    // A quiet way on keeps its own width, under the lines too.
-    <TextAction className="w-auto! justify-self-start text-body-sm" onClick={showStep}>
-      {showStepLabel}
-    </TextAction>
+    <SubjectRoutes specId={specId} taskId={taskId} collection={collection} emphasis="links" />
   );
   // Only the owner who manages the Session gets buttons; a viewer gets the way to the step.
   const notice = (parts: {

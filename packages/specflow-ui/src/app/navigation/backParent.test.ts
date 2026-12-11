@@ -5,6 +5,7 @@ import {
   flowBackParent,
   specificationParentTarget,
   specificationsTarget,
+  taskBackParent,
 } from './backParent';
 
 describe('Back parent resolution', () => {
@@ -34,7 +35,15 @@ describe('Back parent resolution', () => {
     expect(backByHistory({ parentIndex: 4, currentIndex: undefined })).toBe(false);
   });
 
-  it('leads a Task page to the Tasks page, keeping the collection, from any entry', () => {
+  it('returns a Task page to its origin: the Overview it was opened from, else the Tasks page', () => {
+    expect(taskBackParent('overview')).toBe('overview');
+    // Opened from the Tasks page (its filter comes back with the history step), a deep link or a
+    // reload of one: the Tasks page.
+    expect(taskBackParent('tasks')).toBe('tasks');
+    expect(taskBackParent(undefined)).toBe('tasks');
+  });
+
+  it('leads a Task page to the Tasks page, keeping the collection, from a deep link', () => {
     // The navigation's Tasks destination, not the Overview's Tasks section; no filter is carried.
     expect(specificationParentTarget('tasks', 'spec-1', 'archive')).toEqual({
       to: '/specs/$specId/tasks',

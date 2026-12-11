@@ -53,7 +53,9 @@ description. Below it the page has two regions ([One or two columns](#one-or-two
 - **Main** — **Now** (or the preparation block), then **Sessions**, then **Tasks**.
 - **Secondary** — **Documents**, **Documentation**, **Agent notes**, **Repository** (the checkout's
   Git, ADR 0029; absent while Git is off) and **Details** (the workflow the Specification runs, its
-  pinned revision, and the Specification's key; absent when neither is known).
+  pinned revision, and the Specification's key; absent when neither is known). The workflow's title
+  is a link ("›") to the
+  [Workflow inspector](workflow-execution.md#workflow-inspector), as Now's "Workflow ›" is.
 
 One column keeps that order with Secondary last. **Tasks**, **Sessions** and **Documents** always
 keep their place: an empty one is its header and the design system's inline empty state
@@ -230,9 +232,12 @@ dashboard configuration). The Overview renders what the reads deliver.
   main action, else nothing. New task is never dropped at such a step: when Finish step is not
   available (and no gate action replaces it) New task is Now's only action, primary-styled; beside
   an unmet gate's action and Finish step it stays as a quiet (ghost) button, one tap away. Now never
-  offers "View N tasks", on any step, wait steps included: the Tasks section follows it. The
-  **⋯** menu holds Return to an earlier step, Workflow history (Activity history) and one note with
-  the step id and workflow revision; neither appears anywhere else in Now. A terminal position
+  offers "View N tasks", on any step, wait steps included: the Tasks section follows it.
+  **Workflow ›** in the phase heading opens the
+  [Workflow inspector](workflow-execution.md#workflow-inspector) (the Secondary on split layouts,
+  a stacked screen on Narrow): Return to an earlier step, the step id and the workflow revision are
+  there, never in Now. Workflow history is the header's Activity history. The **⋯** menu holds only
+  the operations that are not Now's actions and is absent when there are none. A terminal position
   shows a summary of the Tasks ("All 6 tasks done · 1 cancelled"); an abandoned one its reason
   under the title. **Narrow containment:** below a 40rem page content container Now is a flush band
   across the body padding (`AccentBlock bleed="narrow"`, a container query, never a viewport

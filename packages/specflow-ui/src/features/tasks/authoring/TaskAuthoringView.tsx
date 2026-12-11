@@ -52,8 +52,10 @@ export interface TaskAuthoringViewProps {
   readonly onCancelTask?: () => void;
   readonly onRemoveTask?: () => void;
   readonly onOpenDocument: (documentId: string) => void;
-  /** Opens the Task history (also offered in Now's ⋯ menu). */
+  /** Opens the Task history (Now's attempt link; the page header has it too). */
   readonly onOpenHistory?: () => void;
+  /** Opens the Task's Workflow inspector (Now's "Workflow"). */
+  readonly onOpenWorkflow?: () => void;
   /** Opens the Task history at an attempt, its feedback open. */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
   readonly onReload: () => void;
@@ -90,6 +92,7 @@ export function TaskAuthoringView({
   onRemoveTask,
   onOpenDocument,
   onOpenHistory,
+  onOpenWorkflow,
   onOpenFeedback,
   onReload,
 }: TaskAuthoringViewProps) {
@@ -234,6 +237,7 @@ export function TaskAuthoringView({
           {...(onRemoveTask ? { onRemoveTask } : {})}
           onOpenDocument={onOpenDocument}
           {...(onOpenHistory ? { onOpenHistory } : {})}
+          {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
           {...(onOpenFeedback ? { onOpenFeedback } : {})}
         />
       </div>

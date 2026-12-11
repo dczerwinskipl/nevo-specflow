@@ -55,15 +55,21 @@ function withLink(line: ReactNode, link: ReactNode) {
 export function AttemptHandoffEntry({
   context,
   attempt,
+  latest = false,
 }: {
   readonly context: SessionWorkflowNoticeContext;
   readonly attempt: SessionStepAttempt;
+  /**
+   * The Session's latest attempt, its record the end of what the Session did: an ordinary hand-off
+   * to the next step leads on to the Specification and the Task (spec §5.7).
+   */
+  readonly latest?: boolean;
 }) {
   const { t } = useTranslation();
   const { workflowExecutionApi } = useAppServices();
   const openSession = useOpenSession();
   const viewer = useViewer();
-  const { sessionId, specId, collection } = context;
+  const { sessionId, specId, collection, canManage } = context;
   const titles = useAgentTitles(specId);
   const { taskId } = attempt;
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -167,7 +173,7 @@ export function AttemptHandoffEntry({
               specId={specId}
               taskId={taskId}
               collection={collection}
-              emphasis="specification"
+              emphasis={canManage ? 'specification' : 'links'}
             />
           </span>,
         ),
@@ -231,6 +237,19 @@ export function AttemptHandoffEntry({
   };
 
   const { title, meta = [] } = record();
+  // The Session's last attempt handed its work to the next step and nothing waits here (the notice
+  // above the Composer would hold an action): the Specification leads, its Task is a link.
+  const routes =
+    latest && item?.transitionTarget?.kind === 'step' && item.outcome?.kind !== 'returned' ? (
+      <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SubjectRoutes
+          specId={specId}
+          taskId={taskId}
+          collection={collection}
+          emphasis={canManage ? 'specification' : 'links'}
+        />
+      </span>
+    ) : undefined;
 
   return (
     <SessionNoticeLayout
@@ -240,7 +259,7 @@ export function AttemptHandoffEntry({
         attempt: attempt.attempt,
       })}
       lead={<StepLead step={attempt.stepTitle} what={result} />}
-      title={title}
+      title={routes ? withLink(title, routes) : title}
       meta={meta}
     />
   );

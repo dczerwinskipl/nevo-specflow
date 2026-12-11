@@ -203,14 +203,18 @@ export function StepOutcomeNotice({
 
   const { position, attemptCommit, handoff } = projection;
   const label = session.title;
-  // The ways on (spec §5.7). Every button route here follows a save that failed: its Retry commit
-  // is on the subject's NOW, so that route stays the button and the Specification is a link. A
-  // viewer's ways on are links.
+  // The ways on (spec §5.7). After a save that failed the Retry commit is on the subject's NOW, so
+  // that route stays the button and the Specification is a link; with nothing to do here the
+  // Specification leads; beside a decision or a start both are links, as are a viewer's.
   const showStepButton = () => (
     <SubjectRoutes specId={specId} taskId={taskId} collection={collection} emphasis="subject" />
   );
   const quietShowStep = (
     <SubjectRoutes specId={specId} taskId={taskId} collection={collection} emphasis="links" />
+  );
+  // Beside a decision or a start the notice offers, the ways on are links on a line of their own.
+  const routeLinks = (
+    <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">{quietShowStep}</span>
   );
   // Only the owner who manages the Session gets buttons; a viewer gets the way to the step.
   const notice = (parts: {
@@ -293,6 +297,7 @@ export function StepOutcomeNotice({
             // What else Confirm does, one short line only when it does more (the preview has the
             // drafts and decisions themselves).
             ...(!commitWaits ? confirmAlsoLines(t, position) : []),
+            ...(!commitWaits && canManage ? [routeLinks] : []),
           ],
           // Secondary left, primary right, as every start in this notice.
           actions: !commitWaits ? (
@@ -380,13 +385,21 @@ export function StepOutcomeNotice({
             ]
           : held === 'attempt-commit-failed'
             ? [t('workflowExecution.sessionNotice.next.heldFailed')]
-            : [whoLine(t, next)],
-      // At most two: a new Session and the Session to continue, the preferred one primary.
+            : [whoLine(t, next), ...(canRun ? [routeLinks] : [])],
+      // At most two: a new Session and the Session to continue, the preferred one primary. A start
+      // held by a commit that runs leaves nothing to do here: the Specification leads on.
       actions: canRun ? (
         <NextStepStartButtons offer={offer} sessionId={sessionId} onRun={onRun} />
       ) : held === 'attempt-commit-failed' ? (
         showStepButton()
-      ) : undefined,
+      ) : (
+        <SubjectRoutes
+          specId={specId}
+          taskId={taskId}
+          collection={collection}
+          emphasis="specification"
+        />
+      ),
       // The step's name already leads on.
       viewerActions: undefined,
     });

@@ -908,6 +908,12 @@ their line (under it on a narrow phone):
   here, then **Open the Task** as a link; a Specification's attempt has Open the Specification
   only.
 
+The ways on (spec §5.7) are also on the record of the Session's **last** attempt when it handed
+its work to the next step and nothing waits above the Composer: **Open the Specification** as the
+button, then **Open the Task** as a link. Beside a decision or a start the notice above the
+Composer offers (Confirm and Reject, Run agent), both are links on a line of their own; a viewer
+gets links only.
+
 In Polish the UI
 calls a workflow attempt "próba" everywhere (the brief's header "Review · próba 3" included). Four states are worded apart, and "done" or "completed" is never said before the
 workflow took the result:
@@ -927,7 +933,8 @@ workflow took the result:
   attempt commit runs or failed. While the commit runs the line says "Saving the result" and no
   decision is offered; once it failed, "The result was not saved", **Open the Task** (Retry
   commit is in its Now block) and **Open the Specification** as a link. The result's name opens its preview (below), where the owner reads
-  what Confirm applies before deciding; a viewer gets the preview and Open the Task. The Now block
+  what Confirm applies before deciding; a viewer gets the preview and the links Open the
+  Specification and Open the Task. The Now block
   keeps Confirm and Reject too: the Session adds a path, it does not move it.
 - **The step is done and the workflow moved on**: three short lines and one action. "Implementation
   · Done" (the step and the result as the workflow definition names them, in the quiet colour: a
@@ -961,7 +968,8 @@ workflow took the result:
   explained by the dialog before anything is sent, and where the owner may choose one the dialog
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held
   by an agent's commit in the Specification says why in place of the quiet line: "Waiting for
-  another agent's work to be saved" while it runs (no action; it comes back by itself), "Another
+  another agent's work to be saved" while it runs (nothing to do here, so **Open the
+  Specification** leads with Open the Task as a link; it comes back by itself), "Another
   agent's work was not saved – retry it from its step" with **Open the Task** and **Open the
   Specification** (a link) when it failed. Once
   the next step started, ran or the workflow ended, nothing here acts: the attempt's hand-off record

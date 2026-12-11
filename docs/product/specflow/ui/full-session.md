@@ -382,8 +382,9 @@ RESULT                        Copy    the original output, verbatim, no gutter
   outcome, the next step (its name opens the step's preview in the existing secondary tabs) and
   **Run agent**; in the conversation, each attempt's hand-off record (its result, the step it
   handed off to, and who took it over with **Open session**; once the attempt completed the
-  workflow, **Open the Specification** as a button and, for a Task's Session, **Open the Task** as
-  a link, each landing on that subject's Now); the Composer then says "Chat with Claude – it does not resume the step…". The
+  workflow, or handed its work on while nothing waits here, **Open the Specification** as a button
+  and, for a Task's Session, **Open the Task** as a link, each landing on that subject's Now;
+  beside Confirm, Reject or Run agent both are links); the Composer then says "Chat with Claude – it does not resume the step…". The
   notice picks one of these states, and where it shows, itself. The Session screen only places it
   (the `sessionWorkflowNotices` extension point: a `Component` above the Composer and a
   `HistoryEntry` after the finishing Turn of each attempt in `session.stepAttempts`, earlier

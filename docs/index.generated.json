@@ -5755,6 +5755,37 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.task-scope-readiness.mock",
+      "type": "engineering",
+      "title": "Task scope readiness (#361) — UI mock for owner acceptance",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/task-scope-readiness/mock.md",
+      "read_when": [
+        "accepting or changing the UI of issue 361 (task scope readiness before breakdown completes)",
+        "implementing the New task scope field, Use as scope, or the breakdown's task scope gate in the UI"
+      ],
+      "summary": "Storybook mock, for owner acceptance, of the three small UI parts of issue 361: an optional Task scope field in New task, \"Use as scope\" on the Task scope row while task.md has only its initial content, and how the breakdown's unmet task scope gate lists the Tasks to fix. Each element with its states, at most two variants with a recommendation, screenshots at 1500 and 375, and the open owner questions.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.task-scope-proposal",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "product.specflow.ui.interaction-model"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "task-md",
+        "scope",
+        "breakdown",
+        "gates",
+        "new-task",
+        "storybook-mock",
+        "screenshots"
+      ]
+    },
+    {
       "id": "ideas.agent-access-policy",
       "type": "product",
       "title": "Agent access policy separate from the provider mode",

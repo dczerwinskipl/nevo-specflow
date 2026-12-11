@@ -22,6 +22,9 @@ import type { TaskTypeOption } from '@nevo/specflow-contracts/workflow';
 import { RefusalAlert } from './RefusalAlert';
 import { ItemPicker } from './picker/ItemPicker';
 import { useCreateTask } from './useTaskAuthoring';
+// MOCK (#361): the optional Task scope field; without the mock's provider nothing changes.
+import { DisclosureToggle } from '../../../shared/actions';
+import { useTaskScopeMock } from '../../../mocks/task-scope-readiness/TaskScopeMock.stories-support';
 
 const TASK_ID = new RegExp(TASK_ID_PATTERN);
 
@@ -63,9 +66,12 @@ function NewTaskForm({
   const formId = useId();
   const create = useCreateTask(specId);
   const [type, setType] = useState(taskTypes.length === 1 ? taskTypes[0]!.id : '');
-  const [taskId, setTaskId] = useState('');
-  const [title, setTitle] = useState('');
-  const [summary, setSummary] = useState('');
+  const mock = useTaskScopeMock()?.newTask;
+  const [taskId, setTaskId] = useState(mock?.prefill?.taskId ?? '');
+  const [title, setTitle] = useState(mock?.prefill?.title ?? '');
+  const [summary, setSummary] = useState(mock?.prefill?.summary ?? '');
+  const [scope, setScope] = useState(mock?.prefill?.scope ?? '');
+  const [scopeOpen, setScopeOpen] = useState(mock?.opened ?? false);
   const [dependsOn, setDependsOn] = useState<readonly string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const idInvalid = !TASK_ID.test(taskId);
@@ -85,6 +91,8 @@ function NewTaskForm({
         title: title.trim(),
         type,
         ...(summary.trim() ? { summary: summary.trim() } : {}),
+        // MOCK (#361): a written scope is the Task's document; empty sends none (initial content).
+        ...(mock && scope.trim() ? { document: scope } : {}),
         ...(dependsOn.length > 0 ? { dependsOn: [...dependsOn] } : {}),
       },
       {
@@ -162,8 +170,30 @@ function NewTaskForm({
               value={summary}
               onChange={(event) => setSummary(event.target.value)}
             />
-            <Field.Description>{t('taskAuthoring.newTask.summaryDescription')}</Field.Description>
+            <Field.Description>
+              {mock
+                ? t('taskAuthoring.newTask.summaryDescriptionWithScope')
+                : t('taskAuthoring.newTask.summaryDescription')}
+            </Field.Description>
           </Field>
+          {mock?.variant === 'disclosure' ? (
+            <DisclosureToggle expanded={scopeOpen} onClick={() => setScopeOpen(!scopeOpen)}>
+              {t('taskAuthoring.newTask.addScope')}
+            </DisclosureToggle>
+          ) : null}
+          {mock && (mock.variant === 'field' || scopeOpen) ? (
+            <Field>
+              <Field.Label>{t('taskAuthoring.newTask.scopeLabel')}</Field.Label>
+              <TextArea
+                rows={8}
+                className="font-mono"
+                spellCheck={false}
+                value={scope}
+                onChange={(event) => setScope(event.target.value)}
+              />
+              <Field.Description>{t('taskAuthoring.newTask.scopeDescription')}</Field.Description>
+            </Field>
+          ) : null}
           {tasks.length > 0 ? (
             // The same picker as Add dependencies: a new Task can depend on any other Task.
             <ItemPicker

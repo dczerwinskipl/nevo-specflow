@@ -2442,7 +2442,11 @@
       "summaryLabel": "Podsumowanie",
       "summaryDescription": "Jedno lub dwa zdania na listę zadań. Szczegóły są w dokumencie zadania (task.md).",
       "dependsOnLegend": "Zależy od (opcjonalnie)",
-      "create": "Utwórz szkic"
+      "create": "Utwórz szkic",
+      "scopeLabel": "Zakres zadania (opcjonalnie)",
+      "scopeDescription": "Markdown, zapisany jako dokument zadania (task.md). Zostaw puste, aby zacząć od tytułu i podsumowania; zakres możesz napisać później.",
+      "summaryDescriptionWithScope": "Jedno lub dwa zdania na listę zadań. Szczegóły wpisz w Zakresie zadania.",
+      "addScope": "Zakres zadania (opcjonalnie)"
     },
     "page": {
       "draft": "Szkic",
@@ -2685,7 +2689,11 @@
       "label": "Zakres zadania",
       "edit": "Edytuj zakres zadania",
       "show": "Pokaż zakres zadania",
-      "hide": "Ukryj zakres zadania"
+      "hide": "Ukryj zakres zadania",
+      "useAsScope": "Użyj jako zakresu",
+      "useAsScopeHint": "Zachowaj treść początkową jako zakres tego zadania, bez zmieniania jej.",
+      "using": "Zapisywanie…",
+      "useRefusedBusy": "Nie zapisano: trwa inna zmiana. Spróbuj za chwilę."
     }
   },
   "workflowExecution": {
@@ -3009,7 +3017,13 @@
       "hasSections": "{{subject}} ma sekcje {{sections}}",
       "metHidden": " (spełnione)",
       "unmetHidden": " (niespełnione)",
-      "createDocument": "Utwórz dokument {{type}}"
+      "createDocument": "Utwórz dokument {{type}}",
+      "taskScope": "Każde nowe zadanie ma przygotowany zakres",
+      "taskScopeMissing_one": "jeszcze nie · {{count}} zadanie ma tylko treść początkową:",
+      "taskScopeMissing_few": "jeszcze nie · {{count}} zadania mają tylko treść początkową:",
+      "taskScopeMissing_many": "jeszcze nie · {{count}} zadań ma tylko treść początkową:",
+      "taskScopeMissing_other": "jeszcze nie · {{count}} zadania ma tylko treść początkową:",
+      "taskScopeSeeTasks": "Są oznaczone na liście Zadania."
     },
     "finish": {
       "blocked": {
@@ -3937,7 +3951,8 @@
       "waitingForCount_one": "Czeka na {{count}} inne zadanie",
       "waitingForCount_few": "Czeka na {{count}} inne zadania",
       "waitingForCount_many": "Czeka na {{count}} innych zadań",
-      "waitingForCount_other": "Czeka na {{count}} innych zadań"
+      "waitingForCount_other": "Czeka na {{count}} innych zadań",
+      "scopeInitialOnly": "Zakres zadania: tylko treść początkowa"
     },
     "page": {
       "loading": "Wczytywanie zadań",

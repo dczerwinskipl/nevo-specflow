@@ -1,11 +1,13 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { Icon, IconButton, InlineNote, Typography } from '@nevo/ui';
+import { Button, Icon, IconButton, InlineNote, Typography } from '@nevo/ui';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { DocumentContent, taskDocumentScope } from '../../../documents';
 import { useTaskDocumentTree } from '../useTaskAuthoring';
+// MOCK (#361): "Use as scope" and its states; without the mock's provider nothing changes.
+import { useTaskScopeMock } from '../../../../mocks/task-scope-readiness/TaskScopeMock.stories-support';
 
 /**
  * The Task scope row of the Task screen's identity (spec §5.2, §6): direct access to the Task's
@@ -34,15 +36,41 @@ export function TaskScopeRow({
   const contentId = useId();
   const [expanded, setExpanded] = useState(false);
   const tree = useTaskDocumentTree(specId, taskId);
-  const document = tree.data?.documents.find((candidate) => candidate.required);
+  const mock = useTaskScopeMock()?.scopeRow;
+  const found = tree.data?.documents.find((candidate) => candidate.required);
+  // MOCK (#361): the mocked state decides the content state the row reads.
+  const document =
+    found && mock
+      ? {
+          ...found,
+          contentState: mock.state === 'accepted' ? ('authored' as const) : ('baseline' as const),
+        }
+      : found;
   if (!document?.file) {
     // No readable `task.md` (yet): the Documents section says what is missing.
     return null;
   }
 
   const baseline = document.contentState === 'baseline';
-  const saveRefused = tree.data?.capabilities.save === false || !document.file.editable;
+  const saveRefused =
+    mock?.state === 'archived' || tree.data?.capabilities.save === false || !document.file.editable;
   const toggle = () => setExpanded(!expanded);
+  // MOCK (#361): Use as scope is offered while the content is initial and it can be saved; the
+  // agent's uncommitted work on task.md holds it (said before the action, never after).
+  const held = mock?.state === 'held-by-agent';
+  const pending = mock?.state === 'pending';
+  const offerUse = mock !== undefined && baseline && !saveRefused && !held;
+  const useLabel = pending ? t('taskAuthoring.scope.using') : t('taskAuthoring.scope.useAsScope');
+  const stateText = baseline
+    ? mock?.neededToFinish
+      ? t('documents.state.withContent', {
+          content: t('documents.state.initialContent'),
+          relation: t('documents.state.afterContent.neededToFinishStep', {
+            step: mock.neededToFinish,
+          }),
+        })
+      : t('documents.state.initialContent')
+    : (document.path.split('/').at(-1) ?? document.path);
 
   return (
     <div className="mt-3 grid min-w-0 border-y border-divider" data-task-scope="">
@@ -68,14 +96,39 @@ export function TaskScopeRow({
               {t('taskAuthoring.scope.label')}
             </TextAction>
           )}
-          <Typography as="span" variant="body-sm" className="text-content-muted">
+          <Typography
+            as="span"
+            variant="body-sm"
+            className={
+              baseline && mock?.neededToFinish ? 'text-status-attention' : 'text-content-muted'
+            }
+          >
             {/* The file it is, on the collapsed row already (owner, 2026-12-11). */}
-            {baseline
-              ? t('documents.state.initialContent')
-              : (document.path.split('/').at(-1) ?? document.path)}
+            {stateText}
           </Typography>
+          {offerUse && mock.variant === 'inline' ? (
+            <TextAction
+              className="text-body-sm"
+              title={t('taskAuthoring.scope.useAsScopeHint')}
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {useLabel}
+            </TextAction>
+          ) : null}
         </span>
-        {saveRefused ? null : (
+        {offerUse && mock.variant === 'button' ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            title={t('taskAuthoring.scope.useAsScopeHint')}
+            disabled={pending}
+            aria-busy={pending}
+          >
+            {useLabel}
+          </Button>
+        ) : null}
+        {saveRefused || held ? null : (
           <IconButton
             icon="edit"
             size="sm"
@@ -100,6 +153,17 @@ export function TaskScopeRow({
       {saveRefused ? (
         <InlineNote className="pb-2">{t('taskAuthoring.documents.readOnly')}</InlineNote>
       ) : null}
+      {held ? (
+        <InlineNote className="pb-2">
+          {t('documents.attemptCommit.held', { step: mock.heldStep ?? '' })}
+        </InlineNote>
+      ) : null}
+      {mock?.state === 'refused-busy' ? (
+        <InlineNote tone="danger" icon="circle-alert" className="pb-2">
+          {t('taskAuthoring.scope.useRefusedBusy')}
+        </InlineNote>
+      ) : null}
+
       {baseline ? null : (
         <div id={contentId} hidden={!expanded} className="min-w-0 pb-3">
           {expanded ? (

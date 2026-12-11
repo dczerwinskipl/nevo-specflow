@@ -44,6 +44,8 @@ interface FixtureProps {
   readonly baselineScope?: boolean;
   /** A long title, summary and Session titles. */
   readonly longNames?: boolean;
+  /** MOCK (#361): the documents read (the initial content of task.md). */
+  readonly documentApi?: typeof taskDocumentApi;
 }
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -130,6 +132,7 @@ export function TaskAuthoringFixture({
   notes = false,
   baselineScope = false,
   longNames = false,
+  documentApi = taskDocumentApi,
 }: FixtureProps) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
@@ -190,7 +193,7 @@ export function TaskAuthoringFixture({
               : tree,
           ),
       },
-      documentApi: taskDocumentApi,
+      documentApi,
       // The Workflow inspector's path so far: the started Task's Design, then its Implementation.
       workflowExecutionApi: {
         ...defaults.workflowExecutionApi,
@@ -208,7 +211,7 @@ export function TaskAuthoringFixture({
     const router = createSpecFlowRouter(createMemoryHistory({ initialEntries: [path] }), services);
 
     return { query, router };
-  }, [screen, scenario, sessions, notes, baselineScope, longNames]);
+  }, [screen, scenario, sessions, notes, baselineScope, longNames, documentApi]);
 
   return (
     <QueryClientProvider client={setup.query}>

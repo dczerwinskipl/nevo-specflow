@@ -4,6 +4,11 @@ import type { GateStatus } from '@nevo/specflow-contracts/workflow';
 import { useMessage } from '../../../i18n/message';
 import { gateLine } from '../../documents';
 import { TextAction } from '../../../shared/actions';
+// MOCK (#361): the breakdown's task scope gate; without the mock's provider nothing changes.
+import {
+  MOCK_SCOPE_GATE_ID,
+  useTaskScopeMock,
+} from '../../../mocks/task-scope-readiness/TaskScopeMock.stories-support';
 
 /** The action that resolves an unmet gate, when the page offers one (Create findings document). */
 export interface GateAction {
@@ -41,22 +46,32 @@ export function GateList({
   const { t } = useTranslation();
   const text = useMessage();
   const checklist = variant === 'checklist';
+  const scopeMock = useTaskScopeMock()?.gate;
 
   return (
     <ul aria-label={label} className="grid gap-1.5">
       {gates.map((gate) => {
         const met = gate.status === 'satisfied';
         const name = documentFor?.(gate);
-        const line = gateLine(gate, name);
+        const scopeGate = scopeMock !== undefined && gate.id === MOCK_SCOPE_GATE_ID;
+        const line = scopeGate
+          ? {
+              label: t('workflowExecution.gate.taskScope'),
+              namesDocument: false,
+              open: true,
+            }
+          : gateLine(gate, name);
         const open = checklist && line.open;
         // A met gate names the document that meets it, unless its label does already.
         const detail = met
           ? line.namesDocument
             ? undefined
             : name
-          : line.detail
-            ? text(line.detail)
-            : undefined;
+          : scopeGate
+            ? t('workflowExecution.gate.taskScopeMissing', { count: scopeMock.failing.length })
+            : 'detail' in line && line.detail
+              ? text(line.detail)
+              : undefined;
         const action = met ? undefined : actionFor?.(gate);
 
         return (
@@ -95,6 +110,22 @@ export function GateList({
                     {action.label}
                   </TextAction>
                 </>
+              ) : null}
+              {scopeGate && !met && scopeMock.variant === 'links' ? (
+                // The Tasks the gate waits for, each a link to its Task screen (Use as scope or
+                // Edit there): the "It cannot continue now:" note's link list.
+                <span className="block" data-mock-scope-tasks="">
+                  {scopeMock.failing.map((task, index) => (
+                    <span key={task.taskId}>
+                      {index > 0 ? ', ' : null}
+                      <TextAction onClick={() => scopeMock.onOpenTask?.(task.taskId)}>
+                        {task.title}
+                      </TextAction>
+                    </span>
+                  ))}
+                </span>
+              ) : scopeGate && !met ? (
+                <span className="block">{t('workflowExecution.gate.taskScopeSeeTasks')}</span>
               ) : null}
             </span>
           </li>

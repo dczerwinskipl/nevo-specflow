@@ -2442,7 +2442,11 @@
       "summaryLabel": "Summary",
       "summaryDescription": "One or two sentences for the task list. The task document (task.md) holds the detail.",
       "dependsOnLegend": "Depends on (optional)",
-      "create": "Create draft"
+      "create": "Create draft",
+      "scopeLabel": "Task scope (optional)",
+      "scopeDescription": "Markdown, saved as the task document (task.md). Leave it empty to start from the title and summary; you can write it later.",
+      "summaryDescriptionWithScope": "One or two sentences for the task list. Write the detail in Task scope.",
+      "addScope": "Task scope (optional)"
     },
     "page": {
       "draft": "Draft",
@@ -2685,7 +2689,11 @@
       "label": "Task scope",
       "edit": "Edit task scope",
       "show": "Show task scope",
-      "hide": "Hide task scope"
+      "hide": "Hide task scope",
+      "useAsScope": "Use as scope",
+      "useAsScopeHint": "Keep the initial content as this task's scope, without changing it.",
+      "using": "Saving…",
+      "useRefusedBusy": "Not saved: another change is in progress. Try again in a moment."
     }
   },
   "workflowExecution": {
@@ -3009,7 +3017,11 @@
       "hasSections": "{{subject}} has the {{sections}} sections",
       "metHidden": " (met)",
       "unmetHidden": " (not met)",
-      "createDocument": "Create {{type}} document"
+      "createDocument": "Create {{type}} document",
+      "taskScope": "Every new task has a prepared scope",
+      "taskScopeMissing_one": "not yet · {{count}} task has initial content only:",
+      "taskScopeMissing_other": "not yet · {{count}} tasks have initial content only:",
+      "taskScopeSeeTasks": "They are marked in Tasks."
     },
     "finish": {
       "blocked": {
@@ -3937,7 +3949,8 @@
       "waitingForCount_one": "Waiting for {{count}} other task",
       "waitingForCount_few": "Waiting for {{count}} other tasks",
       "waitingForCount_many": "Waiting for {{count}} other tasks",
-      "waitingForCount_other": "Waiting for {{count}} other tasks"
+      "waitingForCount_other": "Waiting for {{count}} other tasks",
+      "scopeInitialOnly": "Task scope: initial content only"
     },
     "page": {
       "loading": "Loading tasks",

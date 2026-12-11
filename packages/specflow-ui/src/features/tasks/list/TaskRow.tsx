@@ -13,6 +13,8 @@ import { nowToneText, type NowMark } from '../execution/now/NowRows';
 import { taskRequiresAttention, type TaskStepTitle } from '../read-model';
 import type { TaskListRowView } from './taskListModel';
 import { taskRowAttention, taskRowLines } from './taskRowLine';
+// MOCK (#361): the task scope gate's mark on a row; without the mock's provider nothing changes.
+import { useTaskScopeMock } from '../../../mocks/task-scope-readiness/TaskScopeMock.stories-support';
 
 export interface TaskRowProps {
   readonly row: TaskListRowView;
@@ -84,6 +86,9 @@ export function TaskRow({
   workStateOf,
 }: TaskRowProps) {
   const { t } = useTranslation();
+  const scopeMock = useTaskScopeMock()?.gate;
+  const scopeMissing =
+    scopeMock?.variant === 'rows' && scopeMock.failing.some((task) => task.taskId === row.id);
   const lines = taskRowLines(row, t, specificationTitle, titleOf);
   // Two supporting lines (an overlay and the hold reason) share the two-line budget.
   const both = lines.overlay !== undefined && lines.text !== undefined;
@@ -169,6 +174,18 @@ export function TaskRow({
               </Typography>
             ) : null}
             <div className="grid min-w-0 content-start gap-1 empty:hidden" data-task-status-cell>
+              {scopeMissing ? (
+                <Typography as="p" variant="body-sm" className="min-w-0">
+                  <SemanticSupportingLine
+                    line={{
+                      text: t('taskOverview.row.scopeInitialOnly'),
+                      icon: 'circle-alert',
+                      tone: 'attention',
+                    }}
+                    clamp
+                  />
+                </Typography>
+              ) : null}
               {lines.statusAddsDetail ? (
                 <CollectionSupportingLine>{status.text}</CollectionSupportingLine>
               ) : null}

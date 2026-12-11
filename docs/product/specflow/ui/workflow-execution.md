@@ -308,7 +308,8 @@ Task history opens beside the page as the workspace's Secondary.
   document title), with its kind and note in the tooltip and a trailing label: **Required** or
   **Optional**, or the problem with its short reason, visible at every width (**Not found · required**, **Not found · optional**, **Not registered · required**,
   **Awaited · needed to start**). Trailing labels line up: while the context is
-  editable every row keeps the `⋯` slot. The section opens with what the list is, "Context paths
+  editable every row keeps the `⋯` slot. In a narrow row (the 320 px Secondary column, a phone)
+  the label sits on its own line under the name, so the name is never cut for it. The section opens with what the list is, "Context paths
   of this task, in order"; under it a short label says which list it is,
   **Default context** or **Own context list**, with an info button (the size of the row buttons)
   that opens the explanation in a popover, by click or tap: what context is, by state (before the

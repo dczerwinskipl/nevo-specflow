@@ -5,7 +5,12 @@ import { loadDefinitions } from '../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { closeBlockers } from '../close/blockers';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
-import { inspectActions, type ActionDependencies, type ActionProjection } from './actions';
+import {
+  inspectActions,
+  withAttemptCommitWait,
+  type ActionDependencies,
+  type ActionProjection,
+} from './actions';
 import {
   SPEC,
   agent,
@@ -170,16 +175,25 @@ describe('Specification positions', () => {
     expect(projection.actions).not.toHaveProperty('finish');
   });
 
-  it('D10: after a person finished into a `session: reuse` transition, the agent option is session-unavailable', async () => {
+  it("the Specification step prefers the requirements' Session once an agent worked there", async () => {
     const byHand = memoryDependencies(catalogue);
     await work(byHand, specification, {}, owner);
+    // A person did the requirements: the group has no Session yet, a new one is preferred.
     expect(await project(byHand, specification)).toMatchObject({
       position: {
         kind: 'ready',
         next: {
           step: { id: 'specification' },
           human: true,
-          agent: { kind: 'unavailable', reason: 'session-unavailable' },
+          agent: {
+            kind: 'available',
+            session: {
+              preferred: { kind: 'fresh' },
+              canStartFresh: true,
+              canReuseCurrent: false,
+              reuse: [],
+            },
+          },
         },
       },
       actions: { start: { step: 'specification', firstStart: false } },
@@ -189,7 +203,148 @@ describe('Specification positions', () => {
     await work(byAgent, specification, {}, claude);
     expect((await project(byAgent, specification)).position).toMatchObject({
       kind: 'ready',
-      next: { agent: { kind: 'available' } },
+      next: {
+        agent: {
+          kind: 'available',
+          session: {
+            preferred: { kind: 'reuse', sessionId: 'session-a' },
+            canStartFresh: true,
+            canReuseCurrent: true,
+            reuse: [
+              {
+                sessionId: 'session-a',
+                source: 'current',
+                origin: { step: 'requirements', stepTitle: 'Gather requirements', attempt: 1 },
+                available: true,
+                launch: { archetype: 'spec-writer', provider: 'claude', model: 'claude-opus-5-5' },
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+
+  // #317 (dogfood): an own reviewer whose preferred provider has no model offered Run with
+  // agent but no agent to pick. The owner now chooses the provider's model for a fresh Session.
+  it('an own step whose preferred provider has no model: the owner chooses the model', async () => {
+    const withoutModel: ExecutionCatalogue = {
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        const preferred = archetype?.preferredProvider;
+
+        return archetype && preferred
+          ? {
+              ...archetype,
+              sessionPolicy: 'own' as const,
+              providers: archetype.providers.map((entry) =>
+                entry.provider === preferred ? { provider: preferred } : entry,
+              ),
+            }
+          : archetype;
+      },
+    };
+    const dependencies = memoryDependencies(withoutModel);
+    await work(dependencies, specification, {}, owner);
+    const projection = await project(dependencies, specification);
+
+    expect(projection.position).toMatchObject({
+      kind: 'ready',
+      next: {
+        human: true,
+        agent: {
+          kind: 'available',
+          modelRequired: true,
+          launch: { model: '' },
+        },
+      },
+    });
+  });
+
+  it('a step whose role names no preferred agent: the owner chooses the agent and its model', async () => {
+    const withoutPreference: ExecutionCatalogue = {
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        if (!archetype) {
+          return archetype;
+        }
+
+        const { preferredProvider: _preferred, ...rest } = archetype;
+
+        return { ...rest, sessionPolicy: 'own' as const };
+      },
+    };
+    const dependencies = memoryDependencies(withoutPreference);
+    await work(dependencies, specification, {}, owner);
+    const projection = await project(dependencies, specification);
+
+    expect(projection.position).toMatchObject({
+      kind: 'ready',
+      next: {
+        agent: {
+          kind: 'available',
+          providerRequired: true,
+          modelRequired: true,
+          launch: { provider: '', model: '' },
+        },
+      },
+    });
+    // A pending attempt commit blocks the start, but the agent stays unassigned: what the role
+    // leaves to the owner is independent of what blocks the start now.
+    expect(
+      withAttemptCommitWait(projection, {
+        reason: 'attempt-commit-pending',
+        attemptId: 'a-1',
+        subject: { specId: SPEC },
+        step: 'specification',
+        attempt: 1,
+        stepTitle: 'Specification',
+      }).position,
+    ).toMatchObject({
+      next: {
+        agent: {
+          kind: 'unavailable',
+          reason: 'attempt-commit-pending',
+          providerRequired: true,
+          modelRequired: true,
+          launch: { provider: '' },
+        },
+      },
+    });
+  });
+
+  // The dogfood path on the shipped definitions: an agent finished into the review, whose
+  // reviewer names codex without a model. Nothing continues on its own; the owner picks the model.
+  it('after an agent finished into a review without a model, the owner chooses it', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    for (let index = 0; index < 3; index += 1) {
+      await work(dependencies, specification);
+    }
+
+    await work(dependencies, specification, { tasks: [] });
+    expect((await project(dependencies, specification)).position).toMatchObject({
+      kind: 'ready',
+      next: {
+        step: { id: 'breakdown-review' },
+        agent: {
+          kind: 'available',
+          modelRequired: true,
+          launch: {
+            archetype: 'reviewer',
+            provider: 'codex',
+            model: '',
+          },
+          // The author's Session is not the reviewer's own.
+          session: {
+            preferred: { kind: 'fresh' },
+            canStartFresh: true,
+            canReuseCurrent: false,
+            reuse: [{ source: 'current', available: false, reason: 'session-policy' }],
+          },
+        },
+      },
     });
   });
 
@@ -308,7 +463,12 @@ describe('Task positions', () => {
               archetype: 'implementer',
               provider: 'claude',
               model: 'claude-sonnet-5-5',
-              session: { mode: 'fresh' },
+            },
+            session: {
+              preferred: { kind: 'fresh' },
+              canStartFresh: true,
+              canReuseCurrent: false,
+              reuse: [],
             },
           },
         }) as unknown,

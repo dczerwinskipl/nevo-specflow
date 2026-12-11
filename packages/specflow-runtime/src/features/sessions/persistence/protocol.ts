@@ -132,7 +132,12 @@ export type DriverFact =
    * this point of the Turn: the conversation records it as the owner's own `request`. `key` is the
    * message id the input named.
    */
-  | { kind: 'owner-message'; key: string; text: string };
+  | { kind: 'owner-message'; key: string; text: string }
+  /**
+   * The provider compacted (summarised) the native conversation: what SpecFlow delivered into it is
+   * no longer there verbatim, so its brief delivery registry is forgotten (`brief-deliveries.ts`).
+   */
+  | { kind: 'context-compacted' };
 
 export type StoreCommand =
   | {
@@ -164,11 +169,23 @@ export type StoreCommand =
    * asked; `WorkSummary['question'][]`.
    */
   | { op: 'undelivered-answers'; sessionId: string; turnId: string }
+  /**
+   * The brief sections in effect in the native conversation the Session's next Turn resumes, with
+   * the registry state they were read at (`BriefDeliveries`).
+   */
+  | { op: 'brief-deliveries'; sessionId: string }
   | {
       op: 'start';
       actor: string;
       sessionId: string;
       input: StartTurn;
+      /**
+       * Effective per-Turn mode when the coordinator narrows a conversational Turn (e.g. read-only
+       * fallback while another writer holds the checkout), without mutating `input` (idempotency
+       * fingerprint) or `session.mode`.
+       */
+      effectiveMode?: SessionInfo['mode'];
+      effectiveProviderModeId?: string;
       nativeWorkspace?: string;
       nativeScope?: string;
       nativeContextMode?: 'reserved' | 'provider-assigned';
@@ -183,6 +200,11 @@ export type StoreCommand =
       origin?: RequestOrigin;
       /** In-process only: the owner's messages the brief carries, recorded after it in order. */
       ownerMessages?: { messageId: string; text: string }[];
+      /**
+       * In-process only (agent step execution): the brief sections this Turn delivers, recorded once
+       * the provider answered it, and the registry state its request was composed against.
+       */
+      briefDelivery?: BriefDelivery & { basis: string };
     }
   | { op: 'dispatch-intent'; sessionId: string; turnId: string; invocationId: string }
   /** The invocation's native-stop evidence, recorded once, before the dispatch barrier. */
@@ -346,9 +368,11 @@ export interface SnapshotSource {
   olderOrdinal?: number;
 }
 export interface EventBatch {
+  /** At most three events right after the cursor. */
   events: SessionChange[];
   latest: number;
-  oldest: number;
+  /** The events right after the cursor are past retention: the reader needs a fresh snapshot. */
+  expired: boolean;
 }
 export interface WorkerRequest {
   id: number;
@@ -372,6 +396,10 @@ export interface StoredSession {
   snapshot: SessionSnapshot;
   ordinal: number;
 }
+/** A Turn's brief delivery: each section's fingerprint, `null` for a withdrawn one. */
+export interface BriefDelivery {
+  sections: { section: string; sha256: string | null }[];
+}
 export interface StoredTurn {
   nativeContextMode?: 'reserved' | 'provider-assigned';
   effectBinding?: string;
@@ -387,6 +415,11 @@ export interface StoredTurn {
    * Turn that never launched its process, and for Turns recorded before Runtime kept it.
    */
   nativeProcess?: NativeProcessIdentity;
+  /**
+   * The brief sections this Turn delivers, until the provider's first answer records them in the
+   * Session's brief delivery registry (then removed). Absent: none, or recorded already.
+   */
+  briefDelivery?: BriefDelivery;
 }
 /** A nonterminal Turn whose outcome positive evidence may establish: an Engine claim, or a
  * recorded native process, or both. */

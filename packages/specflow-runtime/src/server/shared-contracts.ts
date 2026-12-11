@@ -15,6 +15,7 @@ import {
   TaskIdSchema,
   WorkspaceIdSchema,
 } from '@nevo/specflow-contracts/documents';
+import { ChangeAgentNoteResultSchema } from '@nevo/specflow-contracts/notes';
 import {
   OperationIdSchema,
   OperationListResponseSchema,
@@ -61,6 +62,7 @@ import {
  */
 const SHARED_CONTRACTS: readonly TSchema[] = [
   AuthSessionResponseSchema,
+  ChangeAgentNoteResultSchema,
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
   CloseErrorSchema,

@@ -125,6 +125,25 @@ export const DocsIndexActivitySchema = Type.Union([
 ]);
 export type DocsIndexActivity = Static<typeof DocsIndexActivitySchema>;
 
+export const DocsStatusConfigSourceSchema = Type.Object(
+  {
+    semantic: Type.Union([
+      Type.Literal('project'),
+      Type.Literal('home-local'),
+      Type.Literal('worktree-local'),
+      Type.Literal('default'),
+    ]),
+    endpoint: Type.Union([
+      Type.Literal('project-home'),
+      Type.Literal('worktree-override'),
+      Type.Literal('checkout'),
+      Type.Literal('none'),
+    ]),
+  },
+  { additionalProperties: false },
+);
+export type DocsStatusConfigSource = Static<typeof DocsStatusConfigSourceSchema>;
+
 const statusFields = {
   /** `docs.search.semantic`. */
   enabled: Type.Boolean(),
@@ -139,6 +158,8 @@ const statusFields = {
    * An index that only needs building or catching up (`index-building`) is not a failure.
    */
   failed: Type.Boolean(),
+  /** Where the effective semantic opt-in and embedding endpoint were resolved from (diagnostics). */
+  configSource: Type.Optional(DocsStatusConfigSourceSchema),
 };
 
 /**

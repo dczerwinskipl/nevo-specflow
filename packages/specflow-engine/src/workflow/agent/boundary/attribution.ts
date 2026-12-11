@@ -284,6 +284,23 @@ export function assertDeclaredPathsShape(paths: readonly string[]): void {
 }
 
 /**
+ * The changed files of an agent finish that declares none explicitly: the dirty paths outside the
+ * Specification directories and the Engine's namespace that the Engine does not attribute to itself,
+ * sorted; exactly the set {@link assertFinishAttribution} requires a declaration to equal. None when
+ * the facts are incomplete (the attribution then refuses).
+ */
+export function detectedChangedPaths(facts: AttributionFacts): readonly string[] {
+  if (facts.incomplete) {
+    return [];
+  }
+
+  return facts.paths
+    .filter((fact) => fact.area.kind === 'code' && !isEngineAttributed(fact))
+    .map((fact) => fact.path)
+    .sort();
+}
+
+/**
  * The attribution checks of an agent finish (B6, B3 rules 3 and 4), at submission and again at the
  * finalize, in this order:
  *
@@ -381,7 +398,8 @@ export function assertFinishAttribution(
     throw new AttributionRefusalError(
       'WORKFLOW_UNDECLARED_CHANGES',
       `The declared changes are not the changed files (${parts.join('; ')}). Declare exactly the ` +
-        "files the attempt changed outside SpecFlow's folders, then finish again.",
+        "files the attempt changed outside SpecFlow's folders, or leave the list out so SpecFlow " +
+        'takes the changed files, then finish again.',
       {
         ...details([...undeclared, ...unchanged]),
         undeclared: named(undeclared),

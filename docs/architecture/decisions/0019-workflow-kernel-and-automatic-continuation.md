@@ -82,9 +82,11 @@ and the execution state is committed); decision 9 below is written in its amende
    recommendations of `ideas.specflow-engine.task-resource-and-context`.)
 7. **Transitions may continue automatically.** A transition with `continuation: auto` lets the Runtime
    start the next step without the owner, but only when the Engine resolves a complete launch:
-   - `session: reuse` uses the finishing Session's provider and the archetype's model for that
-     provider;
-   - `session: fresh` uses the archetype's preferred provider and its model.
+   - a continued Session runs its own provider and model;
+   - a new Session uses the archetype's preferred provider and its model.
+
+   Which Session it is (the step's session group's, or a new one) is ADR 0030's; it replaced the
+   transition's `session: fresh | reuse` on 2026-12-08.
 
    This supersedes the "never spawn the next Session automatically" limit of Plan 05 and of the
    migration note.

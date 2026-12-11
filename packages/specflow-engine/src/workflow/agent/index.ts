@@ -72,10 +72,12 @@ export {
   readAgentAttempt,
   type AgentTurnIdentity,
   type ProposeAgentFinishInput,
+  type AgentFinishNotice,
   type ProposeAgentFinishResult,
 } from './proposal/propose';
 export {
   readAgentTurnContext,
+  readCurrentAgentTurnContext,
   startAgentAttempt,
   type AgentTurnContextInput,
   type StartAgentAttemptInput,
@@ -96,7 +98,12 @@ export {
   type WorkflowHistory,
   type WorkflowHistoryItem,
 } from './history/workflow';
-export { readAgentSessionOrigins, type AgentSessionOrigin } from './history/sessions';
+export {
+  readAgentSessionAttempts,
+  readAgentSessionOrigins,
+  type AgentSessionAttempt,
+  type AgentSessionOrigin,
+} from './history/sessions';
 export { returnDuringAgentAttempt, type OwnerReturnResult } from './owner/return';
 export { assertAgentTurnAdmissible, settleAbandonedAgentTurn } from './owner/settle';
 export {

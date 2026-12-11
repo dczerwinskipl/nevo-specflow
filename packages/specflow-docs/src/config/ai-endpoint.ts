@@ -1,4 +1,5 @@
 import { DocsConfigError } from '../errors';
+import type { ConfigRecord } from './values';
 
 /** Keys that would hold a secret value; named explicitly so the error says what to do instead. */
 export const SECRET_KEY =
@@ -35,4 +36,51 @@ export function baseUrl(value: unknown, path: string): string {
   }
 
   return text;
+}
+
+/**
+ * Normalizes an endpoint base URL the same way the OpenAI-compatible adapter does: lower-case
+ * scheme and host, default port dropped (`URL.origin`), trailing slashes stripped.
+ */
+export function normalizeEndpointBaseUrl(value: string): string {
+  const url = new URL(value);
+  const path = url.pathname.replace(/\/+$/u, '');
+
+  return `${url.origin}${path}${url.search}`;
+}
+
+/**
+ * Merges ordered AI endpoint layers (lowest to highest precedence). Whenever a higher layer
+ * changes `baseUrl` (under `normalizeEndpointBaseUrl`), any inherited `apiKeyEnv` from lower
+ * layers is dropped so credentials are never forwarded to a different endpoint unless the higher
+ * layer explicitly declares its own `apiKeyEnv`.
+ */
+export function mergeAiEndpointLayers(
+  layers: readonly (ConfigRecord | undefined)[],
+): ConfigRecord | undefined {
+  let merged: Record<string, unknown> | undefined;
+  for (const layer of layers) {
+    if (layer === undefined) {
+      continue;
+    }
+
+    if (merged === undefined) {
+      merged = { ...layer };
+      continue;
+    }
+
+    const previousBaseUrl = typeof merged.baseUrl === 'string' ? merged.baseUrl : undefined;
+    const nextBaseUrl = typeof layer.baseUrl === 'string' ? layer.baseUrl : undefined;
+    if (
+      previousBaseUrl !== undefined &&
+      nextBaseUrl !== undefined &&
+      normalizeEndpointBaseUrl(previousBaseUrl) !== normalizeEndpointBaseUrl(nextBaseUrl)
+    ) {
+      delete merged.apiKeyEnv;
+    }
+
+    merged = { ...merged, ...layer };
+  }
+
+  return merged;
 }

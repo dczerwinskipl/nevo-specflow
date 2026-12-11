@@ -84,15 +84,20 @@ import type {
 
 import { WorkBlock } from './WorkBlock';
 import { liveActivity } from './workBlockModel';
-import { transcriptItems } from './conversation/transcriptItems';
+import { transcriptItems, withAttemptEnds } from './conversation/transcriptItems';
 import { TurnOutcomeEvent } from './conversation/TurnOutcomeEvent';
 import { AgentIdentity } from './conversation/AgentIdentity';
 import { ComposerNotice } from './conversation/ComposerNotice';
+import {
+  SessionWorkflowHistoryEntries,
+  SessionWorkflowNotices,
+} from './conversation/SessionWorkflowNotices';
 import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation/AttemptMessages';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
 import { sessionTitleOf } from '../shared/agentStepTitle';
+import type { SessionWorkflowNoticeContext } from '../extensions/sessionWorkflowNotices';
 import {
   useWorkspaceChangesAfterTurn,
   type WorkspaceChangesSource,
@@ -257,7 +262,10 @@ function ManagedSessionConversation({
   onComposerFocused,
   reviewChanges,
   workspaceChanges,
+  workflowSpecification,
 }: {
+  /** The Specification of a Session made for a workflow step (`ManagedSession`'s own prop). */
+  workflowSpecification?: WorkflowSpecification;
   /** Opens the Session's Specification's workspace changes, when there are any to show. */
   reviewChanges?: () => void;
   /** How many files the Specification's workspace has uncommitted now, when the Runtime reports it. */
@@ -512,9 +520,16 @@ function ManagedSessionConversation({
     ? snapshot.session.agentAttempt
     : undefined;
   const agentWorking = !!agentAttempt && !!snapshot?.activeTurn;
+  // The workflow step notice says the stopped attempt cannot be resumed now: no new message
+  // continues it (typing stays possible; a kept request is still retried).
+  const attemptBlocked =
+    !!agentAttempt && !snapshot?.activeTurn && !state.pending ? state.attemptBlocked : undefined;
   const canSend =
     !!snapshot &&
     !state.commandBusy &&
+    // The workflow step notice's Resume agent is being sent: the Composer waits for it.
+    !state.attemptHeld &&
+    attemptBlocked === undefined &&
     (!!state.pending ||
       (agentAttempt
         ? !!snapshot.session.capabilities.message
@@ -534,6 +549,65 @@ function ManagedSessionConversation({
     !messageWhileWorking;
   const archived = !!snapshot?.session.archivedAt;
   const viewOnly = isViewOnlySession(snapshot, !!state.pending);
+  const selectedWorkMode = workModeId
+    ? provider?.providerModes?.find((item) => item.modeId === workModeId)?.mode
+    : undefined;
+  const nextTurnWrites =
+    (state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode) ===
+    'workspace-write';
+  const watchCheckoutLock =
+    !!snapshot && nextTurnWrites && !snapshot.activeTurn && !agentAttempt && !archived && !viewOnly;
+  useEffect(() => {
+    if (!watchCheckoutLock) {
+      return;
+    }
+
+    const refresh = () => {
+      if (document.visibilityState !== 'hidden') {
+        feed.refreshCheckoutLock();
+      }
+    };
+
+    const timer = window.setInterval(refresh, 4000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [feed, watchCheckoutLock]);
+  // The workflow step the Session was made for: what its workflow says above the Composer and at
+  // the end of the Turns that finished its attempts, contributed by the workflow's owner.
+  const agentStep = snapshot?.session.agentStep;
+  const workflowNotice: SessionWorkflowNoticeContext | undefined =
+    snapshot && workflowSpecification && agentStep && !archived
+      ? {
+          sessionId,
+          specId: workflowSpecification.specId,
+          collection: workflowSpecification.collection,
+          step: {
+            stepId: agentStep.stepId,
+            title: agentStep.stepTitle,
+            attempt: agentStep.attempt,
+            ...(agentStep.taskId !== undefined ? { taskId: agentStep.taskId } : {}),
+          },
+          attempts: snapshot.session.stepAttempts ?? [],
+          refreshAttempts: feed.refreshAttempts,
+          ...(snapshot.activeTurn ? { runningTurnId: snapshot.activeTurn.turnId } : {}),
+          messageContinuesAttempt:
+            !!agentAttempt &&
+            !snapshot.activeTurn &&
+            !state.pending &&
+            !!snapshot.session.capabilities.message,
+          composerBusy:
+            state.commandBusy || !!state.pending || state.pendingUnreadable || unknownTurn,
+          canManage: snapshot.session.capabilities.manage,
+          holdComposer: () => feed.holdAttempt(),
+          blockComposer: feed.blockAttempt,
+        }
+      : undefined;
   // After a Restore the Composer comes back with the `session` change; focus follows it there.
   const editorRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -696,12 +770,26 @@ function ManagedSessionConversation({
                       viewOnly={viewOnly}
                     />
                   )}
-                  {transcriptItems(snapshot.entries, {
-                    activeTurn: snapshot.activeTurn,
-                    currentActivity: snapshot.currentActivity,
-                    hasOlder: snapshot.history.hasOlder,
-                  }).map((item) => {
+                  {withAttemptEnds(
+                    transcriptItems(snapshot.entries, {
+                      activeTurn: snapshot.activeTurn,
+                      currentActivity: snapshot.currentActivity,
+                      hasOlder: snapshot.history.hasOlder,
+                    }),
+                    workflowNotice ? (snapshot.session.stepAttempts ?? []) : [],
+                    snapshot.entries,
+                  ).map((item) => {
                     switch (item.type) {
+                      case 'attempt-end':
+                        // What the workflow says of an ended step attempt, flat at the end of the
+                        // Turn that finished it (`sessionWorkflowNotices`' history entries).
+                        return workflowNotice ? (
+                          <SessionWorkflowHistoryEntries
+                            key={item.id}
+                            {...workflowNotice}
+                            attemptId={item.attemptId}
+                          />
+                        ) : null;
                       case 'brief':
                         return (
                           <article
@@ -918,6 +1006,9 @@ function ManagedSessionConversation({
                         />
                       </ComposerNotice>
                     )}
+                    {/* The workflow step the Session was made for: what its workflow offers here
+                        (continue the step), contributed by the workflow's owner. */}
+                    {workflowNotice ? <SessionWorkflowNotices {...workflowNotice} /> : null}
                     {state.pendingUnreadable ? (
                       <ComposerNotice>
                         <Alert tone="attention" title={t('managedSession.savedRequestUnreadable')}>
@@ -969,6 +1060,30 @@ function ManagedSessionConversation({
                         archived bar (full-session.md "Session actions"). */}
                     <div>
                       <div role="status">
+                        {!agentAttempt && !archived && !viewOnly ? (
+                          snapshot.activeTurn ? (
+                            snapshot.activeTurn.mode === 'read-only' &&
+                            snapshot.session.mode === 'workspace-write' ? (
+                              <ComposerNotice className="mb-3 px-4 py-3">
+                                <InlineNote tone="info">
+                                  {t('managedSession.checkoutWriteLock.activeTurnReadOnly')}
+                                </InlineNote>
+                              </ComposerNotice>
+                            ) : null
+                          ) : nextTurnWrites && snapshot.checkoutWriteLock?.active ? (
+                            <ComposerNotice className="mb-3 px-4 py-3">
+                              <InlineNote
+                                tone={
+                                  snapshot.checkoutWriteLock.readOnlyFallback ? 'info' : 'attention'
+                                }
+                              >
+                                {snapshot.checkoutWriteLock.readOnlyFallback
+                                  ? t('managedSession.checkoutWriteLock.readOnly')
+                                  : t('managedSession.checkoutWriteLock.noReadOnly')}
+                              </InlineNote>
+                            </ComposerNotice>
+                          ) : null
+                        ) : null}
                         {pairUnsupported &&
                         !agentAttempt &&
                         !state.pending &&
@@ -1082,17 +1197,25 @@ function ManagedSessionConversation({
                               // tone) so it reads on the dark Composer surface.
                               // Not "Add an instruction" while the outcome is unknown: nothing can be
                               // sent to the agent then (the notice above says to check it first).
-                              placeholder={t(
-                                agentWorking && !unknownTurn
-                                  ? 'managedSession.composerPlaceholderWorking'
-                                  : 'managedSession.composerPlaceholder',
-                                {
-                                  agent:
-                                    snapshot.session.providerTitle ??
-                                    provider?.title ??
-                                    snapshot.session.providerId,
-                                },
-                              )}
+                              placeholder={
+                                attemptBlocked ??
+                                t(
+                                  agentWorking && !unknownTurn
+                                    ? 'managedSession.composerPlaceholderWorking'
+                                    : // A workflow step's Session whose attempt is over: a message
+                                      // continues the conversation, never the step (the notice
+                                      // above offers what comes next).
+                                      snapshot.session.agentStep && !agentAttempt
+                                      ? 'managedSession.composerPlaceholderContinue'
+                                      : 'managedSession.composerPlaceholder',
+                                  {
+                                    agent:
+                                      snapshot.session.providerTitle ??
+                                      provider?.title ??
+                                      snapshot.session.providerId,
+                                  },
+                                )
+                              }
                               className="placeholder:text-content-muted"
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}
@@ -1275,6 +1398,7 @@ const explainedSendFailures = [
   // The Session (not a Turn above) needs recovery: nothing above to check.
   'SESSION_RECOVERY_REQUIRED_SESSION',
   'mode-model-unsupported',
+  'checkout-write-locked-no-readonly',
   'agent-attempt-closed',
   'agent-attempt-refused',
   // The Turn's outcome turned unknown before the Send reached it: check the outcome first.
@@ -1299,6 +1423,12 @@ function sendFailureKey(failure: string) {
   return `managedSession.sendFailure.${known}` as const;
 }
 
+/** The Specification a Session belongs to, as its association reads it. */
+interface WorkflowSpecification {
+  readonly specId: string;
+  readonly collection: 'current' | 'archive';
+}
+
 /** A Session the route passes no Context for: no Specification and no note. */
 const standaloneContext: SessionContextViewModel = { scope: { kind: 'standalone' } };
 
@@ -1315,8 +1445,15 @@ export function ManagedSession({
   onGoToSpecifications,
   onReviewChanges,
   workspaceChanges,
+  workflowSpecification,
   namingPending = false,
 }: {
+  /**
+   * The Specification the Session belongs to (the route reads its association). A Session made for
+   * one of its workflow steps (`session.agentStep`) shows that step's notices above the Composer
+   * (`sessionWorkflowNotices`, contributed by the workflow's owner). Absent: none.
+   */
+  workflowSpecification?: WorkflowSpecification;
   /**
    * This view deleted the Session (full-session.md "Session actions"); the route composition leaves
    * it (replace navigation, toast, focus). `ManagedSession` itself stays router-agnostic.
@@ -1729,6 +1866,7 @@ export function ManagedSession({
                 : undefined
             }
             workspaceChanges={workspaceNow?.count}
+            {...(workflowSpecification ? { workflowSpecification } : {})}
           />
           {sessionActions.dialogs}
         </AppWorkspace.Primary>

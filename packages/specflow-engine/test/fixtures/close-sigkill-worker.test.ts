@@ -1,6 +1,4 @@
-import { writeFileSync } from 'node:fs';
 import { channel } from 'node:diagnostics_channel';
-import { writeFile } from 'node:fs/promises';
 
 import { it } from 'vitest';
 
@@ -16,6 +14,7 @@ import {
   disposeReboundWorktree,
   publishCloseGitFastForward,
 } from '../../src/testing';
+import { writeProcessMarker, writeProcessMarkerSync } from '../support/process-worker';
 
 const enabled = process.env.NEVO_CLOSE_SIGKILL_WORKER === '1';
 
@@ -29,7 +28,10 @@ it.skipIf(!enabled)(
     const engine = await openSpecFlowEngine({ cwd: root });
 
     const checkpoint = async () => {
-      await writeFile(signalPath, JSON.stringify({ pid: process.pid, stage, operationId }));
+      await writeProcessMarker(
+        signalPath,
+        JSON.stringify({ pid: process.pid, stage, operationId }),
+      );
       // Parent test sends SIGKILL to this exact OS process. No completion.
       await new Promise<void>(() => undefined);
     };
@@ -88,7 +90,7 @@ it.skipIf(!enabled)(
         const data = payload as { readonly args?: readonly string[]; readonly pid?: number };
         if (data.args?.includes('merge') && data.args.includes('--ff-only') && data.pid) {
           // Report the actual spawned git.exe PID, not the Engine worker PID.
-          writeFileSync(pidSignal, JSON.stringify({ pid: data.pid, args: data.args }));
+          writeProcessMarkerSync(pidSignal, JSON.stringify({ pid: data.pid, args: data.args }));
         }
       };
 
@@ -107,7 +109,7 @@ it.skipIf(!enabled)(
           throw error;
         }
 
-        await writeFile(outcomeSignal, JSON.stringify({ result: 'recovery-required' }));
+        await writeProcessMarker(outcomeSignal, JSON.stringify({ result: 'recovery-required' }));
 
         return;
       } finally {

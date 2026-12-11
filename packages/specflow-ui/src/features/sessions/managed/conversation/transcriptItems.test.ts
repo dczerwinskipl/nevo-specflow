@@ -1,6 +1,6 @@
 import type { ConversationEntry } from '@nevo/specflow-contracts/sessions';
 import { describe, expect, it } from 'vitest';
-import { transcriptItems, type TranscriptItem } from './transcriptItems';
+import { transcriptItems, withAttemptEnds, type TranscriptItem } from './transcriptItems';
 
 let ordinal = 0;
 const entry = (
@@ -38,6 +38,8 @@ const shape = (items: TranscriptItem[]) =>
         })`;
       case 'outcome':
         return `outcome(${item.outcome})`;
+      case 'attempt-end':
+        return `end(${item.attemptId})`;
       default:
         return item.entry.notice ? `notice(${item.entry.notice.severity})` : item.entry.kind;
     }
@@ -200,5 +202,71 @@ describe('transcriptItems', () => {
       'agent',
       'stage(0c+0w:live)',
     ]);
+  });
+});
+
+describe('withAttemptEnds', () => {
+  const brief = (turnId: string) => entry(turnId, 'request', { origin: origin() });
+  /** The attempt's Turn, then the owner writing on in the same Session (`settled`: t2 ended). */
+  const window = (settled = false) => [
+    brief('t1'),
+    entry('t1', 'answer'),
+    entry('t1', 'outcome', said('completed')),
+    entry('t2', 'request'),
+    entry('t2', 'answer'),
+    ...(settled ? [entry('t2', 'outcome', said('completed'))] : []),
+  ];
+  const placed = (
+    entries: ConversationEntry[],
+    attempts: { attemptId: string; finishedTurnId?: string }[],
+    hasOlder = false,
+  ) => shape(withAttemptEnds(transcriptItems(entries, { hasOlder }), attempts, entries));
+
+  it('places an ended attempt after the last item of the Turn that finished it, before what followed', () => {
+    expect(placed(window(), [{ attemptId: 'a1', finishedTurnId: 't1' }])).toEqual([
+      'brief',
+      'agent',
+      'answer',
+      'end(a1)',
+      'request',
+      'agent',
+      'answer',
+    ]);
+  });
+
+  it('keeps each earlier attempt at its own Turn when a later one ended in the same Session', () => {
+    expect(
+      placed(window(true), [
+        { attemptId: 'a1', finishedTurnId: 't1' },
+        { attemptId: 'a2', finishedTurnId: 't2' },
+      ]),
+    ).toEqual(['brief', 'agent', 'answer', 'end(a1)', 'request', 'agent', 'answer', 'end(a2)']);
+  });
+
+  it('places nothing for an open attempt, a running Turn or a Turn outside the loaded history', () => {
+    expect(
+      placed(window(), [
+        { attemptId: 'open' },
+        // Still running: its outcome is not written yet.
+        { attemptId: 'running', finishedTurnId: 't2' },
+        { attemptId: 'older', finishedTurnId: 't0' },
+      ]),
+    ).toEqual(['brief', 'agent', 'answer', 'request', 'agent', 'answer']);
+  });
+
+  it('places nothing mid-Turn when the window stops before the Turn’s end, until that end is loaded', () => {
+    // A long finished Turn: the window kept after paging older history (detached) stops in it.
+    const long = [
+      brief('t1'),
+      entry('t1', 'commentary'),
+      entry('t1', 'answer'),
+      entry('t1', 'commentary'),
+      entry('t1', 'answer'),
+      entry('t1', 'outcome', said('completed')),
+    ];
+    const attempts = [{ attemptId: 'a1', finishedTurnId: 't1' }];
+
+    expect(placed(long.slice(0, 3), attempts)).not.toContain('end(a1)');
+    expect(placed(long, attempts).at(-1)).toBe('end(a1)');
   });
 });

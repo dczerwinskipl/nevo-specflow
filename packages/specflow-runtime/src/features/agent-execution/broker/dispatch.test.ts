@@ -61,6 +61,15 @@ function fixture() {
   return { registry, documents, workspaceOf, save, dispatcher, turn, request, saveOf };
 }
 
+const NOTE_ID = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
+const noteState = {
+  status: 'done' as const,
+  storedStatus: 'done' as const,
+  target: {},
+  revision: NOTE_ID,
+  changedAt: '2026-12-10T09:00:00.000Z',
+};
+
 describe('agent broker dispatch', () => {
   it('routes an explicit authoring declaration through the same owned execution and rejects cross-specification declarations', async () => {
     const f = fixture();
@@ -135,6 +144,11 @@ describe('agent broker dispatch', () => {
             'documents.save',
             'documents.classify',
             'documents.authoring',
+            'notes.add',
+            'notes.resolve',
+            'notes.reject',
+            'notes.reopen',
+            'notes.retarget',
           ],
         },
       },
@@ -361,12 +375,20 @@ describe('agent broker dispatch', () => {
       const removeTask = vi.fn((_binding: unknown, input: { taskId: string }) =>
         Promise.resolve({ taskId: input.taskId }),
       );
+      const addNote = vi.fn((_binding: unknown, noteId: string) =>
+        Promise.resolve({ noteId, kind: 'recorded' as const }),
+      );
+      const changeNote = vi.fn((_binding: unknown, eventId: string, noteId: string) =>
+        Promise.resolve({ noteId, eventId, kind: 'recorded' as const, state: noteState }),
+      );
       const workflow: BrokerWorkflow = {
         createTask: vi.fn(() => Promise.reject(new Error('unused'))),
         editTask: vi.fn(() => Promise.reject(new Error('unused'))),
         removeTask,
         assertDraftTask,
         propose: vi.fn(() => Promise.reject(new Error('unused'))),
+        addNote,
+        changeNote,
       };
       const dispatcher = createBrokerDispatcher({
         registry,
@@ -405,7 +427,7 @@ describe('agent broker dispatch', () => {
           operation,
         });
 
-      return { save, assertDraftTask, removeTask, dispatcher, request };
+      return { save, assertDraftTask, removeTask, addNote, changeNote, dispatcher, request };
     }
 
     const draftSave = {
@@ -448,6 +470,195 @@ describe('agent broker dispatch', () => {
         taskId: 'api',
         expectedRevision: 'r1',
       });
+    });
+
+    it("adds an agent note as the bound attempt's, with the request's derived id (ADR 0031)", async () => {
+      const f = attemptFixture();
+      const note = {
+        name: 'notes.add',
+        specId: 'S1',
+        kind: 'issue',
+        title: 'Login ignores the locale',
+        body: 'Dates are formatted in en-US.',
+        targetTaskId: 'api',
+        refs: [{ path: 'src/login.ts', line: 3 }],
+      };
+      const noteId = brokerOperationId('inv-b', 'request-0002');
+      expect(await f.dispatcher.handle(f.request(note))).toEqual({
+        ok: true,
+        value: { operation: 'notes.add', result: { noteId, kind: 'recorded' } },
+      });
+      const { name: _name, specId: _spec, ...input } = note;
+      expect(f.addNote).toHaveBeenCalledWith(
+        expect.objectContaining({ invocationId: 'inv-b' }),
+        noteId,
+        input,
+      );
+      // Its source is the broker's: a request naming the attempt or the Session is refused.
+      expect(
+        await f.dispatcher.handle(f.request({ ...note, source: { sessionId: 'forged' } })),
+      ).toMatchObject({ ok: false, error: { code: 'AGENT_REQUEST_REFUSED' } });
+    });
+
+    it.each([
+      [
+        'notes.resolve',
+        { resolution: 'task-created', reason: 'Drafted it.', taskId: 'api' },
+        { kind: 'resolve', resolution: 'task-created', reason: 'Drafted it.', taskId: 'api' },
+      ],
+      ['notes.reject', { reason: 'Duplicate.' }, { kind: 'reject', reason: 'Duplicate.' }],
+      ['notes.reopen', { reason: 'Not fixed.' }, { kind: 'reopen', reason: 'Not fixed.' }],
+      ['notes.retarget', { targetTaskId: null }, { kind: 'retarget', targetTaskId: null }],
+    ])(
+      "changes a note's lifecycle (%s) with the request's derived id, whatever Task it names (ADR 0032)",
+      async (name, input, change) => {
+        const f = attemptFixture();
+        const eventId = brokerOperationId('inv-b', 'request-0002');
+        expect(
+          await f.dispatcher.handle(f.request({ name, specId: 'S1', noteId: NOTE_ID, ...input })),
+        ).toEqual({
+          ok: true,
+          value: {
+            operation: name,
+            result: { noteId: NOTE_ID, eventId, kind: 'recorded', state: noteState },
+          },
+        });
+        expect(f.changeNote).toHaveBeenCalledWith(
+          expect.objectContaining({ invocationId: 'inv-b' }),
+          eventId,
+          NOTE_ID,
+          change,
+        );
+      },
+    );
+
+    it('refuses a note change naming its author or without its reason, before the Engine', async () => {
+      const f = attemptFixture();
+      const resolve = {
+        name: 'notes.resolve',
+        specId: 'S1',
+        noteId: NOTE_ID,
+        resolution: 'implemented',
+        reason: 'Fixed.',
+      };
+      expect(
+        await f.dispatcher.handle(f.request({ ...resolve, author: { kind: 'owner' } })),
+      ).toMatchObject({ ok: false, error: { code: 'AGENT_REQUEST_INVALID' } });
+      expect(await f.dispatcher.handle(f.request({ ...resolve, actor: {} }))).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_REQUEST_REFUSED' },
+      });
+      const { reason: _reason, ...withoutReason } = resolve;
+      expect(await f.dispatcher.handle(f.request(withoutReason))).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_REQUEST_INVALID' },
+      });
+      expect(f.changeNote).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("an ad-hoc Turn of a Specification's Session (ADR 0031)", () => {
+    function adHocFixture() {
+      const registry = createCapabilityRegistry();
+      const addNote = vi.fn((_binding: CapabilityBinding, noteId: string) =>
+        Promise.resolve({
+          noteId,
+          kind: 'recorded' as const,
+          commit: { state: 'pending' as const, reason: 'settling' },
+        }),
+      );
+      const unused = vi.fn(() => Promise.reject(new Error('unused')));
+      const dispatcher = createBrokerDispatcher({
+        registry,
+        documents: {
+          workspaceOf: () => Promise.resolve('/work/one'),
+          create: unused,
+          save: unused,
+          operate: unused,
+        },
+        workflow: {
+          createTask: unused,
+          editTask: unused,
+          removeTask: unused,
+          assertDraftTask: unused,
+          propose: unused,
+          addNote,
+          changeNote: unused,
+        },
+      });
+      const handle = registry.mint({
+        invocationId: 'inv-chat',
+        sessionId: 'session-chat',
+        turnId: 'turn-chat',
+        specId: 'S1',
+        workspace: '/work/one',
+        scope: deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' }),
+        actor: {
+          class: 'agent',
+          details: { provider: 'claude', model: 'm1', sessionId: 'session-chat' },
+        },
+      });
+      handle.activate();
+      const request = (operation: object) =>
+        JSON.stringify({
+          protocol: 1,
+          capability: handle.value,
+          requestId: 'request-0003',
+          operation,
+        });
+
+      return { addNote, dispatcher, request };
+    }
+
+    const note = {
+      name: 'notes.add',
+      specId: 'S1',
+      kind: 'idea',
+      title: 'Share the refresh helper',
+      body: 'Both clients repeat it.',
+      targetTaskId: 'api',
+    };
+
+    it('adds a note as the Session’s, with the request’s derived id and the commit state', async () => {
+      const f = adHocFixture();
+      const noteId = brokerOperationId('inv-chat', 'request-0003');
+      expect(await f.dispatcher.handle(f.request(note))).toEqual({
+        ok: true,
+        value: {
+          operation: 'notes.add',
+          result: { noteId, kind: 'recorded', commit: { state: 'pending', reason: 'settling' } },
+        },
+      });
+      const { name: _name, specId: _spec, ...input } = note;
+      expect(f.addNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionId: 'session-chat',
+          scope: expect.objectContaining({ kind: 'ad-hoc' }) as unknown,
+        }),
+        noteId,
+        input,
+      );
+    });
+
+    it('refuses a forged source, and a note for another Specification, before the Engine', async () => {
+      const f = adHocFixture();
+      for (const forged of [
+        { ...note, source: { kind: 'session', sessionId: 'forged' } },
+        { ...note, sessionId: 'forged' },
+        { ...note, attempt: 1 },
+        { ...note, actor: { provider: 'forged' } },
+      ]) {
+        expect(await f.dispatcher.handle(f.request(forged))).toMatchObject({
+          ok: false,
+          error: { code: 'AGENT_REQUEST_REFUSED' },
+        });
+      }
+
+      expect(await f.dispatcher.handle(f.request({ ...note, specId: 'S2' }))).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_SCOPE_REFUSED', details: { reason: 'other-specification' } },
+      });
+      expect(f.addNote).not.toHaveBeenCalled();
     });
   });
 });

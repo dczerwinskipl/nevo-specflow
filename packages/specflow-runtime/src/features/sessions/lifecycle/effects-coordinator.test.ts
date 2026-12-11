@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSessionCoordinator, type SessionCoordinator } from './coordinator';
 import { openSessionStore, type SessionStore } from '../persistence/store';
 import type { SessionEffects, SessionEffectIdentity } from './effects';
@@ -244,9 +244,8 @@ it('commits a writable outcome only after effect settlement and never reruns an 
   const f = await fixture();
   const input = { requestId: randomUUID(), message: 'Write once' };
   const admitted = await runtime!.start('actor', f.sessionId, input);
-  await vi.waitFor(async () =>
-    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
-  );
+  await runtime!.turnEnded(admitted.turnId);
+  expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined();
   expect(f.phase()).toBe('settled');
   expect(f.start).toHaveBeenCalledTimes(1);
   expect(await runtime!.start('actor', f.sessionId, input)).toEqual(admitted);
@@ -258,9 +257,10 @@ it.each(['same-binding', 'changed-account', 'changed-workspace'])(
     const f = await fixture(true);
     const input = { requestId: randomUUID(), message: 'Do not resend' };
     const admitted = await runtime!.start('actor', f.sessionId, input);
-    await vi.waitFor(async () =>
-      expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown'),
-    );
+    // The Turn's end, its settlement included, not a wall-clock window: on a slow runner the chain
+    // of durable writes before it can take longer than any fixed poll allows.
+    await runtime!.turnEnded(admitted.turnId);
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
     expect(f.phase()).toBe('settled');
     await f.reopen(change === 'changed-workspace' ? '2'.repeat(64) : undefined);
     if (change === 'changed-account') {
@@ -296,10 +296,11 @@ it.each(['same-binding', 'changed-account', 'changed-workspace'])(
 // pressed Check outcome. The same positive evidence settles it as soon as the Turn detaches.
 it('settles a Turn whose claim admission failed as not started, without a click or a restart', async () => {
   const f = await fixture(false, undefined, 1);
-  await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
-  await vi.waitFor(async () =>
-    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
-  );
+  const { turnId } = await runtime!.start('actor', f.sessionId, {
+    requestId: randomUUID(),
+    message: 'Write',
+  });
+  await runtime!.turnEnded(turnId);
   const snapshot = await runtime!.snapshot(f.sessionId, 'actor');
   expect(snapshot.entries.at(-1)).toMatchObject({ kind: 'outcome', text: { text: 'interrupted' } });
   expect(
@@ -314,12 +315,14 @@ it('settles a Turn whose claim admission failed as not started, without a click 
 it('keeps the Turn unknown and reports why when the settlement at its end fails', async () => {
   const warn = vi.fn();
   const f = await fixture(false, undefined, 1, { fails: true, log: { warn } });
-  await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
-  await vi.waitFor(() =>
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionId: f.sessionId }),
-      'A Turn with an unknown outcome could not be settled when it ended.',
-    ),
+  const { turnId } = await runtime!.start('actor', f.sessionId, {
+    requestId: randomUUID(),
+    message: 'Write',
+  });
+  await runtime!.turnEnded(turnId);
+  expect(warn).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionId: f.sessionId }),
+    'A Turn with an unknown outcome could not be settled when it ended.',
   );
   expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
   // The failure that ended it unknown was reported too, with what the Engine said.
@@ -343,9 +346,8 @@ it('settles once when Check outcome races the settlement at the end of the Turn'
   await vi.waitFor(() => expect(f.reconciles()).toBe(2));
   gate.resolve();
   await expect(checked).resolves.toMatchObject({ outcome: 'interrupted' });
-  await vi.waitFor(async () =>
-    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
-  );
+  await runtime!.turnEnded(turnId);
+  expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined();
   const snapshot = await runtime!.snapshot(f.sessionId, 'actor');
   expect(snapshot.entries.filter((entry) => entry.kind === 'outcome')).toHaveLength(1);
   expect(warn).not.toHaveBeenCalledWith(
@@ -400,10 +402,12 @@ it('settles a lost Turn and its claim as interrupted on native-stop evidence, ne
   const agent = await agentProcess();
   try {
     const f = await fixture(false, agent.identity);
-    await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
-    await vi.waitFor(async () =>
-      expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown'),
-    );
+    const started = await runtime!.start('actor', f.sessionId, {
+      requestId: randomUUID(),
+      message: 'Write',
+    });
+    await runtime!.turnEnded(started.turnId);
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
     expect(f.phase()).toBe('unknown');
 
     // Startup recovery: the recorded process still runs, so the Turn and the claim stay held.
@@ -443,3 +447,268 @@ it('settles a lost Turn and its claim as interrupted on native-stop evidence, ne
     await agent.stop();
   }
 }, 20000);
+
+describe('per-turn read-only conversation while checkout write lock is active', () => {
+  async function lockedSetup(options: {
+    modes: readonly ('read-only' | 'workspace-write')[];
+    locked: () => boolean;
+  }) {
+    root = await mkdtemp(join(tmpdir(), 'nevo-session-readonly-fallback-'));
+    const store = await openSessionStore({ directory: root, projectId: 'project' });
+    const observed: {
+      mode: string;
+      providerModeId?: string;
+      contextKind: string;
+      nativeSessionId?: string;
+      resume?: boolean;
+    }[] = [];
+    const admit = vi.fn(() =>
+      Promise.resolve({
+        workspace: root,
+        dispatch: () => Promise.resolve(),
+        abandon: () => Promise.resolve(),
+        unknown: () => Promise.resolve(),
+        settle: () => Promise.resolve(),
+      }),
+    );
+    const driver: SessionDriver = {
+      ...createMockDriver(),
+      supportsManagedWrites: true,
+      contextScope: () => 'account-1',
+      describe: () => ({
+        providerId: 'claude',
+        title: 'Claude Code',
+        readiness: 'ready',
+        modes: [...options.modes],
+        providerModes: [
+          {
+            modeId: 'auto',
+            nativeMode: 'auto',
+            title: 'Auto',
+            mode: 'workspace-write',
+            readiness: 'ready',
+          },
+          ...(options.modes.includes('read-only')
+            ? [
+                {
+                  modeId: 'plan',
+                  nativeMode: 'plan',
+                  title: 'Plan',
+                  mode: 'read-only' as const,
+                  readiness: 'ready' as const,
+                },
+              ]
+            : []),
+        ],
+        models: [],
+        capabilities: {
+          questions: true,
+          permissions: true,
+          cancel: true,
+          resume: true,
+          modelOverride: false,
+          effortOverride: false,
+        },
+      }),
+      validate: (selection) => {
+        if (!options.modes.includes(selection.mode)) {
+          throw new SessionError('CAPABILITY_UNSUPPORTED', 'Mode unsupported.');
+        }
+      },
+      start(invocation, emit) {
+        observed.push({
+          mode: invocation.selection.mode,
+          ...(invocation.selection.providerModeId
+            ? { providerModeId: invocation.selection.providerModeId }
+            : {}),
+          contextKind: invocation.executionContext.kind,
+          ...(invocation.providerContext
+            ? {
+                nativeSessionId: invocation.providerContext.nativeSessionId,
+                resume: invocation.providerContext.resume,
+              }
+            : {}),
+        });
+
+        return {
+          done: (async () => {
+            await emit({
+              kind: 'correlation',
+              providerSessionId: invocation.providerContext?.nativeSessionId ?? 'native-1',
+            });
+            await emit({ kind: 'text', key: 'answer', channel: 'answer', text: 'Done' });
+            await emit({ kind: 'outcome', outcome: 'completed' });
+          })(),
+          respond: () => Promise.resolve({ deliveredKeys: [] }),
+        };
+      },
+    };
+    const effects: SessionEffects = {
+      admit,
+      hasActiveWriter: () => Promise.resolve(options.locked()),
+      reconcile: () => Promise.resolve(undefined),
+      settleStopped: () => Promise.resolve(),
+    };
+    runtime = createSessionCoordinator(
+      store,
+      driver,
+      'project',
+      true,
+      {
+        kind: 'read-only',
+        workspace: root,
+        temporaryRoot: root,
+        workspaceIdentity: 'a'.repeat(64),
+      },
+      effects,
+    );
+    const { sessionId } = await runtime.create('actor', {
+      requestId: randomUUID(),
+      providerId: 'claude',
+      mode: 'workspace-write',
+      providerModeId: 'auto',
+    });
+
+    return { sessionId, observed, admit };
+  }
+
+  it('falls back to a per-turn read-only Turn for regular conversation while locked, preserves native session id across all 3 turns, and restores writes once released', async () => {
+    let locked = false;
+    const { sessionId, observed, admit } = await lockedSetup({
+      modes: ['read-only', 'workspace-write'],
+      locked: () => locked,
+    });
+
+    // Turn 1: initial workspace-write turn establishes the native session id.
+    await runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Initial edit' });
+    await vi.waitFor(
+      async () => expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
+      { timeout: 5000 },
+    );
+    expect(admit).toHaveBeenCalledTimes(1);
+    const nativeId = observed[0]!.nativeSessionId;
+    expect(nativeId).toBeDefined();
+    expect(observed[0]).toMatchObject({
+      mode: 'workspace-write',
+      providerModeId: 'auto',
+      contextKind: 'workspace-write',
+      resume: false,
+    });
+
+    // Another writer acquires the checkout lock.
+    locked = true;
+    const whileLocked = await runtime!.snapshot(sessionId, 'actor');
+    expect(whileLocked.checkoutWriteLock).toEqual({ active: true, readOnlyFallback: true });
+    expect(whileLocked.session.mode).toBe('workspace-write');
+
+    // Turn 2: regular conversation resumes the same native session in read-only without taking a write claim.
+    const lockedRequest = { requestId: randomUUID(), message: 'How is it going?' };
+    const turn2 = await runtime!.start('actor', sessionId, lockedRequest);
+    await vi.waitFor(
+      async () => expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
+      { timeout: 5000 },
+    );
+    expect(admit).toHaveBeenCalledTimes(1);
+    expect(observed[1]).toEqual({
+      mode: 'read-only',
+      providerModeId: 'plan',
+      contextKind: 'read-only',
+      nativeSessionId: nativeId,
+      resume: true,
+    });
+    expect((await runtime!.snapshot(sessionId, 'actor')).session.mode).toBe('workspace-write');
+    expect((await runtime!.snapshot(sessionId, 'actor')).session.providerModeId).toBe('auto');
+
+    // Once the lock clears, replaying the same requestId is still idempotent and Turn 3 resumes the same native session in workspace-write.
+    locked = false;
+    const afterRelease = await runtime!.snapshot(sessionId, 'actor');
+    expect(afterRelease.checkoutWriteLock).toBeUndefined();
+    expect(await runtime!.start('actor', sessionId, lockedRequest)).toEqual(turn2);
+    expect(observed).toHaveLength(2);
+
+    await runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Now edit it.' });
+    await vi.waitFor(
+      async () => expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
+      { timeout: 5000 },
+    );
+    expect(admit).toHaveBeenCalledTimes(2);
+    expect(observed[2]).toEqual({
+      mode: 'workspace-write',
+      providerModeId: 'auto',
+      contextKind: 'workspace-write',
+      nativeSessionId: nativeId,
+      resume: true,
+    });
+  });
+
+  it('persists resolved mode without stale workspace-write providerModeId on explicit read-only override', async () => {
+    const { sessionId, observed, admit } = await lockedSetup({
+      modes: ['read-only', 'workspace-write'],
+      locked: () => false,
+    });
+
+    const { turnId } = await runtime!.start('actor', sessionId, {
+      requestId: randomUUID(),
+      message: 'Just answer without editing',
+      mode: 'read-only',
+    });
+    await vi.waitFor(
+      async () => expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
+      { timeout: 5000 },
+    );
+    expect(admit).not.toHaveBeenCalled();
+    expect(observed[0]).toMatchObject({ mode: 'read-only', contextKind: 'read-only' });
+    expect(observed[0]!.providerModeId).toBeUndefined();
+
+    const page = await runtime!.store.call<{
+      turn: { turnId: string; mode?: string; providerModeId?: string };
+    }>({ op: 'work', sessionId, turnId, actor: 'actor', limit: 10 });
+    expect(page.turn.mode).toBe('read-only');
+    expect(page.turn.providerModeId).toBeUndefined();
+  });
+
+  it('never downgrades a workflow agent attempt Turn to read-only when locked', async () => {
+    const { sessionId, admit } = await lockedSetup({
+      modes: ['read-only', 'workspace-write'],
+      locked: () => true,
+    });
+    admit.mockRejectedValueOnce(
+      new SessionError(
+        'TURN_CONFLICT',
+        'An unfinished writer of this checkout prevents agent execution.',
+      ),
+    );
+
+    await runtime!.start(
+      'actor',
+      sessionId,
+      { requestId: randomUUID(), message: 'Run workflow step' },
+      { agentAttempt: { attemptId: randomUUID() } },
+    );
+    await vi.waitFor(
+      async () => expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
+      { timeout: 5000 },
+    );
+    expect(admit).toHaveBeenCalledTimes(1);
+    const snap = await runtime!.snapshot(sessionId, 'actor');
+    expect(snap.entries.at(-1)?.error?.code).toBe('TURN_CONFLICT');
+  });
+
+  it('fails closed when the checkout is locked and the provider does not support read-only mode', async () => {
+    const { sessionId, admit } = await lockedSetup({
+      modes: ['workspace-write'],
+      locked: () => true,
+    });
+
+    const snap = await runtime!.snapshot(sessionId, 'actor');
+    expect(snap.checkoutWriteLock).toEqual({ active: true, readOnlyFallback: false });
+
+    await expect(
+      runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Hello?' }),
+    ).rejects.toMatchObject({
+      code: 'TURN_CONFLICT',
+      details: { reason: 'checkout-write-locked-no-readonly' },
+    });
+    expect(admit).not.toHaveBeenCalled();
+  });
+});

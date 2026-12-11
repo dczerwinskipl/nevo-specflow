@@ -62,7 +62,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "name": "document-id",
         "required": true,
         "variadic": false,
-        "description": "Document id"
+        "description": "Document id, or <document-id>#<section> for one section with its subsections (a section id, or its last slug when only one section ends in it)"
       }
     ],
     "options": [
@@ -210,6 +210,108 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "required": false,
         "description": "Act on this Task of the Specification instead of the Specification"
       },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "workflow brief": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--task <task-id>",
+        "long": "--task",
+        "required": false,
+        "description": "Act on this Task of the Specification instead of the Specification"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes list": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--status <status>",
+        "long": "--status",
+        "required": false,
+        "description": "Only the notes in this status"
+      },
+      {
+        "flags": "--target-task <task-id>",
+        "long": "--target-task",
+        "required": false,
+        "description": "Only the notes about this Task"
+      },
+      {
+        "flags": "--specification",
+        "long": "--specification",
+        "required": false,
+        "description": "Only the notes about the whole Specification"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes read": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
       {
         "flags": "--project-root <path>",
         "long": "--project-root",
@@ -706,7 +808,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--context <kind:value>",
         "long": "--context",
         "required": false,
-        "description": "A required context entry (repeatable): task-doc|spec-doc|project-doc|path|instructions; prefix artifact: for a process artifact that may not exist yet"
+        "description": "A required context entry (repeatable): task-doc|spec-doc|project-doc (<id>, or <id>#<section> for one section)|path|instructions; prefix artifact: for a process artifact that may not exist yet"
       },
       {
         "flags": "--context-file <path>",
@@ -790,7 +892,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--context <kind:value>",
         "long": "--context",
         "required": false,
-        "description": "A required context entry (repeatable): task-doc|spec-doc|project-doc|path|instructions; prefix artifact: for a process artifact that may not exist yet"
+        "description": "A required context entry (repeatable): task-doc|spec-doc|project-doc (<id>, or <id>#<section> for one section)|path|instructions; prefix artifact: for a process artifact that may not exist yet"
       },
       {
         "flags": "--context-file <path>",
@@ -821,6 +923,264 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "long": "--expected-revision",
         "required": true,
         "description": "The revision \"tasks list|inspect\" showed"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes add": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--kind <kind>",
+        "long": "--kind",
+        "required": true,
+        "description": "issue or idea"
+      },
+      {
+        "flags": "--title <title>",
+        "long": "--title",
+        "required": true,
+        "description": "A short title"
+      },
+      {
+        "flags": "--content-file <path>",
+        "long": "--content-file",
+        "required": false,
+        "description": "The body (Markdown), read from this file"
+      },
+      {
+        "flags": "--stdin",
+        "long": "--stdin",
+        "required": false,
+        "description": "The body (Markdown), read from standard input"
+      },
+      {
+        "flags": "--target-task <task-id>",
+        "long": "--target-task",
+        "required": false,
+        "description": "The Task the note is about (default: the Specification)"
+      },
+      {
+        "flags": "--ref <path[:line[-endLine]]>",
+        "long": "--ref",
+        "required": false,
+        "description": "A checkout-relative file it points at (repeatable)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes resolve": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--as <resolution>",
+        "long": "--as",
+        "required": true,
+        "description": "How it was handled"
+      },
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (required)"
+      },
+      {
+        "flags": "--reason-file <path>",
+        "long": "--reason-file",
+        "required": false,
+        "description": "Why, read from this file (for a long reason)"
+      },
+      {
+        "flags": "--task <task-id>",
+        "long": "--task",
+        "required": false,
+        "description": "The Task created for it or updated to cover it (task-created, task-updated)"
+      },
+      {
+        "flags": "--ref <path[:line[-endLine]]>",
+        "long": "--ref",
+        "required": false,
+        "description": "A checkout-relative file of the fix (repeatable)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes reject": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (required)"
+      },
+      {
+        "flags": "--reason-file <path>",
+        "long": "--reason-file",
+        "required": false,
+        "description": "Why, read from this file (for a long reason)"
+      },
+      {
+        "flags": "--ref <path[:line[-endLine]]>",
+        "long": "--ref",
+        "required": false,
+        "description": "A checkout-relative file that shows why (repeatable)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes reopen": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (required)"
+      },
+      {
+        "flags": "--reason-file <path>",
+        "long": "--reason-file",
+        "required": false,
+        "description": "Why, read from this file (for a long reason)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes edit": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--target-task <task-id>",
+        "long": "--target-task",
+        "required": false,
+        "description": "The Task it is about now"
+      },
+      {
+        "flags": "--specification",
+        "long": "--specification",
+        "required": false,
+        "description": "It is about the whole Specification now"
+      },
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (optional)"
       },
       {
         "flags": "--project-root <path>",
@@ -892,7 +1252,13 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--changed <path>",
         "long": "--changed",
         "required": false,
-        "description": "Inside an agent Turn: a file you changed outside SpecFlow, checkout-relative (repeatable)"
+        "description": "Inside an agent Turn, optional: a file you changed outside SpecFlow, checkout-relative (repeatable); the list must equal the changed files. Without it SpecFlow takes the changed files it detects"
+      },
+      {
+        "flags": "--no-changes",
+        "long": "--no-changes",
+        "required": false,
+        "description": "Inside an agent Turn, optional: declare that you changed no file outside SpecFlow; refused if one changed"
       },
       {
         "flags": "--task <task-id>",

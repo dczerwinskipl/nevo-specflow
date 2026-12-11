@@ -235,7 +235,8 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
       agent: {
         kind: 'unavailable',
         reason: 'provider-not-ready',
-        launch: { archetype: 'task-planner', provider: 'claude', session: { mode: 'fresh' } },
+        launch: { archetype: 'task-planner', provider: 'claude' },
+        session: { preferred: { kind: 'fresh' }, canStartFresh: true, reuse: [] },
       },
     },
   });
@@ -246,6 +247,7 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
     principal: 'owner',
     requestId: randomUUID(),
     expected: { step: 'breakdown' },
+    session: { kind: 'fresh' },
     provider: 'controlled',
     model: 'mock-model',
   });
@@ -358,6 +360,7 @@ it('returns during an agent attempt: the Turn is cancelled, a late proposal refu
     principal: 'owner',
     requestId: randomUUID(),
     expected: { step: 'breakdown' },
+    session: { kind: 'fresh' },
     provider: 'controlled',
     model: 'mock-model',
   });

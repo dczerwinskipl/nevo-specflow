@@ -141,7 +141,10 @@ export function workflowFailure(error: unknown): WorkflowFailure | undefined {
 
   if (error instanceof TaskContextUnresolvedError) {
     return failure(error.code, error.message, {
-      unresolved: [...error.unresolved],
+      unresolved: error.unresolved.map(({ candidates, ...entry }) => ({
+        ...entry,
+        ...(candidates !== undefined ? { candidates: [...candidates] } : {}),
+      })),
       ...(error.awaited.length > 0 ? { awaited: [...error.awaited] } : {}),
     });
   }

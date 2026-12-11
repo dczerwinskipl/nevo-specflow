@@ -82,4 +82,41 @@ describe('buildReferencedSchemaSerializer', () => {
     );
     expect(vi.mocked(fastJsonStringify).mock.calls[0]?.[1]?.schema).toEqual({ Inner: inner });
   });
+
+  it('compiles a serializer once per process for equal input and anew for changed input', () => {
+    const route = { method: 'GET', url: '/outer', httpStatus: '200' };
+    const response = { $ref: 'Outer#', description: 'compiled once' };
+    vi.mocked(fastJsonStringify).mockClear();
+
+    // Two Runtimes in one process (a restart, or every Runtime of a test file).
+    const first = buildReferencedSchemaSerializer(
+      { Inner: inner, Outer: outer },
+      {},
+    )({
+      ...route,
+      schema: response,
+    });
+    const second = buildReferencedSchemaSerializer(
+      { Inner: inner, Outer: outer },
+      {},
+    )({
+      ...route,
+      schema: { ...response },
+    });
+    expect(second).toBe(first);
+    expect(fastJsonStringify).toHaveBeenCalledTimes(1);
+
+    // A changed shared schema is a different input: never the earlier serializer.
+    const widened = { ...inner, properties: { ...inner.properties, dropped: { type: 'string' } } };
+    const third = buildReferencedSchemaSerializer(
+      { Inner: widened, Outer: outer },
+      {},
+    )({
+      ...route,
+      schema: response,
+    });
+    expect(fastJsonStringify).toHaveBeenCalledTimes(2);
+    expect(third(body)).toBe('{"inner":{"kept":"yes","dropped":"no"}}');
+    expect(first(body)).toBe('{"inner":{"kept":"yes"}}');
+  });
 });

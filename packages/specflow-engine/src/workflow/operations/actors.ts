@@ -1,5 +1,4 @@
 import { sha256Hex } from '../../hash';
-import type { FinishingSession } from '../continuation/resolve';
 import { activeAttempt, canonicalJson } from '@nevo/workflow';
 import { requiresOwnerConfirmation } from '../definitions/effect-authority';
 import type { WorkflowTransition } from '../definitions/model';
@@ -75,18 +74,6 @@ export function assertAgentAuthority(
       'Only the owner decides the status of Tasks: finish without Task decisions.',
     );
   }
-}
-
-/** The Session that finished an attempt, when an agent in a Session finished it. */
-export function finishingSession(actor: WorkflowActor | undefined): FinishingSession | undefined {
-  if (actor?.class !== 'agent') {
-    return undefined;
-  }
-
-  return {
-    provider: actor.details.provider,
-    ...(actor.details.sessionId !== undefined ? { sessionId: actor.details.sessionId } : {}),
-  };
 }
 
 /**

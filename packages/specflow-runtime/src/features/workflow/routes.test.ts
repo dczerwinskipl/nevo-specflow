@@ -479,6 +479,7 @@ describe('workflow action routes', () => {
             artifacts: [],
           },
           transitionLabel: 'Draft approved',
+          transitionTarget: { kind: 'step' as const, step: 'review', stepTitle: 'Review' },
           agent: {
             attemptId: 'a1',
             provider: 'mock',

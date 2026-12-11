@@ -102,6 +102,7 @@ export function ContinueDialog({
             data-initial-focus=""
             type="submit"
             form={formId}
+            leadingIcon="circle-play"
             disabled={tooLong || pending}
             aria-busy={pending}
           >

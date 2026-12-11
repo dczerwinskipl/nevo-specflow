@@ -36,12 +36,20 @@ async function create(providerId = 'mock', requestId = randomUUID()) {
   ).sessionId;
 }
 
-async function start(sessionId: string, native = false) {
+async function start(sessionId: string, native = false, brief = false) {
+  // A brief section the model's first answer records in the brief delivery registry.
+  const briefDelivery = brief
+    ? {
+        basis: (await store!.call<{ basis: string }>({ op: 'brief-deliveries', sessionId })).basis,
+        sections: [{ section: 'rules', sha256: 'c'.repeat(64) }],
+      }
+    : undefined;
   const admitted = await store!.call<StartAdmission>({
     op: 'start',
     actor: 'user',
     sessionId,
     input: { requestId: randomUUID(), message: 'Hello' },
+    ...(briefDelivery ? { briefDelivery } : {}),
     ...(native
       ? {
           nativeWorkspace: directory,
@@ -257,7 +265,7 @@ describe('Session management store', () => {
     const victim = await create('controlled', createRequest);
     const survivor = await create('controlled');
     for (const sessionId of [victim, survivor]) {
-      const turn = await start(sessionId, true);
+      const turn = await start(sessionId, true, true);
       await expect(store!.call({ op: 'delete', sessionId })).rejects.toMatchObject({
         code: 'TURN_CONFLICT',
         details: { turnId: turn.turnId },
@@ -342,6 +350,7 @@ describe('Session management store', () => {
       expect.arrayContaining([
         'sessions',
         'provider_contexts',
+        'brief_deliveries',
         'turns',
         'entries',
         'work',

@@ -143,7 +143,13 @@ export class ClaudeRestrictionError extends ClaudeProtocolError {
   }
 }
 
-const builtinPlugins = ['cc-plugin-agents-md', 'cc-plugin-telemetry', 'cc-plugin-plugin-authoring'];
+const builtinPlugins = [
+  'cc-plugin-agents-md',
+  'cc-plugin-telemetry',
+  'cc-plugin-privacy',
+  'cc-plugin-plugin-authoring',
+  'cc-plugin-verbs',
+];
 
 /**
  * Claude reports the permission mode it applies in `system/status`, also before `system/init`. It

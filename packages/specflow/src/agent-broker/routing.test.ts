@@ -85,15 +85,32 @@ function harness(
   return { program, sent, engineCalls, out, err };
 }
 
+/** The broker's answer to a finish proposal carrying `paths`. */
+function proposed(
+  paths: string[],
+  source: 'declared' | 'detected' = 'declared',
+  notices: { code: 'whitespace-only'; paths: string[]; message: string }[] = [],
+): BrokerResponse {
+  return {
+    ok: true,
+    value: {
+      operation: 'workflow.finish',
+      result: {
+        kind: 'recorded',
+        transition: 'proposed',
+        changes: { source, paths, gitEnabled: true },
+        notices,
+      },
+    },
+  };
+}
+
 const run = (h: ReturnType<typeof harness>, ...args: string[]) =>
   h.program.parseAsync(['node', 'nevo-specflow', ...args]);
 
 describe('the CLI under an agent capability', () => {
   it('sends a Task draft and the finish proposal of the attempt to the broker', async () => {
-    const h = harness(AGENT, () => ({
-      ok: true,
-      value: { operation: 'workflow.finish', result: { kind: 'recorded', transition: 'proposed' } },
-    }));
+    const h = harness(AGENT, () => proposed(['src/a.ts']));
     await run(
       h,
       'tasks',
@@ -133,7 +150,69 @@ describe('the CLI under an agent capability', () => {
         changes: { paths: ['src/a.ts'] },
       },
     ]);
-    expect(h.out.at(-1)).toMatch(/Proposal recorded: proposed/);
+    expect(h.out).toContain('Proposal recorded: proposed.');
+  });
+
+  it('leaves the changed files to SpecFlow without --changed, or declares none with --no-changes', async () => {
+    const finish = ['workflow', 'finish', SPEC, '--step', 'breakdown', '--attempt', '2'];
+    const h = harness(AGENT, () =>
+      proposed(['App/App.csproj', 'src/a.ts'], 'detected', [
+        {
+          code: 'whitespace-only',
+          paths: ['App/App.csproj'],
+          message: 'Only whitespace or line endings changed in: App/App.csproj.',
+        },
+      ]),
+    );
+    await run(h, ...finish);
+    await run(h, ...finish, '--no-changes');
+
+    expect(h.sent.map((entry) => entry.operation)).toEqual([
+      { name: 'workflow.finish', specId: SPEC, step: 'breakdown', stepAttempt: 2 },
+      {
+        name: 'workflow.finish',
+        specId: SPEC,
+        step: 'breakdown',
+        stepAttempt: 2,
+        changes: { paths: [] },
+      },
+    ]);
+    expect(h.out.slice(0, 6)).toEqual([
+      'Proposal recorded: proposed.',
+      'Changed files outside SpecFlow (detected), committed with this attempt:',
+      '- App/App.csproj',
+      '- src/a.ts',
+      'Note: Only whitespace or line endings changed in: App/App.csproj.',
+      'It is applied once this Turn ends; until then finishing again replaces it. Stop now, unless you change something and finish again.',
+    ]);
+  });
+
+  it('refuses --changed together with --no-changes before sending anything', async () => {
+    const h = harness(AGENT, () => proposed([]));
+    h.program.exitOverride();
+    for (const command of h.program.commands) {
+      command.exitOverride();
+      for (const sub of command.commands) {
+        sub.exitOverride();
+      }
+    }
+
+    await expect(
+      run(
+        h,
+        'workflow',
+        'finish',
+        SPEC,
+        '--step',
+        'breakdown',
+        '--attempt',
+        '2',
+        '--changed',
+        'src/a.ts',
+        '--no-changes',
+      ),
+    ).rejects.toThrow(/cannot be used with/u);
+    expect(h.sent).toEqual([]);
   });
 
   it("sends a write of a Task's documents to the broker with its Task", async () => {
@@ -479,6 +558,87 @@ describe('the brokered save and classify', () => {
       type: 'notes',
       expectedRevision: 'rev-1',
     });
+  });
+});
+
+describe('the brokered note changes', () => {
+  const NOTE = 'a1b2c3d4-0000-4000-8000-000000000001';
+  const changed = (kind: 'resolve' | 'retarget', status: 'done' | 'open'): BrokerResponse =>
+    ({
+      ok: true,
+      value: {
+        operation: `notes.${kind}`,
+        result: {
+          noteId: NOTE,
+          eventId: '33333333-3333-4333-8333-333333333333',
+          kind: 'recorded',
+          state: {
+            status,
+            storedStatus: status,
+            target: { kind: 'specification' },
+            revision: '33333333-3333-4333-8333-333333333333',
+            changedAt: '2026-12-10T10:00:00.000Z',
+          },
+        },
+      },
+    }) as BrokerResponse;
+  const exitOverride = (h: ReturnType<typeof harness>) => {
+    h.program.exitOverride();
+    for (const command of h.program.commands) {
+      command.exitOverride();
+      for (const sub of command.commands) {
+        sub.exitOverride();
+      }
+    }
+  };
+
+  it('sends a resolution with its reason and Task', async () => {
+    const h = harness(AGENT, () => changed('resolve', 'done'));
+    await run(
+      h,
+      'notes',
+      'resolve',
+      SPEC,
+      NOTE,
+      '--as',
+      'task-created',
+      '--reason',
+      'Covered by the api Task',
+      '--task',
+      'api',
+    );
+
+    expect(h.sent.map((request) => request.operation)).toEqual([
+      {
+        name: 'notes.resolve',
+        specId: SPEC,
+        noteId: NOTE,
+        resolution: 'task-created',
+        reason: 'Covered by the api Task',
+        taskId: 'api',
+      },
+    ]);
+    expect(h.engineCalls).toEqual([]);
+  });
+
+  it('sends notes edit as a retarget that keeps the note open', async () => {
+    const h = harness(AGENT, () => changed('retarget', 'open'));
+    await run(h, 'notes', 'edit', SPEC, NOTE, '--specification');
+
+    expect(h.sent.map((request) => request.operation)).toEqual([
+      { name: 'notes.retarget', specId: SPEC, noteId: NOTE, targetTaskId: null },
+    ]);
+  });
+
+  it('refuses a resolution without a reason, and an edit without a target, before sending', async () => {
+    const h = harness(AGENT);
+    exitOverride(h);
+
+    await expect(run(h, 'notes', 'resolve', SPEC, NOTE, '--as', 'implemented')).rejects.toThrow(
+      /--reason/u,
+    );
+    await expect(run(h, 'notes', 'edit', SPEC, NOTE)).rejects.toThrow(/--target-task/u);
+    expect(h.sent).toEqual([]);
   });
 });
 

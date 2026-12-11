@@ -1,5 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import {
+  createFixtureAgentNotesApi,
+  mixedNoteEntries,
+} from '../../notes/page/noteEntries.stories-support';
 import { ControlCenterApp } from './ControlCenterApp.stories-support';
 
 const meta = {
@@ -145,3 +149,18 @@ export const TasksPage = capture({ page: 'tasks' });
 export const TasksPageBlocking = capture({ scenario: 'stuck', page: 'tasks-blocking' });
 /** The Overview's "N more in Waiting": only that group, with the clearable group filter. */
 export const TasksPageGroup = capture({ page: 'tasks-waiting' });
+
+/**
+ * Agent notes (ADR 0031, 0032): the non-blocking observations agents recorded, after Tasks. The
+ * preview shows the counts and at most three notes, open ones first; a row opens the note on the
+ * Notes page. Without notes the section is absent (every other story).
+ */
+export const WithAgentNotes: Story = {
+  args: { notes: createFixtureAgentNotesApi(mixedNoteEntries) },
+  play: async ({ canvasElement }) => {
+    const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
+    await expect(within(section).getByText('1 open · 4 total')).toBeVisible();
+    await expect(within(section).getAllByRole('listitem')).toHaveLength(3);
+    await expect(within(section).queryByRole('button', { name: 'Show details' })).toBeNull();
+  },
+};

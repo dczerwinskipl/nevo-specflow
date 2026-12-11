@@ -6,6 +6,7 @@ import type {
 } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
+import { renderBriefSections, type BriefSection } from '../brief/render';
 import type { ActiveAgentAttempt, AgentStepEngine } from './engine-port';
 import { SessionError } from '../../sessions';
 import {
@@ -15,6 +16,9 @@ import {
   type AgentStepSessions,
 } from './operation';
 
+/** A brief made of these sections, with its text. */
+const briefOf = (sections: BriefSection[]) => ({ sections, text: renderBriefSections(sections) });
+
 const SPEC = 'spec-1';
 const subject: WorkflowSubject = { kind: 'specification', specId: SPEC };
 const ATTEMPT = '00000000-0000-4000-8000-0000000000a1';
@@ -23,7 +27,6 @@ const launch = {
   archetype: 'task-planner',
   provider: 'controlled',
   model: 'm',
-  session: { mode: 'fresh' as const },
 };
 const ready: ActionProjection = {
   subject,
@@ -115,6 +118,12 @@ function fakes(
     >;
     /** The Runtime has not finished its first check of the provider (it just started). */
     providerUnchecked?: boolean;
+    /** Sessions a Turn runs in now (the owner's own chat in them, for one). */
+    busy?: Set<string>;
+    /** Providers that are not ready (signed out, not installed). */
+    notReady?: readonly string[];
+    /** The full brief's sections the Engine renders now (each start and retry). */
+    briefSections?: () => BriefSection[];
   } = {},
 ) {
   const live: {
@@ -140,6 +149,11 @@ function fakes(
   const calls: string[] = [];
   /** The message of every Turn the Sessions started, in order. */
   const messages: string[] = [];
+  /**
+   * The Session's brief delivery registry; `confirm`: each started Turn's provider answers it (else
+   * its delivery is never confirmed, as after a process stopped before the model answered).
+   */
+  const delivery = { confirm: true, registry: new Map<string, string>() };
   /** The provider mode of every Session created, in order. */
   const createdModes: (string | undefined)[] = [];
   const createdTitles: (string | undefined)[] = [];
@@ -204,7 +218,7 @@ function fakes(
         step: 'breakdown',
         attempt: 1,
         ...(input.launch
-          ? { launch: input.launch }
+          ? { launch: { ...input.launch, session: input.launch.session.kind } }
           : attempt?.launch
             ? { launch: attempt.launch }
             : {}),
@@ -230,7 +244,13 @@ function fakes(
 
       return Promise.resolve({
         attemptId: ATTEMPT,
-        brief: { step: { id: 'breakdown', title: 'Break it down' }, attempt: 1, text: 'started' },
+        brief: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          attempt: 1,
+          ...(options.briefSections
+            ? briefOf(options.briefSections())
+            : briefOf([{ id: 'header', lines: ['started'] }])),
+        },
       });
     },
     brief: (_subject, _attemptId, invocationId) =>
@@ -239,7 +259,9 @@ function fakes(
         : Promise.resolve({
             step: { id: 'breakdown', title: 'Break it down' },
             attempt: 1,
-            text: `retried ${invocationId}`,
+            ...(options.briefSections
+              ? briefOf(options.briefSections())
+              : briefOf([{ id: 'header', lines: [`retried ${invocationId}`] }])),
           }),
     work: () =>
       Promise.resolve({
@@ -310,7 +332,11 @@ function fakes(
     lastAttemptJournal: () => Promise.resolve(ended ?? attempt?.journal),
   };
   const sessions: AgentStepSessions = {
-    available: () => options.providerUnchecked !== true,
+    // No provider is called '' (an agent role that names none, #317).
+    available: (provider) =>
+      options.providerUnchecked !== true &&
+      provider !== '' &&
+      options.notReady?.includes(provider) !== true,
     runsInvocation: (invocationId) => options.slots?.live.includes(invocationId) ?? true,
     provider: () =>
       options.providerUnchecked
@@ -376,6 +402,17 @@ function fakes(
         return Promise.reject(new Error('lost'));
       }
 
+      if (delivery.confirm) {
+        // The provider answered the Turn: what it delivered is recorded (the store's rule).
+        for (const entry of turnOptions?.briefDelivery?.sections ?? []) {
+          if (entry.sha256 === null) {
+            delivery.registry.delete(entry.section);
+          } else {
+            delivery.registry.set(entry.section, entry.sha256);
+          }
+        }
+      }
+
       turns.add(turnOptions!.ids!.turnId);
 
       return Promise.resolve({ turnId: turnOptions!.ids!.turnId });
@@ -385,12 +422,13 @@ function fakes(
 
       return Promise.resolve({ turnId });
     },
-    snapshot: () => {
+    snapshot: (sessionId) => {
       const turnId = attempt?.journal.turns.at(-1)?.turnId;
 
       return Promise.resolve({
-        activeTurn:
-          live.unknown === 'session' && turnId
+        activeTurn: options.busy?.has(sessionId)
+          ? { turnId: 'chat', state: 'running' }
+          : live.unknown === 'session' && turnId
             ? { turnId, state: 'unknown' }
             : options.waiting && turnId
               ? { turnId, state: 'waitingForUser' }
@@ -410,6 +448,11 @@ function fakes(
     hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
     undeliveredAnswers: (_sessionId, turnId) =>
       Promise.resolve(options.undelivered?.[turnId] ?? []),
+    briefDeliveries: () =>
+      Promise.resolve({
+        basis: 'b'.repeat(64),
+        sections: [...delivery.registry].map(([section, sha256]) => ({ section, sha256 })),
+      }),
     acceptsTurnInput: () => options.noLiveInput !== true,
     hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
     homeSpecOf: () => Promise.resolve(home.specId),
@@ -456,6 +499,7 @@ function fakes(
     calls,
     operations,
     messages,
+    delivery,
     createdModes,
     createdTitles,
     origins,
@@ -491,6 +535,44 @@ const request = (requestId: string, overrides: { attempt?: number } = {}) => ({
     step: 'breakdown',
     ...(overrides.attempt !== undefined ? { attempt: overrides.attempt } : {}),
   },
+  // A new attempt names its Session; Continue works in its own.
+  ...(overrides.attempt === undefined ? { session: { kind: 'fresh' as const } } : {}),
+});
+
+/** The run is ready for the next step, which may continue these Sessions (ADR 0030). */
+const continuable = (...sessionIds: readonly string[]): ActionProjection =>
+  ({
+    subject,
+    position: {
+      kind: 'ready',
+      next: {
+        step: { id: 'breakdown', title: 'Break it down' },
+        human: true,
+        agent: {
+          kind: 'available',
+          launch,
+          session: {
+            preferred: { kind: 'reuse', sessionId: sessionIds.at(-1) },
+            canStartFresh: true,
+            canReuseCurrent: true,
+            reuse: sessionIds.map((sessionId, index) => ({
+              sessionId,
+              source: index === 0 ? 'current' : 'group',
+              origin: { step: 'plan', stepTitle: 'Plan', attempt: 1 },
+              available: true,
+              launch: { ...launch, model: 'configured' },
+            })),
+          },
+        },
+      },
+    },
+    actions: {},
+  }) as unknown as ActionProjection;
+
+/** A new attempt that continues `sessionId`. */
+const reusing = (requestId: string, sessionId: string) => ({
+  ...request(requestId),
+  session: { kind: 'reuse' as const, sessionId },
 });
 
 describe('agent step execution', () => {
@@ -581,7 +663,7 @@ describe('agent step execution', () => {
     // The Session create replays (same request id); the Turn starts once it was not admitted.
     expect(calls.filter((call) => call.startsWith('session.start'))).toHaveLength(2);
     // The start briefs with the context it recorded; the retry asks the Engine for the bound Turn's.
-    expect(messages).toEqual(['started', `retried ${derivedId(id, 'invocation')}`]);
+    expect(messages).toEqual(['started\n', `retried ${derivedId(id, 'invocation')}\n`]);
   });
 
   it('refuses the same request id with another payload instead of finishing the earlier choice', async () => {
@@ -629,6 +711,40 @@ describe('agent step execution', () => {
       undefined,
       true,
     ]);
+  });
+
+  it('(e) re-sends the attempt after a process stop incrementally once its delivery was confirmed, whole when it never was', async () => {
+    const sections = (): BriefSection[] => [
+      { id: 'header', lines: ['# Brief: Break it down', 'Attempt 1.'] },
+      { id: 'purpose', lines: ['Purpose: split it.'] },
+      { id: 'rules', lines: ['## Rules', '- Ask the owner.'] },
+      { id: 'operations-allowed', lines: ['## Operations you may call in this Turn'] },
+    ];
+    const f = fakes({ briefSections: sections });
+    // The provider never answered the first Turn (it stopped first): nothing counts as delivered.
+    f.delivery.confirm = false;
+    await f.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000e1'));
+    await f.execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000e2', { attempt: 1 }),
+    );
+    // This Turn's provider answers it: from now on the conversation holds the brief.
+    f.delivery.confirm = true;
+    for (const id of ['e3', 'e4']) {
+      await f.execution.startAgentStepExecution(
+        request(`00000000-0000-4000-8000-0000000000${id}`, { attempt: 1 }),
+      );
+    }
+
+    const full = renderBriefSections(sections());
+    expect(f.messages.slice(0, 3)).toEqual([full, full, full]);
+    expect(f.messages[3]).not.toContain('## Rules');
+    expect(f.messages[3]).toContain('## Delivered earlier in this conversation');
+    expect(f.messages[3]).toContain('they still apply: Rules.');
+    expect(f.messages[3]).toContain('`nevo-specflow workflow brief spec-1`');
+    expect(f.messages[3]).toContain('Purpose: split it.');
+    expect(
+      f.origins.map((origin) => (origin as { omittedSections?: string[] }).omittedSections),
+    ).toEqual([undefined, undefined, undefined, ['rules']]);
   });
 
   it('carries the answers the owner gave that never reached the agent, and only those, into a Continue', async () => {
@@ -837,6 +953,7 @@ describe('Hand to agent', () => {
     principal: 'owner',
     requestId,
     expected: { step: 'breakdown', attempt: 1, handOver: true as const },
+    session: { kind: 'fresh' as const },
   });
 
   it("checks the owner's attempt and starts the agent's next attempt in a fresh Session", async () => {
@@ -934,6 +1051,90 @@ describe('Hand to agent', () => {
     ).resolves.toMatchObject({ kind: 'started' });
   });
 
+  // #317: the agent settings name the provider but no model; the Engine already asks for one.
+  it("keeps a model the agent settings do not name as the owner's choice, and starts with it", async () => {
+    const withoutModel = {
+      subject,
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          human: true,
+          agent: {
+            kind: 'available',
+            launch: { ...launch, model: '', effort: 'high' },
+            modelRequired: true,
+          },
+        },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+    const { execution, calls } = fakes({ models: ['opus', 'sonnet'], before: withoutModel });
+
+    const projected = await execution.decorate(subject, withoutModel);
+    expect(projected.position.kind === 'ready' && projected.position.next.agent).toEqual({
+      kind: 'available',
+      launch: { ...launch, model: '', effort: 'high' },
+      modelRequired: true,
+      baseline: 'unchecked',
+    });
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f5')),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    expect(calls).not.toContain('engine.start new');
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000f6'),
+        model: 'sonnet',
+      }),
+    ).resolves.toMatchObject({ kind: 'started', session: 'fresh' });
+    expect(calls).toContain('session.validate controlled sonnet');
+  });
+
+  // #317: the agent settings name no agent for the role; the owner chooses one and its model.
+  it('judges no provider while none is chosen, and starts with the agent the owner chose', async () => {
+    const noAgent = {
+      subject,
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          human: true,
+          agent: {
+            kind: 'available',
+            launch: { ...launch, provider: '', model: '' },
+            providerRequired: true,
+            modelRequired: true,
+          },
+        },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+    const { execution, calls } = fakes({ models: ['opus', 'sonnet'], before: noAgent });
+
+    // Not "provider not ready": there is no provider to judge yet.
+    expect((await execution.check(subject)).agent).toMatchObject({
+      kind: 'available',
+      providerRequired: true,
+      launch: { provider: '', model: '' },
+    });
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f7')),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(/Choose an agent/) as string,
+    });
+    expect(calls).not.toContain('engine.start new');
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000f8'),
+        provider: 'controlled',
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ kind: 'started', session: 'fresh' });
+    expect(calls).toContain('session.validate controlled opus');
+  });
+
   it('proposes the alias that runs the configured model, with its effort, and starts with it', async () => {
     const withEffort = {
       subject,
@@ -973,37 +1174,26 @@ describe('Hand to agent', () => {
   });
 
   it('names the model, effort and work mode a continued Session runs, not the agent settings', async () => {
-    const reuse = {
-      subject,
-      position: {
-        kind: 'ready',
-        next: {
-          step: { id: 'breakdown', title: 'Break it down' },
-          human: true,
-          agent: {
-            kind: 'available',
-            launch: {
-              ...launch,
-              model: 'claude-opus-5-5',
-              session: { mode: 'reuse', sessionId: 'earlier' },
-            },
-          },
-        },
-      },
-      actions: {},
-    } as unknown as ActionProjection;
     const { execution } = fakes({
       existing: ['earlier'],
       autoFor: ['opus'],
       sessionModel: { modelId: 'opus', effort: 'high', providerModeId: 'acceptEdits' },
     });
 
-    const projected = await execution.decorate(subject, reuse);
+    const projected = await execution.decorate(subject, continuable('earlier'));
     // The Session's own mode, even where a fresh Session would run in auto.
     expect(projected.position.kind === 'ready' && projected.position.next.agent).toMatchObject({
       kind: 'available',
-      launch: { model: 'opus', effort: 'high', session: { mode: 'reuse', sessionId: 'earlier' } },
-      workMode: { providerModeId: 'acceptEdits', title: 'Accept edits' },
+      session: {
+        reuse: [
+          {
+            sessionId: 'earlier',
+            available: true,
+            launch: { model: 'opus', effort: 'high' },
+            workMode: { providerModeId: 'acceptEdits', title: 'Accept edits' },
+          },
+        ],
+      },
     });
   });
 
@@ -1053,7 +1243,7 @@ describe('Hand to agent', () => {
       },
     ]);
     // What the agent receives is unchanged.
-    expect(messages).toEqual(['started']);
+    expect(messages).toEqual(['started\n']);
   });
 });
 
@@ -1074,7 +1264,7 @@ describe('requestOriginOf', () => {
             artifacts: [],
           },
           handoffNames: { fromTitle: 'Review the breakdown', label: 'Changes requested' },
-          text: 'brief',
+          ...briefOf([{ id: 'header', lines: ['brief'] }]),
         },
       ),
     ).toMatchObject({
@@ -1394,6 +1584,241 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
       messages: [{ text: 'Waiting for a slot.', state: 'queued' }],
       continueRefusal: { reason: 'agent-limit' },
+    });
+  });
+});
+
+describe('the Session a new agent attempt works in (ADR 0030)', () => {
+  const START = '00000000-0000-4000-8000-0000000000c1';
+
+  it('continues the Session the owner chose: no Session is created, the Turn runs in it', async () => {
+    const { calls, execution, attempt } = fakes({
+      before: continuable('current', 'group'),
+      existing: ['current', 'group'],
+      sessionModel: { modelId: 'opus' },
+    });
+
+    const result = await execution.startAgentStepExecution(reusing(START, 'group'));
+
+    expect(result).toMatchObject({ kind: 'started', sessionId: 'group', session: 'reuse' });
+    expect(calls.filter((call) => call.startsWith('session.create'))).toEqual([]);
+    expect(calls).toContain('session.start group');
+    // The actor names the Session and the agent it really runs; the Engine gets the selection.
+    expect(attempt()).toMatchObject({
+      journal: { actor: { details: { sessionId: 'group', model: 'opus' } } },
+      launch: { session: 'reuse' },
+    });
+  });
+
+  it('offers a new Session with another ready agent while the preselected one is down and a Session can be continued', async () => {
+    // The preselected agent is down; the Session to continue runs Codex.
+    const projected = continuable('current') as unknown as {
+      position: { next: { agent: { session: { reuse: { launch: { provider: string } }[] } } } };
+    };
+    projected.position.next.agent.session.reuse[0]!.launch.provider = 'codex';
+    const codexSession = projected as unknown as ActionProjection;
+    const { calls, execution } = fakes({
+      before: codexSession,
+      existing: ['current'],
+      notReady: ['controlled'],
+    });
+
+    // The projection and the check: both choices, a new Session included.
+    const checked = (await execution.check(subject)).agent;
+    expect(checked).toMatchObject({
+      kind: 'available',
+      session: { canStartFresh: true, reuse: [{ sessionId: 'current', available: true }] },
+    });
+
+    // The owner starts the new Session with another agent the role allows, which is ready.
+    const result = await execution.startAgentStepExecution({
+      ...request(START),
+      provider: 'other',
+      model: 'x',
+    });
+    expect(result).toMatchObject({ kind: 'started', session: 'fresh' });
+    expect(calls).toContain('session.validate other x');
+  });
+
+  it('refuses a new Session with the preselected agent while it is down', async () => {
+    const { execution } = fakes({
+      before: continuable('current'),
+      existing: ['current'],
+      notReady: ['controlled'],
+    });
+
+    await expect(execution.startAgentStepExecution(request(START))).rejects.toMatchObject({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      option: { reason: 'provider-not-ready' },
+    });
+  });
+
+  it('starts a new Session although one could be continued', async () => {
+    const { calls, execution } = fakes({
+      before: continuable('current'),
+      existing: ['current'],
+    });
+
+    const result = await execution.startAgentStepExecution(request(START));
+
+    expect(result).toMatchObject({ sessionId: derivedId(START, 'session'), session: 'fresh' });
+    expect(calls).toContain(`session.create ${derivedId(ATTEMPT, 'session-request')}`);
+  });
+
+  it.each([
+    ['a new Session although one could be continued', undefined, derivedId(START, 'session')],
+    ['the Session the owner is in', 'current', 'current'],
+    ["an earlier Session of the step's group", 'group', 'group'],
+  ])(
+    "delivers the step's whole brief, as the Engine compiled it, into %s",
+    async (_name, reuse, sessionId) => {
+      const { calls, execution, messages, origins } = fakes({
+        before: continuable('current', 'group'),
+        existing: ['current', 'group'],
+      });
+
+      await execution.startAgentStepExecution(
+        reuse === undefined ? request(START) : reusing(START, reuse),
+      );
+
+      // One Turn, in the chosen Session, with the brief the Engine compiled and nothing else (its
+      // handoff section is the Engine's and the renderer's, tested there).
+      expect(calls.filter((call) => call.startsWith('session.start'))).toEqual([
+        `session.start ${sessionId}`,
+      ]);
+      expect(messages).toEqual(['started\n']);
+      expect(origins).toMatchObject([{ kind: 'specflow-step-brief' }]);
+    },
+  );
+
+  it.each<[string, Parameters<typeof fakes>[0], string]>([
+    ['no longer exists', { existing: [] }, 'session-missing'],
+    [
+      'has a Turn running in it',
+      { existing: ['current'], busy: new Set(['current']) },
+      'session-busy',
+    ],
+  ])(
+    'refuses a Session that %s, and never starts another one instead',
+    async (_name, given, reason) => {
+      const { calls, execution } = fakes({ ...given, before: continuable('current') });
+
+      const projected = await execution.decorate(subject, continuable('current'));
+      expect(projected.position.kind === 'ready' && projected.position.next.agent).toMatchObject({
+        kind: 'available',
+        session: { canReuseCurrent: false, reuse: [{ available: false, reason }] },
+      });
+      await expect(
+        execution.startAgentStepExecution(reusing(START, 'current')),
+      ).rejects.toMatchObject({
+        option: {
+          reason: 'session-unavailable',
+          session: { reuse: [{ sessionId: 'current', available: false, reason }] },
+        },
+      });
+      expect(
+        calls.filter((call) => call.startsWith('engine.start') || call.startsWith('session.')),
+      ).toEqual([]);
+    },
+  );
+
+  it('judges the Session again at the start: one that became busy after the dialog opened is refused', async () => {
+    const busy = new Set<string>();
+    const { execution, calls } = fakes({
+      before: continuable('current'),
+      existing: ['current'],
+      busy,
+    });
+    expect((await execution.check(subject)).agent).toMatchObject({
+      session: { canReuseCurrent: true, reuse: [{ available: true }] },
+    });
+
+    busy.add('current');
+
+    await expect(
+      execution.startAgentStepExecution(reusing(START, 'current')),
+    ).rejects.toMatchObject({ option: { reason: 'session-unavailable' } });
+    expect(calls).not.toContain('engine.start new');
+  });
+
+  it('refuses a Session the step cannot continue, and a reason the definitions gave', async () => {
+    const refused = continuable('current');
+    const next = (
+      refused.position as unknown as { next: { agent: { session: { reuse: object[] } } } }
+    ).next;
+    next.agent.session.reuse[0] = {
+      ...next.agent.session.reuse[0],
+      available: false,
+      reason: 'session-policy',
+    };
+    const { execution } = fakes({ before: refused, existing: ['current', 'other'] });
+
+    await expect(execution.startAgentStepExecution(reusing(START, 'other'))).rejects.toMatchObject({
+      option: { reason: 'session-unavailable' },
+    });
+    await expect(
+      execution.startAgentStepExecution(reusing('00000000-0000-4000-8000-0000000000c2', 'current')),
+    ).rejects.toMatchObject({
+      option: { reason: 'session-unavailable', session: { reuse: [{ reason: 'session-policy' }] } },
+    });
+  });
+
+  it('needs a Session for a new attempt and refuses one for Continue, or an agent for a continued Session', async () => {
+    const { execution } = fakes({ before: continuable('current'), existing: ['current'] });
+    const { session: _session, ...unnamed } = request(START);
+
+    await expect(execution.startAgentStepExecution(unnamed)).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+    });
+    await expect(
+      execution.startAgentStepExecution({ ...reusing(START, 'current'), model: 'other' }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+
+    await execution.startAgentStepExecution(reusing(START, 'current'));
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000c3', { attempt: 1 }),
+        session: { kind: 'fresh' },
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+  });
+
+  it('replays a retry that chose the same Session, and refuses one that chose another', async () => {
+    const { execution, calls } = fakes({
+      before: continuable('current', 'group'),
+      existing: ['current', 'group'],
+    });
+    const started = await execution.startAgentStepExecution(reusing(START, 'group'));
+
+    await expect(execution.startAgentStepExecution(reusing(START, 'group'))).resolves.toEqual(
+      started,
+    );
+    await expect(
+      execution.startAgentStepExecution(reusing(START, 'current')),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+    await expect(execution.startAgentStepExecution(request(START))).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CONFLICT',
+    });
+    expect(calls.filter((call) => call.startsWith('engine.start'))).toHaveLength(1);
+  });
+
+  it('starts one new attempt in a Session at a time', async () => {
+    const { execution } = fakes({
+      before: continuable('current'),
+      existing: ['current'],
+      running: true,
+    });
+
+    const [first, second] = await Promise.allSettled([
+      execution.startAgentStepExecution(reusing(START, 'current')),
+      execution.startAgentStepExecution(reusing('00000000-0000-4000-8000-0000000000c4', 'current')),
+    ]);
+
+    expect(first.status).toBe('fulfilled');
+    // The second is judged after the first started: the run is no longer ready for the step.
+    expect(second).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'WORKFLOW_ATTEMPT_MISMATCH' },
     });
   });
 });

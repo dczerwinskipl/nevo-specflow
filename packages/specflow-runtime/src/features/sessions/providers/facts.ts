@@ -111,6 +111,7 @@ const schema = Type.Union([
   ),
   Type.Object({ kind: Type.Literal('interaction-expired'), key }, closed),
   Type.Object({ kind: Type.Literal('correlation'), providerSessionId: key }, closed),
+  Type.Object({ kind: Type.Literal('context-compacted') }, closed),
   Type.Object(
     {
       kind: Type.Literal('work-open'),

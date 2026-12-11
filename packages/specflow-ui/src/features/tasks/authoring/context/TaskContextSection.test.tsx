@@ -236,6 +236,33 @@ describe('TaskContextSection', () => {
     });
   });
 
+  it('adds a section of a document whose whole document is already in context', async () => {
+    const editTask = vi.fn(() => Promise.resolve({ taskId: TASK, revision: 'rev-2' }));
+    renderSection(fakeTaskAuthoringApi({ editTask }));
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Add context' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Specification document' }));
+    const dialog = screen.getByRole('dialog');
+    // The whole overview is in the default, so without a section it is already added.
+    expect(within(dialog).queryByRole('checkbox', { name: 'Overview' })).toBeNull();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Section (optional)' }), {
+      target: { value: 'storage' },
+    });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Overview' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 document to context' }));
+
+    await waitFor(() => expect(editTask).toHaveBeenCalled());
+    expect(editTask).toHaveBeenCalledWith(SPEC, TASK, {
+      expectedRevision: 'rev-1',
+      context: [
+        { kind: 'task-document', id: 'task', required: true },
+        { kind: 'task-document', id: 'screens', required: true },
+        { kind: 'specification-document', id: 'overview', required: true },
+        { kind: 'specification-document', id: 'overview', section: 'storage', required: true },
+      ],
+    });
+  });
+
   it('names the entries the Engine refused as unresolved', async () => {
     const editTask = vi.fn(() =>
       Promise.reject(

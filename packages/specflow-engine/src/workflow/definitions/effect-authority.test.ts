@@ -11,7 +11,7 @@ const transition = (
   target: { kind: 'terminal', outcome: 'completed' },
   continuation: 'owner-action',
   feedback: 'optional',
-  annotations: { session: 'fresh', effects: [], escalate: false, ...annotations },
+  annotations: { effects: [], escalate: false, ...annotations },
 });
 
 describe('effect authority', () => {

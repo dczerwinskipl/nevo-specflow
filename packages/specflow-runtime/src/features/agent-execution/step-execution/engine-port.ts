@@ -14,6 +14,7 @@ import {
   recordAgentOwnerMessage,
   readAgentAttemptWork,
   readAgentTurnContext,
+  readCurrentAgentTurnContext,
   readExecutionSnapshotForRead,
   resolveSpecificationForRead,
   returnDuringAgentAttempt,
@@ -33,13 +34,14 @@ import {
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
   type ExpectedPosition,
+  type SessionSelection,
   type SpecFlowEngine,
   type StepContext,
   type WorkflowDependencies,
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
 
-import { renderAgentBrief } from '../brief/render';
+import { composeAgentBrief, renderBriefSections, type BriefSection } from '../brief/render';
 import { checkoutHoldOf } from './checkout-hold';
 import { workLeftBy } from './left-by';
 import type { AgentRuntimeFacts } from './availability';
@@ -115,7 +117,7 @@ export interface AgentStepEngine {
       /** The pending owner messages the Turn's request carries, by id (recorded read in it). */
       readonly ownerMessages?: readonly string[];
     };
-    readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
+    readonly launch?: { readonly session: SessionSelection; readonly effort?: string };
   }): Promise<{ readonly attemptId: string; readonly brief: AgentBrief }>;
   /**
    * Records an owner message to the open attempt before it reaches the agent: `sent` to the running
@@ -169,6 +171,9 @@ export interface AgentBrief {
   readonly handoffNames?: StepContext['handoffNames'];
   /** The agent archetype the step runs with, by its id and title. */
   readonly archetype?: { readonly id: string; readonly title: string };
+  /** The full brief's sections; a Turn's request may leave out those its conversation holds. */
+  readonly sections: readonly BriefSection[];
+  /** The full brief as text (`renderBriefSections(sections)`). */
   readonly text: string;
 }
 
@@ -185,6 +190,77 @@ const BASELINE_REASONS: Partial<
 /** Runs `work` as one workflow operation of `attempts` (one Git proof of the Project Home). */
 const inOperation = <T>(attempts: AgentAttemptDependencies, work: () => Promise<T>): Promise<T> =>
   (attempts.workflow.operation ?? ((run: () => Promise<T>) => run()))(work);
+
+/**
+ * The brief of a Turn of the agent attempt `attemptId` from its step context: the full brief, every
+ * section, with the scope the Engine derives from the attempt's journal.
+ */
+async function renderedBrief(
+  attempts: AgentAttemptDependencies,
+  attemptId: string,
+  context: StepContext,
+  agentInstructions: string | undefined,
+): Promise<AgentBrief> {
+  const scope = (await agentAttemptScope(attempts, attemptId))?.scope;
+  if (!scope) {
+    throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The agent attempt has no journal.');
+  }
+
+  const sections = composeAgentBrief({
+    context,
+    scope,
+    ...(agentInstructions !== undefined ? { repositoryInstructions: agentInstructions } : {}),
+  });
+
+  return {
+    step: { id: context.step.id, title: context.step.title },
+    attempt: context.attempt,
+    ...(context.task ? { task: { id: context.task.id, title: context.task.title } } : {}),
+    ...(context.handoff ? { handoff: context.handoff } : {}),
+    ...(context.handoffNames ? { handoffNames: context.handoffNames } : {}),
+    ...(context.archetype
+      ? { archetype: { id: context.archetype.id, title: context.archetype.title } }
+      : {}),
+    sections,
+    text: renderBriefSections(sections),
+  };
+}
+
+/**
+ * The full brief of the current Turn of the subject's active agent attempt (`workflow brief`, the
+ * agent's recovery read when it lost sections an incremental brief left out): rendered from the step
+ * context now, as a Turn briefed again is (the attempt's last Turn), every section, without the
+ * owner's messages and answers a Turn's request carried. A Task context that changed since that Turn
+ * was bound is not refused: the current brief is rendered and `contextChanged` says so. Refused
+ * (`WORKFLOW_POSITION_INVALID`) only when no agent attempt is active. Read-only.
+ */
+export async function renderCurrentAgentBrief(
+  attempts: AgentAttemptDependencies,
+  subject: WorkflowSubject,
+  agentInstructions?: string,
+): Promise<{ readonly brief: AgentBrief; readonly contextChanged: boolean }> {
+  return inOperation(attempts, async () => {
+    const active = await activeAgentAttempt(attempts.workflow, subject);
+    const turn = active ? (await attempts.journal.read(active.attemptId))?.turns.at(-1) : undefined;
+    if (!active || !turn) {
+      throw new WorkflowError(
+        'WORKFLOW_POSITION_INVALID',
+        'No agent attempt is active for this subject, so there is no Turn brief to print.',
+      );
+    }
+
+    const { context, contextChanged } = await readCurrentAgentTurnContext(attempts, {
+      subject,
+      attemptId: active.attemptId,
+      invocationId: turn.invocationId,
+    });
+
+    return {
+      brief: await renderedBrief(attempts, active.attemptId, context, agentInstructions),
+      contextChanged,
+    };
+  });
+}
 
 /** The production port over an opened Engine. */
 export function createAgentStepEngine(dependencies: {
@@ -215,34 +291,12 @@ export function createAgentStepEngine(dependencies: {
     return found.status === 'available' ? found.specification.title : subject.specId;
   }
 
-  async function rendered(
+  const rendered = (
     attempts: AgentAttemptDependencies,
     attemptId: string,
     context: StepContext,
-  ): Promise<AgentBrief> {
-    const scope = (await agentAttemptScope(attempts, attemptId))?.scope;
-    if (!scope) {
-      throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The agent attempt has no journal.');
-    }
-
-    return {
-      step: { id: context.step.id, title: context.step.title },
-      attempt: context.attempt,
-      ...(context.task ? { task: { id: context.task.id, title: context.task.title } } : {}),
-      ...(context.handoff ? { handoff: context.handoff } : {}),
-      ...(context.handoffNames ? { handoffNames: context.handoffNames } : {}),
-      ...(context.archetype
-        ? { archetype: { id: context.archetype.id, title: context.archetype.title } }
-        : {}),
-      text: renderAgentBrief({
-        context,
-        scope,
-        ...(dependencies.agentInstructions !== undefined
-          ? { repositoryInstructions: dependencies.agentInstructions }
-          : {}),
-      }),
-    };
-  }
+  ): Promise<AgentBrief> =>
+    renderedBrief(attempts, attemptId, context, dependencies.agentInstructions);
 
   /** Every unsettled execution claim of the project (a page holds more than any limit allows). */
   async function unsettled() {

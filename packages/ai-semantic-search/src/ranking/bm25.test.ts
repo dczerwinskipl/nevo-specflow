@@ -77,3 +77,44 @@ describe('bounded lexical prefixes', () => {
     }
   });
 });
+
+describe('field-weighted BM25 and opt-in query term filtering', () => {
+  it('ranks a heading match above an incidental body cross-reference while keeping body detail competitive', () => {
+    const index = createBm25Index([
+      {
+        id: 'cross-ref',
+        fields: [
+          { text: 'Inbox and outbox', weight: 2.5 },
+          { text: 'See processing model for handler resolution details.', weight: 1.0 },
+        ],
+      },
+      {
+        id: 'section',
+        fields: [
+          { text: 'Handler resolution', weight: 2.5 },
+          { text: 'The runtime resolves handlers from the registry.', weight: 1.0 },
+        ],
+      },
+    ]);
+
+    expect(index.search('handler resolution').map((hit) => hit.id)).toEqual([
+      'section',
+      'cross-ref',
+    ]);
+  });
+
+  it('strips question frames only when filterQueryTerms is opted in, preserving domain terms', () => {
+    const index = createBm25Index([
+      { id: 'inbox', text: 'Run logic in your own handler inside an outbox transaction.' },
+      { id: 'model', text: 'Handler resolution and registration in the processing model.' },
+      { id: 'policy', text: 'Configure own vs any session policy for principals.' },
+    ]);
+
+    expect(
+      index.search('how do I write my own handler', { filterQueryTerms: true }).map((h) => h.id),
+    ).toEqual(['model', 'inbox']);
+    expect(
+      index.search('own vs any session policy', { filterQueryTerms: true }).map((h) => h.id)[0],
+    ).toBe('policy');
+  });
+});

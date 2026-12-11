@@ -1,4 +1,5 @@
 import { foldPathKey } from '../../specs/document-rules/document-paths';
+import { resolveSection } from '../../specs/documents/sections';
 import { TASK_MANIFEST_FILE, type TaskContextEntry, type TaskManifest } from './model';
 
 /**
@@ -141,6 +142,12 @@ function tasksOnCycles(graph: ReadonlyMap<string, readonly string[]>): string[] 
 /** Stable identity of an issue, to compare the issues of two states. */
 export const taskResourceIssueKey = (issue: TaskResourceIssue): string => JSON.stringify(issue);
 
+/** A context entry that names a document (and may name one of its sections). */
+export type DocumentContextEntry = Extract<
+  TaskContextEntry,
+  { readonly kind: 'task-document' | 'specification-document' | 'project-document' }
+>;
+
 /**
  * Where the references of a Task's context exist. Supplied by the caller that creates or edits a
  * Task (it reads the Specification registry, the project documentation and the checkout); the
@@ -151,21 +158,34 @@ export interface TaskContextLookup {
   readonly projectDocument: (id: string) => boolean;
   /** A file or folder exists, or a glob matches at least one file. */
   readonly path: (path: string) => boolean;
+  /**
+   * The section ids of the file of the document an entry names, in document order; `undefined` when
+   * the document has no readable file. Asked only for an entry with a `section` whose document
+   * resolves.
+   */
+  readonly sections: (entry: DocumentContextEntry) => readonly string[] | undefined;
 }
 
 export interface TaskContextIssue {
   /** Position in the context list, from 0. */
   readonly index: number;
   readonly entry: TaskContextEntry;
-  /** `not-registered`: a `task-document` entry names no document of the Task's registry. */
-  readonly reason: 'not-registered' | 'not-found';
+  /**
+   * `not-registered`: a `task-document` entry names no document of the Task's registry.
+   * `section-not-found` / `section-ambiguous`: the document resolves but its `section` does not
+   * (`resolveSection`): no section has that id or last slug, or several end in that slug.
+   */
+  readonly reason: 'not-registered' | 'not-found' | 'section-not-found' | 'section-ambiguous';
+  /** For a section that does not resolve: the section ids it could mean, in document order. */
+  readonly candidates?: readonly string[];
 }
 
 /**
  * The context entries whose reference does not resolve, in list order: a `task-document` against
- * the manifest's own registry, every other reference kind through `lookup`. `instructions` always
- * resolve. Whether an issue refuses the change or only marks the entry stale (`entry.required`) is
- * the caller's decision.
+ * the manifest's own registry, every other reference kind through `lookup`; then the `section` of a
+ * document that resolves, against the sections of its file. `instructions` always resolve. Whether
+ * an issue refuses the change or only marks the entry stale (`entry.required`) is the caller's
+ * decision.
  */
 export function validateTaskContext(
   manifest: Pick<TaskManifest, 'documents' | 'context'>,
@@ -174,28 +194,43 @@ export function validateTaskContext(
   const registered = new Set(manifest.documents.map((document) => document.id));
   const issues: TaskContextIssue[] = [];
   for (const [index, entry] of (manifest.context ?? []).entries()) {
+    const missing = (reason: TaskContextIssue['reason']) => issues.push({ index, entry, reason });
     switch (entry.kind) {
       case 'task-document':
-        if (!registered.has(entry.id)) {
-          issues.push({ index, entry, reason: 'not-registered' });
-        }
-
-        break;
       case 'specification-document':
-        if (!lookup.specificationDocument(entry.id)) {
-          issues.push({ index, entry, reason: 'not-found' });
+      case 'project-document': {
+        const resolves =
+          entry.kind === 'task-document'
+            ? registered.has(entry.id)
+            : entry.kind === 'specification-document'
+              ? lookup.specificationDocument(entry.id)
+              : lookup.projectDocument(entry.id);
+        if (!resolves) {
+          missing(entry.kind === 'task-document' ? 'not-registered' : 'not-found');
+          break;
+        }
+
+        if (entry.section !== undefined) {
+          const section = resolveSection(
+            (lookup.sections(entry) ?? []).map((id) => ({ id })),
+            entry.section,
+          );
+          if (section.kind !== 'found') {
+            issues.push({
+              index,
+              entry,
+              reason: section.kind === 'ambiguous' ? 'section-ambiguous' : 'section-not-found',
+              candidates: section.candidates,
+            });
+          }
         }
 
         break;
-      case 'project-document':
-        if (!lookup.projectDocument(entry.id)) {
-          issues.push({ index, entry, reason: 'not-found' });
-        }
+      }
 
-        break;
       case 'path':
         if (!lookup.path(entry.path)) {
-          issues.push({ index, entry, reason: 'not-found' });
+          missing('not-found');
         }
 
         break;

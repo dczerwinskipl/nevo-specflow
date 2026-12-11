@@ -468,7 +468,7 @@ function taskFixture(
  * action, and the agent option the Runtime offers for it (Run with agent).
  */
 function readyForAgent(agent: AgentOption): FixtureProjection {
-  const review = agent.kind === 'available' && agent.independent === true;
+  const review = agent.launch?.archetype === 'reviewer';
 
   return {
     subject: { kind: 'task', specId: SPEC, taskId: TASK },

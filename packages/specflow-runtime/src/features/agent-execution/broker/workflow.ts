@@ -1,10 +1,14 @@
+import type { CommitInfo } from '@nevo/specflow-contracts/documents';
 import {
+  addAgentNote,
   assertAgentDraftTask,
+  changeAgentNote,
   createTask,
   editTask,
   proposeAgentFinish,
   removeTask,
   type AgentAttemptDependencies,
+  type AgentNoteTurn,
   type WorkflowDependencies,
   type OwnedExecution,
 } from '@nevo/specflow-engine';
@@ -15,13 +19,19 @@ import type { BrokerWorkflow } from './dispatch';
 /**
  * The broker's workflow writes of an agent attempt's Turn: Task drafts of its producing step (create,
  * edit, remove, and the check before a draft's documents are written) and its
- * finish proposal, through the same Engine use cases as the owner's, as the Turn's owned execution
- * with the attempt's agent (from the capability binding, never from the request).
+ * finish proposal, through the same Engine use cases as the owner's, and the agent notes of any write
+ * Turn (ADR 0031: an attempt's or a Session's ad-hoc Turn's), as the Turn's owned execution with the
+ * Turn's agent (from the capability binding, never from the request).
  */
 export function createEngineBrokerWorkflow(open: {
   /** The workflow operations whose writes the Turn's claim admits (`ownedExecution`). */
   workflow(owned: OwnedExecution): Promise<WorkflowDependencies>;
   attempts(): Promise<AgentAttemptDependencies>;
+  /**
+   * The commit state of an ad-hoc note's (or note change's) document operation (its id is the note
+   * id, or the event id), or `undefined` when there is none (Git off, or its record is no longer kept).
+   */
+  noteCommit?(specId: string, noteId: string): Promise<CommitInfo | undefined>;
 }): BrokerWorkflow {
   const attemptOf = (binding: CapabilityBinding) => {
     const attempt = binding.scope.attempt;
@@ -30,6 +40,28 @@ export function createEngineBrokerWorkflow(open: {
     }
 
     return attempt;
+  };
+
+  /** The Turn as the Engine's note use cases take it: its attempt, or (ad-hoc) only its Session. */
+  const noteTurn = (binding: CapabilityBinding): AgentNoteTurn => {
+    if (binding.scope.kind === 'ad-hoc') {
+      return {
+        kind: 'session',
+        specId: binding.specId,
+        sessionId: binding.sessionId,
+        actor: binding.actor,
+      };
+    }
+
+    return {
+      attemptId: attemptOf(binding).attemptId,
+      subject:
+        binding.scope.taskId !== undefined
+          ? { kind: 'task', specId: binding.specId, taskId: binding.scope.taskId }
+          : { kind: 'specification', specId: binding.specId },
+      sessionId: binding.sessionId,
+      actor: binding.actor,
+    };
   };
 
   const owned = (binding: CapabilityBinding): OwnedExecution => ({
@@ -77,6 +109,41 @@ export function createEngineBrokerWorkflow(open: {
         agentAttempt: { attemptId },
       });
     },
+    async addNote(binding, noteId, input) {
+      // The source is the binding's: the attempt's, or (an ad-hoc Turn) only its Session's.
+      const adHoc = binding.scope.kind === 'ad-hoc';
+      const result = await addAgentNote(await open.workflow(owned(binding)), {
+        turn: noteTurn(binding),
+        noteId,
+        input,
+      });
+      // An ad-hoc note is committed by the commit policy, as a document write is: its commit state
+      // is its document operation's (the note id). An attempt's note goes with its attempt commit.
+      const commit = adHoc ? await open.noteCommit?.(binding.specId, result.note.id) : undefined;
+
+      return { noteId: result.note.id, kind: result.kind, ...(commit ? { commit } : {}) };
+    },
+    async changeNote(binding, eventId, noteId, change) {
+      // The author is the binding's, as for a note; committed the same way (ADR 0032).
+      const result = await changeAgentNote(await open.workflow(owned(binding)), {
+        by: noteTurn(binding),
+        noteId,
+        eventId,
+        change,
+      });
+      const commit =
+        binding.scope.kind === 'ad-hoc'
+          ? await open.noteCommit?.(binding.specId, result.event.id)
+          : undefined;
+
+      return {
+        noteId,
+        eventId: result.event.id,
+        kind: result.kind,
+        state: result.entry.state,
+        ...(commit ? { commit } : {}),
+      };
+    },
     async propose(binding, request) {
       const attempt = attemptOf(binding);
       const { step: _step, attempt: _attempt, changes, ...input } = request;
@@ -97,7 +164,12 @@ export function createEngineBrokerWorkflow(open: {
         ...(changes !== undefined ? { changes } : {}),
       });
 
-      return { kind: result.kind, transition: result.proposal.transition };
+      return {
+        kind: result.kind,
+        transition: result.proposal.transition,
+        changes: { ...result.changes, paths: [...result.changes.paths] },
+        notices: result.notices.map((notice) => ({ ...notice, paths: [...notice.paths] })),
+      };
     },
   };
 }

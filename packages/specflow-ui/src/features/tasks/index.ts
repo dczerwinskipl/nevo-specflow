@@ -28,6 +28,8 @@ export {
   type FreshChoice,
 } from './execution/agent/AgentSession';
 export { AgentStartDialog } from './execution/agent/AgentStartDialog';
+export type { AgentStartOutcome } from './execution/agent/useAgentStart';
+export { useStartedSessionIntent } from './execution/agent/startedSessionIntent';
 export { AgentBlocker } from './execution/agent/AgentBlocker';
 export { agentUnavailableWhy, unavailableAgentOf } from './execution/agent/agentBlockerKey';
 export type { UnavailableAgent } from './execution/agent/agentOption';

@@ -247,7 +247,10 @@ async function contextStates(
 ): Promise<TaskAuthoringFacts['context']> {
   const effective = await effectiveContextOf(dependencies, specId, task);
   const issues = new Map(
-    (await unresolvedContext(dependencies, specId, task)).map((issue) => [issue.index, issue]),
+    (await unresolvedContext(dependencies, specId, task.taskId, task)).map((issue) => [
+      issue.index,
+      issue,
+    ]),
   );
 
   return {

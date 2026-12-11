@@ -1,4 +1,4 @@
-import { oneLine } from './render';
+import { oneLine, type BriefSection } from './render';
 
 /**
  * The owner's messages a Turn's request carries after the brief (ADR 0026 D23): an owner message is
@@ -24,7 +24,7 @@ const quoted = (text: string): string =>
 export function renderOwnerMessages(messages: {
   readonly queued: readonly string[];
   readonly note?: string;
-}): string[] {
+}): BriefSection | undefined {
   const all = [
     ...messages.queued.map((text) => ({ text, how: 'written while you could not read it' })),
     ...(messages.note !== undefined
@@ -32,18 +32,21 @@ export function renderOwnerMessages(messages: {
       : []),
   ];
   if (all.length === 0) {
-    return [];
+    return undefined;
   }
 
-  return [
-    '## Messages from the owner (instructions, in order)',
-    'Each is an instruction from the owner, as if written in this conversation: follow them in this order.',
-    ...all.flatMap(({ text, how }, index) => [
-      '',
-      `Message ${String(index + 1)} (${how}):`,
-      quoted(text),
-    ]),
-  ];
+  return {
+    id: 'owner-messages',
+    lines: [
+      '## Messages from the owner (instructions, in order)',
+      'Each is an instruction from the owner, as if written in this conversation: follow them in this order.',
+      ...all.flatMap(({ text, how }, index) => [
+        '',
+        `Message ${String(index + 1)} (${how}):`,
+        quoted(text),
+      ]),
+    ],
+  };
 }
 
 /** An answer the owner gave to one of the agent's questions: the options chosen, the text typed. */
@@ -61,21 +64,24 @@ export interface OwnerAnswer {
  * the option labels are the agent's own words, shown as such on one line each; only what the owner
  * typed is an instruction, quoted like a message.
  */
-export function renderOwnerAnswers(answers: readonly OwnerAnswer[]): string[] {
+export function renderOwnerAnswers(answers: readonly OwnerAnswer[]): BriefSection | undefined {
   if (answers.length === 0) {
-    return [];
+    return undefined;
   }
 
-  return [
-    '## Answers the owner gave before your Turn ended',
-    "Your Turn ended before these answers reached you. The chosen options are ones you offered; what the owner wrote is an instruction, like the owner's messages. Questions not listed here were not answered.",
-    ...answers.flatMap(({ question, chosen, text }) => [
-      '',
-      `Your question: ${oneLine(question)}`,
-      ...(chosen.length > 0
-        ? [`The owner chose (from your options): ${chosen.map(oneLine).join(', ')}`]
-        : []),
-      ...(text !== undefined && text !== '' ? ['The owner wrote:', quoted(text)] : []),
-    ]),
-  ];
+  return {
+    id: 'owner-answers',
+    lines: [
+      '## Answers the owner gave before your Turn ended',
+      "Your Turn ended before these answers reached you. The chosen options are ones you offered; what the owner wrote is an instruction, like the owner's messages. Questions not listed here were not answered.",
+      ...answers.flatMap(({ question, chosen, text }) => [
+        '',
+        `Your question: ${oneLine(question)}`,
+        ...(chosen.length > 0
+          ? [`The owner chose (from your options): ${chosen.map(oneLine).join(', ')}`]
+          : []),
+        ...(text !== undefined && text !== '' ? ['The owner wrote:', quoted(text)] : []),
+      ]),
+    ],
+  };
 }

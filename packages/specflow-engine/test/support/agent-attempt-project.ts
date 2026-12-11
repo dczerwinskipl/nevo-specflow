@@ -131,6 +131,13 @@ export interface AgentTurnOptions {
   /** The Turn's own writes, under its claim (the broker's identity). */
   readonly work: (owned: {
     readonly ownedExecution: { readonly operationId: string };
+    /** The Turn as the broker knows it (its attempt, Session and actor), e.g. for an agent note. */
+    readonly turn: {
+      readonly attemptId: string;
+      readonly subject: WorkflowSubject;
+      readonly sessionId: string;
+      readonly actor: AgentActor;
+    };
   }) => Promise<void>;
   readonly input?: FinishStepInput['input'];
   readonly declared?: readonly string[];
@@ -148,11 +155,13 @@ export interface AgentTurnOptions {
 /** One agent attempt of one Turn on the Specification's ready step, up to its finalize. */
 export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
   const agent = await openAgentAttempts(engine);
+  const invocationId = randomUUID();
+  // Each attempt in a new Session of its own (a new Session is one no attempt of the run used).
+  const sessionId = `session-${invocationId}`;
   const actor: AgentActor = {
     class: 'agent',
-    details: { archetype: options.archetype, provider: 'claude', sessionId: 'session-a' },
+    details: { archetype: options.archetype, provider: 'claude', sessionId },
   };
-  const invocationId = randomUUID();
   const workspaceId = options.workspaceId ?? engine.workspace.workspaceId;
   const subject = options.subject ?? spec.subject;
   const { binding } = await startAgentAttempt(agent, {
@@ -165,14 +174,17 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
   });
   const intent: WorkspaceExecutionIntent = {
     operationId: invocationId,
-    ownerId: 'session-a',
+    ownerId: sessionId,
     binding: 'a'.repeat(64),
     attempt: { attemptId: binding.attemptId },
   };
   const target = { workspaceId, specId: spec.specId };
   await admitWorkspaceExecution(engine, intent, target);
   await markWorkspaceExecutionDispatched(engine, intent, target);
-  await options.work({ ownedExecution: { operationId: invocationId } });
+  await options.work({
+    ownedExecution: { operationId: invocationId },
+    turn: { attemptId: binding.attemptId, subject, sessionId, actor },
+  });
   if (options.propose !== false) {
     await proposeAgentFinish(agent, {
       turn: {

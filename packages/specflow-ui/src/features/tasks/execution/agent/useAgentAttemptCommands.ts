@@ -1,11 +1,13 @@
 import { useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { AgentStepExecutionResult } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import type { WorkflowSubjectRef } from '../api';
 import { commitResultKey } from '../commitResult';
 import { workflowRefusalOf } from '../refusal';
 import { newId } from '../../../../shared/ids/newId';
+import type { StartedSessionIntent } from './startedSessionIntent';
 
 /**
  * One idempotency key per request, tied to its payload. A request whose answer was lost is sent
@@ -48,8 +50,17 @@ export interface RejectRequest {
  * What the owner can do about an agent's attempt of one subject: stop it, continue it, check the
  * outcome of a Turn that may still run, retry the commit of its work, and confirm or reject its
  * result. Every command refreshes the subject afterwards (a refusal usually means the position moved).
+ * `continueIntent` (the screen's): what a Continue or Retry start that answered does, settled at
+ * mutation level before the refresh, whether or not the control that sent it is still shown.
+ * `continueHold`: taken while a Continue or Retry start is in flight and released once it settled,
+ * also at mutation level (the agent's Session holds its Composer with it).
  */
-export function useAgentAttemptCommands(subject: WorkflowSubjectRef, headingId?: string) {
+export function useAgentAttemptCommands(
+  subject: WorkflowSubjectRef,
+  headingId?: string,
+  continueIntent?: StartedSessionIntent<AgentStepExecutionResult>,
+  continueHold?: () => () => void,
+) {
   const { workflowExecutionApi, managedSessionsApi } = useAppServices();
   const queryClient = useQueryClient();
   const { specId, taskId } = subject;
@@ -100,7 +111,11 @@ export function useAgentAttemptCommands(subject: WorkflowSubjectRef, headingId?:
         expected,
         ...(note !== undefined ? { message: note } : {}),
       }),
-    onSettled: (_result, error) => {
+    onMutate: () => ({ token: continueIntent?.arm(), release: continueHold?.() }),
+    onSuccess: (result, _request, context) => continueIntent?.settle(context?.token, result),
+    onError: (_error, _request, context) => continueIntent?.release(context?.token),
+    onSettled: (_result, error, _request, context) => {
+      context?.release?.();
       continueKey.settled(error ?? undefined);
 
       return settle();

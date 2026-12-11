@@ -136,7 +136,7 @@ export const AgentStoppedContinueRefused: Story = {
     await expect(canvas.getByText('W kolejce')).toBeVisible();
     await expect(canvas.getByText(/Claude nie kontynuuje: Files changed/)).toBeVisible();
     await userEvent.type(editor, 'Committed. Go on.');
-    await expect(canvas.getByRole('button', { name: 'Kontynuuj' })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: 'Wznów z wiadomością' })).toBeEnabled();
   },
 };
 

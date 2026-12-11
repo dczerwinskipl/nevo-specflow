@@ -38,7 +38,7 @@ describe('continuation after a finished step', () => {
         archetype: 'spec-writer',
         provider: 'claude',
         model: 'claude-opus-5-5',
-        session: { mode: 'reuse', sessionId: 'session-a' },
+        session: { kind: 'reuse', sessionId: 'session-a' },
       },
     });
     expect(await positionOf(dependencies, specification)).toEqual({
@@ -47,18 +47,21 @@ describe('continuation after a finished step', () => {
     });
   });
 
-  it('stops for the owner when the continued Session has no model for its provider', async () => {
+  it("continues the group's Session with its own provider, which keeps its own model", async () => {
     const dependencies = memoryDependencies(catalogue);
     const result = await work(dependencies, specification, {}, agent('antigravity', 'session-g'));
 
-    expect(result.continuation).toMatchObject({
-      kind: 'attention',
+    // The role lists antigravity without a model: the continued Session runs its own.
+    expect(result.continuation).toEqual({
+      kind: 'continue',
       step: 'specification',
-      reason: 'model-missing',
-      archetype: 'spec-writer',
-      provider: 'antigravity',
+      launch: {
+        archetype: 'spec-writer',
+        provider: 'antigravity',
+        model: '',
+        session: { kind: 'reuse', sessionId: 'session-g' },
+      },
     });
-    expect((await inspectExecution(dependencies, SPEC)).attention).toHaveLength(1);
   });
 
   it('stops for the owner when the preferred provider of a fresh Session has no model', async () => {
@@ -247,22 +250,18 @@ describe('fail closed', () => {
 });
 
 describe('a step done by hand', () => {
-  it('waits for the person, with no Session to reuse as the blocker, when the next step would reuse their Session (D10)', async () => {
+  it("starts the group's next step in a new Session when a person did its earlier step", async () => {
     const dependencies = memoryDependencies(catalogue);
     const result = await work(dependencies, specification, {}, owner);
 
-    expect(result.continuation).toEqual({
-      kind: 'attention',
+    // No agent worked in the group yet: a normal first start, not a fallback.
+    expect(result.continuation).toMatchObject({
+      kind: 'continue',
       step: 'specification',
-      reason: 'owner-action',
-      blocker: 'session-unavailable',
-      archetype: 'spec-writer',
+      launch: { archetype: 'spec-writer', provider: 'claude', session: { kind: 'fresh' } },
     });
     const inspection = await inspectExecution(dependencies, SPEC);
-    // No agent configuration attention for a step done by hand.
-    expect(inspection.attention).toEqual([
-      expect.objectContaining({ step: 'specification', reason: 'owner-action' }),
-    ]);
+    expect(inspection.attention).toEqual([]);
     expect(inspection.specification?.record.run.attempts[0]).toMatchObject({
       actor: owner,
       finishedBy: owner,

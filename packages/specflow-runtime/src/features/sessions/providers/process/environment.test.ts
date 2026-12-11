@@ -31,12 +31,38 @@ describe('provider environment projection', () => {
     expect(
       projectProviderEnvironment({
         platform: 'win32',
-        host: { Path: 'system-path', SystemRoot: 'C:\\Windows', SERVER_SECRET: 'private' },
+        host: {
+          Path: 'system-path',
+          SystemRoot: 'C:\\Windows',
+          ProgramFiles: 'C:\\Program Files',
+          'ProgramFiles(x86)': 'C:\\Program Files (x86)',
+          ProgramData: 'C:\\ProgramData',
+          ALLUSERSPROFILE: 'C:\\ProgramData',
+          CommonProgramFiles: 'C:\\Program Files\\Common Files',
+          'CommonProgramFiles(x86)': 'C:\\Program Files (x86)\\Common Files',
+          SERVER_SECRET: 'private',
+        },
       }).values,
-    ).toEqual({ PATH: 'system-path', SYSTEMROOT: 'C:\\Windows' });
+    ).toEqual({
+      PATH: 'system-path',
+      SYSTEMROOT: 'C:\\Windows',
+      PROGRAMFILES: 'C:\\Program Files',
+      'PROGRAMFILES(X86)': 'C:\\Program Files (x86)',
+      PROGRAMDATA: 'C:\\ProgramData',
+      ALLUSERSPROFILE: 'C:\\ProgramData',
+      COMMONPROGRAMFILES: 'C:\\Program Files\\Common Files',
+      'COMMONPROGRAMFILES(X86)': 'C:\\Program Files (x86)\\Common Files',
+    });
     expect(() =>
       projectProviderEnvironment({ platform: 'win32', host: { Path: 'one', PATH: 'two' } }),
     ).toThrow('Ambiguous');
+    expect(() =>
+      projectProviderEnvironment({
+        platform: 'win32',
+        host: {},
+        configured: { 'CUSTOM(X86)': 'nope' },
+      }),
+    ).toThrow('Invalid');
   });
   it('keeps Runtime correlation reserved and validates byte budgets', () => {
     for (const options of [

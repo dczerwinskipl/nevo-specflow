@@ -12,6 +12,9 @@ import { documentGateFix, stepGoal } from './presentation';
 import { WorkflowNow } from './WorkflowNow';
 import type { FeedbackRef } from './feedback/feedbackRef';
 
+/** The Task Now block's heading: a link to the Task's decision lands on it (`#` anchor). */
+export const TASK_NOW_HEADING = 'task-workflow-heading';
+
 /** The Task's lifecycle primary (Approve or Resume), when the projection allows one. */
 export interface LifecyclePrimary {
   readonly label: string;
@@ -137,7 +140,7 @@ export function TaskNow({
       <WorkflowNow
         subject={{ specId, taskId }}
         projection={projection}
-        headingId="task-workflow-heading"
+        headingId={TASK_NOW_HEADING}
         links={{
           context: () => goToHeading('task-context-heading'),
           dependencies: () => goToHeading('task-dependencies-heading'),

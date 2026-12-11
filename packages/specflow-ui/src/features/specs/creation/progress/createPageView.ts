@@ -110,8 +110,14 @@ export function createPageStatus(input: CreateStatusInput): Message | undefined 
   switch (view) {
     case 'completed':
       if (input.firstStep) {
+        // Uncommitted files keep the page open: it does not say the Session is being opened.
         return input.firstStep.started
-          ? message('create.page.status.agentStarted', { step: input.firstStep.title })
+          ? message(
+              input.uncommitted
+                ? 'create.page.status.agentStartedUncommitted'
+                : 'create.page.status.agentStarted',
+              { step: input.firstStep.title },
+            )
           : message('create.page.status.agentNotStarted');
       }
 

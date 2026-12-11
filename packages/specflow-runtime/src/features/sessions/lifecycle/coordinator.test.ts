@@ -12,6 +12,8 @@ import type { StoreCommand } from '../persistence/protocol';
 
 let runtime: SessionCoordinator | undefined,
   directory = '';
+// Real SQLite-backed store calls can exceed Vitest's 1000ms default waitFor budget on busy Windows CI runners.
+const waitFor = <T>(callback: () => Promise<T> | T) => vi.waitFor(callback, { timeout: 5000 });
 afterEach(async () => {
   await runtime?.close();
   runtime = undefined;
@@ -67,14 +69,14 @@ describe('Session coordinator', () => {
       }));
       const input = { requestId: randomUUID(), message: 'Execute once' };
       const admitted = await runtime!.start('actor', sessionId, input);
-      await vi.waitFor(async () =>
+      await waitFor(async () =>
         expect((await runtime!.snapshot(sessionId, 'actor')).entries.at(-1)?.text.text).toBe(
           'completed',
         ),
       );
       // A committed outcome can be visible before the deliberately lost ACK
       // has triggered its bounded retry. Observe that separate boundary too.
-      await vi.waitFor(() => expect(receipts).toHaveLength(2));
+      await waitFor(() => expect(receipts).toHaveLength(2));
       expect(receipts[1]).toBe(receipts[0]);
       expect(execution).toHaveBeenCalledTimes(1);
       expect(await runtime!.start('actor', sessionId, input)).toEqual(admitted);
@@ -148,7 +150,7 @@ describe('Session coordinator', () => {
       },
     }));
     await runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Start' });
-    await vi.waitFor(() => expect(receipts).toBe(2));
+    await waitFor(() => expect(receipts).toBe(2));
     const snapshot = await runtime!.snapshot(sessionId, 'actor');
     expect(snapshot.activeTurn?.state).toBe('unknown');
     expect(snapshot.entries.some((entry) => entry.kind === 'outcome')).toBe(false);
@@ -181,7 +183,7 @@ describe('Session coordinator', () => {
       requestId: randomUUID(),
       message: 'Start',
     });
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).interaction).toBeDefined(),
     );
     const interaction = (await runtime!.snapshot(sessionId, 'actor')).interaction!;
@@ -215,7 +217,7 @@ describe('Session coordinator', () => {
     };
     const { sessionId } = await setup(undefined, driver);
     await runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Start' });
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).entries.at(-1)?.error).toEqual({
         code: 'PROVIDER_FAILED',
         message: 'Could not check the settings.',
@@ -283,7 +285,7 @@ describe('Session coordinator', () => {
       };
       const { sessionId } = await setup(undefined, driver);
       await runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Start' });
-      await vi.waitFor(async () =>
+      await waitFor(async () =>
         expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn?.state).toBe('unknown'),
       );
       finish();
@@ -324,7 +326,7 @@ describe('Session coordinator', () => {
       observed(await answer);
     });
     await runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Run' });
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).interaction?.kind).toBe('permission'),
     );
     const interaction = (await runtime!.snapshot(sessionId, 'actor')).interaction!;
@@ -335,13 +337,13 @@ describe('Session coordinator', () => {
     };
     await runtime!.respond('actor', sessionId, interaction.interactionId, input);
     await runtime!.respond('actor', sessionId, interaction.interactionId, input);
-    await vi.waitFor(() => expect(observed).toHaveBeenCalledExactlyOnceWith(input));
+    await waitFor(() => expect(observed).toHaveBeenCalledExactlyOnceWith(input));
   });
   it('persists default no-effect conversation and deduplicates completed requests', async () => {
     const { sessionId } = await setup(),
       input = { requestId: randomUUID(), message: 'Hello' };
     const start = await runtime!.start('actor', sessionId, input);
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
     );
     expect(await runtime!.start('actor', sessionId, input)).toEqual(start);
@@ -367,7 +369,7 @@ describe('Session coordinator', () => {
       requestId: randomUUID(),
       message: 'Hello',
     });
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).interaction).toBeDefined(),
     );
     const i = (await runtime!.snapshot(sessionId, 'actor')).interaction!;
@@ -384,7 +386,7 @@ describe('Session coordinator', () => {
       turnId,
       interactionId: i.interactionId,
     });
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
     );
     await expect(
@@ -406,12 +408,12 @@ describe('Session coordinator', () => {
       requestId: randomUUID(),
       message: 'Hello',
     });
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).interaction).toBeDefined(),
     );
     const key = randomUUID();
     await runtime!.cancel('actor', sessionId, turnId, key);
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
     );
     expect((await runtime!.snapshot(sessionId, 'actor')).entries.at(-1)?.text.text).toBe(
@@ -460,7 +462,7 @@ describe('an owner message written into a running Turn', () => {
       requestId: randomUUID(),
       message: 'Write the migration',
     });
-    await vi.waitFor(async () =>
+    await waitFor(async () =>
       expect((await runtime!.snapshot(sessionId, 'actor')).entries.at(-1)?.kind).toBe('commentary'),
     );
 

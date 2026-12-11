@@ -8,7 +8,7 @@ import {
   type RerankingProvider,
   type EmbeddingProvider,
   type EmbeddingPurpose,
-  reciprocalRankFusion,
+  weightedReciprocalRankFusion,
   type SearchReason,
   type SearchVectors,
   type UnitHit,
@@ -49,6 +49,11 @@ import type { RerankingSettings } from './reranking-settings';
  * just below the limit in one ranking and high in the other can still be returned.
  */
 export const DOCUMENT_CANDIDATES_PER_RESULT = 3;
+
+/** Unit-level RRF weights for single-stage fusion of vector, BM25 and frontmatter rankings. */
+export const VECTOR_RRF_WEIGHT = 2.0;
+export const BM25_RRF_WEIGHT = 1.0;
+export const FRONTMATTER_RRF_WEIGHT = 0.75;
 
 /**
  * Vectors for a search, or why there are none. With `writes`, a refused write admission is reported
@@ -348,6 +353,8 @@ async function rank(
   const sections = await searchEngine().search({
     query: request.query,
     lexicalPrefixes: true,
+    filterQueryTerms: true,
+    includeUnitRankings: true,
     limit: candidates,
     vectors,
     filter: (chunk) => request.includeProposals || !(chunk as DocsChunk).metadata.proposal,
@@ -358,10 +365,24 @@ async function rank(
   const byFrontmatter = rankByContent(searched, request.query, candidates);
 
   const records = new Map(searched.map((record) => [asString(record.id), record]));
-  const sectionsById = new Map<string, UnitHit>(sections.hits.map((hit) => [hit.unitId, hit]));
+  const unitRankings = sections.rankings!;
+  const sectionsById = new Map<string, UnitHit>(
+    unitRankings.candidateUnits.map((hit) => [hit.unitId, hit]),
+  );
   const frontmatterIds = byFrontmatter.map((record) => asString(record.id));
   const byWords = new Set(frontmatterIds);
-  const results = reciprocalRankFusion([sections.hits.map((hit) => hit.unitId), frontmatterIds])
+  const fusedLists =
+    sections.mode === 'hybrid'
+      ? [
+          { ids: unitRankings.vectorUnitIds ?? [], weight: VECTOR_RRF_WEIGHT },
+          { ids: unitRankings.lexicalUnitIds, weight: BM25_RRF_WEIGHT },
+          { ids: frontmatterIds, weight: FRONTMATTER_RRF_WEIGHT },
+        ]
+      : [
+          { ids: unitRankings.lexicalUnitIds, weight: BM25_RRF_WEIGHT },
+          { ids: frontmatterIds, weight: FRONTMATTER_RRF_WEIGHT },
+        ];
+  const results = weightedReciprocalRankFusion(fusedLists)
     .slice(0, request.limit)
     .map(({ id, score }) => {
       const documentSections = sectionsById.get(id);

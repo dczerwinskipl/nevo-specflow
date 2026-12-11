@@ -1,4 +1,8 @@
-import type { WorkflowEffect, WorkflowGateScope } from '@nevo/specflow-contracts/documents';
+import type {
+  SessionPolicy,
+  WorkflowEffect,
+  WorkflowGateScope,
+} from '@nevo/specflow-contracts/documents';
 
 import type * as core from '@nevo/workflow';
 
@@ -55,6 +59,11 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
     readonly interaction: 'interactive' | 'autonomous';
     readonly produces?: 'tasks';
     /**
+     * The step's session group: a new agent attempt prefers the Session of the latest agent attempt
+     * of any step of the group in the same run. Absent: the step prefers a new Session.
+     */
+    readonly sessionGroup?: string;
+    /**
      * Absent when the step declares none, so a workflow without gates keeps the revision it had
      * before gates existed (its pinned runs stay valid).
      */
@@ -63,7 +72,6 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
   };
   readonly wait: Readonly<Record<string, never>>;
   readonly transition: {
-    readonly session: 'fresh' | 'reuse';
     readonly effects: readonly WorkflowEffect[];
     /** Task workflows only: the finish puts the Task on hold and escalates to the Specification. */
     readonly escalate: boolean;
@@ -98,8 +106,11 @@ export interface AgentArchetype {
   readonly profile?: string;
   readonly instructions?: string;
   readonly preferredProvider?: string;
-  /** Always works in a fresh Session (a review facet); never `session: reuse` into its steps. */
-  readonly independent?: boolean;
+  /**
+   * Which Sessions a new attempt of this archetype may work in: `own` only Sessions in which only
+   * this archetype's agents worked in the run, `fresh` always a new one. Absent: `any`.
+   */
+  readonly sessionPolicy?: Exclude<SessionPolicy, 'any'>;
   readonly providers: readonly AgentArchetypeProvider[];
 }
 
@@ -117,4 +128,9 @@ export function providerOf(
   provider: string,
 ): AgentArchetypeProvider | undefined {
   return archetype.providers.find((entry) => entry.provider === provider);
+}
+
+/** The archetype's session policy, `any` when it declares none. */
+export function sessionPolicyOf(archetype: AgentArchetype): SessionPolicy {
+  return archetype.sessionPolicy ?? 'any';
 }

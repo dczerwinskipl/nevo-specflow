@@ -35,7 +35,12 @@ export interface AgentCommandEntry {
     | 'tasks.create'
     | 'tasks.edit'
     | 'tasks.remove'
-    | 'workflow.finish';
+    | 'workflow.finish'
+    | 'notes.add'
+    | 'notes.resolve'
+    | 'notes.reject'
+    | 'notes.reopen'
+    | 'notes.retarget';
   /** The exact CLI form the brief shows (without the executable); absent: not shown in the brief. */
   readonly form?: (context: AgentFormContext) => string;
   readonly purpose?: string;
@@ -81,8 +86,9 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
   },
   'specs documents read': {
     placement: 'read',
-    form: (c) => `specs documents read ${c.specId} <document-id>${task(c)}`,
-    purpose: 'Read one document.',
+    form: (c) => `specs documents read ${c.specId} <document-id[#section]>${task(c)}`,
+    purpose:
+      'Read one document, or with #<section> only that section (a section id or its last slug).',
   },
   'specs documents validate': {
     placement: 'read',
@@ -109,6 +115,24 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'read',
     form: (c) => `workflow context ${c.specId}${task(c)}`,
     purpose: 'See the step context.',
+  },
+  'workflow brief': {
+    placement: 'read',
+    form: (c) => `workflow brief ${c.specId}${task(c)}`,
+    purpose:
+      'Print the full brief of this Turn, every section included (when this conversation no longer holds a section SpecFlow left out as delivered earlier).',
+  },
+  'notes list': {
+    placement: 'read',
+    form: (c) =>
+      `notes list ${c.specId} [--status (open | done | rejected | all)] [--target-task <task-id> | --specification]`,
+    purpose:
+      "List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again).",
+  },
+  'notes read': {
+    placement: 'read',
+    form: (c) => `notes read ${c.specId} <note-id>`,
+    purpose: 'Read one agent note whole: its observation, status, resolution and history.',
   },
   'project inspect': { placement: 'read' },
   'definitions list': { placement: 'read' },
@@ -169,7 +193,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'tasks.create',
     form: (c) =>
-      `tasks create ${c.specId} --id <task-id> --title <title> --type <task-type> [--summary <text>] [--depends-on <task-id>] [--content-file <file> | --stdin]`,
+      `tasks create ${c.specId} --id <task-id> --title <title> --type <task-type> [--summary <text>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>] [--content-file <file> | --stdin]`,
     purpose:
       'Draft a Task of this step (it stays a draft; list it in your finish to keep it, the owner approves it).',
   },
@@ -177,7 +201,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'tasks.edit',
     form: (c) =>
-      `tasks edit ${c.specId} <task-id> --expected-revision <revision> [--title <title>] [--summary <text>] [--depends-on <task-id>]`,
+      `tasks edit ${c.specId} <task-id> --expected-revision <revision> [--title <title>] [--summary <text>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>]`,
     purpose:
       'Change a draft Task this step drafted (in any attempt); the revision comes from "tasks inspect".',
   },
@@ -188,17 +212,74 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     purpose:
       'Delete a draft Task this step drafted (in any attempt). An approved or started Task stays: propose closing it in your finish instead.',
   },
+  'notes add': {
+    placement: 'brokered',
+    operation: 'notes.add',
+    form: (c) =>
+      `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id>] [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about (default: the whole Specification).',
+  },
+  'notes resolve': {
+    placement: 'brokered',
+    operation: 'notes.resolve',
+    form: (c) =>
+      `notes resolve ${c.specId} <note-id> --as (implemented | task-created | task-updated | already-addressed) (--reason <text> | --reason-file <file>) [--task <task-id>] [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it.',
+  },
+  'notes reject': {
+    placement: 'brokered',
+    operation: 'notes.reject',
+    form: (c) =>
+      `notes reject ${c.specId} <note-id> (--reason <text> | --reason-file <file>) [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Close an open agent note that is wrong or not worth doing, with the reason; the owner sees who rejected it and can reopen it.',
+  },
+  'notes reopen': {
+    placement: 'brokered',
+    operation: 'notes.reopen',
+    form: (c) => `notes reopen ${c.specId} <note-id> (--reason <text> | --reason-file <file>)`,
+    purpose:
+      'Open a resolved or rejected agent note again, with the reason (for example: the fix its resolution names is not there).',
+  },
+  'notes edit': {
+    placement: 'brokered',
+    operation: 'notes.retarget',
+    form: (c) =>
+      `notes edit ${c.specId} <note-id> (--target-task <task-id> | --specification) [--reason <text>]`,
+    purpose:
+      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification.',
+  },
   'workflow finish': {
     placement: 'brokered',
     operation: 'workflow.finish',
     form: (c) =>
       `workflow finish ${c.specId}${task(c)} --step ${c.attempt?.step ?? '<step-id>'} --attempt ${
         c.attempt !== undefined ? String(c.attempt.attempt) : '<number>'
-      }${finishResult(c)} [--feedback <text>] [--artifact <ref>] [--tasks-file <file>] [--changed <path>]`,
+      }${finishResult(c)} [--feedback <text>] [--artifact <ref>] [--tasks-file <file>]`,
     purpose:
-      'Propose the result of your attempt once its work is done; name every file you changed outside SpecFlow with --changed. It is applied after you stop.',
+      'Propose the result of your attempt once its work is done. SpecFlow takes the files you changed outside SpecFlow and lists them in its answer. It is applied after you stop.',
   },
 };
+
+/**
+ * The owner's instructions for handling agent notes (#350, owner decision of 2026-12-10), verbatim:
+ * the agent brief's "Handling agent notes" section and the `notes` command's help show exactly this
+ * text. Do not reword it.
+ */
+export const AGENT_NOTES_HANDLING_INSTRUCTIONS =
+  'When working on a Specification or Task, process relevant open notes within your authorized scope. – If you implement a fix addressing a note, resolve the note with a description of the change and supporting evidence. – If you create or update a Task that explicitly covers a note, resolve the note and reference that Task. – If you verify that a note has already been addressed, resolve it with evidence. – Reject invalid or intentionally declined notes with an explicit reason, subject to owner approval boundaries. – Leave a note open only when it has not been addressed or transferred into an actionable Task. Do not leave addressed notes open. Record their resolution before finishing your workflow step. Note changes must follow the existing commit policy.';
+
+/** The agent note commands, in the order the brief and the `notes` help list them. */
+export const AGENT_NOTE_COMMANDS = [
+  'notes list',
+  'notes read',
+  'notes resolve',
+  'notes reject',
+  'notes reopen',
+  'notes edit',
+] as const;
 
 const pathsOf = (placement: AgentCommandPlacement): ReadonlySet<string> =>
   new Set(

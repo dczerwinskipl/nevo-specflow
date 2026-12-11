@@ -14,6 +14,7 @@ import {
   ExitBlockerSchema,
   LAUNCH_BLOCKERS,
   LaunchSchema,
+  SessionSelectionSchema,
   GateStatusSchema,
   OpenTaskSchema,
   WorkflowActorSchema,
@@ -21,6 +22,7 @@ import {
   WorkflowRunPositionSchema,
   WorkflowStepSchema,
   WorkflowSubjectSchema,
+  TERMINAL_OUTCOMES,
 } from './projection';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '../documents/agent-commands';
 
@@ -153,10 +155,12 @@ export const AGENT_CHANGED_PATH_LENGTH_MAX = 1024;
 
 /**
  * An agent's finish proposal for its own attempt (agent step execution, D12): the owner's finish input and the
- * files outside SpecFlow's own folders the attempt changed (`changes.paths`, B3). The declared set
- * must equal what is uncommitted outside the Specification directories and SpecFlow's namespace:
- * an undeclared changed file or a declared file that is not changed refuses the proposal
- * (`WORKFLOW_UNDECLARED_CHANGES`). Absent `changes` declares no file.
+ * files outside SpecFlow's own folders the attempt changed (`changes.paths`, B3). Absent `changes`:
+ * SpecFlow takes the changed files it detects (what is uncommitted outside the Specification
+ * directories and SpecFlow's namespace and not its own write). Present, the declared set must equal
+ * that set: an undeclared changed file or a declared file that is not changed refuses the proposal
+ * (`WORKFLOW_UNDECLARED_CHANGES`); `paths: []` declares that the attempt changed no file. With Git
+ * off nothing is detected or checked, so absent `changes` carries no file.
  */
 export const AgentFinishProposalRequestSchema = Type.Object(
   {
@@ -164,7 +168,10 @@ export const AgentFinishProposalRequestSchema = Type.Object(
     changes: Type.Optional(
       Type.Object(
         {
-          /** Checkout-relative paths with `/` separators, as `git status` names them; each once. */
+          /**
+           * Checkout-relative paths with `/` separators, as `git status` names them; each once. An
+           * empty list declares no changed file.
+           */
           paths: Type.Array(
             Type.String({ minLength: 1, maxLength: AGENT_CHANGED_PATH_LENGTH_MAX }),
             { maxItems: AGENT_CHANGED_PATHS_MAX },
@@ -463,6 +470,15 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_DEPENDENCY_UNSATISFIED',
   'WORKFLOW_STATE_CONFLICT',
   'WORKFLOW_TASK_EXISTS',
+  /**
+   * Another agent note, or another change of a note, has the id of the one being made (the same
+   * request with other content).
+   */
+  'WORKFLOW_NOTE_EXISTS',
+  /** The note's effective status does not allow the change (resolve or reject an open note, reopen a closed one). */
+  'WORKFLOW_NOTE_STATE_INVALID',
+  /** A Task attempt's Turn changes only the notes about its own Task. */
+  'WORKFLOW_NOTE_OUT_OF_SCOPE',
   'WORKFLOW_TASK_TYPE_NOT_ALLOWED',
   'WORKFLOW_TASK_TYPE_IMMUTABLE',
   'WORKFLOW_DEFINITION_MISSING',
@@ -626,14 +642,21 @@ export const WorkflowErrorSchema = Type.Object(
         blockers: Type.Optional(Type.Array(ExitBlockerSchema)),
         /**
          * `WORKFLOW_TASK_CONTEXT_UNRESOLVED`: each context entry that does not resolve, by its
-         * position (from 0), its key (`<kind>:<id>` or `path:<path>`) and why.
+         * position (from 0), its key (`<kind>:<id>[#<section>]` or `path:<path>`) and why. A section
+         * that does not resolve names the section ids it could mean (`candidates`, document order).
          */
         unresolved: Type.Optional(
           Type.Array(
             Type.Object({
               index: Type.Integer({ minimum: 0 }),
               key: Type.String(),
-              reason: Type.Union([Type.Literal('not-registered'), Type.Literal('not-found')]),
+              reason: Type.Union([
+                Type.Literal('not-registered'),
+                Type.Literal('not-found'),
+                Type.Literal('section-not-found'),
+                Type.Literal('section-ambiguous'),
+              ]),
+              candidates: Type.Optional(Type.Array(Type.String())),
             }),
           ),
         ),
@@ -720,9 +743,11 @@ export type WorkflowError = Static<typeof WorkflowErrorSchema>;
  * a new attempt of `expected.step`; with it (Continue) a new Turn of that active agent attempt in
  * its own Session. With `expected.handOver` (Hand to agent, `actions.handToAgent`), `expected.attempt`
  * is the owner's active attempt: it ends handed to the agent and the agent's next attempt of the
- * step starts, like a new attempt (a fresh Session unless the step continues one). `provider`, `model` and `effort` choose the agent of a fresh Session only (the
- * projection's `agent.launch` is the default); a continued Session keeps its own, and naming them
- * then is refused. `message` is the owner's note to the agent, after the brief. The actor is the
+ * step starts, like a new attempt. `session` chooses where a new attempt works: a new Session or an
+ * existing one the projection offers; it is part of the request's content, so the same `requestId`
+ * with another `session` is a conflict. `provider`, `model` and `effort` choose the agent of a new
+ * Session only (the projection's `agent.launch` is the default); a continued Session keeps its own,
+ * and naming them then is refused. `message` is the owner's note to the agent, after the brief. The actor is the
  * authenticated caller; the agent's actor comes from the Session, never from the body.
  */
 export { AGENT_OWNER_NOTE_MAX_LENGTH };
@@ -739,6 +764,12 @@ export const AgentStepExecutionRequestSchema = Type.Object(
       },
       { additionalProperties: false },
     ),
+    /**
+     * Where a new attempt works (required for a new attempt, refused with Continue): a new Session,
+     * or an existing one the projection's `agent.session.reuse` offers as available. Never replaced
+     * by another: a Session that cannot be continued refuses the start.
+     */
+    session: Type.Optional(SessionSelectionSchema),
     provider: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
     model: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
@@ -988,6 +1019,24 @@ export const WorkflowHistorySchema = Type.Object(
           outcome: Type.Optional(AttemptOutcomeSchema),
           /** The workflow's label of the transition the attempt took ("Breakdown approved"). */
           transitionLabel: Type.Optional(Type.String()),
+          /**
+           * Where the transition the attempt took handed the work, from the definition the run is
+           * pinned to: the step it went to, or the end of the workflow. Only for a performed
+           * transition: a result held for confirmation has none until it is confirmed.
+           */
+          transitionTarget: Type.Optional(
+            Type.Union([
+              Type.Object({
+                kind: Type.Literal('step'),
+                step: StepId,
+                stepTitle: Type.String(),
+              }),
+              Type.Object({
+                kind: Type.Literal('terminal'),
+                outcome: literals(TERMINAL_OUTCOMES),
+              }),
+            ]),
+          ),
           /** The owner's decision on a result held for confirmation (absent while it waits). */
           confirmation: Type.Optional(
             Type.Object({

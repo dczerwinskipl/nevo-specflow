@@ -30,6 +30,7 @@ import type {
 } from '../persistence/protocol';
 import type { SessionDriver, ProviderOperation, Invocation } from '../providers/driver';
 import { ProviderTimeouts } from '../providers/driver';
+import type { BriefDeliveries } from '../persistence/brief-deliveries';
 import { validateDriverFact } from '../providers/facts';
 import { nativeStopEvidence } from '../providers/process';
 import { executionBinding, type SessionEffects } from './effects';
@@ -51,6 +52,15 @@ export interface TurnStartOptions {
    * it as the owner's own `request` entries, in order.
    */
   readonly ownerMessages?: readonly { readonly messageId: string; readonly text: string }[];
+  /**
+   * In-process only (agent step execution): the brief sections this Turn delivers and the registry
+   * state (`briefDeliveries().basis`) its request was composed against; recorded once the provider
+   * answered the Turn.
+   */
+  readonly briefDelivery?: {
+    readonly basis: string;
+    readonly sections: readonly { readonly section: string; readonly sha256: string | null }[];
+  };
 }
 
 interface ActiveInvocation {
@@ -319,8 +329,57 @@ export function createSessionCoordinator(
     }
   }
 
+  function readOnlyFallbackMode(
+    driver: SessionDriver,
+  ): { readonly mode: 'read-only'; readonly providerModeId?: string } | undefined {
+    const descriptor = driver.describe();
+    if (!descriptor.modes.includes('read-only')) {
+      return undefined;
+    }
+
+    if (!descriptor.providerModes?.length) {
+      return { mode: 'read-only' };
+    }
+
+    const readOnly = descriptor.providerModes.find(
+      (item) =>
+        item.mode === 'read-only' && item.readiness === 'ready' && item.authorized !== false,
+    );
+
+    return readOnly ? { mode: 'read-only', providerModeId: readOnly.modeId } : undefined;
+  }
+
   async function snapshot(sessionId: string, actor: string): Promise<SessionSnapshot> {
-    return (await call<SnapshotSource>({ op: 'snapshot', sessionId, actor })).snapshot;
+    const snap = (await call<SnapshotSource>({ op: 'snapshot', sessionId, actor })).snapshot;
+    if (!snap.session.archivedAt && effects?.hasActiveWriter) {
+      const driver = registry.get(snap.session.providerId);
+      if (driver) {
+        try {
+          const placement =
+            snap.session.providerId === 'mock'
+              ? { context: executionContext }
+              : await sessionExecutionContext(sessionId, driver);
+          if (
+            placement.context.kind === 'read-only' &&
+            (await effects.hasActiveWriter(placement.context.workspace, {
+              excludeSessionId: sessionId,
+            }))
+          ) {
+            return {
+              ...snap,
+              checkoutWriteLock: {
+                active: true,
+                readOnlyFallback: readOnlyFallbackMode(driver) !== undefined,
+              },
+            };
+          }
+        } catch {
+          // Advisory lock visibility only: never fail a snapshot read.
+        }
+      }
+    }
+
+    return snap;
   }
 
   function accepting() {
@@ -661,10 +720,15 @@ export function createSessionCoordinator(
         throw new SessionError('SESSION_ARCHIVED', 'Archived Sessions are read-only.');
       }
 
+      const inheritedProviderMode =
+        before.session.providerModeId &&
+        (input.mode === undefined || input.mode === before.session.mode)
+          ? before.session.providerModeId
+          : undefined;
       const selection = {
         providerId: before.session.providerId,
         mode: before.session.mode,
-        ...(before.session.providerModeId ? { providerModeId: before.session.providerModeId } : {}),
+        ...(inheritedProviderMode ? { providerModeId: inheritedProviderMode } : {}),
         ...(input.mode ? { mode: input.mode } : {}),
         ...(input.providerModeId ? { providerModeId: input.providerModeId } : {}),
         ...(before.session.modelId ? { modelId: before.session.modelId } : {}),
@@ -674,7 +738,8 @@ export function createSessionCoordinator(
       };
       const driver = driverFor(selection.providerId);
       await validate(driver, selection);
-      const writing = selection.mode === 'workspace-write';
+      let effectiveSelection: Invocation['selection'] = selection;
+      let writing = effectiveSelection.mode === 'workspace-write';
       if (options.agentAttempt && !writing) {
         throw new SessionError('SESSION_INPUT_INVALID', 'An agent attempt Turn writes.');
       }
@@ -684,18 +749,49 @@ export function createSessionCoordinator(
           ? { context: executionContext }
           : await sessionExecutionContext(sessionId, driver);
       const context = placement.context;
+      if (
+        writing &&
+        !options.agentAttempt &&
+        context.kind === 'read-only' &&
+        effects?.hasActiveWriter
+      ) {
+        const locked = await effects
+          .hasActiveWriter(context.workspace, { excludeSessionId: sessionId })
+          .catch(() => false);
+        if (locked) {
+          const fallback = readOnlyFallbackMode(driver);
+          if (!fallback) {
+            throw new SessionError(
+              'TURN_CONFLICT',
+              'Another writer holds this checkout, and this provider does not support read-only mode.',
+              { reason: 'checkout-write-locked-no-readonly' },
+            );
+          }
+
+          effectiveSelection = {
+            providerId: selection.providerId,
+            mode: fallback.mode,
+            ...(fallback.providerModeId ? { providerModeId: fallback.providerModeId } : {}),
+            ...(selection.modelId ? { modelId: selection.modelId } : {}),
+            ...(selection.effort ? { effort: selection.effort } : {}),
+          };
+          await validate(driver, effectiveSelection);
+          writing = false;
+        }
+      }
+
       // Held until the Turn's execution ends; released at once when it never starts.
       const turnHold = await beginTurnIn(placement.resolved, sessionId);
       let handedOver = false;
       try {
-        const native = selection.providerId !== 'mock' && context.kind === 'read-only';
+        const native = effectiveSelection.providerId !== 'mock' && context.kind === 'read-only';
         const nativeScope = driver.contextScope?.();
         const binding =
           writing && context.kind === 'read-only'
             ? executionBinding(
                 sessionId,
                 input.requestId,
-                selection,
+                effectiveSelection,
                 nativeScope ?? '',
                 context.workspaceIdentity!,
               )
@@ -705,6 +801,10 @@ export function createSessionCoordinator(
           actor,
           sessionId,
           input,
+          effectiveMode: effectiveSelection.mode,
+          ...(effectiveSelection.providerModeId
+            ? { effectiveProviderModeId: effectiveSelection.providerModeId }
+            : {}),
           ...(native
             ? {
                 nativeWorkspace: context.workspace,
@@ -718,6 +818,14 @@ export function createSessionCoordinator(
           ...(options.origin ? { origin: options.origin } : {}),
           ...(options.ownerMessages?.length
             ? { ownerMessages: options.ownerMessages.map((message) => ({ ...message })) }
+            : {}),
+          ...(options.briefDelivery
+            ? {
+                briefDelivery: {
+                  basis: options.briefDelivery.basis,
+                  sections: options.briefDelivery.sections.map((entry) => ({ ...entry })),
+                },
+              }
             : {}),
         });
         if (!admitted.fresh) {
@@ -798,8 +906,9 @@ export function createSessionCoordinator(
               turnId: admitted.turnId,
               invocationId: admitted.invocationId,
               request: input,
-              selection,
-              executionContext: selection.providerId === 'mock' ? { kind: 'no-effects' } : context,
+              selection: effectiveSelection,
+              executionContext:
+                effectiveSelection.providerId === 'mock' ? { kind: 'no-effects' } : context,
               ...(admitted.providerContext
                 ? {
                     providerContext: admitted.providerContext,
@@ -1021,6 +1130,12 @@ export function createSessionCoordinator(
      * The questions of the Turn `turnId` the owner answered whose answers never reached the agent
      * (the Turn ended before the native batch was answered), in the order asked.
      */
+    /**
+     * The brief sections SpecFlow delivered into the native conversation the Session's next Turn
+     * resumes (none when it starts a new one), with the registry state they were read at.
+     */
+    briefDeliveries: (sessionId: string) =>
+      call<BriefDeliveries>({ op: 'brief-deliveries', sessionId }),
     undeliveredAnswers: (sessionId: string, turnId: string) =>
       call<NonNullable<WorkSummary['question']>[]>({
         op: 'undelivered-answers',

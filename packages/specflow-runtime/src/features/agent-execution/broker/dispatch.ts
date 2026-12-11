@@ -20,6 +20,8 @@ import type {
   TaskChangeResult,
   TaskRemoveResult,
 } from '@nevo/specflow-contracts/tasks';
+import type { AddAgentNoteInput, AgentNoteChange } from '@nevo/specflow-contracts/documents';
+import type { AddAgentNoteResult, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import type { AgentFinishProposalRequest } from '@nevo/specflow-contracts/workflow';
 import { DocumentError, admitAgentOperation, type OwnedExecution } from '@nevo/specflow-engine';
 import { Type, type Static, type TSchema } from 'typebox';
@@ -31,6 +33,12 @@ import type {
   CapabilityRegistry,
 } from '../capability/registry';
 import { brokerOperationId } from './operation-id';
+
+/** What a recorded finish proposal answers the agent (`workflow.finish` in the broker results). */
+export type AgentFinishProposalResult = Extract<
+  AgentBrokerResult,
+  { operation: 'workflow.finish' }
+>['result'];
 
 /**
  * The Engine document use cases the broker calls: the same ones the UI's routes call. `taskId`
@@ -61,8 +69,9 @@ export interface BrokerDocuments {
 }
 
 /**
- * The Engine workflow use cases an agent attempt's Turn calls through the broker (Task drafts of its
- * producing step, its finish proposal), each as the Turn's owned execution with the binding's actor.
+ * The Engine workflow use cases a Turn calls through the broker (an attempt's Task drafts of its
+ * producing step and its finish proposal; any write Turn's agent notes), each as the Turn's owned
+ * execution with the binding's actor.
  */
 export interface BrokerWorkflow {
   createTask(
@@ -82,7 +91,26 @@ export interface BrokerWorkflow {
   propose(
     binding: CapabilityBinding,
     input: AgentFinishProposalRequest,
-  ): Promise<{ readonly kind: 'recorded' | 'replaced' | 'replayed'; readonly transition: string }>;
+  ): Promise<AgentFinishProposalResult>;
+  /**
+   * An agent note of the Turn (ADR 0031): of its bound attempt, or of its Session for an ad-hoc Turn.
+   * `noteId` is the request's derived operation id: the same request again replays the same note.
+   */
+  addNote(
+    binding: CapabilityBinding,
+    noteId: string,
+    input: AddAgentNoteInput,
+  ): Promise<AddAgentNoteResult>;
+  /**
+   * A change of an agent note's lifecycle by the Turn (ADR 0032): `eventId` is the request's derived
+   * operation id, so the same request again replays the same change.
+   */
+  changeNote(
+    binding: CapabilityBinding,
+    eventId: string,
+    noteId: string,
+    change: AgentNoteChange,
+  ): Promise<ChangeAgentNoteResult>;
 }
 
 /** Turns an Engine refusal into the agent's answer; anything else is not a refusal. */
@@ -182,7 +210,7 @@ const CAPABILITY_REFUSALS = {
 export function createBrokerDispatcher(options: {
   registry: CapabilityRegistry;
   documents: BrokerDocuments;
-  /** The attempt scope's workflow writes; absent: those operations are unavailable. */
+  /** The workflow writes (an attempt's, and agent notes); absent: those operations are unavailable. */
   workflow?: BrokerWorkflow;
   /** Maps workflow refusals (the workflow routes' mapping). */
   refusalOf?: BrokerRefusalOf;
@@ -226,7 +254,8 @@ export function createBrokerDispatcher(options: {
       specId: operation.specId,
       ...('taskId' in operation &&
       operation.taskId !== undefined &&
-      !operation.name.startsWith('tasks.')
+      !operation.name.startsWith('tasks.') &&
+      !operation.name.startsWith('notes.')
         ? { taskId: operation.taskId }
         : {}),
     });
@@ -373,6 +402,71 @@ export function createBrokerDispatcher(options: {
         value = {
           operation: operation.name,
           result: await (options.workflow ?? unavailable()).removeTask(binding, input),
+        };
+        break;
+      }
+
+      case 'notes.add': {
+        const { name: _name, specId: _spec, ...input } = operation;
+        value = {
+          operation: operation.name,
+          result: await (options.workflow ?? unavailable()).addNote(binding, operationId, input),
+        };
+        break;
+      }
+
+      case 'notes.resolve': {
+        const { name: _name, specId: _spec, noteId, ...input } = operation;
+        value = {
+          operation: operation.name,
+          result: await (options.workflow ?? unavailable()).changeNote(
+            binding,
+            operationId,
+            noteId,
+            { kind: 'resolve', ...input },
+          ),
+        };
+        break;
+      }
+
+      case 'notes.reject': {
+        const { name: _name, specId: _spec, noteId, ...input } = operation;
+        value = {
+          operation: operation.name,
+          result: await (options.workflow ?? unavailable()).changeNote(
+            binding,
+            operationId,
+            noteId,
+            { kind: 'reject', ...input },
+          ),
+        };
+        break;
+      }
+
+      case 'notes.reopen': {
+        const { name: _name, specId: _spec, noteId, ...input } = operation;
+        value = {
+          operation: operation.name,
+          result: await (options.workflow ?? unavailable()).changeNote(
+            binding,
+            operationId,
+            noteId,
+            { kind: 'reopen', ...input },
+          ),
+        };
+        break;
+      }
+
+      case 'notes.retarget': {
+        const { name: _name, specId: _spec, noteId, ...input } = operation;
+        value = {
+          operation: operation.name,
+          result: await (options.workflow ?? unavailable()).changeNote(
+            binding,
+            operationId,
+            noteId,
+            { kind: 'retarget', ...input },
+          ),
         };
         break;
       }

@@ -86,6 +86,13 @@ export function ManagedSessionRouteView({ sessionId }: { sessionId: string }) {
         : undefined,
     [uncommitted, refreshWorkspace],
   );
+  // A Session made for a workflow step shows what that step's workflow offers there.
+  const workflowSpecification = home
+    ? {
+        specId: home.specId,
+        collection: home.collection === 'archived' ? ('archive' as const) : ('current' as const),
+      }
+    : undefined;
   const onSessionChanged = () => {
     if (home) {
       void invalidateSpecificationSessions(queryClient, home.specId);
@@ -132,6 +139,7 @@ export function ManagedSessionRouteView({ sessionId }: { sessionId: string }) {
         onOpenDocumentation={onOpenDocumentation}
         onReviewChanges={onReviewChanges}
         workspaceChanges={workspaceChanges}
+        {...(workflowSpecification ? { workflowSpecification } : {})}
         onSessionDeleted={onSessionDeleted}
         onSessionChanged={onSessionChanged}
         onGoToSpecifications={() => void toSpecifications()}

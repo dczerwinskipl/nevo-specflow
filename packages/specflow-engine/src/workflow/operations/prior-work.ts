@@ -1,0 +1,430 @@
+import {
+  findStep,
+  handoffRecordOf,
+  historyOf,
+  isPinnedTo,
+  isReturnRecord,
+  type Handoff,
+  type ReturnRecord,
+  type RunPosition,
+  type TerminalOutcome,
+} from '@nevo/workflow';
+
+import type { ExecutionCatalogue } from '../definitions/catalogue';
+import {
+  agentAttemptBindingOf,
+  taskPosition,
+  type AttemptRecord,
+  type ExecutionTask,
+  type TaskStatus,
+  type WorkflowRun,
+} from '../state/model';
+
+/**
+ * The work done before the active attempt, derived from the run records alone (no I/O, no new
+ * stored data): what the subject's direct dependencies delivered, the step's own previous attempt,
+ * the earlier handoff a pass-through record did not supersede, and who made the handoff. The commit
+ * of an agent attempt is only in the local attempt journal: {@link PriorAttempt.commit} is filled by
+ * the agent context read (`agent/context/attempt-commits.ts`), never here.
+ */
+
+/**
+ * How much of the prior work the agent brief shows; the rest is counted there and `workflow
+ * context` prints all of it. The agent context read looks up the commits of only these
+ * (`withAttemptCommits` with `PRIOR_WORK_BRIEF_LIMITS`), so a start never reads the journals of
+ * every dependency's attempts.
+ */
+export const PRIOR_WORK_BRIEF_LIMITS = {
+  /** Direct dependencies shown with what they delivered. */
+  dependencies: 10,
+  /** Earlier handoffs shown behind the handoff. */
+  handoffTrail: 3,
+} as const;
+
+/** Who did an attempt: its executor class and, for an agent, its provider and model. */
+export interface PriorAttemptActor {
+  readonly class: 'agent' | 'human';
+  readonly provider?: string;
+  readonly model?: string;
+}
+
+/**
+ * The commit of an agent attempt's attempt commit, from its local journal:
+ * - `committed`: its sha and the files it took, SpecFlow's own records left out (`files` absent: an
+ *   older journal that names none; `truncated`: the journal keeps only the first paths);
+ * - `none`: it committed nothing (every path equalled HEAD, or the project does not use Git);
+ * - `pending`, `failed`: it has not run yet, or its last run failed;
+ * - `unknown`: this Project Home has no journal of the attempt (it ran in another clone, or the
+ *   journal was removed); its commit carries the trailer `Nevo-Attempt: <agentAttemptId>`.
+ */
+export type PriorAttemptCommit =
+  | {
+      readonly state: 'committed';
+      readonly sha: string;
+      readonly files?: readonly string[];
+      readonly truncated?: true;
+      /** The owner committed the attempt's work in place of its failed commit (ADR 0029). */
+      readonly byOwner?: true;
+    }
+  | { readonly state: 'none' | 'pending' | 'failed' | 'unknown' };
+
+/** A finished attempt (a transition outcome) as later work sees it. */
+export interface PriorAttempt {
+  readonly step: string;
+  /** From the run's pinned definition, when it is unchanged. */
+  readonly stepTitle?: string;
+  readonly attempt: number;
+  /** Absent for a wait step's attempt (the Engine entered it). */
+  readonly actor?: PriorAttemptActor;
+  readonly transition: string;
+  readonly result?: string;
+  /** The complete stored feedback; a surface bounds it and names the read that shows all of it. */
+  readonly feedback?: string;
+  readonly artifacts: readonly string[];
+  /** The owner's decision on a transition held for a confirmation. */
+  readonly confirmation?: 'pending' | 'confirmed' | 'rejected';
+  /** An agent attempt: the id of its local journal, its commit's `Nevo-Attempt` trailer. */
+  readonly agentAttemptId?: string;
+  /** An agent attempt, once the agent context read looked up its journal. */
+  readonly commit?: PriorAttemptCommit;
+}
+
+/**
+ * A direct dependency of the Task (`dependsOn`, declared order) and what its run delivered: for each
+ * step it reached, the last finished attempt of that step (steps in the order the run first reached
+ * them). `broken`: its record cannot be read (restore it from Git); `missing`: no such Task.
+ */
+export interface StepDependency {
+  readonly id: string;
+  readonly title?: string;
+  readonly status: TaskStatus | 'broken' | 'missing';
+  readonly state?: RunPosition['state'];
+  readonly outcome?: TerminalOutcome;
+  readonly steps: readonly PriorAttempt[];
+}
+
+/**
+ * Why a handoff does not supersede the one before it: a person's finished attempt (`person`, their
+ * decision is the handoff itself), a wait step's attempt with no feedback (`wait`), the owner's
+ * return (`return`), the owner's rejection of a held result (`rejection`).
+ */
+export type PassThrough = 'person' | 'wait' | 'return' | 'rejection';
+
+/** A handoff as it was handed over earlier: from an attempt, or the owner's return or rejection. */
+export type EarlierHandoff =
+  | { readonly kind: 'attempt'; readonly attempt: PriorAttempt }
+  | {
+      readonly kind: 'return';
+      /** The owner's return, or the owner's rejection of a held result. */
+      readonly by: 'return' | 'rejection';
+      readonly at: string;
+      readonly feedback?: string;
+    };
+
+/**
+ * One earlier handoff behind a pass-through record: `passedThroughBy` says why the record after it
+ * (the handoff, or the previous trail entry) did not supersede it.
+ */
+export interface HandoffTrailEntry {
+  readonly passedThroughBy: PassThrough;
+  readonly handoff: EarlierHandoff;
+}
+
+/** The prior-work part of a step context. */
+export interface PriorWork {
+  /** Who made a transition handoff: the attempt that handed over. */
+  readonly handoffAttempt?: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'commit'>;
+  readonly handoffTrail?: readonly HandoffTrailEntry[];
+  readonly previousAttempt?: PriorAttempt;
+  readonly dependencies?: readonly StepDependency[];
+}
+
+export interface PriorWorkInput {
+  readonly run: WorkflowRun;
+  readonly step: string;
+  readonly attempt: number;
+  readonly catalogue: Pick<ExecutionCatalogue, 'workflow'>;
+  /** The Task subject, whose `dependsOn` lists its dependencies. */
+  readonly task?: ExecutionTask;
+  readonly tasks: readonly ExecutionTask[];
+  readonly broken: readonly string[];
+}
+
+type RunRecord = AttemptRecord | ReturnRecord;
+
+/** The run's records before `record` (lower sequence): the history it was made after. */
+const before = (run: WorkflowRun, record: RunRecord): WorkflowRun => ({
+  ...run,
+  attempts: run.attempts.filter((candidate) => candidate.sequence < record.sequence),
+  returns: run.returns.filter((candidate) => candidate.sequence < record.sequence),
+});
+
+/** The run without the attempt `step#attempt` (the active one, which hands nothing on yet). */
+const without = (run: WorkflowRun, step: string, attempt: number): WorkflowRun => ({
+  ...run,
+  attempts: run.attempts.filter((record) => !(record.step === step && record.attempt === attempt)),
+});
+
+/**
+ * Whether the handoff of `record` passes the one it received through: the owner's return (a return
+ * record or an attempt ended `returned`), a rejected result, a person's finished attempt (whatever
+ * its feedback: it is shown as the handoff, and what the person decided on still applies), or a
+ * wait step's attempt with no feedback. An agent's attempt and a wait step's attempt with feedback
+ * (the Engine's account of escalated Tasks) supersede.
+ */
+export function passThroughOf(record: RunRecord): PassThrough | undefined {
+  if (isReturnRecord(record) || record.outcome?.kind === 'returned') {
+    return 'return';
+  }
+
+  if (record.confirmation?.state === 'rejected') {
+    return 'rejection';
+  }
+
+  const outcome = record.outcome;
+  if (outcome?.kind !== 'transition') {
+    return undefined;
+  }
+
+  if (record.actor?.class === 'human') {
+    return 'person';
+  }
+
+  if (!record.actor && (outcome.feedback ?? '').trim() === '') {
+    return 'wait';
+  }
+
+  return undefined;
+}
+
+function titleOf(
+  catalogue: PriorWorkInput['catalogue'],
+  run: WorkflowRun,
+  step: string,
+): string | undefined {
+  const definition = catalogue.workflow(run.workflow.id);
+
+  return definition && isPinnedTo(run.workflow, definition)
+    ? findStep(definition, step)?.title
+    : undefined;
+}
+
+function actorOf(record: AttemptRecord): PriorAttemptActor | undefined {
+  const actor = record.actor;
+  if (!actor) {
+    return undefined;
+  }
+
+  return actor.class === 'agent'
+    ? {
+        class: 'agent',
+        provider: actor.details.provider,
+        ...(actor.details.model !== undefined ? { model: actor.details.model } : {}),
+      }
+    : { class: 'human' };
+}
+
+/** A finished attempt (transition outcome) as later work sees it; anything else is not one. */
+function priorAttemptOf(
+  catalogue: PriorWorkInput['catalogue'],
+  run: WorkflowRun,
+  record: AttemptRecord,
+): PriorAttempt | undefined {
+  const outcome = record.outcome;
+  if (outcome?.kind !== 'transition') {
+    return undefined;
+  }
+
+  const title = titleOf(catalogue, run, record.step);
+  const actor = actorOf(record);
+  const agentAttemptId = agentAttemptBindingOf(record)?.attemptId;
+
+  return {
+    step: record.step,
+    ...(title !== undefined ? { stepTitle: title } : {}),
+    attempt: record.attempt,
+    ...(actor ? { actor } : {}),
+    transition: outcome.transition,
+    ...(outcome.result !== undefined ? { result: outcome.result } : {}),
+    ...(outcome.feedback !== undefined ? { feedback: outcome.feedback } : {}),
+    artifacts: outcome.artifacts,
+    ...(record.confirmation ? { confirmation: record.confirmation.state } : {}),
+    ...(agentAttemptId !== undefined ? { agentAttemptId } : {}),
+  };
+}
+
+function earlierHandoffOf(
+  catalogue: PriorWorkInput['catalogue'],
+  run: WorkflowRun,
+  record: RunRecord,
+  handoff: Handoff,
+): EarlierHandoff {
+  if (handoff.kind === 'transition' && !isReturnRecord(record)) {
+    const attempt = priorAttemptOf(catalogue, run, record);
+    if (attempt) {
+      return { kind: 'attempt', attempt };
+    }
+  }
+
+  return {
+    kind: 'return',
+    by: passThroughOf(record) === 'rejection' ? 'rejection' : 'return',
+    at: handoff.kind === 'return' ? handoff.at : '',
+    ...(handoff.feedback !== undefined ? { feedback: handoff.feedback } : {}),
+  };
+}
+
+/**
+ * The earlier handoffs behind the active attempt's handoff, the rule that carries the review a
+ * person's gate, a return or a rejection passed on, and never a superseded one:
+ *
+ * 1. Start at the record the handoff comes from (`handoffRecordOf`, the active attempt left out).
+ * 2. While that record passes its handoff through ({@link passThroughOf}), take the handoff it
+ *    itself received (`handoffOf` over the records before it) as the next trail entry, labelled
+ *    with why it was passed through; continue from that entry's record.
+ * 3. Stop at the first record that supersedes (an agent's attempt, a wait step's attempt with
+ *    feedback): it is the last entry. Stop also at the start of the run. The trail is complete; the
+ *    brief shows its first entries and counts the rest.
+ *
+ * An attempt of the active attempt's own step is walked like any other record: a rejected or
+ * returned one passes its handoff through, so repeated rejections never lose the review they all
+ * answered. The one entry left out is the transition handoff of the step's previous attempt itself
+ * (`previous`), which the previous-attempt part shows; the walk still stops there when it
+ * supersedes, and goes on when it passes through.
+ *
+ * So after review 1 fails, implement 2 and review 2 fails, implement 3 gets review 2 as its handoff
+ * and no trail: review 2 superseded review 1. After review 1 fails and the owner rejects implement 2
+ * and implement 3, implement 4 gets the last rejection, the earlier rejection and review 1.
+ */
+function handoffTrailOf(
+  catalogue: PriorWorkInput['catalogue'],
+  run: WorkflowRun,
+  previous: AttemptRecord | undefined,
+): HandoffTrailEntry[] {
+  const trail: HandoffTrailEntry[] = [];
+  let current = handoffRecordOf(run)?.record;
+  while (current) {
+    const passedThroughBy = passThroughOf(current);
+    if (!passedThroughBy) {
+      break;
+    }
+
+    const history = before(run, current);
+    const earlier = handoffRecordOf(history);
+    if (!earlier) {
+      break;
+    }
+
+    // The previous attempt's own transition is shown on its own; any other handoff is an entry.
+    if (!(earlier.handoff.kind === 'transition' && earlier.record === previous)) {
+      trail.push({
+        passedThroughBy,
+        handoff: earlierHandoffOf(catalogue, history, earlier.record, earlier.handoff),
+      });
+    }
+
+    current = earlier.record;
+  }
+
+  return trail;
+}
+
+/** The last finished attempt of each step of a run, steps in the order the run first reached them. */
+function lastFinishedPerStep(
+  catalogue: PriorWorkInput['catalogue'],
+  run: WorkflowRun,
+): PriorAttempt[] {
+  const order: string[] = [];
+  const last = new Map<string, AttemptRecord>();
+  for (const record of historyOf(run)) {
+    if (isReturnRecord(record)) {
+      continue;
+    }
+
+    if (!order.includes(record.step)) {
+      order.push(record.step);
+    }
+
+    if (record.outcome?.kind === 'transition') {
+      last.set(record.step, record);
+    }
+  }
+
+  return order.flatMap((step) => {
+    const record = last.get(step);
+    const attempt = record ? priorAttemptOf(catalogue, run, record) : undefined;
+
+    return attempt ? [attempt] : [];
+  });
+}
+
+function dependenciesOf(input: PriorWorkInput, task: ExecutionTask): StepDependency[] {
+  const byId = new Map(input.tasks.map((candidate) => [candidate.taskId, candidate] as const));
+
+  return task.dependsOn.map((id) => {
+    const dependency = byId.get(id);
+    if (!dependency) {
+      return { id, status: input.broken.includes(id) ? 'broken' : 'missing', steps: [] };
+    }
+
+    const position = taskPosition(dependency);
+
+    return {
+      id,
+      title: dependency.title,
+      status: dependency.status,
+      state: position.state,
+      ...(position.state === 'terminal' ? { outcome: position.outcome } : {}),
+      steps: dependency.run ? lastFinishedPerStep(input.catalogue, dependency.run) : [],
+    };
+  });
+}
+
+/** The prior work of the active attempt `step#attempt`. Pure; reads only the given records. */
+export function compilePriorWork(input: PriorWorkInput): PriorWork {
+  const run = without(input.run, input.step, input.attempt);
+  const latest = handoffRecordOf(run);
+  const handoffRecord =
+    latest?.handoff.kind === 'transition' && !isReturnRecord(latest.record)
+      ? latest.record
+      : undefined;
+  const handoffActor = handoffRecord ? actorOf(handoffRecord) : undefined;
+  const handoffAgentAttemptId = handoffRecord
+    ? agentAttemptBindingOf(handoffRecord)?.attemptId
+    : undefined;
+  // The step's own last finished attempt before this one, unless the handoff is that very attempt.
+  const previousRecord =
+    input.attempt > 1
+      ? run.attempts
+          .filter(
+            (record) =>
+              record.step === input.step &&
+              record.attempt < input.attempt &&
+              record.outcome?.kind === 'transition',
+          )
+          .sort((left, right) => left.attempt - right.attempt)
+          .at(-1)
+      : undefined;
+  const trail = handoffTrailOf(input.catalogue, run, previousRecord);
+  const previousAttempt =
+    previousRecord && !(latest?.handoff.kind === 'transition' && latest.record === previousRecord)
+      ? priorAttemptOf(input.catalogue, run, previousRecord)
+      : undefined;
+  const dependencies = input.task ? dependenciesOf(input, input.task) : [];
+
+  return {
+    ...(handoffActor || handoffAgentAttemptId !== undefined
+      ? {
+          handoffAttempt: {
+            ...(handoffActor ? { actor: handoffActor } : {}),
+            ...(handoffAgentAttemptId !== undefined
+              ? { agentAttemptId: handoffAgentAttemptId }
+              : {}),
+          },
+        }
+      : {}),
+    ...(trail.length > 0 ? { handoffTrail: trail } : {}),
+    ...(previousAttempt ? { previousAttempt } : {}),
+    ...(dependencies.length > 0 ? { dependencies } : {}),
+  };
+}

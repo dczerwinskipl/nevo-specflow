@@ -126,8 +126,6 @@ export function CreateAgentStepSection({
             ) : (
               <AgentSession
                 mode="fresh"
-                independent={false}
-                step={firstStep.title}
                 role={t('workflowExecution.agent.roleFallback')}
                 launch={undefined}
                 catalogue={agents}

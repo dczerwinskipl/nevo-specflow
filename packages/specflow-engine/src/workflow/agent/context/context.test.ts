@@ -17,6 +17,7 @@ import {
   startSpecification,
 } from '../../operations/operations.test-support';
 import type { ExecutionTask } from '../../state/model';
+import { agentNote } from '../../state/store-contract.test-support';
 import { compileAgentContext } from './compile';
 import { gatherAgentContext, type AgentContextSource } from './gather';
 import { readStepContext } from './read';
@@ -106,6 +107,97 @@ describe('compileAgentContext', () => {
     );
   });
 
+  it('references a section by its lines and digests its bytes, not where it lies', () => {
+    const entry: TaskContextEntry = { ...overview, section: 'policy-resolution' };
+    const at = (startLine: number, sha256 = 'c'.repeat(64)): ContextEntryFact => ({
+      entry,
+      found: {
+        file: {
+          path: document.path,
+          bytes: 40,
+          sha256,
+          section: { id: 'architecture/policy-resolution', startLine, endLine: startLine + 3 },
+        },
+      },
+    });
+    const context = compileAgentContext({ ...base, taskId: 't', entries: [at(5)] });
+
+    expect(context.taskContext?.entries).toEqual([
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        path: document.path,
+        section: 'architecture/policy-resolution',
+        startLine: 5,
+        endLine: 8,
+        bytes: 40,
+        sha256: 'c'.repeat(64),
+        required: true,
+      },
+    ]);
+    const digest = (fact: ContextEntryFact) =>
+      compileAgentContext({ ...base, taskId: 't', entries: [fact] }).taskContext?.digest;
+    expect(digest(at(9))).toBe(context.taskContext?.digest);
+    expect(digest(at(5, 'd'.repeat(64)))).not.toBe(context.taskContext?.digest);
+  });
+
+  it('refuses a required section that does not resolve, naming the candidates', () => {
+    const compile = (required: boolean) =>
+      compileAgentContext({
+        ...base,
+        taskId: 't',
+        entries: [
+          {
+            entry: { ...overview, section: 'storage', required },
+            sectionIssue: {
+              reason: 'ambiguous',
+              candidates: ['architecture/storage', 'architecture/storage~2'],
+            },
+          },
+        ],
+      });
+
+    expect(() => compile(true)).toThrow(
+      /overview#storage": section-ambiguous; .*architecture\/storage, architecture\/storage~2/u,
+    );
+    expect(compile(false).taskContext?.entries).toEqual([
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'storage',
+        required: false,
+        missing: true,
+      },
+    ]);
+  });
+
+  it('keeps the declared id of an optional section that does not resolve, in the brief and digest', () => {
+    const missing = (section: string): ContextEntryFact => ({
+      entry: { ...overview, section, required: false },
+      sectionIssue: { reason: 'not-found', candidates: ['architecture'] },
+    });
+    const compile = (...sections: string[]) =>
+      compileAgentContext({ ...base, taskId: 't', entries: sections.map(missing) }).taskContext;
+
+    expect(compile('policy-resolution', 'storage')?.entries).toEqual([
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'policy-resolution',
+        required: false,
+        missing: true,
+      },
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'storage',
+        required: false,
+        missing: true,
+      },
+    ]);
+    expect(compile('policy-resolution')?.digest).not.toBe(compile('storage')?.digest);
+  });
+
   it('names the field and the accepted form of each reference kind (B7)', () => {
     const message = (entry: TaskContextEntry): string => {
       try {
@@ -175,6 +267,7 @@ describe('agent context of a step', () => {
     documentFile: () => Promise.resolve(file(document.path)),
     checkoutFile: () => Promise.resolve(undefined),
     singleFile: () => Promise.resolve(undefined),
+    attemptCommits: () => Promise.resolve(new Map()),
   };
 
   it('reads the context of the active attempt, read-only', async () => {
@@ -188,6 +281,24 @@ describe('agent context of a step', () => {
       agent: { documents: [{ id: 'overview' }], documentTypes: [{ id: 'decisions' }] },
     });
     expect(dependencies.store.applied).toHaveLength(applied);
+    expect(context.notes).toBeUndefined();
+  });
+
+  it('carries the open agent notes of the subject in the step context', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await startSpecification(dependencies, claude);
+    const note = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
+    await dependencies.store.apply(SPEC, { notes: [note] });
+
+    const context = await readStepContext(dependencies, source, specification);
+
+    expect(context.notes).toEqual({
+      open: [{ note, status: 'open', target: {} }],
+      openTotal: 1,
+      resolved: [],
+      resolvedTotal: 0,
+      resolvedOmitted: [],
+    });
   });
 
   it('resolves the default context of a Task: its documents, then the overview', async () => {

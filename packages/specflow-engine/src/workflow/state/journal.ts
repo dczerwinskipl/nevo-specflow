@@ -15,10 +15,16 @@ import { isValidTaskId, JOURNAL_BYTES_MAX } from '../limits';
  * Targets: the Specification run (`.execution/specification.yaml`), a Task run record
  * (`.execution/tasks/<id>.yaml`), the Task index (`tasks/index.yaml`), a Task manifest
  * (`tasks/<id>/task.yaml`) and a file of a Task folder (`tasks/<id>/<path>`, the initial `task.md`
- * or a removal). Only Task targets can be removed (`text: null`).
+ * or a removal), an agent note (`.execution/notes/<id>.yaml`, created only) and an event of a note's
+ * lifecycle (`.execution/notes/<noteId>.<eventId>.yaml`, created only, ADR 0032). Only Task targets
+ * can be removed (`text: null`).
+ *
+ * Version 4 added the note event target; a pending version 3 journal (which cannot hold one) still
+ * reads and is finished as before.
  */
 
-const JOURNAL_VERSION = 3;
+const JOURNAL_VERSION = 4;
+const READABLE_JOURNAL_VERSIONS: readonly number[] = [3, JOURNAL_VERSION];
 
 /** The folder of the journals below the Project Home state root. */
 export const JOURNAL_FOLDER_SEGMENTS = ['engine', 'operations', 'workflow'] as const;
@@ -28,7 +34,9 @@ export type JournalTarget =
   | { readonly target: 'task-run'; readonly taskId: string }
   | { readonly target: 'task-index' }
   | { readonly target: 'task-manifest'; readonly taskId: string }
-  | { readonly target: 'task-document'; readonly taskId: string; readonly path: string };
+  | { readonly target: 'task-document'; readonly taskId: string; readonly path: string }
+  | { readonly target: 'note'; readonly noteId: string }
+  | { readonly target: 'note-event'; readonly noteId: string; readonly eventId: string };
 
 /**
  * `text`: the new content, `null` to remove the file. `expected`: sha256 of the text the write
@@ -76,8 +84,17 @@ export function targetKey(target: JournalTarget): string {
       return `${target.target}:${target.taskId}`;
     case 'task-document':
       return `${target.target}:${target.taskId}:${foldPathKey(target.path)}`;
+    case 'note':
+      return `${target.target}:${target.noteId}`;
+    case 'note-event':
+      return `${target.target}:${target.noteId}:${target.eventId}`;
   }
 }
+
+const NOTE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/** A note id: a lowercase UUID, which names its file. */
+export const isNoteId = (id: string): boolean => NOTE_ID.test(id);
 
 /** A path of a Task document target: a portable document path below the folder, not the manifest. */
 export const isTaskDocumentPath = (path: string): boolean =>
@@ -156,11 +173,13 @@ export function parseJournal(text: string, specId: string): Journal {
   try {
     const journal = JSON.parse(text) as Journal;
     if (
-      journal.version === JOURNAL_VERSION &&
+      READABLE_JOURNAL_VERSIONS.includes(journal.version) &&
       journal.specId === specId &&
       isJournalCommit(journal.commit) &&
       Array.isArray(journal.writes) &&
       journal.writes.every(isJournalWrite) &&
+      (journal.version === JOURNAL_VERSION ||
+        journal.writes.every((write) => write.target !== 'note-event')) &&
       new Set(journal.writes.map(targetKey)).size === journal.writes.length
     ) {
       return journal;
@@ -201,6 +220,26 @@ function isJournalWrite(value: unknown): value is JournalWrite {
         taskId &&
         typeof write.path === 'string' &&
         isTaskDocumentPath(write.path)
+      );
+    case 'note':
+      // Created only: it replaces no file.
+      return (
+        expected &&
+        write.expected === null &&
+        typeof write.text === 'string' &&
+        typeof write.noteId === 'string' &&
+        isNoteId(write.noteId)
+      );
+    case 'note-event':
+      // Created only, like a note; never in a version 3 journal.
+      return (
+        expected &&
+        write.expected === null &&
+        typeof write.text === 'string' &&
+        typeof write.noteId === 'string' &&
+        isNoteId(write.noteId) &&
+        typeof write.eventId === 'string' &&
+        isNoteId(write.eventId)
       );
     default:
       return false;

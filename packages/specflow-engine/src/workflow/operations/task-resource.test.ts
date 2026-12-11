@@ -324,6 +324,85 @@ describe('creating and editing Tasks', () => {
     });
   });
 
+  it('resolves context sections and refuses one that does not, naming the candidates', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    // Anonymized from a dogfood breakdown: an architecture section and an API draft section.
+    dependencies.references.documentTexts.set(
+      'specification-document:overview',
+      [
+        '# Architecture',
+        '',
+        '## Policy resolution',
+        'The effective policy wins.',
+        '',
+        '# API draft',
+        '',
+        '## Service provider interface',
+        'Providers implement one port.',
+        '',
+        '## Policy resolution',
+        'The API exposes the effective policy.',
+      ].join('\n'),
+    );
+
+    await create(dependencies, 'web', {
+      document: '# Web\n\n## Acceptance\nIt renders.\n',
+      context: [
+        { kind: 'task-document', id: 'task', section: 'acceptance', required: true },
+        {
+          kind: 'specification-document',
+          id: 'overview',
+          section: 'architecture/policy-resolution',
+          required: true,
+        },
+        {
+          kind: 'specification-document',
+          id: 'overview',
+          section: 'service-provider-interface',
+          required: true,
+        },
+      ],
+    });
+
+    const refusal = create(dependencies, 'cli', {
+      context: [
+        {
+          kind: 'specification-document',
+          id: 'overview',
+          section: 'policy-resolution',
+          required: true,
+        },
+        { kind: 'specification-document', id: 'overview', section: 'deployment', required: false },
+      ],
+    });
+    await expect(refusal).rejects.toMatchObject({
+      code: 'WORKFLOW_TASK_CONTEXT_UNRESOLVED',
+      unresolved: [
+        {
+          index: 0,
+          key: 'specification-document:overview#policy-resolution',
+          reason: 'section-ambiguous',
+          candidates: ['architecture/policy-resolution', 'api-draft/policy-resolution'],
+        },
+        {
+          index: 1,
+          key: 'specification-document:overview#deployment',
+          reason: 'section-not-found',
+          candidates: [
+            'architecture',
+            'architecture/policy-resolution',
+            'api-draft',
+            'api-draft/service-provider-interface',
+            'api-draft/policy-resolution',
+          ],
+        },
+      ],
+    });
+    await expect(refusal).rejects.toThrow(
+      /give the full id of one: architecture\/policy-resolution, api-draft\/policy-resolution/u,
+    );
+  });
+
   it('refuses a type the live archetype does not allow', async () => {
     const dependencies = memoryDependencies(restrictTaskTypes(catalogue));
     dependencies.references.archetypeId = RESTRICTED_ARCHETYPE;

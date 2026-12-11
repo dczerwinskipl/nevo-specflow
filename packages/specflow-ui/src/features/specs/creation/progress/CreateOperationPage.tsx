@@ -2,9 +2,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, Separator, Typography } from '@nevo/ui';
 import type { CreatedSpec } from '@nevo/specflow-contracts/specs';
-import { productIcons } from '../../../../shared/product-icons';
 import { useNotify } from '../../../../shared/notifications/notifications';
-import { AgentBlocker, AgentStartDialog } from '../../../tasks';
+import {
+  AgentBlocker,
+  AgentStartDialog,
+  useStartedSessionIntent,
+  type AgentStartOutcome,
+} from '../../../tasks';
 import { FlowParentBack } from '../../../../app/navigation/ApplicationLocation';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
@@ -132,6 +136,21 @@ export function CreateOperationPage({
     created?.firstStep?.step.title ?? ownDraft?.agent?.firstStepTitle ?? undefined;
   const agentResult = created?.firstStep;
   const agentNotStarted = agentResult?.status === 'not-started' ? agentResult : undefined;
+  // Files left uncommitted keep the page open although the agent started: its Session is offered
+  // beside the Specification, as the page would otherwise have opened it.
+  const stayedSession =
+    created?.uncommitted && agentResult?.status === 'started' && onOpenSession
+      ? agentResult.sessionId
+      : undefined;
+  // Run with agent… after a refused first step: the started agent's Session opens, or the
+  // Specification for an earlier attempt; closing the dialog while it is sent withdraws it.
+  const startIntent = useStartedSessionIntent<AgentStartOutcome>(operationId, (result) => {
+    if ('sessionId' in result && onOpenSession) {
+      onOpenSession(result.sessionId);
+    } else if (created) {
+      onOpen(created);
+    }
+  });
   // The step that runs now: the subtitle names it instead of a generic line.
   const runningStep = working ? createRunningStepTitle(progress.steps, firstStepTitle) : undefined;
 
@@ -385,13 +404,18 @@ export function CreateOperationPage({
 
           <div className="flex flex-col gap-3 @lg:flex-row">
             {created && agentNotStarted && (
-              <Button leadingIcon={productIcons.agent} onClick={() => setRunWithAgent(true)}>
+              <Button leadingIcon="circle-play" onClick={() => setRunWithAgent(true)}>
                 {`${t('workflowExecution.now.runWithAgent')}…`}
+              </Button>
+            )}
+            {stayedSession !== undefined && onOpenSession && (
+              <Button onClick={() => onOpenSession(stayedSession)}>
+                {t('create.page.openSession')}
               </Button>
             )}
             {created && (
               <Button
-                variant={agentNotStarted ? 'secondary' : 'primary'}
+                variant={agentNotStarted || stayedSession !== undefined ? 'secondary' : 'primary'}
                 onClick={() => onOpen(created)}
               >
                 {t('create.page.openSpecification')}
@@ -453,13 +477,7 @@ export function CreateOperationPage({
               ...(ownDraft.agent.effort ? { effort: ownDraft.agent.effort } : {}),
             }
           }
-          onStarted={(result) => {
-            if ('sessionId' in result && onOpenSession) {
-              onOpenSession(result.sessionId);
-            } else {
-              onOpen(created);
-            }
-          }}
+          intent={startIntent}
         />
       )}
     </CreateShell>

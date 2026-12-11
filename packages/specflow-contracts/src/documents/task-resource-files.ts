@@ -42,6 +42,17 @@ export const TASK_ACTOR_ID_MAX_LENGTH = 200;
 /** A project (repository) document by its stable id, as `pnpm docs:get <id>` takes it. */
 export const PROJECT_DOCUMENT_ID_PATTERN = '^[a-z0-9][a-z0-9._-]{0,199}$';
 
+/**
+ * A section of a referenced document (`<document>#<section>`): a section id as `docs get
+ * <id>#<section>` and the semantic search chunker produce it (the heading slugs on its path joined by
+ * `/`, `~<n>` for a repeated sibling slug, `_top` for the text before the first heading) or only its
+ * last slug, which resolves when exactly one section ends in it. The Engine resolves it against the
+ * document's current text.
+ */
+const SECTION_SEGMENT = String.raw`[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?:~[1-9][0-9]{0,5})?`;
+export const TASK_CONTEXT_SECTION_PATTERN = `^(?:_top|${SECTION_SEGMENT}(?:/${SECTION_SEGMENT})*)$`;
+export const TASK_CONTEXT_SECTION_MAX_LENGTH = 500;
+
 /** The required main document of every Task. */
 export const TASK_MAIN_DOCUMENT = { id: 'task', path: 'task.md', type: 'task' } as const;
 
@@ -134,22 +145,37 @@ const referenceCommon = () => ({
   artifact: Type.Optional(Type.Boolean()),
 });
 
+/**
+ * A document reference may name one section of the document (with its subsections) instead of the
+ * whole document; a `path` reference never does.
+ */
+const documentReferenceCommon = () => ({
+  ...referenceCommon(),
+  section: Type.Optional(
+    Type.String({
+      minLength: 1,
+      maxLength: TASK_CONTEXT_SECTION_MAX_LENGTH,
+      pattern: TASK_CONTEXT_SECTION_PATTERN,
+    }),
+  ),
+});
+
 /** One entry of the typed, ordered context list of a Task. */
 export const TaskContextEntrySchema = Type.Union([
   closed({
     kind: Type.Literal('task-document'),
     id: Type.String({ pattern: DOCUMENT_ID_PATTERN }),
-    ...referenceCommon(),
+    ...documentReferenceCommon(),
   }),
   closed({
     kind: Type.Literal('specification-document'),
     id: Type.String({ pattern: DOCUMENT_ID_PATTERN }),
-    ...referenceCommon(),
+    ...documentReferenceCommon(),
   }),
   closed({
     kind: Type.Literal('project-document'),
     id: Type.String({ pattern: PROJECT_DOCUMENT_ID_PATTERN }),
-    ...referenceCommon(),
+    ...documentReferenceCommon(),
   }),
   /** A file, folder or glob relative to the repository root. */
   closed({

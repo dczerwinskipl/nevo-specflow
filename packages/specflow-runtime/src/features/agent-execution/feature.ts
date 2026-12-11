@@ -9,6 +9,8 @@ import {
   openAgentAttempts,
   openWorkflow,
   readAgentSessionOrigins,
+  readDocumentOperationStatus,
+  DocumentError,
   recoverAgentAttempts,
   recoverOwnerCommits,
   type AgentWriteActor,
@@ -26,6 +28,7 @@ import {
   type InvocationCapabilities,
   type InvocationCapabilityBinding,
   type SessionCoordinator,
+  type SessionStepAttempts,
 } from '../sessions';
 import type { FirstStepStarter, ProjectIdSource } from '../specs';
 import { workflowFailure } from '../workflow';
@@ -41,6 +44,7 @@ import { createEngineBrokerDocuments } from './broker/documents';
 import type { BrokerEndpoint } from './broker/endpoint';
 import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
+import { sessionStepAttempts } from './step-execution/session-titles';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createCapabilityRegistry } from './capability/registry';
 import { redactCapabilities } from './capability/redaction';
@@ -90,6 +94,8 @@ export function createAgentExecutionFeature(
   readonly capabilities: InvocationCapabilities;
   readonly settleAgentAttempt: AgentAttemptSettlement;
   readonly agentTurns: AgentTurnAdmission;
+  /** The agent step attempts of a Session with their finishing Turns (`stepAttempts`). */
+  readonly stepAttempts: SessionStepAttempts;
   readonly agentAvailability: ReturnType<typeof createAgentStepExecution>['decorate'];
   /** Agent step execution, Continue and Stop (the owner routes call it). */
   readonly agentStepExecution: ReturnType<typeof createAgentStepExecution>;
@@ -115,6 +121,19 @@ export function createAgentExecutionFeature(
       createEngineBrokerWorkflow({
         workflow: (owned) => openWorkflow(engine, { ...workflowOptions(), ownedExecution: owned }),
         attempts: openAttempts,
+        // An ad-hoc note's commit is its document operation's. None recorded (Git off, or the
+        // record expired) reports none; a corrupt record surfaces as the refusal it is.
+        noteCommit: async (specId, noteId) => {
+          try {
+            return (await readDocumentOperationStatus(engine, noteId, { specId })).commit;
+          } catch (error) {
+            if (error instanceof DocumentError && error.code === 'DOCUMENT_OPERATION_NOT_FOUND') {
+              return undefined;
+            }
+
+            throw error;
+          }
+        },
       }),
     refusalOf: (error) => workflowFailure(error)?.body,
   });
@@ -147,6 +166,8 @@ export function createAgentExecutionFeature(
         principal: input.principal,
         requestId: derivedId(input.operationId, 'create-first-step'),
         expected: { step: input.step },
+        // A new Specification has no Session yet: its first step starts a new one.
+        session: { kind: 'fresh' },
         provider: input.provider,
         ...(input.model !== undefined ? { model: input.model } : {}),
         ...(input.effort !== undefined ? { effort: input.effort } : {}),
@@ -317,6 +338,13 @@ export function createAgentExecutionFeature(
     capabilities,
     settleAgentAttempt,
     agentTurns,
+    stepAttempts: async (specId, sessionId) =>
+      sessionStepAttempts(
+        await openWorkflow(engine, workflowOptions()),
+        (await openAttempts()).journal,
+        specId,
+        sessionId,
+      ),
     agentAvailability: (subject, projection) => agentStepExecution.decorate(subject, projection),
     agentStepExecution,
     firstStepStarter,

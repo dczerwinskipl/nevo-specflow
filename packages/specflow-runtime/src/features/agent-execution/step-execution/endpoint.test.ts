@@ -37,7 +37,6 @@ const launch = {
   archetype: 'implementer',
   provider: 'claude',
   model: 'claude-sonnet-5-5',
-  session: { mode: 'fresh' as const },
 };
 
 function appWith(agentStepExecution: Partial<AgentStepExecution>, user = alice) {
@@ -61,7 +60,11 @@ const ask = (
   app.inject({
     method: 'POST',
     url: path,
-    payload: { requestId: randomUUID(), expected: { step: 'implement' } },
+    payload: {
+      requestId: randomUUID(),
+      expected: { step: 'implement' },
+      session: { kind: 'reuse', sessionId: 'session-1' },
+    },
   });
 
 describe('agent step execution routes', () => {
@@ -182,6 +185,8 @@ describe('agent step execution routes', () => {
         subject: result.subject,
         principal: JSON.stringify(alice),
         expected: { step: 'implement' },
+        // The Session the owner chose reaches the start (ADR 0030).
+        session: { kind: 'reuse', sessionId: 'session-1' },
       },
     ]);
     await app.close();

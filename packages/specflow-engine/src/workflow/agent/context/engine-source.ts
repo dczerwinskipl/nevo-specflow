@@ -13,8 +13,13 @@ import { checkoutFilesOf } from '../../checkout-paths';
 import { AGENT_CONTEXT_DOCUMENTS_MAX, AGENT_CONTEXT_FOLDER_FILES_MAX } from '../../limits';
 import type { ContextDocument } from '../../operations/agent-step-context';
 import { engineNamespacesOf } from '../boundary/engine-facts';
-import { checkoutSpelling, fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
+import { isCheckoutRelative } from '../../checkout-paths';
+import { checkoutSpelling, fileFact, isEngineStatePath } from './file-fact';
 import type { AgentContextSource } from './gather';
+import { readJournal, readSettledJournal } from '../../../specs/durable';
+import { AGENT_ATTEMPT_JOURNAL_KIND } from '../journal/model';
+import type { PriorAttemptCommit } from '../../operations/prior-work';
+import { attemptCommitOf } from './attempt-commits';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 
 const GLOB_CHARACTERS = /[*?[\]{}]/u;
@@ -138,7 +143,7 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
           : {}),
       };
     },
-    async documentFile(scope, documentId, budget) {
+    async documentFile(scope, documentId, budget, section) {
       const { workspaceRoot } = await specificationFolder(scope.specId);
       const document = (
         scope.kind === 'task'
@@ -146,7 +151,21 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
           : await specificationDocuments(scope.specId)
       ).find((candidate) => candidate.id === documentId);
 
-      return document ? fileFact(workspaceRoot, document.path, budget) : undefined;
+      return document ? fileFact(workspaceRoot, document.path, budget, section) : undefined;
+    },
+    async attemptCommits(specId, attemptIds) {
+      const { folder } = await specificationFolder(specId);
+      const commits = new Map<string, PriorAttemptCommit>();
+      for (const attemptId of attemptIds) {
+        // A finished attempt's journal is settled unless something of it still waits: look there
+        // first, so most attempts cost one read.
+        const journal =
+          (await readSettledJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId)) ??
+          (await readJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId));
+        commits.set(attemptId, journal ? attemptCommitOf(journal, folder) : { state: 'unknown' });
+      }
+
+      return commits;
     },
     async singleFile(specId, path, budget) {
       const { workspaceRoot } = await specificationFolder(specId);
@@ -159,12 +178,16 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
 
       return spelled === path ? fact : { ...fact, spelled };
     },
-    async checkoutFile(specId, path, budget) {
+    async checkoutFile(specId, path, budget, section) {
       if (!isCheckoutRelative(path)) {
         return undefined;
       }
 
       const { workspaceRoot } = await specificationFolder(specId);
+      if (section !== undefined) {
+        return fileFact(workspaceRoot, path, budget, section);
+      }
+
       const single = GLOB_CHARACTERS.test(path)
         ? undefined
         : await fileFact(workspaceRoot, path, budget);

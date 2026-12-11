@@ -125,7 +125,7 @@ describe('documentation configuration', () => {
     );
   });
 
-  it('rejects a local docs section and a secret literal like the docs command', async () => {
+  it('allows only docs.search.semantic locally and rejects a secret literal like the docs command', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'specflow-docs-local-'));
     await mkdir(join(cwd, '.nevo/local'), { recursive: true });
     await writeFile(join(cwd, '.nevo/config.yaml'), PROJECT_CONFIG, 'utf8');
@@ -134,9 +134,12 @@ describe('documentation configuration', () => {
       'docs:\n  search:\n    semantic: true\n',
       'utf8',
     );
+    await expect(loadFrom(cwd)).resolves.toBeDefined();
+
+    await writeFile(join(cwd, '.nevo/local/config.yaml'), 'docs:\n  root: mine\n', 'utf8');
     await expect(loadFrom(cwd)).rejects.toThrowError(
       new RuntimeConfigError(
-        `${join(cwd, '.nevo/local/config.yaml')}: documentation configuration is project-owned and cannot be set locally; move 'docs' to ${join(cwd, '.nevo/config.yaml')}.`,
+        `${join(cwd, '.nevo/local/config.yaml')}: documentation configuration is project-owned; only 'docs.search.semantic' can be set locally (found 'docs.root').`,
       ),
     );
 

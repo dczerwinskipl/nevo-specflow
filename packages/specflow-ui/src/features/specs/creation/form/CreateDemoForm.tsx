@@ -308,8 +308,6 @@ export function CreateDemoForm({
         <div ref={providersRef} className="min-w-0">
           <AgentSession
             mode="fresh"
-            independent={false}
-            step={t('create.agent.initialTitle')}
             role={t('workflowExecution.agent.roleFallback')}
             launch={undefined}
             catalogue={agentCatalogue}

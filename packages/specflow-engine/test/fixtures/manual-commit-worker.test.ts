@@ -1,4 +1,3 @@
-import { writeFile } from 'node:fs/promises';
 import { threadId } from 'node:worker_threads';
 
 import { it } from 'vitest';
@@ -6,19 +5,23 @@ import { it } from 'vitest';
 import { manualCommit } from '../../src/specs/documents/manual-commit';
 import type { ManualCommitHooks } from '../../src/specs/manual-commit';
 import { openSpecFlowEngine } from '../../src/testing';
+import { writeProcessMarker } from '../support/process-worker';
 
 const enabled = process.env.NEVO_MANUAL_COMMIT_WORKER === '1';
 
 /** Announce the cut point and never return: the test kills this process there. */
 async function hang(signal: string, stage: string): Promise<never> {
-  await writeFile(signal, JSON.stringify({ stage, pid: process.pid, threadId }));
+  await writeProcessMarker(signal, JSON.stringify({ stage, pid: process.pid, threadId }));
 
   return new Promise<never>(() => undefined);
 }
 
 /** Announce the process and go on: the test kills it later, from the outside. */
 async function announce(signal: string): Promise<void> {
-  await writeFile(signal, JSON.stringify({ stage: 'announced', pid: process.pid, threadId }));
+  await writeProcessMarker(
+    signal,
+    JSON.stringify({ stage: 'announced', pid: process.pid, threadId }),
+  );
 }
 
 /** The hooks that stop the manual commit at one named point. */
@@ -72,7 +75,7 @@ it.skipIf(!enabled)(
       throw new Error('The manual commit worker unexpectedly returned: ' + cut);
     }
 
-    await writeFile(signal, JSON.stringify({ stage: 'result', pid: process.pid, result }));
+    await writeProcessMarker(signal, JSON.stringify({ stage: 'result', pid: process.pid, result }));
   },
   60000,
 );

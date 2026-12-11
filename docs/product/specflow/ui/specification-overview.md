@@ -293,6 +293,11 @@ Runtime stops), and its documents, Sessions and history are the demo data
     in any read model yet and are not listed. Task attempts of an agent are in each Task's history.
 - **Documents** and **Sessions** come from the Engine's document registry and the Session
   association registry, independently of Tasks.
+- **Agent notes** (after Tasks, in the same slot as before; only when the Specification has
+  notes) is a preview of the [Notes page](specification-notes.md): "N open · M total", **All notes**
+  and at most three rows, open notes first (latest change first), else the most recently closed.
+  Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure:
+  notes are neither attention items nor gates.
 - **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`); the Repository and
   Changes pages are not implemented in project mode and are hidden. Under "N uncommitted files" one
   quieter line says whose they are, only the kinds there are: "15 by the agent · 2 saved by

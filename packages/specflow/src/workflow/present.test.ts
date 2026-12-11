@@ -422,6 +422,119 @@ describe('contextLines', () => {
       '  instructions (optional): Be brief.',
     ]);
   });
+
+  it('shows the whole handoff: where it came from, its artifacts and every line of its feedback', () => {
+    const base = { subject, step: { id: 'implement', title: 'Implement' }, attempt: 2 };
+    const transition = {
+      ...base,
+      handoff: {
+        kind: 'transition',
+        from: { step: 'review', attempt: 1 },
+        transition: 'changes',
+        result: 'fail',
+        feedback: 'Fix A.\nFix B.',
+        artifacts: ['src/a.ts'],
+      },
+      handoffNames: { fromTitle: 'Review' },
+    } as unknown as Parameters<typeof contextLines>[0];
+    const returned = {
+      ...base,
+      handoff: { kind: 'return', at: 'T' },
+    } as unknown as Parameters<typeof contextLines>[0];
+
+    expect(contextLines(transition)).toEqual([
+      'Context: Task build, step Implement (implement) (attempt 2)',
+      'Handoff: from step Review (review) attempt 1, transition changes, result fail',
+      'Artifacts:',
+      '  src/a.ts',
+      'Feedback:',
+      '  Fix A.',
+      '  Fix B.',
+    ]);
+    expect(contextLines(returned).slice(1)).toEqual([
+      'Handoff: returned to this step at T',
+      'Feedback: none',
+    ]);
+  });
+
+  it('prints the prior work complete: the earlier handoff, the previous attempt and the dependencies', () => {
+    const agentActor = { class: 'agent', provider: 'claude', model: 'opus' };
+    const context = {
+      subject,
+      step: { id: 'implement', title: 'Implement' },
+      attempt: 3,
+      handoff: { kind: 'return', at: 'T', feedback: 'Not like this.' },
+      handoffTrail: [
+        {
+          passedThroughBy: 'rejection',
+          handoff: {
+            kind: 'attempt',
+            attempt: {
+              step: 'review',
+              stepTitle: 'Review',
+              attempt: 1,
+              actor: agentActor,
+              transition: 'changes',
+              result: 'fail',
+              feedback: 'Fix A.\nFix B.',
+              artifacts: [],
+            },
+          },
+        },
+      ],
+      previousAttempt: {
+        step: 'implement',
+        attempt: 2,
+        actor: agentActor,
+        transition: 'done',
+        feedback: 'Did A.',
+        artifacts: [],
+        confirmation: 'rejected',
+        agentAttemptId: 'att-2',
+        commit: { state: 'unknown' },
+      },
+      dependencies: [
+        {
+          id: 'api',
+          title: 'API',
+          status: 'ready',
+          state: 'terminal',
+          outcome: 'completed',
+          steps: [
+            {
+              step: 'implement',
+              attempt: 1,
+              actor: agentActor,
+              transition: 'done',
+              feedback: 'Added Api.cs',
+              artifacts: [],
+              commit: { state: 'committed', sha: 'abc', files: ['src/Api.cs'] },
+            },
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof contextLines>[0];
+
+    expect(contextLines(context).slice(4)).toEqual([
+      'Earlier handoff (passed on by rejection):',
+      '  Review (review) attempt 1 by agent claude/opus, transition changes, result fail',
+      '  Feedback:',
+      '    Fix A.',
+      '    Fix B.',
+      'Previous attempt of this step:',
+      '  implement attempt 2 by agent claude/opus, transition done, rejected',
+      '  Commit: not recorded here; git log --grep "Nevo-Attempt: att-2"',
+      '  Feedback:',
+      '    Did A.',
+      'Dependencies (1):',
+      '  api API: ready, terminal (completed)',
+      '    implement attempt 1 by agent claude/opus, transition done',
+      '    Commit: abc',
+      '      src/Api.cs',
+      '    Feedback:',
+      '      Added Api.cs',
+    ]);
+  });
 });
 
 describe('an agent result that waits for the owner (D17)', () => {

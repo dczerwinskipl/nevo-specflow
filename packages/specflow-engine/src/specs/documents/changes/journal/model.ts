@@ -17,9 +17,14 @@ export type { ExecutorIdentity };
 
 /**
  * How a `completed` operation ended. `uncommitted`: the files are on disk and recorded in the
- * uncommitted-changes ledger, not in Git (reason `auto-commit-off` or `abandoned`).
+ * uncommitted-changes ledger, not in Git (reason `auto-commit-off` or `abandoned`, or
+ * `commit-blocked` with the refusal in `blockedBy` for a Session's ad-hoc note a Git preflight
+ * refused).
  */
 export const DOCUMENT_CHANGE_OUTCOMES = ['committed', 'not-applicable', 'uncommitted'] as const;
+
+/** The reason of an ad-hoc note recorded uncommitted because the Git preflight refused its commit. */
+export const UNCOMMITTED_COMMIT_BLOCKED = 'commit-blocked';
 export type DocumentChangeOutcome = (typeof DOCUMENT_CHANGE_OUTCOMES)[number];
 
 /**

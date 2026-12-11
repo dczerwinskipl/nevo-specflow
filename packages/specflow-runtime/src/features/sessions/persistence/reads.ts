@@ -146,25 +146,20 @@ export function createSessionReads({
     }
 
     if (c.op === 'events') {
-      const cutoff = Date.now() - 86400000;
-      const s = session(c.sessionId),
-        oldest = Number(
-          get(
-            'SELECT seq FROM events WHERE session=? AND at>=? ORDER BY seq LIMIT 1',
-            c.sessionId,
-            cutoff,
-          )?.seq ?? s.snapshot.eventSeq + 1,
-        );
+      const latest = session(c.sessionId).snapshot.eventSeq;
+      // Events are appended in sequence order with their append time, so the one right after the
+      // cursor is the oldest the replay needs: past the 24 h retention, the replay is gone. Read by
+      // the primary key only; a search by age scans every retained event of the Session per batch.
+      const rows = all(
+        'SELECT at,data FROM events WHERE session=? AND seq>? ORDER BY seq LIMIT 3',
+        c.sessionId,
+        c.after,
+      );
 
       return {
-        latest: s.snapshot.eventSeq,
-        oldest,
-        events: all(
-          'SELECT data FROM events WHERE session=? AND seq>? AND at>=? ORDER BY seq LIMIT 3',
-          c.sessionId,
-          c.after,
-          cutoff,
-        ).map((r) => decode<SessionChange>(r)),
+        latest,
+        expired: c.after < latest && (!rows.length || Number(rows[0]!.at) < Date.now() - 86400000),
+        events: rows.map((r) => decode<SessionChange>(r)),
       };
     }
 

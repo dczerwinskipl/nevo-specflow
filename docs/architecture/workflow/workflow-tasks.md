@@ -198,6 +198,36 @@ and no attention.
 - While it is missing it is `awaited`, not stale: create and edit accept it, the projection reports it as the blocker `context-awaited` (apart from `context-unresolved`, so a surface shows no warning on Approve), and a required one still refuses the start, listed apart in the refusal (`awaited`).
 - There is no producer link; the artifact simply has to exist when the step starts.
 
+#### Context sections
+
+A `task-document`, `specification-document` or `project-document` entry may name one section of its
+document (`section` in `task.yaml`; `<kind>:<id>#<section>` on the CLI; never on `path`). Its identity
+is `<kind>:<id>#<section>` (`contextKey`), so the whole document and each of its sections are separate
+entries.
+
+- **Outline.** Sections are those of `docs get <id>#<section>`: the semantic search chunker's
+  `splitMarkdownSections` (`@nevo/ai-semantic-search/markdown-sections`, allowed to the Engine by
+  [ADR 0012](../decisions/0012-product-package-topology-and-dependency-direction.md)). A section id is
+  the heading slugs on its path joined by `/`, `~<n>` for a repeated sibling slug, `_top` for the text
+  before the first heading; a leading frontmatter block is not a section, but lines count the whole file.
+  The grammar and the length bound are in the contract (`TASK_CONTEXT_SECTION_PATTERN`).
+- **Resolution** (`resolveSection`, `specs/documents/sections.ts`; one rule for context and
+  `specs documents read`): the section whose full id equals the reference; else the only section whose
+  last slug (without `~<n>`) equals it; none is `section-not-found`, several are `section-ambiguous`. Both
+  name candidates (the document's sections, or the matching full ids; at most 50).
+- **Where it is checked.** At the same three points as the document itself, and only when the document
+  resolves: create and edit refuse with `WORKFLOW_TASK_CONTEXT_UNRESOLVED` (`details.unresolved[].reason`
+  and `candidates`, also in the message); the start gate and the projection report the reasons in
+  `context-unresolved` and the authoring states; the agent context refuses a required one and marks an
+  optional one missing. A create checks a `task-document` section against the `task.md` it is about to
+  write. The texts are read through `TaskReferences.documentText`: a project document needs the file the
+  documentation names (`ProjectDocumentHit.path`, which the CLI and the Runtime supply). An awaited
+  `artifact` entry behaves as before: while its document is missing it is awaited, not a section problem.
+- **Brief.** The entry stays a reference: `ContextReference` carries `section` (the full id),
+  `startLine`, `endLine`, and `bytes` and `sha256` of the section's bytes (subsections included). The
+  context digest leaves the lines out, so an edit elsewhere in the file (even one that moves the section)
+  does not change it; an edit of the section does.
+
 #### Context and gates
 
 **Context is input, gates are output.** A Task's context lists what the Task needs before it starts.

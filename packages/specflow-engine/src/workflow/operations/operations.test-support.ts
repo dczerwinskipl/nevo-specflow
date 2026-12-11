@@ -12,7 +12,7 @@ import { inspectExecution } from './inspect';
 import type { ExecutionHolds, WorkflowDependencies } from './loaded-execution';
 import { startSpecificationExecution, startTaskExecution } from './start';
 import type { GateDocument, GateScopeRef } from '../gates/evaluate';
-import type { TaskReferences } from './task-references';
+import type { DocumentTextRef, TaskReferences } from './task-references';
 
 /** The execution catalogue of the shipped seed definitions. */
 export async function seedExecutionCatalogue(): Promise<ExecutionCatalogue> {
@@ -77,6 +77,8 @@ export function fakeReferences(): TaskReferences & {
   readonly pendingDocuments: Set<string>;
   /** The document files of each Task by id (`taskDocumentRevisions`); none by default. */
   readonly taskDocuments: Map<string, { path: string; revision: string | null }[]>;
+  /** Document texts for section references: `<kind>:<id>`, or `task:<taskId>/<path>`. */
+  readonly documentTexts: Map<string, string>;
   /** The typed documents gates read, in registry order; `gateReads` counts the reads. */
   readonly gateDocuments: FakeGateDocument[];
   gateReads: number;
@@ -88,6 +90,7 @@ export function fakeReferences(): TaskReferences & {
     paths: new Set(['packages/specflow-engine/src', 'packages/**/*.ts']),
     pendingDocuments: new Set<string>(),
     taskDocuments: new Map<string, { path: string; revision: string | null }[]>(),
+    documentTexts: new Map<string, string>(),
     gateDocuments: [] as FakeGateDocument[],
     gateReads: 0,
     documentsOfType: (scope: GateScopeRef, type: string) => {
@@ -109,6 +112,14 @@ export function fakeReferences(): TaskReferences & {
     projectDocument: (_specId: string, id: string) =>
       Promise.resolve(references.projectDocuments.has(id)),
     path: (_specId: string, path: string) => Promise.resolve(references.paths.has(path)),
+    documentText: (_specId: string, document: DocumentTextRef) =>
+      Promise.resolve(
+        references.documentTexts.get(
+          document.kind === 'task-document'
+            ? `task:${document.taskId}/${document.path}`
+            : `${document.kind}:${document.id}`,
+        ),
+      ),
     pendingDocumentChange: (_specId: string, taskId: string) =>
       Promise.resolve(references.pendingDocuments.has(taskId)),
     pendingDocumentChanges: () => Promise.resolve(new Set(references.pendingDocuments)),

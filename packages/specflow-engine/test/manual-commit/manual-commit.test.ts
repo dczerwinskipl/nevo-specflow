@@ -229,6 +229,40 @@ describe('a manual commit with auto-commit off', () => {
     expect(await ledgerOf(project)).toBeUndefined();
     expect(workingTreeClean(project)).toBe(true);
   });
+
+  it('settles the journal cleanly when committing a tracked CRLF file after .gitattributes adds text=auto eol=lf', async () => {
+    const project = await manualModeProject();
+
+    // 1. Seed a tracked CRLF file in the spec before `.gitattributes` exists (`i/crlf`).
+    await saveUncommitted(project, 1, 'line 1\r\nline 2\r\n');
+    await commitUncommitted(project, { message: 'Seed CRLF document' });
+
+    // 2. Introduce `.gitattributes` `* text=auto eol=lf` without renormalizing existing files.
+    await writeFile(join(project.root, '.gitattributes'), '* text=auto eol=lf\n');
+    git(project.root, 'add', '.gitattributes');
+    commitStaged(project.root, 'add gitattributes');
+
+    // 3. Edit the tracked CRLF file (preserving CRLF) and commit via manualCommit.
+    await saveUncommitted(project, 1, 'line 1\r\nline 2 updated\r\n');
+    const operationId = randomUUID();
+    const result = await commitUncommitted(project, {
+      operationId,
+      message: 'Update tracked CRLF document under text=auto',
+    });
+
+    expect(result.commit.state).toBe('committed');
+    expect(result.paths).toEqual([specPath(1)]);
+    expect(result.remaining.entries).toBe(0);
+    expect(await ledgerOf(project)).toBeUndefined();
+    expect(workingTreeClean(project)).toBe(true);
+    expect(await journalOf(project, operationId)).toMatchObject({
+      stage: 'completed',
+      outcome: 'committed',
+      sha: result.commit.sha,
+      pathCount: 1,
+    });
+    expect(await listManualCommitJournals(project.engine.context)).toEqual([]);
+  });
 });
 
 describe('the subset of a manual commit', () => {

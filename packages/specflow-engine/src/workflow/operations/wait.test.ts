@@ -283,7 +283,7 @@ describe('waiting for Tasks', () => {
                       target: { kind: 'terminal', outcome: 'abandoned' },
                       continuation: 'owner-action',
                       feedback: 'optional',
-                      annotations: { session: 'fresh', effects: [], escalate: false },
+                      annotations: { effects: [], escalate: false },
                     },
                   ],
                 }

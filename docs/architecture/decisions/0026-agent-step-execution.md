@@ -113,7 +113,10 @@ A write Turn of a Specification-associated Session that is not an agent attempt 
 conversation) may create, save and classify documents of its home Specification. The explicit
 `documents.authoring` operation also permits Draft/Ready declarations for registered text of that
 Specification (owner decision #232, 2026-12-03); it grants no Task document declaration or automatic
-completion. Task drafts and a finish need an attempt.
+completion. It may also record agent notes about that Specification (`notes.add`,
+[ADR 0031](0031-agent-notes.md), owner decision 2026-12-10) and resolve, reject, reopen or retarget
+them (`notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`,
+[ADR 0032](0032-agent-note-lifecycle.md)). Task drafts and a finish need an attempt.
 
 ### Scope of an attempt
 
@@ -135,8 +138,11 @@ started is never changed by the agent: the refusal says so, and to drop it the a
 ### D12 — A finish proposal finalized with the claim settlement
 
 The agent submits the owner's finish input plus the files it changed outside SpecFlow
-(`changes.paths`). The Engine validates it completely with an owner's finish rules and the
-attribution checks, and records it in the attempt's local journal; nothing in the execution store
+(`changes.paths`; without them the Engine takes the changed files it detects, the set an explicit
+list must equal, and names them in its answer: every dirty file outside SpecFlow's folders the
+Engine did not write, whoever changed it; an explicit list or an explicit none is the strict form).
+The Engine validates it completely with an owner's finish rules and the attribution checks, and
+records it in the attempt's local journal; nothing in the execution store
 changes during the Turn. Same proposal again is a replay; a different one replaces it while not
 finalized; a proposal of an earlier or stopped Turn is refused.
 
@@ -162,6 +168,27 @@ files, definitions or people in labelled untrusted fences (except the agent prof
 own messages, below and D23), and generates the operations section
 and exact CLI forms from the same command table the CLI routing reads, filtered by the Turn's scope.
 `nevo-specflow workflow context` prints the same data.
+
+**Incremental brief** (owner decisions D1–D3 of 2026-12-09, superseding "no delta brief"; dogfood:
+a re-sent attempt repeated 94% of its brief, one Session got the same 11.4k brief eight times, a
+retry after review repeated 82%). The brief is a list of sections with stable ids; a Turn's request
+carries only what the native conversation it resumes does not hold, compared deterministically by
+the sha256 of each section's id and text, without any model call: a new section is sent, an
+unchanged one is left out (named by its title), a changed one is sent again marked updated,
+and one delivered earlier that no longer applies is withdrawn by name. The header (attempt and
+finish identity), the step's purpose and instructions, the handoff, the operations allowed in this
+Turn, the finishing rules and the owner's answers and messages are sent every Turn, so the current context and permissions are never
+only "earlier in this conversation"; the full operation syntax is sent only when new or changed.
+The Session store keeps the last delivered version per section and native conversation, recorded
+only once the provider's model answered the Turn (a Turn dispatched and ended unanswered marks
+every section it sent differently, changed, new or withdrawn, uncertain: the next Turn sends it
+again when it applies and withdraws it again when it does not), and forgets it when the provider reports a
+compaction; a new native conversation has none, so it gets the full brief. Where a provider reports
+no compaction, nothing detects one: the omission line names `nevo-specflow workflow brief`, a read
+that prints the full brief of the current Turn. Security is unchanged: a narrower scope is always
+visible in the allowed operations, and the syntax and registration sections it changes are sent
+again or withdrawn. The generated brief stays separate from the archetype's and profile's own
+instructions.
 
 The brief points to the repository's own rules for agents (dogfood 4b): the Claude provider runs
 with no setting sources, so it reads no `CLAUDE.md`, and Claude Code does not read `AGENTS.md`. A
@@ -372,12 +399,15 @@ refused (`WORKFLOW_OWNER_DECISION_REQUIRED`). A person's own finish needs no con
 
 ### D18 — Which Session
 
-The kernel's continuation decides fresh or continued Session. An archetype declared `independent`
-(a review facet; the shipped `reviewer`) always gets a fresh Session; definition validation refuses
-`session: reuse` into its step. The owner may change provider and model only for a fresh Session;
-the launch is recorded on the attempt.
+**Amended by ADR 0030** (2026-12-08): the archetype's `sessionPolicy` (`any`, `own`, `fresh`) and the
+work step's `sessionGroup` replace the `independent` facet and the transition's `session: reuse`; a
+new attempt's start names its Session (a new one, the run's current one or the group's), resolved
+once for the projection, the check and the start. The owner may change provider and model only for a
+fresh Session; the launch is recorded on the attempt.
 
-A configured model the provider does not list is **not assigned** (owner decision 2026-11-25): the
+A configured model the provider does not list (and, for a fresh Session, a provider the archetype
+lists without a model or no preferred provider at all, `providerRequired`, #317) is **not
+assigned** (owner decision 2026-11-25): the
 projection and the check report the option `available` with an empty `launch.model` and
 `modelRequired: true`, never the unknown id, and a start without the owner's choice from the
 provider's list is refused. A fresh Session runs in the provider's `auto` work mode when the provider
@@ -389,7 +419,60 @@ step execution", or untitled) is named so at read time in the Specification Over
 committed attempt records that name its Session; nothing is migrated. Every Session read (the list,
 the single Session, its live projection and the Overview's Sessions) carries the same facts as
 `agentStep` (`stepId`, `stepTitle`, `attempt`, `taskId`, `taskTitle`) for a caller who may view
-the Specification, so a client words the Session's lines without parsing its title.
+the Specification, so a client words the Session's lines without parsing its title. The single
+Session read (not its live projection) also carries `stepAttempts` for that caller: each agent attempt that
+worked in the Session (step, attempt, Task) with `finishedTurnId`, the last Turn of its attempt
+journal once the attempt ended, so a client places what the attempt ended with after that Turn. It
+is derived from the run's attempt records and journals at read time; nothing new is stored. Only the
+latest 50 attempts of a Session are named (only their journals are read), so only those get a
+history entry. They are the workflow's, not live activity, and a read costs a workflow open (about
+85–110 ms measured with 5–50 attempts of one Task, growing with the Specification's Tasks:
+below), so the live stream never reads or carries them: a client
+keeps the ones it read and reads the Session again when the subject's workflow projection shows a
+change of its execution (an attempt started, ended, taken over, rejected or confirmed, or the next
+step started), never on text, tool or Session metadata changes. Once more on opening the Session,
+when the first projection shows that the latest attempt's entry belongs in the history but its
+finishing Turn is not known yet (the attempt ended after the Session was read). Of overlapping
+reads, only the latest one applies.
+
+**What a history entry says** (owner decision 2026-12-09). The entry is the attempt's hand-off
+record, built from the subject's workflow history (`GET …/workflow/history`) alone, never from the
+projection, so it does not change as the workflow moves on. Each attempt item carries
+`transitionTarget` (the step the performed transition leads to, with its title, or the terminal
+outcome), resolved by the engine from the run's pinned definition that the history read already
+loads (no further read, nothing stored); a transition still waiting for confirmation, or rejected,
+has none. Who took the work over is the subject's next history record by sequence when it is an
+attempt of that target step (its actor, and the Session its agent record names).
+
+**When a Session reads the projection again** (owner decision 2026-12-09). The Session's notice
+reads the subject's workflow projection (`GET …/workflow/actions` of the Specification or the
+Task, the Now block's read) on three occasions:
+
+- the owner comes back: the tab becomes visible again, or its visible window takes the focus back.
+  That query alone opts in with TanStack Query `refetchOnWindowFocus: 'always'`, whatever its 30 s
+  freshness. The application default stays off, so no other query reads on return unless it opts
+  in. The application's query client sets TanStack's `focusManager` event listener to
+  `visibilitychange` and the window's `focus` and `blur`: a return both announce reads once, and
+  losing the focus or hiding the tab reads nothing;
+- a Turn starts or ends in the Session;
+- a command of the tab invalidates it.
+
+It polls only what ends by itself: a commit being saved, or the commit a next step's start waits
+for, every 4 s, never in a hidden tab. Nothing else is polled: not a Session's stopped agent, a
+result waiting for Confirm or the next step waiting to be started (they wait for the owner), and not
+a step going on in another Session, a Session the workflow moved past or an ended workflow (they are
+history here). A read showing the same execution never reads the Session again.
+
+Measured before deciding (real Runtime over HTTP, an Engine project in git with the shipped
+definitions, every Task with five ended agent attempts and their journals, the Session naming 50 of
+them, 30 reads after 3 warm-ups, Windows development machine; 200 Tasks is the most a
+Specification may hold):
+
+| Tasks | Specification projection median / p95 | Task projection median / p95 | Session read with `stepAttempts` median / p95 | fs operations per read (spec / task / Session) | git processes per read |
+| ----- | ------------------------------------- | ---------------------------- | --------------------------------------------- | ---------------------------------------------- | ---------------------- |
+| 10    | 97 / 106 ms                           | 92 / 111 ms                  | 363 / 385 ms                                  | 802 / 757 / 2948                               | 0                      |
+| 100   | 330 / 373 ms                          | 325 / 347 ms                 | 1167 / 1227 ms                                | 1972 / 1927 / 5828                             | 0                      |
+| 200   | 632 / 764 ms                          | 602 / 655 ms                 | 2227 / 2357 ms                                | 3272 / 3227 / 9028                             | 0                      |
 
 ### D19 — Stop, Return, Take over
 

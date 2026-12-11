@@ -14,6 +14,8 @@ import type {
 import type { WorkflowStore } from '../state/store';
 import type { AttributionFacts } from './boundary/attribution';
 import type { AgentContextSource } from './context/gather';
+import { attemptCommitOf } from './context/attempt-commits';
+import type { PriorAttemptCommit } from '../operations/prior-work';
 import type { AgentAttemptDependencies } from './dependencies';
 import type { FinalizeBoundary } from './finalize/finalize';
 import { memoryAgentAttemptJournal } from './journal/memory.test-support';
@@ -60,6 +62,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     }[],
     /** What the attribution checks read; `undefined` is Git off (nothing is checked). */
     attribution: undefined as AttributionFacts | undefined,
+    /** The paths whose change Git reports as whitespace or line endings only (`whitespaceOnly`). */
+    whitespaceOnly: [] as string[],
     /** The operation of each post action run (`agentPostActionRunId`), in order. */
     postActionRuns: [] as string[],
     postActionResults: [{ action: 'attempt-commit', status: 'completed' }] as PostActionResult[],
@@ -71,6 +75,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     documentSha: 'c'.repeat(64),
     /** How many times the agent context was read (`context.documents`). */
     contextReads: 0,
+    /** The attempt ids of each `attemptCommits` batch, in order. */
+    attemptCommitBatches: [] as string[][],
     /** Git on for the attempt-commit admission (`holds.attemptCommit`). */
     gitEnabled: true,
     /** The owner's changes committed by `afterOwnerChange` (Reject, Return, a new agent start). */
@@ -105,6 +111,20 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       Promise.resolve({ path: `${documentId}.md`, bytes: 10, sha256: state.documentSha }),
     checkoutFile: () => Promise.resolve(undefined),
     singleFile: () => Promise.resolve(undefined),
+    // The commits of attempts as their memory journals record them.
+    attemptCommits: async (_specId, attemptIds) => {
+      state.attemptCommitBatches.push([...attemptIds]);
+      const commits = new Map<string, PriorAttemptCommit>();
+      for (const attemptId of attemptIds) {
+        const recorded = await journal.read(attemptId);
+        commits.set(
+          attemptId,
+          recorded ? attemptCommitOf(recorded, undefined) : { state: 'unknown' },
+        );
+      }
+
+      return commits;
+    },
   };
   const serialize = workflow.serialize;
   const lockedWorkflow = {
@@ -208,7 +228,11 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     }),
     attributedStore: () => workflow.store,
     newId: () => attemptId,
-    boundary: { facts: () => Promise.resolve(state.attribution) },
+    boundary: {
+      facts: () => Promise.resolve(state.attribution),
+      whitespaceOnly: (_workspaceId, paths) =>
+        Promise.resolve(paths.filter((path) => state.whitespaceOnly.includes(path))),
+    },
     ledger: () => Promise.resolve([...state.ledger]),
     specification: () => Promise.resolve(undefined),
     ownerWorkflowState: () => Promise.resolve([...state.ownerWorkflowState]),

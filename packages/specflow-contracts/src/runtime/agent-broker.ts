@@ -14,7 +14,16 @@ import {
   TaskChangeResultSchema,
   TaskRemoveResultSchema,
 } from '../tasks/task-resource';
-import { AgentFinishProposalRequestSchema } from '../workflow/commands';
+import {
+  AddAgentNoteInputSchema,
+  AgentNoteIdSchema,
+  RejectAgentNoteInputSchema,
+  ReopenAgentNoteInputSchema,
+  ResolveAgentNoteInputSchema,
+  RetargetAgentNoteInputSchema,
+} from '../documents/agent-note-files';
+import { AddAgentNoteResultSchema, ChangeAgentNoteResultSchema } from '../notes/agent-note';
+import { AGENT_CHANGED_PATHS_MAX, AgentFinishProposalRequestSchema } from '../workflow/commands';
 
 /**
  * The agent broker (D11): the Runtime's per-user local endpoint through which the product CLI of a
@@ -58,13 +67,16 @@ export const AGENT_BROKER_LIMITS = {
 
 /**
  * Agent operations the broker knows. The scope of a Turn admits a subset: an ad-hoc Turn (D11b)
- * the documents of its home Specification; an agent attempt (agent step execution) the documents of a
- * Specification subject, Task drafts for a step that produces Tasks (`tasks.create`, `tasks.edit`,
- * `tasks.remove`, and the documents of a draft: a document operation naming the draft's `taskId`)
- * and the finish proposal of the bound attempt (`workflow.finish`). An agent changes only the drafts
- * its step owns (any attempt of the step); an approved or started Task is closed only by a task
- * decision in the finish, which the owner confirms. `scope.describe` is always admitted and answers
- * the Turn's scope.
+ * the documents of its home Specification and agent notes (`notes.add`, ADR 0031, and their
+ * lifecycle `notes.resolve|reject|reopen|retarget`, ADR 0032); an agent attempt
+ * (agent step execution) the documents of a Specification subject, Task drafts for a step that
+ * produces Tasks (`tasks.create`, `tasks.edit`, `tasks.remove`, and the documents of a draft: a
+ * document operation naming the draft's `taskId`) the finish proposal of the bound attempt
+ * (`workflow.finish`) and agent notes (`notes.add` and the lifecycle operations; a Task subject only
+ * the notes about its Task). An agent changes only the drafts its step
+ * owns (any attempt of the step); an approved or
+ * started Task is closed only by a task decision in the finish, which the owner confirms.
+ * `scope.describe` is always admitted and answers the Turn's scope.
  */
 export const AGENT_BROKER_OPERATIONS = [
   'scope.describe',
@@ -76,6 +88,11 @@ export const AGENT_BROKER_OPERATIONS = [
   'tasks.edit',
   'tasks.remove',
   'workflow.finish',
+  'notes.add',
+  'notes.resolve',
+  'notes.reject',
+  'notes.reopen',
+  'notes.retarget',
 ] as const;
 export type AgentBrokerOperationName = (typeof AGENT_BROKER_OPERATIONS)[number];
 
@@ -190,6 +207,61 @@ export const AgentBrokerOperationSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  /**
+   * An agent note of the Turn (ADR 0031), of its attempt or of its ad-hoc Session: a non-blocking
+   * observation about the Specification or one of its Tasks. The Engine fills its source and actor
+   * from the binding.
+   */
+  Type.Object(
+    {
+      name: Type.Literal('notes.add'),
+      specId: SpecIdSchema,
+      ...AddAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
+  /**
+   * A change of an agent note's lifecycle (ADR 0032): resolve (how it was handled, with a reason),
+   * reject (with a reason), reopen (with a reason) or retarget (another Task or the whole
+   * Specification; it stays open). The Engine fills the author from the binding and judges the
+   * transition on the note's effective status.
+   */
+  Type.Object(
+    {
+      name: Type.Literal('notes.resolve'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...ResolveAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      name: Type.Literal('notes.reject'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...RejectAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      name: Type.Literal('notes.reopen'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...ReopenAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      name: Type.Literal('notes.retarget'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...RetargetAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
 ]);
 export type AgentBrokerOperation = Static<typeof AgentBrokerOperationSchema>;
 
@@ -230,6 +302,11 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('tasks.edit'),
         Type.Literal('tasks.remove'),
         Type.Literal('workflow.finish'),
+        Type.Literal('notes.add'),
+        Type.Literal('notes.resolve'),
+        Type.Literal('notes.reject'),
+        Type.Literal('notes.reopen'),
+        Type.Literal('notes.retarget'),
       ]),
     ),
   },
@@ -303,7 +380,11 @@ export const AgentBrokerResultSchema = Type.Union([
   ),
   /**
    * The proposal is recorded (`recorded`, `replaced`, or `replayed` for the same one again); it is
-   * applied only once the Turn ended and the agent's process is proven stopped.
+   * applied only once the Turn ended and the agent's process is proven stopped, and until then
+   * another finish of the Turn replaces it. `changes` names the changed files it carries (what the
+   * attempt commit takes besides SpecFlow's own files): `declared` by the agent or `detected`;
+   * `gitEnabled: false` when nothing is detected or committed. `notices` are informational and never
+   * refuse it (`whitespace-only`: files whose change is only whitespace or line endings).
    */
   Type.Object(
     {
@@ -316,9 +397,43 @@ export const AgentBrokerResultSchema = Type.Union([
             Type.Literal('replayed'),
           ]),
           transition: Type.String(),
+          changes: Type.Object(
+            {
+              source: Type.Union([Type.Literal('declared'), Type.Literal('detected')]),
+              paths: Type.Array(Type.String(), { maxItems: AGENT_CHANGED_PATHS_MAX }),
+              gitEnabled: Type.Boolean(),
+            },
+            { additionalProperties: false },
+          ),
+          notices: Type.Array(
+            Type.Object(
+              {
+                code: Type.Literal('whitespace-only'),
+                paths: Type.Array(Type.String(), { maxItems: AGENT_CHANGED_PATHS_MAX }),
+                message: Type.String(),
+              },
+              { additionalProperties: false },
+            ),
+          ),
         },
         { additionalProperties: false },
       ),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { operation: Type.Literal('notes.add'), result: AddAgentNoteResultSchema },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      operation: Type.Union([
+        Type.Literal('notes.resolve'),
+        Type.Literal('notes.reject'),
+        Type.Literal('notes.reopen'),
+        Type.Literal('notes.retarget'),
+      ]),
+      result: ChangeAgentNoteResultSchema,
     },
     { additionalProperties: false },
   ),

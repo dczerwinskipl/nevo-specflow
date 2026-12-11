@@ -33,8 +33,9 @@ import {
   type WorkflowSubjectKind,
   type WorkflowStep,
   type WorkflowTransition,
+  sessionPolicyOf,
 } from './model';
-import { checkWorkflow, independentSessionIssues, stepGates } from './workflow-rules';
+import { checkWorkflow, sessionGroupIssues, stepGates } from './workflow-rules';
 
 /** Definitions of one kind that load per project. */
 const WORKFLOWS_MAX = 50;
@@ -75,7 +76,6 @@ function parseTransition(file: WorkflowTransitionFile): WorkflowTransition {
     feedback: file.feedback ?? 'optional',
     ...(file.on !== undefined ? { on: file.on } : {}),
     annotations: {
-      session: file.session ?? 'fresh',
       effects: file.effects ?? [],
       escalate: file.escalate ?? false,
       ...(file.confirmation !== undefined ? { confirmation: file.confirmation } : {}),
@@ -120,6 +120,7 @@ function parseStep(file: WorkflowDefinitionFile['steps'][number]): WorkflowStep 
       ...(file.archetype !== undefined ? { archetype: file.archetype } : {}),
       interaction: file.interaction ?? 'autonomous',
       ...(file.produces !== undefined ? { produces: file.produces } : {}),
+      ...(file.sessionGroup !== undefined ? { sessionGroup: file.sessionGroup } : {}),
       // Omitted when empty: a workflow without gates keeps its revision.
       ...(entryGates.length > 0 ? { entryGates } : {}),
       ...(exitGates.length > 0 ? { exitGates } : {}),
@@ -193,7 +194,7 @@ export function parseWorkflowFile(file: WorkflowDefinitionFile): WorkflowDefinit
 export const workflowKind = defineDefinitionKind<WorkflowDefinitionFile, WorkflowDefinition>({
   kind: WORKFLOW_KIND,
   auxiliaryDirectories: [],
-  // Archetypes are looked up only to know which are independent; a missing or invalid one is not a
+  // Archetypes are looked up only for their session policy; a missing or invalid one is not a
   // problem of the workflow (see above).
   dependsOn: [AGENT_ARCHETYPE_KIND, DOCUMENT_TYPE_KIND],
   schemaVersions: [1],
@@ -205,10 +206,10 @@ export const workflowKind = defineDefinitionKind<WorkflowDefinitionFile, Workflo
   check: (workflow, context) => [
     ...checkWorkflow(workflow),
     ...gateDocumentTypeIssues(workflow, context),
-    ...independentSessionIssues(workflow, (id) => {
+    ...sessionGroupIssues(workflow, (id) => {
       const found = context.lookup(AGENT_ARCHETYPE_KIND, id);
 
-      return found.state === 'valid' && (found.entity as AgentArchetype).independent === true;
+      return found.state === 'valid' ? sessionPolicyOf(found.entity as AgentArchetype) : undefined;
     }),
   ],
   references: (workflow) => [
@@ -253,8 +254,10 @@ export const agentArchetypeKind = defineDefinitionKind<
     ...(file.profile !== undefined ? { profile: file.profile } : {}),
     ...(file.instructions !== undefined ? { instructions: file.instructions } : {}),
     ...(file.preferredProvider !== undefined ? { preferredProvider: file.preferredProvider } : {}),
-    // Omitted when absent: an archetype without the facet keeps its revision.
-    ...(file.independent === true ? { independent: true } : {}),
+    // `any` is the default: omitted, like an absent policy.
+    ...(file.sessionPolicy !== undefined && file.sessionPolicy !== 'any'
+      ? { sessionPolicy: file.sessionPolicy }
+      : {}),
     providers: file.providers.map((entry) => ({
       provider: entry.provider,
       ...(entry.model !== undefined ? { model: entry.model } : {}),

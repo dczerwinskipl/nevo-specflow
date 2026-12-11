@@ -3,6 +3,7 @@ import {
   BookOpen,
   Bot,
   Boxes,
+  CircleDot,
   ClipboardCheck,
   ClipboardList,
   Container,
@@ -20,11 +21,13 @@ import {
   Home,
   Library,
   ListOrdered,
+  Lightbulb,
   LocateFixed,
   MessageSquare,
   MessageSquarePlus,
   MessagesSquare,
   Network,
+  NotebookText,
   Package,
   PanelsTopLeft,
   Paperclip,
@@ -32,6 +35,7 @@ import {
   ScanEye,
   ScrollText,
   Server,
+  StickyNote,
   Telescope,
   UserCheck,
   UserPen,
@@ -69,6 +73,12 @@ export const productIcons = {
   session: { item: MessageSquare, collection: MessagesSquare },
   /** A file of a Specification or Task without a type icon (a typed one shows its type's). */
   document: { item: FileText, collection: Files },
+  /** An agent note (an observation an agent recorded): the Notes area and a note's details. */
+  note: { item: StickyNote, collection: NotebookText },
+  /** An agent note of kind issue: a problem the agent saw. */
+  noteIssue: CircleDot,
+  /** An agent note of kind idea: an improvement the agent suggests. */
+  noteIdea: Lightbulb,
   /** The action that starts a conversation ("New session", "Create with AI"). */
   startConversation: MessageSquarePlus,
   /** The repository's documentation (the reader). */

@@ -13,6 +13,7 @@ import {
   isReturnRecord,
   type ActorRecord,
   type AttemptRecord,
+  type ReturnRecord,
   type RunPosition,
   type WorkflowRun,
 } from './run';
@@ -359,6 +360,18 @@ export type Handoff =
  * received); a rejected one hands on the rejection's feedback, as a return to its step does.
  */
 export function handoffOf(run: WorkflowRun): Handoff | undefined {
+  return handoffRecordOf(run)?.handoff;
+}
+
+/**
+ * {@link handoffOf} with the record it comes from: the attempt that handed over (also a returned or
+ * a rejected one) or the owner's return record. Records with a lower sequence are the history the
+ * handoff was made after; a host reads what that record itself received from them.
+ */
+export function handoffRecordOf<TActor extends ActorRecord>(
+  run: WorkflowRun<TActor>,
+):
+  { readonly record: AttemptRecord<TActor> | ReturnRecord; readonly handoff: Handoff } | undefined {
   const last = historyOf(run)
     .filter(
       (record) =>
@@ -372,6 +385,12 @@ export function handoffOf(run: WorkflowRun): Handoff | undefined {
     return undefined;
   }
 
+  const handoff = handoffOfRecord(last);
+
+  return handoff ? { record: last, handoff } : undefined;
+}
+
+function handoffOfRecord(last: AttemptRecord<ActorRecord> | ReturnRecord): Handoff | undefined {
   if (isReturnRecord(last)) {
     return { kind: 'return', at: last.at, ...(last.feedback ? { feedback: last.feedback } : {}) };
   }

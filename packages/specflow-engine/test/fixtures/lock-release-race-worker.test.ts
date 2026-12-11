@@ -1,10 +1,11 @@
-import { access, open, unlink, writeFile } from 'node:fs/promises';
+import { access, open, unlink } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { it } from 'vitest';
 
 import { openSpecFlowEngine } from '../../src/testing';
 import { withProjectControlLock } from '../../src/project/control-lock';
+import { writeProcessMarker } from '../support/process-worker';
 
 const enabled = process.env.NEVO_LOCK_RACE_WORKER === '1';
 
@@ -20,7 +21,7 @@ it.skipIf(!enabled)(
     const inside = process.env.NEVO_LOCK_RACE_INSIDE!;
     const result = process.env.NEVO_LOCK_RACE_RESULT!;
     const engine = await openSpecFlowEngine({ cwd: root });
-    await writeFile(result + '.ready', String(process.pid));
+    await writeProcessMarker(result + '.ready', String(process.pid));
     for (;;) {
       try {
         await access(barrier);
@@ -40,7 +41,7 @@ it.skipIf(!enabled)(
       },
       { waitMs: 20000, retryMs: 5 },
     );
-    await writeFile(result, 'held-alone');
+    await writeProcessMarker(result, 'held-alone');
   },
   60000,
 );

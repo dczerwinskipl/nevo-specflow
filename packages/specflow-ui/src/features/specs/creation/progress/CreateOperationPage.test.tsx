@@ -23,6 +23,8 @@ import { createSpecErrorCodes } from '../errors/createSpecErrors';
 import { initialWorkspaceChoice } from '../workspace/model/workspaceChoice';
 import { openAfterCreatedMs } from './CreateOperationPage';
 import { archetypeSelectionFixture } from '../workspace/model/createRequest.test-support';
+import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
+import { agentOptions } from '../../../tasks/execution/agent/agentStart.stories-support';
 
 const operationId = '00000000-0000-4000-8000-000000000001';
 const created: CreatedSpec = {
@@ -97,10 +99,12 @@ const silentOperations: OperationsApi = {
 function renderPage(
   http: { post?: ReturnType<typeof vi.fn>; get?: ReturnType<typeof vi.fn> },
   operationsApi: OperationsApi = silentOperations,
+  extraServices: Partial<Parameters<typeof createSpecFlowAppServices>[0]> = {},
 ) {
   const onOpen = vi.fn();
   const onBackToForm = vi.fn();
   const onBackToSpecifications = vi.fn();
+  const onOpenSession = vi.fn();
   const client = {
     post: http.post ?? vi.fn(),
     get: http.get ?? vi.fn(),
@@ -115,6 +119,7 @@ function renderPage(
       }),
     ),
     operationsApi,
+    ...extraServices,
   });
   const queryClient = createSpecFlowQueryClient();
   const treeWith = (open: (created: unknown) => void) => (
@@ -129,6 +134,7 @@ function renderPage(
                   onOpen={open}
                   onBackToForm={onBackToForm}
                   onBackToSpecifications={onBackToSpecifications}
+                  onOpenSession={onOpenSession}
                 />
               </AppShell>
             </AppWorkspaceProvider>
@@ -144,6 +150,7 @@ function renderPage(
     onOpen,
     onBackToForm,
     onBackToSpecifications,
+    onOpenSession,
     rerender: () => view.rerender(tree),
     /** As a route does: a new `onOpen` function on every render. */
     rerenderWithNewOnOpen: () => view.rerender(treeWith((value) => void onOpen(value))),
@@ -528,6 +535,88 @@ describe('CreateOperationPage', () => {
     expect(onOpen).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Open specification' }));
     expect(onOpen).toHaveBeenCalledWith(uncommitted);
+  });
+
+  it('created but not committed while the agent started: stays, and offers its Session beside the specification', async () => {
+    store({ target: { kind: 'existing', workspaceId: created.workspaceId } });
+    const startedUncommitted: CreatedSpec = {
+      ...created,
+      uncommitted: true,
+      firstStep: {
+        status: 'started',
+        step: { id: 'gather', title: 'Gather requirements' },
+        sessionId: 'session-1',
+        attemptId: 'attempt-1',
+      },
+    };
+    const { onOpen, onOpenSession } = renderPage({
+      post: vi.fn().mockResolvedValue(startedUncommitted),
+      get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+    });
+    await screen.findByText('The specification files are not committed');
+    // The page stays, so it never says the Session is being opened.
+    expect(screen.queryByText(/Opening its session/)).toBeNull();
+    const actions = screen
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter((label) => label === 'Open session' || label === 'Open specification');
+    expect(actions).toEqual(['Open session', 'Open specification']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
+    expect(onOpenSession).toHaveBeenCalledWith('session-1');
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('agent not started: Run with agent opens the Session of the start it sent', async () => {
+    store({ target: { kind: 'existing', workspaceId: created.workspaceId } });
+    const notStarted: CreatedSpec = {
+      ...created,
+      firstStep: {
+        status: 'not-started',
+        step: { id: 'gather', title: 'Gather requirements' },
+        code: 'WORKFLOW_AGENT_UNAVAILABLE',
+        agent: { kind: 'unavailable', reason: 'checkout-busy', detail: 'An agent is working.' },
+      },
+    };
+    const defaults = createSpecFlowAppServices();
+    const startAgentExecution = vi.fn(() =>
+      Promise.resolve({
+        kind: 'started' as const,
+        subject: { kind: 'specification' as const, specId: created.specId },
+        attemptId: 'a1',
+        step: 'gather',
+        attempt: 1,
+        sessionId: 'session-9',
+        turnId: 't1',
+        session: 'fresh' as const,
+      }),
+    );
+    const { onOpen, onOpenSession } = renderPage(
+      {
+        post: vi.fn().mockResolvedValue(notStarted),
+        get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+      },
+      silentOperations,
+      {
+        managedSessionsApi: {
+          ...defaults.managedSessionsApi,
+          providers: () => Promise.resolve({ items: managedProviders }),
+        },
+        workflowExecutionApi: {
+          ...defaults.workflowExecutionApi,
+          checkAgentExecution: () =>
+            Promise.resolve({ position: { step: 'gather' }, agent: agentOptions.fresh }),
+          startAgentExecution,
+        },
+      },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Run with agent…' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Run with agent' }));
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledWith('session-9'));
+    expect(startAgentExecution).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('success: the button opens the specification at once', async () => {

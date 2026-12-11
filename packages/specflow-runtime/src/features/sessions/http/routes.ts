@@ -42,7 +42,12 @@ import { authorizeProviderCatalogue, authorizedProviderModes } from './catalogue
 import { createSessionStreams } from './stream';
 import { registerProviderLimitsRoute, registerTelemetryRoutes } from './telemetry';
 import { registerSessionManagementRoutes } from './management';
-import { agentStepReader, type AgentStepOrigins } from './agent-step';
+import {
+  agentStepReader,
+  stepAttemptsReader,
+  type AgentStepOrigins,
+  type SessionStepAttempts,
+} from './agent-step';
 import { registerSessionErrorHandling } from './error-handling';
 import {
   capabilityRefusal,
@@ -109,6 +114,8 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
     demoReads?: DemoManagedSessionReads;
     /** The step and attempt of agent step execution Sessions (`agentStep` of every Session read). */
     agentStepOrigins?: AgentStepOrigins;
+    /** The agent step attempts of a Session, with their finishing Turns (`stepAttempts`). */
+    stepAttempts?: SessionStepAttempts;
     /** The Session's open agent attempt (`AgentTurnAdmission.attemptMessaging`). */
     attemptMessaging?: AgentTurnAdmission['attemptMessaging'];
     /** An owner message to the Session's open agent attempt (`AgentTurnAdmission.ownerMessage`). */
@@ -116,6 +123,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
   },
 ): void {
   const agentStepOf = agentStepReader(options.agentStepOrigins);
+  const stepAttemptsOf = stepAttemptsReader(options.stepAttempts);
   const streams = createSessionStreams(app);
   const demoReads = options.coordinator ? undefined : options.demoReads;
   app.register((feature, _options, registered) => {
@@ -239,6 +247,10 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           const agentStep = await agentStepOf(request, identity);
           if (agentStep) {
             snapshot.session.agentStep = agentStep;
+            const stepAttempts = await stepAttemptsOf(request, identity);
+            if (stepAttempts) {
+              snapshot.session.stepAttempts = stepAttempts;
+            }
           }
 
           // The Composer writes to the open attempt, said before the owner writes.

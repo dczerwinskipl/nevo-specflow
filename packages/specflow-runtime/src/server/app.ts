@@ -23,6 +23,7 @@ import {
   DEFAULT_MAX_CONCURRENT_AGENTS,
   createSessionsFeature,
   type AgentStepOrigins,
+  type SessionStepAttempts,
   type AgentTurnAdmission,
   type SessionsRuntime,
   projectSessionStoreDirectory,
@@ -45,6 +46,7 @@ import {
   type DocumentsFeatureDependencies,
 } from '../features/documents';
 import { createGitFeature } from '../features/git';
+import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
   createWorkflowFeature,
   demoAgentAvailability,
@@ -119,6 +121,8 @@ export interface RuntimeAppDependencies {
     targets?: AssociationTargets;
     /** Agent step origins of Sessions (default: the Engine's attempt records, project mode). */
     agentStepOrigins?: AgentStepOrigins;
+    /** The agent step attempts of a Session (default: the agent-execution feature, project mode). */
+    stepAttempts?: SessionStepAttempts;
     /** Agent attempt Turns of Sessions (default: the agent-execution feature, project mode). */
     agentTurns?: AgentTurnAdmission;
   };
@@ -236,7 +240,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // Project mode: the Engine's workflow operations, opened per request with the definitions and
   // the documentation of each Specification's checkout (for `project-document` context
   // references) as they are now.
-  const projectDocument = openProjectDocumentLookup(docsFeature.activeDocumentIds);
+  const projectDocument = openProjectDocumentLookup(docsFeature.activeDocumentFiles);
   // Demo mode: the same operations over the demo's in-memory workflow state.
   const taskEngine =
     demo?.taskEngine ??
@@ -282,7 +286,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           invocationCapabilities: agentExecution.capabilities,
           settleAgentAttempt: agentExecution.settleAgentAttempt,
           agentTurns: agentExecution.agentTurns,
+          stepAttempts: agentExecution.stepAttempts,
         }
+      : {}),
+    ...(dependencies.sessions?.stepAttempts
+      ? { stepAttempts: dependencies.sessions.stepAttempts }
       : {}),
     ...(dependencies.sessions?.agentTurns ? { agentTurns: dependencies.sessions.agentTurns } : {}),
     config: mode === 'project' ? config.sessions : undefined,
@@ -528,6 +536,13 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       // Retry commit acts on the Project Home's agent attempts; the demo Runtime has none.
       ...(engine && !demo ? { openAgentAttempts: () => openAgentAttempts(engine) } : {}),
       ...dependencies.workflow,
+      projectId,
+    }),
+    // The agent notes of a Specification (ADR 0031) and the owner's changes of their lifecycle
+    // (ADR 0032), over the same workflow operations; the demo Runtime records no commit.
+    createAgentNotesFeature({
+      ...(taskEngine ? { openWorkflow: taskEngine.openWorkflow } : {}),
+      ...(engine && !demo ? { operationCommit: engineOperationCommit(engine) } : {}),
       projectId,
     }),
     sessionsFeature,

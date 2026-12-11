@@ -133,6 +133,23 @@ export function splitMarkdownSections(markdown: string): MarkdownSection[] {
 }
 
 /**
+ * The 1-based last line of a section together with its subsections: the line before the next
+ * section that is not inside it (its id does not start with the section's id and `/`), else
+ * `lineCount`, the number of lines of the text the sections were split from. `index` is the
+ * section's position in `sections`, the list `splitMarkdownSections` returned.
+ */
+export function markdownSectionEndLine(
+  sections: readonly MarkdownSection[],
+  index: number,
+  lineCount: number,
+): number {
+  const section = sections[index]!;
+  const next = sections.slice(index + 1).find((other) => !other.id.startsWith(`${section.id}/`));
+
+  return next === undefined ? lineCount : next.startLine - 1;
+}
+
+/**
  * Lower-case letters without a Unicode decomposition and their ASCII spelling, for heading slugs.
  * Kept here, apart from the ranking tokenizer, so section and chunk ids change only with the
  * chunker (and its `CHUNKER_VERSION`), never with a ranking change.

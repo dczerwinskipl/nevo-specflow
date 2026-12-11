@@ -1,5 +1,5 @@
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
-import type { AgentStepOrigins } from './http/agent-step';
+import type { AgentStepOrigins, SessionStepAttempts } from './http/agent-step';
 
 import type { RuntimeFeature } from '../runtime-feature';
 import { DEFAULT_MAX_CONCURRENT_AGENTS, type SessionsFeatureConfig } from './configuration';
@@ -61,6 +61,8 @@ export function createSessionsFeature(
     agentTurns?: AgentTurnAdmission;
     /** The step and attempt of agent step execution Sessions (the agent-execution feature). */
     agentStepOrigins?: AgentStepOrigins;
+    /** The agent step attempts of a Session with their finishing Turns (agent-execution). */
+    stepAttempts?: SessionStepAttempts;
   } = {},
 ): RuntimeFeature & { readonly runtime: SessionsRuntime } {
   let registered: SessionCoordinator | undefined;
@@ -230,6 +232,7 @@ export function createSessionsFeature(
         ...(options.demoList ? { demoList: options.demoList } : {}),
         ...(options.demoReads ? { demoReads: options.demoReads } : {}),
         ...(options.agentStepOrigins ? { agentStepOrigins: options.agentStepOrigins } : {}),
+        ...(options.stepAttempts ? { stepAttempts: options.stepAttempts } : {}),
         ...(options.agentTurns?.attemptMessaging && options.agentTurns.ownerMessage
           ? {
               attemptMessaging: options.agentTurns.attemptMessaging.bind(options.agentTurns),

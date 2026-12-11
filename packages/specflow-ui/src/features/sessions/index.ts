@@ -49,3 +49,11 @@ export { AgentAvailabilityNote } from './start/diagnostics/AgentAvailabilityNote
 export { AgentDiagnosisPanel } from './start/diagnostics/AgentDiagnosisPanel';
 export { agentAvailability, recheckCanHelp } from './start/diagnostics/agentAvailability';
 export { agentStatusText } from './start/diagnostics/agentStatus';
+// The Session screen's extension point for notices about the workflow step a Session was made for
+// (full-session.md "Composer"): the workflow's owner contributes them.
+export {
+  sessionWorkflowNotices,
+  type SessionWorkflowHistoryContext,
+  type SessionWorkflowNoticeContext,
+  type SessionWorkflowNoticeContribution,
+} from './extensions/sessionWorkflowNotices';

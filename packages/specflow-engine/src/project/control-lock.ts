@@ -38,6 +38,18 @@ const releaseChannel = channel('nevo.specflow.engine.control-lock-abandoned');
  */
 const heldHere = new Map<string, string>();
 
+/**
+ * Forgets the lock a section of this process held, only while the entry is still its own: once its
+ * file is gone another section of this process may already hold the lock again (its exclusive
+ * create can land before this section resumes), and that entry is what keeps a waiter from judging
+ * the new holder abandoned ("self") and removing its lock.
+ */
+function forgetHeldHere(path: string, token: string): void {
+  if (heldHere.get(path) === token) {
+    heldHere.delete(path);
+  }
+}
+
 /** Whether this process holds the control lock of the Project Home at this moment. */
 export function holdsProjectControlLock(context: ResolvedProjectHome): boolean {
   return heldHere.has(projectControlLockPath(context));
@@ -580,7 +592,7 @@ async function attemptProjectControlLock<T>(
     } catch (error) {
       releaseFailure = error;
     } finally {
-      heldHere.delete(path);
+      forgetHeldHere(path, token);
     }
 
     // Publish only after releasing the file; diagnostics must never break an operation.
@@ -622,7 +634,7 @@ async function attemptProjectControlLock<T>(
   } catch (error) {
     // A failed metadata write leaves a visible recovery artifact. Do not
     // silently unlink a possibly-published lock after an uncertain failure.
-    heldHere.delete(path);
+    forgetHeldHere(path, token);
     await file.close().catch(() => undefined);
 
     throw error;

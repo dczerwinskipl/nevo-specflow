@@ -72,8 +72,6 @@ export const WorkflowTransitionFileSchema = Type.Object(
     to: WorkflowTransitionTargetFileSchema,
     /** `auto` lets the Runtime start the next step without the owner; default `owner-action`. */
     continuation: Type.Optional(Type.Union([Type.Literal('auto'), Type.Literal('owner-action')])),
-    /** Whether the next step continues the finishing Session or needs a new one; default `fresh`. */
-    session: Type.Optional(Type.Union([Type.Literal('fresh'), Type.Literal('reuse')])),
     /** Default `optional`. */
     feedback: Type.Optional(Type.Union([Type.Literal('required'), Type.Literal('optional')])),
     effects: effects(),
@@ -180,6 +178,13 @@ export const WorkflowWorkStepFileSchema = Type.Object(
     ),
     /** `tasks`: finishing the step creates the Specification's Tasks from the finish input. */
     produces: Type.Optional(Type.Literal('tasks')),
+    /**
+     * The step's session group: a new agent attempt of a step in a group prefers to continue the
+     * Session of the latest agent attempt of any step of the same group in the same run. Only a
+     * preference: the archetype's `sessionPolicy` decides what is allowed. Absent: the step prefers
+     * a new Session. Only on a step an agent may do (checked by the Engine).
+     */
+    sessionGroup: Type.Optional(localId()),
     /** Must hold before the step starts; a refused start writes nothing. */
     entryGates: Type.Optional(Type.Array(WorkflowEntryGateFileSchema, { maxItems: 16 })),
     /**
@@ -262,6 +267,10 @@ export const AgentArchetypeProviderFileSchema = Type.Object(
 );
 export type AgentArchetypeProviderFile = Static<typeof AgentArchetypeProviderFileSchema>;
 
+/** Which Sessions an agent archetype may work in (`sessionPolicy`); `any` when absent. */
+export const SESSION_POLICIES = ['any', 'own', 'fresh'] as const;
+export type SessionPolicy = (typeof SESSION_POLICIES)[number];
+
 export const AgentArchetypeDefinitionFileSchema = Type.Object(
   {
     ...header('agent-archetype'),
@@ -279,11 +288,14 @@ export const AgentArchetypeDefinitionFileSchema = Type.Object(
     profile: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     instructions: Type.Optional(instructionsText()),
     /**
-     * An independent archetype (a review facet) always works in a fresh Session, never one continued
-     * from the previous step. A workflow transition with `session: reuse` into a step of such an
-     * archetype is refused. Default `false`.
+     * Which Sessions an agent of this archetype may work in when a new attempt starts: `any` (the
+     * default) any Session the start offers; `own` only a Session in which, in the same run, only
+     * agents of this archetype worked; `fresh` always a new Session. A new Session is always
+     * allowed.
      */
-    independent: Type.Optional(Type.Boolean()),
+    sessionPolicy: Type.Optional(
+      Type.Union([Type.Literal('any'), Type.Literal('own'), Type.Literal('fresh')]),
+    ),
     /** The provider a fresh Session of this archetype starts with. */
     preferredProvider: Type.Optional(providerId()),
     providers: Type.Array(AgentArchetypeProviderFileSchema, { maxItems: 16 }),

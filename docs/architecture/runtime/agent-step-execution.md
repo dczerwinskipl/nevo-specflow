@@ -110,7 +110,10 @@ sequenceDiagram
    digest is what the attempt (a new attempt) and the Turn record. A folder or glob reference's
    digest leaves out SpecFlow's own state, which the Engine writes itself (any `.execution` folder
    below `specs/`, and the Engine's namespaces: the Project Home's configuration folder and a local
-   state root inside the checkout), so the start's own run record never changes it. A retried
+   state root inside the checkout), so the start's own run record never changes it. A reference to
+   a section of a document is pinned by that section's bytes and briefed with its lines
+   (`id#section`, `lines a-b`; see [context sections](../workflow/workflow-tasks.md#context-sections)),
+   so an edit elsewhere in the file does not change the digest. A retried
    request whose Turn is not dispatched yet reads the context again (`readAgentTurnContext`) and is
    refused `WORKFLOW_STATE_CONFLICT` when its digest is not the Turn's; Continue briefs a new Turn
    with the current context. A Continue's `message` (the owner's note for the agent, at most
@@ -187,7 +190,10 @@ replay and the same request id under another invocation is another operation.
 **Operations** (`AGENT_BROKER_OPERATIONS`): `scope.describe` (always), `documents.create`,
 `documents.save`, `documents.classify`, `documents.authoring`, `tasks.create`, `tasks.edit`, `tasks.remove`,
 `workflow.finish`. A
-`workflow.finish` answers `recorded`, `replaced` or `replayed`; it is applied only by the finalize.
+`workflow.finish` answers `recorded`, `replaced` or `replayed`, with the changed files the proposal
+carries (`changes`: `declared` or `detected`, `gitEnabled`) and informational `notices`
+(`whitespace-only`); it is applied only by the finalize, and another finish of the Turn replaces it
+until then. The CLI prints the list and the notices.
 
 **Refusals.** An Engine refusal of an admitted operation keeps its own code and details
 (`SPEC_BUSY`, `DOCUMENT_REVISION_CONFLICT`, `WORKFLOW_*`). The broker's own:
@@ -206,10 +212,28 @@ Every message says what the agent can do and never carries the capability or an 
 
 Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
-| Turn                                         | Writes                                                                                                                                                                                                                                               |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.authoring` of the home Specification                                                                                                                                          |
-| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt |
+| Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`                                                                                                                                                                                 |
+| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget` (a Task subject: notes about its Task) |
+
+`notes.add` records an agent note ([ADR 0031](../decisions/0031-agent-notes.md)): a capability of
+its own, independent of code modification, in every attempt scope and in the ad-hoc scope (a Session
+without a Specification has no capability at all). The broker passes its operation id as the note
+id; the Engine fills the note's source and actor from the binding: an attempt's step, attempt,
+Session and Task (from the run's active attempt), or an ad-hoc Turn's Session alone
+(`{kind: session, sessionId}`). An attempt's note goes with its attempt commit; an ad-hoc note is
+committed by the commit policy like the Session's document writes, and the `notes.add` result
+carries its commit state (`commit`).
+
+`notes.resolve`, `notes.reject`, `notes.reopen` and `notes.retarget` change a note's lifecycle
+([ADR 0032](../decisions/0032-agent-note-lifecycle.md)): each writes one append-only event file
+under the broker operation id, judged on the note's effective status (a note whose Task resolution
+lost its Task is open again and can be resolved directly). An attempt of a Task subject changes only
+the notes about its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`); a Specification-subject attempt and an
+ad-hoc Turn change any note of the Specification. A Task resolution's `taskId` is not the Turn's
+subject, so the broker does not judge it as one. Events are committed like notes: an attempt's with
+its attempt commit, an ad-hoc Turn's by the commit policy (its result carries `commit`).
 
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent
 edits, removes and rewrites the documents of only the drafts its step produced, in any attempt of
@@ -234,7 +258,8 @@ set, every command is placed before its action runs:
   may be given: `docs check` with none. Any other option given (`docs check --write` regenerates the
   index) refuses it with `AGENT_SCOPE_REFUSED`, naming the option and the read-only form;
 - `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify`,
-  `tasks create|edit|remove`, `workflow finish` (with `--changed <path>`), sent to the broker;
+  `tasks create|edit|remove`, `workflow finish` (optionally `--changed <path>` or `--no-changes`;
+  without either SpecFlow takes the changed files it detects), sent to the broker;
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
   commands `workflow confirm|reject|retry-commit|take-over|return|start`, `tasks status`,
   `specs close|abandon` and `commit`. A table test requires every registered command to be in
@@ -246,18 +271,161 @@ with their exact forms, from the same table (`AGENT_COMMANDS`), so it never name
 Its "Finishing this step" section lists every result of the bound step (`--result` value, label,
 transition, target, feedback); the `workflow finish` form shows `--result (pass | fail)`, or no
 `--result` for a single-exit step. Its rules name the command size limit (7000 bytes; a longer Bash
-command is denied with its size, the limit and `--content-file` as the remedy) and that `--path` is
-relative to the Specification folder.
+command is denied with its size, the limit and `--content-file` as the remedy), that `--path` is
+relative to the Specification folder, and that SpecFlow's own records (the Specification's
+`specification.yaml`, `.execution/**`, `tasks/index.yaml` and `tasks/<id>/task.yaml`) change during
+the attempt and are committed by SpecFlow, so the agent never edits, reverts or declares them.
+
+**Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
+`header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
+`previous-attempt`, `task-context`,
+`documents`, `document-registration`, `task-types`, `tasks`, `notes`, `notes-handling`,
+`repository-instructions`,
+`repository-knowledge`, `operations-allowed`, `operations-syntax`, `finishing`, `draft-tasks`,
+`rules`; the request appends `owner-answers` and `owner-messages`). Only `header` and
+`finishing` are attempt-specific (the attempt number and the attempt's `--step` and `--attempt`;
+`finishing` gives the attempt's exact `workflow finish` command line, so the agent copies it as it
+is), and both are sent every Turn; every other section is a pure function of its own data, so
+another attempt of the same step renders it identically, and the syntax shows `--attempt <number>`. `operations-allowed` names the allowed writes and reads;
+`operations-syntax` gives their full forms. A section is rendered only when it applies: the document
+type catalogue, the template ids and what the Specification archetype requires
+(`document-registration`) only for a Specification subject whose scope may register or classify a
+document; a Task subject with that scope gets one line pointing to `workflow context` for the types;
+neither when the scope may not register or classify. The scope itself never changes with this.
+
+**Agent notes.** `notes` shows the agent notes of the step context (`StepContext.notes`, ADR 0032
+"Delivery to agents"): the open notes about the subject (a Task step: about its Task; a Specification
+step: about the whole Specification), with why one is open again (reopened with its reason, its
+resolution's Task removed or cancelled, or a conflict), and the notes, whatever their target, that
+an earlier agent attempt of this run resolved or rejected, each with its original observation. `notes-handling` holds the owner's instructions verbatim and the forms of
+`notes list`, `notes read` and the note changes the scope admits; it is rendered only when the scope
+may resolve and reject notes and `notes` is present. `finishing` adds one line counting the open
+notes in scope; it is a reminder, not a gate. Ad-hoc Turns get no brief: `nevo-specflow notes
+--help` carries the same instructions and forms.
+
+**Nothing cut silently.** The handoff is rendered as fields (from step, result, transition,
+artifacts, feedback), never raw JSON. Its feedback is never cut (its budget is the stored feedback
+limit, 16 384 characters); artifacts past their own budget are counted with the read that shows the
+whole handoff (`workflow context <spec> [--task <id>]`, whose text output prints it complete).
+Other free text is cut at 4000 characters with its sha256 and `workflow context ... --json` (which
+holds it), and a list
+(documents, Task context, types, Tasks) is cut between entries, saying how many are left out and
+which read lists them (`specs documents list` for a Specification; `workflow context` for a Task,
+whose documents are the Specification's and the Task's; `tasks list`). A single-line value is bounded
+at 200 characters: a title plainly (`...`), an instruction entry, a reference or a path with
+`[cut at 200 of N characters, sha256 <12 hex>; full text: workflow context ...]`, so the read is
+named and a change past the cut still changes the line.
+
+**Prior work.** The step context carries the work done before the attempt, derived from the run
+records alone (`operations/prior-work.ts`, no stored data of its own); the brief renders it:
+
+- `dependencies` (a Task subject): each direct dependency (`dependsOn`, declared order) with its
+  status and, for every step its run reached, that step's last finished attempt: actor (provider
+  and model for an agent), result, transition, artifacts, feedback (the executor's own account of
+  what it delivered) and, for an agent attempt, its commit. The rule names no step. The brief shows
+  10 dependencies, 1 500 characters of each feedback, 10 artifacts and 30 files of each commit, each
+  cut with its exact count and its read; the content depends only on the dependencies' runs, so it
+  renders the same in every attempt of every step of the Task.
+- `previous-attempt` (attempt 2 or later): the step's own last finished attempt in this run, with
+  its feedback and commit, so a retry in a fresh Session knows its earlier work (left out when the
+  handoff is that very attempt).
+- In `handoff`: who handed over (`handoffAttempt`) and, for an agent attempt, its commit, so a
+  reviewer knows which code state the implementer's feedback describes (the sha only; nothing is
+  verified, #254); then the earlier handoffs a pass-through record did not supersede
+  (`handoffTrail`, see [handoffs across a person's step, a return or a rejection](../workflow/workflow-runs-and-handoffs.md#handoffs-across-a-persons-step-a-return-or-a-rejection)),
+  each labelled with why it was passed on and with the handoff's feedback budget; the brief shows
+  3 of them and counts the rest with `workflow context`.
+
+The commit of an agent attempt is only in its local attempt journal (`AgentCommitSummary`): the
+agent context read fills it (`withAttemptCommits`, `AgentContextSource.attemptCommits`) with the
+sha and the committed files without SpecFlow's own records. It is one batch per read (the
+Specification is resolved once, a settled journal costs one file read) and, for a brief (the agent
+start and a Turn briefed again), only for what the brief shows (`PRIOR_WORK_BRIEF_LIMITS`: 10
+dependencies, 3 earlier handoffs); `workflow context` reads all of them. A person's attempt has no attempt commit;
+an attempt whose journal this Project Home lacks (another clone) is `unknown`, and the brief names
+`git log --grep "Nevo-Attempt: <id>"` (and, for a dependency with such an attempt,
+`git log --grep "Nevo-Task: <id>"`).
+`workflow context` prints all of it complete (text) and holds it in `--json`; that is the read the
+brief names where it cuts.
+
+### Incremental brief
+
+A Turn's request carries only what the native conversation it resumes does not hold yet
+(`brief/incremental.ts`, ADR 0026 D13, owner decisions D1-D3 of 2026-12-09). Dispatch reads the
+Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 of each section of
+`sha256(id + text)`, see [session storage](../ai/session-storage-and-lifecycle.md#durable-model-and-indexed-access)) and compares section by section:
+
+| Section state                                                                                       | In the request                                                   |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| always sent: `header`, `purpose`, `step-instructions`, `handoff`, `operations-allowed`, `finishing` | sent every Turn, whatever was delivered                          |
+| new (not in the registry)                                                                           | sent                                                             |
+| unchanged                                                                                           | left out, named by its title in the `delivery` notice            |
+| changed (A, then B, then A again is a change)                                                       | sent whole, marked updated under its heading                     |
+| delivered earlier, not in this Turn's brief                                                         | withdrawn by name in the `delivery` notice ("No longer applies") |
+| uncertain (sent by a Turn the model never answered), in this Turn's brief                           | sent whole, marked updated under its heading                     |
+| uncertain, not in this Turn's brief                                                                 | withdrawn again by name in the `delivery` notice                 |
+
+The `delivery` notice follows the header: which sections are left out (each still applies) and the
+read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full
+brief. With nothing delivered (a fresh Session, a new native conversation, a compaction) every
+section is new and the request is the full brief, unchanged. The owner's answers and messages are
+appended every time, as before. `previous-attempt` is deduplicated by its digest like any other
+section (it carries the commit sha, which even the Session that ran that attempt never saw). The
+withdrawal rule covers every recorded section: switching a reviewer Session to the task planner
+announces its `step-instructions` withdrawn and sends the changed `role`, `archetype` and
+`operations-syntax`; a narrower scope is always visible in `operations-allowed`, its syntax is sent
+again marked updated and a `document-registration` it no longer admits is withdrawn.
+
+The Turn's start carries `briefDelivery` (every section's digest, `null` for a withdrawn one, and
+the registry `basis` it was composed against; another basis is refused `TURN_CONFLICT`). It is
+recorded only at the model's first answer to the Turn, so a failed send, a Turn interrupted by a
+Runtime restart before dispatch or a process stopped before the model answered never counts as
+delivered: a re-send after it is full; one after a confirmed delivery is incremental. A Turn that
+reached dispatch and ends before the model answered may still have put its request into the native
+conversation, or not (a spawn or sign-in failure comes after the dispatch intent), so its settle
+marks every section it sent differently from the registry (changed, new or withdrawn) uncertain:
+the registry keeps the section with the value `uncertain`, which equals no digest. Rows it sent
+unchanged stay. The next Turn sends an uncertain section whole, marked updated, when it applies and
+withdraws it again when it does not; a confirmed delivery replaces the value as usual. This covers A,
+then B unanswered, then A; A, then its withdrawal unanswered, then A; and a withdrawal whose dispatch
+failed. A Turn that ended before dispatch leaves the registry as it was. The request
+origin names the left-out sections (`omittedSections`); the stored request text is what was sent.
+
+Compaction and native-conversation signals, per provider (verified in code and protocol tests):
+
+| Provider    | New native conversation                                                     | Compaction signal                                                                                               |
+| ----------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Claude      | reserved id, resumed only when confirmed (`persistence/worker.ts`, `start`) | `system/compact_boundary` frame (`providers/claude/protocol.ts`), reported as `context-compacted`               |
+| Codex       | provider-assigned thread, resumed when confirmed                            | `item/completed` of a `contextCompaction` item (`providers/codex/protocol.ts`), reported as `context-compacted` |
+| Antigravity | provider-assigned conversation, resumed when confirmed                      | none in its protocol: no detection is built; the agent recovers with `workflow brief`                           |
+
+**Limitations.** A compaction a provider does not report (Antigravity, or one a provider performs
+without its signal) leaves the registry in place: the next Turn is still incremental and the agent
+relies on the `delivery` notice and `workflow brief`. A native conversation that is confirmed but no
+longer exists on the provider's side cannot be told apart. `workflow brief` prints the brief of the
+attempt's last Turn without the owner's messages and answers that Turn carried (they are in the
+Session's conversation). When the Task context changed since that Turn was bound it prints the
+current brief, first line "Task context changed since this Turn started; sections below reflect the
+current files."; it is refused only without an active agent attempt. A compaction reported within a
+Turn before the model's first answer forgets the registry and the pending delivery, but that Turn's
+request may already lack the left-out sections: the agent relies on the `delivery` notice and
+`workflow brief`; SpecFlow sends no nudge in the middle of a Turn. Owner messages are still marked delivered when the Turn is bound, not when
+the provider takes them (unchanged by this work).
 
 **What the owner sees.** The Turn's request entry carries `origin` (`specflow-step-brief`: subject,
 optional Task, step, attempt, handoff as data, `continuation: true` when the Turn is a Continue
-of the same attempt rather than its start, and `ownerNote`, the owner's note sent with it); the entry's text is the full brief (its content
-reference reads all of it). A fresh Session is titled "<step title> · attempt <n>" (and the Task
+of the same attempt rather than its start, `ownerNote`, the owner's note sent with it, and
+`omittedSections`, the sections an incremental brief left out); the entry's text is the brief as
+sent (its content reference reads all of it). A fresh Session is titled "<step title> · attempt <n>" (and the Task
 title), created in `auto` when the provider runs the model in auto, else `acceptEdits`; a continued
 Session keeps its own mode (the option's `workMode`, by the catalogue's title, which Run with agent
 and Continue show). While the Turn waits on a pending question or permission of its Session,
 `agentAttempt.turn.waitingForOwner` names it (`kind`, `interactionId`). A configured model the
-provider does not list is reported as `modelRequired` with an empty model. After a step returned
+provider does not list is reported as `modelRequired` with an empty model, as is a fresh Session
+whose provider the archetype lists without a model (the Engine's option already says so). An
+option with `providerRequired` (the archetype names no preferred provider) has no provider to judge:
+the check reports it `available`, and a start without the owner's agent is refused
+`WORKFLOW_INPUT_INVALID` before anything is recorded. After a step returned
 (for example a review that requested changes), `handoff` on the projection names the step that
 finished, its transition, label, result and feedback.
 

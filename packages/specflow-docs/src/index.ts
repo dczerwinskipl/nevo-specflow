@@ -60,6 +60,7 @@ export { createReachabilityCache, type ReachabilityCache } from './semantic-inde
 export { semanticStatus } from './semantic-index/status';
 export {
   readCheckoutDocsSettings,
+  readHomeLocalDocsSemantic,
   type CheckoutDocsSettings,
   type ReadCheckoutDocsSettingsOptions,
 } from './reader/settings';

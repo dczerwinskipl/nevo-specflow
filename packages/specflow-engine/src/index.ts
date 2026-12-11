@@ -41,6 +41,10 @@ export {
   type WorkspaceRegistry,
   type WorkspaceRegistryErrorCode,
 } from './project/workspace/registry/registry';
+export {
+  inspectLocalConfigCopy,
+  type LocalConfigCopyState,
+} from './project/workspace/local-config-copy';
 
 export {
   inspectWorkspaceForRead,
@@ -147,6 +151,16 @@ export {
   resumeDocumentChange,
 } from './specs/documents/api';
 export { normalizeDocumentOperationInput } from './specs/documents/changes/plan/request';
+export {
+  SECTION_REFERENCE_SEPARATOR,
+  describeSectionCandidates,
+  documentOutline,
+  resolveDocumentSection,
+  splitSectionReference,
+  type DocumentSection,
+  type DocumentSectionRange,
+  type SectionResolution,
+} from './specs/documents/sections';
 export type { DocumentChangeResult, DocumentWriteOptions } from './specs/documents/write';
 export type { AgentWriteActor, OwnedExecution } from './specs/durable';
 export {

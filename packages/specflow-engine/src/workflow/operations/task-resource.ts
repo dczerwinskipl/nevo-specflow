@@ -386,7 +386,16 @@ export function createTask(
     assertDependencies(dependencies, snapshot, manifest.id, manifest.dependsOn, []);
     assertContextResolved(
       manifest.id,
-      staleReferences(await unresolvedContext(dependencies, input.specId, manifest)),
+      staleReferences(
+        await unresolvedContext(
+          dependencies,
+          input.specId,
+          manifest.id,
+          manifest,
+          undefined,
+          new Map([[TASK_MAIN_DOCUMENT.id, text]]),
+        ),
+      ),
       'Replace or remove them.',
     );
 
@@ -485,6 +494,7 @@ export function editTask(
         await unresolvedContext(
           dependencies,
           input.specId,
+          manifest.id,
           manifest,
           (manifest.context ?? []).filter((entry) => !before.has(keptEntryKey(entry))),
         ),

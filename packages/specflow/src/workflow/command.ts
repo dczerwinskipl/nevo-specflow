@@ -21,18 +21,21 @@ import {
   WorkflowError,
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
-import { Command } from 'commander';
+import { readCurrentAgentBrief } from '@nevo/specflow-runtime';
+import { Command, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
 import { runBrokeredWrite } from '../agent-broker/routing';
 import { runExecution, type ExecutionOutput, type ExecutionSession } from '../execution-session';
 import { localOwner } from '../local-actor';
+import { projectDocumentLookup } from '../project-document-lookup';
 import { parsePositiveInt, readStructuredFile } from '../structured-input';
 import {
   actionLines,
   confirmLines,
   contextLines,
   finishLines,
+  proposalLines,
   rejectLines,
   retryCommitLines,
   returnLines,
@@ -150,7 +153,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     workflow
       .command('context')
       .description(
-        'Show what the active attempt works from: documents, document types and the Task context as references with digests (read-only)',
+        'Show what the active attempt works from: the handoff from the previous step, the earlier work (handoffs a gate passed on, the previous attempt of the step, what the dependencies of the Task delivered, with commits), documents, document types and the Task context as references with digests (read-only)',
       ),
   ).action(async (specId: string, options: CommonOptions) => {
     await run(options, 'read', async ({ engine, workflow: dependencies }) => {
@@ -160,6 +163,27 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         subjectOf(specId, options),
       );
       emit(options, result, contextLines(result));
+    });
+  });
+
+  common(
+    workflow
+      .command('brief')
+      .description(
+        "Print the full brief of the current Turn of the active agent attempt, every section included: the agent's read when its conversation no longer holds a section an incremental brief left out as delivered earlier (read-only)",
+      ),
+  ).action(async (specId: string, options: CommonOptions) => {
+    await run(options, 'read', async ({ engine }) => {
+      const text = await readCurrentAgentBrief({
+        attempts: await openAgentAttempts(engine, { projectDocument: projectDocumentLookup() }),
+        subject: subjectOf(specId, options),
+        projectConfigPath: engine.context.project.projectConfigPath,
+      });
+      if (options.json) {
+        context.stdout(JSON.stringify({ text }));
+      } else {
+        context.stdout(text.trimEnd());
+      }
     });
   });
 
@@ -228,9 +252,18 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       )
       .option(
         '--changed <path>',
-        'Inside an agent Turn: a file you changed outside SpecFlow, checkout-relative (repeatable)',
+        'Inside an agent Turn, optional: a file you changed outside SpecFlow, checkout-relative ' +
+          '(repeatable); the list must equal the changed files. Without it SpecFlow takes the ' +
+          'changed files it detects',
         collect,
         [] as string[],
+      )
+      .addOption(
+        new Option(
+          '--no-changes',
+          'Inside an agent Turn, optional: declare that you changed no file outside SpecFlow; ' +
+            'refused if one changed',
+        ).conflicts('changed'),
       ),
   ).action(
     async (
@@ -244,6 +277,8 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         tasksFile?: string;
         taskDecisionsFile?: string;
         changed: string[];
+        /** `false` with `--no-changes`. */
+        changes: boolean;
       },
     ) => {
       if (context.broker !== undefined) {
@@ -259,26 +294,27 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
             ...(options.task !== undefined ? { taskId: options.task } : {}),
             step: options.step,
             stepAttempt: options.attempt,
-            ...(options.changed.length > 0 ? { changes: { paths: options.changed } } : {}),
+            // Absent: SpecFlow takes the changed files it detects; `--no-changes` declares none.
+            ...(options.changed.length > 0
+              ? { changes: { paths: options.changed } }
+              : !options.changes
+                ? { changes: { paths: [] } }
+                : {}),
           } as BrokerOperation,
-          (value) => {
-            const result = ('result' in value ? value.result : undefined) as
-              { kind?: string; transition?: string } | undefined;
-
-            return [
-              `Proposal ${result?.kind ?? ''}: ${result?.transition ?? ''}. It is applied once this Turn ends; stop now.`,
-            ];
-          },
+          (value) =>
+            value.operation === 'workflow.finish'
+              ? proposalLines(value.result)
+              : [`Unexpected broker answer: ${value.operation}.`],
         );
 
         return;
       }
 
       await run(options, 'change', async ({ workflow: dependencies }) => {
-        if (options.changed.length > 0) {
+        if (options.changed.length > 0 || !options.changes) {
           throw new WorkflowError(
             'WORKFLOW_INPUT_INVALID',
-            '--changed is for an agent finish proposal inside an agent Turn.',
+            '--changed and --no-changes are for an agent finish proposal inside an agent Turn.',
           );
         }
 

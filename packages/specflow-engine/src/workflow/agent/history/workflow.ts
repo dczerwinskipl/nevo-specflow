@@ -1,4 +1,10 @@
-import { findStep, historyOf, isReturnRecord, type AttemptOutcome } from '@nevo/workflow';
+import {
+  findStep,
+  historyOf,
+  isReturnRecord,
+  type AttemptOutcome,
+  type TerminalOutcome,
+} from '@nevo/workflow';
 
 import { runReadRequest } from '../../../project/request-verification-memo';
 import {
@@ -29,6 +35,12 @@ export type WorkflowHistoryItem =
       readonly outcome?: AttemptOutcome;
       /** The label the workflow gives the transition the attempt took ("Breakdown approved"). */
       readonly transitionLabel?: string;
+      /**
+       * Where the transition the attempt took handed the work: the step it went to, or the end of the
+       * workflow. Only for a performed transition (one held for confirmation counts once confirmed),
+       * from the definition the run is pinned to.
+       */
+      readonly transitionTarget?: WorkflowHistoryTransitionTarget;
       /** The owner's decision on a result held for confirmation: who decided it, when, and why. */
       readonly confirmation?: WorkflowHistoryConfirmation;
       /** An agent attempt's own history: its step events and the work it left. */
@@ -42,6 +54,11 @@ export type WorkflowHistoryItem =
       readonly to: string;
       readonly feedback?: string;
     };
+
+/** The target of a performed transition, as {@link WorkflowHistoryItem} names it. */
+export type WorkflowHistoryTransitionTarget =
+  | { readonly kind: 'step'; readonly step: string; readonly stepTitle: string }
+  | { readonly kind: 'terminal'; readonly outcome: TerminalOutcome };
 
 /** A decided confirmation of an attempt's result, as the run records it (a pending one is not). */
 export interface WorkflowHistoryConfirmation {
@@ -122,10 +139,24 @@ async function historyOfSubject(
         : decided?.state === 'rejected'
           ? { state: 'rejected', at: decided.at, actor: decided.actor, feedback: decided.feedback }
           : undefined;
-    const label =
+    const taken =
       step?.kind === 'work' && outcome?.kind === 'transition'
-        ? step.transitions.find((transition) => transition.id === outcome.transition)?.label
+        ? step.transitions.find((transition) => transition.id === outcome.transition)
         : undefined;
+    const label = taken?.label;
+    // Performed: the run moved by it (a result held for confirmation only once confirmed). The
+    // definition is the one the run is pinned to (`loadSubject` refuses a changed one).
+    const performed =
+      taken !== undefined && (decided === undefined || decided.state === 'confirmed');
+    const target: WorkflowHistoryTransitionTarget | undefined = !performed
+      ? undefined
+      : taken.target.kind === 'step'
+        ? {
+            kind: 'step',
+            step: taken.target.step,
+            stepTitle: findStep(definition, taken.target.step)?.title ?? taken.target.step,
+          }
+        : { kind: 'terminal', outcome: taken.target.outcome };
 
     return {
       kind: 'attempt',
@@ -138,6 +169,7 @@ async function historyOfSubject(
       ...(record.actor !== undefined ? { actor: record.actor } : {}),
       ...(record.outcome !== undefined ? { outcome: record.outcome } : {}),
       ...(label !== undefined ? { transitionLabel: label } : {}),
+      ...(target ? { transitionTarget: target } : {}),
       ...(confirmation ? { confirmation } : {}),
       ...(detail ? { agent: detail } : {}),
     };

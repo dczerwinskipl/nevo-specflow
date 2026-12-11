@@ -130,6 +130,11 @@ export const specflowEngineBoundaries = [
       message:
         'Engine may import only the neutral documents vocabulary from @nevo/specflow-contracts/documents (ADR 0012).',
     },
+    {
+      regex: '^@nevo/ai-semantic-search(?:/(?!markdown-sections$)|$)',
+      message:
+        'Engine may import only the pure Markdown section outline from @nevo/ai-semantic-search/markdown-sections (ADR 0012).',
+    },
   ]),
 ];
 

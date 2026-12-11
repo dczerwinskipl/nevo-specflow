@@ -9,8 +9,14 @@ export const specificationActionsKey = (specId: string) =>
 /**
  * What the owner may do with the Specification now (`createTask`, the allowed task types) and how
  * its workflow uses each document (`documentRelations`). A read hook other features may use.
+ * `refetchOnWindowFocus: 'always'` reads it again whenever the tab becomes visible again, however
+ * fresh the last read.
  */
-export function useSpecificationActions(specId: string, enabled = true) {
+export function useSpecificationActions(
+  specId: string,
+  enabled = true,
+  refetchOnWindowFocus: 'always' | false = false,
+) {
   const { taskAuthoringApi } = useAppServices();
   const queryClient = useQueryClient();
   const queryKey = specificationActionsKey(specId);
@@ -19,6 +25,7 @@ export function useSpecificationActions(specId: string, enabled = true) {
     queryKey,
     queryFn: ({ signal }) => taskAuthoringApi.specificationActions(specId, signal),
     enabled,
+    refetchOnWindowFocus,
     // The Overview reads it again every 10 s: offline, its Now says the read failed.
     ...liveReadNetwork(queryClient, queryKey),
   });

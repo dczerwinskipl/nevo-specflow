@@ -36,6 +36,30 @@ describe('parseContextShorthand', () => {
     expect(() => parseContextShorthand(text)).toThrow(/kind/u);
   });
 
+  it('names one section of a document with <id>#<section>, never of a path', () => {
+    expect(parseContextShorthand('spec-doc:architecture#policy-resolution')).toEqual({
+      kind: 'specification-document',
+      id: 'architecture',
+      section: 'policy-resolution',
+      required: true,
+    });
+    expect(parseContextShorthand('task-doc:task#acceptance')).toMatchObject({
+      kind: 'task-document',
+      id: 'task',
+      section: 'acceptance',
+    });
+    expect(
+      parseContextShorthand('project-doc:architecture.workflow.workflow-tasks#context/sections'),
+    ).toMatchObject({ id: 'architecture.workflow.workflow-tasks', section: 'context/sections' });
+    expect(parseContextShorthand('path:docs/a#b.md')).toEqual({
+      kind: 'path',
+      path: 'docs/a#b.md',
+      required: true,
+    });
+    expect(() => parseContextShorthand('spec-doc:architecture#')).toThrow(/section/u);
+    expect(() => parseContextShorthand('spec-doc:#policy')).toThrow(/section/u);
+  });
+
   it('marks a reference as a process artifact with the artifact: prefix', () => {
     expect(parseContextShorthand('artifact:task-doc:findings')).toEqual({
       kind: 'task-document',

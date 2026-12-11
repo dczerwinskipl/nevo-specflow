@@ -1,9 +1,11 @@
-import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { sha256Hex } from '../../../hash';
+import { resolveDocumentSection } from '../../../specs/documents/sections';
 import { EXECUTION_DIRECTORY } from '../../../specs/execution-paths';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
+import { isAbsentFile, regularFileInside } from '../../checkout-paths';
 import { AGENT_CONTEXT_REFERENCE_BYTES_MAX } from '../../limits';
 import type { ContextFileFact, HashBudget } from '../../operations/agent-step-context';
 
@@ -20,20 +22,6 @@ export function isEngineStatePath(path: string, namespaces: readonly string[]): 
   return (
     (segments[0] === SPECIFICATION_ROOT && segments.slice(1, -1).includes(EXECUTION_DIRECTORY)) ||
     namespaces.some((namespace) => path === namespace || path.startsWith(`${namespace}/`))
-  );
-}
-
-/**
- * A reference is a checkout-relative path with `/` separators: no leading `/`, no drive letter, no
- * backslash and no empty, `.` or `..` segment. Anything else never names a file of the checkout.
- */
-export function isCheckoutRelative(path: string): boolean {
-  return (
-    path !== '' &&
-    !path.startsWith('/') &&
-    !path.includes('\\') &&
-    !/^[A-Za-z]:/u.test(path) &&
-    !path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
   );
 }
 
@@ -57,51 +45,65 @@ export async function checkoutSpelling(root: string, path: string): Promise<stri
   return spelled.join('/');
 }
 
-/** Failures that mean "no such file here": the path cannot name one (or names none). */
-const ABSENT_CODES = new Set(['ENOENT', 'ENOTDIR', 'EINVAL', 'ENAMETOOLONG']);
-
 /**
  * A regular file inside the checkout as a reference sees it: its size and the digest of the bytes
  * that were read (size and digest come from the same read). The digest is left out when the file is
  * over the per-file budget or the remaining aggregate `budget`; the caller refuses then. A symlinked
  * file, a folder, a missing file and a path that resolves outside the checkout are not files here.
+ *
+ * With `section` (a document reference that names one section, `resolveDocumentSection`), `bytes`
+ * and `sha256` describe that section's bytes and `section` its full id and lines, so an edit
+ * elsewhere in the file does not change the digest; a section that does not resolve comes back as
+ * `sectionIssue` with the section ids it could mean. The whole file is read either way (and spends
+ * the budget).
  */
 export async function fileFact(
   root: string,
   path: string,
   budget: HashBudget,
+  section?: string,
 ): Promise<ContextFileFact | undefined> {
-  if (!isCheckoutRelative(path)) {
+  const file = await regularFileInside(root, path);
+  if (!file) {
     return undefined;
   }
 
-  const absolute = join(root, ...path.split('/'));
   try {
-    const status = await lstat(absolute);
-    if (!status.isFile()) {
-      return undefined;
-    }
-
-    const inside = relative(await realpath(root), await realpath(absolute));
-    if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
-      return undefined;
-    }
-
     const limit = Math.min(AGENT_CONTEXT_REFERENCE_BYTES_MAX, budget.remaining);
-    if (status.size > limit) {
-      return { path, bytes: status.size };
+    if (file.size > limit) {
+      return { path, bytes: file.size };
     }
 
-    const bytes = await readFile(absolute);
+    const bytes = await readFile(file.absolute);
     if (bytes.length > limit) {
       return { path, bytes: bytes.length };
     }
 
     budget.remaining -= bytes.length;
+    if (section === undefined) {
+      return { path, bytes: bytes.length, sha256: sha256Hex(bytes) };
+    }
 
-    return { path, bytes: bytes.length, sha256: sha256Hex(bytes) };
+    const resolution = resolveDocumentSection(bytes.toString('utf8'), section);
+    if (resolution.kind !== 'found') {
+      return {
+        path,
+        bytes: bytes.length,
+        sectionIssue: { reason: resolution.kind, candidates: resolution.candidates },
+      };
+    }
+
+    const { id, startLine, endLine, text } = resolution.section;
+    const sectionBytes = Buffer.from(text, 'utf8');
+
+    return {
+      path,
+      bytes: sectionBytes.length,
+      sha256: sha256Hex(sectionBytes),
+      section: { id, startLine, endLine },
+    };
   } catch (error) {
-    if (error instanceof Error && 'code' in error && ABSENT_CODES.has(String(error.code))) {
+    if (isAbsentFile(error)) {
       return undefined;
     }
 

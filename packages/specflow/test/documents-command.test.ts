@@ -212,6 +212,53 @@ describe('list and validate', () => {
   });
 });
 
+describe('read <document-id>#<section>', () => {
+  const architecture = [
+    '# Architecture',
+    '',
+    '## Policy resolution',
+    'The effective policy wins.',
+    '',
+    '### Precedence',
+    'Task first.',
+    '',
+    '# API draft',
+    '',
+    '## Policy resolution',
+    'Exposed.',
+    '',
+  ].join('\n');
+  const api = () =>
+    stubApi({
+      readContent: (_engine, _specId, documentId) =>
+        Promise.resolve({ id: documentId, revision: 'doc-1', content: architecture } as never),
+    }).api;
+
+  it('prints only the section with its subsections, and names it in --json', async () => {
+    const human = await run(api(), ['read', SPEC, 'architecture#architecture/policy-resolution']);
+    expect(human.out).toEqual([
+      '## Policy resolution\nThe effective policy wins.\n\n### Precedence\nTask first.\n',
+    ]);
+
+    const json = await run(api(), ['read', SPEC, 'architecture#precedence', '--json']);
+    expect(JSON.parse(json.out[0]!)).toMatchObject({
+      id: 'architecture',
+      revision: 'doc-1',
+      section: { id: 'architecture/policy-resolution/precedence', startLine: 6, endLine: 7 },
+      content: '### Precedence\nTask first.\n',
+    });
+  });
+
+  it('refuses an ambiguous or unknown section, naming the candidates', async () => {
+    await expect(run(api(), ['read', SPEC, 'architecture#policy-resolution'])).rejects.toThrow(
+      'give the full id of one: architecture/policy-resolution, api-draft/policy-resolution',
+    );
+    await expect(run(api(), ['read', SPEC, 'architecture#deployment'])).rejects.toThrow(
+      'its sections: architecture, architecture/policy-resolution, architecture/policy-resolution/precedence, api-draft, api-draft/policy-resolution',
+    );
+  });
+});
+
 describe('Task scope (--task)', () => {
   it('lists and reads the documents of a Task, not of the Specification', async () => {
     const { api, calls } = stubApi();

@@ -90,24 +90,8 @@ export async function readPathFacts(
     kinds.set(path, await entry(join(root, ...path.split('/'))));
   }
 
-  const working = new Map<string, string>();
   const existing = paths.filter((path) => kinds.get(path) === 'file');
-  for (const chunk of chunkPaths(existing)) {
-    const hashed = await deps.run(root, [...deps.exactBytes, 'hash-object', '--', ...chunk]);
-    const lines = hashed.stdout.split('\n').filter(Boolean);
-    if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
-      throw new PathFactsError('hash-object');
-    }
-
-    chunk.forEach((path, index) => {
-      const id = lines[index]!.trim();
-      if (!OBJECT_ID.test(id)) {
-        throw new PathFactsError('hash-object');
-      }
-
-      working.set(path, id);
-    });
-  }
+  const working = await readWorkingBlobIds(deps, root, existing);
 
   // One `ls-tree` per chunk answers for every path at once: a blob entry gives its id, a tree or a
   // submodule entry is not a blob, and no entry means the path is absent. (`rev-parse <rev>:<path>`
@@ -155,6 +139,205 @@ export async function readPathFacts(
     working: workingState(kinds.get(path), working.get(path)),
     head: head.get(path) ?? null,
   }));
+}
+
+/** Attributes that transform blob contents during `git add` in ways `--no-filters` would bypass. */
+const TRANSFORM_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'filter',
+  'ident',
+  'working-tree-encoding',
+]);
+
+interface AutoCrlfIndexCandidate {
+  readonly path: string;
+  readonly workHasCrlf: boolean;
+}
+
+/**
+ * Computes the blob id Git would store for each existing working-tree file, independent of which
+ * commit it will be compared against.
+ *
+ * Normally `git hash-object -- <path>` applies `.gitattributes` just like `git add`, EXCEPT it
+ * does not read the index: for a file already tracked with CRLF (`i/crlf` or `i/mixed`) under
+ * `.gitattributes` `text=auto`, `git add` / `git commit` preserves CRLF whereas `git hash-object`
+ * converts CRLF -> LF.
+ *
+ * For any tracked path with `i/crlf|i/mixed` and `attr/text=auto` (regardless of raw working-tree
+ * EOL, because a clean filter or `working-tree-encoding` can introduce CRLF before EOL handling):
+ * - Inspect all explicitly assigned attributes via `git check-attr -z --all` (which omits
+ *   unspecified attributes, so even an explicit `filter=unspecified` is detected).
+ * - If any of `filter`, `ident`, or `working-tree-encoding` is present, fail closed with a
+ *   non-blob marker rather than risking a false-positive match from either raw bytes or
+ *   index-unaware `hash-object`.
+ * - Otherwise, if the working-tree file has CRLF (`w/crlf|w/mixed`), hash with `--no-filters` so
+ *   the OID matches the preserved CRLF blob Git actually stores.
+ * - Otherwise (no CRLF in working tree and no extra transforms), hash normally with `hash-object`.
+ */
+export async function readWorkingBlobIds(
+  deps: Pick<PathFactsDeps, 'run' | 'exactBytes'>,
+  root: string,
+  existingPaths: readonly string[],
+): Promise<Map<string, string>> {
+  const working = new Map<string, string>();
+  if (existingPaths.length === 0) {
+    return working;
+  }
+
+  const indexCandidates = await findAutoCrlfIndexCandidates(deps, root, existingPaths);
+  const { safe: noFilterPaths, blocked: blockedPaths } =
+    indexCandidates.length === 0
+      ? { safe: [], blocked: [] }
+      : await classifyAutoCrlfCandidates(deps, root, indexCandidates);
+
+  for (const path of blockedPaths) {
+    working.set(path, nonBlobState('auto-crlf-transform'));
+  }
+
+  const handled = new Set([...noFilterPaths, ...blockedPaths]);
+  const standardPaths = existingPaths.filter((path) => !handled.has(path));
+
+  for (const chunk of chunkPaths(standardPaths)) {
+    const hashed = await deps.run(root, [...deps.exactBytes, 'hash-object', '--', ...chunk]);
+    const lines = hashed.stdout.split('\n').filter(Boolean);
+    if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
+      throw new PathFactsError('hash-object');
+    }
+
+    chunk.forEach((path, index) => {
+      const id = lines[index]!.trim();
+      if (!OBJECT_ID.test(id)) {
+        throw new PathFactsError('hash-object');
+      }
+
+      working.set(path, id);
+    });
+  }
+
+  for (const chunk of chunkPaths(noFilterPaths)) {
+    const hashed = await deps.run(root, [
+      ...deps.exactBytes,
+      'hash-object',
+      '--no-filters',
+      '--',
+      ...chunk,
+    ]);
+    const lines = hashed.stdout.split('\n').filter(Boolean);
+    if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
+      throw new PathFactsError('hash-object');
+    }
+
+    chunk.forEach((path, index) => {
+      const id = lines[index]!.trim();
+      if (!OBJECT_ID.test(id)) {
+        throw new PathFactsError('hash-object');
+      }
+
+      working.set(path, id);
+    });
+  }
+
+  return working;
+}
+
+async function findAutoCrlfIndexCandidates(
+  deps: Pick<PathFactsDeps, 'run' | 'exactBytes'>,
+  root: string,
+  paths: readonly string[],
+): Promise<AutoCrlfIndexCandidate[]> {
+  const candidates: AutoCrlfIndexCandidate[] = [];
+  for (const chunk of chunkPaths(paths)) {
+    const listed = await deps.run(root, [
+      ...deps.exactBytes,
+      'ls-files',
+      '--eol',
+      '-z',
+      '--',
+      ...chunk.map((path) => ':(literal)' + path),
+    ]);
+    if (listed.exitCode !== 0) {
+      throw new PathFactsError('ls-files');
+    }
+
+    for (const record of listed.stdout.split('\0').filter(Boolean)) {
+      const tab = record.indexOf('\t');
+      if (tab === -1) {
+        continue;
+      }
+
+      const meta = record.slice(0, tab);
+      const name = record.slice(tab + 1);
+      const candidate = parseAutoCrlfIndexCandidate(meta, name);
+      if (candidate !== undefined) {
+        candidates.push(candidate);
+      }
+    }
+  }
+
+  return candidates;
+}
+
+async function classifyAutoCrlfCandidates(
+  deps: Pick<PathFactsDeps, 'run'>,
+  root: string,
+  candidates: readonly AutoCrlfIndexCandidate[],
+): Promise<{ safe: string[]; blocked: string[] }> {
+  const hasTransform = new Set<string>();
+  for (const chunk of chunkPaths(candidates.map((candidate) => candidate.path))) {
+    // `--all` emits only attributes that are explicitly present on the path, distinguishing
+    // absence from an explicit value literally named `"unspecified"` or `"unset"`.
+    const checked = await deps.run(root, ['check-attr', '-z', '--all', '--', ...chunk]);
+    if (checked.exitCode !== 0) {
+      throw new PathFactsError('check-attr');
+    }
+
+    const parts = checked.stdout.split('\0');
+    for (let index = 0; index + 2 < parts.length; index += 3) {
+      const name = parts[index]!;
+      const attr = parts[index + 1]!;
+      if (TRANSFORM_ATTRIBUTES.has(attr)) {
+        hasTransform.add(name);
+      }
+    }
+  }
+
+  const safe: string[] = [];
+  const blocked: string[] = [];
+  for (const candidate of candidates) {
+    if (hasTransform.has(candidate.path)) {
+      blocked.push(candidate.path);
+    } else if (candidate.workHasCrlf) {
+      safe.push(candidate.path);
+    }
+  }
+
+  return { safe, blocked };
+}
+
+function parseAutoCrlfIndexCandidate(
+  meta: string,
+  path: string,
+): AutoCrlfIndexCandidate | undefined {
+  const attrStart = meta.indexOf('attr/');
+  if (attrStart === -1) {
+    return undefined;
+  }
+
+  const eolTokens = meta.slice(0, attrStart).trim().split(/\s+/u);
+  const indexEol = eolTokens[0];
+  const workEol = eolTokens[1];
+  const attrs = meta
+    .slice(attrStart + 'attr/'.length)
+    .trim()
+    .split(/\s+/u);
+
+  if ((indexEol !== 'i/crlf' && indexEol !== 'i/mixed') || !attrs.includes('text=auto')) {
+    return undefined;
+  }
+
+  return {
+    path,
+    workHasCrlf: workEol === 'w/crlf' || workEol === 'w/mixed',
+  };
 }
 
 function workingState(kind: WorkingEntry | undefined, id: string | undefined): string | null {

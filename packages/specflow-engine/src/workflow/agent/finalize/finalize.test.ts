@@ -327,7 +327,7 @@ describe('finalizeAgentAttempt', () => {
     state.attribution = { paths: [code('b')], incomplete: false };
     state.claimDispatched = true;
     await expect(
-      proposeAgentFinish(dependencies, { turn: turn(), input: {} }),
+      proposeAgentFinish(dependencies, { turn: turn(), input: {}, changes: { paths: [] } }),
     ).rejects.toMatchObject({
       code: 'WORKFLOW_UNDECLARED_CHANGES',
       attribution: { undeclared: ['src/a.ts'] },
@@ -374,6 +374,127 @@ describe('finalizeAgentAttempt', () => {
     state.attribution = { paths: [code('b')], incomplete: false };
     await continueAttempt(fixture);
     expect(journal.journals.get(ATTEMPT_ID)?.turns).toHaveLength(2);
+  });
+
+  describe('the changed files of a proposal', () => {
+    const changed = (path: string, sha = 'b') => ({
+      path,
+      sha256: sha.repeat(64),
+      added: false,
+      status: ' M',
+      area: { kind: 'code' as const },
+    });
+
+    async function proposing(paths = [changed('src/a.ts')]) {
+      const fixture = await agentTurn({ proposal: false });
+      fixture.state.attribution = { paths, incomplete: false };
+      fixture.state.claimDispatched = true;
+
+      return fixture;
+    }
+
+    it('takes the detected files when none are declared, and commits them as judged', async () => {
+      const fixture = await proposing();
+
+      const result = await proposeAgentFinish(fixture.dependencies, { turn: turn(), input: {} });
+
+      expect(result).toMatchObject({
+        kind: 'recorded',
+        changes: { source: 'detected', paths: ['src/a.ts'], gitEnabled: true },
+        notices: [],
+      });
+      expect(fixture.journal.journals.get(ATTEMPT_ID)?.proposal?.changes).toEqual({
+        paths: ['src/a.ts'],
+      });
+      fixture.state.claimDispatched = false;
+      expect((await finalizeAgentAttempt(fixture.dependencies, finalizeInput())).kind).toBe(
+        'finished',
+      );
+      expect(fixture.journal.settled.get(ATTEMPT_ID)?.postActions?.[0]?.declared).toEqual([
+        { path: 'src/a.ts', sha256: 'b'.repeat(64) },
+      ]);
+    });
+
+    it('validates an explicit list as before: matching accepted, mismatching refused', async () => {
+      const fixture = await proposing();
+      const propose = (paths: string[]) =>
+        proposeAgentFinish(fixture.dependencies, { turn: turn(), input: {}, changes: { paths } });
+
+      await expect(propose(['src/a.ts', 'src/b.ts'])).rejects.toMatchObject({
+        code: 'WORKFLOW_UNDECLARED_CHANGES',
+        attribution: { undeclared: [], unchanged: ['src/b.ts'] },
+      });
+      expect(await propose(['src/a.ts'])).toMatchObject({
+        kind: 'recorded',
+        changes: { source: 'declared', paths: ['src/a.ts'] },
+      });
+    });
+
+    it('refuses an explicit empty list while a file changed, and accepts it while none did', async () => {
+      const fixture = await proposing();
+      const none = () =>
+        proposeAgentFinish(fixture.dependencies, {
+          turn: turn(),
+          input: {},
+          changes: { paths: [] },
+        });
+
+      await expect(none()).rejects.toMatchObject({
+        code: 'WORKFLOW_UNDECLARED_CHANGES',
+        attribution: { undeclared: ['src/a.ts'] },
+      });
+      fixture.state.attribution = { paths: [], incomplete: false };
+      expect(await none()).toMatchObject({
+        kind: 'recorded',
+        changes: { source: 'declared', paths: [] },
+      });
+    });
+
+    it('replaces the proposal when the same input meets other changed files', async () => {
+      const fixture = await proposing();
+      await proposeAgentFinish(fixture.dependencies, { turn: turn(), input: {} });
+      fixture.state.attribution = {
+        paths: [changed('src/a.ts'), changed('src/b.ts')],
+        incomplete: false,
+      };
+
+      expect(
+        await proposeAgentFinish(fixture.dependencies, { turn: turn(), input: {} }),
+      ).toMatchObject({ kind: 'replaced', changes: { paths: ['src/a.ts', 'src/b.ts'] } });
+    });
+
+    it('takes no file with Git off and says so', async () => {
+      const fixture = await proposing();
+      fixture.state.attribution = undefined;
+
+      expect(
+        await proposeAgentFinish(fixture.dependencies, { turn: turn(), input: {} }),
+      ).toMatchObject({ changes: { source: 'detected', paths: [], gitEnabled: false } });
+    });
+
+    it('notes a whitespace-only change without refusing, and never fails on the notice', async () => {
+      // The dogfood case: an editor saved a project file with other line endings.
+      const fixture = await proposing([changed('src/a.ts'), changed('App/App.csproj')]);
+      fixture.state.whitespaceOnly = ['App/App.csproj'];
+
+      const result = await proposeAgentFinish(fixture.dependencies, { turn: turn(), input: {} });
+
+      expect(result.kind).toBe('recorded');
+      expect(result.changes.paths).toEqual(['App/App.csproj', 'src/a.ts']);
+      expect(result.notices).toEqual([
+        {
+          code: 'whitespace-only',
+          paths: ['App/App.csproj'],
+          message: expect.stringContaining('App/App.csproj') as unknown,
+        },
+      ]);
+      expect(fixture.journal.journals.get(ATTEMPT_ID)?.proposal?.state).toBe('pending');
+
+      fixture.dependencies.boundary.whitespaceOnly = () => Promise.reject(new Error('git gone'));
+      expect(
+        await proposeAgentFinish(fixture.dependencies, { turn: turn(), input: {} }),
+      ).toMatchObject({ kind: 'replayed', notices: [] });
+    });
   });
 
   it('keeps the claim held and the proposal pending on a busy refusal, which passes', async () => {

@@ -975,9 +975,7 @@ export const RecoveryRequiredLocksTheFormAndNeverCreatesAgain: Story = {
     await expect(canvas.getByText('Środowisko pracy przygotowane')).toBeVisible();
     await expect(canvas.queryByText('workspace-prepared')).toBeNull();
     await expect(canvas.queryByText(/2026-10-20T14:32:08Z/)).toBeNull();
-    await expect(
-      canvas.getByText('Nowe środowisko pracy', { selector: 'dd > span' }),
-    ).toBeVisible();
+    await expect(canvas.getByText('Nowe środowisko pracy', { selector: 'dd > div' })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Sprawdź stan operacji' }));
     await waitFor(() => expect(canvas.queryByText('Tworzenie wymaga dokończenia')).toBeNull());
     // The same operation id was checked; creation itself was sent exactly once.
@@ -1255,10 +1253,8 @@ export const DiagnosticsDescribeTheSentOperation: Story = {
     await waitFor(() => expect(canvas.getByLabelText('Odczyty')).toHaveTextContent('opcje:2'));
     await userEvent.click(canvas.getByRole('button', { name: 'Dane diagnostyczne' }));
     // Q2: the place comes from the sent request, not from the refetched options / current tile.
-    await expect(
-      canvas.getByText('Nowe środowisko pracy', { selector: 'dd > span' }),
-    ).toBeVisible();
-    await expect(canvas.queryByText('Bieżący katalog', { selector: 'dd > span' })).toBeNull();
+    await expect(canvas.getByText('Nowe środowisko pracy', { selector: 'dd > div' })).toBeVisible();
+    await expect(canvas.queryByText('Bieżący katalog', { selector: 'dd > div' })).toBeNull();
   },
 };
 

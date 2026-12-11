@@ -43,6 +43,7 @@ export const SESSION_TABLE_OWNERSHIP: Readonly<Record<string, string | null>> = 
   contents: 'session=?1',
   entries: 'session=?1',
   turns: 'session=?1',
+  brief_deliveries: 'session=?1',
   provider_contexts: 'session=?1',
   // Association sidecar: Tasks before their association row, both before the Session row.
   session_association_tasks: 'session=?1',

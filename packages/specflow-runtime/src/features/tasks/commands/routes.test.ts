@@ -238,32 +238,41 @@ describe('Task command routes', () => {
     expect(Value.Check(WorkflowErrorSchema, response.json())).toBe(true);
   });
 
-  it('answers corrupt state, a busy lock and a Runtime without an Engine with 503', async () => {
-    const corrupt = await listen({
+  // One Runtime per case: each boot compiles every route (about 1.2 s on a fast machine, several
+  // on a loaded runner), so each case keeps the test budget for its own boot.
+  it.each([
+    {
+      name: 'corrupt state',
       commands: fakeCommands([], () => new WorkflowError('WORKFLOW_STATE_CORRUPT', 'At /x.')),
-    });
-    const busy = await listen({
+      code: 'WORKFLOW_STATE_CORRUPT',
+      retry: undefined,
+    },
+    {
+      // Only a busy lock is worth a retry soon.
+      name: 'a busy lock',
       commands: fakeCommands(
         [],
         () => new ProjectControlLockError('CONTROL_LOCK_BUSY', 'The project is busy.'),
       ),
+      code: 'CONTROL_LOCK_BUSY',
+      retry: '1',
+    },
+    {
+      name: 'a Runtime without an Engine',
+      commands: null,
+      code: 'WORKFLOW_UNAVAILABLE',
+      retry: undefined,
+    },
+  ])('answers $name with 503', async ({ commands, code, retry }) => {
+    const { app } = await listen({ commands });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/specs/spec-1/tasks',
+      payload: create,
     });
-    const none = await listen({ commands: null });
-    for (const [app, code, retry] of [
-      [corrupt.app, 'WORKFLOW_STATE_CORRUPT', undefined],
-      [busy.app, 'CONTROL_LOCK_BUSY', '1'],
-      [none.app, 'WORKFLOW_UNAVAILABLE', undefined],
-    ] as const) {
-      const response = await app.inject({
-        method: 'POST',
-        url: '/api/specs/spec-1/tasks',
-        payload: create,
-      });
-      expect(response.statusCode, code).toBe(503);
-      expect(response.json()).toMatchObject({ error: code, code });
-      // Only a busy lock is worth a retry soon.
-      expect(response.headers['retry-after'], code).toBe(retry);
-    }
+    expect(response.statusCode, code).toBe(503);
+    expect(response.json()).toMatchObject({ error: code, code });
+    expect(response.headers['retry-after'], code).toBe(retry);
   });
 
   it('records the trusted local identity with trust local', async () => {

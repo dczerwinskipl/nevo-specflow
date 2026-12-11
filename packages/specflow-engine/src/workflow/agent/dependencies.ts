@@ -24,7 +24,7 @@ import type { AttributionFacts } from './boundary/attribution';
 import { engineAgentContextSource } from './context/engine-source';
 import type { AgentContextSource } from './context/gather';
 import { dirtySetOf, type DirtySetFacts } from './boundary/dirty-set';
-import { engineAttributionFacts } from './boundary/engine-facts';
+import { engineAttributionFacts, engineWhitespaceOnlyPaths } from './boundary/engine-facts';
 import { readAttemptCommitHolds } from './finalize/attempt-commit/holds';
 import { attemptCommitRunner } from './finalize/attempt-commit/run';
 import { ownerStatePaths } from './boundary/owner-state';
@@ -108,6 +108,11 @@ export interface AgentBoundaryDependencies {
    * off. Lock-free.
    */
   facts(workspaceId: string): Promise<AttributionFacts | undefined>;
+  /**
+   * Which of `paths` (tracked, modified files of the checkout) changed only in whitespace or line
+   * endings, for the finish's informational notice; none when Git cannot tell. Never throws.
+   */
+  whitespaceOnly(workspaceId: string, paths: readonly string[]): Promise<readonly string[]>;
 }
 
 /** The lock-held forms the finalize section calls, and what runs after it. */
@@ -182,7 +187,10 @@ export async function openAgentAttempts(
     admission: (owned) => executionClaimAdmission(engine, owned),
     attributedStore: (executionId) => engineExecutionStore(engine, undefined, executionId),
     newId: randomUUID,
-    boundary: { facts: (workspaceId) => engineAttributionFacts(engine, workspaceId) },
+    boundary: {
+      facts: (workspaceId) => engineAttributionFacts(engine, workspaceId),
+      whitespaceOnly: (workspaceId, paths) => engineWhitespaceOnlyPaths(engine, workspaceId, paths),
+    },
     async ledger(workspaceId, specId) {
       const record = await readLedgerRecord(engine.context, workspaceId, {
         kind: 'specification',

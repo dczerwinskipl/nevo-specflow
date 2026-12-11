@@ -165,4 +165,84 @@ describe('ai.reranking configuration', () => {
     );
     expect(() => parse(undefined, { ai: { reranking: input } })).toThrow(/ai.reranking/);
   });
+
+  it.each([
+    // [projectSemantic, homeLocalSemantic, worktreeLocalSemantic, expectedEnabled, expectedSource]
+    [false, undefined, undefined, false, 'project'],
+    [false, true, undefined, false, 'project'],
+    [false, true, true, false, 'project'],
+    [undefined, undefined, undefined, false, 'default'],
+    [undefined, true, undefined, true, 'home-local'],
+    [undefined, false, undefined, false, 'home-local'],
+    [undefined, true, false, false, 'worktree-local'],
+    [undefined, false, true, true, 'worktree-local'],
+    [true, undefined, undefined, true, 'project'],
+    [true, false, undefined, false, 'home-local'],
+    [true, false, true, true, 'worktree-local'],
+    [true, true, false, false, 'worktree-local'],
+  ] as const)(
+    'resolves docs.search.semantic precedence (project=%j, homeLocal=%j, worktreeLocal=%j => %j from %s)',
+    (projectSem, homeSem, wtSem, expected, source) => {
+      const result = parseDocsConfiguration({
+        project:
+          projectSem === undefined ? undefined : { docs: { search: { semantic: projectSem } } },
+        local: wtSem === undefined ? undefined : { docs: { search: { semantic: wtSem } } },
+        homeProject: undefined,
+        homeLocal: homeSem === undefined ? undefined : { docs: { search: { semantic: homeSem } } },
+        projectLabel: 'wt/config.yaml',
+        localLabel: 'wt/local.yaml',
+        homeProjectLabel: 'home/config.yaml',
+        homeLocalLabel: 'home/local.yaml',
+      });
+      expect(result.docs.search.semantic).toBe(expected);
+      expect(result.configSource?.semantic).toBe(source);
+    },
+  );
+
+  it('drops inherited apiKeyEnv when a higher layer changes baseUrl for embeddings or reranking', () => {
+    const embDifferentHost = parse(
+      { ai: { embeddings: { ...endpoint, apiKeyEnv: 'TEAM_KEY' } } },
+      { ai: { embeddings: { baseUrl: 'https://other.example.com/v1' } } },
+    );
+    expect(embDifferentHost.embeddings?.baseUrl).toBe('https://other.example.com/v1');
+    expect(embDifferentHost.embeddings?.apiKeyEnv).toBeUndefined();
+
+    // Same normalized URL (trailing slash / host case) keeps apiKeyEnv.
+    const embSameNormalized = parse(
+      { ai: { embeddings: { ...endpoint, apiKeyEnv: 'TEAM_KEY' } } },
+      { ai: { embeddings: { baseUrl: 'HTTP://127.0.0.1:11434/v1/' } } },
+    );
+    expect(embSameNormalized.embeddings?.apiKeyEnv).toBe('TEAM_KEY');
+
+    // Explicit apiKeyEnv on the new baseUrl is kept.
+    const embExplicitNewKey = parse(
+      { ai: { embeddings: { ...endpoint, apiKeyEnv: 'TEAM_KEY' } } },
+      { ai: { embeddings: { baseUrl: 'https://other.example.com/v1', apiKeyEnv: 'LOCAL_KEY' } } },
+    );
+    expect(embExplicitNewKey.embeddings?.apiKeyEnv).toBe('LOCAL_KEY');
+
+    // Same rule for reranking across Project Home -> worktree local override.
+    const rerankDifferentHost = parseDocsConfiguration({
+      project: undefined,
+      local: { ai: { reranking: { baseUrl: 'http://127.0.0.1:9000' } } },
+      homeProject: {
+        ai: {
+          reranking: {
+            baseUrl: 'http://127.0.0.1:8080',
+            minScore: 0.4,
+            apiKeyEnv: 'HOME_RERANK_KEY',
+          },
+        },
+      },
+      homeLocal: undefined,
+      projectLabel: 'wt/config.yaml',
+      localLabel: 'wt/local.yaml',
+      homeProjectLabel: 'home/config.yaml',
+      homeLocalLabel: 'home/local.yaml',
+    });
+    expect(rerankDifferentHost.reranking).toEqual({
+      baseUrl: 'http://127.0.0.1:9000',
+      minScore: 0.4,
+    });
+  });
 });

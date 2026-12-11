@@ -1,3 +1,5 @@
+import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+
 import type { TaskIndex, TaskManifest } from '../../tasks/resource/model';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
@@ -61,10 +63,28 @@ export interface ExecutionChange {
   readonly runs?: readonly (RecordWrite<TaskRunRecord> & { readonly taskId: string })[];
   readonly documents?: readonly TaskDocumentWrite[];
   /**
+   * Agent notes to create (`.execution/notes/<id>.yaml`, ADR 0031). Create-only: a note is never
+   * rewritten or removed, so a note whose file exists already is refused (`WORKFLOW_STATE_CONFLICT`).
+   * Notes are not part of the {@link ExecutionSnapshot}; {@link WorkflowStore.readNotes} reads them.
+   */
+  readonly notes?: readonly AgentNote[];
+  /**
+   * Events of the notes' lifecycle to create (`.execution/notes/<noteId>.<eventId>.yaml`, ADR 0032).
+   * Create-only like a note: an event whose file exists already is refused
+   * (`WORKFLOW_STATE_CONFLICT`). Read with {@link WorkflowStore.readNotes}.
+   */
+  readonly noteEvents?: readonly AgentNoteEvent[];
+  /**
    * What the change does, in words (`create task api`, `finish step review (attempt 1)`): the
    * subject of its commit (`ExecutionStateCommits`). Not stored in the records.
    */
   readonly summary?: string;
+  /**
+   * The change's operation id (a UUID), also the id of its document operation and commit; absent: a
+   * new random one. An agent note's change takes the note id, so the note's commit can be read by
+   * the note (`readDocumentOperationStatus`), on a replay too. Only for an id no other change took.
+   */
+  readonly operationId?: string;
 }
 
 /** The content of a file: its sha256 and size, or `null` when it does not exist. */
@@ -165,6 +185,20 @@ export interface WorkflowStore {
    * folder of `api` on a case-insensitive filesystem), also one the snapshot does not list.
    */
   taskFolderExists(specId: string, taskId: string): Promise<boolean>;
+  /**
+   * The Specification's agent notes (oldest first) and the events of their lifecycle, with a pending
+   * change laid over. Separate from {@link read}: no workflow operation plans against them (#333). A
+   * note or an event that does not read back fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is
+   * read: the limits are refusals on write only, and merged checkouts may hold more.
+   */
+  readNotes(specId: string): Promise<AgentNoteFiles>;
+}
+
+/** What {@link WorkflowStore.readNotes} reads: the notes, oldest first, and every event of them. */
+export interface AgentNoteFiles {
+  readonly notes: readonly AgentNote[];
+  /** In no particular order; the fold (`workflow/notes/state.ts`) orders them. */
+  readonly events: readonly AgentNoteEvent[];
 }
 
 /** Enough to name what is in a Task folder besides its registered documents. */

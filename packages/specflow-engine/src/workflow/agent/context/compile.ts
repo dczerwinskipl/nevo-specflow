@@ -92,11 +92,25 @@ function compileTaskContext(
   taskId: string,
   facts: readonly ContextEntryFact[],
 ): NonNullable<AgentStepContext['taskContext']> {
-  const unresolved: TaskContextIssue[] = facts.flatMap((fact, index) =>
-    fact.found === undefined && fact.entry.kind !== 'instructions' && fact.entry.required
-      ? [{ index, entry: fact.entry, reason: 'not-found' as const }]
-      : [],
-  );
+  const unresolved: TaskContextIssue[] = facts.flatMap((fact, index): TaskContextIssue[] => {
+    if (fact.entry.kind === 'instructions' || !fact.entry.required) {
+      return [];
+    }
+
+    if (fact.sectionIssue) {
+      return [
+        {
+          index,
+          entry: fact.entry,
+          reason:
+            fact.sectionIssue.reason === 'ambiguous' ? 'section-ambiguous' : 'section-not-found',
+          candidates: fact.sectionIssue.candidates,
+        },
+      ];
+    }
+
+    return fact.found === undefined ? [{ index, entry: fact.entry, reason: 'not-found' }] : [];
+  });
   assertContextResolved(
     taskId,
     unresolved,
@@ -121,6 +135,10 @@ function compileTaskContext(
 
     const ref = entry.kind === 'path' ? entry.path : entry.id;
     const file = fact.found?.file;
+    const section = file?.section;
+    // A section that does not resolve keeps the id the Task declares, so two missing sections of
+    // one document stay two references (in the brief and in the digest).
+    const sectionId = section?.id ?? (entry.kind === 'path' ? undefined : entry.section);
     if (
       file &&
       (file.sha256 === undefined || (!file.files && file.bytes > AGENT_CONTEXT_REFERENCE_BYTES_MAX))
@@ -135,6 +153,8 @@ function compileTaskContext(
       kind: entry.kind,
       ref,
       ...(file?.path !== undefined ? { path: file.path } : {}),
+      ...(sectionId !== undefined ? { section: sectionId } : {}),
+      ...(section ? { startLine: section.startLine, endLine: section.endLine } : {}),
       ...(file ? { bytes: file.bytes } : {}),
       ...(file?.files !== undefined ? { files: file.files } : {}),
       ...(file?.sha256 !== undefined ? { sha256: file.sha256 } : {}),
@@ -149,5 +169,16 @@ function compileTaskContext(
     );
   }
 
-  return { entries, digest: sha256Hex(canonicalJson(entries)) };
+  // A section is pinned by its bytes, not by where it lies: an edit above it moves its lines only.
+  const pinned = entries.map((entry) => {
+    if (entry.kind === 'instructions') {
+      return entry;
+    }
+
+    const { startLine: _startLine, endLine: _endLine, ...rest } = entry;
+
+    return rest;
+  });
+
+  return { entries, digest: sha256Hex(canonicalJson(pinned)) };
 }

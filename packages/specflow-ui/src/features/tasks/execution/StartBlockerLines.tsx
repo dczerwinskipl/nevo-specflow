@@ -114,7 +114,12 @@ export function StartBlockerLines({
         return (
           <InlineNote key={key} tone="danger">
             <span className="font-medium text-content-primary">
-              {t('workflowExecution.blocker.contextUnresolved', { count: blocker.entries.length })}
+              {t(
+                blocker.entries.some((entry) => entry.reason.startsWith('section-'))
+                  ? 'workflowExecution.blocker.contextAttention'
+                  : 'workflowExecution.blocker.contextUnresolved',
+                { count: blocker.entries.length },
+              )}
             </span>
             {see(t('workflowExecution.blocker.seeContext'), links.context)}
           </InlineNote>

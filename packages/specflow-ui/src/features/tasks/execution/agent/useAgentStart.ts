@@ -11,9 +11,16 @@ import { workflowRefusalOf } from '../refusal';
 import { newId } from '../../../../shared/ids/newId';
 import { providerChecking } from './agentAttempt';
 import { POLL_MS } from './usePolling';
+import type { StartedSessionIntent } from './startedSessionIntent';
 
-/** What the owner chose for a fresh Session; a continued Session names nothing. */
-export type AgentChoice = Pick<AgentStepExecutionRequest, 'provider' | 'model' | 'effort'>;
+/**
+ * What the owner chose: where a new attempt works (ADR 0030) and, for a new Session, its agent; a
+ * Continue of the active attempt names nothing.
+ */
+export type AgentChoice = Pick<
+  AgentStepExecutionRequest,
+  'provider' | 'model' | 'effort' | 'session'
+>;
 
 /**
  * What a start answered: the Runtime's result, or `earlier-attempt` when a request whose answer was
@@ -25,7 +32,8 @@ function sameChoice(request: AgentStepExecutionRequest, choice: AgentChoice): bo
   return (
     request.provider === choice.provider &&
     request.model === choice.model &&
-    request.effort === choice.effort
+    request.effort === choice.effort &&
+    JSON.stringify(request.session ?? null) === JSON.stringify(choice.session ?? null)
   );
 }
 
@@ -33,13 +41,16 @@ function sameChoice(request: AgentStepExecutionRequest, choice: AgentChoice): bo
  * Run with agent for one subject: the check the dialog reads when it opens (the Runtime's answer
  * about the checkout and the agent, never cached) and the start. A refusal refreshes the subject too:
  * it usually means the position moved. `handOver` (Hand to agent): the owner's attempt the start
- * ends; the agent's next attempt of the step starts.
+ * ends; the agent's next attempt of the step starts. `intent` (the screen's): what a start that
+ * answered does, settled here at mutation level so it runs even once the dialog is gone (the start
+ * moved the workflow on), and before the refresh.
  */
 export function useAgentStart(
   subject: WorkflowSubjectRef,
   stepId: string,
   open: boolean,
   handOver?: { readonly attempt: number },
+  intent?: StartedSessionIntent<AgentStartOutcome>,
 ) {
   const { workflowExecutionApi } = useAppServices();
   const queryClient = useQueryClient();
@@ -119,6 +130,9 @@ export function useAgentStart(
 
       return send(request);
     },
+    onMutate: () => intent?.arm(),
+    onSuccess: (result, _choice, token) => intent?.settle(token, result),
+    onError: (_error, _choice, token) => intent?.release(token),
     onSettled: () => invalidateAfterTaskChange(queryClient, specId),
   });
 

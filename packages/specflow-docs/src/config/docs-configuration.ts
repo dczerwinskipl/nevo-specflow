@@ -1,8 +1,9 @@
-// The one validation entry for the configuration this package owns: the project-only `docs`
-// namespace plus `ai.embeddings` and optional `ai.reranking` (project and local, local wins per key).
-// The `docs` command and
-// Runtime config loading both call it with the parsed top level of each file, so both entry points
-// apply identical ownership rules. It reads no files and no environment.
+// The one validation entry for the configuration this package owns: the checkout's `docs`
+// namespace, optional local `docs.search.semantic`, and `ai.embeddings` / `ai.reranking`.
+// In a linked worktree, CLI inherits the effective Project Home AI configuration
+// (`homeProject` -> `homeLocal`) and allows conscious local overrides (`local`), while `docs.root`
+// and project-level `docs.search.semantic` remain checkout-specific.
+// It reads no files and no environment.
 
 import {
   mergeRerankingLayers,
@@ -10,7 +11,13 @@ import {
   type RerankingSettings,
 } from '../search/reranking-settings';
 import { DocsConfigError } from '../errors';
-import { parseDocsConfig, type DocsSettings } from './docs-settings';
+import {
+  parseLocalDocsSemantic,
+  parseProjectDocsConfig,
+  resolveSemanticEnabled,
+  type DocsSemanticSource,
+  type DocsSettings,
+} from './docs-settings';
 import {
   embeddingsSection,
   mergeEmbeddingsLayers,
@@ -19,11 +26,20 @@ import {
 } from '../embeddings/embeddings-settings';
 import type { ConfigRecord } from './values';
 
+export type DocsEndpointSource = 'project-home' | 'worktree-override' | 'checkout' | 'none';
+
+export interface DocsConfigSource {
+  readonly semantic: DocsSemanticSource;
+  readonly endpoint: DocsEndpointSource;
+}
+
 export interface DocsConfiguration {
   readonly docs: DocsSettings;
   /** `undefined`: no embedding endpoint is configured. */
   readonly embeddings: EmbeddingsSettings | undefined;
   readonly reranking?: RerankingSettings;
+  /** Where the effective semantic opt-in and embedding endpoint came from (diagnostics). */
+  readonly configSource?: DocsConfigSource;
 }
 
 /** The parsed top level of each configuration file; an absent file is `undefined`. */
@@ -33,6 +49,15 @@ export interface DocsConfigurationSources {
   /** How errors name the files, for example their paths. */
   readonly projectLabel: string;
   readonly localLabel: string;
+  /**
+   * When running in a linked worktree, Project Home's project and local configuration provide the
+   * default effective AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation
+   * `docs.search.semantic`. Absent in Project Home or standalone directories.
+   */
+  readonly homeProject?: ConfigRecord | undefined;
+  readonly homeLocal?: ConfigRecord | undefined;
+  readonly homeProjectLabel?: string;
+  readonly homeLocalLabel?: string;
 }
 
 function inFile<T>(label: string, parse: () => T): T {
@@ -48,19 +73,95 @@ function inFile<T>(label: string, parse: () => T): T {
 }
 
 /**
- * Validate `docs`, `ai.embeddings` and `ai.reranking` and resolve the effective settings. Other namespaces are not
- * read. Throws `DocsConfigError` naming the file and key of the first problem: a local `docs`
- * section, an unknown or invalid key, a secret-like key or value, or an incomplete endpoint.
+ * Validate `docs`, `ai.embeddings` and `ai.reranking` and resolve the effective settings. Other
+ * namespaces are not read. Throws `DocsConfigError` naming the file and key of the first problem:
+ * a project-owned `docs` key in a local file, an unknown or invalid key, a secret-like key or
+ * value, or an incomplete endpoint.
  */
 export function parseDocsConfiguration(sources: DocsConfigurationSources): DocsConfiguration {
   const { project, local, projectLabel, localLabel } = sources;
-  if (local && 'docs' in local) {
-    throw new DocsConfigError(
-      `${localLabel}: documentation configuration is project-owned and cannot be set locally; move 'docs' to ${projectLabel}.`,
+  const linkedWorktree =
+    sources.homeProjectLabel !== undefined || sources.homeLocalLabel !== undefined;
+
+  const parsedProjectDocs = inFile(projectLabel, () => parseProjectDocsConfig(project?.docs));
+
+  if (linkedWorktree) {
+    const homeProjectLabel = sources.homeProjectLabel ?? projectLabel;
+    const homeLocalLabel = sources.homeLocalLabel ?? localLabel;
+
+    const homeLocalSemantic = inFile(homeLocalLabel, () =>
+      parseLocalDocsSemantic(sources.homeLocal?.docs),
     );
+    const worktreeLocalSemantic = inFile(localLabel, () => parseLocalDocsSemantic(local?.docs));
+    const resolvedSemantic = resolveSemanticEnabled(
+      parsedProjectDocs.semanticDeclared,
+      homeLocalSemantic,
+      worktreeLocalSemantic,
+    );
+
+    const homeProjectEmbeddings = inFile(homeProjectLabel, () =>
+      parseEmbeddingsLayer(embeddingsSection(sources.homeProject)),
+    );
+    const homeLocalEmbeddings = inFile(homeLocalLabel, () =>
+      parseEmbeddingsLayer(embeddingsSection(sources.homeLocal)),
+    );
+    const worktreeLocalEmbeddings = inFile(localLabel, () =>
+      parseEmbeddingsLayer(embeddingsSection(local)),
+    );
+    const embeddingsLabel = [
+      homeProjectEmbeddings && homeProjectLabel,
+      homeLocalEmbeddings && homeLocalLabel,
+      worktreeLocalEmbeddings && localLabel,
+    ]
+      .filter(Boolean)
+      .join(' + ');
+    const embeddings = inFile(embeddingsLabel, () =>
+      mergeEmbeddingsLayers(homeProjectEmbeddings, homeLocalEmbeddings, worktreeLocalEmbeddings),
+    );
+
+    const homeProjectReranking = inFile(homeProjectLabel, () =>
+      parseRerankingLayer(sources.homeProject),
+    );
+    const homeLocalReranking = inFile(homeLocalLabel, () => parseRerankingLayer(sources.homeLocal));
+    const worktreeLocalReranking = inFile(localLabel, () => parseRerankingLayer(local));
+    const rerankingLabel = [
+      homeProjectReranking && homeProjectLabel,
+      homeLocalReranking && homeLocalLabel,
+      worktreeLocalReranking && localLabel,
+    ]
+      .filter(Boolean)
+      .join(' + ');
+    const reranking = inFile(rerankingLabel, () =>
+      mergeRerankingLayers(homeProjectReranking, homeLocalReranking, worktreeLocalReranking),
+    );
+
+    const endpointSource: DocsEndpointSource =
+      embeddings === undefined
+        ? 'none'
+        : worktreeLocalEmbeddings !== undefined
+          ? 'worktree-override'
+          : 'project-home';
+
+    return {
+      docs: {
+        root: parsedProjectDocs.settings.root,
+        search: { semantic: resolvedSemantic.enabled },
+      },
+      embeddings,
+      ...(reranking === undefined ? {} : { reranking }),
+      configSource: {
+        semantic: resolvedSemantic.source,
+        endpoint: endpointSource,
+      },
+    };
   }
 
-  const docs = inFile(projectLabel, () => parseDocsConfig(project?.docs));
+  const localSemantic = inFile(localLabel, () => parseLocalDocsSemantic(local?.docs));
+  const resolvedSemantic = resolveSemanticEnabled(
+    parsedProjectDocs.semanticDeclared,
+    localSemantic,
+  );
+
   const projectEmbeddings = inFile(projectLabel, () =>
     parseEmbeddingsLayer(embeddingsSection(project)),
   );
@@ -78,5 +179,16 @@ export function parseDocsConfiguration(sources: DocsConfigurationSources): DocsC
     mergeRerankingLayers(projectReranking, localReranking),
   );
 
-  return { docs, embeddings, ...(reranking === undefined ? {} : { reranking }) };
+  return {
+    docs: {
+      root: parsedProjectDocs.settings.root,
+      search: { semantic: resolvedSemantic.enabled },
+    },
+    embeddings,
+    ...(reranking === undefined ? {} : { reranking }),
+    configSource: {
+      semantic: resolvedSemantic.source,
+      endpoint: embeddings === undefined ? 'none' : 'checkout',
+    },
+  };
 }

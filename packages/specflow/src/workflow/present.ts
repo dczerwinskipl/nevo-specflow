@@ -9,6 +9,7 @@ import type {
   FinishStepResult,
   GateStatus,
   PostActionResult,
+  PriorAttempt,
   RejectAgentResultResult,
   RetryAgentAttemptCommitResult,
   OwnerReturnResult,
@@ -21,6 +22,7 @@ import type {
   WorkflowSubject,
   TakeOverAgentAttemptResult,
 } from '@nevo/specflow-engine';
+import type { AgentBrokerResult } from '@nevo/specflow-contracts/runtime';
 
 /** A step as a person reads it: `Title (id)`, or the id alone when there is no title. */
 export function named(step: { readonly id: string; readonly title?: string }): string {
@@ -338,10 +340,147 @@ export function startLines(result: StartResult): string[] {
   return lines;
 }
 
-/** `workflow context`: what the active attempt works from; references by digest, never content. */
+/** What the previous step handed over, complete: the agent brief points here when it leaves some out. */
+function handoffLines(context: StepContext): string[] {
+  const handoff = context.handoff;
+  if (!handoff) {
+    return [];
+  }
+
+  const feedback = handoff.feedback
+    ? ['Feedback:', ...handoff.feedback.split(/\r?\n/).map((line) => `  ${line}`)]
+    : ['Feedback: none'];
+  if (handoff.kind === 'return') {
+    return [`Handoff: returned to this step at ${handoff.at}`, ...feedback];
+  }
+
+  const from = context.handoffNames?.fromTitle;
+
+  return [
+    `Handoff: from step ${from !== undefined ? `${from} (${handoff.from.step})` : handoff.from.step} attempt ${String(handoff.from.attempt)}, transition ${handoff.transition}${handoff.result !== undefined ? `, result ${handoff.result}` : ''}`,
+    ...(handoff.artifacts.length > 0
+      ? ['Artifacts:', ...handoff.artifacts.map((artifact) => `  ${artifact}`)]
+      : []),
+    ...feedback,
+  ];
+}
+
+const indented = (text: string, depth: string): string[] =>
+  text.split(/\r?\n/).map((line) => `${depth}${line}`);
+
+/** An agent attempt's commit, every file the journal keeps; nothing for a person's attempt. */
+function attemptCommitLines(
+  attempt: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'commit'>,
+  depth: string,
+): string[] {
+  const commit = attempt.commit;
+  if (attempt.actor?.class === 'human' || !commit) {
+    return [];
+  }
+
+  if (commit.state === 'committed') {
+    return [
+      `${depth}Commit: ${commit.sha}${commit.byOwner ? ' (by the owner)' : ''}${
+        commit.files === undefined
+          ? ` (files: git show --stat ${commit.sha})`
+          : commit.truncated
+            ? ` (first ${String(commit.files.length)} files; all: git show --stat ${commit.sha})`
+            : ''
+      }`,
+      ...(commit.files ?? []).map((file) => `${depth}  ${file}`),
+    ];
+  }
+
+  return commit.state === 'unknown'
+    ? [
+        `${depth}Commit: not recorded here${attempt.agentAttemptId !== undefined ? `; git log --grep "Nevo-Attempt: ${attempt.agentAttemptId}"` : ''}`,
+      ]
+    : [`${depth}Commit: ${commit.state}`];
+}
+
+/**
+ * A prior attempt in full, `depth` deep: who, the result, the commit with every file the journal
+ * keeps, the artifacts and every line of its feedback (the full read the brief points to).
+ */
+function priorAttemptLines(attempt: PriorAttempt, depth: string): string[] {
+  const actor = attempt.actor
+    ? attempt.actor.class === 'human'
+      ? 'a person'
+      : `agent ${attempt.actor.provider ?? 'unknown'}${attempt.actor.model !== undefined ? `/${attempt.actor.model}` : ''}`
+    : 'the Engine';
+  const commitLines = attemptCommitLines(attempt, depth);
+
+  return [
+    `${depth}${named({ id: attempt.step, ...(attempt.stepTitle !== undefined ? { title: attempt.stepTitle } : {}) })} attempt ${String(attempt.attempt)} by ${actor}, transition ${attempt.transition}${attempt.result !== undefined ? `, result ${attempt.result}` : ''}${attempt.confirmation !== undefined ? `, ${attempt.confirmation}` : ''}`,
+    ...commitLines,
+    ...(attempt.artifacts.length > 0
+      ? [`${depth}Artifacts:`, ...attempt.artifacts.map((artifact) => `${depth}  ${artifact}`)]
+      : []),
+    ...(attempt.feedback
+      ? [`${depth}Feedback:`, ...indented(attempt.feedback, `${depth}  `)]
+      : [`${depth}Feedback: none`]),
+  ];
+}
+
+/** The prior work of the step context, complete: the trail, the previous attempt, dependencies. */
+function priorWorkLines(context: StepContext): string[] {
+  const lines: string[] = [];
+  // The commit of the attempt that handed over (for a review: the code the feedback is about).
+  const handoffCommit = context.handoffAttempt
+    ? attemptCommitLines(context.handoffAttempt, '  ')
+    : [];
+  if (handoffCommit.length > 0) {
+    lines.push('Handed over by the attempt with:', ...handoffCommit);
+  }
+
+  for (const entry of context.handoffTrail ?? []) {
+    lines.push(`Earlier handoff (passed on by ${entry.passedThroughBy}):`);
+    const handoff = entry.handoff;
+    lines.push(
+      ...(handoff.kind === 'attempt'
+        ? priorAttemptLines(handoff.attempt, '  ')
+        : [
+            `  The owner's ${handoff.by} at ${handoff.at}`,
+            ...(handoff.feedback
+              ? ['  Feedback:', ...indented(handoff.feedback, '    ')]
+              : ['  Feedback: none']),
+          ]),
+    );
+  }
+
+  if (context.previousAttempt) {
+    lines.push(
+      'Previous attempt of this step:',
+      ...priorAttemptLines(context.previousAttempt, '  '),
+    );
+  }
+
+  const dependencies = context.dependencies ?? [];
+  if (dependencies.length > 0) {
+    lines.push(`Dependencies (${String(dependencies.length)}):`);
+  }
+
+  for (const dependency of dependencies) {
+    lines.push(
+      `  ${dependency.id}${dependency.title !== undefined ? ` ${dependency.title}` : ''}: ${dependency.status}${
+        dependency.state !== undefined ? `, ${dependency.state}` : ''
+      }${dependency.outcome !== undefined ? ` (${dependency.outcome})` : ''}`,
+      ...dependency.steps.flatMap((step) => priorAttemptLines(step, '    ')),
+    );
+  }
+
+  return lines;
+}
+
+/**
+ * `workflow context`: what the active attempt works from; references by digest, never content. The
+ * handoff and the prior work are printed complete: this is the read the brief names where it cuts.
+ */
 export function contextLines(context: StepContext): string[] {
   const lines = [
     `Context: ${subjectLabel(context.subject)}, step ${named(context.step)} (attempt ${context.attempt})`,
+    ...handoffLines(context),
+    ...priorWorkLines(context),
   ];
   const agent = context.agent;
   if (!agent) {
@@ -368,7 +507,9 @@ export function contextLines(context: StepContext): string[] {
       lines.push(
         entry.kind === 'instructions'
           ? `  instructions${entry.required ? '' : ' (optional)'}: ${entry.text}`
-          : `  ${entry.kind} ${entry.ref}${entry.path !== undefined ? ` -> ${entry.path}` : ''}` +
+          : `  ${entry.kind} ${entry.ref}${entry.section !== undefined ? `#${entry.section}` : ''}` +
+              `${entry.path !== undefined ? ` -> ${entry.path}` : ''}` +
+              `${entry.startLine !== undefined ? `:${String(entry.startLine)}-${String(entry.endLine)}` : ''}` +
               `${entry.sha256 !== undefined ? ` sha256:${entry.sha256.slice(0, 12)} ${String(entry.bytes)} bytes` : ''}` +
               `${entry.required ? '' : ' (optional)'}${entry.missing ? ' (missing)' : ''}`,
       );
@@ -388,6 +529,43 @@ export function finishLines(result: FinishStepResult): string[] {
     // The finish is recorded either way; the commit of the state reports on its own line: a failure,
     // or the state it left uncommitted because someone edited it since the Engine wrote it.
     ...postActionLines(result.postActions ?? []),
+  ];
+}
+
+/** The answer to an agent's finish proposal (`workflow finish` inside an agent Turn). */
+export type FinishProposalResult = Extract<
+  AgentBrokerResult,
+  { operation: 'workflow.finish' }
+>['result'];
+
+const PROPOSAL_PATHS_SHOWN = 100;
+
+/**
+ * `workflow finish` inside an agent Turn: the recorded proposal, the changed files it carries (what
+ * the attempt commit takes besides SpecFlow's own files), its informational notices, and that
+ * another finish of the Turn replaces it until the Turn ends.
+ */
+export function proposalLines(result: FinishProposalResult): string[] {
+  const { changes } = result;
+  const shown = changes.paths.slice(0, PROPOSAL_PATHS_SHOWN);
+  const more = changes.paths.length - shown.length;
+  const files = !changes.gitEnabled
+    ? ['Changed files: not tracked (the project does not use Git; SpecFlow commits nothing).']
+    : changes.paths.length === 0
+      ? [
+          `Changed files outside SpecFlow (${changes.source}): none; only SpecFlow's own files are committed.`,
+        ]
+      : [
+          `Changed files outside SpecFlow (${changes.source}), committed with this attempt:`,
+          ...shown.map((path) => `- ${path}`),
+          ...(more > 0 ? [`- and ${String(more)} more (see --json)`] : []),
+        ];
+
+  return [
+    `Proposal ${result.kind}: ${result.transition}.`,
+    ...files,
+    ...result.notices.map((notice) => `Note: ${notice.message}`),
+    'It is applied once this Turn ends; until then finishing again replaces it. Stop now, unless you change something and finish again.',
   ];
 }
 

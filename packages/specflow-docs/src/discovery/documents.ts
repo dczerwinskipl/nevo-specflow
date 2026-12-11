@@ -1,6 +1,10 @@
 // `list` / `find` / `get` / `context` over a validated corpus.
 
-import { splitMarkdownSections, type MarkdownSection } from '@nevo/ai-semantic-search';
+import {
+  markdownSectionEndLine,
+  splitMarkdownSections,
+  type MarkdownSection,
+} from '@nevo/ai-semantic-search';
 
 import { isProposal } from '../config/docs-file';
 import type { DocsCorpus } from '../corpus/corpus';
@@ -197,8 +201,7 @@ export function getDocumentReads(
     const { sections, byId, lines, bodyLine } = outline(id);
     const index = byId.get(sectionId)!;
     const section = sections[index]!;
-    const next = sections.slice(index + 1).find((other) => !other.id.startsWith(`${sectionId}/`));
-    const end = next === undefined ? lines.length : next.startLine - 1;
+    const end = markdownSectionEndLine(sections, index, lines.length);
 
     return {
       ...entry,

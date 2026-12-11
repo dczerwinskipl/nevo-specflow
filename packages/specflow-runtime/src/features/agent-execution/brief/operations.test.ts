@@ -23,6 +23,15 @@ describe('brief operations', () => {
     ).toBe(true);
   });
 
+  it("lists notes add for an ad-hoc Turn of a Specification's Session (ADR 0031)", () => {
+    const notes = writeOperations(scope, form).find((operation) => operation.path === 'notes add');
+
+    expect(notes?.form).toBe(
+      'nevo-specflow notes add S1 --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id>] [--ref <path[:line[-endLine]]>]',
+    );
+    expect(notes?.purpose).not.toMatch(/your attempt/);
+  });
+
   it('lists only the classify write for a classify-only scope', () => {
     const narrowed = { ...scope, operations: ['documents.classify'] as const };
 
@@ -48,11 +57,32 @@ describe('brief operations', () => {
     expect(meaning('--tasks-file')).not.toBe('');
   });
 
+  it('lets a Task-drafting step set the context of its Tasks, sections included', () => {
+    const drafting = writeOperations(
+      { ...scope, operations: ['tasks.create', 'tasks.edit'] as const },
+      form,
+    );
+
+    expect(drafting).toHaveLength(2);
+    for (const operation of drafting) {
+      expect(operation.form).toContain('[--context <kind:value>] [--context-file <file>]');
+      expect(operation.options.map((option) => option.flags)).toContain('--context <kind:value>');
+    }
+
+    expect(
+      AGENT_COMMAND_USAGE['tasks create']!.options.find((option) => option.long === '--context')!
+        .description,
+    ).toContain('<id>#<section>');
+  });
+
   it('adds --task for a Task subject and --template only with template ids', () => {
+    // The document writes (agent notes name no subject: --target-task, --task of a resolution).
     const task = writeOperations(
       {
         ...scope,
-        operations: scope.operations.filter((operation) => operation !== 'documents.authoring'),
+        operations: scope.operations.filter(
+          (operation) => operation !== 'documents.authoring' && !operation.startsWith('notes.'),
+        ),
       },
       { specId: 'S1', taskId: 'T1', templateIds: ['t'] },
     ).map((operation) => operation.form);

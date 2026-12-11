@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createBm25Index } from './bm25';
-import { RRF_K, reciprocalRankFusion } from './rrf';
+import { RRF_K, reciprocalRankFusion, weightedReciprocalRankFusion } from './rrf';
 import { tokenize } from './tokenize';
 
 describe('tokenize', () => {
@@ -60,5 +60,16 @@ describe('reciprocal rank fusion', () => {
 
     expect(fused.map((entry) => entry.id)).toEqual(['x', 'y']);
     expect(fused[0]!.score).toBe(fused[1]!.score);
+  });
+
+  it('applies per-list weights and ignores duplicate ids within the same list', () => {
+    const fused = weightedReciprocalRankFusion([
+      { ids: ['a', 'a', 'b'], weight: 1.0 },
+      { ids: ['b', 'a'], weight: 0.75 },
+    ]);
+
+    expect(fused.map((entry) => entry.id)).toEqual(['a', 'b']);
+    expect(fused[0]!.score).toBeCloseTo(1.0 / (RRF_K + 1) + 0.75 / (RRF_K + 2), 12);
+    expect(fused[1]!.score).toBeCloseTo(1.0 / (RRF_K + 2) + 0.75 / (RRF_K + 1), 12);
   });
 });

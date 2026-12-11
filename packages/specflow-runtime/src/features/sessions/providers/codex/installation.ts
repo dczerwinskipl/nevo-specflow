@@ -4,6 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import type { Invocation } from '../driver';
 import { SessionError } from '../../errors';
 import {
+  WINDOWS_BASE_ENVIRONMENT,
   createInvocationScope,
   launchOwnedProcess,
   projectProviderEnvironment,
@@ -156,26 +157,8 @@ export async function inspectCodexInstallation(options: {
     unavailable();
   }
 
-  const base =
-    options.environment ??
-    projectProviderEnvironment({ host: process.env, inherit: ['PROGRAMDATA'] });
-  if (
-    Object.keys(base.values).some(
-      (key) =>
-        ![
-          'PATH',
-          'PATHEXT',
-          'SYSTEMROOT',
-          'WINDIR',
-          'USERPROFILE',
-          'APPDATA',
-          'LOCALAPPDATA',
-          'TEMP',
-          'TMP',
-          'PROGRAMDATA',
-        ].includes(key),
-    )
-  ) {
+  const base = options.environment ?? projectProviderEnvironment({ host: process.env });
+  if (Object.keys(base.values).some((key) => !WINDOWS_BASE_ENVIRONMENT.includes(key))) {
     unavailable();
   }
 

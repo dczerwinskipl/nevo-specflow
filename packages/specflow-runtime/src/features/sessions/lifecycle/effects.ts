@@ -26,6 +26,11 @@ export interface SessionEffectClaim {
 }
 export interface SessionEffects {
   admit(identity: SessionEffectIdentity): Promise<SessionEffectClaim>;
+  /**
+   * Whether another unsettled writer currently holds the exclusive write lock for `workspace`.
+   * Advisory for read-only conversation fallback and UI notice; write admission remains authoritative.
+   */
+  hasActiveWriter?(workspace: string, options?: { excludeSessionId?: string }): Promise<boolean>;
   reconcile(identity: SessionEffectIdentity & { nativeDispatched: boolean }): Promise<
     | {
         process: 'stopped';

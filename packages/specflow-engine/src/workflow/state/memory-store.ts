@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import type { AgentNote } from '@nevo/specflow-contracts/documents';
+
 import { sha256Hex } from '../../hash';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { canonicalJson } from '../../specs/definitions/resolved-catalogue';
@@ -7,9 +9,22 @@ import { serializeTaskIndex, serializeTaskManifest } from '../../tasks/resource/
 import { TASK_MANIFEST_FILE, type TaskIndex, type TaskManifest } from '../../tasks/resource/model';
 
 import { WorkflowError } from '../errors';
+import {
+  byCreation,
+  parseAgentNote,
+  parseAgentNoteEvent,
+  serializeAgentNote,
+  serializeAgentNoteEvent,
+} from './note-codec';
 import { serializeSpecificationRecord, serializeTaskRunRecord } from './codec';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
-import type { AppliedExecutionChange, ExecutionSnapshot, Versioned, WorkflowStore } from './store';
+import type {
+  AgentNoteFiles,
+  AppliedExecutionChange,
+  ExecutionSnapshot,
+  Versioned,
+  WorkflowStore,
+} from './store';
 import {
   assertChangeIdentity,
   assertNoNewIssues,
@@ -26,6 +41,10 @@ interface SpecState {
   runs: Map<string, Versioned<TaskRunRecord>>;
   /** The other files of the Task folders: Task id → folded path → text. */
   documents: Map<string, Map<string, string>>;
+  /** The agent notes by id, as stored (their text). */
+  notes: Map<string, string>;
+  /** The events of the notes' lifecycle by `<noteId>.<eventId>`, as stored (their text). */
+  noteEvents: Map<string, string>;
 }
 
 const versioned = <T>(value: T): Versioned<T> => ({
@@ -57,6 +76,8 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
     manifests: new Map(),
     runs: new Map(),
     documents: new Map(),
+    notes: new Map(),
+    noteEvents: new Map(),
   });
   /** The state to read: the stored one, or an empty one that is not stored. */
   const readState = (specId: string): SpecState => specs.get(specId) ?? emptyState();
@@ -122,6 +143,21 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
       files.set(foldPathKey(path), text);
     },
     read: (specId) => settled(() => snapshotOf(specId, readState(specId))),
+    readNotes: (specId) =>
+      settled((): AgentNoteFiles => {
+        const state = readState(specId);
+
+        return {
+          notes: [...state.notes]
+            .map(([id, text]): AgentNote => parseAgentNote(text, id))
+            .sort(byCreation),
+          events: [...state.noteEvents].map(([key, text]) => {
+            const [noteId = '', eventId = ''] = key.split('.');
+
+            return parseAgentNoteEvent(text, noteId, eventId);
+          }),
+        };
+      }),
     taskFolderExists: (specId, taskId) =>
       settled(() =>
         folderIds(readState(specId)).some((id) => foldPathKey(id) === foldPathKey(taskId)),
@@ -167,6 +203,31 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
             );
           }
         }
+
+        for (const note of change.notes ?? []) {
+          if (state.notes.has(note.id)) {
+            throw new WorkflowError(
+              'WORKFLOW_STATE_CONFLICT',
+              `The agent note "${note.id}" exists already.`,
+            );
+          }
+        }
+
+        for (const event of change.noteEvents ?? []) {
+          if (state.noteEvents.has(`${event.noteId}.${event.id}`)) {
+            throw new WorkflowError(
+              'WORKFLOW_STATE_CONFLICT',
+              `The change "${event.id}" of the agent note "${event.noteId}" exists already.`,
+            );
+          }
+        }
+
+        const noteTexts = (change.notes ?? []).map(
+          (note) => [note.id, serializeAgentNote(note)] as const,
+        );
+        const eventTexts = (change.noteEvents ?? []).map(
+          (event) => [`${event.noteId}.${event.id}`, serializeAgentNoteEvent(event)] as const,
+        );
 
         if (change.specification) {
           serializeSpecificationRecord(change.specification.next);
@@ -222,15 +283,25 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
           state.runs.set(write.taskId, versioned(write.next));
         }
 
+        for (const [id, text] of noteTexts) {
+          state.notes.set(id, text);
+        }
+
+        for (const [key, text] of eventTexts) {
+          state.noteEvents.set(key, text);
+        }
+
         // No pending change to recover: a change is applied whole or not at all.
         const writes =
           change.specification !== undefined ||
           change.index !== undefined ||
           (change.manifests ?? []).length > 0 ||
           (change.runs ?? []).length > 0 ||
-          (change.documents ?? []).length > 0;
+          (change.documents ?? []).length > 0 ||
+          noteTexts.length > 0 ||
+          eventTexts.length > 0;
 
-        return writes ? { operationId: randomUUID() } : {};
+        return writes ? { operationId: change.operationId ?? randomUUID() } : {};
       }),
   };
 }

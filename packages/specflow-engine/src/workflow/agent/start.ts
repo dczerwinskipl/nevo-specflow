@@ -17,11 +17,16 @@ import {
   agentAttemptBindingOf,
   type AgentActor,
   type AgentAttemptBinding,
+  type WorkflowRun,
   type WorkflowSubject,
 } from '../state/model';
+import { chosenCandidate, sessionChoices, type SessionSelection } from '../continuation/sessions';
+import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
 import { agentContextInSection, resolveStepProfile, stepContextInSection } from './context/read';
+import { withAttemptCommits } from './context/attempt-commits';
+import { PRIOR_WORK_BRIEF_LIMITS } from '../operations/prior-work';
 import type { AgentAttemptDependencies } from './dependencies';
 import {
   AGENT_ATTEMPT_JOURNAL_VERSION,
@@ -68,8 +73,11 @@ export interface StartAgentAttemptInput {
      */
     readonly ownerMessages?: readonly string[];
   };
-  /** The launch of a new attempt (D18): fresh or continued Session, and the chosen effort. */
-  readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
+  /**
+   * The launch of a new attempt (D18): the Session it works in (a new one, or an existing one the
+   * step's Session choices offer, ADR 0030) and the chosen effort. Absent: a new Session.
+   */
+  readonly launch?: { readonly session: SessionSelection; readonly effort?: string };
 }
 
 export interface StartAgentAttemptResult {
@@ -121,6 +129,64 @@ function assertBindingInput(input: StartAgentAttemptInput): void {
     );
   }
 }
+
+/**
+ * A new attempt works only in a Session the step's Session choices allow (ADR 0030), judged in the
+ * start's section on the run as it is, so a choice made on an older reading never lands: a new
+ * Session is one no attempt of the run worked in, a continued one is a candidate the archetype's
+ * policy and providers allow, run by its own provider. What only the Runtime knows (the Session
+ * exists, is idle, its provider is ready) the Runtime judged before.
+ */
+function assertSessionAllowed(
+  catalogue: AgentAttemptDependencies['workflow']['catalogue'],
+  step: WorkStep,
+  before: { readonly run: WorkflowRun; readonly definition: WorkflowDefinition },
+  input: StartAgentAttemptInput,
+): void {
+  const selection: SessionSelection = input.launch?.session ?? { kind: 'fresh' };
+  const { sessionId, provider } = input.actor.details;
+  const refuse = (message: string): never => {
+    throw new WorkflowError('WORKFLOW_EXECUTOR_NOT_ALLOWED', message);
+  };
+
+  if (selection.kind === 'fresh') {
+    if (before.run.attempts.some((record) => sessionOf(record) === sessionId)) {
+      refuse('A new Session was asked for, but an attempt of this run worked in this one already.');
+    }
+
+    return;
+  }
+
+  if (selection.sessionId !== sessionId) {
+    refuse('The agent of the attempt works in another Session than the one chosen.');
+  }
+
+  const archetype = catalogue.archetype(step.annotations.archetype ?? '');
+  const candidate = archetype
+    ? chosenCandidate(
+        sessionChoices({ run: before.run, definition: before.definition, step, archetype }),
+        selection,
+      )
+    : undefined;
+  if (!candidate) {
+    return refuse(`The Session ${selection.sessionId} is not one this step may continue.`);
+  }
+
+  if (candidate.refusal !== undefined) {
+    return refuse(
+      candidate.refusal === 'session-policy'
+        ? `The agent role "${archetype!.id}" may not work in the Session ${selection.sessionId} (its session policy).`
+        : `The agent role "${archetype!.id}" does not list the provider of the Session ${selection.sessionId}.`,
+    );
+  }
+
+  if (candidate.provider !== provider) {
+    refuse('A continued Session keeps its own agent.');
+  }
+}
+
+const sessionOf = (record: WorkflowRun['attempts'][number]): string | undefined =>
+  record.actor?.class === 'agent' ? record.actor.details.sessionId : undefined;
 
 /**
  * Start an agent attempt (agent step execution), or continue the active one with a new Turn (`expected` names
@@ -216,7 +282,8 @@ async function startInOperation(
           // refused start: Hand to agent refuses the owner's own work in the step
           // (`WORKFLOW_OWNER_WORK_UNCOMMITTED`), every new attempt the owner's workflow state its
           // commit does not take (`WORKFLOW_OWNER_STATE_UNCOMMITTED`).
-          admit: async (step) => {
+          admit: async (step, before) => {
+            assertSessionAllowed(workflow.catalogue, step, before, input);
             await admitAgentTurn(dependencies, {
               subject,
               workspaceId: input.workspaceId,
@@ -261,7 +328,11 @@ async function startInOperation(
       // a baseline the Engine can attribute (B3), with the owner's workflow state committed, and the
       // agent context is read, once. The brief is rendered from it and its digest is recorded, so
       // what the attempt and its Turn record is what the agent is briefed with.
-      async admit(step) {
+      async admit(step, before) {
+        if (fresh) {
+          assertSessionAllowed(workflow.catalogue, step, before, input);
+        }
+
         const facts = await admitAgentTurn(dependencies, {
           subject,
           workspaceId: input.workspaceId,
@@ -284,7 +355,7 @@ async function startInOperation(
           ...(input.launch !== undefined
             ? {
                 launch: {
-                  session: input.launch.session,
+                  session: input.launch.session.kind,
                   ...(input.launch.effort !== undefined ? { effort: input.launch.effort } : {}),
                 },
               }
@@ -302,7 +373,14 @@ async function startInOperation(
 
     const binding = await bindTurn(dependencies, input, agent.taskContext?.digest);
 
-    return { kind: started.kind, subject, context: { ...started.context, agent }, binding };
+    // The commits of the agent attempts its prior work names, from their local journals.
+    const context = await withAttemptCommits(
+      dependencies.context,
+      started.context,
+      PRIOR_WORK_BRIEF_LIMITS,
+    );
+
+    return { kind: started.kind, subject, context: { ...context, agent }, binding };
   });
 }
 
@@ -460,10 +538,36 @@ export interface AgentTurnContextInput {
  * failure between the start and the dispatch): read now, and refused (`WORKFLOW_STATE_CONFLICT`)
  * unless its Task context digest is the one the Turn was bound with. Read-only.
  */
-export function readAgentTurnContext(
+export async function readAgentTurnContext(
   dependencies: AgentAttemptDependencies,
   input: AgentTurnContextInput,
 ): Promise<StepContext & { readonly agent: AgentStepContext }> {
+  const { context, contextChanged } = await readTurnContext(dependencies, input);
+  if (contextChanged) {
+    assertBriefedContext(context.turn, context.agent.taskContext?.digest);
+  }
+
+  return context.value;
+}
+
+/**
+ * The step context of a bound Turn read now, for `workflow brief` (the agent's read of its current
+ * brief): like {@link readAgentTurnContext}, but a Task context that changed since the Turn was bound
+ * is reported (`contextChanged`) instead of refused, so the agent reads the current one. Read-only.
+ */
+export async function readCurrentAgentTurnContext(
+  dependencies: AgentAttemptDependencies,
+  input: AgentTurnContextInput,
+): Promise<{
+  readonly context: StepContext & { readonly agent: AgentStepContext };
+  readonly contextChanged: boolean;
+}> {
+  const { context, contextChanged } = await readTurnContext(dependencies, input);
+
+  return { context: context.value, contextChanged };
+}
+
+function readTurnContext(dependencies: AgentAttemptDependencies, input: AgentTurnContextInput) {
   const { workflow } = dependencies;
 
   return workflow.serialize(async () => {
@@ -476,10 +580,17 @@ export function readAgentTurnContext(
       );
     }
 
-    const context = await stepContextInSection(workflow, dependencies.context, input.subject);
+    const context = await stepContextInSection(
+      workflow,
+      dependencies.context,
+      input.subject,
+      PRIOR_WORK_BRIEF_LIMITS,
+    );
     const agent = context.agent!;
-    assertBriefedContext(turn, agent.taskContext?.digest);
 
-    return { ...context, agent };
+    return {
+      context: { turn, agent, value: { ...context, agent } },
+      contextChanged: turn.contextDigest !== agent.taskContext?.digest,
+    };
   });
 }

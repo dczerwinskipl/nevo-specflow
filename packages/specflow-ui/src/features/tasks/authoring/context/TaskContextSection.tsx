@@ -44,6 +44,7 @@ import {
   entryDetails,
   entryName,
   entryState,
+  isSectionProblem,
   kindIcon,
   type ContextNames,
 } from './contextPresentation';
@@ -185,10 +186,18 @@ export function TaskContextSection(props: TaskContextSectionProps) {
         {view.blocking.length > 0 ? (
           <InlineNote tone="danger">
             <span className="font-medium text-content-primary">
-              {t('taskAuthoring.context.blocking', {
-                count: view.blocking.length,
-                names: view.blocking.map((row) => entryName(row.entry, names)).join(', '),
-              })}
+              {t(
+                view.blocking.some(
+                  (row) =>
+                    row.problem?.kind === 'unresolved' && isSectionProblem(row.problem.reason),
+                )
+                  ? 'taskAuthoring.context.blockingAttention'
+                  : 'taskAuthoring.context.blocking',
+                {
+                  count: view.blocking.length,
+                  names: view.blocking.map((row) => entryName(row.entry, names)).join(', '),
+                },
+              )}
             </span>{' '}
             {t('taskAuthoring.context.blockingBody', { count: view.blocking.length })}
           </InlineNote>

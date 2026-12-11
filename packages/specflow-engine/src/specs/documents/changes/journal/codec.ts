@@ -14,6 +14,7 @@ import {
   DOCUMENT_COMMIT_MODES,
   type DocumentChangeJournal,
   type DocumentChangeOutcome,
+  UNCOMMITTED_COMMIT_BLOCKED,
 } from './model';
 import {
   OBJECT_ID,
@@ -358,7 +359,10 @@ function isValidStageFields(value: Record<string, unknown>): boolean {
     } else if (outcome === 'uncommitted') {
       if (
         has('sha') ||
-        !(UNCOMMITTED_REASONS as readonly string[]).includes(value.reason as string)
+        !(
+          (UNCOMMITTED_REASONS as readonly string[]).includes(value.reason as string) ||
+          (value.reason === UNCOMMITTED_COMMIT_BLOCKED && has('blockedBy'))
+        )
       ) {
         return false;
       }

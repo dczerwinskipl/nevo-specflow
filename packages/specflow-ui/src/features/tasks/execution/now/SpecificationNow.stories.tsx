@@ -42,10 +42,12 @@ export const ThreeParallel: Story = {
   args: { scenario: 'parallel' },
   play: async ({ canvasElement }) => {
     const needsYou = await findGroup(canvasElement, 'Needs you');
-    await expect(rowsOf(needsYou).map((row) => row.dataset.nowRow)).toEqual([
-      'waiting-for-owner',
-      'awaiting-confirmation',
-    ]);
+    // The work rows lead; the attention items (a Session's question, a context fix) follow.
+    await expect(
+      rowsOf(needsYou)
+        .slice(0, 2)
+        .map((row) => row.dataset.nowRow),
+    ).toEqual(['waiting-for-owner', 'awaiting-confirmation']);
     const inProgress = await findGroup(canvasElement, 'In progress');
     await expect(within(inProgress).getByRole('button', { name: 'Stop agent' })).toBeVisible();
     // One primary: the first Needs you row's first command.
@@ -142,7 +144,8 @@ export const Continuations: Story = {
         'next:fresh',
       ]),
     );
-    await expect(within(next).getByText('Ready for review')).toBeVisible();
+    // A continuation names the step its result handed to.
+    await expect(within(next).getByText('Ready for Review')).toBeVisible();
     await expect(within(next).getByRole('button', { name: 'View feedback' })).toBeVisible();
   },
 };

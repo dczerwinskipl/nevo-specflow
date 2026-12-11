@@ -301,12 +301,13 @@ export const SCENARIOS = {
   noTasks: { works: () => [], completed: 0, total: 0, noTasks: true, results: 'noTasks' },
   one: { works: () => [W.token()], completed: 1, total: 7 },
   parallel: { works: () => [W.token(), W.button(), W.returnTo()], completed: 1, total: 7 },
+  // Seven open attempts, six of them in progress: In progress overflows its four rows.
   overflow: {
     works: () => [
       W.token(),
       W.button(),
-      W.returnTo(),
-      W.audit(),
+      work('T-04', 'Return users to where they were', 'Review', 'working', 11),
+      W.takenOver(),
       W.refresh(),
       W.logout(),
       W.claims(),
@@ -606,7 +607,8 @@ async function workspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceRe
               data: {
                 ...sessions.data,
                 items: [...attemptSessions, ...sessions.data.items],
-                attention: [...sessionAttention, ...sessions.data.attention],
+                // No Tasks yet (mock 17): nothing waits for the owner either.
+                attention: counts.noTasks ? [] : [...sessionAttention, ...sessions.data.attention],
               },
             },
           }

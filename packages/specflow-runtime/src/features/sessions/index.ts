@@ -29,6 +29,7 @@ export type {
 } from './lifecycle/invocation-capabilities';
 export type {
   SessionIdentity,
+  SessionListPosition,
   SessionListRow,
   SessionListScan,
   SessionListSummary,

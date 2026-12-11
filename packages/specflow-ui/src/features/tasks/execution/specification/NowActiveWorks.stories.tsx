@@ -243,6 +243,7 @@ async function workspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceRe
       modelId: 'claude-opus-5-5',
       modelTitle: 'Opus 5.5',
       updatedAt: entry.activityAt,
+      lastActivityAt: entry.activityAt,
       agentStep: {
         stepId: entry.step.id,
         stepTitle: entry.step.title,

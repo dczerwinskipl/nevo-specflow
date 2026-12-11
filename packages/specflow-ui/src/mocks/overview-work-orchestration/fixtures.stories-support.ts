@@ -612,6 +612,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
     status: 'quiet',
     ...sessionAgent(CLAUDE),
     updatedAt: ago(DAY + 3 * HOUR),
+    lastActivityAt: ago(DAY + 3 * HOUR),
   };
 
   if (scenario === 'no-tasks') {
@@ -622,6 +623,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
         status: 'quiet',
         ...sessionAgent(CLAUDE),
         updatedAt: ago(5 * HOUR),
+        lastActivityAt: ago(5 * HOUR),
         agentStep: step('solution', 'Solution', 1),
       },
       adhocJson,
@@ -631,6 +633,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
         status: 'quiet',
         ...sessionAgent(CLAUDE),
         updatedAt: ago(3 * DAY),
+        lastActivityAt: ago(3 * DAY),
         agentStep: step('specification', 'Specification', 1),
       },
     ];
@@ -646,6 +649,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
             status: sessionStatusOf(work.state),
             ...sessionAgent(work.agent),
             updatedAt: work.at,
+            lastActivityAt: work.at,
             agentStep: step(work.step.id, work.step.title, work.attempt, work.taskId),
           },
         ]
@@ -659,6 +663,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
       status: 'quiet',
       ...sessionAgent(CLAUDE),
       updatedAt: ago(70),
+      lastActivityAt: ago(70),
       agentStep: step('implement', 'Implementation', 2, 'T-07'),
     });
   }
@@ -670,6 +675,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
       status: 'quiet',
       ...sessionAgent(CLAUDE),
       updatedAt: ago(5 * HOUR),
+      lastActivityAt: ago(5 * HOUR),
       agentStep: step('implement', 'Implementation', 1, 'T-08'),
     });
   }
@@ -681,6 +687,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
       status: 'quiet',
       ...sessionAgent(CLAUDE),
       updatedAt: ago(22 * HOUR),
+      lastActivityAt: ago(22 * HOUR),
       agentStep: step('implement', 'Implementation', 1, 'T-07'),
     },
     adhocJson,
@@ -690,6 +697,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
       status: 'quiet',
       ...sessionAgent(CODEX),
       updatedAt: ago(DAY + 6 * HOUR),
+      lastActivityAt: ago(DAY + 6 * HOUR),
       agentStep: step('review', 'Review', 1, 'T-06'),
     },
     {
@@ -698,6 +706,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
       status: 'quiet',
       ...sessionAgent(CLAUDE),
       updatedAt: ago(2 * DAY),
+      lastActivityAt: ago(2 * DAY),
       agentStep: step('implement', 'Implementation', 1, 'T-06'),
     },
     {
@@ -707,6 +716,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
       status: 'quiet',
       ...sessionAgent(CLAUDE),
       updatedAt: ago(4 * DAY),
+      lastActivityAt: ago(4 * DAY),
     },
     {
       id: SESSION.breakdown,
@@ -714,6 +724,7 @@ export function sessionsOf(scenario: SpecScenario): readonly WorkspaceSession[] 
       status: 'quiet',
       ...sessionAgent(CLAUDE),
       updatedAt: ago(5 * DAY + 2 * HOUR),
+      lastActivityAt: ago(5 * DAY + 2 * HOUR),
       agentStep: step('breakdown', 'Break the solution down', 2),
     },
   ];

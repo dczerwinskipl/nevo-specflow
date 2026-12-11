@@ -440,6 +440,7 @@ function sessionsOf(scenario: EarlyScenario): WorkspaceSession[] {
       modelId: 'claude-sonnet-5-5',
       modelTitle: 'Sonnet 5.5',
       updatedAt: minutesAgo(later ? 26 : 1),
+      lastActivityAt: minutesAgo(later ? 26 : 1),
     },
   ];
 }

@@ -101,6 +101,7 @@ function attemptSession(work: ActiveWork): WorkspaceSession {
     modelId: 'claude-sonnet',
     modelTitle: 'Sonnet 5',
     updatedAt: work.activityAt,
+    lastActivityAt: work.activityAt,
     agentStep: {
       stepId: work.step.id,
       stepTitle: work.step.title,

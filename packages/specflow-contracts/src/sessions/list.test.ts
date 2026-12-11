@@ -16,6 +16,7 @@ const item = {
   readiness: 'ready',
   createdAt: date,
   updatedAt: date,
+  lastActivityAt: date,
   association: { kind: 'standalone' },
 };
 
@@ -40,6 +41,9 @@ describe('Session list contract', () => {
     expect(Value.Check(SessionListQuerySchema, { limit: 0 })).toBe(false);
     expect(Value.Check(SessionListQuerySchema, { limit: 101 })).toBe(false);
     expect(Value.Check(SessionListQuerySchema, { projectId: 'P' })).toBe(false);
+    expect(Value.Check(SessionListQuerySchema, { order: 'activity' })).toBe(true);
+    expect(Value.Check(SessionListQuerySchema, { order: 'created' })).toBe(true);
+    expect(Value.Check(SessionListQuerySchema, { order: 'updated' })).toBe(false);
   });
 
   it('lets a restricted association carry no identifier', () => {
@@ -67,6 +71,8 @@ describe('Session list contract', () => {
       }),
     ).toBe(true);
     expect(Value.Check(SessionListItemSchema, { ...item, projectId: 'P' })).toBe(false);
+    const { lastActivityAt: _lastActivityAt, ...withoutActivity } = item;
+    expect(Value.Check(SessionListItemSchema, withoutActivity)).toBe(false);
     expect(Value.Check(SessionListItemSchema, { ...item, modelTitle: '' })).toBe(false);
     expect(Value.Check(SessionListPageSchema, { items: [], nextCursor: 'c' })).toBe(true);
     expect(Value.Check(SessionListPageSchema, { items: [item] })).toBe(true);

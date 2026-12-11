@@ -59,10 +59,8 @@ describe('SpecificationWorkspace', () => {
     // Resume session
     expect(markup).toContain('Implementacja odświeżania sesji');
 
-    // Task groups
-    expect(markup).toContain('Implementacja');
-    expect(markup).toContain('Weryfikacja i domknięcie');
-    expect(markup).toContain('Ukończone');
+    // Tasks: the section's place; its rows are the Tasks page's list read (not answered here).
+    expect(markup).toContain('id="tasks-summary-heading"');
 
     // Primary content is rendered in SSR
     expect(markup).toContain('Odświeżanie sesji i zachowanie kontekstu użytkownika');
@@ -116,14 +114,13 @@ describe('SpecificationWorkspace', () => {
     expect(markup).not.toContain('2 / 7 ukończone');
   });
 
-  it('renders the Tasks summary rows the Runtime sends, opening the Tasks page', () => {
+  it('keeps the Tasks section with All tasks before its list answers, without a false empty state', () => {
     const markup = renderWorkspaceMarkup({
       data: createSpecificationWorkspaceFixture('preparing', 'UI-1234'),
     });
 
-    expect(markup).toContain('Przygotowanie do review');
-    // Each row group's first Tasks as Task rows (the Tasks page row), no column header.
-    expect(markup).toContain('data-row-task=');
+    expect(markup).toContain('id="tasks-summary-heading"');
+    expect(markup).not.toContain('Nie ma jeszcze zadań');
     expect(markup).not.toContain('data-collection-columns');
     expect(markup).toContain('Wszystkie zadania');
     // No checkboxes and no Execute on the Overview.
@@ -252,8 +249,10 @@ describe('SpecificationWorkspace', () => {
       },
     });
 
-    // No Tasks: the Tasks section keeps its place with its empty line and All tasks.
-    expect(markup).toContain('Nie ma jeszcze zadań');
+    // No Tasks: the Tasks section keeps its place with All tasks (its empty line follows its
+    // list read, covered by the Tasks section's own tests).
+    expect(markup).toContain('id="tasks-summary-heading"');
+    expect(markup).toContain('Wszystkie zadania');
     expect(markup).not.toContain('data-row-task');
     expect(markup).toContain('Sesje są wyłączone w tym projekcie.');
     expect(markup).toContain('sessions.enabled: true');

@@ -34,3 +34,9 @@ export { useStartedSessionIntent } from './execution/agent/startedSessionIntent'
 export { AgentBlocker } from './execution/agent/AgentBlocker';
 export { agentUnavailableWhy, unavailableAgentOf } from './execution/agent/agentBlockerKey';
 export type { UnavailableAgent } from './execution/agent/agentOption';
+/** The Task screen's extension point: sections other features add to its Secondary. */
+export {
+  taskWorkSections,
+  type TaskWorkSectionContext,
+  type TaskWorkSectionContribution,
+} from './extensions/taskWorkSections';

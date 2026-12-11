@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
@@ -6,6 +6,7 @@ import { Alert, Button, Icon, InlineNote, Typography, cn } from '@nevo/ui';
 import {
   mainColumnItem,
   mainSecondaryGrid,
+  secondaryInline,
   singleColumn,
   useMainSecondaryLayout,
   workspaceSectionDivider,
@@ -15,7 +16,8 @@ import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SpecificationWorkspaceData } from '../../specs/read-model';
 import { TaskSessionsSection } from '../../sessions';
-import { TaskNotesSection } from '../../notes';
+import { useUiModules } from '../../../app/ui-modules/UiModulesProvider';
+import { taskWorkSections } from '../extensions/taskWorkSections';
 import type { FullTaskData } from '../read-model/model';
 import { TaskContextSection } from './context/TaskContextSection';
 import type { ContextNames } from './context/contextPresentation';
@@ -68,8 +70,8 @@ const opensColumn = '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-0';
  * below it one column keeps that order with Secondary last. Every edit is allowed by the Task
  * projection; the Engine decides and refuses, the page only renders.
  *
- * The identity and Main stay keyed children of one parent across a crossing (no remount);
- * Secondary changes parent and remounts, its open/closed choices kept in the support-section store.
+ * The identity, Main and Secondary stay keyed children of one parent, so a crossing moves them
+ * without remounting, and focus is kept.
  */
 export function TaskAuthoringView({
   specId,
@@ -129,21 +131,10 @@ export function TaskAuthoringView({
   const statusChangeReason = resource.statusChange?.reason;
   // The Now block leads with an on-hold Task's hold and its reason; the header does not repeat it.
   const nowShown = projection !== undefined && resource.status !== 'cancelled';
-  const { twoColumns, secondaryReady, setRoot, setSentinel } = useMainSecondaryLayout(true);
-  // Task and Session titles from the workspace the screen already read: no read per note.
-  const noteNames = useMemo(
-    () => ({
-      taskTitles: new Map(
-        (workspace?.taskGroups ?? []).flatMap((group) =>
-          group.tasks.map((other): [string, string] => [other.id, other.title]),
-        ),
-      ),
-      sessionTitles: new Map(
-        (workspace?.sessions ?? []).map((session): [string, string] => [session.id, session.title]),
-      ),
-    }),
-    [workspace?.taskGroups, workspace?.sessions],
-  );
+  const { twoColumns, secondaryReady, setRoot, setSentinel, setSecondary } =
+    useMainSecondaryLayout(true);
+  // Sections other features add (the Task's agent notes), after Context.
+  const contributed = useUiModules().get(taskWorkSections);
 
   const identity = (
     <div
@@ -261,8 +252,16 @@ export function TaskAuthoringView({
       <TaskSessionsSection specId={specId} taskId={task.id} workspace={workspace} />
     </div>
   );
+  // One Secondary element in both arrangements: a crossing moves it without remounting.
   const secondary = secondaryReady ? (
-    <>
+    <div
+      key="secondary"
+      ref={setSecondary}
+      className={
+        twoColumns ? cn('col-start-2 row-span-3 row-start-2 min-w-0', opensColumn) : secondaryInline
+      }
+      data-task-column="secondary"
+    >
       <TaskDependenciesSection
         specId={specId}
         taskId={task.id}
@@ -305,44 +304,35 @@ export function TaskAuthoringView({
         onLoadLatest={onReload}
         started={resource.position.state !== 'not-started'}
       />
-      {/* Hidden while the Task has no note. */}
-      <div className={cn(workspaceSectionDivider, 'empty:hidden')}>
-        <TaskNotesSection specId={specId} taskId={task.id} names={noteNames} />
-      </div>
+      {/* A section that renders nothing (a Task without notes) leaves no band. */}
+      {contributed.map(({ id, Component }) => (
+        <div key={id} className={cn(workspaceSectionDivider, 'empty:hidden')}>
+          <Component specId={specId} taskId={task.id} workspace={workspace} />
+        </div>
+      ))}
       {/* The Specification's checkout, where the Task's work is uncommitted (B2). */}
       <div className={cn(workspaceSectionDivider, 'empty:hidden')}>
         <CheckoutRepository specId={specId} title={workspace?.title ?? specId} />
       </div>
-    </>
+    </div>
   ) : null;
 
   return (
     <div ref={setRoot} className="@container/task min-w-0" data-task-columns={twoColumns ? 2 : 1}>
       {/* Measured instead of the content, whose height changes with the arrangement. */}
       <div ref={setSentinel} aria-hidden="true" className="h-0" data-task-sentinel="" />
-      {twoColumns ? (
-        // The last row is flexible, so Secondary (spanning the rows under the identity) never
-        // stretches Main's rows.
-        <div className={cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_1fr]')}>
-          {identity}
-          {now}
-          {sessions}
-          <div
-            key="secondary"
-            className={cn('col-start-2 row-span-3 row-start-2 min-w-0', opensColumn)}
-            data-task-column="secondary"
-          >
-            {secondary}
-          </div>
-        </div>
-      ) : (
-        <div className={singleColumn}>
-          {identity}
-          {now}
-          {sessions}
-          <Fragment key="secondary">{secondary}</Fragment>
-        </div>
-      )}
+      {/* The same keyed children in both arrangements; only the boxes change. The last grid row is
+        flexible, so Secondary (spanning the rows under the identity) never stretches Main's rows. */}
+      <div
+        className={
+          twoColumns ? cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_1fr]') : singleColumn
+        }
+      >
+        {identity}
+        {now}
+        {sessions}
+        {secondary}
+      </div>
     </div>
   );
 }

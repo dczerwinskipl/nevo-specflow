@@ -73,3 +73,16 @@ describe('context rows of a document section', () => {
     expect(entryDetails(row, t)[1]).toBe(`${label.replace('Label', '')}(${named})`);
   });
 });
+
+describe('the state of a context row', () => {
+  it('says whether the entry is needed, with no special label for the first task.md', () => {
+    const taskMd: TaskContextEntry = { kind: 'task-document', id: 'task', required: true };
+    expect(entryState({ index: 0, entry: taskMd, locked: true }, t)).toEqual({
+      text: 'taskAuthoring.context.required',
+    });
+    // An own list without task.md first: its first row is an ordinary entry.
+    expect(
+      entryState({ index: 0, entry: { ...section, required: false }, locked: false }, t),
+    ).toEqual({ text: 'taskAuthoring.context.optional' });
+  });
+});

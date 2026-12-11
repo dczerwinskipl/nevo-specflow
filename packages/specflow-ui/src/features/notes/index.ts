@@ -4,5 +4,3 @@ export {
   agentNotesReadOperation,
   type AgentNotesApi,
 } from './read-model';
-/** The Task screen's Notes: the notes about one Task. */
-export { TaskNotesSection } from './contributions/task-work/TaskNotesSection';

@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { contributeTo, type UiModule } from '../../app/ui-modules/contracts';
 import { specificationWorkSections, type SpecificationWorkSectionContext } from '../specs';
+import { taskWorkSections } from '../tasks';
 import { AgentNotesPreview } from './contributions/specification-work/AgentNotesPreview';
+import { TaskNotesSection } from './contributions/task-work/TaskNotesSection';
 
 function SpecificationAgentNotes({ specId, data }: SpecificationWorkSectionContext) {
   // Task and Session titles from the workspace the Overview already read: no read per Task.
@@ -31,6 +33,11 @@ export const notesUiModule: UiModule = {
       // working. The section renders nothing until a note exists.
       slot: 'context',
       Component: SpecificationAgentNotes,
+    }),
+    contributeTo(taskWorkSections, {
+      id: 'specflow.notes.task',
+      // The Task screen's Notes: the notes about this Task; nothing while it has none.
+      Component: TaskNotesSection,
     }),
   ],
 };

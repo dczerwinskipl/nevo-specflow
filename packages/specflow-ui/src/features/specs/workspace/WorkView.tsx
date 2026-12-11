@@ -1,4 +1,3 @@
-import { Fragment } from 'react';
 import { cn } from '@nevo/ui';
 import { useUiModules } from '../../../app/ui-modules/UiModulesProvider';
 import type {
@@ -22,6 +21,7 @@ import {
   MAIN_SECONDARY_MIN_WIDTH,
   mainColumnItem,
   mainSecondaryGrid,
+  secondaryInline,
   singleColumn,
   useMainSecondaryLayout,
   workspaceSectionDivider,
@@ -76,11 +76,10 @@ export interface WorkViewProps {
  * with Secondary last. Requires attention renders only without a workflow's NOW (its items are
  * NOW's rows otherwise, spec §5.4a).
  *
- * The summary, NOW, Requires attention and Main's sections stay keyed children of one parent, so a
- * crossing moves them without remounting. Secondary's sections change parent and do remount: their
- * view state lives outside them (Documents' "show all" in the Specification store), and focus
- * inside them is restored. They are not mounted before the first measurement, so an Overview
- * opening wide does not mount them in one column first.
+ * The summary, NOW, Requires attention, Main and Secondary stay keyed children of one parent, so a
+ * crossing moves them without remounting, and focus is kept. Secondary is not mounted before the
+ * first measurement, so an Overview opening wide does not lay it out in one column first; two
+ * columns show only once one of its sections renders something.
  */
 export function WorkView({ specId, data, stale = false }: WorkViewProps) {
   const modules = useUiModules();
@@ -88,7 +87,8 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
   const id = specId ?? data.id;
   const context: SpecificationWorkSectionContext = { specId: id, data, actions: runtime };
   const hasSecondary = hasVisibleWorkSections(modules, SECONDARY_SLOTS, context);
-  const { twoColumns, secondaryReady, setRoot, setSentinel } = useMainSecondaryLayout(hasSecondary);
+  const { twoColumns, secondaryReady, setRoot, setSentinel, setSecondary } =
+    useMainSecondaryLayout(hasSecondary);
   // No Tasks and no Session to continue: the preparation block explains (and, when the start is
   // offered, opens) the way to Tasks.
   const preparationShown = data.isEmpty === true && !data.resumeSession;
@@ -191,7 +191,20 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
       {MAIN_SLOTS.map(outlet)}
     </div>
   ) : null;
-  const secondary = secondaryReady ? SECONDARY_SLOTS.map(outlet) : null;
+  // One Secondary element in both arrangements: a crossing moves it without remounting, and its
+  // content decides whether two columns show.
+  const secondary = secondaryReady ? (
+    <div
+      key="secondary"
+      ref={setSecondary}
+      className={
+        twoColumns ? cn('col-start-2 row-span-4 row-start-2 min-w-0', opensColumn) : secondaryInline
+      }
+      data-overview-column="secondary"
+    >
+      {SECONDARY_SLOTS.map(outlet)}
+    </div>
+  ) : null;
 
   return (
     <div
@@ -201,31 +214,20 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
     >
       {/* Measured instead of the content, whose height changes with the arrangement. */}
       <div ref={setSentinel} aria-hidden="true" className="h-0" data-overview-sentinel="" />
-      {twoColumns ? (
-        // The last row is flexible, so Secondary (spanning every row under the summary) never
-        // stretches Main's rows: Tasks follow NOW directly.
-        <div className={cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_auto_1fr]')}>
-          {summary}
-          {now}
-          {attention}
-          {main}
-          <div
-            key="secondary"
-            className={cn('col-start-2 row-span-4 row-start-2 min-w-0', opensColumn)}
-            data-overview-column="secondary"
-          >
-            {secondary}
-          </div>
-        </div>
-      ) : (
-        <div className={singleColumn}>
-          {summary}
-          {now}
-          {attention}
-          {main}
-          <Fragment key="secondary">{secondary}</Fragment>
-        </div>
-      )}
+      {/* The same keyed children in both arrangements; only the boxes change. The last grid row is
+        flexible, so Secondary (spanning every row under the summary) never stretches Main's rows:
+        Tasks follow NOW directly. */}
+      <div
+        className={
+          twoColumns ? cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_auto_1fr]') : singleColumn
+        }
+      >
+        {summary}
+        {now}
+        {attention}
+        {main}
+        {secondary}
+      </div>
     </div>
   );
 }

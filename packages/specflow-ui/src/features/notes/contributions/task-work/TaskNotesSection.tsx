@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { InformationList, Typography, TooltipProvider } from '@nevo/ui';
@@ -6,8 +7,9 @@ import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import { NoteRow } from '../../page/NoteRow';
 import { previewNotes } from '../../page/noteEntries';
-import { useNoteText, type NoteNames } from '../../page/useNoteText';
+import { useNoteText } from '../../page/useNoteText';
 import { useAgentNotes } from '../../read-model';
+import type { TaskWorkSectionContext } from '../../../tasks';
 
 /**
  * The Task screen's Notes (spec §5.5): the agent notes about this Task (the Specification's notes
@@ -15,19 +17,24 @@ import { useAgentNotes } from '../../read-model';
  * each opening its note on the Notes page; All notes opens the page. Hidden while the Task has no
  * note, as the Overview preview.
  */
-export function TaskNotesSection({
-  specId,
-  taskId,
-  names,
-}: {
-  readonly specId: string;
-  readonly taskId: string;
-  /** The Specification's Task and Session titles, as the screen already holds them. */
-  readonly names: NoteNames;
-}) {
+export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionContext) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const collection = useApplicationCollection();
+  // Task and Session titles from the workspace the screen already read: no read per note.
+  const names = useMemo(
+    () => ({
+      taskTitles: new Map(
+        (workspace?.taskGroups ?? []).flatMap((group) =>
+          group.tasks.map((task): [string, string] => [task.id, task.title]),
+        ),
+      ),
+      sessionTitles: new Map(
+        (workspace?.sessions ?? []).map((session): [string, string] => [session.id, session.title]),
+      ),
+    }),
+    [workspace?.taskGroups, workspace?.sessions],
+  );
   const text = useNoteText(names);
   const { entries } = useAgentNotes(specId);
   const own = entries.filter((entry) => entry.state.target.taskId === taskId);

@@ -89,11 +89,23 @@ export const OwnerWorking: Story = {
     await expect(owned).toHaveLength(2);
     for (const row of owned) {
       await expect(within(row).getByText('You’re working on it')).toHaveClass('text-status-info');
-      await expect(within(row).getByRole('button', { name: 'Finish Implement…' })).toBeVisible();
+      await expect(
+        within(row).getByRole('button', { name: 'Finish Implementation…' }),
+      ).toBeVisible();
     }
   },
 };
 export const LongNames = capture('long');
+
+/**
+ * An ordinary day (owner visual review, 2026-12-11): an agent implements one Task, one result waits
+ * for confirmation, Next offers a continuation (Ready for review) and a fresh Task; no blocker.
+ */
+export const OrdinaryDay = capture('ordinaryDay');
+/** A calm day: one agent works and Next offers what can start; nothing needs you. */
+export const OrdinaryDayCalm = capture('ordinaryDayCalm');
+/** The ordinary day with twelve Tasks across five groups. */
+export const ManyTasks = capture('manyTasks');
 /** Seven open attempts: In progress shows four rows, then "Show N more". */
 export const Overflow: Story = {
   tags: ['capture', 'contract'],

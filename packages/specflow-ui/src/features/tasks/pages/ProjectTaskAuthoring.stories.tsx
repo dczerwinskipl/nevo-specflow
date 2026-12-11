@@ -22,7 +22,8 @@ import {
   SPEC,
   TASK,
   authoringApi,
-  startedTaskHistory,
+  taskAgentSessions,
+  taskHistory,
   taskDocumentApi,
   taskResponse,
   workspaceResponse,
@@ -49,7 +50,8 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 
 /*
  * The person works on Implementation themselves (the fixture's open attempt), so the Task's Sessions
- * are the owner's own conversations about it, not agent attempts; the newest one is still busy.
+ * are the owner's own conversations about it, not agent attempts, and none of them is busy: no agent
+ * works on the Task. On the ordinary day the agent's Session of the step leads, then one of them.
  */
 const SESSION_TITLES = [
   'Restore the scroll position after the callback',
@@ -73,7 +75,7 @@ function session(index: number, longNames: boolean): SessionListItem {
     providerTitle: 'Claude',
     modelId: 'claude-opus-5-5',
     modelTitle: 'Opus 5.5',
-    readiness: index === 1 ? 'busy' : 'ready',
+    readiness: 'ready',
     createdAt: minutesAgo(90 * index),
     updatedAt: minutesAgo(12 * index),
     lastActivityAt: minutesAgo(12 * index),
@@ -81,9 +83,24 @@ function session(index: number, longNames: boolean): SessionListItem {
   };
 }
 
-function sessionPage(sessions: TaskSessions, longNames: boolean): Promise<SessionListPage> {
+function sessionPage(
+  scenario: AuthoringScenario,
+  sessions: TaskSessions,
+  longNames: boolean,
+): Promise<SessionListPage> {
   if (sessions === 'unreadable') {
     return Promise.reject(new Error('The Runtime did not answer'));
+  }
+
+  const agentSessions = taskAgentSessions(scenario);
+  if (agentSessions.length > 0 && sessions === 'some') {
+    // The agent's Session of its step, then the owner's question about the return route.
+    const question = session(2, false);
+    const at = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+
+    return Promise.resolve({
+      items: [...agentSessions, { ...question, updatedAt: at, lastActivityAt: at }],
+    });
   }
 
   const count = sessions === 'none' ? 0 : sessions === 'more' ? 10 : 3;
@@ -177,14 +194,11 @@ export function TaskAuthoringFixture({
       // The Workflow inspector's path so far: the started Task's Design, then its Implementation.
       workflowExecutionApi: {
         ...defaults.workflowExecutionApi,
-        history: () =>
-          scenario === 'started'
-            ? Promise.resolve(startedTaskHistory())
-            : Promise.resolve({ subject: { kind: 'task', specId: SPEC, taskId: TASK }, items: [] }),
+        history: () => Promise.resolve(taskHistory(scenario)),
       },
       sessionAssociationsApi: {
         ...defaults.sessionAssociationsApi,
-        list: () => sessionPage(sessions, longNames),
+        list: () => sessionPage(scenario, sessions, longNames),
       },
       agentNotesApi: createFixtureAgentNotesApi(
         notes ? [aboutTask(openNote), aboutTask(openEntryOf(taskCreatedNote.note))] : [],
@@ -217,7 +231,14 @@ const meta = {
     screen: { control: 'inline-radio', options: ['task', 'overview'] },
     scenario: {
       control: 'select',
-      options: ['draft-problems', 'started', 'empty-specification'],
+      options: [
+        'draft-problems',
+        'started',
+        'not-started',
+        'agent-working',
+        'continuation',
+        'empty-specification',
+      ],
     },
     locale: { control: 'inline-radio', options: ['en', 'pl'] },
     sessions: { control: 'inline-radio', options: ['some', 'more', 'none', 'unreadable'] },
@@ -272,10 +293,13 @@ export const TaskScreenManySessions: Story = {
     await expect(within(sessions).getByRole('button', { name: 'All sessions' })).toBeVisible();
   },
 };
-/** No Session and no note: the inline empty state; Notes hidden. */
+/**
+ * A Task not started yet (approved, its dependencies done, Design ready to start): no Session and no
+ * note, the inline empty state; Notes hidden.
+ */
 export const TaskScreenEmpty: Story = {
   tags: ['capture'],
-  args: { scenario: 'started', sessions: 'none' },
+  args: { scenario: 'not-started', sessions: 'none' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(
@@ -283,6 +307,16 @@ export const TaskScreenEmpty: Story = {
     ).toBeVisible();
     await expect(canvas.queryByRole('heading', { name: 'Notes' })).toBeNull();
   },
+};
+/**
+ * An ordinary day (owner visual review, 2026-12-11): an agent implements the Task after the owner's
+ * Design; its Session is the busy one in Sessions.
+ */
+export const OrdinaryDay: Story = { tags: ['capture'], args: { scenario: 'agent-working' } };
+/** A continuation: the agent's Implementation went to review, Review is ready to start. */
+export const OrdinaryDayContinuation: Story = {
+  tags: ['capture'],
+  args: { scenario: 'continuation' },
 };
 /** The Sessions read failed: said in place, with Retry; the rest of the screen stays. */
 export const TaskScreenSessionsUnreadable: Story = {

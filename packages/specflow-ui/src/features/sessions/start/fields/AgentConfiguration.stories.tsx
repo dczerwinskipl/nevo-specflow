@@ -140,7 +140,9 @@ export const KeyboardAndShortViewport: Story = {
     try {
       const model = await canvas.findByRole('button', { name: 'Wybrany model: Gemini 2 Pro' });
       await userEvent.click(model);
-      const menu = await within(document.body).findByRole('menu', { name: 'Model' });
+      const menu = await within(document.body).findByRole('menu', {
+        name: 'Wybrany model: Gemini 2 Pro',
+      });
       await expect(within(menu).queryByRole('textbox')).toBeNull();
       await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(13);
       await userEvent.keyboard('Gemini 4');

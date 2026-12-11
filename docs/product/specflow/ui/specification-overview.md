@@ -134,8 +134,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   - **Next** (at most 3): Tasks whose next step can start (`facts.startable`, pinned workflow
     unchanged), composed from the Tasks list read in the Tasks page's order, continuations (a ready
     step of a started Task) before fresh starts. Every row is the title and one line (owner,
-    2026-12-11): a continuation "‹step› · Ready to start" (the step by its title from the
-    Specification projection's Task types), or "‹step› · Changes requested" in the attention tone
+    2026-12-11): a continuation "‹step› · Ready to continue", the Tasks list's words (the step by its
+    title from the Specification projection's Task types), or "‹step› · Changes requested" in the attention tone
     when the Task's newest result was a `fail` or a rejection (its feedback is the Task's history); a
     fresh Task its kind alone, "Backend" (the Engine's entry step of a Task not started is not in
     the read; Next and the start mark already say it can start). No attempt numbers, ids or descriptions. The count is every eligible Task; "View all ›"
@@ -148,15 +148,16 @@ dashboard configuration). The Overview renders what the reads deliver.
   An open attempt's state words and marks: working is the in-progress spinner in the active (info)
   tone ("Agent working · 6 min"); stopping keeps the motion in the neutral tone; waiting for your
   answer (the Session mark), ready for your confirmation (the review mark) and interrupted, needs
-  your decision (the pause mark) are in the attention tone with "asked / finished / stopped … ago";
+  your decision (the pause mark) are in the attention tone with "asked / stopped … ago" (a result waiting for your confirmation
+  says no time, so its row stays one line on a phone, owner 2026-12-11);
   an unknown outcome is the danger tone with the alert mark ("The agent's outcome is unknown ·
   started … ago"), never "stopped", with one sentence under it: nothing can be saved in the checkout
   until the outcome is known, and Check outcome asks the machine running SpecFlow again. A person's own attempt (started in person or taken over, issue
   #252) is In progress, the person mark in the active tone without motion, "You're working on it"
   ("Ann is working on it" for someone else), never counted as needing you.
 
-  The one line of an open attempt is "step · state · time" ("Review · Ready for your confirmation ·
-  finished 12 minutes ago"); a running agent's names its tool instead of the state
+  The one line of an open attempt is "step · state · time" ("Implementation · Waiting for your
+  answer · asked 4 minutes ago"; "Review · Ready for your confirmation" without a time); a running agent's names its tool instead of the state
   ("Implementation · Claude Code · 6 min": how long it runs, short; stopping too), never the model
   (the Session's detail). A moment (asked, finished, stopped, started) is the one relative-time
   formatter of the Sessions list, and a running time ("6 min") uses its units and rounding, so a

@@ -1147,7 +1147,7 @@ The attempt is finished and committed before the owner decides. The agent's Sess
 Confirm and Reject in its notice, with a preview of the result
 ([Continue from the agent's Session](#continue-from-the-agents-session)); this block keeps them.
 
-- The agent-work row reads "Ready for your confirmation" (yellow, "Claude Code · finished … ago")
+- The agent-work row reads "Ready for your confirmation" (yellow, "Claude Code", no time: one line on a phone)
   with **Confirm** (main) and **Reject**, the Session in its ⋯; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,
   the agent and the time on their own lines, what its commit holds, in the info tone, and View

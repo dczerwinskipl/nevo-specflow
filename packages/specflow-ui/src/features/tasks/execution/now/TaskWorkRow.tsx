@@ -291,7 +291,12 @@ export function TaskWorkRow({
     person === undefined || person === t('workflowExecution.actor.you')
       ? t(`workflowExecution.now.activeWorks.state.${work.state}`)
       : t('workflowExecution.now.activeWorks.personWorking', { actor: person });
-  const time = t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
+  // One facts line (owner, 2026-12-11): a result waiting for confirmation says no time, so the row
+  // reads like the others and stays one line on a phone.
+  const time =
+    work.state === 'awaiting-confirmation'
+      ? undefined
+      : t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
   const agent = 'actorId' in work.actor ? undefined : work.actor;
   const tool = agent ? agentNameParts(agent).provider : undefined;
   // Agent working is what the In progress group already says: the provider names who works.

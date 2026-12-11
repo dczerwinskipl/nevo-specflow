@@ -2959,7 +2959,6 @@
         "time": {
           "working": "{{duration}}",
           "waiting-for-owner": "asked {{ago}}",
-          "awaiting-confirmation": "finished {{ago}}",
           "interrupted": "stopped {{ago}}",
           "stopping": "{{duration}}",
           "outcome-unknown": "started {{ago}}",
@@ -3705,7 +3704,6 @@
       "hiddenNeedYou_few": "({{count}} need you)",
       "hiddenNeedYou_many": "({{count}} need you)",
       "hiddenNeedYou_other": "({{count}} need you)",
-      "readyToStart": "Ready to start",
       "changesRequested": "Changes requested",
       "creatingSession": "Creating session…",
       "starting": "Starting…",

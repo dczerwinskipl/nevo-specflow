@@ -2,13 +2,39 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { attentionPlacementOf } from '@nevo/specflow-contracts/specs/workspace';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
-import { translateMessage } from '../../../../i18n/message';
+import type { IconGlyph } from '@nevo/ui';
+import { translateMessage, type Message } from '../../../../i18n/message';
 import { usePendingActions } from '../../../../shared/state/pendingActions';
-import type { SpecificationAttentionAction, SpecificationAttentionEntry } from '../../../specs';
+import type { AttentionItem } from '../../../specs/read-model';
 import { NowFacts, NowRow, nowToneText } from './NowRows';
 import type { RowCommand } from './TaskWorkRow';
 
-export type AttentionEntry = SpecificationAttentionEntry & { readonly renderKey: string };
+/*
+ * The attention entry as a row reads it: the shape of the Specification's attention contributions
+ * (`SpecificationAttentionEntry` in specs/extensions), stated here so this screen depends on the
+ * specs read model only, never on the specs screen (that screen hosts this one: no import cycle).
+ */
+interface AttentionRowAction {
+  readonly label: Message | string;
+  readonly onClick: () => void;
+  readonly disabled?: boolean;
+  readonly disabledTitleKey?: 'common.notImplemented';
+  readonly pendingKey?: string;
+}
+
+export interface AttentionEntry {
+  readonly item: AttentionItem;
+  readonly icon: IconGlyph;
+  readonly leading?: ReactNode;
+  readonly facts?: readonly (Message | string)[];
+  readonly title?: Message;
+  readonly reason?: Message;
+  readonly tone?: 'attention' | 'danger' | 'neutral';
+  readonly reasonIcon?: IconGlyph;
+  readonly action?: AttentionRowAction;
+  readonly secondaryAction?: AttentionRowAction;
+  readonly renderKey: string;
+}
 
 /** The attention actions that change state (disabled on a stale page); the others navigate. */
 const STATE_CHANGING: ReadonlySet<string> = new Set([
@@ -75,7 +101,7 @@ export function useAttentionCommands() {
   return (entry: AttentionEntry): readonly RowCommand[] => {
     const command = (
       id: string,
-      action: SpecificationAttentionAction | undefined,
+      action: AttentionRowAction | undefined,
       codes: readonly (string | undefined)[],
     ): RowCommand[] =>
       action

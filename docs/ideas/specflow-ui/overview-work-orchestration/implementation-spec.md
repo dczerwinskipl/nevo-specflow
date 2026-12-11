@@ -30,14 +30,16 @@ related:
 
 # Overview redesign: implementation specification
 
-> **Status: implemented in PR #357** (2026-12-11), except two parts the owner did not accept and
-> that are being redesigned, mock first: the Workflow inspector panel and the content of the Task
-> screen's Now (purpose, "Then: …" and "‹person› is doing this step…"). The shipped behaviour is
+> **Status: implemented in PR #357** (2026-12-11), including the visual round that answered the
+> [owner's visual review](owner-visual-review.md) (the Workflow panel stepper and the Task screen's
+> Now were reworked there). The shipped behaviour is
 > described by the product docs ([Specification Overview](../../../product/specflow/ui/specification-overview.md),
 > [Manual workflow execution](../../../product/specflow/ui/workflow-execution.md),
 > [Interaction model](../../../product/specflow/ui/interaction-model.md),
 > [Specification Sessions](../../../product/specflow/ui/specification-sessions.md)); this document stays as the decision
-> record. The disposable Storybook mock stays until that redesign is settled. The task-scope topics
+> record. The disposable Storybook mocks are removed; their rendered screens stay as the record
+> ([current screens](screenshots/current/README.md),
+> [visual round](screenshots/visual-round/README.md)). The task-scope topics
 > are not part of this work: issues #359 (agent brief and task.md), #360 (scope edit permission) and
 > #361 (scope readiness).
 >
@@ -696,8 +698,9 @@ Normative docs change with the behaviour, in the same PR. The ideas stay as the 
 | `docs/reference/api/openapi.generated.json`                     | Regenerated.                                                                                                                                                                                                                                                                                                                            |
 | Ideas (`design.md`, this spec)                                  | Mark as implemented; drop mock code references once the mock is removed.                                                                                                                                                                                                                                                                |
 
-The disposable mock (`packages/specflow-ui/src/mocks/overview-work-orchestration/`) is removed in
-the same PR once production stories reproduce its scenarios and the owner approved the screens.
+The disposable mock is removed in the same PR once production stories reproduce its scenarios and
+the owner approved the screens (done in PR #357; its rendered screens are in
+[screenshots/visual-round](screenshots/visual-round/README.md)).
 
 ## 9. Review units within one PR
 

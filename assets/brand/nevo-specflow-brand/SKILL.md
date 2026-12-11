@@ -17,7 +17,7 @@ everything else in this folder is generated from it.
 ## Read first
 
 1. `BRAND.md` — the brand reference in one file: identity, colour layers with verified contrast,
-   logo files and usage, typography, iconography, visual language, diagrams, voice, pending
+   logo files and usage, typography, iconography, visual language, diagrams, voice, owner
    decisions. Read it before producing anything branded.
 2. `brand.json` — the source of truth, when you need a value programmatically or the exact source
    of a fact.

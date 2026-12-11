@@ -218,6 +218,7 @@ export function iconsSpread({ context, logoPlates: artworks, lead }) {
       lead('icons'),
       `files: ${brand.icons.files.map((file) => `icons/${file.file}`).join(', ')}`,
     ],
+    frame: false,
   });
 }
 

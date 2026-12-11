@@ -77,7 +77,15 @@ export function spreadHtml({ number, total, section, body, chrome, markSvg }) {
  * A plate spread: a two-line caption strip (title, status, file and notes) above artwork that fills
  * the rest of the page. Several artworks sit side by side at one shared height.
  */
-export function plate({ title, fact, artworks, notes = [], width = 1328, height = 650 }) {
+export function plate({
+  title,
+  fact,
+  artworks,
+  notes = [],
+  width = 1328,
+  height = 650,
+  frame = true,
+}) {
   const totalWidth = artworks.reduce((sum, artwork) => sum + artwork.width / artwork.height, 0);
   const gap = 20;
   const shared = Math.min(height, (width - gap * (artworks.length - 1)) / totalWidth);
@@ -86,5 +94,5 @@ export function plate({ title, fact, artworks, notes = [], width = 1328, height 
     .join('');
   const files = artworks.map((artwork) => artwork.file).join(' · ');
 
-  return `<div class="plate"><div class="plate-strip"><div class="title-row"><span class="diamond"></span><h2>${h(title)}</h2>${fact ? status(fact, { source: false }) : ''}</div><p class="small dim"><span class="mono">${h(files)}</span>${notes.map((note) => ` · ${h(note)}`).join('')}</p></div><div class="plate-art">${art}</div></div>`;
+  return `<div class="plate${frame ? ' framed' : ''}"><div class="plate-strip"><div class="title-row"><span class="diamond"></span><h2>${h(title)}</h2>${fact ? status(fact, { source: false }) : ''}</div><p class="small dim"><span class="mono">${h(files)}</span>${notes.map((note) => ` · ${h(note)}`).join('')}</p></div><div class="plate-art">${art}</div></div>`;
 }

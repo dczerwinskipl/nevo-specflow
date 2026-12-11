@@ -65,20 +65,20 @@ export function productColourSpread({ context, lead }) {
 <table class="data"><tr><td>On ${h(colours.get('paper').name)}</td><td>${ratio(contrastRatio(hex, colours.hex('paper')))}</td></tr><tr><td>On ${h(colours.get('mist').name)}</td><td>${ratio(contrastRatio(hex, colours.hex('mist')))}</td></tr></table>${extra}</div>`;
   };
 
-  return `<div class="side">${titleBlock('Decision: product colour', lead('product-colour'))}
+  return `<div class="side">${titleBlock('Product colour on light grounds', lead('product-colour'))}
 ${swatch(colours, primary.id, { size: 'md', note: primary.role })}${status(primary)}
 <div class="end">${rules(product.rules.map((entry) => rule(entry.rule, entry)))}</div></div>
-<div class="main"><h3>Open decision: ${h(decision.title)}</h3><p class="big">${h(decision.question)}</p>${status(decision)}
+<div class="main"><h3>Owner decision: ${h(decision.title)}</h3><p class="big">${h(fillColours(decision.outcome, colours))}</p>${status(decision)}
 <div class="row" style="margin-top:20px;align-items:stretch">${column(primary, `${primary.name} (today)`, '')}${candidates
     .map((entry) =>
       column(
         entry,
         entry.name,
-        `${status(entry, { source: false })}${entry.recommended ? `<p class="small" style="font-weight:600">Recommended</p>` : ''}`,
+        `${status(entry, { source: false })}${entry.unused ? `<p class="small" style="font-weight:600">${h(brand.colour.communication.lockupWord.alternativeNote)}</p>` : ''}`,
       ),
     )
     .join('')}</div>
-<p class="small" style="margin-top:16px"><b>Recommendation.</b> ${h(fillColours(decision.recommendation, colours))}</p><p class="small dim" style="margin-top:6px">${h(decision.apply)}</p>
+<p class="small" style="margin-top:16px"><b>Why.</b> ${decision.reasons.map(h).join(' ')}</p>
 <p class="small dim" style="margin-top:6px">${h(brand.colour.communication.logoContrastNote.rule)}</p></div>`;
 }
 

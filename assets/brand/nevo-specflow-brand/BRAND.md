@@ -95,11 +95,11 @@ Official and fixed. Values are measured from the mark (the README logo SVG and t
 | Name | Hex | OKLCH | Role | Status |
 | --- | --- | --- | --- | --- |
 | SpecFlow Azure | #00aff1 | oklch(71.1% 0.150 234.6) | The primary product colour: the "SpecFlow" word in the lockup. | `existing` |
-| Azure on light (AA) | #017eaf | oklch(56.0% 0.118 234.7) | Candidate "SpecFlow" colour for the light-ground lockup; passes 4.5:1 on white, so it also holds at small sizes. Recommended. | `decision pending` |
-| Azure on light (large) | #0491c8 | oklch(61.9% 0.130 234.5) | Candidate "SpecFlow" colour for the light-ground lockup; passes 3:1 on white (large text only). | `decision pending` |
+| Azure on light (AA) | #017eaf | oklch(56.0% 0.118 234.7) | The "SpecFlow" colour in light-ground communication lockups; passes 4.5:1 on white. | `owner decision` |
+| Azure on light (large) | #0491c8 | oklch(61.9% 0.130 234.5) | Unused alternative: passes 3:1 on white (large text only). Not used anywhere. | `proposal` |
 
 - Azure stays the primary product colour. The light-ground variant only darkens it, at the same OKLCH hue (234.6), for the "SpecFlow" word on white or Mist. `proposal`
-- In communication, every light-ground lockup uses the accessible variant, at every size. The product's own light lockup keeps Azure (existing) until the owner decides. `proposal`
+- In communication, every light-ground lockup uses the accessible variant, at every size. The product's own light lockup keeps Azure (existing). `owner decision`
 
 ### 3. Product UI palette (reference) `existing`
 
@@ -150,7 +150,7 @@ For diagrams, slides and marketing. Built only from brand colours and neutrals; 
 - Use the ribbon gradient at most once per composition, as the decorative hero element. Never as a text fill or a background wash.
 - Colour is used by function and intensity. Information encoding (the main path, an active or selected element, a type of relation) may use Nevo Blue and the series colours consistently and repeatedly, explained by a legend. A decorative accent (the ribbon gradient, a hero shape) appears at most once per composition. Everything without a meaning stays in text, line and ground colours.
 - No colours outside brand colours, neutrals and the product status colours.
-- Logotypes are exempt from WCAG text contrast. The existing light lockup sets "SpecFlow" in Azure on white; the accessible light-ground variant (a proposal) is used in all communication so the word also reads as text.
+- Logotypes are exempt from WCAG text contrast. The existing light lockup sets "SpecFlow" in Azure on white; the accessible light-ground variant (owner decision 2026-12-11) is used in all communication so the word also reads as text.
 - Known gap: In the app, "SpecFlow" in the brand lockup is Azure at every size, also on light grounds at 14–16 px, where Azure on white is below the 3:1 large-text minimum. `existing` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:167`, `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:94`
 - Known gap: The README logo sets both words as live text, so every viewer sees a different font (see the wordmark decision). `existing` — `assets/brand/nevo-specflow-repository-light.svg:7`
 
@@ -254,7 +254,7 @@ Licence notes: Licence notes summarise the public vendor pages below; they are n
 | logos/stacked-mono-white.svg | stacked | Monochrome white | `proposal` |
 
 PNG exports: `logos/png/<name>@{1,2,4}x.png`; 1x heights: mark 64 px, horizontal 64 px, stacked 160 px.
-"SpecFlow" in every light-ground lockup in communication, at every size: Azure on light (AA) (#017eaf) (proposal, owner decision 2026-12-11; the alternative candidate stays open in the decision).
+"SpecFlow" in every light-ground lockup in communication, at every size: Azure on light (AA) (#017eaf) (owner decision 2026-12-11). Azure on light (large) (#0491c8) is an unused alternative.
 
 ### Usage
 
@@ -270,7 +270,7 @@ Don't `proposal`: Recolour the bands or the ribbon; Stretch or squash; Rotate; O
 
 - **Inter** (SIL OFL 1.1) for the product UI: every screen of the app. `existing` — `packages/nevo-ui/src/design-system.css:27`, `packages/nevo-ui/src/design-system/fonts.css:6`. Font files: `fonts/`.
 - Use Inter also for documentation graphics and all communication: slides, diagrams, announcements and this book. `proposal`
-- In the app lockup, "SpecFlow" is set in Segoe UI Variable Display today (Aptos Display, then Inter as fallbacks). Whether it moves to Inter is part of the wordmark decision. `decision pending` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:168`
+- In the app lockup, "SpecFlow" is set in Segoe UI Variable Display today (Aptos Display, then Inter as fallbacks). The brand wordmark sets it in Inter 500 (owner decision 2026-12-11); this package does not change the app. `existing` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:168`
 - UI mono stack (code samples): `'SFMono-Regular', Consolas, 'Liberation Mono', monospace`.
 - There is no monospace brand face. Code samples use the UI mono stack. `proposal`
 - Headings and titles in sentence case, left-aligned. `existing` — `docs/design-system/principles/information-hierarchy.md:80`
@@ -413,23 +413,28 @@ Which outlined typeface sets "nevo", and which Inter weight sets "SpecFlow"?
 - Context: Arial Rounded MT Bold, the intended face, is a commercial Monotype font and needs a licence for logo use. Segoe UI Variable is licensed for use with Microsoft products only. Trebuchet MS is only today's accidental fallback; the owner asked not to cement it.
 - Compare: `examples/decision-wordmark-nevo.png`, `examples/decision-wordmark-specflow.png`
 
-### Stacked lockup proportion `decision pending`
+### Stacked lockup proportion `owner decision` (decided 2026-12-11)
 
 Is the word row of the stacked lockup 0.48 × the mark height (the product today) or 0.36 × (the mark leads)?
 
-- Recommendation: No recommendation yet; 0.48 (existing) is used until the owner decides.
+- Decided: Keep the existing stacked proportion: the word row stays 0.48 × the mark height.
+- Why: This work formalises the existing identity; it is not a rebrand.
+- Why: The practical difference is small, so no new area of change is opened.
 - Compare: `examples/decision-stacked-ratio.png`
 
-### Mark size in the horizontal lockup `decision pending`
+### Mark size in the horizontal lockup `owner decision` (decided 2026-12-11)
 
-The N mark looks relatively large next to the wordmark. Should the mark be smaller relative to the words?
+Should the mark be smaller relative to the wordmark in the horizontal lockup?
 
+- Decided: Keep the existing horizontal proportion: the mark stays at the product's size next to the wordmark (no smaller mark).
+- Why: This work formalises the existing identity; it is not a rebrand.
+- Why: The practical difference is small, so no new area of change is opened.
 - Context: Raised by the owner on 2026-12-11. The comparison shows the current proportion in three real contexts next to one alternative with the mark about 15% smaller relative to the wordmark.
-- Recommendation: None yet: the alternative is for comparison only and is not proposed.
 - Compare: `examples/decision-lockup-proportion.png`
 
-### "SpecFlow" colour on light grounds `decision pending`
+### "SpecFlow" colour on light grounds `owner decision` (decided 2026-12-11)
 
-Which darker Azure sets "SpecFlow" in the accessible light-ground lockup?
+Which colour sets "SpecFlow" in light-ground communication lockups?
 
-- Recommendation: Azure on light (AA) (#017eaf): it passes 4.5:1 on white, so the word stays readable at 24 px and below. Azure stays the primary product colour.
+- Decided: Light-ground communication lockups use the accessible variant, Azure on light (AA) (#017eaf), at every size. The product's own lockup keeps Azure. Azure on light (large) (#0491c8) is an unused alternative.
+- Why: It passes 4.5:1 on white, so "SpecFlow" stays readable at every size.

@@ -18,7 +18,7 @@ body{font-family:Inter,'Segoe UI',sans-serif;color:var(--ink);-webkit-font-smoot
 .plate{flex:1;display:flex;flex-direction:column;gap:12px;min-width:0}
 .plate-strip{display:flex;flex-direction:column;gap:2px}
 .plate h2{font-size:22px;line-height:30px}.plate .title-row{align-items:center}.plate .title-row .diamond{margin-top:0}.plate .status{margin:0 0 0 8px}
-.plate .art-box{position:relative;outline:none}.plate .art-box::after{content:'';position:absolute;inset:0;border:1px solid var(--line-strong);border-radius:inherit;pointer-events:none}
+.plate .art-box{position:relative;outline:none}.plate.framed .art-box::after{content:'';position:absolute;inset:0;border:1px solid var(--line-strong);border-radius:inherit;pointer-events:none}
 .plate-art{flex:1;display:flex;gap:20px;justify-content:center;align-items:center}
 .side{width:360px;flex:none;display:flex;flex-direction:column;min-height:0}
 .main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}

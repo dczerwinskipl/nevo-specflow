@@ -1,11 +1,11 @@
 {
   "$comment": "Generated from brand.json by tools/brand/build.mjs — do not edit. Input hash of every binary output.",
   "binaries": {
-    "book/nevo-specflow-brand-book.pdf": "99f58e739f5365e560e9d0d6feb7d3c01c3f6d7e5af9d0393f1bf83305c7f992",
+    "book/nevo-specflow-brand-book.pdf": "26e6cd048a12845be5b4f32abfc022c20ec18b28018a9cee8e39ff3571afb90d",
     "examples/architecture-diagram-dark.png": "1be2119d08d3733f247a3e3443d7823df8700d1d8a4c1f9743e2dd61da875d44",
     "examples/architecture-diagram-light.png": "b8194a8d8e44bbc263602c3be419c3674a8db996f5ac90994101a1d953fd34ae",
-    "examples/decision-lockup-proportion.png": "6210d78901f868934f66fb8efc1b1bd6e5e3458683e98fd652519736f3c36a06",
-    "examples/decision-stacked-ratio.png": "3fa6c0a0b5a562bc6551277a701754db45b49c70b492e735b2d43305d77ee2aa",
+    "examples/decision-lockup-proportion.png": "bf5ab62e4244e65eeaf21bc7b0d3ea7380c93e228c9ce4f649b3a02835e8e1dc",
+    "examples/decision-stacked-ratio.png": "91f9e00d07221981fa555627545e9c52654d32d0cc9dbd68c3c93f7aa930507f",
     "examples/decision-wordmark-nevo.png": "73f95707a9b990077bd9d54f6d37e4b4b0f42f8d5ddeebe023e8e178db204e2d",
     "examples/decision-wordmark-specflow.png": "439173b95ef842e86ad11647cfcf76ea01babfcd1cbd17fce4fb3f8e124fad92",
     "examples/feature-announcement-social-dark.png": "fd26afdd9f6920004dc6e8efcbccb6b3dfe4e7311ae95dbd25f52ae648f0dec5",

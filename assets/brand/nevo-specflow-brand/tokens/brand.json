@@ -75,12 +75,12 @@
       "ref": "azure"
     },
     {
-      "id": "azure-on-light-large-candidate",
+      "id": "azure-on-light-large-alternative",
       "name": "Azure on light (large)",
       "hex": "#0491c8",
       "oklch": "oklch(61.9% 0.130 234.5)",
-      "status": "pending-decision",
-      "decision": "specflow-on-light"
+      "status": "proposal",
+      "unused": true
     }
   ],
   "communication": [
@@ -231,8 +231,8 @@
     "name": "Azure on light (AA)",
     "hex": "#017eaf",
     "oklch": "oklch(56.0% 0.118 234.7)",
-    "status": "proposal",
-    "note": "proposal — owner decision 2026-12-11 (accessible Azure on light grounds)"
+    "status": "owner-decision",
+    "note": "owner decision 2026-12-11 (accessible Azure on light grounds)"
   },
   "states": {
     "light": {

@@ -12,7 +12,7 @@
   --nevo-brand-snow: #f7fafc; /* oklch(98.3% 0.004 236.5) */
   /* Product colours (Nevo SpecFlow) */
   --nevo-product-specflow-azure: #00aff1; /* oklch(71.1% 0.150 234.6) */
-  --nevo-product-azure-on-light-large-candidate: #0491c8; /* oklch(61.9% 0.130 234.5); alternative candidate, decision "specflow-on-light" pending: not used */
+  --nevo-product-azure-on-light-large-alternative: #0491c8; /* oklch(61.9% 0.130 234.5); unused alternative: not used */
   /* Communication palette (proposal) */
   --nevo-comm-paper: #ffffff; /* oklch(100.0% 0.000 0.0) */
   --nevo-comm-mist: #f0f1f3; /* oklch(95.8% 0.003 264.5) */
@@ -29,7 +29,7 @@
   --nevo-comm-line-strong-dark: #636f79; /* oklch(53.5% 0.021 243.2) */
   --nevo-comm-highlight: #2b6bff; /* oklch(57.9% 0.230 263.3) */
   --nevo-comm-highlight-text-dark: #00aff1; /* oklch(71.1% 0.150 234.6) */
-  --nevo-comm-specflow-on-light: #017eaf; /* oklch(56.0% 0.118 234.7); proposal — owner decision 2026-12-11 (accessible Azure on light grounds) */
+  --nevo-comm-specflow-on-light: #017eaf; /* oklch(56.0% 0.118 234.7); owner decision 2026-12-11 (accessible Azure on light grounds) */
   --nevo-comm-state-success-light: #23745b;
   --nevo-comm-state-attention-light: #946018;
   --nevo-comm-state-danger-light: #c62828;

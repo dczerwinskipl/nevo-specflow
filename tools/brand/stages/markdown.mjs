@@ -431,7 +431,7 @@ function applicationsSection({ brand, colours }, examples) {
       '',
       `${decision.question}`,
       '',
-      ...(decision.outcome ? [`- Decided: ${decision.outcome}`] : []),
+      ...(decision.outcome ? [`- Decided: ${fillColours(decision.outcome, colours)}`] : []),
       ...(decision.reasons ? decision.reasons.map((reason) => `- Why: ${reason}`) : []),
       ...(decision.runnerUp ? [`- ${decision.runnerUp}`] : []),
       ...(decision.context ? [`- Context: ${decision.context}`] : []),

@@ -33,7 +33,7 @@ const plan = [
   ['Logo', 'Logo on grounds', identityLogo.groundsSpread],
   ['Logo', 'Favicon and app icon', applications.iconsSpread],
   ['Colour', 'Brand palette', colourType.brandPaletteSpread],
-  ['Colour', 'Decision: product colour', colourType.productColourSpread],
+  ['Colour', 'Product colour on light grounds', colourType.productColourSpread],
   ['Colour', (brand) => brand.colour.ui.title, colourType.uiTokensSpread],
   [
     'Colour',

@@ -335,17 +335,21 @@ export function groundsSpread({ context, logoPlates }) {
     fact: grounds,
     artworks: [logoPlates.get('examples/logo-grounds.png')],
     notes: [grounds.rule],
+    frame: false,
   });
 }
 
 /** The decision sheets as book plates: header-less artwork at its real size. */
-export function decisionSheetSpreads({ plates }) {
-  return plates.map((sheet) =>
-    plate({
+export function decisionSheetSpreads({ context, plates }) {
+  return plates.map((sheet) => {
+    const decision = context.brand.decisions.find((entry) => entry.id === sheet.spec.record);
+
+    return plate({
       title: sheet.spec.bookTitle,
       fact: sheet.spec,
       artworks: [sheet],
-      notes: [sheet.spec.eyebrow, sheet.spec.lead, sheet.spec.footnote].filter(Boolean),
-    }),
-  );
+      notes: [sheet.spec.eyebrow, decision.outcome, ...decision.reasons.slice(0, 2)],
+      frame: false,
+    });
+  });
 }

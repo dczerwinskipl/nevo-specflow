@@ -694,10 +694,10 @@
               "chromaStep": 0.002
             }
           },
-          "role": "Candidate \"SpecFlow\" colour for the light-ground lockup; passes 4.5:1 on white, so it also holds at small sizes.",
-          "status": "pending-decision",
+          "role": "The \"SpecFlow\" colour in light-ground communication lockups; passes 4.5:1 on white.",
+          "status": "owner-decision",
           "decision": "specflow-on-light",
-          "recommended": true
+          "decided": "2026-12-11"
         },
         {
           "id": "azure-on-light-large",
@@ -712,9 +712,9 @@
               "chromaStep": 0.002
             }
           },
-          "role": "Candidate \"SpecFlow\" colour for the light-ground lockup; passes 3:1 on white (large text only).",
-          "status": "pending-decision",
-          "decision": "specflow-on-light"
+          "role": "Unused alternative: passes 3:1 on white (large text only). Not used anywhere.",
+          "status": "proposal",
+          "unused": true
         }
       ],
       "rules": [
@@ -725,8 +725,9 @@
         },
         {
           "id": "light-accessible",
-          "rule": "In communication, every light-ground lockup uses the accessible variant, at every size. The product's own light lockup keeps Azure (existing) until the owner decides.",
-          "status": "proposal"
+          "rule": "In communication, every light-ground lockup uses the accessible variant, at every size. The product's own light lockup keeps Azure (existing).",
+          "status": "owner-decision",
+          "decided": "2026-12-11"
         }
       ]
     },
@@ -1217,16 +1218,17 @@
       ],
       "logoContrastNote": {
         "status": "proposal",
-        "rule": "Logotypes are exempt from WCAG text contrast. The existing light lockup sets \"SpecFlow\" in Azure on white; the accessible light-ground variant (a proposal) is used in all communication so the word also reads as text."
+        "rule": "Logotypes are exempt from WCAG text contrast. The existing light lockup sets \"SpecFlow\" in Azure on white; the accessible light-ground variant (owner decision 2026-12-11) is used in all communication so the word also reads as text."
       },
       "lockupWord": {
         "id": "specflow-on-light",
         "colour": "azure-on-light-aa",
-        "status": "proposal",
+        "status": "owner-decision",
         "decision": "specflow-on-light",
-        "tokenNote": "proposal — owner decision 2026-12-11 (accessible Azure on light grounds)",
-        "alternativeNote": "alternative candidate, decision \"specflow-on-light\" pending: not used",
-        "summary": "\"SpecFlow\" in every light-ground lockup in communication, at every size: {colour:azure-on-light-aa} (proposal, owner decision 2026-12-11; the alternative candidate stays open in the decision)."
+        "tokenNote": "owner decision 2026-12-11 (accessible Azure on light grounds)",
+        "alternativeNote": "unused alternative: not used",
+        "summary": "\"SpecFlow\" in every light-ground lockup in communication, at every size: {colour:azure-on-light-aa} (owner decision 2026-12-11). {colour:azure-on-light-large} is an unused alternative.",
+        "decided": "2026-12-11"
       }
     }
   },
@@ -1514,10 +1516,10 @@
           }
         ],
         "alternative": {
-          "status": "pending-decision",
+          "status": "owner-decision",
+          "decided": "2026-12-11",
           "fontSizeToMarkHeight": 0.36,
-          "basis": "A smaller word row (0.36 × mark height) so the mark leads; shown only in the comparison until the owner chooses.",
-          "decision": "stacked-proportion"
+          "basis": "Compared and not adopted (owner decision 2026-12-11): the existing 0.48 stays."
         }
       },
       "decisionSheets": {
@@ -1538,7 +1540,8 @@
             "eyebrow": "Decided: W1 + Inter 500",
             "status": "owner-decision",
             "decided": "2026-12-11",
-            "chosenTag": "Chosen"
+            "chosenTag": "Chosen",
+            "record": "wordmark-typeface"
           },
           {
             "id": "specflow",
@@ -1549,26 +1552,28 @@
             "bookTitle": "Comparison: \"SpecFlow\" weight",
             "eyebrow": "Decided: W1 + Inter 500",
             "status": "owner-decision",
-            "decided": "2026-12-11"
+            "decided": "2026-12-11",
+            "record": "wordmark-typeface"
           },
           {
             "id": "stacked",
             "file": "examples/decision-stacked-ratio.png",
-            "title": "Stacked lockup: word row 0.48 or 0.36 × the mark",
-            "lead": "0.48 is what the product uses today (existing); 0.36 is the proposal, so the mark leads. Same mark height in every cell.",
-            "footnote": "Both rows use the same mark height (150 px). The existing ratio is measured from the product; the alternative is a proposal.",
+            "title": "Stacked lockup: 0.48 (kept) and 0.36 (compared)",
+            "lead": "The owner kept the existing 0.48 on 2026-12-11; 0.36 stays here as the rationale. Same mark height in every cell.",
+            "footnote": "Both rows use the same mark height. The existing ratio is measured from the product.",
             "rowLabels": {
               "existing": "What the product uses today",
-              "alternative": "Alternative: the mark leads"
+              "alternative": "Compared, not adopted"
             },
-            "bookTitle": "Comparison: stacked proportion",
-            "eyebrow": "Decision pending — not final",
-            "status": "pending-decision",
-            "decision": "stacked-proportion",
+            "bookTitle": "Comparison: stacked proportion (kept)",
+            "eyebrow": "Decided: keep existing proportion",
+            "status": "owner-decision",
             "tags": {
-              "existing": "Existing",
-              "alternative": "Alternative"
-            }
+              "existing": "Kept",
+              "alternative": "Not adopted"
+            },
+            "decided": "2026-12-11",
+            "record": "stacked-proportion"
           }
         ]
       },
@@ -1600,7 +1605,7 @@
         "grounds": ["paper", "mist"],
         "status": "proposal",
         "decision": "specflow-on-light",
-        "basis": "\"SpecFlow\" in the recommended darker Azure, so the word passes 4.5:1 on white at every size. Which darker Azure is final is the pending decision."
+        "basis": "\"SpecFlow\" in the accessible darker Azure, so the word passes 4.5:1 on white at every size (owner decision 2026-12-11)."
       },
       {
         "id": "colour-on-dark",
@@ -1701,20 +1706,19 @@
       ]
     },
     "lockupProportion": {
-      "status": "pending-decision",
-      "decision": "lockup-proportion",
+      "status": "owner-decision",
       "file": "examples/decision-lockup-proportion.png",
       "size": [1920, 1080],
-      "eyebrow": "Decision pending — not final",
-      "title": "Is the mark too large next to the words?",
-      "bookTitle": "Comparison: mark size in the lockup",
-      "lead": "The W1 horizontal lockup in three real contexts at the product's mark-to-word proportions, next to one alternative.",
+      "eyebrow": "Decided: keep existing proportion",
+      "title": "Mark size in the lockup: the existing proportion stays",
+      "bookTitle": "Comparison: mark size in the lockup (kept)",
+      "lead": "The W1 horizontal lockup in three real contexts at the product's proportions, next to the compared alternative. The owner kept the existing proportion on 2026-12-11.",
       "markScale": 0.85,
       "columns": {
         "light": "Light ground",
         "dark": "Dark ground",
         "current": "Current (existing)",
-        "alternative": "Mark 15% smaller (comparison only, not proposed)"
+        "alternative": "Mark 15% smaller (compared, not adopted)"
       },
       "markBox": {
         "size": 224,
@@ -1784,8 +1788,10 @@
           "quote": "{ type: 'horizontal', size: 'md', class: 'gap-1.5' },"
         }
       ],
-      "footnote": "Word-to-mark gaps follow the product (gap-2 = 8 px, gap-1.5 = 6 px). No proportion changes until the owner decides.",
-      "noteTemplate": "Horizontal {size}: mark box {box} px, wordmark {word} px, shown at {scale}×."
+      "footnote": "Word-to-mark gaps follow the product (gap-2 = 8 px, gap-1.5 = 6 px).",
+      "noteTemplate": "Horizontal {size}: mark box {box} px, wordmark {word} px, shown at {scale}×.",
+      "decided": "2026-12-11",
+      "record": "lockup-proportion"
     }
   },
   "typography": {
@@ -1813,9 +1819,8 @@
         "status": "proposal"
       },
       "productWord": {
-        "fact": "In the app lockup, \"SpecFlow\" is set in Segoe UI Variable Display today (Aptos Display, then Inter as fallbacks). Whether it moves to Inter is part of the wordmark decision.",
-        "status": "pending-decision",
-        "decision": "wordmark-typeface",
+        "fact": "In the app lockup, \"SpecFlow\" is set in Segoe UI Variable Display today (Aptos Display, then Inter as fallbacks). The brand wordmark sets it in Inter 500 (owner decision 2026-12-11); this package does not change the app.",
+        "status": "existing",
         "sources": [
           {
             "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
@@ -2866,36 +2871,45 @@
     {
       "id": "stacked-proportion",
       "title": "Stacked lockup proportion",
-      "status": "pending-decision",
+      "status": "owner-decision",
       "question": "Is the word row of the stacked lockup 0.48 × the mark height (the product today) or 0.36 × (the mark leads)?",
-      "options": ["0.48", "0.36"],
-      "recommendation": "No recommendation yet; 0.48 (existing) is used until the owner decides.",
-      "evidence": ["examples/decision-stacked-ratio.png"]
+      "evidence": ["examples/decision-stacked-ratio.png"],
+      "decided": "2026-12-11",
+      "outcome": "Keep the existing stacked proportion: the word row stays 0.48 × the mark height.",
+      "reasons": [
+        "This work formalises the existing identity; it is not a rebrand.",
+        "The practical difference is small, so no new area of change is opened."
+      ]
     },
     {
       "id": "lockup-proportion",
       "title": "Mark size in the horizontal lockup",
-      "status": "pending-decision",
-      "question": "The N mark looks relatively large next to the wordmark. Should the mark be smaller relative to the words?",
-      "options": ["current", "mark about 15% smaller"],
+      "status": "owner-decision",
+      "question": "Should the mark be smaller relative to the wordmark in the horizontal lockup?",
       "context": "Raised by the owner on 2026-12-11. The comparison shows the current proportion in three real contexts next to one alternative with the mark about 15% smaller relative to the wordmark.",
-      "recommendation": "None yet: the alternative is for comparison only and is not proposed.",
-      "evidence": ["examples/decision-lockup-proportion.png"]
+      "evidence": ["examples/decision-lockup-proportion.png"],
+      "decided": "2026-12-11",
+      "outcome": "Keep the existing horizontal proportion: the mark stays at the product's size next to the wordmark (no smaller mark).",
+      "reasons": [
+        "This work formalises the existing identity; it is not a rebrand.",
+        "The practical difference is small, so no new area of change is opened."
+      ]
     },
     {
       "id": "specflow-on-light",
       "title": "\"SpecFlow\" colour on light grounds",
-      "status": "pending-decision",
-      "question": "Which darker Azure sets \"SpecFlow\" in the accessible light-ground lockup?",
-      "options": ["azure-on-light-aa", "azure-on-light-large"],
-      "recommendation": "{colour:azure-on-light-aa}: it passes 4.5:1 on white, so the word stays readable at 24 px and below. Azure stays the primary product colour.",
-      "apply": "Keep the chosen colour for \"SpecFlow\" in the accessible light-ground variant, remove the other candidate from brand.json and run pnpm brand:build."
+      "status": "owner-decision",
+      "question": "Which colour sets \"SpecFlow\" in light-ground communication lockups?",
+      "decided": "2026-12-11",
+      "outcome": "Light-ground communication lockups use the accessible variant, {colour:azure-on-light-aa}, at every size. The product's own lockup keeps Azure. {colour:azure-on-light-large} is an unused alternative.",
+      "reasons": ["It passes 4.5:1 on white, so \"SpecFlow\" stays readable at every size."],
+      "options": ["azure-on-light-aa", "azure-on-light-large"]
     }
   ],
   "book": {
     "status": "proposal",
     "title": "Brand book",
-    "subtitle": "The identity as it exists in the repository, with every proposal and pending decision marked.",
+    "subtitle": "The identity as it exists in the repository, with every proposal and owner decision marked.",
     "html": "book/nevo-specflow-brand-book.html",
     "pdf": "book/nevo-specflow-brand-book.pdf",
     "spread": [1440, 900],
@@ -2909,7 +2923,7 @@
       "principles": "How the product works decides how the brand speaks.",
       "lockups": "Every lockup is generated from the mark geometry and one outlined wordmark source; none is retyped.",
       "brand-palette": "The colours of the mark, read from the product code at build time.",
-      "product-colour": "How the brand colours appear inside the app today, and the open question about \"SpecFlow\" on light grounds.",
+      "product-colour": "How the brand colours appear inside the app today, and the owner decision for \"SpecFlow\" on light grounds.",
       "ui-tokens": "The app's own theme tokens, shown as they are. Communication does not reuse them as a palette.",
       "accessibility": "Every text and ground pair the communication palette allows, measured.",
       "typography": "One family for everything. The communication scale is set for 1920 × 1080 artwork.",
@@ -2933,7 +2947,7 @@
     },
     "colophonNote": "Every generated file in this package is built from brand.json by tools/brand/build.mjs. Values the product owns (mark geometry, UI theme tokens, the UI type scale, radii, icon and logo sizes, the workflows) are read from the product source at build time, never copied. pnpm brand:check verifies every quoted source line, every derived colour, every contrast minimum and whether each image is up to date with its inputs.",
     "plateNotes": {
-      "lightLockup": "Light-ground artwork uses the accessible logo variant ({colour:azure-on-light-aa}): a proposal until the product colour decision.",
+      "lightLockup": "Light-ground artwork uses the accessible logo variant ({colour:azure-on-light-aa}), a proposal labelled as such (owner decision 2026-12-11).",
       "dark": "Dark version: {file}."
     },
     "plateArtwork": [1328, 640]

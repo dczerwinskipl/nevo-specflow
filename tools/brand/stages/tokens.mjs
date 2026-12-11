@@ -20,13 +20,13 @@ export function tokenModel({ brand, colours, product }) {
     colours.entries
       .filter((entry) => entry.layer === name && entry.id !== lockupWord.colour)
       .map((entry) => ({
-        // A pending-decision colour is exported as a named candidate, never as a plain token.
-        id: entry.status === 'pending-decision' ? `${entry.id}-candidate` : entry.id,
+        // An unused alternative is exported under a name that says so, never as a plain token.
+        id: entry.unused ? `${entry.id}-alternative` : entry.id,
         name: entry.name,
         hex: entry.hex,
         oklch: entry.oklch,
         status: entry.status,
-        ...(entry.decision ? { decision: entry.decision } : {}),
+        ...(entry.unused ? { unused: true } : {}),
         ...(entry.ref ? { ref: entry.ref } : {}),
         ...(entry.group ? { group: entry.group, theme: entry.theme } : {}),
       }));
@@ -87,7 +87,7 @@ export function registerTokens(outputs, context) {
   const colourLines = (entries, prefix) =>
     entries.forEach((entry) =>
       lines.push(
-        `  --${prefix}-${entry.id}: ${entry.hex}; /* ${entry.oklch}${entry.decision ? `; ${context.brand.colour.communication.lockupWord.alternativeNote}` : ''} */`,
+        `  --${prefix}-${entry.id}: ${entry.hex}; /* ${entry.oklch}${entry.unused ? `; ${context.brand.colour.communication.lockupWord.alternativeNote}` : ''} */`,
       ),
     );
   lines.push('  /* Brand colours */');

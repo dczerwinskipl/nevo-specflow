@@ -7,7 +7,7 @@ import { presentationPage } from './pages-applications.mjs';
 import { colourPage } from './pages-colour.mjs';
 import { editorialCss } from './style.mjs';
 
-export function editorialPreview(context, { noLogo = false } = {}) {
+export function editorialPreview(context, { noLogo = false, screenshot } = {}) {
   const kit = createKit(context, { noLogo });
   const pages = [
     { name: 'cover-light', html: coverLight(kit) },
@@ -16,7 +16,10 @@ export function editorialPreview(context, { noLogo = false } = {}) {
     { name: 'cover-dark-variant-2', html: coverBlue(kit) },
     { name: 'chapter-colour', html: chapterColour(kit, { number: 3 }) },
     { name: 'page-colour', html: colourPage(kit, { number: 3, page: 8 }) },
-    { name: 'application-presentation', html: presentationPage(kit, { number: 7, page: 15 }) },
+    {
+      name: 'application-presentation',
+      html: presentationPage(kit, { number: 7, page: 15, screenshot }),
+    },
   ];
   const css = editorialCss({ kit, fontFaces: packageFontFaces(context.brand) });
   const doc = (body, title) =>

@@ -19,10 +19,10 @@ body{font-family:Inter,sans-serif;color:var(--ink);-webkit-font-smoothing:antial
 .logo,.icon{display:block;flex:none}
 p{margin:0}
 h1,h2,h3{margin:0;font-weight:600}
-.folio{position:absolute;left:${page.margin}px;right:${page.margin}px;top:44px;display:flex;justify-content:space-between;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.02em;color:var(--slate)}
+.folio{position:absolute;left:${page.margin}px;right:${page.margin}px;top:${page.inset}px;display:flex;justify-content:space-between;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.02em;color:var(--slate)}
 .folio b{font-weight:600;color:var(--ink)}
 .night .folio{color:var(--fog)}.night .folio b{color:var(--snow)}
-.pageno{position:absolute;left:${page.margin}px;bottom:40px;font-size:12px;line-height:16px;font-weight:500;color:var(--slate);font-variant-numeric:tabular-nums}
+.pageno{position:absolute;left:${page.margin}px;bottom:${page.inset}px;font-size:12px;line-height:16px;font-weight:500;color:var(--slate);font-variant-numeric:tabular-nums}
 .night .pageno{color:var(--fog)}
 .kicker{font-size:13px;line-height:20px;font-weight:600;letter-spacing:.02em;color:var(--slate)}
 .night .kicker{color:var(--fog)}

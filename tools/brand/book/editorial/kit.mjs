@@ -10,8 +10,8 @@ import { readLucideIcon } from '../../lib/product.mjs';
 
 export const h = escapeHtml;
 
-/** The page format: 16:10 landscape, printed one page per sheet. */
-export const page = { width: 1440, height: 900, margin: 72, gutter: 24, columns: 12 };
+/** The page format: 16:10 landscape, printed one page per sheet. `inset` is the one vertical margin: folio, logo, page number and foot lines all sit this far from the top or bottom edge. */
+export const page = { width: 1440, height: 900, margin: 72, inset: 48, gutter: 24, columns: 12 };
 
 const column = (page.width - 2 * page.margin - (page.columns - 1) * page.gutter) / page.columns;
 

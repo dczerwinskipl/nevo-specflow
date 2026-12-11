@@ -21,7 +21,7 @@ describe('Task status presentation', () => {
       waiting: ['clock', 'neutral'],
       'in-progress': ['loader', 'info'],
       'on-hold': ['circle-pause', 'neutral'],
-      blocked: [null, 'neutral'],
+      blocked: ['ban', 'neutral'],
       completed: ['circle-check', 'success'],
       cancelled: ['close', 'neutral'],
       abandoned: ['close', 'neutral'],
@@ -48,11 +48,7 @@ describe('Task status presentation', () => {
     expect(taskStatusSupporting('cancelled', 'Cancelled').textClassName).toBe('text-content-muted');
   });
 
-  it('keeps the mark slot of an unmarked status, so its label lines up', () => {
-    expect(taskStatusSupporting('blocked', 'Cannot start')).toEqual({
-      text: 'Cannot start',
-      reserveMark: true,
-    });
+  it('keeps the mark slot of a Task without a status, so its label lines up', () => {
     expect(taskStatusSupporting(undefined, 'Ready')).toEqual({ text: 'Ready', reserveMark: true });
   });
 

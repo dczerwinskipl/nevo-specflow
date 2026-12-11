@@ -113,17 +113,17 @@ state ([ADR 0025](../../../architecture/decisions/0025-demo-runs-the-engine-in-m
 Every Task surface (Tasks page rows, Overview Task rows, Close blocker items, the Full Task status
 line, Depends on rows) presents a status by its presented id, one mark and tone each:
 
-| Status (label, presented id)           | Mark                                                    | Tone               |
-| -------------------------------------- | ------------------------------------------------------- | ------------------ |
-| Draft                                  | `edit`                                                  | neutral            |
-| Ready to start (`ready`)               | info `StatusIndicator` dot                              | neutral            |
-| Waiting                                | `clock`                                                 | neutral            |
-| In progress                            | spinning `loader` (static under reduced motion)         | info               |
-| On hold                                | `circle-pause`                                          | neutral            |
-| Cannot start (`blocked`)               | none, its slot kept (until a Blocked state is designed) | neutral            |
-| Done (`completed`)                     | `circle-check`                                          | success            |
-| Cancelled, Abandoned                   | `close`, muted label                                    | neutral            |
-| Cannot start · files broken (`broken`) | `circle-alert`                                          | danger (label too) |
+| Status (label, presented id)           | Mark                                            | Tone               |
+| -------------------------------------- | ----------------------------------------------- | ------------------ |
+| Draft                                  | `edit`                                          | neutral            |
+| Ready to start (`ready`)               | info `StatusIndicator` dot                      | neutral            |
+| Waiting                                | `clock`                                         | neutral            |
+| In progress                            | spinning `loader` (static under reduced motion) | info               |
+| On hold                                | `circle-pause`                                  | neutral            |
+| Cannot start (`blocked`)               | `ban`                                           | neutral            |
+| Done (`completed`)                     | `circle-check`                                  | success            |
+| Cancelled, Abandoned                   | `close`, muted label                            | neutral            |
+| Cannot start · files broken (`broken`) | `circle-alert`                                  | danger (label too) |
 
 One name per state: a status label matches the default grouping's group name ("Ready to start",
 "Cannot start", "Done").

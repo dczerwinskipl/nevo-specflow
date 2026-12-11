@@ -587,10 +587,9 @@ export function NowBlock({
   ) : null;
   const actionRow =
     actions && !actionsInRow ? (
-      <div
-        className={cn('flex flex-wrap gap-2', compact && 'ml-auto justify-end')}
-        data-slot="workflow-actions"
-      >
+      // In the compact NOW the state takes the free space, so the actions sit right on one line
+      // and start at the left once they wrap below it (owner, 2026-12-11).
+      <div className="flex flex-wrap gap-2" data-slot="workflow-actions">
         {actions}
       </div>
     ) : null;

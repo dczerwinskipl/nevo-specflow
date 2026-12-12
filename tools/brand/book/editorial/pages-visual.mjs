@@ -1,4 +1,4 @@
-// Visual language: the slanted edge with examples, the three registers with composition,
+// Visual language: the slanted edge with examples, the three visual styles with composition,
 // iconography and illustration, and product screenshots.
 import { readFileSync } from 'node:fs';
 import { fromPackage } from '../../lib/paths.mjs';
@@ -83,7 +83,7 @@ ${at({ x: col(7) + 24, y: 728, width: span(6) - 24 }, `<p class="h">Vary the pla
   });
 }
 
-/** The three registers, each shown with a real example, then composition, icons and illustration. */
+/** The three visual styles, each shown with a real example, then composition, icons and illustration. */
 export function registersPage(kit, { chapter, pageNo, examples }) {
   const { brand, icon, hex } = kit;
   const v = brand.visualLanguage;
@@ -109,7 +109,7 @@ ${at({ x, y: top + artHeight + 18, width }, `<p class="h" style="font-size:18px;
   return shell({
     chapter,
     pageNo,
-    body: `${title('Registers')}
+    body: `${title('Visual styles')}
 ${lead(`${v.registers.summary} ${v.registers.boundary}`, { width: span(8) })}
 ${registers}
 <div class="abs rule" style="left:${col(1)}px;top:672px;width:${span(12)}px"></div>

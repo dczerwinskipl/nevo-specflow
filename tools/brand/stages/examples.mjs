@@ -11,16 +11,15 @@ import {
 import { createKit, packageFontFaces } from '../book/editorial/kit.mjs';
 
 const titles = {
-  'slide-01-cover': 'Presentation: cover slide',
-  'slide-02-difference': 'Presentation: slide on how Nevo SpecFlow differs',
-  'slide-03-yaml': 'Presentation: slide with a workflow definition',
-  'slide-04-adapt': 'Presentation: slide on adapting the workflow',
-  'slide-05-engine': 'Presentation: slide on what the Engine does',
-  'slide-06-context': 'Presentation: slide with a product screenshot',
-  'slide-07-cost': 'Presentation: slide on cost',
-  'slide-08-worktrees': 'Presentation: slide on worktrees',
-  'slide-09-people': 'Presentation: slide on people and agents',
-  'slide-10-start': 'Presentation: closing slide',
+  'cover-a-product': 'Presentation: cover, product first',
+  'cover-b-value': 'Presentation: cover, value first',
+  'cover-c-showcase': 'Presentation: cover with a product screenshot',
+  'slide-01-where': 'Presentation: problem and solution',
+  'slide-02-compare': 'Presentation: comparison slide',
+  'slide-03-overview': 'Presentation: product slide with a screenshot',
+  'slide-04-return': 'Presentation: conceptual diagram',
+  'slide-05-yaml': 'Presentation: technical slide with YAML',
+  'slide-06-start': 'Presentation: closing slide',
   'announce-overview-social': 'Feature announcement: social card with a screenshot crop',
   'announce-run-with-agent-square': 'Feature announcement: square post',
 };

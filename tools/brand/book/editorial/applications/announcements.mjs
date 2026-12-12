@@ -36,13 +36,13 @@ export function announceOverview(kit, screens) {
 ${kit.logo('horizontal-colour-on-dark', { height: 32, style: `position:absolute;left:${m}px;top:${m - 6}px` })}
 ${at(
   `left:${m - 3}px;top:112px;width:720px;font-size:46px;line-height:54px;font-weight:700;letter-spacing:-.03em;color:${c.snow}`,
-  'The Overview starts<br>with what needs you',
+  'Grouped work on the<br>Specification overview',
   'h1',
 )}
 ${crop(screens.overview, shot, scale, { left: m, top: shotTop, radius: 12, shadow: `0 24px 60px rgba(1,19,34,.6)` })}
 ${at(
   `left:${m}px;top:${shotTop + shot.h * scale + 26}px;width:${W - 2 * m}px;font-size:20px;line-height:28px;color:${c.fog}`,
-  h('Each Specification’s Overview now groups its work under Needs you, In progress and Next.'),
+  h('The Specification overview now groups work under Needs you, In progress and Next.'),
   'p',
 )}`,
     ),
@@ -80,7 +80,7 @@ export function announceRunWithAgent(kit, screens) {
       )}
 ${at(
   `left:${m - 5}px;top:${m + 8}px;width:940px;font-size:88px;line-height:92px;font-weight:700;letter-spacing:-.04em;color:${c.paper}`,
-  'Hand a step to<br>a coding agent',
+  'Run a step<br>with an agent',
   'h1',
 )}
 ${at(

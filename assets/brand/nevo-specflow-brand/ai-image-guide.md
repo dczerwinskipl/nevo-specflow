@@ -31,9 +31,9 @@ Nevo SpecFlow layouts use large areas of flat colour, a slanted edge between the
 
 - **Slanted edge.** Where a layout uses a slanted edge, tilt it about 20° from vertical. 15–30° is acceptable; avoid 45° and steep angles. Use the slanted edge to divide a page into areas, to separate a dark area from a light one, or to frame an image or a screenshot. Make it part of the layout from the start. `recommendation`
 - **Placement.** A plane can sit on the left or the right, or start at the top or the bottom edge. Vary the placement between pages and slides instead of repeating one layout. `recommendation`
-- **Grounds.** Most pages are light. Use a full dark or Nevo Blue background for covers, chapter openers and statement slides. The brand gradient (Nevo Blue → Azure → Cyan) may fill a large plane as part of the composition. Do not use it as a glow, a text fill or a wash behind text. There are no target colour proportions. Judge the balance on the page itself: a light page should not look empty, and a dark page should not look heavy. `recommendation`
+- **Backgrounds.** Most pages are light. Use a full dark or Nevo Blue background for covers, chapter openers and statement slides. The brand gradient (Nevo Blue → Azure → Cyan) may fill a large plane as part of the composition. Do not use it as a glow, a text fill or a wash behind text. There are no target colour proportions. Judge the balance on the page itself: a light page should not look empty, and a dark page should not look heavy. `recommendation`
 - **Margins.** The base margin is 64 px at 1920 px wide; scale it with the canvas width. Use larger margins when the layout or the format needs them. `recommendation`
-- **Registers.** The three registers share the logo, palette and type; they differ in how freely the layout is composed. `recommendation`
+- **Visual styles.** The three visual styles share the logo, palette and type; they differ in how freely the layout is composed. `recommendation`
   - **Functional** (Diagrams, architecture, technical documentation): Accuracy and legibility come first. Do not add slanted planes to a diagram. A colour may repeat when it always means the same thing, and the legend says what that is.
   - **Editorial** (The brand book, presentations, articles, training material): Layouts built from type, asymmetry and differences in size, with the page divided into clear areas. Use planes and full-colour grounds on openers and selected pages.
   - **Expressive** (Covers, marketing, announcements, brand material): More freedom with colour, gradients, large planes and type. Each piece still makes one point, and every claim must be true.
@@ -79,7 +79,7 @@ Copy a block, attach the files it names, and replace the text in [square bracket
 
 ### Presentation cover slide
 
-Attach: `horizontal-colour-on-dark@2x.png` (`logos/png/horizontal-colour-on-dark@2x.png`), `presentation-1-cover.png` (`examples/presentation-1-cover.png`)
+Attach: `horizontal-colour-on-dark@2x.png` (`logos/png/horizontal-colour-on-dark@2x.png`), `presentation-1-cover-a-product.png` (`examples/presentation-1-cover-a-product.png`)
 
 ```text
 Create a 16:9 presentation cover slide, 1920 × 1080 px. Full Night ground (#011322). On the right, one large flat plane in the brand gradient (#2b6bff → #00aff1 → #21d7e8), with its left edge straight and tilted about 20° from vertical. No glow, no texture. On the left, inside a 64 px margin, a two-line title in Snow (#f7fafc) Inter, sentence case, left-aligned: "[your title]". Below it, one short line in #b3b5bb. Place the attached logo unchanged in the bottom-left corner, or leave that area empty. Follow the style of the attached reference slide; do not copy its text. No other shapes.
@@ -103,7 +103,7 @@ Redraw a workflow diagram in the style of the attached references, for the workf
 
 ### Abstract plane composition (background or header)
 
-Attach: `presentation-4-adapt.png` (`examples/presentation-4-adapt.png`)
+Attach: `presentation-2-cover-b-value.png` (`examples/presentation-2-cover-b-value.png`)
 
 ```text
 Create an abstract background, [width × height] px, for a Nevo SpecFlow header. Two or three large flat planes of colour only: a Night (#011322) or Paper (#ffffff) ground and one plane in Deep Blue (#2548ac) or in the brand gradient (#2b6bff → #00aff1 → #21d7e8). Divide them with straight edges tilted about 20° from vertical, all parallel. Leave at least half of the image calm and empty for text. No text, logo, icons, people, textures, glow or 3D. Use the attached image only for colour and the angle of the edges.

@@ -122,13 +122,14 @@ ${palette}
 ${night}
 ${folio({ number, title: 'Colour' })}
 <h2 class="abs title" style="left:${col(1) - 3}px;top:104px">Colour</h2>
-<p class="abs lead" style="left:${col(1)}px;top:200px;width:${textW}px">The brand gradient is taken from the ribbon of the mark: Nevo Blue, Azure and Cyan. Most pages are light (Paper, Snow or Mist). Ink, Night, Deep Blue and Nevo Blue are full backgrounds for dark pages. On them, use Snow for text and Azure for one highlighted word.</p>
-<p class="abs h" style="left:${col(1)}px;top:360px">Light grounds</p>
+<p class="abs lead" style="left:${col(1)}px;top:200px;width:${textW}px">The brand gradient is taken from the ribbon of the mark: Nevo Blue, Azure and Cyan. Most pages are light (Paper, Snow or Mist). Ink, Night, Deep Blue and Nevo Blue are full backgrounds for dark pages.</p>
+<p class="abs h" style="left:${col(1)}px;top:360px">Light backgrounds</p>
 ${['paper', 'snow', 'mist'].map((id, index) => ground(kit, id, across(index), 392, cell)).join('')}
 <p class="abs h" style="left:${col(1)}px;top:556px">Text on Paper</p>
 ${row(['ink', 'text-secondary-light', 'nevo-blue'], 'paper', 588)}
 <p class="abs h" style="left:${col(1)}px;top:${nightTop + 32}px;color:var(--snow)">Text on Night</p>
 <div style="color:var(--snow)">${row(['snow', 'text-secondary-dark', 'azure'], 'night', nightTop + 60)}</div>
+<p class="abs small" style="left:${col(1)}px;top:${nightTop + 132}px;width:${textW - 70}px;margin-left:70px;color:var(--fog)">Ink works like Night. On Deep Blue, use Snow; Azure is for large text only. On Nevo Blue, use white: Azure fails and Snow is for large text only.</p>
 <div class="pageno" style="color:var(--fog)">${pageNo}</div>
 </section>`;
 }

@@ -50,7 +50,7 @@ export function voicePage(kit, { chapter, pageNo }) {
     pageNo,
     body: `${leftOf(foot, 'var(--mist)', { height: H, top: planeTop })}
 ${title('Voice and tone', { width: span(6) })}
-${lead('Write like the product UI: plain, exact sentences in sentence case. Say what happened and what to do next, and state limitations without softening them.', { width: span(6) })}
+${lead('Write natural, professional English for software engineers and technical decision-makers, in the tone of developer tools and technical documentation, not marketing.', { width: span(6) })}
 ${at({ x: col(1), y: 322, width: span(6) }, `<div style="display:grid;grid-template-columns:1fr 1fr;row-gap:8px;column-gap:24px">${pairs}</div>`)}
 <p class="abs kicker" style="left:${col(1)}px;top:${planeTop + 44}px">${h(voice.registers.title)}</p>
 ${at({ x: col(1), y: planeTop + 80, width: span(5) }, registers)}

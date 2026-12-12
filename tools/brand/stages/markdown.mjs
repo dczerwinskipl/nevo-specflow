@@ -100,10 +100,6 @@ function identitySection(brand) {
         `${tag(entry.status)} ${sourceText(entry.sources)}`,
       ]),
     ),
-    '',
-    'Known gaps in the product (documented, not fixed here):',
-    '',
-    ...identity.naming.knownGaps.map((gap) => `- ${withSources(gap.gap, gap)}`),
   ];
 }
 
@@ -206,18 +202,17 @@ function colourSection(context) {
       .join(', ')}.`,
     ...colour.communication.rules.map((rule) => `- ${ruled(rule)}`),
     `- ${ruled(colour.communication.logoContrastNote)}`,
-    ...colour.communication.knownGaps.map((gap) => `- Known gap: ${withSources(gap.gap, gap)}`),
     '',
     '#### Verified contrast (WCAG 2)',
     '',
     table(
-      ['Foreground', 'Ground', 'Use', 'Ratio', 'Minimum'],
+      ['Foreground', 'Background', 'Use', 'Ratio', 'Minimum'],
       pairs.map((pair) => [
         `${name(pair.fg)} ${colours.hex(pair.fg)}`,
         `${name(pair.bg)} ${colours.hex(pair.bg)}`,
-        pair.use,
+        pair.use === 'avoid' ? 'not for text' : pair.use,
         pair.ratioText,
-        `${pair.min}:1`,
+        pair.use === 'avoid' ? `fails, below ${pair.min}:1` : `${pair.min}:1`,
       ]),
     ),
     '',
@@ -386,9 +381,9 @@ export function visualLanguageLines(brand, { short = false } = {}) {
     `- **Slanted edge.** ${v.diagonal.rule} ${v.diagonal.purpose} ${tag(v.diagonal.status)}`,
     ...(short ? [] : v.diagonal.uses.map((use) => `  - ${use}`)),
     `- **Placement.** ${v.diagonal.sides} ${tag(v.composition.status)}`,
-    `- **Grounds.** ${v.grounds.rule} ${v.grounds.gradient} ${v.grounds.balance} ${tag(v.grounds.status)}`,
+    `- **Backgrounds.** ${v.grounds.rule} ${v.grounds.gradient} ${v.grounds.balance} ${tag(v.grounds.status)}`,
     `- **Margins.** ${v.layout.rule} ${tag(v.layout.status)}${short ? '' : ` ${v.layout.grid.rule} ${tag(v.layout.grid.status)}`}`,
-    `- **Registers.** ${v.registers.summary} ${tag(v.registers.status)}`,
+    `- **Visual styles.** ${v.registers.summary} ${tag(v.registers.status)}`,
     ...v.registers.items.map((item) => `  - **${item.name}** (${item.where}): ${item.how}`),
     `  - ${v.registers.boundary}`,
   ];

@@ -5,19 +5,19 @@ import { edge, plane } from './planes.mjs';
 
 const { width: W, height: H } = page;
 
-/** Measured text and graphics contrast: light grounds on Paper, dark grounds on a Night field. */
+/** Measured text and graphics contrast: light backgrounds on Paper, dark backgrounds on a Night field. */
 export function contrastPage(kit, { chapter, pageNo }) {
   const { brand, colours, logo } = kit;
   const pairs = contrastPairs(brand, colours);
-  const darkGrounds = new Set(['night', 'ink', 'night-surface']);
+  const darkGrounds = new Set(['night', 'ink', 'night-surface', 'deep-blue', 'nevo-blue']);
   const splitX = col(7) + 40;
   const row = (pair, dark) => {
     const fg = colours.hex(pair.fg);
     const bg = colours.hex(pair.bg);
 
-    return `<div style="display:flex;align-items:center;gap:14px;padding:7px 0;border-top:1px solid ${dark ? 'var(--line-dark)' : 'var(--line)'}">
+    return `<div style="display:flex;align-items:center;gap:14px;padding:5px 0;border-top:1px solid ${dark ? 'var(--line-dark)' : 'var(--line)'}">
 <span style="width:56px;height:30px;background:${bg};box-shadow:inset 0 0 0 1px ${dark ? 'var(--line-dark)' : 'var(--line)'};display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:${fg}">Aa</span>
-<span style="flex:1;font-size:13px;line-height:17px">${h(colours.get(pair.fg).name.replace(/ text$/, ''))} on ${h(colours.get(pair.bg).name)}<br><span style="color:${dark ? 'var(--fog)' : 'var(--slate)'}">${h(pair.use)}, minimum ${pair.min}:1</span></span>
+<span style="flex:1;font-size:13px;line-height:17px">${h(colours.get(pair.fg).name.replace(/ text$/, ''))} on ${h(colours.get(pair.bg).name)}<br><span style="color:${dark ? 'var(--fog)' : 'var(--slate)'}">${pair.use === 'avoid' ? `fails: below ${pair.min}:1, not for text` : `${h(pair.use)}, minimum ${pair.min}:1`}</span></span>
 <span class="num" style="font-size:14px;font-weight:600">${pair.ratioText}</span></div>`;
   };
 
@@ -32,7 +32,7 @@ export function contrastPage(kit, { chapter, pageNo }) {
     pageNoColour: 'var(--slate)',
     body: `<div class="abs" style="left:${splitX}px;top:0;width:${W - splitX}px;height:${H}px;background:var(--night)"></div>
 ${title('Contrast')}
-${lead('Text must meet WCAG 2 contrast: 4.5:1 for body text, 3:1 for large text and for lines and shapes that carry meaning. The ratios below are measured.', { width: span(6) - 40 })}
+${lead('Body text needs 4.5:1 (WCAG 2). Large text, lines and shapes that carry meaning need 3:1. Check each pair below: a colour that works on one dark background can fail on another.', { width: span(6) - 40 })}
 ${at(
   { x: col(1), y: 330, width: columnWidth },
   light
@@ -47,7 +47,7 @@ ${at(
     .map((pair) => row(pair, false))
     .join(''),
 )}
-${at({ x: splitX + 48, y: 112, width: W - splitX - 48 - page.margin, style: 'color:var(--snow)' }, `<p class="h" style="color:var(--snow);margin-bottom:12px">Dark grounds</p>${dark.map((pair) => row(pair, true)).join('')}`)}
+${at({ x: splitX + 48, y: 112, width: W - splitX - 48 - page.margin, style: 'color:var(--snow)' }, `<p class="h" style="color:var(--snow);margin-bottom:12px">Dark backgrounds</p>${dark.map((pair) => row(pair, true)).join('')}`)}
 <div class="abs" style="left:${col(1)}px;top:716px;width:${splitX - col(1) - 48}px;border-top:1px solid var(--line);padding-top:16px;display:flex;gap:40px;align-items:flex-start">
 <div style="flex:none">${logo('horizontal-colour-on-light', { height: 30 })}<p class="small" style="margin-top:8px">Product lockup: Azure</p></div>
 <div style="flex:none">${logo('horizontal-colour-on-light-accessible', { height: 30 })}<p class="small" style="margin-top:8px">Recommended on light: ${colours.hex('azure-on-light-aa').toUpperCase()}</p></div>
@@ -89,7 +89,7 @@ ${lead('Inter sets the product UI and all communication: slides, diagrams, annou
 <p class="abs" style="left:${col(1) - 10}px;top:${planeTop + 30}px;font-size:300px;line-height:300px;font-weight:600;letter-spacing:-.05em">Aa</p>
 <p class="abs" style="left:${col(1)}px;top:${planeTop + 360}px;width:${span(4)}px;font-size:22px;line-height:30px;font-weight:500;letter-spacing:-.01em">Inter<br><span style="font-weight:400;color:var(--slate);font-size:15px;line-height:22px">${h(brand.typography.family.licence)}. The font files are in the brand package.</span></p>
 ${at({ x: col(6) + 40, y: 120, width: span(7) - 40, style: 'border-bottom:1px solid var(--line)' }, styles.map(specimen).join(''))}
-<p class="abs small" style="left:${col(6) + 40}px;top:${H - 98}px;width:${span(7) - 40}px">Sizes in px at 1920 × 1080; scale them with the canvas. The statement size, ${statementType.size} px, is for a few words on a statement slide or a cover. Statement and display are shown reduced.</p>`,
+<p class="abs small" style="left:${col(6) + 40}px;top:${H - 98}px;width:${span(7) - 40}px">Sizes in px at 100%: this scale is for documents and web pages. Other formats scale it up; the ranges are on the next page. Statement (${statementType.size} px, a few words on a cover) and display are shown reduced.</p>`,
   });
 }
 
@@ -118,7 +118,7 @@ ${format.note ? `<p class="body" style="margin-top:16px">${h(format.note)}</p>` 
     chapter,
     pageNo,
     body: `${title('Type sizes per format')}
-${lead(`${summary} Sizes are in px.`, { width: span(7) })}
+${lead(summary, { width: span(7) })}
 ${columns}`,
   });
 }

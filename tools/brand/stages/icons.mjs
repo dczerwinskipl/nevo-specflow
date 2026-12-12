@@ -1,4 +1,4 @@
-// icons/: favicon and app icon proposals (not wired into the product).
+// icons/: favicon and app icons (not wired into the product).
 import { iconSvg } from '../lib/logo.mjs';
 
 export function registerIcons(outputs, context) {

@@ -42,9 +42,9 @@
       ]
     },
     "tagline": {
-      "value": "Spec-driven development with workflows you define.",
+      "value": "Spec-driven development with configurable workflows.",
       "status": "observed",
-      "note": "Approved by the owner as the main line.",
+      "note": "Descriptive form of the README line; the owner review of 2026-12-12 lists \"with workflows you define\" as a construction to avoid.",
       "sources": [
         {
           "path": "README.md",
@@ -124,8 +124,8 @@
       },
       {
         "id": "your-repository",
-        "title": "Self-hosted, in your repository",
-        "summary": "Workflow definitions live in your Git repository; you host Nevo SpecFlow yourself.",
+        "title": "Self-hosted, stored in Git",
+        "summary": "Workflow definitions are stored in the Git repository with the code, and Nevo SpecFlow is self-hosted.",
         "status": "observed",
         "sources": [
           {
@@ -216,8 +216,8 @@
         {
           "id": "no-slogan",
           "rule": "Do not use the slogan \"Interfaces built together\": it belongs to Nevo UI, not to Nevo SpecFlow.",
-          "status": "observed",
-          "note": "Owner decision 2026-12-11 (brand audit)."
+          "status": "owner-decision",
+          "decided": "2026-12-11"
         }
       ],
       "family": [
@@ -290,88 +290,6 @@
               "path": "docs/product/shared/vocabulary.md",
               "line": 35,
               "quote": "| **Nevo UI**"
-            }
-          ]
-        }
-      ],
-      "knownGaps": [
-        {
-          "id": "bare-specflow",
-          "gap": "UI copy says \"SpecFlow\" and \"SpecFlow Runtime\" without \"Nevo\".",
-          "status": "observed",
-          "sources": [
-            {
-              "path": "packages/specflow-ui/src/i18n/locales/en.json",
-              "line": 74,
-              "quote": "Access your SpecFlow workspace."
-            },
-            {
-              "path": "packages/specflow-ui/src/i18n/locales/en.json",
-              "line": 95,
-              "quote": "SpecFlow Runtime did not respond."
-            }
-          ]
-        },
-        {
-          "id": "bare-nevo",
-          "gap": "UI copy also names the product \"Nevo\" alone.",
-          "status": "observed",
-          "sources": [
-            {
-              "path": "packages/specflow-ui/src/i18n/locales/en.json",
-              "line": 667,
-              "quote": "Nevo started preparing the workspace but did not confirm the result."
-            }
-          ]
-        },
-        {
-          "id": "nevo-spec-in-packaging",
-          "gap": "The packaging CLI still prints nevo-spec.",
-          "status": "observed",
-          "sources": [
-            {
-              "path": "packages/specflow/packaging/cli.ts",
-              "line": 23,
-              "quote": "esbuild the self-contained nevo-spec bundle"
-            },
-            {
-              "path": "packages/specflow/packaging/cli.ts",
-              "line": 73,
-              "quote": "nevo-spec is on PATH via"
-            }
-          ]
-        },
-        {
-          "id": "domain-noun-case",
-          "gap": "UI copy writes domain nouns in lowercase (\"specification\"); README and docs capitalise them (\"Specification\", \"Task\").",
-          "status": "observed",
-          "sources": [
-            {
-              "path": "packages/specflow-ui/src/i18n/locales/en.json",
-              "line": 680,
-              "quote": "The specification was not created."
-            },
-            {
-              "path": "README.md",
-              "line": 11,
-              "quote": "where each Specification and Task stands"
-            }
-          ]
-        },
-        {
-          "id": "wordmark-font-fallback",
-          "gap": "The \"nevo\" wordmark is live text in Arial Rounded MT Bold; where that font is missing it falls back to Trebuchet MS (the next font in the stack). \"SpecFlow\" asks for Segoe UI Variable Display, which is licensed for use with Microsoft products only.",
-          "status": "observed",
-          "sources": [
-            {
-              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
-              "line": 155,
-              "quote": "fontFamily: '\"Arial Rounded MT Bold\", ui-rounded, \"Trebuchet MS\", sans-serif',"
-            },
-            {
-              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
-              "line": 168,
-              "quote": "fontFamily: '\"Segoe UI Variable Display\", \"Aptos Display\", Inter, sans-serif',"
             }
           ]
         }
@@ -947,7 +865,7 @@
           "ref": "azure",
           "group": "highlight",
           "theme": "dark",
-          "role": "Highlight colour for text on dark grounds, where Nevo Blue stays below 4.5:1.",
+          "role": "Highlight colour for text on Night and Ink (7.5:1 and 7.2:1). On Deep Blue it passes for large text only (3.2:1), and on Nevo Blue it fails (1.8:1), so use Snow or white there.",
           "status": "recommendation"
         }
       ],
@@ -1108,12 +1026,6 @@
           "min": 4.5
         },
         {
-          "fg": "text-secondary-dark",
-          "bg": "night-surface",
-          "use": "text",
-          "min": 4.5
-        },
-        {
           "fg": "azure",
           "bg": "night",
           "use": "text",
@@ -1121,9 +1033,39 @@
         },
         {
           "fg": "azure",
-          "bg": "night-surface",
+          "bg": "ink",
           "use": "text",
           "min": 4.5
+        },
+        {
+          "fg": "snow",
+          "bg": "deep-blue",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "cyan",
+          "bg": "deep-blue",
+          "use": "text",
+          "min": 4.5
+        },
+        {
+          "fg": "azure",
+          "bg": "deep-blue",
+          "use": "large text",
+          "min": 3
+        },
+        {
+          "fg": "snow",
+          "bg": "nevo-blue",
+          "use": "large text",
+          "min": 3
+        },
+        {
+          "fg": "azure",
+          "bg": "nevo-blue",
+          "use": "avoid",
+          "min": 3
         },
         {
           "fg": "nevo-blue",
@@ -1142,41 +1084,6 @@
           "bg": "night-surface",
           "use": "graphics",
           "min": 3
-        }
-      ],
-      "knownGaps": [
-        {
-          "id": "small-specflow-on-light",
-          "gap": "In the app, \"SpecFlow\" in the brand lockup is Azure at every size, also on light grounds at 14–16 px, where Azure on white is below the 3:1 large-text minimum.",
-          "status": "observed",
-          "sources": [
-            {
-              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
-              "line": 167,
-              "quote": "color: appearance === 'brand' ? palette.ribbonMid : undefined,"
-            },
-            {
-              "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
-              "line": 94,
-              "quote": "export const nevoBrandLogoWordmarkPixelSizes = { sm: 14, md: 16, lg: 24 } as const;"
-            }
-          ],
-          "contrast": {
-            "fg": "azure",
-            "bg": "paper"
-          }
-        },
-        {
-          "id": "readme-live-text",
-          "gap": "The README logo sets both words as live text, so every viewer sees a different font (see the wordmark decision).",
-          "status": "observed",
-          "sources": [
-            {
-              "path": "assets/brand/nevo-specflow-repository-light.svg",
-              "line": 7,
-              "quote": "<text x=\"170\" y=\"128\" fill=\"#00aff1\""
-            }
-          ]
         }
       ],
       "logoContrastNote": {
@@ -1463,7 +1370,7 @@
         "basis": "The product's stacked lockup sets the wordmark at 0.48 × the visible mark height (size lg: text-2xl, 24 px, under a 64 px mark box whose visible mark is 176/224 of it).",
         "fontSizeToMarkHeight": 0.48,
         "gapToMarkHeight": 0.16,
-        "gapNote": "The gap (0.16 × mark height to the cap height) is a proposal; the product uses Tailwind gap-1.5.",
+        "gapNote": "The gap is 0.16 × mark height to the cap height; the product uses Tailwind gap-1.5.",
         "sources": [
           {
             "path": "packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx",
@@ -1536,7 +1443,7 @@
         "colour": "ink",
         "grounds": ["paper", "mist"],
         "status": "owner-decision",
-        "basis": "The monochrome appearance exists in code (currentColor); fixing it to Ink is the proposal.",
+        "basis": "The monochrome appearance exists in code (currentColor); set it to Ink.",
         "decided": "2026-12-12"
       },
       {
@@ -1546,7 +1453,7 @@
         "colour": "paper",
         "grounds": ["night", "ink", "nevo-blue"],
         "status": "owner-decision",
-        "basis": "The monochrome appearance exists in code (currentColor); white is the proposal for dark and Nevo Blue grounds.",
+        "basis": "The monochrome appearance exists in code (currentColor); set it to white on dark and Nevo Blue backgrounds.",
         "decided": "2026-12-12"
       }
     ],
@@ -1666,7 +1573,7 @@
     },
     "communicationScale": {
       "status": "recommendation",
-      "summary": "For slides, graphics and the brand book. Sizes and line heights in px at 1920 × 1080.",
+      "summary": "The base scale, for documents, web pages and the brand book. Sizes and line heights in px at 100%. Slides, social cards and diagrams use larger sizes: see the recommended ranges per format.",
       "styles": [
         {
           "id": "statement",
@@ -1751,7 +1658,7 @@
     ],
     "formatRanges": {
       "status": "recommendation",
-      "summary": "Starting points for type sizes, measured at the format's native size. Adjust them to the content; they are not hard limits.",
+      "summary": "The base scale is for documents; other formats scale it to their viewing distance. Ranges are starting points in px at the format's native size, not hard limits.",
       "formats": [
         {
           "id": "slides",
@@ -2087,23 +1994,23 @@
     ],
     "weAre": {
       "status": "recommendation",
-      "title": "How we write",
+      "title": "Writing style",
       "rows": [
         {
-          "rule": "Show waiting as a normal status; use alert styling only for problems.",
-          "example": "Waiting for Tasks is a normal status with no alert colour."
+          "rule": "Let a heading name its subject.",
+          "example": "\"Workflow configuration\", not a slogan about defining your own process."
         },
         {
-          "rule": "Use the UI's own words; no puns.",
-          "example": "\"Run with agent\", not a pun or a metaphor."
+          "rule": "Describe concrete capabilities and behaviour.",
+          "example": "\"Review can return the Task to Implement with feedback.\""
         },
         {
-          "rule": "Name the limit.",
-          "example": "\"Codex and Antigravity … haven't been verified end to end.\""
+          "rule": "Avoid giving software human traits.",
+          "example": "\"The Engine applies the transition\", not \"the workflow asks people\"."
         },
         {
-          "rule": "Use one term per concept.",
-          "example": "Specification is always Specification, never spec ticket, story or change."
+          "rule": "No slogans, rhetorical contrasts or dramatic fragments.",
+          "example": "Not \"Your X. Your Y.\", \"X, reimagined\" or \"Not just X, but Y\"."
         }
       ]
     },
@@ -2120,7 +2027,7 @@
         "owner",
         "agent",
         "Run with agent",
-        "your repository"
+        "Git repository"
       ],
       "avoid": [
         "revolutionary",
@@ -2144,7 +2051,7 @@
           "name": "Product",
           "where": "UI and documentation",
           "how": "Plain and exact, in sentence case. The existing UI copy rules apply.",
-          "sample": "Review asked for changes on the session cookie Task, so its next Implement attempt is ready to start."
+          "sample": "Changes were requested in review of the session cookie Task. Its next Implement attempt is ready to start."
         },
         {
           "id": "announcement",
@@ -2174,7 +2081,7 @@
         },
         {
           "id": "capitalise-domain-nouns",
-          "rule": "In communication, capitalise Specification and Task, as the README does. The UI writes them in lowercase (a known gap); do not copy that into marketing.",
+          "rule": "In communication, capitalise Specification and Task, as the README does. The UI writes them in lowercase; do not copy that into marketing.",
           "status": "recommendation"
         },
         {
@@ -2277,13 +2184,13 @@
       {
         "id": "diagram",
         "title": "Diagrams",
-        "guidance": "Diagrams belong to the functional register: legibility, a clear hierarchy and a legend come first. A presentation diagram may simplify the documentation diagram but must not change what it says."
+        "guidance": "Diagrams belong to the functional style: legibility, a clear hierarchy and a legend come first. A presentation diagram may simplify the documentation diagram but must not change what it says."
       }
     ]
   },
   "icons": {
     "status": "recommendation",
-    "summary": "Favicon and app icon proposals; not wired into the product.",
+    "summary": "Favicon and app icons; not wired into the product.",
     "tiles": [
       {
         "id": "dark",
@@ -2390,7 +2297,7 @@
         "title": "Presentation cover slide",
         "attach": [
           "logos/png/horizontal-colour-on-dark@2x.png",
-          "examples/presentation-1-cover.png"
+          "examples/presentation-1-cover-a-product.png"
         ],
         "prompt": "Create a 16:9 presentation cover slide, 1920 × 1080 px. Full Night ground ({hex:night}). On the right, one large flat plane in the brand gradient ({hex:nevo-blue} → {hex:azure} → {hex:cyan}), with its left edge straight and tilted about 20° from vertical. No glow, no texture. On the left, inside a 64 px margin, a two-line title in {colour:snow} Inter, sentence case, left-aligned: \"[your title]\". Below it, one short line in {hex:text-secondary-dark}. Place the attached logo unchanged in the bottom-left corner, or leave that area empty. Follow the style of the attached reference slide; do not copy its text. No other shapes."
       },
@@ -2416,7 +2323,7 @@
       {
         "id": "abstract-planes",
         "title": "Abstract plane composition (background or header)",
-        "attach": ["examples/presentation-4-adapt.png"],
+        "attach": ["examples/presentation-2-cover-b-value.png"],
         "prompt": "Create an abstract background, [width × height] px, for a Nevo SpecFlow header. Two or three large flat planes of colour only: a Night ({hex:night}) or Paper ({hex:paper}) ground and one plane in {colour:deep-blue} or in the brand gradient ({hex:nevo-blue} → {hex:azure} → {hex:cyan}). Divide them with straight edges tilted about 20° from vertical, all parallel. Leave at least half of the image calm and empty for text. No text, logo, icons, people, textures, glow or 3D. Use the attached image only for colour and the angle of the edges."
       }
     ]
@@ -2518,7 +2425,7 @@
     },
     "registers": {
       "status": "recommendation",
-      "summary": "The three registers share the logo, palette and type; they differ in how freely the layout is composed.",
+      "summary": "The three visual styles share the logo, palette and type; they differ in how freely the layout is composed.",
       "items": [
         {
           "id": "functional",

@@ -123,7 +123,12 @@ export function contrastPairs(brand, colours) {
   return brand.colour.communication.contrastPairs.map((pair) => {
     const ratio = contrastRatio(colours.hex(pair.fg), colours.hex(pair.bg));
 
-    return { ...pair, ratio, ratioText: formatRatio(ratio), passes: ratio >= pair.min };
+    return {
+      ...pair,
+      ratio,
+      ratioText: formatRatio(ratio),
+      passes: pair.use === 'avoid' ? ratio < pair.min : ratio >= pair.min,
+    };
   });
 }
 

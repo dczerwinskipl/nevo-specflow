@@ -10,7 +10,12 @@ import {
 } from './pages-applications.mjs';
 import { chapterColour, chapterHanging } from './chapter.mjs';
 import { coverDark } from './covers.mjs';
-import { architecturePage, processPage, workflowRangePage } from './pages-diagrams.mjs';
+import {
+  architecturePage,
+  businessProcessPage,
+  processPage,
+  workflowRangePage,
+} from './pages-diagrams.mjs';
 import { contentsPage, identityPage } from './pages-front.mjs';
 import { clearSpacePage, groundsPage, logoPage } from './pages-logo.mjs';
 import { colourPage } from './pages-colour.mjs';
@@ -67,7 +72,7 @@ function plan(kit, { provenance }) {
       ({ pageNo }) =>
         chapterColour(kit, {
           number: chapter('Colour').number,
-          lead: 'The brand colours, the grounds, and which text colours have enough contrast on each.',
+          lead: 'The brand colours, the backgrounds, and which text colours have enough contrast on each.',
           pageNo,
         }),
     ],
@@ -81,6 +86,7 @@ function plan(kit, { provenance }) {
     ['Diagrams', (args) => workflowRangePage(kit, args)],
     ['Diagrams', (args) => processPage(kit, args)],
     ['Diagrams', (args) => architecturePage(kit, args)],
+    ['Diagrams', (args) => businessProcessPage(kit, args)],
     [
       'Applications',
       ({ pageNo }) =>

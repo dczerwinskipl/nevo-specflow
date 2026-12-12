@@ -252,7 +252,7 @@ export function processSlide(kit, { theme = 'light', logo = true } = {}) {
   return {
     width: W,
     height: H,
-    html: `<div role="img" aria-label="${h('Workflows are defined in your repository. Example: the standard Specification workflow SpecFlow installs, seven steps from Gather requirements to Acceptance by a person. While the Specification waits for its Tasks, each Task runs the standard Task workflow, Implement then Review; in this definition review can request changes or send the Specification back to the breakdown.')}" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;background:${t.ground};color:${t.text};font-family:Inter,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:'cv11' 1,'ss03' 1">
+    html: `<div role="img" aria-label="${h('Workflows are defined in the Git repository. Example: the standard Specification workflow SpecFlow installs, seven steps from Gather requirements to Acceptance by a person. While the Specification waits for its Tasks, each Task runs the standard Task workflow, Implement then Review; in this definition review can request changes or send the Specification back to the breakdown.')}" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;background:${t.ground};color:${t.text};font-family:Inter,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:'cv11' 1,'ss03' 1">
 <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;inset:0" aria-hidden="true">${svg.join('')}</svg>
 <div aria-hidden="true">${html.join('')}</div>
 </div>`,

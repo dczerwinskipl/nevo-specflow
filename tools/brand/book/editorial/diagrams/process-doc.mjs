@@ -1,36 +1,35 @@
 // Documentation diagram, framed as an example: SpecFlow runs whatever workflows a repository
 // defines, and this draws the two it installs as starting points, the standard Specification
-// workflow with the standard Task workflow that
-// runs inside its waiting step. Read from .nevo/definitions/workflow/specification-standard.yaml
-// and task-standard.yaml; the notes on owner starts, holds and returns come from
-// docs/architecture/workflow (workflow-tasks.md, workflow-runs-and-handoffs.md).
+// workflow with the standard Task workflow that runs inside its waiting step. Read from
+// .nevo/definitions/workflow/specification-standard.yaml and task-standard.yaml; the notes on owner
+// starts, holds and returns come from docs/architecture/workflow.
 //
 // Encoding, each fact once:
 // - the main path is the only Nevo Blue line;
-// - a path back is a dashed line, and its label says what it carries;
+// - a return is a dashed line, and its label says what it carries; an escalation is dashed in ink;
 // - who does a step is a bracket above the steps, not a badge in every box;
-// - the waiting step, where no one works, is a dashed box; end states are outlined pills.
+// - step shapes follow their role: work steps are outlined boxes, the step where the Engine waits
+//   is a dashed tinted box, the person-only step has a heavy outline, end states are pills.
 import { block, diagramTheme, elbow, fragment, markers, PAD, stroke, text } from './theme.mjs';
 
-export const processDocumentationSize = { width: 1344, height: 740 };
+export const processDocumentationSize = { width: 1296, height: 624 };
 
-const STEP = { w: 156, h: 156, gap: 20, y: 92 };
-const END = { x: 1232, w: 112 };
-const stepX = (index) => index * (STEP.w + STEP.gap);
-const stepBottom = STEP.y + STEP.h;
-const mid = STEP.y + STEP.h / 2;
+const ROW = { y: 72, h: 120 };
+const stepBottom = ROW.y + ROW.h;
+const mid = ROW.y + ROW.h / 2;
+const END = { x: 1184, w: 112 };
 
 const specSteps = [
-  { title: 'Gather requirements', result: 'Requirements agreed' },
-  { title: 'Write the Specification', result: 'Specification written' },
-  { title: 'Design the solution', result: 'Solution designed' },
-  { title: 'Break the solution down', result: 'Breakdown proposed' },
-  { title: 'Review the breakdown', result: 'Breakdown approved', note: 'Drafts become ready' },
-  { title: 'Waiting for Tasks', result: 'All Tasks finished', wait: true },
-  { title: 'Acceptance', result: 'Specification accepted', focus: true },
+  { x: 0, w: 140, title: 'Gather requirements', result: 'Requirements agreed' },
+  { x: 164, w: 140, title: 'Write the Specification', result: 'Specification written' },
+  { x: 328, w: 140, title: 'Design the solution', result: 'Solution designed' },
+  { x: 492, w: 140, title: 'Break the solution down', result: 'Breakdown proposed' },
+  { x: 656, w: 140, title: 'Review the breakdown', result: 'Breakdown approved' },
+  { x: 820, w: 160, title: 'Waiting for Tasks', result: 'All Tasks finished', wait: true },
+  { x: 1004, w: 156, title: 'Acceptance', result: 'Specification accepted', person: true },
 ];
 
-const TASK = { y: 452, h: 100, implementX: 704, reviewX: 984, w: 200 };
+const TASK = { y: 412, h: 72, implementX: 616, reviewX: 896, w: 200 };
 
 /**
  * The Specification and Task workflows for the book's Diagrams page.
@@ -46,13 +45,13 @@ export function processDocumentation(kit, { theme = 'light', background = false 
   const strong = (value) => `<b style="font-weight:600;color:${t.text}">${text(value)}</b>`;
   const label = (x, y, width, value, style = '') =>
     html.push(block(x, y, width, value, `${small};${style}`));
-  const sectionLabel = (x, y, width, name, detail) =>
+  const eyebrow = (x, y, name, detail) =>
     html.push(
       block(
         x,
         y,
-        width,
-        `<span style="font-size:13px;line-height:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">${text(name)}</span><span style="${small};margin-left:12px">${detail}</span>`,
+        640,
+        `<span style="font-size:13px;line-height:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">${text(name)}</span><span style="font-size:13px;margin-left:12px;font-family:ui-monospace,Consolas,monospace">${text(detail)}</span>`,
       ),
     );
   const bracket = (x0, x1, y, title, detail) => {
@@ -65,70 +64,23 @@ export function processDocumentation(kit, { theme = 'light', background = false 
     html.push(
       block(
         x0,
-        y - 28,
-        x1 - x0,
+        y - 26,
+        Math.max(x1 - x0, 200),
         `<span style="font-size:14px;line-height:20px;font-weight:600">${text(title)}</span>${detail ? `<span style="${small};margin-left:8px">${text(detail)}</span>` : ''}`,
       ),
     );
   };
 
-  const mainArrow = (x0, x1, y) =>
-    svg.push(stroke(t, `M${x0},${y} L${x1 - 2},${y}`, { colour: t.main, width: 3, head: 'main' }));
-  const backStyle = { colour: t.muted, width: 1.5, dash: '6 5', head: 'back' };
+  const main = { colour: t.main, width: 3, head: 'main' };
+  const back = { colour: t.muted, width: 1.5, dash: '6 5', head: 'back' };
+  const escape = { ...back, colour: t.edge, head: 'edge' };
+  const mainArrow = (x0, x1, y) => svg.push(stroke(t, `M${x0},${y} L${x1 - 2},${y}`, main));
 
   svg.push(`<defs>${markers(t, { main: t.main, back: t.muted, edge: t.edge })}</defs>`);
 
-  // Specification: who does which step, then the steps on one row, left to right.
-  sectionLabel(0, 0, 640, 'Specification', 'specification-standard.yaml');
-  html.push(
-    block(
-      stepX(4),
-      0,
-      W - stepX(4),
-      'Steps, who may do them, results, transitions and returns all come from the workflow definitions in <span style="color:' +
-        t.text +
-        ';font-weight:500">.nevo/definitions/workflow/</span>. Each team can change these or write its own.',
-      small,
-    ),
-  );
-  bracket(stepX(0), stepX(4) + STEP.w, 66, 'Agent or person', 'either one may do these steps here');
-  bracket(stepX(5), stepX(5) + STEP.w, 66, 'Engine');
-  bracket(stepX(6), stepX(6) + STEP.w, 66, 'Person only');
-
-  specSteps.forEach((step, index) => {
-    const x = stepX(index);
-    // The owner's acceptance is the one step with a full-weight outline.
-    const fill = step.wait ? t.quiet : t.surface;
-    const ink = t.text;
-    const sub = t.muted;
-    svg.push(
-      `<rect x="${x + 0.75}" y="${STEP.y + 0.75}" width="${STEP.w - 1.5}" height="${STEP.h - 1.5}" rx="10" fill="${fill}" stroke="${step.focus ? t.edge : t.strong}" stroke-width="${step.focus ? 2 : 1.25}"${step.wait ? ' stroke-dasharray="5 4"' : ''}/>`,
-    );
-    html.push(
-      block(
-        x + 14,
-        STEP.y + 14,
-        STEP.w - 26,
-        `<p style="margin:0;${small};color:${sub};font-variant-numeric:tabular-nums">${String(index + 1).padStart(2, '0')}</p>
-<p style="margin:6px 0 0;font-size:18px;line-height:23px;font-weight:600;letter-spacing:-.01em;color:${ink}">${text(step.title)}</p>`,
-      ),
-    );
-    html.push(
-      block(
-        x + 14,
-        STEP.y + 96,
-        STEP.w - 22,
-        `<p style="margin:0;${small};color:${ink}">${text(step.result)}</p>${step.note ? `<p style="margin:0;${small}">${text(step.note)}</p>` : ''}`,
-        'height:44px;display:flex;flex-direction:column;justify-content:flex-end',
-      ),
-    );
-    mainArrow(x + STEP.w, index < specSteps.length - 1 ? stepX(index + 1) : END.x, mid);
-  });
-
-  // End states: outlined, never filled, so they do not compete with the main path.
   const endState = (x, cy, width) => {
     svg.push(
-      `<rect x="${x + 1}" y="${cy - 27}" width="${width - 2}" height="54" rx="27" fill="none" stroke="${t.edge}" stroke-width="2"/>`,
+      `<rect x="${x + 1}" y="${cy - 26}" width="${width - 2}" height="52" rx="26" fill="none" stroke="${t.edge}" stroke-width="2"/>`,
     );
     html.push(
       block(
@@ -141,30 +93,82 @@ export function processDocumentation(kit, { theme = 'light', background = false 
     );
   };
 
+  // Specification: who does which step, then the steps on one row, left to right.
+  eyebrow(0, 0, 'Specification', 'specification-standard.yaml');
+  bracket(0, 796, 52, 'Agent or person', 'either may do these steps');
+  bracket(820, 980, 52, 'Engine');
+  bracket(1004, 1160, 52, 'Person only');
+
+  specSteps.forEach((step, index) => {
+    const { x, w } = step;
+    const next = index < specSteps.length - 1 ? specSteps[index + 1].x : END.x;
+    mainArrow(x + w, next, mid);
+    svg.push(
+      `<rect x="${x + (step.person ? 1 : 0.75)}" y="${ROW.y + (step.person ? 1 : 0.75)}" width="${w - (step.person ? 2 : 1.5)}" height="${ROW.h - (step.person ? 2 : 1.5)}" rx="8" fill="${step.wait ? t.quiet : t.surface}" stroke="${step.person ? t.edge : t.strong}" stroke-width="${step.person ? 2 : 1.25}"${step.wait ? ' stroke-dasharray="5 4"' : ''}/>`,
+    );
+    html.push(
+      block(
+        x + 12,
+        ROW.y + 10,
+        w - 20,
+        `<p style="margin:0;font-size:12px;line-height:16px;color:${t.muted};font-variant-numeric:tabular-nums">${String(index + 1).padStart(2, '0')}</p>
+<p style="margin:2px 0 0;font-size:16px;line-height:20px;font-weight:600;letter-spacing:-.01em">${text(step.title)}</p>`,
+      ),
+    );
+    label(
+      x + 12,
+      ROW.y + ROW.h - 46,
+      w - 16,
+      text(step.result),
+      `color:${t.text};height:36px;display:flex;align-items:flex-end`,
+    );
+  });
   endState(END.x, mid, END.w);
 
-  // Step 4 receives three paths back, each on its own point of the bottom edge.
-  const into4 = { owner: stepX(3) + 24, escalation: stepX(3) + 72, review: stepX(3) + 124 };
+  const [, , , breakdown, review, waiting] = specSteps;
+  const dropX = waiting.x + 140;
 
-  // Review the breakdown → Break the solution down, with feedback.
-  const reviewLoopY = stepBottom + 32;
+  // Review the breakdown → Break the solution down, with feedback. Label beside its drop.
+  const laneA = stepBottom + 32;
   svg.push(
     stroke(
       t,
       elbow([
-        [stepX(4) + 40, stepBottom],
-        [stepX(4) + 40, reviewLoopY],
-        [into4.review, reviewLoopY],
-        [into4.review, stepBottom + 3],
+        [review.x + 24, stepBottom],
+        [review.x + 24, laneA],
+        [breakdown.x + 116, laneA],
+        [breakdown.x + 116, stepBottom + 3],
       ]),
-      backStyle,
+      back,
     ),
   );
-  label(stepX(4) + 52, stepBottom + 8, 150, `${strong('Changes requested')}<br>Feedback required`);
+  label(review.x + 36, stepBottom + 10, 136, `${strong('Changes requested')}<br>Feedback required`);
+
+  // A Task escalates: the waiting step goes back to the breakdown, where the owner resumes or
+  // cancels the held Task.
+  const laneB = stepBottom + 80;
+  svg.push(
+    stroke(
+      t,
+      elbow([
+        [waiting.x + 16, stepBottom],
+        [waiting.x + 16, laneB],
+        [breakdown.x + 64, laneB],
+        [breakdown.x + 64, stepBottom + 3],
+      ]),
+      escape,
+    ),
+  );
+  label(
+    breakdown.x + 76,
+    laneB + 10,
+    dropX - breakdown.x - 96,
+    `${strong('A Task needs a Specification change')}<br>Back to the breakdown. The owner resumes or cancels the held Task there.`,
+  );
 
   // Owner returns (`returns` in the definition): back to steps 1 to 4, once reached.
-  const busY = stepBottom + 76;
-  const ticks = [stepX(0) + 78, stepX(1) + 78, stepX(2) + 78, into4.owner];
+  const busY = stepBottom + 48;
+  const ticks = [70, 234, 398, breakdown.x + 20];
   svg.push(
     stroke(t, `M${ticks[0]},${busY} L${ticks[3]},${busY}`, {
       colour: t.muted,
@@ -173,145 +177,142 @@ export function processDocumentation(kit, { theme = 'light', background = false 
     }),
   );
   for (const x of ticks) {
-    svg.push(stroke(t, `M${x},${busY} L${x},${stepBottom + 3}`, backStyle));
+    svg.push(stroke(t, `M${x},${busY} L${x},${stepBottom + 3}`, back));
   }
 
   label(
     0,
-    busY + 14,
-    into4.owner + 8,
-    `${strong('Owner returns in this definition.')} The owner can move the Specification back to any of these steps it has already reached, with feedback, until it is completed.`,
+    busY + 12,
+    breakdown.x - 8,
+    `${strong('Owner returns')}<br>The owner can send the Specification back to any of these steps it has reached, with feedback.`,
   );
 
   // The Task workflow, run by the waiting step once for every approved Task.
-  const dropX = stepX(5) + 64;
   const taskBracketY = TASK.y - 20;
   svg.push(
     stroke(t, `M${dropX},${stepBottom} L${dropX},${taskBracketY}`, { colour: t.edge, width: 1.5 }),
   );
   svg.push(`<circle cx="${dropX}" cy="${taskBracketY}" r="3.5" fill="${t.edge}"/>`);
+  label(
+    dropX + 12,
+    stepBottom + 14,
+    W - dropX - 12,
+    'Runs once for each approved Task. The owner starts each Task.',
+  );
+  eyebrow(TASK.implementX, taskBracketY - 26, 'Task', 'task-standard.yaml');
   html.push(
     block(
-      dropX + 16,
-      taskBracketY - 88,
-      W - dropX - 16,
-      `<p style="margin:0;font-size:13px;line-height:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">Task</p>
-<p style="margin:2px 0 0;${small}">task-standard.yaml. Each approved Task runs the workflow its Task type names, here the standard Task workflow. The owner starts each Task.</p>`,
+      dropX + 14,
+      taskBracketY - 27,
+      300,
+      `<span style="font-size:14px;line-height:20px;font-weight:600">Agent or person</span>`,
     ),
   );
-  bracket(TASK.implementX, TASK.reviewX + TASK.w, taskBracketY, 'Agent or person');
+  bracket(TASK.implementX, TASK.reviewX + TASK.w, taskBracketY, '');
 
   const taskBox = (x, title, result) => {
     svg.push(
-      `<rect x="${x + 0.75}" y="${TASK.y + 0.75}" width="${TASK.w - 1.5}" height="${TASK.h - 1.5}" rx="10" fill="${t.surface}" stroke="${t.strong}" stroke-width="1.25"/>`,
+      `<rect x="${x + 0.75}" y="${TASK.y + 0.75}" width="${TASK.w - 1.5}" height="${TASK.h - 1.5}" rx="8" fill="${t.surface}" stroke="${t.strong}" stroke-width="1.25"/>`,
     );
     html.push(
       block(
-        x + 16,
-        TASK.y + 16,
-        TASK.w - 28,
+        x + 14,
+        TASK.y + 12,
+        TASK.w - 24,
         text(title),
-        'font-size:18px;line-height:23px;font-weight:600;letter-spacing:-.01em',
+        'font-size:16px;line-height:20px;font-weight:600;letter-spacing:-.01em',
       ),
     );
-    html.push(
-      block(x + 16, TASK.y + TASK.h - 32, TASK.w - 24, text(result), `${small};color:${t.text}`),
-    );
+    label(x + 14, TASK.y + TASK.h - 28, TASK.w - 24, text(result), `color:${t.text}`);
   };
 
-  taskBox(TASK.implementX, 'Implement', 'Implemented');
-  taskBox(TASK.reviewX, 'Review', 'Approved');
   const taskMid = TASK.y + TASK.h / 2;
   mainArrow(TASK.implementX + TASK.w, TASK.reviewX, taskMid);
   mainArrow(TASK.reviewX + TASK.w, END.x, taskMid);
+  taskBox(TASK.implementX, 'Implement', 'Implemented');
+  taskBox(TASK.reviewX, 'Review', 'Approved');
   endState(END.x, taskMid, END.w);
 
-  // Task side: Review → Implement with feedback (inner loop), and the escalation that also goes
-  // back to Implement with feedback while the Task is put on hold (outer loop, nested so the two
-  // never cross).
+  // Task returns, nested so they never cross.
   const taskBottom = TASK.y + TASK.h;
   const loopY = taskBottom + 28;
   svg.push(
     stroke(
       t,
       elbow([
-        [TASK.reviewX + 48, taskBottom],
-        [TASK.reviewX + 48, loopY],
-        [TASK.implementX + 152, loopY],
-        [TASK.implementX + 152, taskBottom + 3],
+        [TASK.reviewX + 40, taskBottom],
+        [TASK.reviewX + 40, loopY],
+        [TASK.implementX + 160, loopY],
+        [TASK.implementX + 160, taskBottom + 3],
       ]),
-      backStyle,
+      back,
     ),
   );
   label(
-    TASK.implementX + 152,
+    TASK.implementX + 160,
     loopY + 8,
-    TASK.reviewX + 48 - TASK.implementX - 152,
+    TASK.reviewX + 40 - TASK.implementX - 160,
     `${strong('Changes requested')}<br>Feedback required`,
     'text-align:center',
   );
-
-  const holdY = loopY + 64;
+  const holdY = loopY + 52;
   svg.push(
     stroke(
       t,
       elbow([
-        [TASK.reviewX + 150, taskBottom],
-        [TASK.reviewX + 150, holdY],
+        [TASK.reviewX + 160, taskBottom],
+        [TASK.reviewX + 160, holdY],
         [TASK.implementX + 40, holdY],
         [TASK.implementX + 40, taskBottom + 3],
       ]),
-      { ...backStyle, colour: t.edge, head: 'edge' },
+      escape,
     ),
   );
   label(
-    TASK.implementX,
+    TASK.implementX + 52,
     holdY + 8,
-    TASK.reviewX + 150 - TASK.implementX,
+    560,
     `${strong('The Specification needs a change')}<br>Back to Implement with feedback. The Task is put on hold.`,
   );
 
-  // Specification side: the waiting step goes back to Break the solution down. The owner starts
-  // that step, and there resumes or cancels the held Task.
-  const escY = stepBottom + 60;
-  const escFrom = stepX(5) + 20;
-  svg.push(
-    stroke(
-      t,
-      elbow([
-        [escFrom, stepBottom],
-        [escFrom, escY],
-        [into4.escalation, escY],
-        [into4.escalation, stepBottom + 3],
-      ]),
-      { ...backStyle, colour: t.edge, head: 'edge' },
-    ),
-  );
+  // Helper note, outside the flow, in the free space under the owner returns.
   label(
-    into4.escalation + 14,
-    escY + 8,
-    escFrom - into4.escalation - 24,
-    `${strong('A Task needs a Specification change')}<br>Owner action. The Specification goes back to the breakdown, where the held Task is resumed or cancelled.`,
+    0,
+    TASK.y - 44,
+    500,
+    `${strong('These are examples.')} Steps, who may do them, results, transitions and returns all come from the definitions in <span style="color:${t.text};font-family:ui-monospace,Consolas,monospace">.nevo/definitions/workflow/</span>. Each team can change them or write its own.`,
+    'font-size:14px;line-height:20px',
   );
 
   // Key: only what the drawing cannot say by itself.
-  const keyY = H - 22;
-  const key = (x, sample, value) => {
-    svg.push(sample(x, keyY));
-    label(x + 48, keyY - 10, 280, value, `font-size:14px;line-height:20px;color:${t.text}`);
+  const keyY = H - 10;
+  const key = (x, sample, value, dy = 0) => {
+    svg.push(sample(x, keyY + dy));
+    label(
+      x + 46,
+      keyY + dy - 10,
+      280,
+      text(value),
+      `font-size:13px;line-height:20px;color:${t.text}`,
+    );
   };
 
+  key(0, (x, y) => stroke(t, `M${x},${y} L${x + 34},${y}`, { ...main, width: 2.5 }), 'Main path');
+  key(150, (x, y) => stroke(t, `M${x},${y} L${x + 34},${y}`, back), 'Returns (with feedback)');
+  key(380, (x, y) => stroke(t, `M${x},${y} L${x + 34},${y}`, escape), 'Escalation');
   key(
     0,
-    (x, y) => stroke(t, `M${x},${y} L${x + 36},${y}`, { colour: t.main, width: 2.5, head: 'main' }),
-    'Main path',
-  );
-  key(150, (x, y) => stroke(t, `M${x},${y} L${x + 36},${y}`, backStyle), 'Returns (with feedback)');
-  key(
-    360,
     (x, y) =>
-      `<rect x="${x + 0.75}" y="${y - 9}" width="34" height="18" rx="4" fill="${t.quiet}" stroke="${t.strong}" stroke-width="1.5" stroke-dasharray="4 3"/>`,
-    'No one works here; the Engine waits',
+      `<rect x="${x + 0.75}" y="${y - 8}" width="32" height="16" rx="4" fill="${t.quiet}" stroke="${t.strong}" stroke-width="1.25" stroke-dasharray="4 3"/>`,
+    'The Engine waits',
+    -30,
+  );
+  key(
+    200,
+    (x, y) =>
+      `<rect x="${x + 1}" y="${y - 8}" width="32" height="16" rx="4" fill="none" stroke="${t.edge}" stroke-width="2"/>`,
+    'Only a person',
+    -30,
   );
 
   return {

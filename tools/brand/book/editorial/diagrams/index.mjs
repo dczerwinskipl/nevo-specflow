@@ -4,3 +4,4 @@ export { architectureDiagram, architectureSize } from './architecture.mjs';
 export { processDocumentation, processDocumentationSize } from './process-doc.mjs';
 export { processSlide } from './process-slide.mjs';
 export { workflowRange, workflowRangeSlide } from './range.mjs';
+export { businessProcessExample } from './business.mjs';

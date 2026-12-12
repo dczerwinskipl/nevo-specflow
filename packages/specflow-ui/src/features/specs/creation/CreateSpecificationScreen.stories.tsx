@@ -553,7 +553,7 @@ export const TwoProviders: Story = {
     const [first, second] = providerCards(canvas).map((card: HTMLElement) =>
       card.getBoundingClientRect(),
     );
-    await expect(Math.abs(first!.top - second!.top)).toBeLessThan(1);
+    await expect(second!.top).toBeGreaterThanOrEqual(first!.bottom);
     await expectProviderRows(canvas);
     await settle(390);
     const stacked = providerCards(canvas).map((card: HTMLElement) => card.getBoundingClientRect());
@@ -571,8 +571,8 @@ export const ThreeProvidersNoOrphan: Story = {
         Math.round(card.getBoundingClientRect().top),
       ),
     );
-    // No orphan: the capped cards are one full row of three or a stack, never two plus one.
-    await expect([1, 3]).toContain(tops.size);
+    // Every provider owns its own row, including on desktop.
+    await expect(tops.size).toBe(3);
     await expect(canvas.getByText('Adapter nie jest skonfigurowany.')).toBeVisible();
     await expectProviderRows(canvas);
     await expectNoOverflow(390);

@@ -2440,9 +2440,11 @@
       "titleRequired": "Wpisz tytuł.",
       "typeRequired": "Wybierz typ zadania.",
       "summaryLabel": "Podsumowanie",
-      "summaryDescription": "Jedno lub dwa zdania na listę zadań. Szczegóły są w dokumencie zadania (task.md).",
+      "summaryDescription": "Jedno lub dwa zdania na listę zadań. Szczegóły wpisz w Zakresie zadania.",
       "dependsOnLegend": "Zależy od (opcjonalnie)",
-      "create": "Utwórz szkic"
+      "create": "Utwórz szkic",
+      "scopeLabel": "Zakres zadania (opcjonalnie)",
+      "scopeDescription": "Markdown, zapisany jako dokument zadania (task.md). Zostaw puste, aby zacząć od tytułu i podsumowania; zakres możesz napisać później."
     },
     "page": {
       "draft": "Szkic",
@@ -2685,7 +2687,13 @@
       "label": "Zakres zadania",
       "edit": "Edytuj zakres zadania",
       "show": "Pokaż zakres zadania",
-      "hide": "Ukryj zakres zadania"
+      "hide": "Ukryj zakres zadania",
+      "useAsScope": "Akceptuj zakres",
+      "useAsScopeHint": "Zachowaj treść początkową jako zakres tego zadania, bez zmieniania jej.",
+      "using": "Zapisywanie…",
+      "neededToFinish": "Tylko treść początkowa · potrzebny do kroku {{step}}",
+      "neededToStart": "Tylko treść początkowa · potrzebny do rozpoczęcia kroku {{step}}",
+      "useUnavailable": "Użycie jako zakresu jest teraz niedostępne: {{reason}}"
     }
   },
   "workflowExecution": {
@@ -2965,7 +2973,21 @@
           "outcome-unknown": "rozpoczęte {{ago}}",
           "owner-working": "rozpoczęte {{ago}}"
         }
-      }
+      },
+      "draftsScopeToFinish_one": "Aby zakończyć, napisz zakres wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_few": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_many": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_other": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "prepareScope": "Przygotuj zakres",
+      "openFirstTask": "Otwórz zadanie",
+      "draftsNeedToFinish": "Aby zakończyć, każde wymienione zadanie musi mieć {{what}}.",
+      "needScope": "zakres",
+      "needDocument": "dokument typu {{type}}",
+      "needWithSection": "{{subject}} z sekcją {{sections}}",
+      "needWithSectionVowel": "{{subject}} z sekcją {{sections}}",
+      "needWithSections": "{{subject}} z sekcjami {{sections}}",
+      "needWritten": "{{subject}}, napisany albo z zaakceptowaną treścią początkową",
+      "needWrittenScope": "{{subject}}, napisany albo z treścią początkową zaakceptowaną jako zakres"
     },
     "blocker": {
       "dependencies_one": "Czeka na {{count}} zależność",
@@ -3009,7 +3031,28 @@
       "hasSections": "{{subject}} ma sekcje {{sections}}",
       "metHidden": " (spełnione)",
       "unmetHidden": " (niespełnione)",
-      "createDocument": "Utwórz dokument {{type}}"
+      "createDocument": "Utwórz dokument {{type}}",
+      "draftsSubject": "Dokument typu {{type}} każdego szkicu zadania",
+      "draftsScopeSubject": "Zakres każdego szkicu zadania",
+      "draftsHaveDocument": "Każdy szkic zadania ma dokument typu {{type}}",
+      "isWritten": "{{subject}} jest napisany",
+      "isWrittenHasSection": "{{subject}} jest napisany i ma sekcję {{sections}}",
+      "isWrittenHasSectionVowel": "{{subject}} jest napisany i ma sekcję {{sections}}",
+      "isWrittenHasSections": "{{subject}} jest napisany i ma sekcje {{sections}}",
+      "initialContentOnly": "jeszcze nie · tylko treść początkowa",
+      "draftsInitialContent_one": "jeszcze nie · {{count}} zadanie ma tylko treść początkową:",
+      "draftsInitialContent_few": "jeszcze nie · {{count}} zadania mają tylko treść początkową:",
+      "draftsInitialContent_many": "jeszcze nie · {{count}} zadań ma tylko treść początkową:",
+      "draftsInitialContent_other": "jeszcze nie · {{count}} zadania mają tylko treść początkową:",
+      "draftsNotMet_one": "jeszcze nie · nie spełnia go {{count}} zadanie:",
+      "draftsNotMet_few": "jeszcze nie · nie spełniają go {{count}} zadania:",
+      "draftsNotMet_many": "jeszcze nie · nie spełnia go {{count}} zadań:",
+      "draftsNotMet_other": "jeszcze nie · nie spełniają go {{count}} zadania:",
+      "draftsShowMore_one": "Pokaż jeszcze {{count}}",
+      "draftsShowMore_few": "Pokaż jeszcze {{count}}",
+      "draftsShowMore_many": "Pokaż jeszcze {{count}}",
+      "draftsShowMore_other": "Pokaż jeszcze {{count}}",
+      "draftsShowLess": "Pokaż mniej"
     },
     "finish": {
       "blocked": {

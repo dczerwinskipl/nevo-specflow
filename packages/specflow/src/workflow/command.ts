@@ -244,7 +244,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       .option('--artifact <ref>', 'An artifact to hand over (repeatable)', collect, [] as string[])
       .option(
         '--tasks-file <path>',
-        'A step that produces Tasks: YAML/JSON list of the complete draft Tasks',
+        'A step that produces Tasks: YAML/JSON list of the complete draft Tasks. A Task only this list creates gets just its generated task.md, which a step requiring written or accepted task.md (see "workflow start") refuses: an agent planner creates the draft first (tasks create --content-file) and lists it; an owner adds Tasks by hand (tasks create) and leaves them out of this list',
       )
       .option(
         '--task-decisions-file <path>',

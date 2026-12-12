@@ -32,7 +32,10 @@ export interface DocumentsCommandContext {
   readonly api?: DocumentsEngineApi;
   /** How long the drain at exit may take (default 10 s, the shutdown deadline of the queue). */
   readonly exitFlushDeadlineMs?: number;
-  /** Inside an agent Turn: the Runtime's broker, to which `add`, `save` and `classify` send their write. */
+  /**
+   * Inside an agent Turn: the Runtime's broker, to which `add`, `save`, `classify`, `accept-initial`
+   * and `authoring` send their write.
+   */
   readonly broker?: AgentBrokerTransport;
 }
 
@@ -149,7 +152,7 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
   const viaBroker = async (
     options: WriteOptions,
     unsupported: readonly (string | undefined)[],
-    action: 'create' | 'save' | 'classify' | 'authoring',
+    action: 'create' | 'save' | 'classify' | 'authoring' | 'accept-initial',
     operation: Parameters<typeof runBrokeredDocumentWrite>[4],
   ): Promise<void> => {
     const found = unsupported.find((reason) => reason !== undefined);
@@ -579,6 +582,46 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
           action: 'classify',
           documentId,
           type: options.type,
+          expectedRevision: options.expectedRevision,
+        }),
+      );
+    },
+  );
+
+  writing(
+    documents
+      .command('accept-initial')
+      .description(
+        'Accept the initial content of a document as it is (a short task.md that says enough): its text does not change, it no longer counts as initial content',
+      )
+      .argument('<spec-id>', 'Specification UUID')
+      .argument(
+        '<document-id>',
+        'Document id ("task" is the task.md of the Task given with --task)',
+      )
+      .requiredOption('--expected-revision <revision>', 'Revision of the document you read'),
+  ).action(
+    async (
+      specId: string,
+      documentId: string,
+      options: WriteOptions & { expectedRevision: string },
+    ) => {
+      if (context.broker !== undefined) {
+        await viaBroker(options, noWait(options), 'accept-initial', {
+          name: 'documents.accept-initial',
+          specId,
+          ...taskOf(options),
+          documentId,
+          expectedRevision: options.expectedRevision,
+        });
+
+        return;
+      }
+
+      await run(options, (session) =>
+        write(session, options, specId, {
+          action: 'accept-initial',
+          documentId,
           expectedRevision: options.expectedRevision,
         }),
       );

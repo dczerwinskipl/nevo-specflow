@@ -8,6 +8,8 @@ import {
   type TransitionTarget,
   type WorkflowPin,
 } from '@nevo/workflow';
+import { TASK_MAIN_DOCUMENT } from '../../tasks/resource/model';
+import { labelOf } from '../gates/evaluate';
 import type { AgentStepContext } from './agent-step-context';
 import type { StepNotes } from './step-notes';
 import { compilePriorWork, type PriorWork } from './prior-work';
@@ -84,6 +86,83 @@ export function describeTransitions(
   });
 }
 
+/** A `drafts` exit gate of a step that produces Tasks, as the executor reads it before working. */
+export interface DraftGateDescription {
+  /** Display text: the declared label, else derived (`labelOf`). */
+  readonly label: string;
+  readonly documentType: string;
+  readonly requiredSections: readonly string[];
+  readonly content?: 'non-baseline';
+  /** Only for the finishes with these results; absent: every finish. */
+  readonly when?: readonly string[];
+}
+
+/**
+ * What a step's `drafts` gates require, in the one wording the agent brief and the CLI start show
+ * (`draftGates`); none without gates. A gate on the Task scope (`task.md`) says what its generated
+ * text counts as; a gate on another document type says that each draft needs its own document of
+ * that type, with every condition the gate declares, and how to add it. `line` makes a
+ * definition's text safe for its reader (the brief flattens and neutralises it); the default leaves
+ * it as it is.
+ */
+export function draftGateLines(
+  gates: readonly DraftGateDescription[],
+  specId: string,
+  line: (text: string) => string = (text) => text,
+): string[] {
+  if (gates.length === 0) {
+    return [];
+  }
+
+  const conditions = gates.map((gate) => {
+    const when =
+      gate.when !== undefined
+        ? ` (when you finish with ${gate.when.map((result) => `\`--result ${line(result)}\``).join(' or ')})`
+        : '';
+
+    return `- ${line(gate.label)}${when}.`;
+  });
+  const documentTypes = [
+    ...new Set(
+      gates
+        .filter((gate) => gate.documentType !== TASK_MAIN_DOCUMENT.type)
+        .map((gate) => gate.documentType),
+    ),
+  ];
+
+  return [
+    'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
+    ...conditions,
+    ...(gates.some(
+      (gate) => gate.documentType === TASK_MAIN_DOCUMENT.type && gate.content === 'non-baseline',
+    )
+      ? [
+          'A Task that only the `--tasks-file` creates gets just the generated `task.md`, which does not count as written. An agent planner creates such a draft first (`tasks create --content-file`, or write or accept its `task.md`) and then lists it; an owner adds Tasks by hand (New task or `tasks create`) and leaves them out of the `--tasks-file` list, as Tasks created by hand are not judged.',
+        ]
+      : []),
+    ...documentTypes.map((type) => {
+      const name = line(type);
+
+      return `Each draft Task needs its own "${name}" document, with what the conditions above ask of it: add it to the Task (\`specs documents add ${specId} --task <task-id> --type ${name} --path <path> --content-file <file>\`), or write the one it has (\`specs documents save ${specId} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`). A Task that only the \`--tasks-file\` creates has just its generated \`task.md\` and no "${name}" document, so it does not pass. An agent planner creates such a draft first (\`tasks create\`), adds the document and then lists it; an owner adds Tasks by hand (New task or \`tasks create\`) and leaves them out of the \`--tasks-file\` list, as Tasks created by hand are not judged.`;
+    }),
+  ];
+}
+
+/** The `drafts` exit gates of a step, in declared order. */
+function draftGatesOf(step: WorkflowStep): DraftGateDescription[] {
+  return step.kind === 'work'
+    ? (step.annotations.exitGates ?? [])
+        .filter((gate) => gate.scope === 'drafts')
+        .map((gate) => ({
+          label: labelOf(gate),
+          documentType: gate.documentType,
+          requiredSections: [...gate.requiredSections],
+          ...(gate.content !== undefined ? { content: gate.content } : {}),
+          ...(gate.when !== undefined ? { when: [...gate.when] } : {}),
+        }))
+    : [];
+}
+
 /**
  * What the finish of a step that produces Tasks hands in (`materializeTasks`), in the one wording
  * every surface shows before the step is worked on: the step context, the CLI start.
@@ -108,7 +187,14 @@ export interface StepContext extends PriorWork {
   readonly finish: {
     readonly transitions: readonly TransitionDescription[];
     /** For a step that produces Tasks: the finish needs the complete list of its draft Tasks. */
-    readonly tasks?: { readonly rule: string };
+    readonly tasks?: {
+      readonly rule: string;
+      /**
+       * The step's `drafts` exit gates, as declared: what each draft Task the finish leaves must
+       * have (the finish is refused otherwise). Absent when the step declares none.
+       */
+      readonly draftGates?: readonly DraftGateDescription[];
+    };
   };
   readonly handoff?: Handoff;
   /**
@@ -215,7 +301,12 @@ export function compileStepContext(input: StepContextInput): StepContext {
     finish: {
       transitions: describeTransitions(input.definition, step),
       ...(step.kind === 'work' && step.annotations.produces === 'tasks'
-        ? { tasks: { rule: PRODUCED_TASKS_FINISH_RULE } }
+        ? {
+            tasks: {
+              rule: PRODUCED_TASKS_FINISH_RULE,
+              ...(draftGatesOf(step).length > 0 ? { draftGates: draftGatesOf(step) } : {}),
+            },
+          }
         : {}),
     },
     ...(handoff ? { handoff } : {}),

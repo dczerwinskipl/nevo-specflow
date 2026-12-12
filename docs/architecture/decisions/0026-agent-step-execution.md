@@ -120,11 +120,21 @@ them (`notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`,
 
 ### Scope of an attempt
 
-Derived in the Engine from the attempt's journal and the step definition, never configured or taken
-from a request: the documents of the subject (a Task's own documents for a Task subject), Task
-create and edit only when the step declares `produces: tasks` (origin `produced` by that step), and
-the finish proposal of exactly the bound step and attempt. Never a Task status decision, return,
-Abandon, Close, manual commit, Confirm, Reject or a write to another subject.
+Derived in the Engine from the attempt's journal and the pinned step definition, never taken from a
+request: the documents of the subject (a Task's own documents for a Task subject), Task create and
+edit only when the step declares `produces: tasks` (origin `produced` by that step), and the finish
+proposal of exactly the bound step and attempt. Never a Task status decision, return, Abandon,
+Close, manual commit, Confirm, Reject or a write to another subject. The only configuration is
+what the step definition declares explicitly (`produces: tasks`, `taskScope: edit`), never a name of
+an archetype or a profile.
+
+**Task scope** (owner decision 2026-12-11, issue 360). A Task's scope is its whole main document
+`task.md`. A Task subject's attempt may change it only when its step declares `taskScope: edit`
+(Task workflows only); otherwise `task.md` is read-only for the attempt, and its other writes
+(other and new Task documents, notes, the finish) are unchanged. The Engine's Task document write
+refuses it (`DOCUMENT_PROTECTED`, cause `task-scope-read-only`); the broker refuses it earlier
+(`AGENT_SCOPE_REFUSED`, reason `task-scope-read-only`), `scope.describe` answers `taskScope`, and the
+brief says it ([agent step execution](../runtime/agent-step-execution.md#scope)).
 
 **Rework of the step's drafts** (owner decision 2026-11-25). A later attempt of a step that produces
 Tasks (after a review requested changes) may edit and delete the step's current Task drafts from any

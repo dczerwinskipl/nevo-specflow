@@ -161,6 +161,8 @@ export const DOCUMENT_OPERATION_ACTIONS = [
   'delete',
   'classify',
   'authoring',
+  /** Accept a document's initial content as it is: its registry entry drops `baselineRevision`. */
+  'accept-initial',
 ] as const;
 export const DocumentOperationActionSchema = closedUnion(DOCUMENT_OPERATION_ACTIONS);
 export const DOCUMENT_OPERATION_TARGET_KINDS = ['document', 'folder'] as const;
@@ -217,6 +219,7 @@ export const DOCUMENT_OPERATION_STATUS_ACTIONS = [
   'delete',
   'classify',
   'authoring',
+  'accept-initial',
   /** The commit of writes of the Specification execution store (`.execution/**`, `tasks/**`). */
   'workflow',
   'manual-commit',

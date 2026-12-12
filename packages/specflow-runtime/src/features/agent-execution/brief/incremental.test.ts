@@ -82,6 +82,7 @@ const implementScope = (attempt: number) =>
     step: 'implement',
     attempt,
     producesTasks: false,
+    taskScopeEditable: false,
   });
 
 const changesRequested = {
@@ -278,6 +279,7 @@ describe('incremental brief', () => {
       step: 'breakdown-review',
       attempt: 1,
       producesTasks: false,
+      taskScopeEditable: false,
     });
     const plannerScope = deriveAgentScope({
       kind: 'attempt',
@@ -286,6 +288,7 @@ describe('incremental brief', () => {
       step: 'breakdown',
       attempt: 2,
       producesTasks: true,
+      taskScopeEditable: false,
     });
     const specContext = (step: string, archetype: string, extra: Partial<StepContext>) =>
       ({
@@ -411,6 +414,7 @@ describe('incremental brief', () => {
       step: 'review',
       attempt: 1,
       producesTasks: false,
+      taskScopeEditable: false,
     });
     const review = (revision: string, sha256: string) =>
       full(

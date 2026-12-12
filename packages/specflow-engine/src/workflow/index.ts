@@ -299,10 +299,12 @@ export {
   type AgentWriteScope,
 } from './agent/scope';
 export type {
+  DraftGateDescription,
   StepContext,
   StepDescription,
   TransitionDescription,
 } from './operations/step-context';
+export { draftGateLines } from './operations/step-context';
 export { PRIOR_WORK_BRIEF_LIMITS } from './operations/prior-work';
 export {
   type StepNote,

@@ -31,6 +31,13 @@ related:
 > **Status: not pursued now — moved to issues (2026-12-11).** The owner limited the Overview
 > redesign to read contracts and existing commands. This proposal is kept as a discovery record and
 > prior analysis for the follow-up issues; it is not a decision.
+>
+> **Mechanism A was implemented in issue 360** in a narrower form (owner decision D2,
+> 2026-12-11): the step annotation is `taskScope: edit` only (absent means read-only), enforced in
+> the Engine's Task document write and early in the broker. The current rules are in
+> `architecture.workflow.workflow-definitions-and-gates` ("Task scope") and
+> `architecture.runtime.agent-step-execution` ("Scope"); the gate-consistency warning (A1 rule 6) was
+> not implemented. Mechanism B is issue 361.
 
 Profile: `nevo-agents:spec-writer`. Verified at `66bf41956`. This is a proposal for the owner's
 acceptance. Nothing here is decided until the owner answers §7. The Overview redesign does not

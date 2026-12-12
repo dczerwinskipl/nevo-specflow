@@ -16,7 +16,7 @@ import {
   type FinishTransition,
 } from './FinishStepDialog';
 import { closableInFinishDialog } from './FinishTasksOpen';
-import type { GateAction } from './GateList';
+import type { GateAction, GateTaskLink } from './GateList';
 import { NowBlock, type NowBlockProps } from './NowBlock';
 import { useNowStale, useStaleReason } from './now/nowStale';
 import { AgentStartDialog } from './agent/AgentStartDialog';
@@ -59,6 +59,8 @@ export interface WorkflowNowProps {
   readonly gateAction?: (gate: GateStatus) => GateAction | undefined;
   /** The file name of a gate's document (`findings.md`). */
   readonly gateDocument?: (gate: GateStatus) => string | undefined;
+  /** Opens a draft Task an unmet `drafts` gate names ("Done when" and the Finish dialog). */
+  readonly gateTask?: GateTaskLink;
   /** Under the position: a terminal Specification's Tasks. */
   readonly summary?: ReactNode;
   /** The subject is on hold (a Task): Now leads with it and its reason. */
@@ -133,6 +135,7 @@ export function WorkflowNow({
   artifactOptions,
   gateAction,
   gateDocument,
+  gateTask,
   summary,
   onOpenWorkflow,
   hold,
@@ -314,6 +317,18 @@ export function WorkflowNow({
         }
       : undefined;
   };
+
+  // A draft Task opened from the Finish dialog's gate: as a gate action, the draft stays.
+  const finishGateTask: GateTaskLink | undefined = gateTask
+    ? {
+        href: gateTask.href,
+        onOpen: (taskId) => {
+          setDialog(undefined);
+          setKept(true);
+          gateTask.onOpen(taskId);
+        },
+      }
+    : undefined;
 
   const startLabel =
     specification && position.kind === 'not-started'
@@ -711,6 +726,7 @@ export function WorkflowNow({
             : undefined
         }
         {...(gateDocument ? { gateDocument } : {})}
+        {...(gateTask ? { gateTask } : {})}
         note={note}
         actions={
           retryEarlierWait ? (
@@ -821,6 +837,7 @@ export function WorkflowNow({
           artifactOptions={artifactOptions}
           gateActionFor={gateAction ? finishGateAction : undefined}
           {...(gateDocument ? { gateDocument } : {})}
+          {...(finishGateTask ? { gateTask: finishGateTask } : {})}
           producesTasks={step.produces === 'tasks'}
           pending={commands.finish.isPending}
           error={commands.finish.error}

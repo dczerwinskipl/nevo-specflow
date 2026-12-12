@@ -4,12 +4,15 @@ import type {
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskDocumentTree, TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type {
+  DocumentRelation,
   TaskAuthoring,
   WorkflowActionProjection,
   WorkflowActor,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
 import type { SessionListItem } from '@nevo/specflow-contracts/sessions';
+import type { Action } from '@nevo/specflow-contracts/documents';
+import { HttpClientError } from '@nevo/http-client';
 import { documentContentFixture } from '../../../../test-support/documents/fixtures';
 import { createWorkspaceIntegrationApi } from '../../../../test-support/specs/workspace/api';
 import { createTaskDetailFixture } from '../detail/taskDetail.test-support';
@@ -1061,3 +1064,128 @@ export const taskDocumentApi: DocumentApi = {
       }),
     ),
 };
+
+/**
+ * How the Task's `task.md` stands on the Task screen (#361): `prepared` (written), `initial` (only
+ * its initial content, no gate), `needed` (initial, the breakdown's drafts gate needs it), then the
+ * Use as scope states: `accept-pending` (the press is answered never), `accept-refused` (another
+ * change won), `agent-held` (an agent's uncommitted work holds it) and `archived`.
+ */
+export type TaskScopeFixture =
+  | 'prepared'
+  | 'initial'
+  | 'needed'
+  | 'accept-pending'
+  | 'accept-refused'
+  | 'agent-held'
+  | 'archived';
+
+export const TASK_SCOPE_FIXTURES: readonly TaskScopeFixture[] = [
+  'prepared',
+  'initial',
+  'needed',
+  'accept-pending',
+  'accept-refused',
+  'agent-held',
+  'archived',
+];
+
+/** `task.md` as SpecFlow generates it: the title and the summary, nothing else. */
+const INITIAL_TASK_MD =
+  '# Return users to where they were\n\nReturn users to the project, document and scroll position they had open before the identity provider redirected them away.\n';
+
+/** The breakdown's drafts gate needs this Task's `task.md` (the Specification's projection). */
+const neededByBreakdown: DocumentRelation = {
+  scope: { kind: 'task', specId: SPEC, taskId: TASK },
+  documentId: 'task',
+  relation: 'needed-to-finish',
+  blocksNow: true,
+  step: { id: 'breakdown', title: 'Break the solution down', active: true },
+  gate: {
+    id: 'draft-scopes',
+    label: "Each draft Task's task.md is written, or its initial content accepted",
+    labelDeclared: true,
+    documentType: 'task',
+    requiredSections: [],
+  },
+};
+
+/**
+ * The Runtime ports of the Task scope row for one fixture: the document tree with `task.md`'s
+ * content state and accept action, Use as scope (accepted: the next tree read has no baseline), the
+ * Specification's relation and the initial text of `task.md`.
+ */
+export function taskScopeApis(
+  base: TaskAuthoringApi,
+  documents: DocumentApi,
+  scope: TaskScopeFixture,
+): { readonly authoring: TaskAuthoringApi; readonly documents: DocumentApi } {
+  if (scope === 'prepared') {
+    return { authoring: base, documents };
+  }
+
+  let accepted = false;
+  const acceptInitial: Action =
+    scope === 'agent-held'
+      ? { available: false, reason: 'attempt-commit' }
+      : scope === 'archived'
+        ? { available: false, reason: 'archived' }
+        : { available: true };
+  const needed = scope !== 'initial';
+
+  return {
+    authoring: {
+      ...base,
+      documentTree: (...args) =>
+        base.documentTree(...args).then((tree) => ({
+          ...tree,
+          ...(scope === 'archived' ? { capabilities: { save: false, organize: false } } : {}),
+          documents: tree.documents.map((document) =>
+            document.id === 'task' && !accepted
+              ? { ...document, contentState: 'baseline' as const, actions: { acceptInitial } }
+              : document,
+          ),
+        })),
+      specificationActions: (...args) =>
+        base
+          .specificationActions(...args)
+          .then((projection) =>
+            needed && !accepted
+              ? { ...projection, documentRelations: [neededByBreakdown] }
+              : projection,
+          ),
+      operateDocument: () =>
+        scope === 'accept-pending'
+          ? new Promise<never>(() => undefined)
+          : scope === 'accept-refused'
+            ? Promise.reject(
+                new HttpClientError('busy', {
+                  kind: 'http',
+                  status: 409,
+                  data: { error: 'SPEC_BUSY', message: 'busy' },
+                }),
+              )
+            : Promise.resolve().then(() => {
+                accepted = true;
+
+                return {
+                  operationId: 'op-accept',
+                  revision: 'reg-2',
+                  documents: [],
+                  removedDocumentIds: [],
+                  folders: [],
+                  commit: { state: 'committed', sha: 'c0ffee1' },
+                };
+              }),
+    },
+    // Accepting changes no text: task.md keeps its initial content.
+    documents: {
+      getDocument: (...args) =>
+        documents
+          .getDocument(...args)
+          .then((document) =>
+            args[1] === 'task' ? { ...document, content: INITIAL_TASK_MD } : document,
+          ),
+    },
+  };
+}

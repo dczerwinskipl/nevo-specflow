@@ -539,13 +539,39 @@ export const GATE_UNSATISFIED_REASONS = [
   'file-missing',
   'sections-missing',
   'unreadable',
+  /**
+   * `content: non-baseline`: a document of the type has every required section but still holds only
+   * its initial content, and no other document meets every condition (`documentId` names it).
+   */
+  'content-baseline',
 ] as const;
 
-/** Where a gate looked: the Specification or one of its Tasks (link to its documents). */
-export const GateScopeSchema = Type.Union([
+/** The registry a document belongs to: the Specification or one of its Tasks (link to its documents). */
+export const GateDocumentScopeSchema = Type.Union([
   Type.Object({ kind: Type.Literal('specification'), specId: SpecIdSchema }),
   Type.Object({ kind: Type.Literal('task'), specId: SpecIdSchema, taskId: TaskIdSchema }),
 ]);
+
+/**
+ * Where a gate looked: the Specification or one of its Tasks (link to its documents), or (`drafts`)
+ * each draft Task the step owns (the failing ones are `GateStatus.drafts`).
+ */
+export const GateScopeSchema = Type.Union([
+  Type.Object({ kind: Type.Literal('specification'), specId: SpecIdSchema }),
+  Type.Object({ kind: Type.Literal('task'), specId: SpecIdSchema, taskId: TaskIdSchema }),
+  Type.Object({ kind: Type.Literal('drafts'), specId: SpecIdSchema }),
+]);
+
+/** One draft Task an unsatisfied `drafts` gate refuses, and why (the gate as judged on that Task). */
+export const GateDraftSchema = Type.Object({
+  taskId: TaskIdSchema,
+  /** The Task's title (display text), as the judged state has it: a finish's own new title too. */
+  title: Type.String(),
+  /** The Task's closest document (`content-baseline`: the first with every section, at its initial content). */
+  documentId: Type.Optional(Type.String()),
+  reason: literals(GATE_UNSATISFIED_REASONS),
+  missingSections: Type.Optional(array(Type.String())),
+});
 
 /**
  * A declared entry or exit gate of a step with its status now (a `document` gate: a registered
@@ -562,12 +588,20 @@ export const GateStatusSchema = Type.Object({
   documentType: Type.String(),
   /** The section headings the document needs, in declared order (empty: any document with a file). */
   requiredSections: array(Type.String()),
+  /**
+   * `non-baseline`: the document that satisfies the gate must also be past its initial content (one
+   * document meets every condition together; the others of the type do not matter).
+   */
+  content: Type.Optional(Type.Literal('non-baseline')),
   scope: GateScopeSchema,
   status: Type.Union([Type.Literal('satisfied'), Type.Literal('unsatisfied')]),
   /** Satisfied: the document that satisfies it; `sections-missing`: the closest one. */
   documentId: Type.Optional(Type.String()),
+  /** A `drafts` gate: the reason of its first failing draft. */
   reason: Type.Optional(literals(GATE_UNSATISFIED_REASONS)),
   missingSections: Type.Optional(array(Type.String())),
+  /** A `drafts` gate that is unsatisfied: every draft Task that fails it, in Task id order. */
+  drafts: Type.Optional(array(GateDraftSchema)),
 });
 export type GateStatus = Static<typeof GateStatusSchema>;
 
@@ -593,7 +627,7 @@ export type DocumentRelationKind = (typeof DOCUMENT_RELATIONS)[number];
  */
 export const DocumentRelationSchema = Type.Object({
   /** The Specification or the Task whose registry holds the document. */
-  scope: GateScopeSchema,
+  scope: GateDocumentScopeSchema,
   documentId: Type.String(),
   relation: literals(DOCUMENT_RELATIONS),
   /**

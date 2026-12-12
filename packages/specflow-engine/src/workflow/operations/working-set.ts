@@ -120,6 +120,20 @@ export class ExecutionWorkingSet {
     this.changedTasks.add(task.taskId);
   }
 
+  /**
+   * The first `task.md` this change writes for a Task it creates (nothing of it is on disk yet);
+   * `undefined` for a Task that exists. The text {@link change} writes.
+   */
+  plannedTaskDocument(
+    taskId: string,
+  ): { readonly path: string; readonly text: string } | undefined {
+    if (findTask(this.snapshot, taskId).manifest || !this.changedTasks.has(taskId)) {
+      return undefined;
+    }
+
+    return { path: TASK_MAIN_DOCUMENT.path, text: initialTaskDocument(this.task(taskId)) };
+  }
+
   change(): ExecutionChange {
     const specification = this.specificationRecord;
     const manifests: NonNullable<ExecutionChange['manifests']>[number][] = [];

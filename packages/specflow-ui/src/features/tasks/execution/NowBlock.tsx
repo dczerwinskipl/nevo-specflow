@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccentBlock, Icon, InlineNote, Typography, cn } from '@nevo/ui';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { GateList, type GateAction } from './GateList';
+import { GateList, type GateAction, type GateTaskLink } from './GateList';
 import { TextAction } from '../../../shared/actions';
 import { closableInFinishDialog } from './FinishTasksOpen';
 import {
@@ -67,10 +67,12 @@ function DoneWhenList({
   done,
   gateActionFor,
   gateDocument,
+  gateTask,
 }: {
   done: DoneWhen;
   gateActionFor?: (gate: GateStatus) => GateAction | undefined;
   gateDocument?: (gate: GateStatus) => string | undefined;
+  gateTask?: GateTaskLink;
 }) {
   const { t } = useTranslation();
   const heading = (result?: string) =>
@@ -106,6 +108,7 @@ function DoneWhenList({
             label={heading(group.result)}
             actionFor={gateActionFor}
             {...(gateDocument ? { documentFor: gateDocument } : {})}
+            {...(gateTask ? { taskLink: gateTask } : {})}
           />
           {index === done.groups.length - 1 ? then : null}
         </div>
@@ -130,6 +133,8 @@ export interface NowBlockProps {
   readonly gateActionFor?: (gate: GateStatus) => GateAction | undefined;
   /** The file name of a gate's document (`findings.md`), when the page knows it. */
   readonly gateDocument?: (gate: GateStatus) => string | undefined;
+  /** Opens a draft Task an unmet `drafts` gate names. */
+  readonly gateTask?: GateTaskLink;
   /** A transient line just above the actions (a kept finish draft, a post-action notice). */
   readonly note?: ReactNode;
   /**
@@ -223,6 +228,7 @@ export function NowBlock({
   links,
   gateActionFor,
   gateDocument,
+  gateTask,
   note,
   actions,
   menu,
@@ -665,6 +671,7 @@ export function NowBlock({
             done={done}
             {...(gateActionFor ? { gateActionFor } : {})}
             {...(gateDocument ? { gateDocument } : {})}
+            {...(gateTask ? { gateTask } : {})}
           />
         ) : null}
         {supporting}

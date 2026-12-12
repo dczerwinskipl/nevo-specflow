@@ -375,6 +375,7 @@ describe('archived Specifications', () => {
     expect(overview.editable).toBe(false);
     expect(overview.actions).toEqual({
       authoring: archived,
+      acceptInitial: archived,
       save: archived,
       rename: archived,
       move: archived,

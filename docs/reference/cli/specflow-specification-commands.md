@@ -424,6 +424,20 @@ Exit codes: `0` committed, or nothing to commit, or a listing; `1` a refusal or 
 `MANUAL_COMMIT_RECOVERY_REQUIRED`); `2` a usage error (no scope, `--scope specification` without `--spec`, `--spec`
 with `--scope definitions`, an unknown scope, a malformed `--operation-id`).
 
+## Accepting a document's initial content (#361)
+
+`specs documents accept-initial <spec-id> <document-id> --expected-revision <revision> [--task <task-id>] [--operation-id <uuid>] [--json]`
+
+Accepts a registered document's initial content (content state `baseline`: the text SpecFlow
+generated, such as a draft Task's `task.md`) as it is: the registry entry stops recording the
+baseline, the file stays byte for byte the same, and the content state becomes `authored`. A document
+already past its initial content is left as it is (no-op). `--task` names a Task's document (the
+Task's `task.md` is document `task`). `--expected-revision` is the file revision read last; a changed
+file is `DOCUMENT_REVISION_CONFLICT`. It is the remedy a `drafts` exit gate with
+`content: non-baseline` names besides writing the document. An agent Turn sends it through the
+broker (`documents.accept-initial`), admitted like `specs documents save`: a Task attempt whose step
+does not declare `taskScope: edit` cannot accept its `task.md`.
+
 ## Explicit document authoring state (#232)
 
 `specs documents authoring <spec-id> <document-id> --state draft|ready --expected-revision <content-revision> --expected-authoring-revision <metadata-revision> [--operation-id <uuid>] [--json]`

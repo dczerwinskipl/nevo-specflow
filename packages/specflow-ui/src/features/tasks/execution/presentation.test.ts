@@ -1,5 +1,7 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
+import { createSpecFlowI18n } from '../../../i18n';
+import { draftsGate, testPlanDraftsGate } from './projections.stories-support';
 import type {
   GateStatus,
   WorkflowActionProjection,
@@ -9,6 +11,7 @@ import {
   actorLabel,
   attemptLine,
   documentGateFix,
+  draftsGateFix,
   doneWhen,
   isFailResult,
   nowActionPlan,
@@ -370,5 +373,48 @@ describe('Now: Done when', () => {
     expect(documentGateFix(echo, gate('task', true), 'task.md')).toEqual({
       label: 'workflowExecution.now.openDocument {"name":"task.md"}',
     });
+  });
+
+  it('opens the first failing draft of a drafts gate, never a step, and says how to finish', () => {
+    const echo = ((key: string, values?: Record<string, unknown>) =>
+      [key, JSON.stringify(values)].join(' ')) as unknown as TFunction;
+    const drafts: GateStatus = {
+      ...gate('task'),
+      scope: { kind: 'drafts', specId: 'sso' },
+      content: 'non-baseline',
+      reason: 'content-baseline',
+      drafts: [
+        { taskId: 'a-first', title: 'First', documentId: 'task', reason: 'content-baseline' },
+        { taskId: 'b-second', title: '', documentId: 'task', reason: 'content-baseline' },
+      ],
+    };
+
+    // The Task scope: "Prepare scope" opens the first failing draft.
+    expect(draftsGateFix(echo, drafts)).toEqual({
+      taskId: 'a-first',
+      label: 'workflowExecution.now.prepareScope ',
+      hint: 'workflowExecution.now.draftsScopeToFinish {"count":2}',
+    });
+    // A draft failing for another reason: no initial-content hint.
+    expect(
+      draftsGateFix(echo, {
+        ...drafts,
+        drafts: [{ taskId: 'b-second', title: '', reason: 'sections-missing' }],
+      }),
+    ).toEqual({ taskId: 'b-second', label: 'workflowExecution.now.prepareScope ' });
+    expect(draftsGateFix(echo, gate('task'))).toBeUndefined();
+    expect(draftsGateFix(echo, { ...drafts, status: 'satisfied', drafts: [] })).toBeUndefined();
+  });
+
+  it('opens the first failing draft of a gate on another document type and names that document', () => {
+    const en = createSpecFlowI18n('en');
+    expect(draftsGateFix(en.t, testPlanDraftsGate(2))).toEqual({
+      taskId: 'cutoff-calibration',
+      label: 'Open task',
+      hint: 'To finish, each listed task needs a Test plan document with a Verification section, written or its initial content accepted.',
+    });
+    const pl = createSpecFlowI18n('pl');
+    expect(draftsGateFix(pl.t, testPlanDraftsGate(2))?.label).toBe('Otwórz zadanie');
+    expect(draftsGateFix(pl.t, draftsGate(2))?.label).toBe('Przygotuj zakres');
   });
 });

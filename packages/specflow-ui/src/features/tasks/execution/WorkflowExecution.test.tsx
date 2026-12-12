@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
@@ -16,6 +16,10 @@ import type { WorkflowExecutionApi } from './api';
 import {
   SPEC,
   TASK,
+  BREAKDOWN_DRAFTS,
+  breakdownWithDraftsGate,
+  lastDraftFails,
+  testPlanDraftsGate,
   closeBlockers,
   dominik,
   specificationWorkflowProjection,
@@ -24,6 +28,7 @@ import {
 } from './projections.stories-support';
 import { AbandonSpecificationDialog } from './specification/AbandonSpecificationDialog';
 import { CloseSpecificationDialog } from './specification/CloseSpecificationDialog';
+import { draftsGateFix } from './presentation';
 import { WorkflowNow } from './WorkflowNow';
 
 afterEach(cleanup);
@@ -1117,6 +1122,332 @@ describe('manual workflow execution', () => {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Create note', 'Finish step']);
+  });
+
+  describe("the breakdown's drafts gate", () => {
+    const i18n = createSpecFlowI18n('en');
+    const renderDrafts = (failing: number, gateOf?: (failing: number) => GateStatus) => {
+      const onOpen = vi.fn();
+      const onNewTask = vi.fn();
+      renderWith(
+        <WorkflowNow
+          subject={{ specId: SPEC }}
+          projection={breakdownWithDraftsGate(failing, undefined, gateOf)}
+          headingId="now"
+          links={{ tasks: vi.fn() }}
+          artifactOptions={[]}
+          // As the Specification's Now builds it: the fix opens the first failing draft.
+          gateAction={(gate) => {
+            const fix = draftsGateFix(i18n.t, gate);
+
+            return fix
+              ? {
+                  ...fix,
+                  onSelect: () => {
+                    onOpen(fix.taskId);
+                  },
+                }
+              : undefined;
+          }}
+          gateTask={{ href: (taskId) => `/tasks/${taskId}`, onOpen }}
+          specification={{ specId: SPEC, onNewTask }}
+        />,
+      );
+
+      return { onOpen, onNewTask };
+    };
+
+    // The DS Button's variant, from its recipe's fill.
+    const variantOf = (button: HTMLElement) =>
+      button.classList.contains('bg-action-primary')
+        ? 'primary'
+        : button.classList.contains('bg-action-secondary')
+          ? 'secondary'
+          : 'ghost';
+
+    const actionRow = () =>
+      within(document.querySelector<HTMLElement>('[data-slot="workflow-actions"]')!)
+        .getAllByRole('button')
+        .map((button) => [button.textContent, variantOf(button)]);
+
+    it('makes Prepare scope (the first failing Task) the main action; New task is never the primary', () => {
+      const { onOpen } = renderDrafts(2);
+
+      expect(actionRow()).toEqual([
+        ['Prepare scope', 'primary'],
+        ['Finish step', 'secondary'],
+        ['New task', 'ghost'],
+      ]);
+      expect(
+        screen.getByText(
+          'To finish, write the scope of each listed task or use its initial content as scope.',
+        ),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Prepare scope' }));
+      expect(onOpen).toHaveBeenCalledWith('cutoff-calibration');
+    });
+
+    it('names another document type in the fix: Open task, and every condition the gate declares', () => {
+      const { onOpen } = renderDrafts(2, testPlanDraftsGate);
+
+      expect(actionRow()[0]).toEqual(['Open task', 'primary']);
+      expect(
+        screen.getByText(
+          'To finish, each listed task needs a Test plan document with a Verification section, written or its initial content accepted.',
+        ),
+      ).toBeTruthy();
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(drafts.closest('li')?.textContent).toContain(
+        "Each draft task's Test plan document is written and has a Verification section · not yet · 2 tasks do not meet it:",
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
+      expect(onOpen).toHaveBeenCalledWith('cutoff-calibration');
+    });
+
+    it('lists the failing Tasks as links under the condition in Done when', () => {
+      const { onOpen } = renderDrafts(2);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(drafts.closest('li')?.textContent).toContain(
+        'not yet · 2 tasks have initial content only:',
+      );
+      const links = within(drafts).getAllByRole('link');
+      expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['Calibrate and document the cutoff', '/tasks/cutoff-calibration'],
+        ['Drop vector-only hits below minSimilarity', '/tasks/fusion-cutoff'],
+      ]);
+      fireEvent.click(links[1]!);
+      expect(onOpen).toHaveBeenCalledWith('fusion-cutoff');
+    });
+
+    it('shows the first three and "Show N more" for the rest', () => {
+      renderDrafts(5);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(within(drafts).getAllByRole('link')).toHaveLength(3);
+      const more = within(drafts).getByRole('button', { name: 'Show 2 more' });
+      expect(more.getAttribute('aria-expanded')).toBe('false');
+      fireEvent.click(more);
+      expect(within(drafts).getAllByRole('link')).toHaveLength(5);
+      expect(within(drafts).getByRole('button', { name: 'Show less' })).toBeTruthy();
+    });
+
+    it('shows a fourth Task rather than "Show 1 more"', () => {
+      renderDrafts(4);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(within(drafts).getAllByRole('link')).toHaveLength(4);
+      expect(within(drafts).queryByRole('button')).toBeNull();
+    });
+
+    it('lists the same links in the Finish dialog; one closes the dialog and keeps the draft', () => {
+      const { onOpen } = renderDrafts(2);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
+      const dialog = screen.getByRole('dialog');
+      const link = within(dialog).getByRole('link', {
+        name: 'Drop vector-only hits below minSimilarity',
+      });
+      // The links are the fix: no other action repeats them in the list.
+      expect(within(dialog).queryByRole('button', { name: /^Open / })).toBeNull();
+      fireEvent.click(link);
+      expect(onOpen).toHaveBeenCalledWith('fusion-cutoff');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('lets Finish step lead again once every draft has its scope', () => {
+      renderDrafts(0);
+
+      expect(actionRow()[0]).toEqual(['Finish step', 'primary']);
+      expect(document.querySelector('[data-gate-drafts]')).toBeNull();
+    });
+
+    describe('with drafts the finish cancels (unticked)', () => {
+      const finishWith = (
+        projection: WorkflowActionProjection,
+        finish: WorkflowExecutionApi['finish'] = vi.fn(() => never()),
+      ) => {
+        renderWith(
+          <WorkflowNow
+            subject={{ specId: SPEC }}
+            projection={projection}
+            headingId="now"
+            links={{ tasks: vi.fn() }}
+            artifactOptions={[]}
+            gateAction={(gate) => {
+              const fix = draftsGateFix(i18n.t, gate);
+
+              return fix ? { ...fix, onSelect: vi.fn() } : undefined;
+            }}
+            gateTask={{ href: (taskId) => `/tasks/${taskId}`, onOpen: vi.fn() }}
+            specification={{ specId: SPEC }}
+          />,
+          { execution: fakeExecutionApi({ finish }) },
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
+
+        return within(screen.getByRole('dialog'));
+      };
+
+      type Dialog = ReturnType<typeof finishWith>;
+      const tick = (dialog: Dialog, index: number) => {
+        const draft = BREAKDOWN_DRAFTS[index]!;
+        fireEvent.click(dialog.getByRole('checkbox', { name: `${draft.taskId} · ${draft.title}` }));
+      };
+
+      const gateItem = (dialog: Dialog) =>
+        dialog.getByRole('list', { name: 'Needed to finish with Breakdown proposed' });
+
+      it('A and B prepared, C initial content only: unticking C enables Finish, the finish drops C', async () => {
+        const finish = vi.fn(() => never());
+        const [a, b, c] = BREAKDOWN_DRAFTS;
+        // Only C fails the gate; A and B have their scope.
+        const dialog = finishWith(breakdownWithDraftsGate(3, 3, lastDraftFails), finish);
+        const links = () =>
+          within(gateItem(dialog))
+            .queryAllByRole('link')
+            .map((link) => link.textContent);
+
+        expect(finishButton().disabled).toBe(true);
+        expect(links()).toEqual([c.title]);
+        expect(gateItem(dialog).textContent).toContain(
+          'not yet · 1 task has initial content only:',
+        );
+
+        tick(dialog, 2);
+        expect(finishButton().disabled).toBe(false);
+        expect(gateItem(dialog).textContent).toContain('(met)');
+        expect(links()).toEqual([]);
+
+        tick(dialog, 2);
+        expect(finishButton().disabled).toBe(true);
+        expect(links()).toEqual([c.title]);
+
+        tick(dialog, 2);
+        fireEvent.click(finishButton());
+        await waitFor(() =>
+          expect(finish).toHaveBeenCalledWith(
+            { specId: SPEC },
+            expect.objectContaining({
+              step: 'breakdown',
+              tasks: [
+                expect.objectContaining({ id: a.taskId }),
+                expect.objectContaining({ id: b.taskId }),
+              ],
+            }),
+          ),
+        );
+      });
+
+      it('enables Finish once the last failing draft is unticked, and disables it when ticked again', () => {
+        // Three drafts; only the first still holds its initial content.
+        const dialog = finishWith(breakdownWithDraftsGate(1, 3));
+        expect(finishButton().disabled).toBe(true);
+        expect(within(gateItem(dialog)).getAllByRole('link')).toHaveLength(1);
+
+        tick(dialog, 0);
+        expect(finishButton().disabled).toBe(false);
+        // The gate reads as met: no failing Task is listed any more.
+        expect(gateItem(dialog).textContent).toContain('(met)');
+        expect(gateItem(dialog).querySelector('[data-gate-drafts]')).toBeNull();
+        expect(dialog.queryByText(/Finish is unavailable for this result/)).toBeNull();
+
+        tick(dialog, 0);
+        expect(finishButton().disabled).toBe(true);
+        expect(gateItem(dialog).textContent).toContain('(not met)');
+        expect(within(gateItem(dialog)).getAllByRole('link')).toHaveLength(1);
+      });
+
+      it('keeps Finish off until every failing draft is unticked, listing only those kept', () => {
+        const dialog = finishWith(breakdownWithDraftsGate(3, 4));
+
+        tick(dialog, 1);
+        expect(finishButton().disabled).toBe(true);
+        expect(
+          within(gateItem(dialog))
+            .getAllByRole('link')
+            .map((link) => link.textContent),
+        ).toEqual([BREAKDOWN_DRAFTS[0].title, BREAKDOWN_DRAFTS[2].title]);
+        expect(gateItem(dialog).textContent).toContain(
+          'not yet · 2 tasks have initial content only:',
+        );
+        tick(dialog, 0);
+        expect(finishButton().disabled).toBe(true);
+        tick(dialog, 2);
+        expect(finishButton().disabled).toBe(false);
+      });
+
+      it('keeps Finish off while another gate of the result is unmet', () => {
+        const base = breakdownWithDraftsGate(1, 3);
+        const proposed = base.actions.finish!.transitions[0]!;
+        const dialog = finishWith({
+          ...base,
+          actions: {
+            ...base.actions,
+            finish: {
+              ...base.actions.finish!,
+              transitions: [
+                {
+                  ...proposed,
+                  gates: [
+                    ...proposed.gates!,
+                    {
+                      id: 'plan',
+                      type: 'document',
+                      label: 'derived',
+                      labelDeclared: false,
+                      documentType: 'plan',
+                      requiredSections: ['Order'],
+                      scope: { kind: 'specification', specId: SPEC },
+                      status: 'unsatisfied',
+                      reason: 'sections-missing',
+                      documentId: 'plan',
+                      missingSections: ['Order'],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        });
+
+        tick(dialog, 0);
+        expect(finishButton().disabled).toBe(true);
+        expect(dialog.getByText('Not everything needed for this result is done yet.')).toBeTruthy();
+      });
+
+      it('still shows the Engine refusal when a kept draft depends on the unticked one', async () => {
+        const finish = vi.fn(() =>
+          Promise.reject(
+            refusal('WORKFLOW_INPUT_INVALID', 422, {
+              draftConflicts: [
+                {
+                  kept: BREAKDOWN_DRAFTS[1].taskId,
+                  dependsOnCancelled: BREAKDOWN_DRAFTS[0].taskId,
+                },
+              ],
+            }),
+          ),
+        );
+        const dialog = finishWith(breakdownWithDraftsGate(1, 3), finish);
+
+        tick(dialog, 0);
+        fireEvent.click(finishButton());
+
+        expect((await screen.findByRole('alert')).textContent).toContain(
+          'A draft you keep depends on a draft you unticked. Keep both, or untick both.',
+        );
+        expect(finish).toHaveBeenCalledWith(
+          { specId: SPEC },
+          expect.objectContaining({
+            step: 'breakdown',
+            tasks: BREAKDOWN_DRAFTS.slice(1, 3).map((draft): unknown =>
+              expect.objectContaining({ id: draft.taskId }),
+            ),
+          }),
+        );
+      });
+    });
   });
 
   it('lets a breakdown complete once its own open drafts are unticked (resolvableByFinish)', async () => {

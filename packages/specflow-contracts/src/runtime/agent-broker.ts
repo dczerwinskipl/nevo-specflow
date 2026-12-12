@@ -84,6 +84,7 @@ export const AGENT_BROKER_OPERATIONS = [
   'documents.save',
   'documents.classify',
   'documents.authoring',
+  'documents.accept-initial',
   'tasks.create',
   'tasks.edit',
   'tasks.remove',
@@ -153,6 +154,20 @@ export const AgentBrokerOperationSchema = Type.Union([
       state: DocumentAuthoringStateSchema,
       expectedRevision: Type.String({ minLength: 1 }),
       expectedAuthoringRevision: Type.String({ pattern: '^[a-f0-9]{64}$' }),
+    },
+    { additionalProperties: false },
+  ),
+  /**
+   * Accept a document's initial content as it is (its content state stops being `baseline`), admitted
+   * exactly like `documents.save` of the same document.
+   */
+  Type.Object(
+    {
+      name: Type.Literal('documents.accept-initial'),
+      specId: SpecIdSchema,
+      taskId: Type.Optional(TaskSubjectIdSchema),
+      documentId: IdSchema,
+      expectedRevision: Type.String({ minLength: 1 }),
     },
     { additionalProperties: false },
   ),
@@ -298,6 +313,7 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('documents.save'),
         Type.Literal('documents.classify'),
         Type.Literal('documents.authoring'),
+        Type.Literal('documents.accept-initial'),
         Type.Literal('tasks.create'),
         Type.Literal('tasks.edit'),
         Type.Literal('tasks.remove'),
@@ -309,6 +325,11 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('notes.retarget'),
       ]),
     ),
+    /**
+     * A Task subject's attempt only: whether it may change the Task's scope (`task.md`), as its step
+     * declares (`taskScope: edit`). `read-only`: saving `task.md` is refused.
+     */
+    taskScope: Type.Optional(Type.Union([Type.Literal('read-only'), Type.Literal('editable')])),
   },
   { additionalProperties: false },
 );
@@ -362,6 +383,7 @@ export const AgentBrokerResultSchema = Type.Union([
         Type.Literal('documents.create'),
         Type.Literal('documents.classify'),
         Type.Literal('documents.authoring'),
+        Type.Literal('documents.accept-initial'),
       ]),
       result: DocumentOperationResultSchema,
     },

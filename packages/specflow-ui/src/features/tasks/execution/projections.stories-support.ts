@@ -779,3 +779,144 @@ function tasksOpenProjection(): FixtureProjection {
     },
   };
 }
+
+/** Draft Tasks of a breakdown, in Task id order (the Engine's order of a drafts gate). */
+export const BREAKDOWN_DRAFTS = [
+  { taskId: 'cutoff-calibration', title: 'Calibrate and document the cutoff' },
+  { taskId: 'fusion-cutoff', title: 'Drop vector-only hits below minSimilarity' },
+  { taskId: 'nonsense-queries', title: 'Return nothing for nonsense queries' },
+  {
+    taskId: 'ranking-evaluation',
+    title:
+      'Re-run the ranking evaluation on the reference queries and record the top 10 of each one before and after',
+  },
+  { taskId: 'search-telemetry', title: 'Count empty results in search telemetry' },
+] as const;
+
+/**
+ * The breakdown's exit gate on its drafts (`scope: drafts`, `content: non-baseline`, as the
+ * specification-standard workflow declares it): unmet while the first `failing` drafts hold only
+ * their initial content; met with none.
+ */
+export function draftsGate(failing: number): GateStatus {
+  const drafts = BREAKDOWN_DRAFTS.slice(0, failing).map((draft) => ({
+    ...draft,
+    documentId: 'task',
+    reason: 'content-baseline' as const,
+  }));
+
+  return {
+    id: 'draft-scopes',
+    type: 'document',
+    label: "Each draft Task's task.md is written, or its initial content accepted",
+    labelDeclared: true,
+    documentType: 'task',
+    requiredSections: [],
+    content: 'non-baseline',
+    scope: { kind: 'drafts', specId: SPEC },
+    ...(drafts.length > 0
+      ? { status: 'unsatisfied', reason: 'content-baseline', drafts }
+      : { status: 'satisfied' }),
+  };
+}
+
+/**
+ * The Task scope gate of `drafts` drafts where only the last one still holds its initial content:
+ * the others have their scope (the Finish dialog's "untick the failing draft" case).
+ */
+export function lastDraftFails(drafts: number): GateStatus {
+  const gate = draftsGate(drafts);
+
+  return { ...gate, reason: 'content-baseline', drafts: gate.drafts!.slice(drafts - 1) };
+}
+
+/**
+ * A drafts gate on a document type other than the Task scope, as the Engine reports it for
+ * `{ id: test-plan, type: document, documentType: test-plan, scope: drafts, content: non-baseline,
+ * requiredSections: [Verification] }` (no declared label): each draft needs its own Test plan
+ * document with a Verification section, past its initial content. Of the first `failing` drafts,
+ * the first has no such document yet and the others hold one at its initial content.
+ */
+export function testPlanDraftsGate(failing: number): GateStatus {
+  const drafts = BREAKDOWN_DRAFTS.slice(0, failing).map((draft, index) =>
+    index === 0
+      ? { ...draft, reason: 'no-document' as const }
+      : { ...draft, documentId: 'test-plan', reason: 'content-baseline' as const },
+  );
+
+  return {
+    id: 'test-plan',
+    type: 'document',
+    label:
+      'Each draft Task has a "test-plan" document with Verification, written or its initial content accepted',
+    labelDeclared: false,
+    documentType: 'test-plan',
+    requiredSections: ['Verification'],
+    content: 'non-baseline',
+    scope: { kind: 'drafts', specId: SPEC },
+    ...(drafts.length > 0
+      ? { status: 'unsatisfied', reason: drafts[0]!.reason, drafts }
+      : { status: 'satisfied' }),
+  };
+}
+
+/**
+ * The drafts a breakdown owns, as its finish lists them. The Engine takes the drafts gate's drafts
+ * and the finish's owned drafts from the same ownership, so a gate on drafts never comes without
+ * them.
+ */
+export function ownedBreakdownDrafts(owned: number) {
+  return BREAKDOWN_DRAFTS.slice(0, owned).map((draft) => ({
+    id: draft.taskId,
+    title: draft.title,
+    type: 'backend',
+  }));
+}
+
+/**
+ * The breakdown at work with its drafts gate: Finish step waits for it (`gate-unsatisfied`) while
+ * `failing` of its `owned` drafts fail it (`gateOf`: the Task scope gate, or {@link testPlanDraftsGate});
+ * New task stays allowed.
+ */
+export function breakdownWithDraftsGate(
+  failing: number,
+  owned = Math.max(failing, 2),
+  gateOf: (failing: number) => GateStatus = draftsGate,
+): WorkflowActionProjection {
+  const gate = gateOf(failing);
+
+  return withExits({
+    subject: { kind: 'specification', specId: SPEC },
+    workflow: specWorkflow,
+    position: {
+      kind: 'active',
+      step: {
+        id: 'breakdown',
+        title: 'Break the solution down',
+        kind: 'work',
+        purpose: 'Draft Tasks that together cover the solution, each one verifiable.',
+        produces: 'tasks',
+      },
+      attempt: { number: 1, startedAt: '2026-11-14T09:30:00Z', actor: dominik },
+    },
+    actions: {
+      finish: {
+        step: 'breakdown',
+        attempt: 1,
+        transitions: [
+          {
+            id: 'proposed',
+            label: 'Breakdown proposed',
+            target: { kind: 'step', step: 'breakdown-review' },
+            targetTitle: 'Review the breakdown',
+            feedback: 'optional',
+            gates: [gate],
+            ...(failing > 0 ? { unavailable: 'gate-unsatisfied' as const } : {}),
+          },
+        ],
+        drafts: ownedBreakdownDrafts(owned),
+      },
+    },
+    specification: { createTask: allowed, taskTypes: [] },
+  });
+}

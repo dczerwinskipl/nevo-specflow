@@ -21,6 +21,7 @@ import { resourcesForDocumentChange } from '../changes/claims';
 import { documentChangeError } from '../changes/errors';
 import { DOCUMENT_CHANGE_JOURNAL_KIND } from '../changes/journal/kind';
 import type { DocumentChangeJournal } from '../changes/journal/model';
+import type { DocumentChangeAction } from '../changes/plan/model';
 import { isBarrierStage, isWriterStage } from '../changes/journal/stages';
 import { queueCapacityOf } from '../changes/queue-capacity';
 import { decodePlanWithEvidence, encodePlan } from '../changes/plan/codec';
@@ -87,14 +88,13 @@ export async function reserveOnce(
   const directory = join(loaded.workspaceRoot, ...plan.directory.split('/'));
   // Large-file hashes belong outside the control lock. Small hash revisions retain an exact
   // bounded content comparison inside it, including on filesystems with coarse timestamps.
-  const authoring =
-    plan.action === 'authoring'
-      ? await Promise.all(
-          plan.documents
-            .filter((document) => document.bytes > CONTENT_HASH_MAX_BYTES)
-            .map((document) => observeAuthoringDocument(rt.files.verified, directory, document)),
-        )
-      : [];
+  const authoring = observesContent(plan.action)
+    ? await Promise.all(
+        plan.documents
+          .filter((document) => document.bytes > CONTENT_HASH_MAX_BYTES)
+          .map((document) => observeAuthoringDocument(rt.files.verified, directory, document)),
+      )
+    : [];
 
   return withJournalLock(rt.context, DOCUMENT_CHANGE_JOURNAL_KIND, async () => {
     const existing = await findDocumentChangeJournal(rt.context, operationId);
@@ -112,7 +112,7 @@ export async function reserveOnce(
       return { kind: 'replan' };
     }
 
-    if (plan.action === 'authoring') {
+    if (observesContent(plan.action)) {
       for (const document of plan.documents) {
         if (document.bytes <= CONTENT_HASH_MAX_BYTES) {
           await observeAuthoringDocument(rt.files.verified, directory, document);
@@ -191,7 +191,7 @@ export async function reserveOnce(
             holds,
             [
               ...plan.paths.map((path) => path.path),
-              ...(plan.action === 'authoring'
+              ...(observesContent(plan.action)
                 ? plan.documents.map((document) => plan.directory + '/' + document.path)
                 : []),
             ],
@@ -414,4 +414,13 @@ function busy(
     ),
     waitable,
   };
+}
+
+/**
+ * A registry-only declaration about a document's content (its authoring state, or that its initial
+ * content is accepted): the bytes it declares about must still be the planned ones when it is
+ * reserved, and the path it names is the document's although the plan writes only the registry.
+ */
+function observesContent(action: DocumentChangeAction): boolean {
+  return action === 'authoring' || action === 'accept-initial';
 }

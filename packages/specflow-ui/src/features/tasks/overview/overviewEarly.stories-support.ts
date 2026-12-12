@@ -5,6 +5,7 @@ import type {
   WorkspaceSession,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type {
+  GateStatus,
   WorkflowActionProjection,
   WorkflowActor,
   WorkflowOutline,
@@ -13,7 +14,14 @@ import { createWorkspaceIntegrationApi } from '../../../../test-support/specs/wo
 import { documentContentFixture } from '../../../../test-support/documents/fixtures';
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
 import type { DocumentApi } from '../../documents/api';
-import { SPEC, withExits, type FixtureProjection } from '../execution/projections.stories-support';
+import {
+  BREAKDOWN_DRAFTS,
+  SPEC,
+  draftsGate,
+  ownedBreakdownDrafts,
+  withExits,
+  type FixtureProjection,
+} from '../execution/projections.stories-support';
 
 /*
  * The Specification Overview in its early states as the Runtime delivers them: no attention, at
@@ -445,11 +453,10 @@ function sessionsOf(scenario: EarlyScenario): WorkspaceSession[] {
   ];
 }
 
+/** The drafts a breakdown may propose (#361 stories: up to five); the early states have two. */
+const allDrafts = BREAKDOWN_DRAFTS.map((draft) => ({ id: draft.taskId, title: draft.title }));
 /** The two drafts the breakdown proposed. */
-const drafts = [
-  { id: 'cutoff-calibration', title: 'Calibrate and document the cutoff' },
-  { id: 'fusion-cutoff', title: 'Drop vector-only hits below minSimilarity' },
-] as const;
+const drafts = allDrafts.slice(0, 2);
 const draftStatus = { id: 'draft', label: 'Draft', lifecycle: 'pending' } as const;
 const doneStatus = { id: 'completed', label: 'Done', lifecycle: 'completed' } as const;
 const inProgressStatus = {
@@ -460,7 +467,7 @@ const inProgressStatus = {
 
 /** A Task of the scenario as the Runtime's Tasks page and Overview preview row. */
 function earlyRow(
-  task: (typeof drafts)[number],
+  task: (typeof allDrafts)[number],
   status: typeof draftStatus | typeof doneStatus | typeof inProgressStatus,
 ): TaskListEntry {
   return {
@@ -484,12 +491,55 @@ function earlyRow(
   };
 }
 
+/**
+ * The breakdown after it created drafts (`tasks-created`), with the specification-standard drafts
+ * gate (#361): unmet while the first `failing` drafts hold only their initial content (Finish step
+ * waits for it), met with none.
+ */
+export function earlyDraftsGateProjection(
+  failing: number,
+  /** The drafts the breakdown owns: the finish lists them (the drafts on the Overview). */
+  owned: number,
+  /** The gate: the Task scope gate by default; another document type, or other failing drafts. */
+  gate: GateStatus = draftsGate(failing),
+): WorkflowActionProjection {
+  const base = earlyProjection('tasks-created');
+  const finish = base.actions.finish;
+  if (base.position.kind !== 'active' || !finish) {
+    return base;
+  }
+
+  const gates = [gate];
+
+  return {
+    ...base,
+    position: {
+      ...base.position,
+      exits: base.position.exits.map((exit) => ({ ...exit, gates })),
+    },
+    actions: {
+      ...base.actions,
+      finish: {
+        ...finish,
+        transitions: finish.transitions.map((transition) => ({
+          ...transition,
+          gates,
+          ...(failing > 0 ? { unavailable: 'gate-unsatisfied' as const } : {}),
+        })),
+        drafts: ownedBreakdownDrafts(owned),
+      },
+    },
+  };
+}
+
 /** The workspace read of the scenario. */
 export async function earlyWorkspace(
   scenario: EarlyScenario,
+  /** `tasks-created` with more drafts (the drafts gate stories). */
+  draftCount = drafts.length,
 ): Promise<SpecificationWorkspaceResponse> {
   const base = await createWorkspaceIntegrationApi().getSpecificationWorkspace('api-integration');
-  const tasks = withTasks(scenario) ? drafts : [];
+  const tasks = withTasks(scenario) ? allDrafts.slice(0, draftCount) : [];
   const done = scenario === 'completed';
   const group =
     scenario === 'waiting'
@@ -580,8 +630,11 @@ export async function earlyWorkspace(
 }
 
 /** The Tasks page read of the scenario (the drafts await approval). */
-export function earlyTaskList(scenario: EarlyScenario): TaskListResponse {
-  const tasks = scenario === 'tasks-created' ? drafts : [];
+export function earlyTaskList(
+  scenario: EarlyScenario,
+  draftCount = drafts.length,
+): TaskListResponse {
+  const tasks = scenario === 'tasks-created' ? allDrafts.slice(0, draftCount) : [];
 
   return {
     specId: SPEC,

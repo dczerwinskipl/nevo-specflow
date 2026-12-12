@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
+import { Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
@@ -15,12 +15,8 @@ import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPrevie
 import { NextStepStartButtons } from './NextStepStartButtons';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import {
-  openSubjectLabel,
-  sessionAttemptEnd,
-  useShowStep,
-  type NoticePlacement,
-} from './sessionStepState';
+import { sessionAttemptEnd, type NoticePlacement } from './sessionStepState';
+import { SubjectRoutes } from './SubjectRoutes';
 
 /**
  * What already happened, in one line where it fits ("Implementation · Done"): a long step name is
@@ -184,7 +180,6 @@ export function StepOutcomeNotice({
   const { t } = useTranslation();
   const { sessionId, specId, collection, step: session, canManage } = context;
   const { taskId } = session;
-  const showStep = useShowStep(specId, taskId, collection);
   const navigation = useSecondaryNavigation();
   const { supportsSplit } = useWorkspaceCapabilities();
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -208,17 +203,18 @@ export function StepOutcomeNotice({
 
   const { position, attemptCommit, handoff } = projection;
   const label = session.title;
-  const showStepLabel = openSubjectLabel(t, taskId);
-  const showStepButton = (text: string = showStepLabel) => (
-    <Button size="sm" variant="secondary" onClick={showStep}>
-      {text}
-    </Button>
+  // The ways on (spec §5.7). After a save that failed the Retry commit is on the subject's NOW, so
+  // that route stays the button and the Specification is a link; with nothing to do here the
+  // Specification leads; beside a decision or a start both are links, as are a viewer's.
+  const showStepButton = () => (
+    <SubjectRoutes specId={specId} taskId={taskId} collection={collection} emphasis="subject" />
   );
   const quietShowStep = (
-    // A quiet way on keeps its own width, under the lines too.
-    <TextAction className="w-auto! justify-self-start text-body-sm" onClick={showStep}>
-      {showStepLabel}
-    </TextAction>
+    <SubjectRoutes specId={specId} taskId={taskId} collection={collection} emphasis="links" />
+  );
+  // Beside a decision or a start the notice offers, the ways on are links on a line of their own.
+  const routeLinks = (
+    <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">{quietShowStep}</span>
   );
   // Only the owner who manages the Session gets buttons; a viewer gets the way to the step.
   const notice = (parts: {
@@ -301,6 +297,7 @@ export function StepOutcomeNotice({
             // What else Confirm does, one short line only when it does more (the preview has the
             // drafts and decisions themselves).
             ...(!commitWaits ? confirmAlsoLines(t, position) : []),
+            ...(!commitWaits && canManage ? [routeLinks] : []),
           ],
           // Secondary left, primary right, as every start in this notice.
           actions: !commitWaits ? (
@@ -388,13 +385,21 @@ export function StepOutcomeNotice({
             ]
           : held === 'attempt-commit-failed'
             ? [t('workflowExecution.sessionNotice.next.heldFailed')]
-            : [whoLine(t, next)],
-      // At most two: a new Session and the Session to continue, the preferred one primary.
+            : [whoLine(t, next), ...(canRun ? [routeLinks] : [])],
+      // At most two: a new Session and the Session to continue, the preferred one primary. A start
+      // held by a commit that runs leaves nothing to do here: the Specification leads on.
       actions: canRun ? (
         <NextStepStartButtons offer={offer} sessionId={sessionId} onRun={onRun} />
       ) : held === 'attempt-commit-failed' ? (
         showStepButton()
-      ) : undefined,
+      ) : (
+        <SubjectRoutes
+          specId={specId}
+          taskId={taskId}
+          collection={collection}
+          emphasis="specification"
+        />
+      ),
       // The step's name already leads on.
       viewerActions: undefined,
     });

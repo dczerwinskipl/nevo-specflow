@@ -81,7 +81,7 @@ export const taskDocumentRoutes: FastifyPluginCallback<TaskDocumentRoutesOptions
         tags: ['Documents'],
         summary: 'Read the documents of a Task',
         description:
-          'Read Engine-owned Task document tree, scoped to its Specification and Task under spec.view. The Task folder and task.yaml registry determine required/registered/dangling paths, separate from Specification documents. Same document action vocabulary and safe content kinds.',
+          'Read Engine-owned Task document tree, scoped to its Specification and Task under spec.view. The Task folder and task.yaml registry determine required/registered/dangling paths, separate from Specification documents. Same document action vocabulary and safe content kinds; documents[].actions.acceptInitial says whether accepting the initial content is available now and why not.',
         params: TaskParamsSchema,
         response: { 200: TaskDocumentTreeSchema, 304: Type.Null(), ...documentReadErrorResponses },
       },
@@ -185,7 +185,7 @@ export const taskDocumentRoutes: FastifyPluginCallback<TaskDocumentRoutesOptions
         tags: ['Documents'],
         summary: 'Start a Task document operation',
         description:
-          'Rename, move, delete or classify a Task document under spec.manage. Task registry, required path and revision checks remain authoritative; a successful operation returns typed result. Never change another Task or Specification document.',
+          'Rename, move, delete or classify a Task document, or accept its initial content as it is (action accept-initial: the registry stops recording a baseline, the file is unchanged, a no-op once authored), under spec.manage. Task registry, required path and revision checks remain authoritative; a successful operation returns typed result. Never change another Task or Specification document.',
         params: TaskParamsSchema,
         body: DocumentOperationInputSchema,
         response: {

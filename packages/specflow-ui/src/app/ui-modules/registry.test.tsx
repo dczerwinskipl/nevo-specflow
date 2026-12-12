@@ -44,6 +44,7 @@ describe('typed UI extension registry', () => {
       'specflow.git.repository',
       'specflow.sessions.resume',
       'specflow.tasks.summary',
+      'specflow.tasks.details',
       'specflow.documents.summary',
       'specflow.docs.workspace',
       'specflow.notes.summary',

@@ -381,7 +381,10 @@ RESULT                        Copy    the original output, verbatim, no gutter
   resume (with Check again and the details folded away), or, once the attempt is over, its
   outcome, the next step (its name opens the step's preview in the existing secondary tabs) and
   **Run agent**; in the conversation, each attempt's hand-off record (its result, the step it
-  handed off to, and who took it over with **Open session**); the Composer then says "Chat with Claude – it does not resume the step…". The
+  handed off to, and who took it over with **Open session**; once the attempt completed the
+  workflow, or handed its work on while nothing waits here, **Open the Specification** as a button
+  and, for a Task's Session, **Open the Task** as a link, each landing on that subject's Now;
+  beside Confirm, Reject or Run agent both are links); the Composer then says "Chat with Claude – it does not resume the step…". The
   notice picks one of these states, and where it shows, itself. The Session screen only places it
   (the `sessionWorkflowNotices` extension point: a `Component` above the Composer and a
   `HistoryEntry` after the finishing Turn of each attempt in `session.stepAttempts`, earlier
@@ -413,9 +416,11 @@ RESULT                        Copy    the original output, verbatim, no gutter
 Every UI start is from a Specification: **New session** opens `/specs/:specId/sessions/new`.
 `/sessions/new` has no UI entry and redirects with `replace` to `/`.
 
-**Shared start configuration (owner acceptance, 2026-12-06, #288).** New Session, Create with an
-agent and Run with agent use one shared visual composition of provider cards and separate compact
-**Model** and **Effort** triggers. The accepted pattern is the paired controls, without a visible
+**Shared start configuration (owner acceptance, 2026-12-12, #288).** New Session, Create with an
+agent and Run with agent use one shared visual composition: providers always form a single-column
+list, with separate compact **Model** and **Effort** triggers on their own line inside the selected
+provider card. Unselected cards contain no settings or empty reserved settings region. The accepted
+pattern is the paired controls, without a visible
 model-search field; the combined-panel alternative is not selected. This shares presentation, not
 initialization or launch policy. The Composer's existing compact picker above remains a separate
 context: it never offers provider selection.
@@ -451,7 +456,9 @@ full-form alternatives A/B were rejected and are not an implementation target.
   tracks with no check glyph or empty trailing column; the selected fill and border identify the
   choice. The logo is centred against the whole header. The name is primary, with a quieter status
   beside it and aligned to the content's right edge when there is room; the whole header uses two
-  rows when constrained. Cards in one row keep equal heights and corresponding header positions.
+  rows when constrained. Providers always occupy separate full-width rows. Only the selected card
+  owns the Model/Effort line; its additional height is intentional. The card frame stays stable
+  across selection, with a native radio/label hit area and a sibling configuration region.
   Responsiveness follows the picker's available container, not the viewport alone. Do not reserve
   artificial gaps between the header and limits to align unrelated content. An unavailable agent is
   disabled, with a grey logo and a short status from a fixed vocabulary per reason code: **Sign-in
@@ -509,7 +516,8 @@ full-form alternatives A/B were rejected and are not an implementation target.
   **Availability could not be determined** and **Check again** comes first. On a phone the
   workspace sheet steps back (`AppWorkspace.Primary stackedSurface="plain"`), so the short content
   just ends on the workbench background instead of reading as an empty card.
-- **Model and Effort.** Immediately below the cards, separate compact ghost-style triggers show
+- **Model and Effort.** Inside the selected provider card, on a separate line below its header and
+  quota information, compact ghost-style triggers show
   both field identities and current values without opening a menu. Values are more prominent than
   their quiet labels. Both controls share material, typography and hover/pressed/focus treatment,
   with content-appropriate widths rather than stretched form fields. Their menus use the existing

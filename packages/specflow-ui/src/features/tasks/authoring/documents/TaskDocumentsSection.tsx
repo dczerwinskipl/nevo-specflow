@@ -15,7 +15,7 @@ import {
 } from '@nevo/ui';
 import { TreeDocumentRow, TreeLevel } from '../../../../shared/document-tree';
 import { documentRelations, documentStateLabel, useDocumentStateRow } from '../../../documents';
-import { SectionAddButton } from '../SectionAddButton';
+import { SectionAddButton } from '../../../../shared/workspace-section';
 import { OPEN_UP_TO, SupportSection } from '../SupportSection';
 import { useTaskActions, useTaskDocumentTree } from '../useTaskAuthoring';
 import { TaskDocumentDialog, type TaskDocumentDialogRequest } from './TaskDocumentDialog';

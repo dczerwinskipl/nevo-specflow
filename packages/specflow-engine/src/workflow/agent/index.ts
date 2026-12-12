@@ -99,6 +99,14 @@ export {
   type WorkflowHistoryItem,
 } from './history/workflow';
 export {
+  RECENT_RESULTS_LIMIT,
+  recentResultsOf,
+  type RecentResult,
+  type RecentResultRun,
+  type RecentResultSubject,
+  type RecentResults,
+} from './history/recent-results';
+export {
   readAgentSessionAttempts,
   readAgentSessionOrigins,
   type AgentSessionAttempt,

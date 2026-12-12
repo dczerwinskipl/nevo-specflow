@@ -155,7 +155,7 @@ export function refuse(
   return report(output, json, {
     code: 'AGENT_SCOPE_REFUSED',
     message: why ?? `"nevo-specflow ${path}" is not available to an agent in this Turn.`,
-    hint: 'This Turn can read, and write only what its scope admits: documents of its Specification (specs documents add, save, classify), agent notes (notes add, resolve, reject, reopen, edit) and, in an agent attempt, Task drafts of a step that produces Tasks (tasks create, edit, remove, and their documents with --task) and its finish proposal (workflow finish). Anything else is for the owner.',
+    hint: 'This Turn can read, and write only what its scope admits: documents of its Specification (specs documents add, save, classify, accept-initial), agent notes (notes add, resolve, reject, reopen, edit) and, in an agent attempt, Task drafts of a step that produces Tasks (tasks create, edit, remove, and their documents with --task) and its finish proposal (workflow finish). Anything else is for the owner.',
   });
 }
 
@@ -208,7 +208,7 @@ export function guardAgentCommand(
 
 /** The result of a brokered document write, in the shape the local write prints. */
 function resultOf(
-  action: 'create' | 'save' | 'classify' | 'authoring',
+  action: 'create' | 'save' | 'classify' | 'authoring' | 'accept-initial',
   value: Extract<Awaited<ReturnType<AgentBrokerTransport['send']>>, { ok: true }>['value'],
   specId: string,
 ) {
@@ -216,7 +216,8 @@ function resultOf(
     value.operation !== 'documents.create' &&
     value.operation !== 'documents.save' &&
     value.operation !== 'documents.classify' &&
-    value.operation !== 'documents.authoring'
+    value.operation !== 'documents.authoring' &&
+    value.operation !== 'documents.accept-initial'
   ) {
     throw new ReportedFailure('The broker answered another operation.', 1);
   }
@@ -244,7 +245,7 @@ export async function runBrokeredDocumentWrite(
   context: RefusalOutput,
   transport: AgentBrokerTransport,
   options: { readonly json?: boolean; readonly operationId?: string },
-  action: 'create' | 'save' | 'classify' | 'authoring',
+  action: 'create' | 'save' | 'classify' | 'authoring' | 'accept-initial',
   operation: BrokerOperation & { readonly specId: string },
 ): Promise<void> {
   let response;

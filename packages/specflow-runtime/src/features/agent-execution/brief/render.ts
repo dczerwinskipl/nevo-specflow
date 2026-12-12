@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   isSessionNoteSource,
+  TASK_MAIN_DOCUMENT,
   TASK_STATUS_REASON_MAX_LENGTH,
   type AgentNoteRef,
 } from '@nevo/specflow-contracts/documents';
@@ -26,7 +27,7 @@ import type {
   StepNotes,
 } from '@nevo/specflow-engine';
 
-import { PRIOR_WORK_BRIEF_LIMITS } from '@nevo/specflow-engine';
+import { PRIOR_WORK_BRIEF_LIMITS, draftGateLines } from '@nevo/specflow-engine';
 
 import {
   finishCommand,
@@ -355,8 +356,24 @@ function renderFinish(context: StepContext, finish: string): string[] {
           '  type: implementation',
           '  dependsOn: [create-adapter]',
           '```',
+          ...taskScopeLines(context.subject.specId, context.finish.tasks.draftGates ?? []),
         ]
       : []),
+  ];
+}
+
+/**
+ * Where a draft Task's scope goes (#361): `summary` is one line; the scope is the Task's `task.md`,
+ * written when the draft is created or afterwards, or its generated first text accepted as it is.
+ * A step with `drafts` gates says what each draft must have before the finish is accepted.
+ */
+function taskScopeLines(
+  specId: string,
+  gates: NonNullable<NonNullable<StepContext['finish']['tasks']>['draftGates']>,
+): string[] {
+  return [
+    `The \`summary\` is a one-line label, not the Task's scope. A Task's scope is its \`${TASK_MAIN_DOCUMENT.path}\`: write it when you draft the Task (\`tasks create ${specId} ... --content-file <file>\`) or afterwards (\`specs documents save ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision> --content-file <file>\`). When the \`${TASK_MAIN_DOCUMENT.path}\` SpecFlow generates from the title and summary already says enough, accept it as it is: \`specs documents accept-initial ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision>\`.`,
+    ...draftGateLines(gates, specId, oneLine),
   ];
 }
 
@@ -919,6 +936,66 @@ function renderRole(title: string, profile: ContextProfile): string[] {
 }
 
 /**
+ * The Task (#359): `task.md` is its scope and the agent reads it first; the summary is only its
+ * one-line label. `task.md` is named, never inlined (the brief carries references, not content):
+ * its path, revision and content state are those of the Task document at the path of the first Task
+ * context entry, where the Engine always puts the whole `task.md`.
+ */
+function renderTask(
+  task: NonNullable<StepContext['task']>,
+  agent: StepContext['agent'],
+  reads: ReturnType<typeof readsOf>,
+  scope: AgentWriteScope,
+): string[] {
+  const main = agent?.taskContext?.entries[0];
+  const document =
+    main?.kind === 'task-document' && main.ref === TASK_MAIN_DOCUMENT.id && main.path !== undefined
+      ? agent?.documents.find((candidate) => candidate.path === main.path)
+      : undefined;
+  const where = document
+    ? `: \`${meaningfulLine(document.path, reads.stepContext)}\` (revision ${oneLine(document.revision)}, ${
+        document.templateOnly
+          ? 'initial content only: SpecFlow wrote it from the title and summary and nobody has written or accepted the scope yet'
+          : 'authored'
+      })`
+    : '';
+
+  return [
+    `Task: ${oneLine(task.title)} (type ${oneLine(task.type)})`,
+    `Scope: \`${TASK_MAIN_DOCUMENT.path}\` is this Task's scope, the source of truth for what to do and when it is done; read it first${where}. It is the first entry of the Task context.`,
+    ...taskScopeRule(scope),
+    ...(task.summary
+      ? [
+          `Summary: a one-line label of the Task, not its scope; where it and \`${TASK_MAIN_DOCUMENT.path}\` differ, \`${TASK_MAIN_DOCUMENT.path}\` applies.`,
+          untrusted('task.summary', task.summary, reads.stepContextJson),
+        ]
+      : []),
+    ...(task.typeInstructions
+      ? [untrusted('task.typeInstructions', task.typeInstructions, reads.stepContextJson)]
+      : []),
+  ];
+}
+
+/**
+ * Whether this step may change the Task's scope, as its step declares (`taskScope: edit`); the
+ * broker and the Engine refuse a save of a read-only `task.md`.
+ */
+function taskScopeRule(scope: AgentWriteScope): string[] {
+  switch (scope.taskScope) {
+    case 'read-only':
+      return [
+        `In this step \`${TASK_MAIN_DOCUMENT.path}\` is read-only: do not save or edit it. Put your results in another document of the Task (\`specs documents add\`, \`specs documents save\`) or in an agent note (\`notes add\`); if the scope itself must change, ask the owner.`,
+      ];
+    case 'editable':
+      return [
+        `In this step you may change \`${TASK_MAIN_DOCUMENT.path}\` (the step allows it): save it with \`specs documents save\` and the revision you read.`,
+      ];
+    case undefined:
+      return [];
+  }
+}
+
+/**
  * The rules. SpecFlow's own records (the Specification manifest, the run records under
  * `.execution/` and the Task records) are execution state the Engine writes and the attempt commit
  * takes (`isExecutionStatePath`, document commit policy), never the agent's declared work.
@@ -997,15 +1074,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
   }
 
   if (context.task) {
-    add('task', [
-      `Task: ${oneLine(context.task.title)} (type ${oneLine(context.task.type)})`,
-      ...(context.task.summary
-        ? [untrusted('task.summary', context.task.summary, reads.stepContextJson)]
-        : []),
-      ...(context.task.typeInstructions
-        ? [untrusted('task.typeInstructions', context.task.typeInstructions, reads.stepContextJson)]
-        : []),
-    ]);
+    add('task', renderTask(context.task, agent, reads, scope));
   }
 
   if (context.dependencies?.length) {

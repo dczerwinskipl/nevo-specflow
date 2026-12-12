@@ -323,7 +323,8 @@ run. Every command accepts `--project-root <path>` and `--json`.
   document: `spec-doc:architecture#policy-resolution`, `task-doc:task#acceptance`, `project-doc:<id>#<section>`
   (`section:` in a context file; never on `path`). `--context-file <path>` reads a YAML or JSON
   list in the shape of the `context` of `task.yaml` (optional entries, notes); its entries come first. On `edit`,
-  context options replace the whole list and `--default-context` restores the default. The Engine checks that
+  context options replace the whole list and `--default-context` restores the default. A list need not name
+  `task.md`: the Engine always reads the whole `task.md` first and required, as the Task's scope, outside the list's budget of 50 other entries. The Engine checks that
   every entry resolves; a `project-doc` entry resolves to an active document of the project documentation
   (a deprecated or superseded one does not). A section resolves by its full id (as `docs get <id>#<section>`
   shows it), else by its last slug when exactly one section ends in it; otherwise the refusal says
@@ -422,6 +423,20 @@ committed:` earlier changes that cannot be separated from it, and a line startin
 Exit codes: `0` committed, or nothing to commit, or a listing; `1` a refusal or any other failure (including
 `MANUAL_COMMIT_RECOVERY_REQUIRED`); `2` a usage error (no scope, `--scope specification` without `--spec`, `--spec`
 with `--scope definitions`, an unknown scope, a malformed `--operation-id`).
+
+## Accepting a document's initial content (#361)
+
+`specs documents accept-initial <spec-id> <document-id> --expected-revision <revision> [--task <task-id>] [--operation-id <uuid>] [--json]`
+
+Accepts a registered document's initial content (content state `baseline`: the text SpecFlow
+generated, such as a draft Task's `task.md`) as it is: the registry entry stops recording the
+baseline, the file stays byte for byte the same, and the content state becomes `authored`. A document
+already past its initial content is left as it is (no-op). `--task` names a Task's document (the
+Task's `task.md` is document `task`). `--expected-revision` is the file revision read last; a changed
+file is `DOCUMENT_REVISION_CONFLICT`. It is the remedy a `drafts` exit gate with
+`content: non-baseline` names besides writing the document. An agent Turn sends it through the
+broker (`documents.accept-initial`), admitted like `specs documents save`: a Task attempt whose step
+does not declare `taskScope: edit` cannot accept its `task.md`.
 
 ## Explicit document authoring state (#232)
 

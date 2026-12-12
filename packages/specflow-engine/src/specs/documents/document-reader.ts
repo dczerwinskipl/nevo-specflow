@@ -3,6 +3,7 @@ import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../application';
 import { isEditable } from './content-kinds';
+import { contentStateOf } from './content-state';
 import { deriveDocumentTitle } from './document-title';
 import { DocumentError } from '../document-rules/errors';
 import { analyzeOpenFile, decodeText } from './file-analysis';
@@ -63,14 +64,17 @@ export interface TypedDocumentReading {
    * failed): a gate never counts it as satisfying, so it fails closed.
    */
   readonly unreadable?: true;
+  /** The file holds only its initial content (`contentStateOf` is `baseline`). */
+  readonly baseline?: true;
 }
 
 /**
  * The documents of a type the Specification or one of its Tasks registers, in registry order, with
- * each file's text (the workflow gates, `workflow/gates`). Read-only, no lock, no Git; a registered
- * document without a file is `present: false`, a binary or oversized one has no `text`, and one whose
- * file cannot be read is `unreadable` (one such document never fails the whole read). Only the
- * container itself failing to load (unknown, unavailable) is an error.
+ * each file's text and whether it still holds only its initial content (the workflow gates,
+ * `workflow/gates`). Read-only, no lock, no Git; a registered document without a file is
+ * `present: false`, a binary or oversized one has no `text`, and one whose file cannot be read is
+ * `unreadable` (one such document never fails the whole read). Only the container itself failing to
+ * load (unknown, unavailable) is an error.
  */
 export async function readRegisteredDocumentsOfType(
   engine: SpecFlowEngine,
@@ -90,13 +94,22 @@ export async function readRegisteredDocumentsOfType(
       const outcome = await withOpenFile(fs, loaded.rootDir, entry.path, async (file) => {
         const analysis = await analyzeOpenFile(file.handle, file.stat, entry.path);
 
-        return analysis.kind === 'text' && analysis.size <= TEXT_CONTENT_MAX_BYTES && analysis.bytes
-          ? decodeText(analysis.bytes)
-          : undefined;
+        return {
+          text:
+            analysis.kind === 'text' && analysis.size <= TEXT_CONTENT_MAX_BYTES && analysis.bytes
+              ? decodeText(analysis.bytes)
+              : undefined,
+          baseline: contentStateOf(entry, analysis.revision) === 'baseline',
+        };
       });
       if (outcome.state === 'opened') {
-        const text = outcome.value;
-        readings.push({ id: entry.id, present: true, ...(text !== undefined ? { text } : {}) });
+        const { text, baseline } = outcome.value;
+        readings.push({
+          id: entry.id,
+          present: true,
+          ...(text !== undefined ? { text } : {}),
+          ...(baseline ? { baseline: true as const } : {}),
+        });
       } else if (outcome.state === 'not-regular') {
         readings.push({ id: entry.id, present: true, unreadable: true });
       } else {

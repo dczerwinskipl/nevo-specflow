@@ -2,6 +2,7 @@ import { specificationWorkSections } from '../../features/specs/extensions/speci
 import { specificationAttentionItems } from '../../features/specs/extensions/specificationAttentionItems';
 import { specsOverviewPanels } from '../../features/specs/extensions/specsOverviewPanels';
 import { sessionWorkflowNotices } from '../../features/sessions/extensions/sessionWorkflowNotices';
+import { taskWorkSections } from '../../features/tasks/extensions/taskWorkSections';
 import { specsUiModule } from '../../features/specs/uiModule';
 import { creationUiModule } from '../../features/specs/creation/uiModule';
 import { gitUiModule } from '../../features/git/uiModule';
@@ -21,6 +22,7 @@ export function createSpecFlowUiRegistry(modules: readonly UiModule[]): UiRegist
       specificationAttentionItems,
       specsOverviewPanels,
       sessionWorkflowNotices,
+      taskWorkSections,
     ],
     modules,
   );

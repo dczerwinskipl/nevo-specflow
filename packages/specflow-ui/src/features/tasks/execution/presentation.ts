@@ -12,6 +12,9 @@ import type {
   WorkflowOutline,
 } from '@nevo/specflow-contracts/workflow';
 import type { ProgressPosition } from '@nevo/ui';
+import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
+import { translateMessage } from '../../../i18n/message';
+import { draftsGateNeed } from '../../documents';
 
 /** The recorded identity of the trusted local person (no authentication configured). */
 const TRUSTED_LOCAL_ACTOR = 'runtime:trusted-local';
@@ -227,47 +230,6 @@ export function openTasksText(t: TFunction, tasks: readonly OpenTask[]): string 
     .join(', ');
 }
 
-/** The step the position is about: the current step, else the one that starts next. */
-function positionStep(position: WorkflowActionProjection['position']) {
-  return position.kind === 'active' ||
-    position.kind === 'waiting' ||
-    position.kind === 'awaiting-confirmation'
-    ? position.step
-    : position.kind === 'terminal'
-      ? undefined
-      : position.next?.step;
-}
-
-/** What the step at the position does: the current step's purpose, else the next one's. */
-export function stepPurpose(position: WorkflowActionProjection['position']): string | undefined {
-  const step = positionStep(position);
-
-  // An empty purpose says nothing.
-  return step?.purpose === '' ? undefined : step?.purpose;
-}
-
-/**
- * A Task Now's Goal: the step's purpose; without one, the first paragraph of its instructions
- * (`more` is the full text when there is more to read). None when the step says neither.
- */
-export function stepGoal(
-  position: WorkflowActionProjection['position'],
-): { readonly text: string; readonly more?: string } | undefined {
-  const purpose = stepPurpose(position);
-  if (purpose !== undefined) {
-    return { text: purpose };
-  }
-
-  const instructions = positionStep(position)?.instructions?.trim();
-  if (!instructions) {
-    return undefined;
-  }
-
-  const first = instructions.split(/\n\s*\n/)[0]!.trim();
-
-  return first === instructions ? { text: first } : { text: first, more: instructions };
-}
-
 /** One "Done when" list: the gates a result needs, named by the result when results differ. */
 export interface DoneWhenGroup {
   /** The result these gates are for, when another result needs other gates. */
@@ -363,6 +325,43 @@ export function documentGateFix(
           }),
         }
       : {}),
+  };
+}
+
+/**
+ * The fix of an unmet `drafts` gate: open the first failing draft Task (the gate lists them in Task
+ * id order), where its Task scope row offers Edit and Use as scope. On the Task scope (the Task's
+ * main document) it reads "Prepare scope" and, while every failing draft holds only its initial
+ * content, says what to do there; for another document type it reads "Open task" and names that
+ * document with every condition the gate declares ("To finish, each listed task needs a Test plan
+ * document with a Verification section, written or its initial content accepted."). Undefined for
+ * any other gate. Built from the gate's facts only, never from a step id.
+ */
+export function draftsGateFix(
+  t: TFunction,
+  gate: GateStatus,
+): { readonly taskId: string; readonly label: string; readonly hint?: string } | undefined {
+  const drafts = gate.status === 'unsatisfied' && gate.scope.kind === 'drafts' ? gate.drafts : [];
+  const first = drafts?.[0];
+  if (!drafts || !first) {
+    return undefined;
+  }
+
+  const scope = gate.documentType === TASK_MAIN_DOCUMENT.type;
+  const need = draftsGateNeed(gate);
+  const hint =
+    need !== undefined
+      ? translateMessage(t, need)
+      : drafts.every((draft) => draft.reason === 'content-baseline')
+        ? t('workflowExecution.now.draftsScopeToFinish', { count: drafts.length })
+        : undefined;
+
+  return {
+    taskId: first.taskId,
+    label: scope
+      ? t('workflowExecution.now.prepareScope')
+      : t('workflowExecution.now.openFirstTask'),
+    ...(hint !== undefined ? { hint } : {}),
   };
 }
 

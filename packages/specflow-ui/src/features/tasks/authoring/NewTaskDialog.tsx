@@ -37,7 +37,10 @@ export interface NewTaskDialogProps {
   readonly onCreated?: (taskId: string) => void;
 }
 
-/** New task: a draft of an allowed Task Type (immutable once created), with its dependencies. */
+/**
+ * New task: a draft of an allowed Task Type (immutable once created), with its dependencies and,
+ * optionally, its scope (the first `task.md`; empty: the initial content from title and summary).
+ */
 export function NewTaskDialog(props: NewTaskDialogProps) {
   const { t } = useTranslation();
 
@@ -66,6 +69,7 @@ function NewTaskForm({
   const [taskId, setTaskId] = useState('');
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
+  const [scope, setScope] = useState('');
   const [dependsOn, setDependsOn] = useState<readonly string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const idInvalid = !TASK_ID.test(taskId);
@@ -85,6 +89,9 @@ function NewTaskForm({
         title: title.trim(),
         type,
         ...(summary.trim() ? { summary: summary.trim() } : {}),
+        // A written scope is the Task's first task.md, as typed; empty sends none (the initial
+        // content from the title and summary).
+        ...(scope.trim() ? { document: scope } : {}),
         ...(dependsOn.length > 0 ? { dependsOn: [...dependsOn] } : {}),
       },
       {
@@ -163,6 +170,19 @@ function NewTaskForm({
               onChange={(event) => setSummary(event.target.value)}
             />
             <Field.Description>{t('taskAuthoring.newTask.summaryDescription')}</Field.Description>
+          </Field>
+          <Field>
+            <Field.Label>{t('taskAuthoring.newTask.scopeLabel')}</Field.Label>
+            {/* A few lines to start with; the person resizes it for a longer scope. */}
+            <TextArea
+              rows={4}
+              className="font-mono"
+              spellCheck={false}
+              value={scope}
+              onChange={(event) => setScope(event.target.value)}
+              data-new-task-scope=""
+            />
+            <Field.Description>{t('taskAuthoring.newTask.scopeDescription')}</Field.Description>
           </Field>
           {tasks.length > 0 ? (
             // The same picker as Add dependencies: a new Task can depend on any other Task.

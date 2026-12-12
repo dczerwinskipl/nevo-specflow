@@ -668,6 +668,66 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
       }
     ]
   },
+  "specs documents accept-initial": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "document-id",
+        "required": true,
+        "variadic": false,
+        "description": "Document id (\"task\" is the task.md of the Task given with --task)"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--expected-revision <revision>",
+        "long": "--expected-revision",
+        "required": true,
+        "description": "Revision of the document you read"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      },
+      {
+        "flags": "--task <task-id>",
+        "long": "--task",
+        "required": false,
+        "description": "Act on the documents of this Task of the Specification (its main document is \"task\")"
+      },
+      {
+        "flags": "--operation-id <uuid>",
+        "long": "--operation-id",
+        "required": false,
+        "description": "Stable operation UUID; reuse it to retry safely"
+      },
+      {
+        "flags": "--wait",
+        "long": "--wait",
+        "required": false,
+        "description": "Drain the commit queue and report the settled commit"
+      },
+      {
+        "flags": "--wait-ms <ms>",
+        "long": "--wait-ms",
+        "required": false,
+        "description": "Longest wait of --wait (default 30000)"
+      }
+    ]
+  },
   "specs documents authoring": {
     "arguments": [
       {
@@ -1240,7 +1300,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--tasks-file <path>",
         "long": "--tasks-file",
         "required": false,
-        "description": "A step that produces Tasks: YAML/JSON list of the complete draft Tasks"
+        "description": "A step that produces Tasks: YAML/JSON list of the complete draft Tasks. A Task only this list creates gets just its generated task.md, which a step requiring written or accepted task.md (see \"workflow start\") refuses: an agent planner creates the draft first (tasks create --content-file) and lists it; an owner adds Tasks by hand (tasks create) and leaves them out of this list"
       },
       {
         "flags": "--task-decisions-file <path>",

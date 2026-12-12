@@ -82,11 +82,12 @@ a Finish dialog).
 ## Progress position mode
 
 `Progress variant="segmented"` counts completed parts out of `total`. With `position` instead of
-`completed` it shows **where a step sits** among `total` workflow steps: one segment per step, and
-it never claims progress (after a return to an earlier step the current segment moves back).
+`completed` it shows **where a step sits** among `total` workflow steps: one segment per step, by
+declared position (after a return to an earlier step the current segment moves back).
 
-- `position` is `{ state: 'current', step }` (steps before it `content-secondary` at 60 %, the
-  current one 40 px wide in `status-info`, the steps after it `surface-control`),
+- `position` is `{ state: 'current', step }` (the steps declared before it done in `status-success`,
+  as the Specification's phase bar draws them, at both sizes (owner, 2026-12-11); the current one
+  40 px wide in `status-info`, the steps after it `surface-control`),
   `{ state: 'not-started' }` (all `surface-control`, the first outlined in info),
   `{ state: 'completed' }` (all `status-success`) or `{ state: 'abandoned', step }` (the steps up to
   the abandoning one `content-muted`, the rest `surface-control`). `step` is 1-based; a step outside

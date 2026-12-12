@@ -634,7 +634,7 @@ const longName =
 
 /**
  * English, with the longest statuses ("Incompatible version", "Check didn't finish") and a long
- * own name: every card keeps one line and 72 px, the name wraps nowhere it should not.
+ * own name: providers stay in one column, with settings only inside the selected card.
  */
 export const ManagedLongNameAndStatusEn: Story = {
   decorators: [withLocale('en')],
@@ -661,12 +661,22 @@ export const ManagedLongNameAndStatusEn: Story = {
     await expect(canvas.getByText('Unavailable: Codex and Antigravity')).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: /Session name/ })).toHaveValue(longName);
     await expect(canvas.queryByText(/without a message/)).toBeNull();
-    for (const card of within(canvas.getByRole('radiogroup', { name: 'Agent' })).getAllByRole(
-      'radio',
-    )) {
-      const label = card.closest('label');
-      await expect(Math.round(label?.getBoundingClientRect().height ?? 0)).toBe(72);
+    const cards = within(canvas.getByRole('radiogroup', { name: 'Agent' }))
+      .getAllByRole('radio')
+      .map((radio) => radio.closest<HTMLElement>('[data-choice-card]')!);
+    for (let index = 0; index < cards.length; index += 1) {
+      const rect = cards[index]!.getBoundingClientRect();
+      await expect(rect.height).toBeGreaterThanOrEqual(44);
+      if (index > 0) {
+        await expect(rect.top).toBeGreaterThanOrEqual(
+          cards[index - 1]!.getBoundingClientRect().bottom,
+        );
+      }
     }
+
+    await expect(within(cards[0]!).getByRole('button', { name: /^Model:/ })).toBeVisible();
+    await expect(within(cards[1]!).queryByRole('button')).toBeNull();
+    await expect(within(cards[2]!).queryByRole('button')).toBeNull();
 
     await expectNoHorizontalScroll();
   },
@@ -677,8 +687,8 @@ const limitsLoaded = (canvas: Canvas) => canvas.findAllByText('5 h');
 
 /**
  * Typical usage: each tile shows its account's limits as two bars, one per window length ("5 h",
- * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Below the
- * group's multi-column width the tiles are rows with the bars side by side.
+ * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Providers
+ * always occupy full-width rows, with the same quota composition across all cards.
  */
 export const LimitsTypical: Story = {
   args: { limits: providerLimitsScenario('typical') },
@@ -690,8 +700,8 @@ export const LimitsTypical: Story = {
 };
 
 /**
- * Near and at the limit: the percent takes its bar's tier colour, from 90% with the reset time on
- * its line. An exhausted agent stays available and selectable.
+ * Near and at the limit: the bar carries its semantic tier while the percent stays neutral. From
+ * 90%, a known reset time joins the metadata. An exhausted agent stays available and selectable.
  */
 export const LimitsNearAndAtLimit: Story = {
   args: { limits: providerLimitsScenario('nearAndAtLimit') },
@@ -730,7 +740,7 @@ export const LimitsHidden: Story = {
   },
 };
 
-/** Narrow 375 px: rows with the two bars side by side. */
+/** Narrow 375 px: quota metadata adapts together across the vertically arranged cards. */
 export const NarrowLimitsNearAndAtLimit: Story = {
   ...LimitsNearAndAtLimit,
   globals: mobile,

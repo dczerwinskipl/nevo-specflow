@@ -85,6 +85,45 @@ describe('NewTaskDialog', () => {
     });
   });
 
+  it('sends no task document for a blank Task scope', async () => {
+    const createTask = vi.fn(() => Promise.resolve({ taskId: 't-07', revision: 'r1' }));
+    const { onOpenChange } = open(fakeTaskAuthoringApi({ createTask }));
+    fill();
+    const scope = screen.getByRole('textbox', { name: 'Task scope (optional)' });
+    // A few lines to start with, resizable.
+    expect(scope.getAttribute('rows')).toBe('4');
+    fireEvent.change(scope, { target: { value: '   \n' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(createTask).toHaveBeenCalledWith(SPEC, {
+      taskId: 't-07',
+      title: 'Rate-limit session refresh',
+      type: 'backend',
+      dependsOn: ['t-02'],
+    });
+  });
+
+  it('sends the written scope unchanged as the first task.md', async () => {
+    const createTask = vi.fn(() => Promise.resolve({ taskId: 't-07', revision: 'r1' }));
+    open(fakeTaskAuthoringApi({ createTask }));
+    fill();
+    const written = '## What\n\nRefresh at most once a minute.\n';
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task scope (optional)' }), {
+      target: { value: written },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft' }));
+
+    await waitFor(() =>
+      expect(createTask).toHaveBeenCalledWith(SPEC, {
+        taskId: 't-07',
+        title: 'Rate-limit session refresh',
+        type: 'backend',
+        document: written,
+        dependsOn: ['t-02'],
+      }),
+    );
+  });
+
   it('checks the id format before sending anything', () => {
     const { api } = open();
     fireEvent.change(screen.getByRole('textbox', { name: 'Task id' }), {

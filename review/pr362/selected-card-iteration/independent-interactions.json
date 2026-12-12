@@ -1,0 +1,36 @@
+[
+  {
+    "theme": "dark",
+    "modelEffortKeepProviderAndDialog": true
+  },
+  {
+    "theme": "dark",
+    "edge": {
+      "x": 190,
+      "y": 186,
+      "html": "<div data-choice-card=\"\" class=\"focus-ring-within relative w-full min-w-0 rounded-composite border border-solid border-border-default bg-surface-control text-left text-content-primary [&amp;:not(:disabled):not([aria-disabled=true]):not(:has(input:disabled))]:cursor-pointer [&amp;:not(:disabled):not([aria-disabled=true]):not(:has(input:disabled)):hover]:bg-surface-hover [&amp;:is([aria-checked=true],:has(input:checked))]:border-focus-ring [&amp;:is([aria-checked=true],:has(input:checked))]:bg-surface-selected [&amp;:is(:disabled,[aria-disabled=true],:has(input:disabled))]:cursor-not-allowed [&amp;:is(:disabled,[aria-disabled=true],:has(input:disabled))]:border-border-subtle [&amp;:is(:disabled,[aria-disabled=true],:has(input:disabled))]:bg-surface-subtle transition-colors [transition-durati"
+    },
+    "edgeSelected": true
+  },
+  {
+    "theme": "dark",
+    "headerTapAndNativeRadioArrow": true
+  },
+  {
+    "theme": "light",
+    "modelEffortKeepProviderAndDialog": true
+  },
+  {
+    "theme": "light",
+    "edge": {
+      "x": 190,
+      "y": 186,
+      "html": "<div data-choice-card=\"\" class=\"focus-ring-within relative w-full min-w-0 rounded-composite border border-solid border-border-default bg-surface-control text-left text-content-primary [&amp;:not(:disabled):not([aria-disabled=true]):not(:has(input:disabled))]:cursor-pointer [&amp;:not(:disabled):not([aria-disabled=true]):not(:has(input:disabled)):hover]:bg-surface-hover [&amp;:is([aria-checked=true],:has(input:checked))]:border-focus-ring [&amp;:is([aria-checked=true],:has(input:checked))]:bg-surface-selected [&amp;:is(:disabled,[aria-disabled=true],:has(input:disabled))]:cursor-not-allowed [&amp;:is(:disabled,[aria-disabled=true],:has(input:disabled))]:border-border-subtle [&amp;:is(:disabled,[aria-disabled=true],:has(input:disabled))]:bg-surface-subtle transition-colors [transition-durati"
+    },
+    "edgeSelected": true
+  },
+  {
+    "theme": "light",
+    "headerTapAndNativeRadioArrow": true
+  }
+]

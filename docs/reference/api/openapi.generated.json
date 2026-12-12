@@ -3465,6 +3465,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "accept-initial"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "workflow"
                 ]
               },
@@ -5875,6 +5881,12 @@
                               },
                               "maxItems": 1000
                             },
+                            "content": {
+                              "type": "string",
+                              "enum": [
+                                "non-baseline"
+                              ]
+                            },
                             "scope": {
                               "anyOf": [
                                 {
@@ -5914,6 +5926,24 @@
                                     },
                                     "taskId": {
                                       "$ref": "#/components/schemas/TaskId"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "specId"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "drafts"
+                                      ]
+                                    },
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
                                     }
                                   }
                                 }
@@ -5963,6 +5993,12 @@
                                   "enum": [
                                     "unreadable"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "content-baseline"
+                                  ]
                                 }
                               ]
                             },
@@ -5970,6 +6006,70 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
+                              },
+                              "maxItems": 1000
+                            },
+                            "drafts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "taskId",
+                                  "title",
+                                  "reason"
+                                ],
+                                "properties": {
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "documentId": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "no-document"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "file-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "sections-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "content-baseline"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "missingSections": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "maxItems": 1000
+                                  }
+                                }
                               },
                               "maxItems": 1000
                             }
@@ -6883,6 +6983,12 @@
                               },
                               "maxItems": 1000
                             },
+                            "content": {
+                              "type": "string",
+                              "enum": [
+                                "non-baseline"
+                              ]
+                            },
                             "scope": {
                               "anyOf": [
                                 {
@@ -6922,6 +7028,24 @@
                                     },
                                     "taskId": {
                                       "$ref": "#/components/schemas/TaskId"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "specId"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "drafts"
+                                      ]
+                                    },
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
                                     }
                                   }
                                 }
@@ -6971,6 +7095,12 @@
                                   "enum": [
                                     "unreadable"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "content-baseline"
+                                  ]
                                 }
                               ]
                             },
@@ -6978,6 +7108,70 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
+                              },
+                              "maxItems": 1000
+                            },
+                            "drafts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "taskId",
+                                  "title",
+                                  "reason"
+                                ],
+                                "properties": {
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "documentId": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "no-document"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "file-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "sections-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "content-baseline"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "missingSections": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "maxItems": 1000
+                                  }
+                                }
                               },
                               "maxItems": 1000
                             }
@@ -7358,6 +7552,12 @@
                                     },
                                     "maxItems": 1000
                                   },
+                                  "content": {
+                                    "type": "string",
+                                    "enum": [
+                                      "non-baseline"
+                                    ]
+                                  },
                                   "scope": {
                                     "anyOf": [
                                       {
@@ -7397,6 +7597,24 @@
                                           },
                                           "taskId": {
                                             "$ref": "#/components/schemas/TaskId"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "specId"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "drafts"
+                                            ]
+                                          },
+                                          "specId": {
+                                            "$ref": "#/components/schemas/SpecId"
                                           }
                                         }
                                       }
@@ -7446,6 +7664,12 @@
                                         "enum": [
                                           "unreadable"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "content-baseline"
+                                        ]
                                       }
                                     ]
                                   },
@@ -7453,6 +7677,70 @@
                                     "type": "array",
                                     "items": {
                                       "type": "string"
+                                    },
+                                    "maxItems": 1000
+                                  },
+                                  "drafts": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "taskId",
+                                        "title",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "taskId": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "documentId": {
+                                          "type": "string"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "no-document"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "file-missing"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "sections-missing"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "unreadable"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "content-baseline"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "missingSections": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "maxItems": 1000
+                                        }
+                                      }
                                     },
                                     "maxItems": 1000
                                   }
@@ -7823,6 +8111,12 @@
                                       },
                                       "maxItems": 1000
                                     },
+                                    "content": {
+                                      "type": "string",
+                                      "enum": [
+                                        "non-baseline"
+                                      ]
+                                    },
                                     "scope": {
                                       "anyOf": [
                                         {
@@ -7862,6 +8156,24 @@
                                             },
                                             "taskId": {
                                               "$ref": "#/components/schemas/TaskId"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "specId"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "drafts"
+                                              ]
+                                            },
+                                            "specId": {
+                                              "$ref": "#/components/schemas/SpecId"
                                             }
                                           }
                                         }
@@ -7911,6 +8223,12 @@
                                           "enum": [
                                             "unreadable"
                                           ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "content-baseline"
+                                          ]
                                         }
                                       ]
                                     },
@@ -7918,6 +8236,70 @@
                                       "type": "array",
                                       "items": {
                                         "type": "string"
+                                      },
+                                      "maxItems": 1000
+                                    },
+                                    "drafts": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "taskId",
+                                          "title",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "taskId": {
+                                            "$ref": "#/components/schemas/TaskId"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          },
+                                          "documentId": {
+                                            "type": "string"
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "no-document"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "file-missing"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "sections-missing"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "unreadable"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "content-baseline"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "missingSections": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            },
+                                            "maxItems": 1000
+                                          }
+                                        }
                                       },
                                       "maxItems": 1000
                                     }
@@ -8648,6 +9030,12 @@
                                     },
                                     "maxItems": 1000
                                   },
+                                  "content": {
+                                    "type": "string",
+                                    "enum": [
+                                      "non-baseline"
+                                    ]
+                                  },
                                   "scope": {
                                     "anyOf": [
                                       {
@@ -8687,6 +9075,24 @@
                                           },
                                           "taskId": {
                                             "$ref": "#/components/schemas/TaskId"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "specId"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "drafts"
+                                            ]
+                                          },
+                                          "specId": {
+                                            "$ref": "#/components/schemas/SpecId"
                                           }
                                         }
                                       }
@@ -8736,6 +9142,12 @@
                                         "enum": [
                                           "unreadable"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "content-baseline"
+                                        ]
                                       }
                                     ]
                                   },
@@ -8743,6 +9155,70 @@
                                     "type": "array",
                                     "items": {
                                       "type": "string"
+                                    },
+                                    "maxItems": 1000
+                                  },
+                                  "drafts": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "taskId",
+                                        "title",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "taskId": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "documentId": {
+                                          "type": "string"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "no-document"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "file-missing"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "sections-missing"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "unreadable"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "content-baseline"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "missingSections": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "maxItems": 1000
+                                        }
+                                      }
                                     },
                                     "maxItems": 1000
                                   }
@@ -9708,6 +10184,12 @@
                               },
                               "maxItems": 1000
                             },
+                            "content": {
+                              "type": "string",
+                              "enum": [
+                                "non-baseline"
+                              ]
+                            },
                             "scope": {
                               "anyOf": [
                                 {
@@ -9747,6 +10229,24 @@
                                     },
                                     "taskId": {
                                       "$ref": "#/components/schemas/TaskId"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "specId"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "drafts"
+                                      ]
+                                    },
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
                                     }
                                   }
                                 }
@@ -9796,6 +10296,12 @@
                                   "enum": [
                                     "unreadable"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "content-baseline"
+                                  ]
                                 }
                               ]
                             },
@@ -9803,6 +10309,70 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
+                              },
+                              "maxItems": 1000
+                            },
+                            "drafts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "taskId",
+                                  "title",
+                                  "reason"
+                                ],
+                                "properties": {
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "documentId": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "no-document"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "file-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "sections-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "content-baseline"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "missingSections": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "maxItems": 1000
+                                  }
+                                }
                               },
                               "maxItems": 1000
                             }
@@ -10465,6 +11035,12 @@
                                     },
                                     "maxItems": 1000
                                   },
+                                  "content": {
+                                    "type": "string",
+                                    "enum": [
+                                      "non-baseline"
+                                    ]
+                                  },
                                   "scope": {
                                     "anyOf": [
                                       {
@@ -10504,6 +11080,24 @@
                                           },
                                           "taskId": {
                                             "$ref": "#/components/schemas/TaskId"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "specId"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "drafts"
+                                            ]
+                                          },
+                                          "specId": {
+                                            "$ref": "#/components/schemas/SpecId"
                                           }
                                         }
                                       }
@@ -10553,6 +11147,12 @@
                                         "enum": [
                                           "unreadable"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "content-baseline"
+                                        ]
                                       }
                                     ]
                                   },
@@ -10560,6 +11160,70 @@
                                     "type": "array",
                                     "items": {
                                       "type": "string"
+                                    },
+                                    "maxItems": 1000
+                                  },
+                                  "drafts": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "taskId",
+                                        "title",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "taskId": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "documentId": {
+                                          "type": "string"
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "no-document"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "file-missing"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "sections-missing"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "unreadable"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "content-baseline"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "missingSections": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "maxItems": 1000
+                                        }
+                                      }
                                     },
                                     "maxItems": 1000
                                   }
@@ -14473,12 +15137,56 @@
           "outline": {
             "type": "object",
             "required": [
-              "stepCount"
+              "stepCount",
+              "steps"
             ],
             "properties": {
               "stepCount": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "step",
+                    "title",
+                    "position",
+                    "kind"
+                  ],
+                  "properties": {
+                    "step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "position": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "work"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "wait"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 1000
               },
               "current": {
                 "type": "object",
@@ -17722,6 +18430,12 @@
                           },
                           "maxItems": 1000
                         },
+                        "content": {
+                          "type": "string",
+                          "enum": [
+                            "non-baseline"
+                          ]
+                        },
                         "scope": {
                           "anyOf": [
                             {
@@ -17761,6 +18475,24 @@
                                 },
                                 "taskId": {
                                   "$ref": "#/components/schemas/TaskId"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "specId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "drafts"
+                                  ]
+                                },
+                                "specId": {
+                                  "$ref": "#/components/schemas/SpecId"
                                 }
                               }
                             }
@@ -17810,6 +18542,12 @@
                               "enum": [
                                 "unreadable"
                               ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "content-baseline"
+                              ]
                             }
                           ]
                         },
@@ -17817,6 +18555,70 @@
                           "type": "array",
                           "items": {
                             "type": "string"
+                          },
+                          "maxItems": 1000
+                        },
+                        "drafts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "taskId",
+                              "title",
+                              "reason"
+                            ],
+                            "properties": {
+                              "taskId": {
+                                "$ref": "#/components/schemas/TaskId"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "documentId": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "no-document"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "file-missing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "sections-missing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "unreadable"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "content-baseline"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "missingSections": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "maxItems": 1000
+                              }
+                            }
                           },
                           "maxItems": 1000
                         }
@@ -23438,7 +24240,7 @@
         "tags": [
           "Sessions"
         ],
-        "description": "List Sessions with keyset pagination in immutable creation order, newest first. Filters select but never grant: specId requires spec.view before association disclosure, each row requires session.view at store-derived scope. An unfiltered caller with only Specification-scoped grants must supply specId or standalone. At most 500 index rows scanned per request, default limit 50/max 100; a page can be empty with nextCursor present after authorization filtering. Cursor is HMAC-signed and bound to store generation, project and exact filter. Default archived=exclude.",
+        "description": "List Sessions with keyset pagination, newest first: in immutable creation order (order=created, the default) or by last meaningful activity (order=activity, ties by creation order; a Session that becomes active while paging moves above the first page and is not repeated). Filters select but never grant: specId requires spec.view before association disclosure, each row requires session.view at store-derived scope. An unfiltered caller with only Specification-scoped grants must supply specId or standalone. At most 500 index rows scanned per request, default limit 50/max 100; a page can be empty with nextCursor present after authorization filtering. Cursor is HMAC-signed and bound to store generation, project, exact filter and order. Default archived=exclude.",
         "parameters": [
           {
             "schema": {
@@ -23496,6 +24298,27 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "activity"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "order",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string",
               "pattern": "^[1-9][0-9]{0,2}$"
             },
@@ -23540,6 +24363,7 @@
                           "readiness",
                           "createdAt",
                           "updatedAt",
+                          "lastActivityAt",
                           "association"
                         ],
                         "properties": {
@@ -23674,6 +24498,10 @@
                             "maxLength": 40
                           },
                           "updatedAt": {
+                            "type": "string",
+                            "maxLength": 40
+                          },
+                          "lastActivityAt": {
                             "type": "string",
                             "maxLength": 40
                           },
@@ -38121,6 +38949,10 @@
                                               "readyToStart": {
                                                 "type": "integer",
                                                 "minimum": 0
+                                              },
+                                              "running": {
+                                                "type": "integer",
+                                                "minimum": 0
                                               }
                                             },
                                             "additionalProperties": false
@@ -40579,7 +41411,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Rename, move, delete or classify a document/folder, or explicitly declare saved registered Specification text Draft/Ready with action authoring, under spec.manage. Authoring requires state plus saved-content and authoring metadata revisions; it changes no content or workflow state. OperationId is idempotency key; expectedRevision and path constraints are rechecked. A classified u- document receives a new registered id; clients follow the returned identity. Commit state is independent of whether disk write succeeded.",
+        "description": "Rename, move, delete or classify a document/folder, or explicitly declare saved registered Specification text Draft/Ready with action authoring, under spec.manage. Authoring requires state plus saved-content and authoring metadata revisions; it changes no content or workflow state. Action accept-initial accepts the initial content of a registered document as it is (the registry stops recording a baseline, the file is unchanged, a no-op once authored). OperationId is idempotency key; expectedRevision and path constraints are rechecked. A classified u- document receives a new registered id; clients follow the returned identity. Commit state is independent of whether disk write succeeded.",
         "requestBody": {
           "required": true,
           "content": {
@@ -40626,6 +41458,12 @@
                         "type": "string",
                         "enum": [
                           "authoring"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "accept-initial"
                         ]
                       }
                     ]
@@ -42064,6 +42902,92 @@
                                 "additionalProperties": false
                               },
                               "authoring": {
+                                "type": "object",
+                                "required": [
+                                  "available"
+                                ],
+                                "properties": {
+                                  "available": {
+                                    "type": "boolean"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "root"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "archived"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "branch-protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "branch-not-allowed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "commit-blocked"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "git-policy-invalid"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "busy"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-editable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "dangling"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "attempt-commit"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "retryAfterMs": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "acceptInitial": {
                                 "type": "object",
                                 "required": [
                                   "available"
@@ -49415,6 +50339,12 @@
                                                           },
                                                           "maxItems": 1000
                                                         },
+                                                        "content": {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "non-baseline"
+                                                          ]
+                                                        },
                                                         "scope": {
                                                           "anyOf": [
                                                             {
@@ -49454,6 +50384,24 @@
                                                                 },
                                                                 "taskId": {
                                                                   "$ref": "#/components/schemas/TaskId"
+                                                                }
+                                                              }
+                                                            },
+                                                            {
+                                                              "type": "object",
+                                                              "required": [
+                                                                "kind",
+                                                                "specId"
+                                                              ],
+                                                              "properties": {
+                                                                "kind": {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "drafts"
+                                                                  ]
+                                                                },
+                                                                "specId": {
+                                                                  "$ref": "#/components/schemas/SpecId"
                                                                 }
                                                               }
                                                             }
@@ -49503,6 +50451,12 @@
                                                               "enum": [
                                                                 "unreadable"
                                                               ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "content-baseline"
+                                                              ]
                                                             }
                                                           ]
                                                         },
@@ -49510,6 +50464,70 @@
                                                           "type": "array",
                                                           "items": {
                                                             "type": "string"
+                                                          },
+                                                          "maxItems": 1000
+                                                        },
+                                                        "drafts": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "taskId",
+                                                              "title",
+                                                              "reason"
+                                                            ],
+                                                            "properties": {
+                                                              "taskId": {
+                                                                "$ref": "#/components/schemas/TaskId"
+                                                              },
+                                                              "title": {
+                                                                "type": "string"
+                                                              },
+                                                              "documentId": {
+                                                                "type": "string"
+                                                              },
+                                                              "reason": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                      "no-document"
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                      "file-missing"
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                      "sections-missing"
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                      "unreadable"
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                      "content-baseline"
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "missingSections": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                  "type": "string"
+                                                                },
+                                                                "maxItems": 1000
+                                                              }
+                                                            }
                                                           },
                                                           "maxItems": 1000
                                                         }
@@ -52641,7 +53659,8 @@
                         }
                       ]
                     },
-                    "maxItems": 50
+                    "maxItems": 51,
+                    "description": "At most 50 entries besides the whole-document task.md entry, which the effective context always holds and which may be listed on top of them; the Engine enforces this budget."
                   },
                   "document": {
                     "type": "string"
@@ -53962,6 +54981,12 @@
                                               },
                                               "maxItems": 1000
                                             },
+                                            "content": {
+                                              "type": "string",
+                                              "enum": [
+                                                "non-baseline"
+                                              ]
+                                            },
                                             "scope": {
                                               "anyOf": [
                                                 {
@@ -54001,6 +55026,24 @@
                                                     },
                                                     "taskId": {
                                                       "$ref": "#/components/schemas/TaskId"
+                                                    }
+                                                  }
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "kind",
+                                                    "specId"
+                                                  ],
+                                                  "properties": {
+                                                    "kind": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "drafts"
+                                                      ]
+                                                    },
+                                                    "specId": {
+                                                      "$ref": "#/components/schemas/SpecId"
                                                     }
                                                   }
                                                 }
@@ -54050,6 +55093,12 @@
                                                   "enum": [
                                                     "unreadable"
                                                   ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "content-baseline"
+                                                  ]
                                                 }
                                               ]
                                             },
@@ -54057,6 +55106,70 @@
                                               "type": "array",
                                               "items": {
                                                 "type": "string"
+                                              },
+                                              "maxItems": 1000
+                                            },
+                                            "drafts": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "required": [
+                                                  "taskId",
+                                                  "title",
+                                                  "reason"
+                                                ],
+                                                "properties": {
+                                                  "taskId": {
+                                                    "$ref": "#/components/schemas/TaskId"
+                                                  },
+                                                  "title": {
+                                                    "type": "string"
+                                                  },
+                                                  "documentId": {
+                                                    "type": "string"
+                                                  },
+                                                  "reason": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "no-document"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "file-missing"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "sections-missing"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "unreadable"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "content-baseline"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "missingSections": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    },
+                                                    "maxItems": 1000
+                                                  }
+                                                }
                                               },
                                               "maxItems": 1000
                                             }
@@ -57007,7 +58120,8 @@
                             }
                           ]
                         },
-                        "maxItems": 50
+                        "maxItems": 51,
+                        "description": "At most 50 entries besides the whole-document task.md entry, which the effective context always holds and which may be listed on top of them; the Engine enforces this budget."
                       },
                       {
                         "type": "null"
@@ -57339,7 +58453,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Rename, move, delete or classify a Task document under spec.manage. Task registry, required path and revision checks remain authoritative; a successful operation returns typed result. Never change another Task or Specification document.",
+        "description": "Rename, move, delete or classify a Task document, or accept its initial content as it is (action accept-initial: the registry stops recording a baseline, the file is unchanged, a no-op once authored), under spec.manage. Task registry, required path and revision checks remain authoritative; a successful operation returns typed result. Never change another Task or Specification document.",
         "requestBody": {
           "required": true,
           "content": {
@@ -57386,6 +58500,12 @@
                         "type": "string",
                         "enum": [
                           "authoring"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "accept-initial"
                         ]
                       }
                     ]
@@ -57626,7 +58746,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Read Engine-owned Task document tree, scoped to its Specification and Task under spec.view. The Task folder and task.yaml registry determine required/registered/dangling paths, separate from Specification documents. Same document action vocabulary and safe content kinds.",
+        "description": "Read Engine-owned Task document tree, scoped to its Specification and Task under spec.view. The Task folder and task.yaml registry determine required/registered/dangling paths, separate from Specification documents. Same document action vocabulary and safe content kinds; documents[].actions.acceptInitial says whether accepting the initial content is available now and why not.",
         "parameters": [
           {
             "schema": {
@@ -57745,6 +58865,100 @@
                                 ]
                               }
                             ]
+                          },
+                          "actions": {
+                            "type": "object",
+                            "required": [
+                              "acceptInitial"
+                            ],
+                            "properties": {
+                              "acceptInitial": {
+                                "type": "object",
+                                "required": [
+                                  "available"
+                                ],
+                                "properties": {
+                                  "available": {
+                                    "type": "boolean"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "root"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "archived"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "branch-protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "branch-not-allowed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "commit-blocked"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "git-policy-invalid"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "busy"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-editable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "dangling"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "attempt-commit"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "retryAfterMs": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            }
                           },
                           "file": {
                             "type": "object",
@@ -76185,7 +77399,8 @@
                                     "total",
                                     "attention",
                                     "overview",
-                                    "activeWorks"
+                                    "activeWorks",
+                                    "recentResults"
                                   ],
                                   "properties": {
                                     "groups": {
@@ -77443,6 +78658,12 @@
                                                                               },
                                                                               "maxItems": 1000
                                                                             },
+                                                                            "content": {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "non-baseline"
+                                                                              ]
+                                                                            },
                                                                             "scope": {
                                                                               "anyOf": [
                                                                                 {
@@ -77482,6 +78703,24 @@
                                                                                     },
                                                                                     "taskId": {
                                                                                       "$ref": "#/components/schemas/TaskId"
+                                                                                    }
+                                                                                  }
+                                                                                },
+                                                                                {
+                                                                                  "type": "object",
+                                                                                  "required": [
+                                                                                    "kind",
+                                                                                    "specId"
+                                                                                  ],
+                                                                                  "properties": {
+                                                                                    "kind": {
+                                                                                      "type": "string",
+                                                                                      "enum": [
+                                                                                        "drafts"
+                                                                                      ]
+                                                                                    },
+                                                                                    "specId": {
+                                                                                      "$ref": "#/components/schemas/SpecId"
                                                                                     }
                                                                                   }
                                                                                 }
@@ -77531,6 +78770,12 @@
                                                                                   "enum": [
                                                                                     "unreadable"
                                                                                   ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "content-baseline"
+                                                                                  ]
                                                                                 }
                                                                               ]
                                                                             },
@@ -77538,6 +78783,70 @@
                                                                               "type": "array",
                                                                               "items": {
                                                                                 "type": "string"
+                                                                              },
+                                                                              "maxItems": 1000
+                                                                            },
+                                                                            "drafts": {
+                                                                              "type": "array",
+                                                                              "items": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "taskId",
+                                                                                  "title",
+                                                                                  "reason"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "taskId": {
+                                                                                    "$ref": "#/components/schemas/TaskId"
+                                                                                  },
+                                                                                  "title": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "documentId": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "reason": {
+                                                                                    "anyOf": [
+                                                                                      {
+                                                                                        "type": "string",
+                                                                                        "enum": [
+                                                                                          "no-document"
+                                                                                        ]
+                                                                                      },
+                                                                                      {
+                                                                                        "type": "string",
+                                                                                        "enum": [
+                                                                                          "file-missing"
+                                                                                        ]
+                                                                                      },
+                                                                                      {
+                                                                                        "type": "string",
+                                                                                        "enum": [
+                                                                                          "sections-missing"
+                                                                                        ]
+                                                                                      },
+                                                                                      {
+                                                                                        "type": "string",
+                                                                                        "enum": [
+                                                                                          "unreadable"
+                                                                                        ]
+                                                                                      },
+                                                                                      {
+                                                                                        "type": "string",
+                                                                                        "enum": [
+                                                                                          "content-baseline"
+                                                                                        ]
+                                                                                      }
+                                                                                    ]
+                                                                                  },
+                                                                                  "missingSections": {
+                                                                                    "type": "array",
+                                                                                    "items": {
+                                                                                      "type": "string"
+                                                                                    },
+                                                                                    "maxItems": 1000
+                                                                                  }
+                                                                                }
                                                                               },
                                                                               "maxItems": 1000
                                                                             }
@@ -79861,6 +81170,324 @@
                                         },
                                         "additionalProperties": false
                                       }
+                                    },
+                                    "recentResults": {
+                                      "type": "object",
+                                      "required": [
+                                        "items",
+                                        "hasMore"
+                                      ],
+                                      "properties": {
+                                        "items": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "subject",
+                                              "step",
+                                              "attempt",
+                                              "sequence",
+                                              "at",
+                                              "transition",
+                                              "target",
+                                              "actor",
+                                              "hasFeedback"
+                                            ],
+                                            "properties": {
+                                              "subject": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "kind"
+                                                    ],
+                                                    "properties": {
+                                                      "kind": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "specification"
+                                                        ]
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "kind",
+                                                      "taskId",
+                                                      "taskTitle"
+                                                    ],
+                                                    "properties": {
+                                                      "kind": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "task"
+                                                        ]
+                                                      },
+                                                      "taskId": {
+                                                        "$ref": "#/components/schemas/TaskId"
+                                                      },
+                                                      "taskTitle": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
+                                                  }
+                                                ]
+                                              },
+                                              "step": {
+                                                "type": "object",
+                                                "required": [
+                                                  "id",
+                                                  "title"
+                                                ],
+                                                "properties": {
+                                                  "id": {
+                                                    "type": "string",
+                                                    "minLength": 1
+                                                  },
+                                                  "title": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              },
+                                              "attempt": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              },
+                                              "sequence": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 40
+                                              },
+                                              "transition": {
+                                                "type": "object",
+                                                "required": [
+                                                  "id"
+                                                ],
+                                                "properties": {
+                                                  "id": {
+                                                    "type": "string",
+                                                    "minLength": 1
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "result": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 64
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              },
+                                              "target": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "kind",
+                                                      "step"
+                                                    ],
+                                                    "properties": {
+                                                      "kind": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "step"
+                                                        ]
+                                                      },
+                                                      "step": {
+                                                        "type": "object",
+                                                        "required": [
+                                                          "id",
+                                                          "title"
+                                                        ],
+                                                        "properties": {
+                                                          "id": {
+                                                            "type": "string",
+                                                            "minLength": 1
+                                                          },
+                                                          "title": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "additionalProperties": false
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "kind",
+                                                      "outcome"
+                                                    ],
+                                                    "properties": {
+                                                      "kind": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "terminal"
+                                                        ]
+                                                      },
+                                                      "outcome": {
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "completed"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "abandoned"
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
+                                                  }
+                                                ]
+                                              },
+                                              "confirmation": {
+                                                "type": "object",
+                                                "required": [
+                                                  "state",
+                                                  "at",
+                                                  "actor"
+                                                ],
+                                                "properties": {
+                                                  "state": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "confirmed"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "rejected"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "at": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 40
+                                                  },
+                                                  "actor": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "required": [
+                                                          "provider"
+                                                        ],
+                                                        "properties": {
+                                                          "provider": {
+                                                            "type": "string",
+                                                            "minLength": 1
+                                                          },
+                                                          "providerTitle": {
+                                                            "type": "string"
+                                                          },
+                                                          "model": {
+                                                            "type": "string"
+                                                          },
+                                                          "modelTitle": {
+                                                            "type": "string"
+                                                          },
+                                                          "effort": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "additionalProperties": false
+                                                      },
+                                                      {
+                                                        "type": "object",
+                                                        "required": [
+                                                          "actorId"
+                                                        ],
+                                                        "properties": {
+                                                          "actorId": {
+                                                            "type": "string",
+                                                            "minLength": 1
+                                                          }
+                                                        },
+                                                        "additionalProperties": false
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              },
+                                              "actor": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "provider"
+                                                    ],
+                                                    "properties": {
+                                                      "provider": {
+                                                        "type": "string",
+                                                        "minLength": 1
+                                                      },
+                                                      "providerTitle": {
+                                                        "type": "string"
+                                                      },
+                                                      "model": {
+                                                        "type": "string"
+                                                      },
+                                                      "modelTitle": {
+                                                        "type": "string"
+                                                      },
+                                                      "effort": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "actorId"
+                                                    ],
+                                                    "properties": {
+                                                      "actorId": {
+                                                        "type": "string",
+                                                        "minLength": 1
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
+                                                  }
+                                                ]
+                                              },
+                                              "sessionId": {
+                                                "$ref": "#/components/schemas/SessionId"
+                                              },
+                                              "hasFeedback": {
+                                                "type": "boolean"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "maxItems": 10
+                                        },
+                                        "hasMore": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "additionalProperties": false
                                     }
                                   }
                                 }
@@ -80106,7 +81733,8 @@
                                           "taskIds",
                                           "status",
                                           "providerId",
-                                          "updatedAt"
+                                          "updatedAt",
+                                          "lastActivityAt"
                                         ],
                                         "properties": {
                                           "id": {
@@ -80187,6 +81815,11 @@
                                             "maxLength": 512
                                           },
                                           "updatedAt": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          "lastActivityAt": {
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 40

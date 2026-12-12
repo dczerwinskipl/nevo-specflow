@@ -54,8 +54,9 @@ Create button still ends on the form's edge. There is no preview panel and no Se
 keep their maximum widths however wide the frame is: text inputs and text areas, the Git rows and
 their fields, and the agent's fields and the Agent section's intro stop at about 34rem. In two
 columns each column is at most 34rem, so everything in it, the workspace tiles included, shares one
-edge; in one column the workspace tiles and the agent's provider cards span the reading column
-(three side by side when it is wide enough), so the cards' limit bars have room.
+edge; in one column the workspace tiles and the agent's provider cards span the reading column.
+Provider cards always form one vertical list, with Model/Effort on a separate line inside only the
+selected card, as in New Session and Run with agent.
 
 **When Create is blocked.** A Create blocked by the form's own values stays a focusable submit button
 marked `aria-disabled="true"` (it is announced as unavailable, never `disabled`). Activating it

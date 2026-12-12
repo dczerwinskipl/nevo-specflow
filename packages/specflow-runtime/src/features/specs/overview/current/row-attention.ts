@@ -1,10 +1,19 @@
-import type { WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
+import {
+  attentionPlacementOf,
+  type ActiveWork,
+  type WorkspaceAttention,
+} from '@nevo/specflow-contracts/specs/workspace';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 
 import type { RequestAuthorization } from '../../../auth';
 import { sessionScope, type SessionScopeIdentity } from '../../../sessions';
 import { workflowAttentionSignal } from '../repository/engine-repository';
 import type { CurrentSpecRecord } from '../repository/model';
+import {
+  runningWorkCount,
+  waitingSessionIdsOf,
+  withSessionInput,
+} from '../../workspace/active-works';
 
 /**
  * The Sessions of one Specification that wait for the owner's input (any associated Session whose
@@ -22,18 +31,24 @@ export type OverviewSessionInputSource = (
 ) => Promise<OverviewSessionInput | undefined>;
 
 /**
- * The items open agent attempts add to Requires attention (`attempt-interrupted`,
- * `attempt-outcome-unknown`: the Specification's own and its Tasks', the items its Overview lists);
- * `undefined` when the Tasks cannot be read now.
+ * One Specification's open attempts, from the reading its Overview's Tasks come from: the items
+ * they add to Requires attention (`attempt-interrupted`, `attempt-outcome-unknown`: the
+ * Specification's own and its Tasks') and the Tasks' active works.
  */
-export type OverviewAttemptAttentionSource = (
-  specId: string,
-) => Promise<readonly WorkspaceAttention[] | undefined>;
+export interface OverviewRowAttempts {
+  readonly attention: readonly WorkspaceAttention[];
+  readonly works: readonly ActiveWork[];
+}
 
-/** What a list row adds to its workflow's attention, from the owners the Overview reads too. */
+/** {@link OverviewRowAttempts} of one Specification; `undefined` when its Tasks cannot be read now. */
+export type OverviewRowAttemptsSource = (
+  specId: string,
+) => Promise<OverviewRowAttempts | undefined>;
+
+/** What a list row adds to its workflow's facts, from the owners the Overview reads too. */
 export interface OverviewRowAttentionSources {
   readonly sessionInput?: OverviewSessionInputSource;
-  readonly attemptAttention?: OverviewAttemptAttentionSource;
+  readonly attempts?: OverviewRowAttemptsSource;
 }
 
 /** Where a failed reading of one row is reported (the request's logger). */
@@ -69,9 +84,10 @@ export function permittedSessionInput(
 /**
  * A list row with the Overview's other Requires attention items added to its workflow's (dogfood
  * round 5, D9): the Sessions that wait for the owner's input and the interrupted or unknown agent
- * attempts (the Specification's own and its Tasks'). The count is all of them; the first item is the one the Overview lists first (by
- * priority, then in its order: a broken Task, a Session that waits for input, the workflow's items,
- * the attempts' items). A row whose workflow cannot be read stays as it is. Pure.
+ * attempts (the Specification's own and its Tasks'). The count is all of them; the lead item is the
+ * first the Overview shows as Needs you (`attentionPlacementOf`), else the first, in the Overview's
+ * Needs you order: the attempts' items (its attempt rows) first, then by priority a broken Task, a
+ * Session that waits for input and the workflow's items. A row whose workflow cannot be read stays as it is. Pure.
  */
 export function withRowAttention(
   spec: CurrentSpecRecord,
@@ -90,18 +106,45 @@ export function withRowAttention(
   const own = spec.attention;
   const session = added.sessions[0];
   const attempt = added.attempts[0];
+  // The Overview's Needs you order (attempt rows before attention rows), then the workspace's
+  // attention order (a broken Task, a Session that waits for input, the workflow's items); the lead
+  // is the first the Overview shows as Needs you, else the first of them.
+  const ordered = [
+    attempt ? { first: attempt } : undefined,
+    own?.first.priority === 'critical' ? own : undefined,
+    session ? { first: session } : undefined,
+    own,
+  ].filter((candidate) => candidate !== undefined);
   const attention =
-    own?.first.priority === 'critical'
-      ? own
-      : session
-        ? { first: session }
-        : (own ?? (attempt ? { first: attempt } : undefined));
+    ordered.find((candidate) => attentionPlacementOf(candidate.first) === 'needs-you') ??
+    ordered[0];
 
   return {
     ...spec,
     ...(attention ? { attention } : {}),
     signals: [...spec.signals.filter((entry) => entry !== workflow), signal],
   };
+}
+
+/**
+ * A wait step's Task counts with how many of its started Tasks run now, as the Overview's Now
+ * counts them: the Tasks' active works with the Sessions' facts applied (a `working` attempt whose
+ * Session waits for input is `waiting-for-owner`, {@link withSessionInput}), then those in
+ * `RUNNING_WORK_STATES`. Any other row stands as it is. Pure.
+ */
+export function withRunningTasks(
+  spec: CurrentSpecRecord,
+  works: readonly ActiveWork[],
+  sessions: readonly WorkspaceAttention[],
+): CurrentSpecRecord {
+  const workflow = spec.workflow;
+  if (workflow?.kind !== 'step' || !workflow.tasks) {
+    return spec;
+  }
+
+  const running = runningWorkCount(withSessionInput(works, waitingSessionIdsOf(sessions)));
+
+  return { ...spec, workflow: { ...workflow, tasks: { ...workflow.tasks, running } } };
 }
 
 /** Whether a row can have attention beyond its workflow's: its workflow is read and not ended. */
@@ -146,7 +189,8 @@ async function mapBounded<T, R>(
 /**
  * The visible rows with the Overview's other Requires attention items, read only for rows that can
  * have them (a readable workflow that has not ended; attempts only with a Task in progress), a few
- * Specifications at a time. A reading that fails is logged and leaves that row with its workflow's
+ * Specifications at a time; the attempts' reading also counts a wait step's running Tasks
+ * ({@link withRunningTasks}). A reading that fails is logged and leaves that row with its workflow's
  * facts: one Specification never fails the list.
  */
 export async function composeRowAttention(
@@ -157,8 +201,8 @@ export async function composeRowAttention(
     readonly log?: OverviewRowAttentionLog;
   },
 ): Promise<CurrentSpecRecord[]> {
-  const { sessionInput, attemptAttention } = sources;
-  if (!sessionInput && !attemptAttention) {
+  const { sessionInput, attempts: attemptsOf } = sources;
+  if (!sessionInput && !attemptsOf) {
     return [...specs];
   }
 
@@ -186,14 +230,14 @@ export async function composeRowAttention(
 
     const [input, attempts] = await Promise.all([
       sessionInput ? read(spec, 'waiting Sessions', () => sessionInput(spec.id)) : undefined,
-      attemptAttention && mayHaveAttempts(spec)
-        ? read(spec, 'agent attempts', () => attemptAttention(spec.id))
+      attemptsOf && mayHaveAttempts(spec)
+        ? read(spec, 'agent attempts', () => attemptsOf(spec.id))
         : undefined,
     ]);
+    const sessions = input ? permittedSessionInput(spec.id, input, context.authorization) : [];
+    // From the same reading, no other: the running Tasks of a wait step (none read, none known).
+    const counted = attempts ? withRunningTasks(spec, attempts.works, sessions) : spec;
 
-    return withRowAttention(spec, {
-      sessions: input ? permittedSessionInput(spec.id, input, context.authorization) : [],
-      attempts: attempts ?? [],
-    });
+    return withRowAttention(counted, { sessions, attempts: attempts?.attention ?? [] });
   });
 }

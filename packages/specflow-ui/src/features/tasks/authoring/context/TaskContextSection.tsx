@@ -50,6 +50,10 @@ import {
 } from './contextPresentation';
 import { UseDefaultContextDialog } from './UseDefaultContextDialog';
 import { productIcons } from '../../../../shared/product-icons';
+import { DisclosureToggle } from '../../../../shared/actions';
+
+/** The entries the collapsed list shows when none needs attention. */
+const CONTEXT_PREVIEW = 3;
 
 export interface TaskContextSectionProps {
   readonly specId: string;
@@ -83,8 +87,10 @@ export function TaskContextSection(props: TaskContextSectionProps) {
   const [showAll, setShowAll] = useState(false);
   const [adding, setAdding] = useState<AddContextKind>();
   const [restoring, setRestoring] = useState(false);
-  const all = showAll || view.attention.length === 0;
-  const visible = all ? view.rows : view.attention;
+  // Collapsed: the entries that need attention, else the first ones (owner, 2026-12-11).
+  const preview = view.attention.length > 0 ? view.attention : view.rows.slice(0, CONTEXT_PREVIEW);
+  const all = showAll || preview.length === view.rows.length;
+  const visible = all ? view.rows : preview;
   const entries = entriesOf(view);
   const save = (next: readonly TaskContextEntry[] | null, onSuccess?: () => void) =>
     edit.mutate(
@@ -228,6 +234,16 @@ export function TaskContextSection(props: TaskContextSectionProps) {
                 : t('taskAuthoring.context.showAll', { count: view.rows.length })}
             </Button>
           </div>
+        ) : view.rows.length > CONTEXT_PREVIEW ? (
+          <DisclosureToggle
+            className="w-fit text-body-sm"
+            expanded={all}
+            onClick={() => setShowAll(!all)}
+          >
+            {all
+              ? t('taskAuthoring.context.showFewer')
+              : t('taskAuthoring.context.showAll', { count: view.rows.length })}
+          </DisclosureToggle>
         ) : null}
       </div>
     </SupportSection>
@@ -401,6 +417,7 @@ function ContextEntryRow({
   const name = entryName(row.entry, names);
   const can = movable(view, row);
   const details = entryDetails(row, t);
+  const state = entryState(row, t);
   const noteId = useId();
 
   return (
@@ -408,7 +425,7 @@ function ContextEntryRow({
       name={name}
       wrap={row.entry.kind === 'instructions'}
       glyph={kindIcon[row.entry.kind]}
-      state={entryState(row, t)}
+      {...(state ? { state } : {})}
       details={details}
       spokenDetail={details.join('. ')}
       current={false}

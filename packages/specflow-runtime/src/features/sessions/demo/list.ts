@@ -1,12 +1,20 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { SessionInfo, SessionListFilter } from '@nevo/specflow-contracts/sessions';
+import type {
+  SessionInfo,
+  SessionListFilter,
+  SessionListOrder,
+} from '@nevo/specflow-contracts/sessions';
 import type { DemoCatalogue } from '../../demo-catalogue';
 import type { DemoState } from '../../../demo/state';
 import { SessionError } from '../errors';
 import type { SessionListSource } from '../http/list';
 import { createSessionCursors } from '../persistence/cursors';
 import { StoreFault } from '../persistence/encoding';
-import type { SessionListRow, SessionListSummary } from '../persistence/protocol';
+import type {
+  SessionListPosition,
+  SessionListRow,
+  SessionListSummary,
+} from '../persistence/protocol';
 import { buildDemoSessions, seededDemoAgent, type SessionSummary } from './contribution';
 import { DEMO_SEEDED_AT } from './seeded-at';
 
@@ -38,8 +46,9 @@ function guarded<T>(run: () => T): T {
 
 /**
  * The demo `GET /api/sessions` source: seeded catalogue Sessions (oldest, in catalogue order) and
- * then the Sessions allocated in this environment, newest first, with the same filters and a
- * signed cursor of the same shape. Demo Sessions are never archived and never standalone.
+ * then the Sessions allocated in this environment, newest first, with the same filters, orders and
+ * a signed cursor of the same shape. Demo Sessions are never archived and never standalone, and
+ * have no activity after their creation (the `activity` order reads their creation time).
  */
 export function createDemoSessionList(options: {
   state: DemoState;
@@ -73,6 +82,7 @@ export function createDemoSessionList(options: {
         taskIds: session.taskIds,
         readiness: readiness[session.status],
         updatedAt: DEMO_SEEDED_AT,
+        activityAt: DEMO_SEEDED_AT,
       },
       summary: {
         sessionId: session.id,
@@ -81,6 +91,7 @@ export function createDemoSessionList(options: {
         readiness: readiness[session.status],
         createdAt: DEMO_SEEDED_AT,
         updatedAt: DEMO_SEEDED_AT,
+        lastActivityAt: DEMO_SEEDED_AT,
       },
     }));
     [...options.state.sessions.values()].forEach((detail, index) => {
@@ -94,6 +105,7 @@ export function createDemoSessionList(options: {
           taskIds: [],
           readiness: 'ready',
           updatedAt: at,
+          activityAt: at,
         },
         summary: {
           sessionId: detail.sessionId,
@@ -106,6 +118,7 @@ export function createDemoSessionList(options: {
           readiness: 'ready',
           createdAt: at,
           updatedAt: at,
+          lastActivityAt: at,
         },
       });
     });
@@ -125,13 +138,36 @@ export function createDemoSessionList(options: {
     );
   }
 
+  /** Strictly after `after` in the list's order, as the store's keyset reads. */
+  function follows(row: SessionListRow, order: SessionListOrder, after: SessionListPosition) {
+    if (order === 'created' || row.activityAt === after.activityAt) {
+      return row.createdSeq < after.createdSeq;
+    }
+
+    return row.activityAt < after.activityAt!;
+  }
+
+  function compare(order: SessionListOrder) {
+    return (a: SessionListRow, b: SessionListRow) =>
+      order === 'activity' && a.activityAt !== b.activityAt
+        ? a.activityAt < b.activityAt
+          ? 1
+          : -1
+        : b.createdSeq - a.createdSeq;
+  }
+
   return {
-    async scan(filter, cursor, scanBudget) {
+    async scan(filter, order, cursor, scanBudget) {
       const after =
-        cursor === undefined ? undefined : guarded(() => cursors.listBoundary(cursor, filter));
+        cursor === undefined
+          ? undefined
+          : guarded(() => cursors.listBoundary(cursor, filter, order));
       const selected = (await entries())
         .map((entry) => entry.row)
-        .filter((row) => selects(filter, row) && (after === undefined || row.createdSeq < after));
+        .filter(
+          (row) => selects(filter, row) && (after === undefined || follows(row, order, after)),
+        )
+        .sort(compare(order));
 
       return { rows: selected.slice(0, scanBudget), hasMore: selected.length > scanBudget };
     },
@@ -142,6 +178,7 @@ export function createDemoSessionList(options: {
         .filter((entry) => wanted.has(entry.row.sessionId))
         .map((entry) => entry.summary);
     },
-    cursor: (filter, after) => Promise.resolve(guarded(() => cursors.listCursor(filter, after))),
+    cursor: (filter, order, after) =>
+      Promise.resolve(guarded(() => cursors.listCursor(filter, order, after))),
   };
 }

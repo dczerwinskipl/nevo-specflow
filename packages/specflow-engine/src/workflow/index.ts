@@ -230,6 +230,12 @@ export {
   WORKFLOW_HISTORY_LIMIT,
   type WorkflowHistory,
   type WorkflowHistoryItem,
+  RECENT_RESULTS_LIMIT,
+  recentResultsOf,
+  type RecentResult,
+  type RecentResultRun,
+  type RecentResultSubject,
+  type RecentResults,
   type AgentAttemptDependencies,
   type AgentAttemptJournal,
   type AgentAttemptRecovery,
@@ -293,10 +299,12 @@ export {
   type AgentWriteScope,
 } from './agent/scope';
 export type {
+  DraftGateDescription,
   StepContext,
   StepDescription,
   TransitionDescription,
 } from './operations/step-context';
+export { draftGateLines } from './operations/step-context';
 export { PRIOR_WORK_BRIEF_LIMITS } from './operations/prior-work';
 export {
   type StepNote,

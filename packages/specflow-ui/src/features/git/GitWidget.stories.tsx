@@ -61,13 +61,11 @@ export const Uncommitted: Story = {
     ).toBeVisible();
     await expect(within(block).queryByText('All changes committed')).toBeNull();
     await expect(within(block).getByRole('button', { name: 'Commit' })).toBeVisible();
-    // Directly under Now, before Tasks (owner review 2026-12-01).
-    const status = block.closest('[data-overview-status]')!;
-    const above = status.previousElementSibling as HTMLElement;
-    await expect(within(above).getByRole('region', { name: 'Now' })).toBeVisible();
+    // In Secondary, after Main's Tasks (Overview redesign, spec §5.1).
+    await expect(block.closest('[data-overview-column="secondary"]')).not.toBeNull();
     const tasks = within(canvasElement).getByRole('heading', { name: /^Tasks/ });
     await expect(
-      block.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_FOLLOWING,
+      block.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
   },
 };

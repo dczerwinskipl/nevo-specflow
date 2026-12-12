@@ -25,7 +25,9 @@ import { contentStateOf } from './content-state';
 import { folderContainsProtectedDocument, isProtectedDocument } from '../document-rules/protection';
 import {
   SUBJECT_FREE,
+  availabilityContextOf,
   availabilityOf,
+  registryEntryAvailability,
   type AvailabilityContext,
   type PolicyReason,
   type SubjectRefusal,
@@ -175,19 +177,12 @@ export function projectDocumentTree(input: TreeProjectionInput): DocumentTree {
   const { manifest } = input;
   const files = input.files.filter((file) => !isReservedSpecificationPath(file.path));
   const filePaths = files.map((file) => file.path);
-  const context: AvailabilityContext = {
+  const context = availabilityContextOf({
     archived: input.location === 'archive',
     ...(input.policyReason !== undefined ? { policyReason: input.policyReason } : {}),
     commits: input.commits ?? emptyCommitView(),
-    ...(input.attemptCommit !== undefined
-      ? {
-          attemptHeld:
-            input.attemptCommit.kind === 'unreadable'
-              ? ('unreadable' as const)
-              : new Set(input.attemptCommit.paths.map((path) => foldPathKey(path))),
-        }
-      : {}),
-  };
+    ...(input.attemptCommit !== undefined ? { attemptCommit: input.attemptCommit } : {}),
+  });
   const requirements = evaluateRequirements(manifest, filePaths, input.unreadableRegisteredPaths);
 
   const documents = projectDocumentNodes(input, files, context, requirements.minCountByType);
@@ -317,14 +312,12 @@ function projectDocumentNodes(
         actions: {
           ...(entry && file.kind === 'text'
             ? {
-                authoring: (() => {
-                  const fileAction = availabilityOf(context, target);
-
-                  return fileAction.available
-                    ? availabilityOf(context, { kind: 'file', path: 'specification.yaml' })
-                    : fileAction;
-                })(),
+                authoring: registryEntryAvailability(context, file.path, 'specification.yaml'),
               }
+            : {}),
+          // Accepting the initial content changes only the registry entry (a no-op once authored).
+          ...(entry
+            ? { acceptInitial: registryEntryAvailability(context, file.path, 'specification.yaml') }
             : {}),
           save: availabilityOf(
             context,

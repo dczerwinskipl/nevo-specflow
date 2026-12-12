@@ -32,16 +32,12 @@ export type ProgressPosition =
 type PositionSegment = 'before' | 'current' | 'after' | 'next' | 'completed' | 'ended';
 
 /**
- * A compact track supports a row's name (owner review 2026-12-01): the steps already passed recede
- * to a quieter neutral so the current step carries the track. Passed, current and later steps stay
- * three distinct tones.
+ * The steps declared before the current one are done (success), the current step blue, later steps
+ * the empty track: the colours of a phase bar, on every position track (owner,
+ * 2026-12-11).
  */
-const compactPositionSegmentClasses: Partial<Record<PositionSegment, string>> = {
-  before: 'bg-content-muted/45',
-};
-
 const positionSegmentClasses: Record<PositionSegment, string> = {
-  before: 'bg-content-secondary/60',
+  before: 'bg-status-success',
   current: 'bg-status-info',
   after: 'bg-progress-track',
   // Not started: the first step is outlined as the one that comes next.
@@ -243,8 +239,7 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(function Progr
             data-progress-segment={kind}
             className={cn(
               'h-full min-w-1 shrink rounded-[2px]',
-              (size === 'compact' ? compactPositionSegmentClasses[kind] : undefined) ??
-                positionSegmentClasses[kind],
+              positionSegmentClasses[kind],
               positionSegmentWidth[positionWidth][kind === 'current' ? 'current' : 'step'],
             )}
           />

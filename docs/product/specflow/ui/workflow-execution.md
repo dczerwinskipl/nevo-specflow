@@ -48,9 +48,11 @@ Specification Overview and the Tasks page are described in
    `ready`, `active`, `waiting`, `blocked`, `terminal`) and the actions allowed now. It never branches
    on step ids, never invents results and never mutates to discover actions.
 2. **Titles, not ids.** Steps, workflows, transitions and returns are shown by their title. The step id
-   and the workflow revision are detail: only in the Now block's ⋯ note ("Step implement · Standard
-   Task rev 1") and the history meta, for a Specification and a Task alike. An attempt number is
-   shown only from the second attempt on ("Attempt 2 · …").
+   and the workflow revision are detail: the step id only in the history meta, the revision only in
+   the [Workflow inspector](#workflow-inspector)'s Technical details, the history meta and the
+   Specification's Details; for a Specification and a Task alike. The Now lines name no attempt
+   number; it stays in the history and in an agent step Session's name ("Implementation · attempt
+   2"). The Workflow panel numbers a step's attempts only once it has more than one.
 3. **Only allowed actions are shown.** A disallowed action is omitted. When nothing is allowed and the
    reason is not evident, one sentence says why. Exception: **Put on hold** during an active attempt
    stays visible, disabled, with its reason ("finish or return the current step first").
@@ -78,29 +80,48 @@ In reading order:
    hold while Now shows it.
 2. **Position**: the step title, or Not started / Completed / Abandoned; on the Overview the step
    track and its label (see [Specification Overview](specification-overview.md#sections-and-order));
-   and one quiet line ("In progress since 11:18 · started by you", "Attempt 2 · …" only from the
-   second attempt on; or the first step, "First step · Design" before a Task's first start; or how
-   it continues; "Starting…" while a start is recorded). When an agent holds the step, the quiet
-   line is the **executor row** instead (`NowExecutor`, one piece for every agent state): the
-   provider's mark, the agent ("Claude Code · Opus 5.5"), the state of its work under it in its tone
-   (blue while it works, yellow while it waits for you or stopped without a result, red when its
-   outcome is unknown) and **Open session** as the text action. What acts on that attempt sits in
-   the same group, under its state: **Stop agent** (or **Stopping…**, **Stop again**; secondary,
-   small) and at most one short line ("You don't need to do anything until it finishes."), so Stop
-   reads as stopping this agent's attempt in that Session (owner review, 2026-11-27). **Something
+   and one quiet line ("In progress since 11:18 · started by you"; or the first step, "First step · Design" before a Task's first start; or how
+   it continues; "Starting…" while a start is recorded). **The Task screen is compact** (owner
+   visual review, 2026-12-11): its header is the step title with "n / m" (the step's place among
+   the Task type's steps, from the Specification projection's Task types) and **Workflow** as a
+   text action; under it one state row, the state on the left ("You're working on it · started 5
+   min ago", "Ready to start", "Agent working" with the provider) and the main action on the right
+   (the state keeps 12rem; when two actions would leave it less, they wrap under it, starting at
+   the text's left edge under the facts line, while the row's ⋯ stays in its top-right corner on
+   the title line: it belongs to the whole row, owner 2026-12-11, variant B; every NOW row on
+   both screens); before the first start the header is the
+   first step's title. Its Now has no Goal, no "Then" line and no "who acts" line. When an agent
+   holds the step, the quiet line is the **agent-work row** instead (`NowExecutor`), the same row
+   as an open attempt on the Specification's NOW (`TaskWorkRow`, owner, 2026-12-11: the same
+   information has the same representation on every screen): the state's mark (the spinner while
+   it works), the state as the Specification's `activeWorks` names it, in its tone ("Agent
+   working", "Waiting for your answer", "Ready for your confirmation", "Interrupted, needs your
+   decision", "Stopping the agent", "The agent's outcome is unknown"), one line `tool · time`
+   ("Claude Code · 6 min", "Claude Code · asked 5 minutes ago"; never the model), and the commands
+   on the right, the attempt's whole action set (no second action row): working — **Open session**
+   (the primary), **Stop agent** in the row's ⋯ ("More for ‹task›"); waiting — **Answer the
+   question** (the Session), Stop agent (⋯); stopping — Open session; unknown — **Check outcome**,
+   Open session; ready for your confirmation — **Confirm**, **Reject**, the Session in the ⋯;
+   interrupted (stopped without a result, a refused result, a Session never started) —
+   **Resume agent** (or **Retry start**) and **Take over…**, the Session in the ⋯; a return that
+   waits — **Returning…** (disabled) or **Stop again**, then Open session. A result being applied
+   reads as the agent working, as on the Specification. The note under the block says what the
+   state means (why it stopped, what Confirm applies, why the return waits). **Something
    runs, the state line says so first**: while an agent works or is being stopped, or a person's
    attempt is in progress, the title leads with the in-progress status mark of every surface (the
    blue spinner of a Task "In progress" in a list or Depends on; a state mark, never an entity
    icon): "Agent working · Review", "Stopping the agent · Review", or the step for a person's
-   attempt. An agent waiting for you, a stopped or interrupted attempt and a result waiting for
+   attempt. The compact Task Now, whose heading is the step, says it on the state row instead: the
+   mark before "You're working on it", or the agent's state in the info tone. An agent waiting for
+   you, a stopped or interrupted attempt and a result waiting for
    confirmation have no spinner: nothing runs. **Actionable readiness leads**
    (owner, 2026-11-26): a Task its dependencies hold reads **Waiting for dependencies** (clock,
-   attention tone) as its title, "Not started · First step · Implement" as the quiet line, and
+   attention tone) as its state, "Not started" as the quiet line (the compact heading names the
+   first step), and
    closes the state with "2 dependencies remaining · View dependencies ›". The domain state is
    unchanged; only the order and weight of its presentation.
-3. **What the step is for.** The Specification shows the step's purpose. A Task shows it as
-   **Goal**; without a purpose, the first paragraph of the step's instructions (three lines, **Show
-   more**); with neither, nothing. Before a Task's first start it is the first step's Goal.
+3. **What the step is for.** Neither Now repeats it: the step's purpose is on the Workflow
+   panel's current step card, and its instructions are in the Workflow panel.
 4. **Done when**: the active step's exit gates, met or not, as one checklist (the same list for the
    Specification and the Task). It is read from the step's results (`position.exits`), so it shows
    whoever runs the attempt, an agent included, when the viewer has no Finish step. A met gate is a
@@ -111,17 +132,41 @@ In reading order:
    Acceptance section"); a gate with its own declared label shows that label. The missing sections
    are named only when the label does not name exactly those ("not yet · Risks section missing").
    The Finish dialog uses the same words in the attention tone. Only a gate that cannot be met as
-   things are says why (its file is missing or cannot be read). Results that need different gates get one list each ("Done with Approved
-   when"); a result that waits for open Tasks is left out (see Open Tasks). A Task adds where the work
-   goes, "Then: Review", when every result leads to the same step (the Specification's step track
-   names the next step already). A step with no document gates (the shipped workflows declare none)
-   has no "Done when" at all, never an empty heading: a Task shows only the "Then" line, the
-   Specification nothing; no document carries a relation label then, only its content state.
+   things are says why (its file is missing or cannot be read). A gate that requires more than the
+   initial content (`content: non-baseline`) says "not yet · initial content only" while its
+   document still holds it. A gate on the drafts of a step that produces Tasks (`scope: drafts`,
+   such as the breakdown's "each draft Task's task.md is written, or its initial content accepted")
+   counts the drafts that fail it ("not yet · 2 tasks have initial content only:") and lists them
+   under its line as links to their Task screens, one per line, in Task id order: the first three,
+   then "Show N more" (four are shown in full). The links are that gate's fix, in Done when and in
+   the Finish dialog alike; no other action repeats them. A derived label of a drafts gate names
+   what each draft needs: on the Task scope (`documentType: task`) "Each draft task's scope is
+   written"; on another document type that type, with every condition the gate declares ("Each
+   draft task's Test plan document is written and has a Verification section"). A gate on one
+   document that declares both says both too ("behaviour.md is written and has an Acceptance
+   section"). Results that need different gates get one list each ("Done with Approved
+   when"); a result that waits for open Tasks is left out (see Open Tasks). Where the work goes next
+   is the Workflow panel's, not a "Then" line. A step with no document gates (the shipped workflows
+   declare none) has no "Done when" at all, never an empty heading; no document carries a relation
+   label then, only its content state.
 5. **Blocking reasons**, one line each with a link to where it is fixed (a missing required
    context entry · See Context; dependencies that can never finish). Dependencies still to finish
    are the readiness lead above, not a second line. An awaited process artifact is
    one neutral line.
-6. **Last hand-off** (the Specification and the Task, one shared component): under a divider, the
+6. **Last completed** (both screens, one component, after the actions): under a divider, the
+   label "Last completed", then the newest completed result: the step as the title on the Task
+   screen (the subject on the Overview), one facts line "result · executor · age" (on the Overview
+   "step · result · executor · age": the same information in the same form on both screens; the
+   executor is the agent's tool or the person; a rejection reads "Rejected by ‹person›", never as
+   done, without a separate executor; a `fail` result in the attention tone), then **View result ›** only when the result has feedback and **Session** when
+   the attempt has a Session the viewer may open. "N earlier results" on the label line expands the
+   others in place. The Task screen reads its own workflow history and applies the record rule the
+   workspace's `recentResults` applies (an attempt of a work step that ended with a transition,
+   confirmed, rejected or needing no confirmation; a result that waits for the owner's confirmation
+   is the step's own row, never Last completed), so both screens list the same results in the same
+   order. It is absent when there is no result. It replaces the Last hand-off below wherever it is
+   shown; the Last hand-off stays the component of the step's own row on other surfaces.
+7. **Last hand-off** (the Specification and the Task, one shared component): under a divider, the
    label "Last hand-off", then one row: a status mark and the result as its title ("Breakdown
    approved"); the row opens nothing (one chevron per block, View feedback's; the work history is
    the header's History action); under it one line each for the step
@@ -137,14 +182,43 @@ In reading order:
    wherever a result appears (the Specification's and the Task's Now, the history and the
    Feedback view): the definition's `fail` result, never the result's label. The Now of a terminal
    run shows no hand-off.
-7. **The main action**, with at most one button-styled secondary, for the Specification and the Task
+8. **The main action**, with at most one button-styled secondary, for the Specification and the Task
    alike (one rule, `nowActionPlan`). Finish step is the main action while some result can be taken.
    When every result waits for an unmet gate whose document exists, opening it is the main action
    ("Open task.md", with "Add the Verification section to task.md to finish.") and Finish step is the
-   secondary. Return to an earlier step (named "Restart Implement" when its only target is the
-   step the run is at), an unavailable Finish step, Workflow history and the step id and revision
-   are in the ⋯ menu. A lifecycle main action (Approve, Resume) replaces the workflow
-   actions and is not repeated in the header.
+   secondary. For an unmet drafts gate the fix opens its first failing draft: on the Task scope
+   **Prepare scope** (with "To finish, write the scope of each listed task or use its initial
+   content as scope." while they hold only their initial content), on another document type **Open
+   task** with that document and every condition the gate declares ("To finish, each listed task
+   needs a Test plan document with a Verification section, written or its initial content
+   accepted."); built from the gate's facts, never from a step id; at a step that produces
+   Tasks New task then stays a quiet button and is never the primary. An unavailable Finish step and Hand to agent beside another secondary are in the ⋯
+   menu, which is left out when it has nothing to hold. Beside it, **Workflow** opens the
+   [Workflow inspector](#workflow-inspector) (on the Specification Overview it is "Workflow ›" in
+   the phase heading): Return to an earlier step, the step id and the revision are there. Workflow
+   history is the page header's Activity history. A lifecycle main action (Approve, Resume) replaces
+   the workflow actions and is not repeated in the header.
+
+**Rows and the step's own Now** (see
+[Specification Overview](specification-overview.md#sections-and-order)): the Overview's work groups
+(Needs you / In progress / Next) are rows of one component: a state mark, the subject, one facts line
+"step · state · time", the agent's executor line and the row's commands beside it, each the existing
+operation. The subject's own step, on the Task page and on the Overview alike, is the Now block
+described here; an agent's attempt in it is that same row (the agent-work row above), its state
+as the title because the step is the heading. At a ready step **Run with agent** is the
+main action when an agent may do the step, and **Start myself** (the manual start) stays beside it as
+the secondary: a missing default provider or model is chosen in the agent start dialog and never
+blocks the manual start. A held Task's **Resume task** is its Needs you row's command on the
+Overview and the main action of its own Now. **One primary** per page: none while the page is stale
+or an agent's outcome is unknown (Check outcome is then a secondary button); a disabled control is
+never filled.
+
+**Stale**: when the subject's projection read fails twice in a row (counted from the last good
+read, never by the data's age), or the owner's own Refresh failed, while the last projection is
+shown, every state-changing Now command (Start, Finish step, Confirm, Reject, Stop agent, Resume
+agent, Take over, Check outcome, Re-evaluate wait) is disabled in place, points at the page's notice
+as its reason (`aria-describedby`) and none is filled; navigation (Open session, a gate's document,
+the Task links) stays live. One failed read changes nothing visible, however old the data is.
 
 The full attempt history is the Secondary (Task history, Activity history), closed by default and
 opened by the header's history toggle.
@@ -180,7 +254,13 @@ opened by the header's history toggle.
   is unavailable for that result and other results stay available. The Now block lists the gates as
   its neutral "Done when" checklist. A gate action closes the dialog but keeps its
   draft (result, feedback, artifacts) and opens the document in the Secondary; Finish step reopens the
-  dialog with the draft and evaluates the gates again.
+  dialog with the draft and evaluates the gates again. A draft Task's link under a drafts gate does
+  the same and opens that Task's screen. The dialog judges a drafts gate without the drafts the
+  owner unticks (the finish cancels them, and the Engine does not judge them): it lists only the
+  failing drafts that are kept, reads as met once none is left, and Finish becomes available when
+  that was the result's only unmet gate. Any other unmet gate still blocks, a kept draft that
+  depends on an unticked one is refused by the Engine as before, and a refusal is shown in the
+  dialog.
 - **Open Tasks.** A result that completes the Specification is unavailable while any Task is open
   (owner decision A, [ADR 0024](../../../architecture/decisions/0024-tasks-are-resources.md)): the
   dialog names each open Task with why it is open ("t-02 is in progress, t-05 waits for other
@@ -197,8 +277,9 @@ opened by the header's history toggle.
   to untick those drafts instead of naming them as open. A refused finish (the Tasks changed after
   the projection was read) shows the same explanation. Abandon remains the way to end a
   Specification with open Tasks.
-- **Return to an earlier step.** The projection's allowed steps and the reason, required when the
-  return requires it.
+- **Return to an earlier step.** Opened from the Workflow inspector (and from a NOW attention row
+  that asks for it): the projection's allowed steps and the reason, required when the return
+  requires it.
 - **First start of a Task** confirms what will be pinned: Task Type, workflow and revision, first step.
   Confirming sends the previewed revision; when the workflow changed in between, nothing starts and the
   dialog shows the new revision and the change ("Not started: the workflow changed just now", **Start
@@ -208,13 +289,108 @@ opened by the header's history toggle.
   and saying the Task cannot start until it is fixed. Awaited process artifacts give no warning.
 - A wait step has no Finish: it settles by itself; only Return is offered when allowed.
 
+## Workflow inspector
+
+**Workflow** in a Now block (a Specification's or a Task's) and the workflow title in the
+Specification's Details open the subject's Workflow inspector: the Secondary on split layouts, its
+own stacked screen with "Back to <screen>" on Narrow. Its header is the workflow's name ("Build
+and review", "Feature specification"). It reads only what exists (the subject's projection, its
+`/workflow/history`, and the steps: the Specification projection's `outline.steps`, a Task read's
+definition section) and changes nothing except through Return, the existing command. It explains
+the process, not the whole execution record (owner's visual review, 2026-12-11): one vertical
+stepper of the declared steps in declared order, never drawn as progress.
+
+- **Done and future steps** show their state icon (done: a check; to come: a grey dot) and name
+  only. Their chevron opens the rest: the step's goal (a Task's definition carries one per step),
+  its finished attempts (result → where it went, who and when; "After Changes requested in
+  Review" when an attempt ran again) and where its results lead ("Changes requested →
+  Implementation", a direction glyph, never a button): listed for a step still to come, and for a
+  done step after its attempts behind the current step's collapsed **Possible outcomes**, so the
+  results it did not take stay known. A step still to come that ran before says how it last ended
+  ("Changes requested in previous attempt"). The Specification's steps other than the current one
+  carry titles and their attempts only: today's reads give no goals or results for them.
+- **The step the run is at** is the one card, on a soft background, with only what explains the
+  situation: its name, "Attempt N" from the second attempt on, its state ("Agent working",
+  "You're working on it", "Result waits for your confirmation", "Next to start"; the agent by
+  its provider only), its goal, **Possible outcomes** (collapsed, so the card keeps its height;
+  each result → where it leads, "Ready for review → Review"; only when the read names them, a
+  Task's steps), the wait step's Task progress as the Specification's NOW reads it
+  ("5 of 12 tasks done" with the same small bar and tones: done, running, started, the rest,
+  cancelled and ended apart), from the same workspace read, never a count of its own (the
+  projection's wait counts a cancelled Task as closed over every Task); without that read, the
+  Tasks that keep it waiting ("7 tasks still open"), and
+  "Continues when all tasks are done or cancelled.", on a second attempt why it came back (the
+  hand-off's result, "Changes requested", in the attention tone for a `fail` result) with
+  **View feedback** when it left feedback, the agent's proposed result with "Confirm or reject it
+  in Now." (Confirm and Reject stay in Now), **Earlier attempts N** (collapsed) and Return.
+- **Return** is the only operation: "Return to Design…" for one target, "Return to an earlier
+  step…" for several, opening the Return dialog (its reason is optional unless the target requires
+  one). A return to the step the run is at restarts it and is named so ("Start Review again…"),
+  never "Return to" where it already is. When Return cannot be sent now it stays visible,
+  disabled, with why under it: the page could not be read again (stale), the agent's work is being
+  committed, the agent is stopping, the agent's outcome is unknown, or a return is already
+  requested.
+- **Execution history ›** pushes the subject's existing history (the Specification's Activity
+  history, the Task's history) over the inspector; Back returns to it. **Technical details**
+  (collapsed) holds the only technical metadata, one row each with the label on the left and the
+  value on the right: Identifier (the workflow id), Version and Revision, shortened to its first 8
+  characters with a copy action that copies all of it. It does not repeat the steps or where their
+  results lead: the stepper above shows them (Possible outcomes on the current step and on a done
+  step opened, the list on a step still to come opened).
+- An ended run says Completed or Abandoned above the steps. Steps that could not be read (only
+  the current step is shown), attempts that could not be read and older attempts left out by the
+  history read are each said in one line.
+
 ## Full Task (`/specs/:specId/tasks/:taskId`)
 
-Back to the Tasks page; the header (Narrow) or the trail's last item (Wide) names the Task by its icon
-and key, the body by its title, then "[Task] Task · Task Type" (see
-[Page identity](interaction-model.md#page-identity-and-product-icons)), the preparation notice (draft, cancelled
-with its reason, or on hold with its reason when Now is not shown), the summary, then the sections **Workflow** (the Now block; omitted when
-cancelled), **Documents**, **Context** and **Depends on**. Task history is the Secondary.
+Back returns to where the Task was opened from: opened from the Specification Overview, it steps
+back to the Overview visit (its scroll kept, focus on its title); opened from the Tasks page, it
+steps back to that page with its filter; otherwise (a deep link, a reload of one, another tab) it
+leads to the unfiltered Tasks page. The Narrow Back label and the Wide trail's parent name the same
+screen, and a Back never loops. The header (Narrow) or the trail's last item (Wide) names the Task
+by its icon and key. The identity leads: the title, then "[Task] Task · Task Type" with the copyable key on the
+same line (see [Page identity](interaction-model.md#page-identity-and-product-icons)), the
+preparation notice (draft, cancelled with its reason, or on hold with its reason when Now is not
+shown), the summary on one line with **Show more** when it runs past it (Show less folds it back),
+and the **Task scope** row. Below the identity the page has two regions, arranged by the
+[Overview's rule](specification-overview.md#one-or-two-columns) (Main and a 320 px Secondary side by
+side from 1040 px of content width, down to 1024 px shrinking; one column with Secondary last below):
+
+- **Main** — **Now** (the Now block; omitted when cancelled), then **Sessions**.
+- **Secondary** — **Depends on**, **Documents**, **Context**, **Notes** and **Repository**.
+
+Task history opens beside the page as the workspace's Secondary.
+
+- **Task scope.** One row for the Task's existing `task.md`: the document glyph, **Task scope** in
+  the link style, the edit pencil, and a disclosure chevron (down; up while open, `aria-expanded`).
+  The label and the chevron expand `task.md` in place, rendered as markdown under a small
+  `task.md` caption (a first heading that only repeats the Task's title is left out). A `task.md`
+  that still holds only its initial content says **Initial content only** instead of the file name;
+  when a gate needs it, the state names the step in the attention tone while that gate refuses what
+  its run waits for now (**Initial content only · needed for Break the solution down**; the
+  breakdown's drafts gate comes from the Specification's projection, a gate of the Task's own run
+  from the Task's). The disclosure still shows that initial content. After the state, every such
+  `task.md` (gate or not) offers **Use as scope** (Polish "Akceptuj zakres"), a text action: it
+  accepts the initial content as it is (`accept-initial`; the file does not change), with no
+  confirmation, and reads "Saving…",
+  disabled, until the refreshed listing says so. Afterwards the row reads like any prepared scope,
+  with no label of its own (the commit is the record). A reason known before the press (an agent's
+  uncommitted work, the Git policy: the listing's `actions.acceptInitial`) is said under the row
+  instead of the action; another change in progress (`busy`) does not withdraw it, and a refusal
+  after the press is said under the row in the danger tone with Use as scope offered again. The
+  pencil opens the existing document editor in the Secondary, as a Documents row does; where the
+  Task's documents cannot be saved (an archived Specification) the pencil and Use as scope are
+  absent and the reason shows in place. `task.md` stays the first Documents row.
+- **Sessions.** The Task's Sessions (`GET /api/sessions?specId=&taskId=&order=activity`), the ten
+  with the latest activity, on the [Sessions list](specification-sessions.md#rows) row. **All
+  sessions** shows only when the read has more (`nextCursor`) and opens the Sessions page filtered
+  to the Task; **New session** (the header's `+`, when the start is offered) creates the Session with
+  this Task (`taskIds: [taskId]`). Without a Session: "No sessions for this task yet". Forbidden and
+  unreadable reads are said in place (Retry for the latter); with Sessions turned off the section
+  is left out.
+- **Notes.** The agent notes about this Task ([Notes](specification-notes.md#task-notes)); hidden
+  while it has none.
+- **Repository.** The Specification's checkout, where the Task's work is uncommitted.
 
 - **Placement.** Structured facts are edited where they are read, in these sections (no edit mode);
   documents open in the **Secondary** editor, several as tabs. On Narrow a document is a pushed page
@@ -237,7 +413,9 @@ cancelled), **Documents**, **Context** and **Depends on**. Task history is the S
   ([document state](documents-tree.md#document-state-label)): the content state from the
   Task document listing (**Initial content only**, also for a generated `task.md` nobody edited yet)
   and the relation from the Task's own projection, with "this step" for the Task's active step
-  (**Needed to finish this step** while `task.md` lacks a section its finish needs). A file that is
+  (**Needed to finish this step** while `task.md` lacks a section its finish needs). A draft's
+  `task.md` that the Specification's step needs keeps the short **Initial content only** here, as in
+  the Specification's Documents list; the Task scope row above names that step. A file that is
   not on disk shows **File missing** and opens nothing. New document; Rename
   and Delete in the row menu, none for `task.md`. While the context is the Task's own list, New
   document says that the new document is not added to it ("Add it from Context if a step should
@@ -245,11 +423,12 @@ cancelled), **Documents**, **Context** and **Depends on**. Task history is the S
 - **Context.** The effective list in declared order. Kinds: Task document, Specification document, Project
   document, Code path (with its current match count) and Instructions, each Required or Optional with an
   optional note. Each entry is the shared document row named by its file name (`overview.md`, not the
-  document title), with its kind and note in the tooltip and a trailing label: **Always first**
-  (`task.md`), **Required** or **Optional**, or the problem with its short reason, visible at every
-  width (**Not found · required**, **Not found · optional**, **Not registered · required**,
+  document title), with its kind and note in the tooltip and a trailing label: **Required** or
+  **Optional**, or the problem with its short reason, visible at every width (**Not found · required**, **Not found · optional**, **Not registered · required**,
   **Awaited · needed to start**). Trailing labels line up: while the context is
-  editable every row keeps the `⋯` slot. Above the rows a short label says which list it is,
+  editable every row keeps the `⋯` slot. In a narrow row (the 320 px Secondary column, a phone)
+  the label sits on its own line under the name, so the name is never cut for it. The section opens with what the list is, "Context paths
+  of this task, in order"; under it a short label says which list it is,
   **Default context** or **Own context list**, with an info button (the size of the row buttons)
   that opens the explanation in a popover, by click or tap: what context is, by state (before the
   first start "Inputs this task needs before it starts, in the order they are read", once started
@@ -284,7 +463,10 @@ cancelled), **Documents**, **Context** and **Depends on**. Task history is the S
   would create a cycle"; cancelled; broken) in a collapsed **Unavailable tasks · N** group, each with
   its reason. With no Task to add the available group says "No task can be added now." A list longer
   than a Select's (8) has a search that filters both groups. The confirm names the count ("Add 2
-  dependencies"). After the first start dependencies are fixed (a note, no add action).
+  dependencies"). After the first start, when the Engine no longer allows
+  the edit, dependencies are fixed: no standing note (owner, 2026-12-11). The section's `+` stays
+  in place, unavailable, and pressing it says "Dependencies are fixed once the task has started."
+  (also its accessible description); the rows have no remove action.
 - **One picker.** Add dependencies, New task's Depends on, and Add context's Specification and
   project documents use the same picker (the available items, then the collapsed unavailable ones
   with their reason, a search over a long list); Add context's confirm names the count too ("Add 2
@@ -294,7 +476,11 @@ cancelled), **Documents**, **Context** and **Depends on**. Task history is the S
   changes** and **Load the latest version**, edits kept; section edits that meet a newer revision show
   the same alert.
 - **New task** (Overview header, Tasks page): Task Type (only the types the effective policy allows,
-  each with its workflow and steps), Title, Summary, Depends on. It creates a draft.
+  each with its workflow and steps), Task id, Title, Summary (a short line for the task list: "Write
+  the detail in Task scope."), **Task scope (optional)** and Depends on. Task scope is a markdown
+  field of four lines to start with, resizable, always shown; what is typed is sent as the Task's
+  first `task.md` (`document`), as typed. Left blank, nothing is sent and the Task starts from the
+  initial content made from its title and summary. It creates a draft.
 
 **Lifecycle actions** (the projection decides; this is the rule they follow):
 
@@ -441,7 +627,8 @@ AI.
 
 Every screen names an agent the same way, **"Claude Code · Opus 5.5"**: the tool (the provider:
 Claude Code, Codex, ...), then the model (owner, 2026-11-26). One formatter (`agentDisplayName`)
-serves the Now block (its position line, Last hand-off and the result waiting for the owner), the
+serves the Now block (Last hand-off and the result waiting for the owner; the executor row names
+the provider alone, its model is in the Session), the
 Activity history and the Task history, the Run with agent dialog, and the attempt's commit message
 says it the same way ("by agent Claude Code · Opus 5.5"). Each part comes from one source order:
 **what the attempt or its Session actually ran first, the catalogue after it, the id last.**
@@ -590,38 +777,37 @@ The Now block reads the attempt again every few seconds while the agent works, i
 run, a return waits, its result is being applied, or Continue waits only for SpecFlow's first check
 of the provider after a restart.
 
-- **Working**: the title reads "Agent working · <step>" after the blue spinner; the executor row
-  names the agent and, under it, the attempt ("Attempt 2 · agent working since <time>", blue), with
-  **Open session** beside it and **Stop agent** (secondary, small, stop icon) under the state, then
-  "You don't need to do anything until it finishes.". Goal, "Done when" and the hand-off stay as for
-  a person's attempt; the viewer has no Finish step and the action row is empty. The ⋯ menu stays.
-  While the agent waits for you (a question or a permission), the title is the step without the
-  spinner, the state is yellow, Stop agent stays in the executor group and the action row holds
-  the way to answer in the Session.
-- **Stopping**: "Stopping the agent · <step>" with the spinner, "Attempt 2 · stopping the agent ·
-  <Session>", **Stopping…** (disabled, busy) in the executor group and an
+- **Working**: the agent-work row reads "Agent working" (blue, the spinner), "Claude Code ·
+  6 min", with **Open session** (the primary) and **Stop agent** in the row's ⋯. Goal, "Done when"
+  and the hand-off stay as for a person's attempt; the viewer has no Finish step and there is no
+  other action. The header's ⋯ menu stays when it holds an operation.
+  While the agent waits for you (a question or a permission), the row reads "Waiting for your
+  answer" (yellow, "asked … ago") with the way to answer in the Session as its primary and Stop
+  agent in its ⋯.
+- **Stopping**: the row reads "Stopping the agent" (neutral, the spinner) with Open session, and an
   info note with a spinning icon: the step stays locked until SpecFlow sees the agent's process has
   ended; then you can continue or return. It never says stopped before that proof. The ⋯ menu is
-  gone.
-- **Return requested**: Return in ⋯ during an agent attempt is a request. The Runtime stops the
-  agent and the step goes back only once its process is proven ended. Until then: "Attempt 2 ·
-  return requested · waiting for the agent to stop · <Session>", **Returning…** (disabled) and an
+  gone and Return in the Workflow inspector waits, saying why.
+- **Return requested**: Return in the Workflow inspector during an agent attempt is a request. The Runtime stops the
+  agent and the step goes back only once its process is proven ended. Until then the row reads
+  "Stopping the agent" with **Returning…** (disabled) and an
   info note: the step goes back to <target step> only once the agent's process has ended, so nothing
-  it still writes is lost or mixed into the next attempt. The ⋯ menu is gone. If stopping failed, an
+  it still writes is lost or mixed into the next attempt. The ⋯ menu is gone and the inspector's
+  Return says a return is already requested. If stopping failed, an
   attention note says the agent may still be working and the return waits, with **Stop again** in
-  the executor group. Once
-  the agent has stopped, the line reads "return requested · the agent has stopped" and the note
-  says the return applies when you next act on this step (choose Return in the menu, which stays).
+  the row. Once the agent has stopped, the row reads "Interrupted, needs your decision" and the
+  note says the return applies when you next act on this step (choose Return… in Workflow).
   A refused return shows "The return to <target> was not applied: <reason> (<code>). The attempt
   stays as it is."
-- **Outcome unknown** (the agent's process may still run): "Attempt 2 · the agent's outcome is
-  unknown · <Session>", a danger note (alert): SpecFlow cannot tell whether the agent is still
+- **Outcome unknown** (the agent's process may still run): the row reads "The agent's outcome
+  is unknown" (red, "started … ago") with **Check outcome** and Open session, a danger note (alert): SpecFlow cannot tell whether the agent is still
   working; nothing can be saved in the checkout it works in until that is known (this
   specification's steps, documents and tasks, those of other specifications in the same checkout,
   and changes to the project's workflow definitions; specifications in their own worktrees go on);
   **Check outcome** (main) asks the machine running SpecFlow again; if it still cannot tell, end the
   agent's process there, then check again. Distinct from Stopping: nobody asked it to stop, and it
-  blocks its whole checkout, not one step. The ⋯ menu is gone. An agent SpecFlow stopped itself
+  blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
+  until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
   once it is proven ended the attempt is **Stopped without a result**, with the reason in its
   Session.
@@ -641,13 +827,15 @@ Every other subject in the same checkout shows one note above its own content in
 
 ### After the agent stops
 
-- **Stopped without a result**: "Attempt 2 · the agent stopped without a result at <time> ·
-  <Session>"; an attention note "The agent stopped without proposing a result." with what Continue
+- **Stopped without a result**: the row reads "Interrupted, needs your decision" (yellow,
+  "stopped … ago"); an attention note "The agent stopped without proposing a result." with what Continue
   and Take over do; a quiet line "Kept so far: <documents as links> and N changed files. **See the
   attempt**", where a Task's documents are named with the Task's title ("Kept so far: Sign-in
   screen: task.md, screens.md; Audit log: task.md", since every Task has its own `task.md`; the
   titles come from the Specification's Tasks and the drafts the attempt produced, bare names only
-  when a title is not known). Actions **Continue** (main) and **Take over** (secondary); Return stays in ⋯.
+  when a title is not known). The row's **Resume agent** (main) and **Take over** (secondary), the
+  Session in its ⋯; Return stays
+  in the Workflow inspector.
   **Continue** opens a small dialog "Continue <step>" whose description also names the session's
   work mode ("The agent works in the Auto mode.") when the provider lists it, with an optional
   **Note for the agent** (at most 4000 characters) and Cancel / **Continue** (**Continue with the note** once a note is
@@ -659,18 +847,21 @@ Every other subject in the same checkout shows one note above its own content in
   block as before and opens nothing. Closing the dialog while the Continue is sent, leaving the
   screen or switching to another subject opens nothing (the Continue itself still goes through).
   The Activity history lists each note under its attempt ("Your note for the agent: …").
-- **Did not start** (its Session could not be created): "Attempt 2 · the agent did not start"; an
+- **Did not start** (its Session could not be created): the row reads "Interrupted, needs your
+  decision"; an
   attention note says it has done nothing yet. The main action reads **Retry start** instead of
   Continue; a Retry start that went through opens the Session as Continue does, unless the owner left
   the screen or switched to another subject meanwhile.
-- **Result refused when it was applied**: "… the agent's result was not accepted"; a danger note
+- **Result refused when it was applied**: the row reads "Interrupted, needs your decision"; a
+  danger note
   (alert) "The agent proposed <result>, and SpecFlow did not accept it:" with one bullet per reason
   in plain words (a changed file the agent did not list; a file without a document type, "Give it a
   type or delete it"; a file SpecFlow wrote that was edited outside it; a Git repository inside the
   checkout; a condition not met; Tasks still open; otherwise the code), then what Continue and Take
   over do. Same actions.
-- **Being applied**: "Attempt 2 · the agent proposed a result"; an info note with a spinning icon
-  ("The agent proposed <result>. SpecFlow is applying it."); Continue is disabled.
+- **Being applied**: the row reads "Agent working" with Open session, as the Specification's row
+  says it; an info note with a spinning icon ("The agent proposed <result>. SpecFlow is applying
+  it."); Resume agent is not offered meanwhile.
 - **Continue refused, files changed since the agent stopped**: shown before the click: an attention
   note "The agent cannot continue: N files changed since it stopped." with the paths and "SpecFlow
   never counts someone else's edits as the agent's work. Undo these changes, or commit them
@@ -678,7 +869,7 @@ Every other subject in the same checkout shows one note above its own content in
   step yourself." with **Check again** inside the note. **Continue** is disabled; **Take over**
   stays. There is no "keep as the agent's" action.
 - **Continue refused, its session is gone**: "The agent cannot continue: its session no longer
-  exists." SpecFlow does not start another in its place: take over, or return from the ⋯ menu. The
+  exists." SpecFlow does not start another in its place: take over, or return from Workflow. The
   Session title is struck through. Any other reason Continue is refused shows the same blocker
   alert as the dialog.
 - **Kept work**: nothing is undone or discarded. The kept-work line links the Task's documents (the
@@ -784,7 +975,7 @@ far the workflow moved since (the next step running, the workflow completed, lat
 | What finished, with what result ("Implementation · Done") | the finished attempt's record                                          |
 | Who the work was handed to ("Handed off to: Review")      | the transition it performed (`transitionTarget`)                       |
 | Where it goes on (recipient and Session)                  | the actor of the target step's attempt right after it, once it started |
-| "Task workflow completed" and **Open the Task**           | only an attempt whose transition ended the workflow                    |
+| "Task workflow completed" and the ways on                 | only an attempt whose transition ended the workflow                    |
 | "Returned to Implementation"                              | the owner's Return, its own record                                     |
 
 The history's attempt items carry `transitionTarget` (`{kind: 'step', step, stepTitle}` or
@@ -807,7 +998,16 @@ their line (under it on a narrow phone):
 - the owner **returned** the work before the next step started: "Handed off to: Review" and
   "Returned to Implementation"; returned during the attempt: "Returned to Implementation";
 - the attempt **completed the workflow**: "Task workflow completed" (or Specification, or
-  abandoned) and **Open the Task** (or the Specification), only in that attempt's Session.
+  abandoned), only in that attempt's Session, and the ways on: **Open the
+  Specification** first, the one bordered (secondary) button of the records since nothing waits
+  here, then **Open the Task** as a link; a Specification's attempt has Open the Specification
+  only.
+
+The ways on are also on the record of the Session's **last** attempt when it handed
+its work to the next step and nothing waits above the Composer: **Open the Specification** as the
+button, then **Open the Task** as a link. Beside a decision or a start the notice above the
+Composer offers (Confirm and Reject, Run agent), both are links on a line of their own; a viewer
+gets links only.
 
 In Polish the UI
 calls a workflow attempt "próba" everywhere (the brief's header "Review · próba 3" included). Four states are worded apart, and "done" or "completed" is never said before the
@@ -815,7 +1015,8 @@ workflow took the result:
 
 - **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving
   the result" with the compact busy mark after the words): no action. If saving failed: "The result
-  was not saved" and **Open the Task** (Retry commit is in the Now block).
+  was not saved", **Open the Task** (Retry commit is in its Now block, so that route stays the
+  button) and **Open the Specification** as a link.
 - **The agent finished, its result waits for the owner's confirmation** ("Implementation · The
   agent finished", "Result to confirm: Design approved ›", one short line "Confirming moves to
   Review." or "Confirming completes the workflow.", and one more only when Confirm does more than
@@ -825,9 +1026,10 @@ workflow took the result:
   Now block's own actions with the same rules, Reject dialog, stale protection (Confirm names the
   step, the attempt and the digest of what it applies as shown) and disabled state while the
   attempt commit runs or failed. While the commit runs the line says "Saving the result" and no
-  decision is offered; once it failed, "The result was not saved" and **Open the Task** (Retry
-  commit is in the Now block). The result's name opens its preview (below), where the owner reads
-  what Confirm applies before deciding; a viewer gets the preview and Open the Task. The Now block
+  decision is offered; once it failed, "The result was not saved", **Open the Task** (Retry
+  commit is in its Now block) and **Open the Specification** as a link. The result's name opens its preview (below), where the owner reads
+  what Confirm applies before deciding; a viewer gets the preview and the links Open the
+  Specification and Open the Task. The Now block
   keeps Confirm and Reject too: the Session adds a path, it does not move it.
 - **The step is done and the workflow moved on**: three short lines and one action. "Implementation
   · Done" (the step and the result as the workflow definition names them, in the quiet colour: a
@@ -861,8 +1063,10 @@ workflow took the result:
   explained by the dialog before anything is sent, and where the owner may choose one the dialog
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held
   by an agent's commit in the Specification says why in place of the quiet line: "Waiting for
-  another agent's work to be saved" while it runs (no action; it comes back by itself), "Another
-  agent's work was not saved – retry it from its step" with **Open the Task** when it failed. Once
+  another agent's work to be saved" while it runs (nothing to do here, so **Open the
+  Specification** leads with Open the Task as a link; it comes back by itself), "Another
+  agent's work was not saved – retry it from its step" with **Open the Task** and **Open the
+  Specification** (a link) when it failed. Once
   the next step started, ran or the workflow ended, nothing here acts: the attempt's hand-off record
   (above) says where its work went.
 
@@ -960,7 +1164,8 @@ confirmation.") with only Open the Task. It reads nothing of its own.
 block** (its heading, by the page's section
 anchor): the route scrolls it into view and moves focus to it once it rendered, waiting a few
 seconds for the page's data. Navigating on (or leaving) before then drops the wait, so focus never
-jumps afterwards. A view-only Session gets only the quiet Open the Task link.
+jumps afterwards. A view-only Session gets only quiet links: Open the Specification and, for a
+Task's Session, Open the Task.
 
 ### The attempt commit
 
@@ -1003,7 +1208,8 @@ The attempt is finished and committed before the owner decides. The agent's Sess
 Confirm and Reject in its notice, with a preview of the result
 ([Continue from the agent's Session](#continue-from-the-agents-session)); this block keeps them.
 
-- "Waiting for your confirmation · the agent finished <time> · <Session>"; under the step's purpose
+- The agent-work row reads "Ready for your confirmation" (yellow, "Claude Code", no time: one line on a phone)
+  with **Confirm** (main) and **Reject**, the Session in its ⋯; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,
   the agent and the time on their own lines, what its commit holds, in the info tone, and View
   feedback, which opens the [Feedback view](#feedback) of that attempt), then an info note with what Confirm applies ("Confirming approves the 5 draft tasks
@@ -1012,7 +1218,7 @@ Confirm and Reject in its notice, with a preview of the result
   when it ends the run). When the owner wrote to the agent and it finished before getting some of
   it (`notDelivered`, ADR 0026 D23), an attention note lists those messages ("Not delivered to the
   agent before it finished:") with **Send back to the agent with Reject**, which opens Reject with
-  them as its feedback. Actions **Confirm** (main) and **Reject**.
+  them as its feedback.
 - **Confirm** applies the transition and its effects as the owner, an ordinary owner write. While the
   attempt commit is pending or has failed, **Confirm and Reject are both disabled** (a Reject would
   write the run into the agent's uncommitted work) and one note explains why for both in plain
@@ -1084,9 +1290,11 @@ history, and Back returns to the history. It is not a route.
   agentowi", the one secondary, `bot` icon). When the row already has another secondary (an unmet
   gate's fix beside Finish step), Hand to agent is in the ⋯ menu instead: never three buttons. A step
   the agent does not do never offers it.
-- The who-acts line says it: "You are doing this step: do the work and finish it, or hand it to the
-  agent to go on." (after Take over: "… do the rest yourself and finish it, or hand it back to the
-  agent in a new attempt.").
+- On the Specification's Now the who-acts line says it: "You are doing this step: do the work and
+  finish it, or hand it to the agent to go on." (after Take over: "… do the rest yourself and finish
+  it, or hand it back to the agent in a new attempt."). The compact Task Now has no who-acts line:
+  its two actions say it. When the agent cannot run now, both say why before the click, in one line
+  ("Hand to agent cannot run now: No agent is chosen for …").
 - It opens the Run with agent dialog with its own words: "Hand to agent: <step>", "Your attempt N of
   this step ends here, and the agent goes on with the step in a new attempt: …", the primary **Hand
   to agent** ("Handing over…"). Everything else is Run with agent's: the check when it opens, the

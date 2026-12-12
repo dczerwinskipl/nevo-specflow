@@ -41,6 +41,17 @@ import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const TELEMETRY_PUBLICATION_RETRY_MS = 1000;
+/**
+ * The change kinds that are meaningful Session activity and move `activity_at`: a Turn (start,
+ * settle, failure, cancel, restart recovery), a conversation entry, an interaction and a tool work
+ * item. Not `session` (rename, archive, unarchive) and not `telemetry`.
+ */
+const ACTIVITY_KINDS: ReadonlySet<SessionChange['kind']> = new Set([
+  'turn',
+  'conversation',
+  'interaction',
+  'work',
+]);
 
 /** Separate Worker entry: imported surface checks must not acquire a database. */
 export async function runSessionWorker(): Promise<void> {
@@ -222,6 +233,22 @@ export async function runSessionWorker(): Promise<void> {
     run('DELETE FROM events WHERE session=? AND seq<=?', event.sessionId, event.eventSeq - 10000);
     run('DELETE FROM events WHERE session=? AND at<?', event.sessionId, Date.now() - 86400000);
     saveSession(s);
+    if (ACTIVITY_KINDS.has(kind)) {
+      touchActivity(event.sessionId);
+    }
+  }
+
+  /**
+   * Moves the Session's last meaningful activity (the `activity` list order) and its association
+   * copy, in the caller's transaction. It never decreases: a clock step back cannot move a Session
+   * down the list.
+   */
+  function touchActivity(sessionId: string): void {
+    run('UPDATE sessions SET activity_at=MAX(activity_at,?) WHERE id=?', now(), sessionId);
+    run(
+      'UPDATE session_associations SET activity_at=(SELECT activity_at FROM sessions WHERE id=?1) WHERE session=?1',
+      sessionId,
+    );
   }
 
   const content = createContentStorage({ get, all, run });
@@ -798,19 +825,27 @@ export async function runSessionWorker(): Promise<void> {
         );
       }
 
+      const order = c.order ?? 'created';
+
       return catalogue.list(
         c.filter,
-        c.cursor !== undefined ? cursors.listBoundary(c.cursor, c.filter) : c.after,
+        order,
+        c.cursor !== undefined ? cursors.listBoundary(c.cursor, c.filter, order) : c.after,
         c.scanBudget,
       );
     }
 
     if (c.op === 'list-cursor') {
-      if (!Number.isSafeInteger(c.after) || c.after < 1) {
+      const order = c.order ?? 'created';
+      if (
+        !Number.isSafeInteger(c.after.createdSeq) ||
+        c.after.createdSeq < 1 ||
+        (order === 'activity' && (typeof c.after.activityAt !== 'string' || !c.after.activityAt))
+      ) {
         fail('SESSION_INPUT_INVALID', 'Invalid Session list cursor position.');
       }
 
-      return cursors.listCursor(c.filter, c.after);
+      return cursors.listCursor(c.filter, order, c.after);
     }
 
     if (c.op === 'summaries') {
@@ -921,7 +956,7 @@ export async function runSessionWorker(): Promise<void> {
           },
         };
         run(
-          'INSERT INTO sessions(id,project,seq,ordinal,data,native,created_seq,archived_at,readiness,updated_at,provider) VALUES(?,?,?,?,?,NULL,?,NULL,?,?,?)',
+          'INSERT INTO sessions(id,project,seq,ordinal,data,native,created_seq,archived_at,readiness,updated_at,provider,activity_at) VALUES(?,?,?,?,?,NULL,?,NULL,?,?,?,?)',
           id,
           options.projectId,
           0,
@@ -931,9 +966,10 @@ export async function runSessionWorker(): Promise<void> {
           s.snapshot.session.readiness,
           date,
           s.snapshot.session.providerId,
+          date,
         );
         if (c.association) {
-          associations.write(id, createdSeq, c.actor, c.association, Date.now());
+          associations.write(id, createdSeq, date, c.actor, c.association, Date.now());
         }
 
         telemetry.create(s);

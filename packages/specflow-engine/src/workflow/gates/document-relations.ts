@@ -7,7 +7,8 @@ import {
   gateScope,
   type GateScopeRef,
 } from './evaluate';
-import type { GateDocuments } from './read';
+import type { GateDocument } from './evaluate';
+import type { GateDocuments, GateDrafts } from './read';
 
 /**
  * How the workflow uses one document now (A6 "relation"): `needed-to-finish` (an unmet exit gate of
@@ -69,12 +70,14 @@ function appliesToEveryFinish(step: WorkStep, gate: DocumentGate): boolean {
  * nothing. An exit gate that applies only to some results (`when`) is not needed to finish: unmet
  * it relates nothing, satisfied it is `used`. A document named by several gates keeps the strongest
  * relation, then the first gate: the active step's before the next step's, each in declared order.
- * Reads only.
+ * A `drafts` gate is read on each draft of its step (`draftsFor`) as if it were the Task's own gate,
+ * so it relates the documents of each draft Task. Reads only.
  */
 export async function documentRelationsOf(
   documents: GateDocuments,
   subject: WorkflowSubject,
   steps: RelationSteps,
+  draftsFor: (step: WorkflowStep) => GateDrafts | undefined = () => undefined,
 ): Promise<DocumentRelation[]> {
   const chosen = new Map<string, DocumentRelation>();
   const read = async (
@@ -85,49 +88,72 @@ export async function documentRelationsOf(
     for (const gate of gates) {
       const conditional =
         phase === 'exit' && step.kind === 'work' && !appliesToEveryFinish(step, gate);
-      const scope = gateScope(subject, gate);
-      const found = await documents.documentsOfType(scope, gate.documentType);
-      const status = evaluateDocumentGate(gate, scope, found);
-      if (status.status === 'unsatisfied' && conditional) {
-        continue;
-      }
-
-      const named =
-        status.documentId !== undefined
-          ? [status.documentId]
-          : found.filter((document) => !document.present).map((document) => document.id);
-      const relation: DocumentRelationKind =
-        status.status === 'satisfied'
-          ? 'used'
-          : phase === 'exit'
-            ? 'needed-to-finish'
-            : 'needed-to-start';
-      for (const documentId of named) {
-        const key = JSON.stringify([scope.kind === 'task' ? scope.taskId : null, documentId]);
-        const held = chosen.get(key);
-        if (held !== undefined && STRENGTH[held.relation] <= STRENGTH[relation]) {
+      for (const { scope, found } of await readingsOf(step, gate)) {
+        const status = evaluateDocumentGate(gate, scope, found);
+        if (status.status === 'unsatisfied' && conditional) {
           continue;
         }
 
-        chosen.set(key, {
-          scope,
-          documentId,
-          relation,
-          blocksNow: relation !== 'used' && phase !== 'start-later',
-          step: { id: step.id, title: step.title, active: phase === 'exit' },
-          gate: {
-            id: status.id,
-            label: status.label,
-            labelDeclared: status.labelDeclared,
-            documentType: status.documentType,
-            requiredSections: status.requiredSections,
-            ...(status.missingSections !== undefined
-              ? { missingSections: status.missingSections }
-              : {}),
-          },
-        });
+        const named =
+          status.documentId !== undefined
+            ? [status.documentId]
+            : found.filter((document) => !document.present).map((document) => document.id);
+        const relation: DocumentRelationKind =
+          status.status === 'satisfied'
+            ? 'used'
+            : phase === 'exit'
+              ? 'needed-to-finish'
+              : 'needed-to-start';
+        for (const documentId of named) {
+          const key = JSON.stringify([scope.kind === 'task' ? scope.taskId : null, documentId]);
+          const held = chosen.get(key);
+          if (held !== undefined && STRENGTH[held.relation] <= STRENGTH[relation]) {
+            continue;
+          }
+
+          chosen.set(key, {
+            scope,
+            documentId,
+            relation,
+            blocksNow: relation !== 'used' && phase !== 'start-later',
+            step: { id: step.id, title: step.title, active: phase === 'exit' },
+            gate: {
+              id: status.id,
+              label: status.label,
+              labelDeclared: status.labelDeclared,
+              documentType: status.documentType,
+              requiredSections: status.requiredSections,
+              ...(status.missingSections !== undefined
+                ? { missingSections: status.missingSections }
+                : {}),
+            },
+          });
+        }
       }
     }
+  };
+
+  /** What one gate reads: its scope's documents, or those of each draft of a `drafts` gate. */
+  const readingsOf = async (
+    step: WorkflowStep,
+    gate: DocumentGate,
+  ): Promise<{ readonly scope: GateScopeRef; readonly found: readonly GateDocument[] }[]> => {
+    if (gate.scope !== 'drafts') {
+      const scope = gateScope(subject, gate);
+
+      return [{ scope, found: await documents.documentsOfType(scope, gate.documentType) }];
+    }
+
+    const drafts = draftsFor(step);
+    const readings = [];
+    for (const { taskId } of drafts?.tasks ?? []) {
+      readings.push({
+        scope: { kind: 'task' as const, specId: subject.specId, taskId },
+        found: await drafts!.documentsOfType(taskId, gate.documentType),
+      });
+    }
+
+    return readings;
   };
 
   if (steps.active?.kind === 'work') {

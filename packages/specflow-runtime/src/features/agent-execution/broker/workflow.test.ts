@@ -102,6 +102,7 @@ describe('the broker’s agent notes (ADR 0031)', () => {
       step: 'implement',
       attempt: 1,
       producesTasks: false,
+      taskScopeEditable: false,
     });
 
     expect(await workflow.addNote(binding(scope), NOTE_ID, input)).toEqual({
@@ -130,6 +131,7 @@ describe('the broker’s agent notes (ADR 0031)', () => {
       step: 'implement',
       attempt: 1,
       producesTasks: false,
+      taskScopeEditable: false,
     });
 
     await expect(workflow.addNote(binding(broken), NOTE_ID, input)).rejects.toThrow(
@@ -178,6 +180,7 @@ describe('the broker’s note changes (ADR 0032)', () => {
       step: 'implement',
       attempt: 1,
       producesTasks: false,
+      taskScopeEditable: false,
     });
 
     expect(await workflow.changeNote(binding(scope), EVENT_ID, NOTE_ID, reject)).toEqual({

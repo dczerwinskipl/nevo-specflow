@@ -6,7 +6,8 @@ import { fastColorTransitionClassName } from './interactionRecipes';
  * Apply to a button, an aria-checked radio, or a label containing one native radio.
  * aria-disabled only supplies appearance: consumers must also prevent interaction.
  * Display/layout belongs to the composition (usually `choiceSurfaceTracksClassName`),
- * with no nested actions.
+ * with no nested actions inside an interactive choice. A configurable card can instead apply
+ * the recipe to a stable noninteractive frame: native radio/label and configuration are siblings.
  *
  * Disabled is token-only: a quieter surface and border, no hover and no opacity,
  * so the name and the unavailable reason stay readable in their own text roles.

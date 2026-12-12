@@ -10,13 +10,13 @@ read_when:
   - changing the Specification Overview at /specs/:specId, its sections or their order
   - changing the one/two-column arrangement, its threshold or focus behaviour
   - changing Activity history placement or its open/closed default
-  - changing the Overview Tasks summary and its links to the full Task inventory
+  - changing the Overview Tasks section (the full grouped list) and its links to the Tasks page
   - changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)
 summary: >
-  Specification Overview as the control center of one Specification: summary, Now, Requires
-  attention, the Tasks summary of the configured grouping, Sessions and Documents; the measured
-  two-column arrangement from 1408 px of content width with 16 px hysteresis, focus restore across
-  a crossing, Activity history as an on-demand Secondary and the preparation block.
+  Specification Overview as the control center of one Specification: summary, Now, Sessions and the
+  full grouped Task list in Main; Documents, Documentation, Agent notes, Repository and Details in
+  Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis),
+  focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block.
   The separate Task inventory contract owns full-page filters and shared row status presentation.
 related:
   - product.specflow.ui.shell-geometry
@@ -48,13 +48,27 @@ grouping is [ADR 0023](../../../architecture/decisions/0023-neutral-workflow-coo
 
 The summary leads: the title, the line that says what the page is ("[Specification] Specification ·
 nevo-2", see [Page identity](interaction-model.md#page-identity-and-product-icons)) and the
-description. Below it: **Now** (or the preparation block), **Repository** (the current state of
-the work: the checkout's Git, ADR 0029; directly under Now, owner review 2026-12-01; absent while Git
-is off), **Requires attention**, **Tasks** (work), then **Sessions**, **Documents** and other
-context. **Tasks**, **Sessions** and **Documents** always keep their place: an empty
-one is its header and the design system's inline empty state (`EmptyState variant="inline"`).
-Requires attention appears only with items, or with its unavailable state when a source cannot
-answer; it never shows empty .
+description. Below it the page has two regions ([One or two columns](#one-or-two-columns)):
+
+- **Main** — **Now** (or the preparation block), then **Sessions**, then **Tasks**.
+- **Secondary** — **Documents**, **Documentation**, **Agent notes**, **Repository** (the checkout's
+  Git, ADR 0029; absent while Git is off) and **Details** (the workflow the Specification runs, its
+  pinned revision, and the Specification's key; absent when neither is known). The workflow's title
+  is a link ("›") to the
+  [Workflow inspector](workflow-execution.md#workflow-inspector), as Now's "Workflow ›" is.
+
+One column keeps that order with Secondary last. **Tasks**, **Sessions** and **Documents** always
+keep their place: an empty one is its header and the design system's inline empty state
+(`EmptyState variant="inline"`). While Now leads with Commit changes… (uncommitted files keep a run
+with an agent waiting), the Repository block's Commit is a secondary button, so the page has one
+primary action.
+Every section header is the one shared section header: the icon, the title, the count only where
+the total is exact, a quiet **All …** link when a full view exists, the add operation as a `+` icon
+button named by its tooltip, and an overflow menu only for other operations. Its controls keep their
+visual size and reach the 44 px touch target by their hit area.
+There is no Requires attention section while Now shows: its items are Now's own rows,
+placed by one rule ([Attention in Now](#attention-in-now)). Without a workflow's Now (no project
+workflow) the attention items keep their Requires attention section.
 
 Three concerns stay apart and the UI computes none of them: workflow state (the Engine's projection
 and neutral Task facts), attention (the attention projection) and grouping (the Runtime's
@@ -72,9 +86,10 @@ dashboard configuration). The Overview renders what the reads deliver.
   a wide Overview or Task page never stretches them (the same in a Task's Now); the full position
   ("Step 2 of 7 · next: Design the solution") is the count's tooltip. Then one quiet line "In
   progress since 11:18 · started by you" ("Attempt 2 · …" only from a second attempt on, never
-  "Attempt 1"); then the step's purpose. The track and the number show the step's position in the
-  workflow definition, not progress (a workflow may loop or branch, and after a return the current
-  segment moves back). The track is one image named "Step 2 of 7: Write the specification"; its
+  "Attempt 1"). The step's purpose is not repeated in Now: it is on the Workflow panel's current step card. The track and the number show the step's position in the
+  workflow definition (a workflow may loop or branch, and after a return the current segment moves
+  back): the steps declared before the current one green (done), the current one blue, later steps
+  the empty track, as the phase bar (owner, 2026-12-11). The track is one image named "Step 2 of 7: Write the specification"; its
   visible count is not read twice. Before the first start the track outlines the first segment and
   the count reads "7 steps", with "First step · Gather requirements" in words under it (as in the
   list, never only in the tooltip); a completed workflow fills every segment ("All 7 steps done"); an
@@ -86,47 +101,135 @@ dashboard configuration). The Overview renders what the reads deliver.
   success), in progress (blue, info; the Runtime's In progress group), ready to start (the lighter
   neutral), waiting or blocked (the track), then cancelled and ended (muted); above 24 Tasks one
   continuous stacked bar of the same colours; one image named by its summary ("1 of 11 tasks done:
-  1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). Directly under the Task progress, **Active in Tasks** (owner review 2026-11-30, section 3):
-  the label with its count and how many need the owner ("Active in Tasks 3 · 2 need you"), then one
-  row per Task with an open attempt (an agent's, or a person's own: started in person or taken over
-  from the agent, issue #252) or an agent result that waits for the owner, in the
-  Runtime's `activeWorks` order (those that need the owner first, then the most recent activity).
-  A row is the state mark, the Task title (at most two lines, the full title as tooltip) and
-  "step[ · attempt N] · state · time" with the state in its tone: working is the Now's spinner in
-  the active (info) tone, exactly as the Now's executor line ("Agent working · 6 min"); stopping
-  keeps the motion in the neutral tone; waiting for your answer (the Session mark), ready for your
-  confirmation (the review mark) and interrupted, needs your decision (the pause mark) are in the
-  attention tone, with "asked / finished / stopped … ago"; an unknown outcome (the agent's process may
-  still run) is the danger tone with the alert mark, worded as the Now's executor line ("The agent's
-  outcome is unknown · started … ago"), never "stopped". A person's own attempt is active work, not
-  an agent's and not something that needs the owner: the person mark in the active (info) tone,
-  without motion, "You're working on it · started … ago" ("Ann is working on it" for someone else,
-  as the Task's Now names them), never counted in "need you". The agent ("Claude Code · Opus 5.5 ·
-  high", the shared formatter) is only in the row's accessible name. The whole row opens that
-  attempt's Session (the Task when there is none to open, as for a person's own attempt). Four
-  rows, then "Show N more" (with "(k need you)" when hidden rows need the owner) expands the list in place. It is absent when
-  nothing is active (an In progress Task with nothing happening is not listed), and outside a wait
-  step it follows the position's lines. What needs the owner is also in Requires attention, with its
-  action: this list is for getting there. An open Overview reads the whole workspace and the
+  1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). With phase facts (the projection's
+  `outline.current` and exactly one `wait` step among `outline.steps`) the step's title is
+  Now's heading and a **phase bar** replaces the step track: one short segment per step declared
+  before the wait step (Preparation), one wide segment for the wait step (Execution), one short
+  segment per step after it (Finish); done steps green, the current one blue, steps to come the empty
+  track, by declared position (definition position, not progress); Preparation, Execution and Finish
+  under it, each label centred under its own segments (Finish at the end). Widths are emphasis only. The bar is one image named by
+  the step's position and the current phase ("Step 6 of 7: Implement · Execution"). At the wait step the Task
+  progress follows under a divider (owner, 2026-12-11): "5 of 12 tasks done" left and "1 running ·
+  4 ready" right, then one bar over the full width of Now, the same grid as the phase bar: done
+  (green), running now (blue: an agent's or a person's attempt that runs), started but not running
+  (the lighter blue: waiting for the owner, ready to continue), the rest the track, then cancelled
+  and ended (muted). "Ready" counts every Task Next may start, continuations included; no
+  "continues by itself" line follows it. Without phase facts (no current step,
+  or not exactly one wait step) Now keeps the "Now" heading, the step track and the Task progress as
+  above; a terminal run has no phase bar.
+
+  **Work groups** (the NOW row grammar; the Specification's own step keeps the Now block the Task
+  page also uses, see [Now block](workflow-execution.md#now-block)): under the Task progress, **Needs you**, **In
+  progress** and **Next**, in that order; an empty group never renders. Each group is a label with
+  its count (a named group, not a landmark: the Tasks list has sections of the same names), then rows of one shape: a state mark, the subject (the Task's title, a link to the Task),
+  one facts line "step · state · time" with the state in its tone, the agent's executor line for an
+  agent's attempt, and the row's commands beside it (under it on a narrow container; every control
+  reaches 44 px on coarse pointers by its hit area).
+
+  - **Needs you** (never capped): the Specification step's own row first (all Tasks settled: "All
+    tasks settled" with **Re-evaluate wait**), then the Tasks' open attempts that need the owner in
+    the Runtime's `activeWorks` order, then the attention items that are rows of their own
+    ([Attention in Now](#attention-in-now)).
+  - **In progress**: the other open attempts, in the same order. Four rows, then "Show N more" (with
+    "(k need you)" when hidden rows need the owner) expands the group in place.
+  - **Next** (at most 3): Tasks whose next step can start (`facts.startable`, pinned workflow
+    unchanged), composed from the Tasks list read in the Tasks page's order, continuations (a ready
+    step of a started Task) before fresh starts. Every row is the title and one line (owner,
+    2026-12-11): a continuation "‹step› · Ready to continue", the Tasks list's words (the step by its
+    title from the Specification projection's Task types), or "‹step› · Changes requested" in the attention tone
+    when the Task's newest result was a `fail` or a rejection (its feedback is the Task's history); a
+    fresh Task its kind alone, "Backend" (the Engine's entry step of a Task not started is not in
+    the read; Next and the start mark already say it can start). No attempt numbers, ids or descriptions. The count is every eligible Task; "View all ›"
+    on the label line opens the Tasks page when more than 3 are eligible: filtered to Ready, or
+    unfiltered when Next holds continuations (the Ready group does not list started Tasks). When the
+    projection says an agent holds the checkout (`checkoutHold`, its agent working or its outcome unknown; the start command refuses as `checkout-busy`), every Run with
+    agent stays visible but disabled, and one line above the rows says why: "Start available after
+    the current execution finishes." No other concurrency rule is derived.
+
+  An open attempt's state words and marks: working is the in-progress spinner in the active (info)
+  tone ("Agent working · 6 min"); stopping keeps the motion in the neutral tone; waiting for your
+  answer (the Session mark), ready for your confirmation (the review mark) and interrupted, needs
+  your decision (the pause mark) are in the attention tone with "asked / stopped … ago" (a result waiting for your confirmation
+  says no time, so its row stays one line on a phone, owner 2026-12-11);
+  an unknown outcome is the danger tone with the alert mark ("The agent's outcome is unknown ·
+  started … ago"), never "stopped", with one sentence under it: nothing can be saved in the checkout
+  until the outcome is known, and Check outcome asks the machine running SpecFlow again. A person's own attempt (started in person or taken over, issue
+  #252) is In progress, the person mark in the active tone without motion, "You're working on it"
+  ("Ann is working on it" for someone else), never counted as needing you.
+
+  The one line of an open attempt is "step · state · time" ("Implementation · Waiting for your
+  answer · asked 4 minutes ago"; "Review · Ready for your confirmation" without a time); a running agent's names its tool instead of the state
+  ("Implementation · Claude Code · 6 min": how long it runs, short; stopping too), never the model
+  (the Session's detail). A moment (asked, finished, stopped, started) is the one relative-time
+  formatter of the Sessions list, and a running time ("6 min") uses its units and rounding, so a
+  start that reads "6 minutes ago" in Sessions never lasts "5 min" in NOW. The row's content keeps 12rem: when
+  the title and that line would get less beside the commands, the commands move under it, so the
+  title is never cut and the line stays one line where it fits.
+
+  **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
+  agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Answer the question
+  (the Session), Stop agent (⋯); ready for your confirmation — Review result (the Task, where Confirm and
+  Reject are); interrupted — Resume agent and Take over… (the Task opened at its Now, where their
+  dialogs and availability are); unknown outcome — Check outcome (asks the agent's Session again),
+  Open session; a person's own attempt — Finish ‹step›… (the Task opened at its Now). A Next row
+  offers **Run with agent**, which opens the agent start dialog for the step the Task can start (a
+  missing default provider or model is chosen there; a manual start is never blocked and stays on
+  the Task's Now). A Task whose next step only a person may do (`human-step`: the step has no agent
+  executor) offers **Start on the task…** instead, which opens the Task at its Now. A command the
+  Task's state no longer allows (it moved on since the read) or the Runtime refuses says so on its
+  row, by the refusal's code or "This task moved on since this page was read…", with **Open task**,
+  and the page reads again; a command never fails silently. From the
+  start until the next read shows the attempt the row says "Creating session…" with a disabled
+  "Starting…"; closing the dialog keeps it, and there is no second launch. While any agent's outcome
+  is unknown every Run with agent is disabled, the Specification step's own too, and says "Waits
+  until ‹Task›'s outcome is known"; the step's manual start stays, never the primary. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
+  count leads the groups, with **Commit changes…** (the Commit panel).
+
+  **One primary** per page, by one rule over the rows in order: none while the page is stale or any
+  agent's outcome is unknown; else the first command of the first Needs you row that has one
+  available; else the checkout note's Commit changes…; else the first available command of In
+  progress; else the first Next row's. A row without an available command passes it on; a disabled
+  control is never filled. Away from the wait step the Specification step keeps its own actions (the
+  page's primary) and the Tasks' open attempts follow its lines as Needs you and In progress.
+
+  **Last completed** closes Now: the newest completed result of the Specification or one of its
+  Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·
+  result · executor · age" ("Design · Design approved · You · 1 hour ago"; the executor is the
+  agent's tool or the person; a rejection reads "Rejected by ‹person›" without a separate executor,
+  a `fail` result in the attention tone);
+  **View result ›** (its feedback, the one Feedback view in place, a Task's read from that Task's
+  history) and **Session ›** (the run's Session) at the right, each only when it exists. "N earlier results" on the label line expands the
+  others in place. A result that waits for confirmation is never one of them. It replaces the Last
+  hand-off on the Overview.
+
+  The Tasks list behind Next is the Tasks page's read: on mount, on focus, and again whenever the
+  workspace's Task groups (each Task's group, status and attention mark) or its open attempts'
+  states change; it is never polled. A Task whose attempt ends with its next step ready leaves In
+  progress and appears in Next in the same refresh.
+
+  An open Overview reads the whole workspace and the
   Specification's workflow again every 10 s while the page is visible, whatever is active (there is
   no Tasks-only read): an attempt started, continued, taken over or finished on another device, and
-  an agent that finishes or moves the step by itself, reach the list, the Task progress and Requires
-  attention without a reload. These reads are quiet: only the owner's own Refresh shows
-  "Refreshing…", and only reads that keep failing (two in a row) say "Showing previously loaded
-  data"; a failed Refresh says it at once. The workspace read and the Now's workflow read keep
+  an agent that finishes or moves the step by itself, reach the groups and the Task progress
+  without a reload. These reads are quiet: only the owner's own Refresh shows
+  "Refreshing…", and only reads that keep failing (two in a row) say so: one notice, "Shown as read
+  ‹time ago›" ("moments ago" under a minute), that the Runtime did not answer the last refresh, and "Commands are off until the page
+  is read again", with Retry; a failed Refresh says it at once. While it says so, and while
+  Now's own workflow read fails twice in a row, every state-changing Now command is disabled in
+  place, points at that notice as its reason (`aria-describedby`), none is the primary, and
+  navigation (Open session, Review result, the Task links) stays live; one failed read changes
+  nothing visible, however old the data is. The workspace read and the Now's workflow read keep
   running while the browser is offline and fail as when the Runtime cannot be reached, so the page
-  says the same things then ("Showing previously loaded data", and the Now's "could not refresh
-  this step"), and both read again as soon as the connection is back. Only a first read waits for
+  says the same things then ("Shown as read …", and the Now's "could not refresh this step"), and both read again as soon as the connection is back. Only a first read waits for
   the connection. This is a property of those two reads, not of this page: every screen that reads
   the Specification's workspace (about 15 readers, among them the Specification pages, the Sessions
   navigation and the navigation identity) or its workflow actions now sees a failed re-read offline
   instead of a paused one, and shows whatever it shows when the Runtime is down. The workflow
-  history read keeps waiting for the connection. Then the quiet line "Continues by itself when
-  every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
+  history read keeps waiting for the connection. The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,
-  and a row that requires attention leads with the action of the first Requires attention item
-  below, in the same words. When the wait cannot
+  and a row that requires attention leads with the first attention item Now shows in Needs you, in
+  the same words. When the wait cannot
   continue, one note names the blocking Tasks as links, by title ("It cannot continue now: Return
   users to where they were is a draft, Audit log of sign-in events is on hold and no other task is
   open."). Now offers the workflow's **main** action: Start
@@ -136,28 +239,39 @@ dashboard configuration). The Overview renders what the reads deliver.
   pending state follows the workflow subject across responsive remounts and leaving/reopening its
   Overview in the same application session; changing layout cannot re-enable Start for a request
   still being recorded. Other Specifications keep their independent availability. Under the
-  step's purpose, **Done when** lists the active step's exit gates as a neutral checklist (an unmet
+  position, **Done when** lists the active step's exit gates as a neutral checklist (an unmet
   gate is an open circle with "not yet"; the list is shared with the Task Now, see
   [Now block](workflow-execution.md#now-block); a step without document gates has no Done when
   at all). When every
   result of the active step needs an unmet exit gate that names a document, opening it (**Open
   behaviour.md**) is the main action, a line above the actions says what is missing ("Add the
   Acceptance section to behaviour.md to finish.") and **Finish step** stays beside it as the
-  secondary action (its dialog shows what is still unmet). Beside the main action there is **at most
+  secondary action (its dialog shows what is still unmet). An unmet gate on the drafts of a step
+  that produces Tasks (the breakdown's "each draft has its scope") lists the failing drafts under its
+  line in Done when as links, one per line (the first three, then "Show N more"), and opening the
+  first of them is the main action (**Prepare scope** on the Task scope, **Open task** for another
+  document type); New task then stays the quiet button. Use as scope and a save of `task.md` mark
+  the Specification's projection stale, so it is read again as soon as the Overview shows (besides
+  the Overview's own refresh): a draft prepared on its Task screen has left the list on the way
+  back, without a reload. Beside the main action there is **at most
   one contextual secondary action**, chosen from projection facts, never from step ids: **New task**
   at an active step that produces Tasks while a Task may be created (`specification.createTask`;
   it opens the New task dialog), else **Open <document>** for an unmet exit gate that is not the
   main action, else nothing. New task is never dropped at such a step: when Finish step is not
   available (and no gate action replaces it) New task is Now's only action, primary-styled; beside
   an unmet gate's action and Finish step it stays as a quiet (ghost) button, one tap away. Now never
-  offers "View N tasks", on any step, wait steps included: the Tasks section follows it. The
-  **⋯** menu holds Return to an earlier step, Workflow history (Activity history) and one note with
-  the step id and workflow revision; neither appears anywhere else in Now. A terminal position
+  offers "View N tasks", on any step, wait steps included: the Tasks section follows it.
+  **Workflow ›** in the phase heading opens the
+  [Workflow inspector](workflow-execution.md#workflow-inspector) (the Secondary on split layouts,
+  a stacked screen on Narrow): Return to an earlier step, the step id and the workflow revision are
+  there, never in Now. Workflow history is the header's Activity history. The **⋯** menu holds only
+  the operations that are not Now's actions and is absent when there are none. A terminal position
   shows a summary of the Tasks ("All 6 tasks done · 1 cancelled"); an abandoned one its reason
   under the title. **Narrow containment:** below a 40rem page content container Now is a flush band
   across the body padding (`AccentBlock bleed="narrow"`, a container query, never a viewport
   check), not a card inside the sheet: its text lines up with the page gutter, the section after it
   drops its divider, and the tint and the 3 px bar stay. From 40rem (834 included) it is the card.
+
 - **Preparation block** — in Now's place when the Specification has no workflow, no Tasks and no
   Session. Heading **Prepare specification for execution**. When `actions.startSession` is
   available (or its reason is `no_provider`) it offers **Start session**, which opens
@@ -166,71 +280,60 @@ dashboard configuration). The Overview renders what the reads deliver.
   The `sessions_disabled` case uses the shared [Sessions-off guidance](specification-sessions.md#states)
   naming project policy and how a project maintainer enables it; it remains distinct from a
   forbidden action or failed read.
-- **Requires attention** — the attention items only, at most five, then **Show N more**, in the
-  projection's priority order. Each item names what it is about (the Task's title with its type,
-  `Backend`, never its key; Specification; `Session · Claude`), its reason (the attention tone,
-  danger for a broken Task; an icon on the first text line; worded in the reader's language from
-  the item's facts with Tasks by title, `taskTitles`, for a held Task that holds others up, broken
-  or ended dependencies, an escalation and broken files; other reasons keep the Engine's message) and the one action its code maps to an existing flow: Review tasks (the Tasks
-  page filtered to the blocking Tasks), Edit context and Edit dependencies (the Task's section),
-  Start step, Review new revision (the first-start confirmation), Cancel task (its confirmation),
-  Open task (restore a broken Task, meet an entry gate), Resume (a held Task), Return to
-  an earlier step (the Specification's Return dialog), Answer (the Session). Actions without a UI
-  of their own yet (project settings, archetype configuration) are shown unavailable. The actor
-  shows only when it is not the viewer. The Specification-level `tasks-stuck` item states the
-  intervention ("Resolve 2 blocking tasks · Approve, resume or cancel them so the specification can
-  finish"); Now carries the diagnosis. On a narrow row the actions follow the title and reason.
-  A Task on hold appears here only when the Engine reports it (never from the status): escalated
-  with no Specification step deciding it (`task-escalated` on the Task), or `on-hold-blocking`
-  when open Tasks wait on it or the current step cannot finish while it is on hold (`blocks`).
-  Its primary action **Resume** (`resume-task`) sets it ready right there (`on-hold → ready`,
-  without a confirmation, like the Task page's Resume; a refusal is a notification; a repeated
-  click while it runs sends nothing more, and the same holds for Start step), its alternative
-  Cancel task. A hold that nothing waits on is not listed; its row shows
-  "On hold" with the reason as its supporting line ([workflow kernel, Held Tasks](../../../architecture/workflow/workflow-continuation-and-attention.md#continuation-and-attention)).
-- **Tasks** — the Runtime's preview of the configured grouping, rendered as delivered, always as
-  Task rows (no mode switch by Task count). Each group the configuration marks `row` shows its first
-  Tasks (at most two, `TaskOverview.rows[].tasks`, chosen by the Runtime in importance order:
-  Requires attention first, then held or unable to start with a Task waiting on it, then in
-  progress, then Task order) as the Tasks page's own **Task row** ([below](specification-tasks.md#tasks-page)), on the same
-  tracks without a column header. The rows switch with the Tasks page's one 48rem container query
-  (no second width switch): at a tablet's 834 px the section is wider than 48rem and keeps the
-  columns; on a phone the rows stack. Each group opens with the one group header of every grouped
-  list (the Tasks page's and the Specifications list's: a filled band with a disclosure chevron, the
-  status dot of the Tasks page's tone, the Runtime's name and the count, "Ready to start 5"); groups
-  start open and each can be collapsed (owner review, 2026-11-27), so its rows never repeat the
-  state: a row shows its title and Task Type, and a status line only where it says more than the
-  group's name. The Task's key is left to the Tasks page. A held Task that requires attention
-  shows the overlay and its hold reason, one line each. A waiting Task names the one Task it waits
-  for by its title ("Waiting for Identity provider sandbox tenant"), several by count ("Waiting for
-  3 other tasks"), never a list of keys; "after …" and "holds up …" name Tasks by title too (the
-  Runtime's `taskTitles`; the key only when no title is readable). Under a group's last row a link
-  in the link colour "Show 2 more" (read out as "Show 2 more tasks: Waiting") opens the Tasks page
-  filtered to that group
-  (`?group=<groupId>`); a group that fits shows no link. The section therefore never exceeds
-  row groups × 2 rows. Compact groups (Done, Cancelled, Ended) are groups like the others, never
-  bare links: the same banded group header with the count, that opens and closes in
-  place to the group's Tasks as the Tasks page lists them (read with its `?group=<groupId>` filter
-  only once opened). Every group starts open except Done, which starts collapsed (Cancelled and Ended
-  open too, owner 2026-12-02); the user's toggle of a group is remembered for the visit, so coming back to the
-  Overview keeps it (owner review 2026-12-01; owner, 2026-11-30;
-  replaces the "Done 2 · Cancelled 1" link line of 2026-11-14). A held Task carries its Requires attention overlay on its row
-  only when the Engine reports it; the Requires attention item with Resume and Cancel task is the
-  section above (its Resume and Start step show busy while their command runs). **All tasks** in the header opens the page; the header's overflow menu holds
-  **New task** when the projection allows creating a Task. Without Tasks the section keeps its
-  place with one line, `The "Break the solution down" step (4 of 7) creates the tasks.` when
-  the run is certain to get to a step that produces Tasks (`outline.tasksStep`, never a step id: no
-  branch on the way; the same line before the run reaches that step and while it is at it), else
-  "No tasks yet", with a quiet **New task** beside it when allowed; once the workflow ended
-  (completed or abandoned) it reads "No tasks were created", never "yet". No checkboxes and no bulk
-  actions.
-- **Sessions** — the recommended Session first, then the Specification's other Sessions, at most
-  three; the same row as in the [Specification Sessions list](specification-sessions.md#rows). A
-  Session waiting for the person is in Requires attention instead, never twice. **All sessions** is
-  a quiet header action; when the start is offered, the header's overflow menu holds **New
-  session**. A Specification without Sessions shows the Sessions page's text, "This specification
-  has no sessions yet.", with **New session** (`chat-plus`) as the section's secondary action when
-  the start is offered; never beside Start workflow. With Sessions turned off or an unreadable
+- <a id="attention-in-now"></a>**Attention in Now** — the
+  workspace's attention items are unchanged; Now places each by one rule
+  (`attentionPlacementOf`, `@nevo/specflow-contracts`): an item is its own **Needs you** row only
+  when it blocks every way forward for its subject until a person acts, agent and manual start
+  alike. `owner-action` and `human-step` are not rows: the step is ready and its Next row offers
+  the start. `provider-not-chosen`, `model-missing`, `session-unavailable` and
+  `archetype-missing` are not rows: the agent start dialog asks for or explains them, and manual
+  start is unaffected; the Task keeps its attention mark in the Tasks list. An item another row
+  already shows is not repeated: a Task's `awaiting-confirmation`, `attempt-interrupted` and
+  `attempt-outcome-unknown` are its open attempt's row, an attempt's `session-input` is its
+  "Waiting for your answer" row, and the Specification's own step states (`awaiting-confirmation`,
+  interrupted, unknown outcome, `wait-ready-to-settle`, `wait-transition-missing`) are its step
+  row. Any other code, and an item without one, is a Needs you row: what it is about (the Task's
+  title with its type, `Backend`, never its key; Specification; `Session · Claude`), its reason in
+  the attention tone (danger for a broken Task) and the action its code maps to an existing flow:
+  Review tasks (the Tasks page filtered to the blocking Tasks), Edit context and Edit dependencies
+  (the Task's section), Review new revision, Cancel task, Open task, Resume (a held Task, at once,
+  busy while it runs), Return to an earlier step, Answer (an ad hoc Session). Actions without a UI
+  of their own (project settings, archetype configuration) have no button: the reason says what
+  is needed. A source that cannot answer says so in Now ("Some items that may need you could not be
+  read"), never an empty Needs you. The Specification-level `tasks-stuck` item states the
+  intervention ("Resolve 2 blocking tasks"); Now's note carries the diagnosis. A Task on hold is a
+  row only when the Engine reports it (`task-escalated`, or `on-hold-blocking` when open Tasks
+  wait on it or the current step cannot finish while it is on hold); a hold that nothing waits on
+  is not listed and its Tasks row shows "On hold" with the reason
+  ([workflow kernel, Held Tasks](../../../architecture/workflow/workflow-continuation-and-attention.md#continuation-and-attention)).
+- **Tasks** — the full list in the Runtime's configured grouping, read with the Tasks page's own
+  read (`GET /api/specs/:specId/tasks`, the read Now's Next comes from; it is read again when the
+  polled workspace's Task groups, statuses, attention marks or open attempts change, never polled
+  on its own). Every non-empty group shows under the shared group header of every grouped list (a
+  band with the disclosure chevron, the group's tone, name and count, as on the Specifications
+  list; owner, 2026-12-11) with all its Tasks as
+  the Tasks page's own **Task row** ([Tasks page](specification-tasks.md#tasks-page)). A group
+  starts collapsed when the grouping says so (the default grouping collapses only Done); the user's
+  toggle of a group is remembered for the visit, so coming back to the Overview keeps it. A row shows
+  its state mark, its title, "‹type› · ‹step›" ("UI · Design"; an In progress Task's started work instead,
+  "Implementation · Agent working" or "Review · Ready to continue", with its mark) and a chevron,
+  and a status line only
+  where it says more than the group's name; the Task's key is left to the Tasks page. A held Task that requires attention shows the overlay and its
+  hold reason, one line each; waiting, "after …" and "holds up …" name Tasks by title (the Runtime's
+  `taskTitles`). The header's count is the exact total; **All tasks** opens the page; **New task** is
+  the header's `+` add control when the projection allows creating a Task. Before the list's first
+  answer the section is its header (no false empty state); an unreadable list says so in place with
+  **Retry**. Without Tasks the section keeps its place with one inline line,
+  `The "Break the solution down" step (4 of 7) creates the tasks.` when the run is certain to get to
+  a step that produces Tasks (`outline.tasksStep`), else "No tasks yet"; once the workflow ended it
+  reads "No tasks were created", never "yet". No checkboxes and no bulk actions.
+- **Sessions** — the Specification's newest four Sessions by last activity, as the workspace read
+  orders them; the same row as in the [Specification Sessions list](specification-sessions.md#rows). A
+  Session waiting for the person is a Needs you row in Now instead, never twice. **All sessions** is
+  the header's quiet link; when the start is offered, **New session** is the header's `+` add
+  control, with or without Sessions; never beside Start workflow. The header shows no count (the
+  section is bounded). A Specification without Sessions shows the Sessions page's text, "This
+  specification has no sessions yet." With Sessions turned off or an unreadable
   Sessions read the section is left out.
 - **Documents** — the Documents page's own row (type glyph and file name, the type in the tooltip
   and read with the name) in a flat list, every row the same height, at most eight before **Show
@@ -242,7 +345,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   finish this step**, in the attention tone only while it refuses Finish now). Both facts are named
   together only when both apply (**Initial content only · needed to finish this step**). When every
   listed document would carry the same content-only label, the header says it once ("4 · initial
-  content only") and the rows carry none. The overflow menu opens all documents. A document opened from
+  content only") and the rows carry none. **All documents** in the header opens the Documents page. A document opened from
   the Overview takes half of the split workspace, with the Overview in one column beside it. Narrow
   opens a stacked preview with Back to Overview. The header shows the file path when available.
   The document body keeps its
@@ -309,28 +412,30 @@ Runtime stops), and its documents, Sessions and history are the demo data
 
 The arrangement follows the Overview's **content width**, not the viewport.
 
-- **Below 1408 px** it is one left-aligned reading column (`content-standard`) in the order above.
-- **From 1408 px** the summary spans two columns that fill the pane at the workspace's 16 px inset.
-  The **work column** (left, flexible) holds Now (or the preparation block), Repository, Requires attention and
-  Tasks. The **context column** (right, `22rem`–`30rem`) holds Sessions, then Documents, then any
-  other context. Sessions has its own slot (`resume`), so its place
-  never depends on module registration order.
-- **No empty bands.** Each column stacks on its own; a missing section leaves no gap and both columns
-  start on one line under the summary. Two columns need a section on each side; otherwise the
-  Overview stays one column at any width.
-- **No oscillation.** Two columns stay until the content is narrower than 1392 px (16 px
+- **Below 1040 px** it is one left-aligned reading column (`content-standard`): the summary, Main,
+  then Secondary.
+- **From 1040 px** the summary spans the page and **Main** (left, fluid) and **Secondary** (right,
+  320 px) stand side by side, 48 px apart, filling the pane at the workspace's 16 px inset. Now and
+  Main's sections start on the line of Secondary's first section. Each region has its slots
+  (`resume`, `main`; `related`, `context`, `status`, `details`), so a place never depends on module
+  registration order.
+- **No empty bands.** Each column stacks on its own; a missing section leaves no gap. Two columns
+  show only while Secondary renders something: a Specification whose Secondary sections all render
+  nothing stays one column at any width.
+- **No oscillation.** Two columns stay until the content is narrower than 1024 px (16 px
   hysteresis), which also absorbs a classic scrollbar appearing with the new arrangement.
 - Opening the Secondary narrows the Overview and may return it to one column; that is intended.
 
-Keyboard and reading order follow the visible order in both arrangements (one column in priority
-order; two columns: the work column, then the context column). The width is therefore measured on a
-zero-height sentinel (`useContainerMinWidth`), not a CSS container query, and the context sections
-are not mounted before the first measurement.
+The [Task screen](workflow-execution.md#full-task-specsspecidtaskstaskid) follows the same rule.
 
-**State across a crossing.** Work sections move without remounting. Context sections change parent
-and remount; their view state lives outside them (Documents' "show all" is kept per Specification
-for the visit). Focus inside them returns to the same control, found by its row's `data-focus-key`
-(`document:<id>`, `session:<id>`), but only when the crossing removed the focused control; once the
+Keyboard and reading order follow the visible order in both arrangements (Main, then Secondary). The
+width is therefore measured on a zero-height sentinel (`useContainerMinWidth`), not a CSS container
+query, and Secondary is not mounted before the first measurement.
+
+**State across a crossing.** Main and Secondary stay the same elements in both arrangements (only
+their boxes change), so a crossing moves every section without remounting and its view state stays.
+Should a crossing remove the focused control, focus returns to the same control, found by its row's
+`data-focus-key` (`document:<id>`, `session:<id>`); once the
 user moved focus, clicked inside the Overview or blurred to empty space, a later crossing leaves
 focus alone. A Secondary opened from such a row returns focus to it the same way.
 

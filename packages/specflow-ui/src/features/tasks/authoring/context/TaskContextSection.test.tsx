@@ -195,6 +195,32 @@ describe('TaskContextSection', () => {
     expect(within(menu).getAllByRole('separator')).toHaveLength(1);
   });
 
+  it('locks task.md as the first row when the stored list leaves it out or makes it optional (#359)', () => {
+    const overview = { kind: 'specification-document', id: 'overview', required: true } as const;
+    // The stored list as written; the Engine reads it with task.md first and required.
+    renderSection(
+      fakeTaskAuthoringApi(),
+      resourceFixture({
+        context: [overview, { kind: 'task-document', id: 'task', required: false }],
+      }),
+      {
+        context: {
+          isDefault: false,
+          entries: [
+            resolved({ kind: 'task-document', id: 'task', required: true }),
+            resolved(overview),
+          ],
+          defaultEntries: defaultAuthoring.context.defaultEntries,
+        },
+        dependencyCandidates: [],
+      },
+    );
+
+    expect(screen.queryByRole('button', { name: 'Actions for task.md' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Actions for overview.md' })).toBeTruthy();
+    expect(screen.getByText('2 entries')).toBeTruthy();
+  });
+
   it('says in the Add dialog what adding to the default does, and only then', () => {
     renderSection(fakeTaskAuthoringApi());
     fireEvent.keyDown(screen.getByRole('button', { name: 'Add context' }), { key: 'Enter' });
@@ -331,8 +357,9 @@ describe('TaskContextSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all 4 entries in order' }));
     expect(rows()).toEqual([
-      expect.stringMatching(/^task\.md.*Always first$/),
-      expect.stringMatching(/^ux\.md.*Required$/),
+      // A required entry is the ordinary case: no label (owner, 2026-12-11).
+      expect.not.stringMatching(/Required/),
+      expect.not.stringMatching(/Required/),
       expect.stringMatching(/^findings/),
       expect.stringMatching(/^old-flow\.md/),
     ]);

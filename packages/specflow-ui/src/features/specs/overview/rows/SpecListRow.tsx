@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/operational-list';
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
-import { TaskProgress, inProgressOf, readyToStartOf } from '../../../tasks';
+import { NowTaskProgress, TaskProgress, taskWorkOf } from '../../../tasks';
 import {
   rowMetadata,
   rowProgress,
@@ -189,8 +189,10 @@ function SpecProgress({ item }: { item: CurrentSpecRowModel }) {
   const details = item.progress;
   const progress = rowProgress(details);
   const workflow = item.summary.kind === 'workflow' ? item.summary.workflow : item.workflow;
-  const ready = readyToStartOf(workflow);
-  const inProgress = inProgressOf(workflow);
+  // While the workflow waits for its Tasks: the Now's Task progress, running work apart from
+  // started Tasks that wait (an interrupted attempt is not running).
+  const work = taskWorkOf(workflow);
+  const label = t('specifications.progressLabel', { title: item.title });
 
   return (
     <Typography
@@ -208,15 +210,11 @@ function SpecProgress({ item }: { item: CurrentSpecRowModel }) {
         <span className="text-content-muted" data-spec-progress-empty>
           {t('specifications.noTasks')}
         </span>
+      ) : details && work ? (
+        <NowTaskProgress variant="compact" progress={details} {...work} label={label} />
       ) : details ? (
-        // The Now's Task progress, compact: the count and the Tasks that can start, the bar under it.
-        <TaskProgress
-          variant="compact"
-          progress={details}
-          {...(ready ? { ready } : {})}
-          {...(inProgress ? { inProgress } : {})}
-          label={t('specifications.progressLabel', { title: item.title })}
-        />
+        // The Now's Task progress, compact: the count, the bar under it.
+        <TaskProgress variant="compact" progress={details} label={label} />
       ) : null}
     </Typography>
   );

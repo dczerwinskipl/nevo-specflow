@@ -634,6 +634,7 @@ describe('demo document operation transport', () => {
         path: 'overview.md',
         actions: {
           authoring: { available: true },
+          acceptInitial: { available: true },
           rename: { available: false, reason: 'protected' },
           move: { available: false, reason: 'protected' },
           delete: { available: false, reason: 'protected' },

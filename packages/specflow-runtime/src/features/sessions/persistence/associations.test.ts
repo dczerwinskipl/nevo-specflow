@@ -3,13 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { SessionListFilter } from '@nevo/specflow-contracts/sessions';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SessionListFilter, SessionListOrder } from '@nevo/specflow-contracts/sessions';
 import { openSessionStore, type SessionStore } from './store';
 import type {
   AssociationWrite,
   SessionIdentity,
+  SessionListPosition,
   SessionListScan,
+  StartAdmission,
   StoredListSummary,
   StoredAssociation,
 } from './protocol';
@@ -65,12 +67,49 @@ function inspect<T>(read: (db: DatabaseSync) => T): T {
 const count = (db: DatabaseSync, table: string) =>
   Number((db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n);
 
-const list = (filter: SessionListFilter, scanBudget = 500, after?: number) =>
+const list = (
+  filter: SessionListFilter,
+  scanBudget = 500,
+  after?: number,
+  order: SessionListOrder = 'created',
+  position?: SessionListPosition,
+) =>
   store!.call<SessionListScan>({
     op: 'list',
     filter,
+    order,
     scanBudget,
-    ...(after !== undefined ? { after } : {}),
+    ...(after !== undefined ? { after: { createdSeq: after } } : {}),
+    ...(position !== undefined ? { after: position } : {}),
+  });
+
+/** Both copies of a Session's `activity_at`: the Session row's and its association's (or null). */
+const activityOf = (sessionId: string) =>
+  inspect((db) => [
+    (
+      db.prepare('SELECT activity_at FROM sessions WHERE id=?').get(sessionId) as {
+        activity_at: string;
+      }
+    ).activity_at,
+    (
+      db.prepare('SELECT activity_at FROM session_associations WHERE session=?').get(sessionId) as
+        { activity_at: string } | undefined
+    )?.activity_at ?? null,
+  ]);
+
+/** Sets a Session's activity in both copies, as the Worker keeps them. */
+const setActivity = (sessionId: string, at: string) =>
+  inspect((db) => {
+    db.prepare('UPDATE sessions SET activity_at=? WHERE id=?').run(at, sessionId);
+    db.prepare('UPDATE session_associations SET activity_at=? WHERE session=?').run(at, sessionId);
+  });
+
+const startTurn = (sessionId: string) =>
+  store!.call({
+    op: 'start',
+    actor: 'user',
+    sessionId,
+    input: { requestId: randomUUID(), message: 'Continue' },
   });
 
 describe('Session association store', () => {
@@ -283,6 +322,153 @@ describe('Session association store', () => {
     );
   });
 
+  it('moves activity on a Turn only, never down, and keeps the association copy in step', async () => {
+    await open();
+    const associated = await create(spec('S1'));
+    const standalone = await create();
+    const createdAt = (
+      await store!.call<StoredListSummary[]>({ op: 'summaries', sessionIds: [associated] })
+    )[0]!.createdAt;
+    expect(activityOf(associated)).toEqual([createdAt, createdAt]);
+    expect(activityOf(standalone)).toEqual([expect.any(String), null]);
+
+    const old = '2000-01-01T00:00:00.000Z';
+    setActivity(associated, old);
+    await store!.call({
+      op: 'rename',
+      actor: 'user',
+      sessionId: associated,
+      input: { requestId: randomUUID(), title: 'Plan' },
+    });
+    for (const op of ['archive', 'unarchive'] as const) {
+      await store!.call({
+        op,
+        actor: 'user',
+        sessionId: associated,
+        input: { requestId: randomUUID() },
+      });
+    }
+
+    expect(activityOf(associated)).toEqual([old, old]);
+    // Management moved `updatedAt`, not the activity.
+    const [summary] = await store!.call<StoredListSummary[]>({
+      op: 'summaries',
+      sessionIds: [associated],
+    });
+    expect(summary).toMatchObject({ lastActivityAt: old });
+    expect(summary!.updatedAt > old).toBe(true);
+
+    await startTurn(associated);
+    const [moved, copy] = activityOf(associated);
+    expect(moved! > old).toBe(true);
+    expect(copy).toBe(moved);
+
+    // A clock behind the stored activity never moves it down.
+    const future = '2999-01-01T00:00:00.000Z';
+    setActivity(associated, future);
+    await store!.call({
+      op: 'rename',
+      actor: 'user',
+      sessionId: associated,
+      input: { requestId: randomUUID(), title: 'Plan 2' },
+    });
+    await startTurn(standalone);
+    expect(activityOf(associated)).toEqual([future, future]);
+  });
+
+  it('does not move activity when telemetry is published', async () => {
+    await open();
+    const sessionId = await create(spec('S1'));
+    const admitted = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'usage' },
+    });
+    const before = await store!.call<{ eventSeq: number }>({ op: 'telemetry', sessionId });
+    // The usage fact is Turn activity now; its telemetry is published after a short window.
+    await store!.call({
+      op: 'fact',
+      sessionId,
+      turnId: admitted.turnId,
+      invocationId: admitted.invocationId,
+      driverSeq: 1,
+      fact: {
+        kind: 'usage',
+        sampleId: 'native',
+        basis: 'turn-total',
+        counters: { inputTokens: 1, outputTokens: 1 },
+      },
+    });
+    const old = '2000-01-01T00:00:00.000Z';
+    setActivity(sessionId, old);
+    await vi.waitFor(async () => {
+      const replay = await store!.call<{ events: { kind: string }[] }>({
+        op: 'events',
+        sessionId,
+        after: before.eventSeq,
+      });
+      expect(replay.events.some((event) => event.kind === 'telemetry')).toBe(true);
+    });
+    expect(activityOf(sessionId)).toEqual([old, old]);
+  });
+
+  it('lists by activity with creation order breaking ties, per filter and across pages', async () => {
+    await open();
+    const s1 = await create(spec('S1', ['T1']));
+    const lone = await create();
+    const s2 = await create(spec('S2'));
+    const s1b = await create(spec('S1', ['T1']));
+    const archived = await create(spec('S1'));
+    await store!.call({
+      op: 'archive',
+      actor: 'user',
+      sessionId: archived,
+      input: { requestId: randomUUID() },
+    });
+    const at = (minute: number) => `2020-01-01T10:0${String(minute)}:00.000Z`;
+    setActivity(s1, at(3));
+    setActivity(lone, at(4));
+    setActivity(s2, at(1));
+    setActivity(s1b, at(3));
+    setActivity(archived, at(2));
+    const ids = (scan: SessionListScan) => scan.rows.map((row) => row.sessionId);
+    const byActivity = (filter: SessionListFilter, budget = 500, after?: SessionListPosition) =>
+      list(filter, budget, undefined, 'activity', after);
+
+    // s1 and s1b share an activity: the newer creation first.
+    expect(ids(await byActivity({ archived: 'exclude' }))).toEqual([lone, s1b, s1, s2]);
+    expect(ids(await byActivity({ archived: 'include' }))).toEqual([lone, s1b, s1, archived, s2]);
+    expect(ids(await byActivity({ archived: 'only' }))).toEqual([archived]);
+    expect(ids(await byActivity({ specId: 'S1', archived: 'include' }))).toEqual([
+      s1b,
+      s1,
+      archived,
+    ]);
+    expect(ids(await byActivity({ specId: 'S1', taskId: 'T1', archived: 'exclude' }))).toEqual([
+      s1b,
+      s1,
+    ]);
+    expect(ids(await byActivity({ standalone: true, archived: 'exclude' }))).toEqual([lone]);
+    expect((await byActivity({ specId: 'S1', archived: 'only' })).rows[0]).toMatchObject({
+      activityAt: at(2),
+    });
+
+    // Keyset pages through a tie, then a Session already shown becomes active: it moves above
+    // the first page and is not repeated.
+    const first = await byActivity({ archived: 'include' }, 2);
+    expect(ids(first)).toEqual([lone, s1b]);
+    await startTurn(s1b);
+    const second = await byActivity({ archived: 'include' }, 2, first.rows.at(-1));
+    expect(ids(second)).toEqual([s1, archived]);
+    const third = await byActivity({ archived: 'include' }, 2, second.rows.at(-1));
+    expect(ids(third)).toEqual([s2]);
+    expect(third.hasMore).toBe(false);
+    expect(ids(await byActivity({ archived: 'include' }, 2))).toEqual([s1b, lone]);
+    // The creation order is unchanged by activity.
+    expect(ids(await list({ archived: 'include' }))).toEqual([archived, s1b, s2, lone, s1]);
+  });
+
   it('refuses invalid list requests', async () => {
     await open();
     for (const [filter, budget] of [
@@ -295,6 +481,11 @@ describe('Session association store', () => {
         code: 'SESSION_INPUT_INVALID',
       });
     }
+
+    // The activity order continues only after a full position.
+    await expect(
+      list({ archived: 'exclude' }, 10, undefined, 'activity', { createdSeq: 1 }),
+    ).rejects.toMatchObject({ code: 'SESSION_INPUT_INVALID' });
   });
 
   it('decodes only the requested summaries in request order', async () => {

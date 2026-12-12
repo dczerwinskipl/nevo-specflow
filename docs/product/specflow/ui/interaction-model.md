@@ -218,7 +218,8 @@ are equal areas of a Specification, reached from the navigation. On Narrow they 
 trigger in the header and have no Back in their body; the Specifications list stays reachable from
 the navigation (the Specification switcher and its list). A peer area never replaces the navigation
 trigger. A subordinate screen (a document opened from Documents, a documentation article, Activity
-history, a Task page, and so on) is a stacked screen: on Narrow its header shows a
+history, the Workflow inspector, a Task page, and so on) is a stacked screen: on Narrow its header
+shows a
 Back instead, icon only, named for the parent ("Back to <parent>", "Wróć do: <parent>"; never a bare
 "Back", also at depth 1), with a 44 px touch target. Wide and Compact layouts carry the way back in
 the location trail (breadcrumbs, the split Secondary's detail header row).
@@ -235,18 +236,23 @@ screen opened from a deep link, a reload or another tab (`app/navigation/backPar
 | A document promoted from the Overview | the Overview it came from (that visit's router state; see below)  |
 | A documentation article               | the previous article, then the documentation (the reader's rules) |
 | Activity history                      | the Overview (the owning Primary)                                 |
-| A Task page                           | the Tasks page (the navigation's Tasks), a deep link included     |
+| The Workflow inspector                | the screen it was opened from (the owning Primary)                |
+| A Task opened from the Overview       | the Overview it came from (that visit's router state)             |
+| Any other Task page                   | the Tasks page (the navigation's Tasks), a deep link included     |
 | A refused new Session (Sessions off)  | the Overview (not the turned-off Sessions area)                   |
 | A deeper Secondary screen             | its parent in the same stack                                      |
 
 Back keeps the context the existing contracts provide: the selected Specification and its
 collection, and the documentation's workspace, search and reading positions (the reader's own
-rules). A Task page's Back, and its Tasks crumb on Wide and Compact, open the Tasks page
-unfiltered: a `group` or `blocking` filter of the Tasks page the Task was opened from is not carried
-to the Task page. A Back to a routed parent moves in one of two ways:
+rules). A Task page's Back and its parent crumb on Wide and Compact name the same screen: the
+Overview for a Task opened from it (the visit's router state `specflowTaskReturnTo`), else the
+Tasks page. A Tasks page filter (`group`, `blocking`) is not carried into the Task page; it comes
+back with the history step below, and a Back that navigates instead opens the Tasks page
+unfiltered. A Back to a routed parent moves in one of two ways:
 
-- when the previous history entry is the parent's own visit (a document opened from the Overview
-  records that entry's index), Back steps back in history, also after a reload of the document
+- when the previous history entry is the parent's own visit (a document or a Task opened from the
+  Overview, or a Task opened from the Tasks page, records that entry's index), Back steps back in
+  history, also after a reload of the document or Task
   (the history entries survive it): the Overview returns at the scroll it was left at, through the
   router's own scroll restoration (per history entry, kept in `sessionStorage` across a reload,
   enabled for the Overview only), and its title takes the focus;
@@ -401,7 +407,7 @@ header carries its title and state.
 | Agent name            | `AgentName` (`body-md` in Now, `body-sm` in a Session) | "Claude Code · Opus 5.5"                         |
 | Text action           | `TextAction` or the DS `Link`, `content-link`          | View dependencies, Open session                  |
 
-**Section hierarchy** (owner review 2026-12-01). A page section (Now, Repository, Requires attention,
+**Section hierarchy** (owner review 2026-12-01). A page section (Now, Repository,
 Tasks, Sessions, Documents on the Overview; the same sections on the Task page) is headed by
 `WorkspaceSection.Header` (`section-title`, with the section's icon at `sm` in `content-secondary`)
 and, after the first, opens with the shared section divider (`workspaceSectionDivider`:
@@ -417,11 +423,12 @@ a group the user toggles stays so for the visit.
 
 **Specifications list rows.** The Specification's name (`title-sm`, `content-primary`) is the one
 strong line of a row; its key is metadata (`content-muted`). The workflow and Task progress support
-it: their labels are `body-sm` in `content-secondary` with the counts ("Step 6 of 7", "2 ready to
-start") and the step's detail line in `content-muted`, and both bars are the compact 3 px track
-(`progress-track-compact`), whose inactive parts (steps already passed, Tasks that can start,
-cancelled Tasks) are quieter than in the Now while staying distinct from the empty track. The two
-bars keep their meaning: the step track is a position, the Task bar a distribution.
+it: their labels are `body-sm` in `content-secondary` with the counts ("Step 6 of 7", "2 ready")
+and the step's detail line in `content-muted`, and both bars are the compact 3 px track
+(`progress-track-compact`). The steps declared before the current one are done (green, success),
+the current step blue and later steps the empty track, as in the Specification's phase bar and on
+every step track (owner, 2026-12-11); the Task bar's inactive parts (Tasks that can start, cancelled Tasks) are quieter than
+in the Now while staying distinct from the empty track. The Task bar stays a distribution.
 
 **Action hierarchy.** **Primary** (`Button`, default variant) is the one main action of the state
 (Continue, Start Implement, Approve). **Secondary** (`Button variant="secondary"`) is its
@@ -431,6 +438,18 @@ brief sent, View feedback). An **icon action** (`IconButton`, or a header action
 `presentation: 'icon'`) is a compact auxiliary action with a tooltip (copy, history, ⋯). Context in
 a Session is an icon action that shows its label from the split width (`labelWhenWide`), so it
 never competes with Continue or Start.
+
+**One primary per page**. A NOW surface fills at most one button, chosen by one rule over its
+rows in order (Needs you, the checkout blocker's Commit changes…, In progress, Next; see
+[Specification Overview](specification-overview.md#sections-and-order)); a row without an available
+command passes it on. **A disabled control is never filled**: while the page is stale, or an agent's
+outcome is unknown, no button is primary and the disabled ones are secondary, each pointing at the
+sentence that says why (the page's stale notice, "Waits until ‹Task›'s outcome is known"). **A
+command never fails silently**: a refusal, or a state that moved on since the read, is said on the
+row or block that sent it, with where it can be done now. **Stop stays with the
+attempt**: Stop agent is in the ⋯ of the attempt's own agent-work row (the same row on the
+subject's Now and on the Overview, owner 2026-12-11), never the page's action row, and it acts at
+once without a confirmation.
 
 **Page-level toggles.** A toggle that changes how the whole screen shows its content (Work
 history's **Show every operation**, a tool detail's **Wrap lines**) is an icon action in the
@@ -476,9 +495,8 @@ nested Show/Open in place.
 **One shared Now.** The Now block of a Specification and of a Task is one composition
 (`NowBlock`) of shared pieces: the state (the step, or an actionable readiness such as "Waiting for
 dependencies" with the lifecycle position as its quiet line, `ReadinessLine`), the progress
-(`StepProgress`, `TaskProgress`), the executor (`NowExecutor`: the agent's mark and name, the state
-of its work in its tone, Open session, and the action on that attempt with one short line under it:
-Stop agent) and the actions. While something runs (an agent works or is being stopped, a person's
+(`StepProgress`, `TaskProgress`), the agent-work row (`NowExecutor`, the Specification NOW's `TaskWorkRow`: the state's mark, the
+state in its tone, `tool · time`, and the attempt's commands with Stop agent in its ⋯) and the actions. While something runs (an agent works or is being stopped, a person's
 attempt is in progress) the state leads with the in-progress status mark of every surface, the
 blue spinner. There is no per-execution-kind component;
 actions and ownership come from the workflow projection.

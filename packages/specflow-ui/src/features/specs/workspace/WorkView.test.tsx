@@ -10,15 +10,30 @@ import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecificationWorkspaceFixture } from '../../../../test-support/specs/workspace/fixtures';
+import type { TaskListResponse } from '@nevo/specflow-contracts/tasks';
 import type { SpecificationWorkspaceData } from '../read-model/model';
 import { createFakeWorkspaceRuntime, WorkspaceProvider } from './WorkspaceContext';
 import { OVERVIEW_TWO_COLUMN_MIN_WIDTH, WorkView } from './WorkView';
+
+const emptyTaskList = {
+  specId: 'UI-1234',
+  groups: [],
+  progress: { completed: 0, total: 0, cancelled: 0, ended: 0 },
+  attention: [],
+} as unknown as TaskListResponse;
 
 /** Documents reads the archetype catalogue (type titles) through the app services and Query. */
 function TestProviders({ children }: { readonly children: ReactNode }) {
   const [setup] = useState(() => ({
     query: createSpecFlowQueryClient(),
-    services: createSpecFlowAppServices({}),
+    services: createSpecFlowAppServices({
+      // The Overview's Tasks read the Tasks page's list: an empty Specification's here.
+      taskApi: {
+        getTaskList: () => Promise.resolve(emptyTaskList),
+        getTask: () => new Promise(() => undefined),
+        getHistory: () => new Promise(() => undefined),
+      },
+    }),
   }));
 
   return (
@@ -114,46 +129,58 @@ function withoutAttention(data: SpecificationWorkspaceData): SpecificationWorksp
   };
 }
 
-describe('Specification Overview columns', () => {
-  it('keeps one reading column below 1408 px of content width and splits from 1408 px', () => {
-    expect(OVERVIEW_TWO_COLUMN_MIN_WIDTH).toBe(1408);
+const mainOf = (container: HTMLElement) => container.querySelector('[data-overview-main]');
+const secondaryOf = (container: HTMLElement) =>
+  container.querySelector('[data-overview-column="secondary"]');
 
-    const narrow = renderWorkView(1407);
+describe('Specification Overview columns', () => {
+  it('splits into Main and Secondary from 1040 px and keeps two columns down to 1024 px', () => {
+    expect(OVERVIEW_TWO_COLUMN_MIN_WIDTH).toBe(1040);
+
+    const narrow = renderWorkView(1039);
     expect(columns(narrow.container)).toBe('1');
     cleanup();
 
-    const wide = renderWorkView(1408);
-    expect(columns(wide.container)).toBe('2');
+    const { container } = renderWorkView(1040);
+    expect(columns(container)).toBe('2');
+    // Shrinking: two columns stay down to 1024 px, so a crossing never oscillates.
+    resizeTo(1024);
+    expect(columns(container)).toBe('2');
+    resizeTo(1023);
+    expect(columns(container)).toBe('1');
+    resizeTo(1039);
+    expect(columns(container)).toBe('1');
+    resizeTo(1040);
+    expect(columns(container)).toBe('2');
   });
 
-  it('reads in priority order in one column and work column first in two columns', () => {
-    const { container } = renderWorkView(1200);
-    const order = ['Requires attention', 'Tasks', 'Sessions', 'Documents'];
+  it('reads Main (Sessions, Tasks) before Secondary (Documents) in both arrangements', () => {
+    const { container } = renderWorkView(1000);
+    const order = ['Requires attention', 'Sessions', 'Tasks', 'Documents'];
     expect(headingOrder(container)).toEqual(order);
 
     resizeTo(1600);
     expect(headingOrder(container)).toEqual(order);
-    const context = container.querySelector('[data-overview-column="context"]');
-    expect(context?.querySelector('#resume-heading')).not.toBeNull();
-    expect(context?.querySelector('#documents-summary-heading')).not.toBeNull();
-    expect(context?.querySelector('#tasks-summary-heading')).toBeNull();
+    expect(mainOf(container)?.querySelector('#resume-heading')).not.toBeNull();
+    expect(mainOf(container)?.querySelector('#tasks-summary-heading')).not.toBeNull();
+    const secondary = secondaryOf(container);
+    expect(secondary?.querySelector('#documents-summary-heading')).not.toBeNull();
+    expect(secondary?.querySelector('#resume-heading')).toBeNull();
+    expect(secondary?.querySelector('#tasks-summary-heading')).toBeNull();
   });
 
-  it('lets Tasks open the work column when nothing requires attention', () => {
+  it('lets Sessions open Main when nothing requires attention', () => {
     const { container } = renderWorkView(
       1600,
       withoutAttention(createSpecificationWorkspaceFixture('working')),
     );
 
-    expect(headingOrder(container)[0]).toBe('Tasks');
-    const tasks = container
-      .querySelector('#tasks-summary-heading')
-      ?.closest<HTMLElement>('[class*="col-start-1"]');
-    // The slot's first section drops its divider: it opens the column.
-    expect(tasks?.className).toContain('[&>*:first-child]:border-t-0');
+    expect(headingOrder(container)[0]).toBe('Sessions');
+    // The first section drops its divider: it opens the column.
+    expect(mainOf(container)?.className).toContain('[&>*:first-child]:border-t-0');
   });
 
-  it('keeps Sessions first in the context column without a Session, with its empty state', () => {
+  it('keeps Sessions in Main without a Session, with its empty state', () => {
     const data = createSpecificationWorkspaceFixture('no-git');
     const { container } = renderWorkView(1600, {
       ...data,
@@ -162,12 +189,11 @@ describe('Specification Overview columns', () => {
       sectionAvailability: { ...data.sectionAvailability, sessions: 'available' },
       startSession: { available: true },
     });
-    const context = container.querySelector('[data-overview-column="context"]');
 
-    expect(context?.firstElementChild?.querySelector('#resume-heading')).not.toBeNull();
+    expect(mainOf(container)?.querySelector('#resume-heading')).not.toBeNull();
     expect(screen.getByText('This specification has no sessions yet.')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'New session' })).not.toBeNull();
-    expect(context?.querySelector('#documents-summary-heading')).not.toBeNull();
+    expect(secondaryOf(container)?.querySelector('#documents-summary-heading')).not.toBeNull();
   });
 
   it('leaves Sessions out without a Session when the Sessions read does not answer', () => {
@@ -178,23 +204,24 @@ describe('Specification Overview columns', () => {
       sessions: [],
       sectionAvailability: { ...data.sectionAvailability, sessions: 'forbidden' },
     });
-    const context = container.querySelector('[data-overview-column="context"]');
 
-    expect(context?.firstElementChild?.querySelector('#documents-summary-heading')).not.toBeNull();
     expect(container.querySelector('#resume-heading')).toBeNull();
+    expect(secondaryOf(container)?.querySelector('#documents-summary-heading')).not.toBeNull();
   });
 
-  it('moves the work sections across the breakpoint without remounting them', () => {
+  it('moves the Main sections across the breakpoint without remounting them', () => {
     const { container } = renderWorkView(1600);
     const tasks = container.querySelector('#tasks-summary-heading');
+    const sessions = container.querySelector('#resume-heading');
     expect(tasks).not.toBeNull();
 
     resizeTo(1000);
     expect(columns(container)).toBe('1');
     expect(container.querySelector('#tasks-summary-heading')).toBe(tasks);
+    expect(container.querySelector('#resume-heading')).toBe(sessions);
   });
 
-  it('stays one column at any width when no context section shows', () => {
+  it('stays one column at any width when Secondary has no section', () => {
     const data = createSpecificationWorkspaceFixture('no-git');
     const { container } = renderWorkView(2400, {
       ...data,
@@ -203,26 +230,13 @@ describe('Specification Overview columns', () => {
       sectionAvailability: { documents: 'unavailable', sessions: 'forbidden' },
     });
 
+    // Secondary's sections render nothing here (no documents, no Git, no note, no key).
+    expect(secondaryOf(container)?.textContent).toBe('');
     expect(columns(container)).toBe('1');
-    expect(container.querySelector('[data-overview-column="context"]')).toBeNull();
     expect(container.querySelector('#tasks-summary-heading')).not.toBeNull();
   });
 
-  it('opens the context column with Sessions, then Documents, in a Specification with Git', () => {
-    const data = createSpecificationWorkspaceFixture('working');
-    expect(data.hasGit && data.repoContext).toBeTruthy();
-    const { container } = renderWorkView(1600, data);
-    const context = container.querySelector('[data-overview-column="context"]');
-
-    expect(context?.firstElementChild?.querySelector('#resume-heading')).not.toBeNull();
-    const sections = [...(context?.children ?? [])].map(
-      (section) => section.querySelector('h2, h3')?.textContent ?? '',
-    );
-    expect(sections[0]).toMatch(/^Sessions/);
-    expect(sections[1]).toMatch(/^Documents/);
-  });
-
-  it('keeps Tasks in the work column without Tasks, with its empty state', () => {
+  it('keeps Tasks in Main without Tasks, with its empty state', async () => {
     // An empty Specification with a Session and no Tasks: no attention, no preparation (a
     // Session owns the next step); Tasks keeps its place.
     const working = withoutAttention(createSpecificationWorkspaceFixture('working'));
@@ -240,8 +254,8 @@ describe('Specification Overview columns', () => {
     contentWidth = 2400;
     resizeTo(2400);
 
-    expect(container.querySelector('#tasks-summary-heading')).not.toBeNull();
-    expect(screen.getByText('No tasks yet')).not.toBeNull();
+    expect(mainOf(container)?.querySelector('#tasks-summary-heading')).not.toBeNull();
+    expect(await screen.findByText('No tasks yet')).not.toBeNull();
     expect(container.querySelector('#preparation-heading')).toBeNull();
     expect(columns(container)).toBe('2');
   });
@@ -279,7 +293,7 @@ describe('Specification Overview without Tasks', () => {
     return { ...view, openNewSession };
   }
 
-  it('shows the description, the preparation block opening New Session and Documents', () => {
+  it('shows the description, the preparation block opening New Session and Documents', async () => {
     const { container, openNewSession } = renderEmpty(emptySpecification());
 
     expect(screen.getByText(/Utrzymać kontekst pracy/u)).not.toBeNull();
@@ -287,11 +301,11 @@ describe('Specification Overview without Tasks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start session' }));
     expect(openNewSession).toHaveBeenCalledTimes(1);
     // Tasks, Sessions and Documents keep their places, each with its empty state where empty.
-    expect(screen.getByText('No tasks yet')).not.toBeNull();
+    expect(await screen.findByText('No tasks yet')).not.toBeNull();
     expect(screen.getByText('This specification has no sessions yet.')).not.toBeNull();
     // The preparation block's Start session is the only start: Sessions offers no second one.
     expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
-    expect(headingOrder(container)).toEqual(['Tasks', 'Sessions', 'Documents']);
+    expect(headingOrder(container)).toEqual(['Sessions', 'Tasks', 'Documents']);
   });
 
   it.each([

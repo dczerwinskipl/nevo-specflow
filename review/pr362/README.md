@@ -1,61 +1,71 @@
-# #362 / #288 — rzeczywista integracja do review
+# #362 / #288 — Model i Effort w wybranym kafelku
 
-Kod: [`6ec07d6652`](https://github.com/dczerwinskipl/nevo-specflow/commit/6ec07d66529eda4260faf8f2e29a0878f6e00ec8). Before: aktualny main [`231d8a7a48`](https://github.com/dczerwinskipl/nevo-specflow/commit/231d8a7a48490000ce1087a26c19107df92f5c02). [PR #362](https://github.com/dczerwinskipl/nevo-specflow/pull/362).
+**Do review.** [PR #362](https://github.com/dczerwinskipl/nevo-specflow/pull/362), kod [`441634c913`](https://github.com/dczerwinskipl/nevo-specflow/commit/441634c91372fed2dbb529538f520feba5e29bbb). Main `aa3434bfc` został scalony do gałęzi. Bez merge PR.
 
-Wspólny komponent produkcyjny w Create, New Session i Run with agent. To nie są poprzednie makiety. Pełna kompozycja Create pozostaje osobnym, niezaakceptowanym zakresem #228.
+Aktualna iteracja realizuje ostatnią decyzję właściciela:
 
-## Trzy reprezentatywne widoki
+- Providerzy zawsze tworzą pionową listę: jeden kafelek na wiersz, również na desktopie.
+- Osobna linia Model / Effort znajduje się **wewnątrz zaznaczonego kafelka**.
+- Pozostałe kafelki nie mają pustych miejsc na konfigurację.
+- Logotypy, limity, dostępność, zaznaczenie bez ptaszków i Glass zostały zachowane. Tryb pracy zachowuje dotychczasowe miejsce i politykę danego ekranu.
 
-Create — sekcja agenta, desktop, dark. Widok przewinięty do tej samej sekcji także w before.
+To rzeczywisty wspólny komponent używany przez Create, New Session i Run with agent. Pełny layout Create #228 nadal wymaga osobnej akceptacji.
 
-![Create](screens/after-create-focused-1440x900-dark.png)
+## Reprezentatywne rendery
 
-New Session — light, otwarty wybór effort po wyborze modelu. Początkowo model pozostaje niewybrany zgodnie z polityką tego ekranu.
+Wspólny komponent, desktop dark:
 
-![New Session](screens/after-session-effort-open-1440x900-light.png)
+![Desktop](selected-card-iteration/after-component-1100x740-dark.png)
 
-Wspólny komponent na telefonie — dark, wybrany provider bez ptaszka i bez pustej kolumny po nim.
+Telefon, light:
 
-![Mobile](screens/after-component-default-390x844-dark.png)
+![Telefon](selected-card-iteration/after-component-390x844-light.png)
 
-## Porównania before / after
+Run with agent — ten sam komponent w rzeczywistym dialogu:
 
-Stan i viewport odpowiadają sobie; zrzuty po fontach i zakończeniu skończonych animacji. Czasy resetu pochodzą z istniejących fixture'ów względnych względem zegara, więc różnią się minutami między procesami. To nie jest zmiana logiki resetów.
+![Run with agent](selected-card-iteration/after-run-1440x900-dark.png)
 
-| Widok | Before main | After #362 |
+## Before / after tej iteracji
+
+Before: poprzedni HEAD PR `2de589231c`, z zewnętrznym wierszem Model / Effort. After: nowy kod `441634c913`. Zrzuty wykonano po fontach i zakończeniu skończonych animacji. Różnice tła ekranu Run wynikają także z przyjętego redesignu Overview z main; wspólny komponent pokazują porównania standalone. Fixture'y limitów używają czasu względnego — godziny resetu mogą różnić się o minuty.
+
+| Stan | Before | After |
 |---|---|---|
-| Create, desktop, sekcja Agent | [before](screens/before-create-focused-1440x900-dark.png) | [after](screens/after-create-focused-1440x900-dark.png) |
-| New Session, desktop, light, model niewybrany | [before](screens/before-session-1440x900-light.png) | [after](screens/after-session-1440x900-light.png) |
-| Run, desktop, dark | [before](screens/before-run-1440x900-dark.png) | [after](screens/after-run-1440x900-dark.png) |
-| New Session, mobile 390×844 | [before](screens/before-session-390x844-light.png) | [after](screens/after-session-390x844-light.png) |
-| Run, mobile 390×844 | [before](screens/before-run-390x844-dark.png) | [after](screens/after-run-390x844-dark.png) |
-| Create, landscape 844×390, sekcja Agent | [before](screens/before-create-focused-844x390-dark.png) | [after](screens/after-create-focused-844x390-dark.png) |
+| Komponent, desktop dark | [before](selected-card-iteration/before-component-1100x740-dark.png) | [after](selected-card-iteration/after-component-1100x740-dark.png) |
+| Komponent, mobile light | [before](selected-card-iteration/before-component-390x844-light.png) | [after](selected-card-iteration/after-component-390x844-light.png) |
+| Create, sekcja Agent | [before](selected-card-iteration/before-create-1440x900-dark.png) | [after](selected-card-iteration/after-create-1440x900-dark.png) |
+| New Session, desktop, model jeszcze niewybrany | [before](selected-card-iteration/before-session-1440x900-light.png) | [after](selected-card-iteration/after-session-1440x900-light.png) |
+| New Session, mobile | [before](selected-card-iteration/before-session-390x844-dark.png) | [after](selected-card-iteration/after-session-390x844-dark.png) |
+| Run, desktop dark | [before](selected-card-iteration/before-run-1440x900-dark.png) | [after](selected-card-iteration/after-run-1440x900-dark.png) |
+| Run, 844×390 light | [before](selected-card-iteration/before-run-844x390-light.png) | [after](selected-card-iteration/after-run-844x390-light.png) |
 
-## Kontrolki i przypadki skrajne
+## Otwarte kontrolki i skrajne dane
 
-| Stan | Materiał |
-|---|---|
-| Model / Effort — Create | [Model otwarty](screens/after-create-model-open-1440x900-dark.png), [Effort otwarty](screens/after-create-effort-open-1440x900-dark.png) |
-| Model / Effort — New Session | [Model otwarty](screens/after-session-model-open-1440x900-light.png), [Effort otwarty](screens/after-session-effort-open-1440x900-light.png) |
-| Model / Effort — Run | [Model otwarty](screens/after-run-model-open-1440x900-dark.png), [Effort otwarty](screens/after-run-effort-open-1440x900-dark.png) |
-| Niedostępny provider, light | [widok](screens/after-component-unavailable-1100x740-light.png) |
-| Długie grupy limitów, brak resetu i różne okna | [desktop dark](screens/after-component-uneven-quota-windows-1100x740-dark.png), [mobile light](screens/after-component-uneven-quota-windows-390x844-light.png) |
-| Krótki dialog Run 844×390 | [menu](screens/after-run-model-open-844x390-dark.png), [stopka](screens/after-run-footer-844x390-dark.png) |
+| Widok | Model | Effort |
+|---|---|---|
+| Create | [otwarty](screens/after-create-model-open-1440x900-dark.png) | [otwarty](screens/after-create-effort-open-1440x900-dark.png) |
+| New Session | [otwarty](screens/after-session-model-open-1440x900-light.png) | [otwarty](screens/after-session-effort-open-1440x900-light.png) |
+| Run | [otwarty](screens/after-run-model-open-1440x900-dark.png) | [otwarty](screens/after-run-effort-open-1440x900-dark.png) |
 
-## Nagrania rzeczywistej interakcji
+[Run 844×390 — Model](selected-card-iteration/independent-run-short-model-dark.png) · [Run 844×390 — Effort](selected-card-iteration/independent-run-short-effort-light.png) · [niedostępny provider, 320 light](selected-card-iteration/independent-unavailable-light-320.png) · [długie grupy limitów i brak resetu, 390 dark](selected-card-iteration/independent-uneven-dark-390.png) · [długa nazwa providera, 320](selected-card-iteration/independent-long-provider-dark-320.png).
 
-[Desktop 1440×900](videos/session-1440x900.webm) · [Landscape 844×390](videos/session-844x390.webm).
+## Krótkie nagrania
 
-Nagrania pokazują produkcyjny New Session na danych Storybook: wybór providera, modelu, effort, zamknięcie menu przez Escape z powrotem focusu oraz dojście do akcji startowej. Nie uruchamiają płatnego providera. To materiał do oceny wspólnego komponentu #288; nie jest akceptacją pełnego przepływu Create #228.
+[New Session, desktop](videos/session-1440x900.webm) · [New Session, 844×390](videos/session-844x390.webm).
+
+Rzeczywista kompozycja produkcyjna na fixture'ach: provider → Model w jego kafelku → Effort → Escape z powrotem focusu → dojście do akcji startowej. Pauzy służą czytelnemu obejrzeniu stanów. Nie uruchomiono płatnego providera. Nagrania i główne rendery powstały na produkcyjnym kodzie `1a6d1c813`; końcowy `441634c913` zmienia tylko asercje innego scenariusza Storybook, bez różnicy w pokazanych komponentach.
 
 ## Weryfikacja
 
-- Typecheck UI i lint pakietu: PASS (implementer).
-- Sześć zmienionych plików unit: 51/51 PASS (implementer).
-- Nowy pojedynczy test Storybook `Keyboard And Short Viewport`: 1/1 PASS, po naprawie selektora nazwy menu wynikającej z `aria-labelledby`.
-- `pnpm docs:check`: PASS, 303 dokumenty. `git diff --check`: PASS.
-- [Niezależne review kodu i rzeczywistych renderów](review/REVIEW.md): PASS bez istotnych findings; 18 renderów kontekstowych, 8 skrajnych i 6 ścieżek interakcji. Review znało kod/kontrakt przed renderami, więc nie jest przedstawiane jako blind first-read.
-- [Wyniki interakcji](interactions-current.json), [krótki dialog](short-dialog.json).
-- Pełne testy pakietów, Storybook, build, smoke, CodeQL i Chromatic: status w [PR #362](https://github.com/dczerwinskipl/nevo-specflow/pull/362/checks), osobno od lokalnych wyników. Przejście tych testów nie oznacza akceptacji wizualnej właściciela.
+- UI typecheck, lint, dokumentacja: PASS; 318 dokumentów.
+- Celowane jednostkowe: 54/54 PASS w 7 plikach. Testy obejmują powiązanie konfiguracji z wybranym providerem, stabilność tożsamości radio/focusu i brak submit/reselekcji przez menu.
+- Zmieniony scenariusz `Keyboard And Short Viewport`: 1/1 PASS, w tym 13 modeli, typeahead, Escape, natywne strzałki i kliknięcie rzeczywistego paddingu etykiety.
+- Zmieniony scenariusz `Two Providers`: 1/1 PASS; wymaga teraz pionowego układu także na desktopie, zachowuje mobile/overflow.
+- [Niezależne świeże review wizualne i interakcyjne](selected-card-iteration/independent-FIRST-READ.md): PASS. Notatki pierwszego odczytu powstały przed kodem i uzasadnieniem autora.
+- [Niezależne review kodu](selected-card-iteration/independent-CODE-REVIEW.md): PASS na `441634c913`. Znaleziona sprzeczna asercja starego poziomego układu została poprawiona; finding i re-review są zachowane w raporcie.
+- [Wyniki interakcji](selected-card-iteration/independent-interactions.json), [wybory i długie nazwy](selected-card-iteration/independent-selection-checks.json).
+- Pełne CI, CodeQL i Chromatic dla końcowego HEAD: [aktualny status w PR](https://github.com/dczerwinskipl/nevo-specflow/pull/362/checks). Wynik poprzedniego HEAD nie jest liczony jako wynik tej iteracji.
 
-Create, New Session i Run zachowują własne zasady inicjalizacji/resetowania. ADR 0030, Engine, Create, provider admission i pobieranie limitów pozostają po stronie istniejących właścicieli. PR pozostaje bez merge; #228 nie jest zamykane.
+Konfiguracja jest rodzeństwem etykiety radio we wspólnej ramce, więc menu nie jest zagnieżdżone w klikalnej etykiecie. Cały padding etykiety nadal wybiera providera. Zachowano kontrakty, odrębne polityki inicjalizacji/resetowania i istniejące mechanizmy provider admission/limitów/Create/Engine.
+
+[Archiwum wcześniejszej iteracji z zewnętrznymi kontrolkami](https://github.com/dczerwinskipl/nevo-specflow/blob/04d2ad1b1266fd14be1c092c86c51a41f97bd8f5/review/pr362/README.md) jest materiałem historycznym, nie aktualnym wariantem do akceptacji.

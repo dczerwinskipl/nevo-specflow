@@ -14,13 +14,11 @@ export function AgentConfiguration({
 }) {
   return (
     <div className="@container grid min-w-0 gap-3" data-agent-configuration="">
-      <AgentPicker {...picker} />
-      {settings && (
-        <div className="grid min-w-0 gap-2">
-          <ModelEffortControls {...settings} />
-          {workMode}
-        </div>
-      )}
+      <AgentPicker
+        {...picker}
+        selectedConfiguration={settings ? <ModelEffortControls {...settings} /> : undefined}
+      />
+      {settings && workMode}
     </div>
   );
 }

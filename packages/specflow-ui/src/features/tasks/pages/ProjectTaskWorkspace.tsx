@@ -13,13 +13,16 @@ import {
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
-import { ApplicationLocationIdentity } from '../../../app/navigation/ApplicationLocation';
+import {
+  ApplicationLocationIdentity,
+  type LocationParent,
+} from '../../../app/navigation/ApplicationLocation';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { TaskDocumentEditorHost, taskDocumentStack } from '../../documents';
 import { useSpecificationWorkspace } from '../../specs/read-model';
 import type { FullTaskData } from '../read-model/model';
 import { useQueryClient } from '@tanstack/react-query';
-import { taskAuthoringKeys } from '../authoring/queries';
+import { invalidateAfterTaskDocumentSave } from '../authoring/queries';
 import { contextView as viewOf } from '../authoring/context/contextModel';
 import { entryName, type ContextNames } from '../authoring/context/contextPresentation';
 import { EditTaskDetailsDialog, type TaskDetailsVersion } from '../authoring/EditTaskDetailsDialog';
@@ -34,14 +37,18 @@ export interface ProjectTaskWorkspaceProps {
   readonly specId: string;
   readonly task: FullTaskData;
   readonly resource: TaskResourceFacts;
-  /** The header Back of the stacked page (Narrow): "Back to Tasks". */
+  /** The header Back of the stacked page (Narrow): "Back to Tasks" or "Back to Overview". */
   readonly back: AppWorkspaceBack;
+  /** The trail's parent crumb: the screen the Task was opened from (Back's own target). */
+  readonly trailParent?: LocationParent;
   readonly stale?: boolean;
   readonly onRetry?: () => void;
   /** Reads the Task again (revision conflicts); resolves with the latest Task. */
   readonly reload: () => Promise<FullTaskData | undefined>;
   /** Narrow: opens the Task history as a pushed page (the header's history toggle). */
   readonly onOpenHistory: () => void;
+  /** Opens the Task's Workflow inspector (Secondary on split layouts, a stacked screen on Narrow). */
+  readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback: (ref: FeedbackRef) => void;
 }
@@ -66,13 +73,7 @@ export function ProjectTaskWorkspace(props: ProjectTaskWorkspaceProps) {
       specId={props.specId}
       taskId={props.task.id}
       writable={writable}
-      // Exit gates and process artifacts read the Task's documents: a save can change what the
-      // projection allows, and the document tree (revisions).
-      onSaved={() =>
-        void queryClient.invalidateQueries({
-          queryKey: taskAuthoringKeys.all(props.specId),
-        })
-      }
+      onSaved={() => void invalidateAfterTaskDocumentSave(queryClient, props.specId)}
     >
       <Workspace {...props} />
     </TaskDocumentEditorHost>
@@ -84,10 +85,12 @@ function Workspace({
   task,
   resource,
   back,
+  trailParent,
   stale,
   onRetry,
   reload,
   onOpenHistory,
+  onOpenWorkflow,
   onOpenFeedback,
 }: ProjectTaskWorkspaceProps) {
   const { t } = useTranslation();
@@ -140,7 +143,9 @@ function Workspace({
 
   return (
     <>
-      <AppWorkspace split="primary" labels={workspaceLabels}>
+      {/* Fills the width like the Overview: its Main + 320 px column reflow by container width, so
+          sizing to content would collapse them beside the history or the Workflow inspector. */}
+      <AppWorkspace split="primary" fit="available" labels={workspaceLabels}>
         <AppWorkspace.Primary
           back={back}
           header={
@@ -153,6 +158,7 @@ function Workspace({
                   view="task"
                   specId={specId}
                   detailLabel={task.id}
+                  {...(trailParent ? { parent: trailParent } : {})}
                 />
               }
               icon={productIcons.task.item}
@@ -161,11 +167,15 @@ function Workspace({
             />
           }
         >
-          <AppContent className="w-content-xwide max-w-full">
+          <AppContent className="w-full">
             <AppWorkspaceBody scroll="area" contentClassName="py-6">
               <AppContentContainer align="start" size="full">
                 {stale ? (
-                  <Alert tone="attention" title={t('taskDetails.pageFailed')}>
+                  <Alert
+                    className="max-w-content-standard"
+                    tone="attention"
+                    title={t('taskDetails.pageFailed')}
+                  >
                     <Button variant="secondary" size="sm" onClick={onRetry}>
                       {t('common.retry')}
                     </Button>
@@ -193,6 +203,7 @@ function Workspace({
                       : {})}
                     onOpenDocument={openDocument}
                     onOpenHistory={onOpenHistory}
+                    {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
                     onOpenFeedback={onOpenFeedback}
                     onReload={() => void reload()}
                   />

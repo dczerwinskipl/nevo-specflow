@@ -32,7 +32,7 @@ import {
   type SessionDriver,
 } from '../features/sessions';
 import {
-  createEngineAttemptAttention,
+  createEngineRowAttempts,
   createEngineOverviewExecution,
   createEngineTaskSources,
   createProjectTaskEngine,
@@ -453,7 +453,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
               }),
               ...(taskEngine
                 ? {
-                    attemptAttention: createEngineAttemptAttention(
+                    attempts: createEngineRowAttempts(
                       taskEngine,
                       agentExecution?.agentStepExecution.turnActivity,
                     ),

@@ -30,7 +30,7 @@ in `packages/specflow-engine/definitions/`.
 
 | Kind                      | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate`, and on a wait step `on`.                                                                                                                                                                           |
+| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate`, and on a wait step `on`.                                                                                                         |
 | `agent-archetype`         | Who works on a step: an optional agent `profile` (the repository-relative path of the profile's instructions file; refused at load when absolute, with a `..`, `.` or empty segment, a backslash, a `:` or glob characters, and resolved in the attempt's checkout at every agent start and Continue, where a missing file refuses the Turn), `instructions`, `sessionPolicy: any \| own \| fresh` (default `any`; ADR 0030), `preferredProvider`, and `providers[]` with an optional `model`, `effort` and `permissions.allow` (the provider allowlist of an agent step Turn, opaque to the Engine) each. An entry without a model means "known provider, model not chosen yet". |
 | `task-type`               | What a Task is (`description`, `useWhen`, `instructions`) and the Task `workflow` it runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `specification-archetype` | Gains an optional `execution: {workflow, taskTypes?}`. `taskTypes` defaults to `['*']`, meaning every task type is allowed. Resolved when execution starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -38,7 +38,7 @@ in `packages/specflow-engine/definitions/`.
 A workflow and a Specification archetype are separate definitions. The archetype only refers to a
 workflow. The adapter compiles a workflow file into a core definition (`definitions/model.ts`): a
 `wait-for-tasks` step becomes a neutral `wait` step whose transitions are selected by the trigger
-names `tasks-finished` and `task-escalated`; `archetype`, `interaction`, `produces`, `effects`,
+names `tasks-finished` and `task-escalated`; `archetype`, `interaction`, `produces`, `taskScope`, `effects`,
 `session`, `escalate` and gates become SpecFlow annotations that the core carries without
 interpreting. Definitions, runs and the journal have one strict format: a record in an older shape
 fails closed with `WORKFLOW_STATE_CORRUPT`, and nothing reads or migrates it.
@@ -67,10 +67,25 @@ Validate each workflow at load. Reject the complete invalid workflow, not the re
 
 - **Graph:** unique IDs, all targets present; each step has one unconditional transition or distinct result labels.
 - **Executors:** agent-capable steps name an archetype; human-only steps do not. A `sessionGroup` is allowed on agent-capable steps only, never on a step whose archetype is `fresh`, and a group that holds a step of an `own` archetype holds no step of another archetype (ADR 0030). A transition naming `session` is invalid. `confirmation: owner` is allowed on work-step transitions only.
-- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target.
+- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target. Only a work step of a Task workflow may declare `taskScope`.
 - **Wait steps:** entered only by Engine, never as an entry/return target. Transitions select Task events (`on: tasks-finished | task-escalated`), not results. Missing `on` means `tasks-finished` for legacy definitions. Require exactly one `tasks-finished` without required feedback; allow at most one `task-escalated`, with required feedback and a work-step target. No Session reuse, result or wait-to-wait transition.
 - **Titles:** nonblank single-line titles for workflows, steps, transitions and returns. Projection carries stable ID plus `title`, `firstStepTitle`, `targetTitle` or `stepTitle` as appropriate; Task reads also display titles.
 - **Gates:** only work steps have them. IDs unique per step; `when` exists only for exit gates and names a declared result. Only `document` gates are supported; referenced `documentType` must be defined. A missing type is `reference-missing`; an invalid type definition does not invalidate an otherwise valid workflow.
+
+### Task scope
+
+`taskScope: edit` on a work step of a Task workflow lets the step's agent attempts change the Task's
+scope, its whole main document `task.md` (issue 360). Absent (the default), `task.md` is read-only
+for the step's agent attempts; the owner's writes are never limited by it, and a Specification
+step's own Task drafts are governed by `produces: tasks`, not by this. The only value is `edit`:
+read-only is the default and is never declared. The annotation is omitted from the parsed
+definition when absent, so a workflow that does not declare it keeps its revision and its pinned
+runs. On a Specification workflow it is a definition error (`/steps/<n>/taskScope`). The Engine
+enforces it at the Task document write and the broker refuses earlier
+([agent step execution](../runtime/agent-step-execution.md#scope)). It is an explicit, per-step
+permission: the Engine never infers it from an archetype or profile name, and there is no general
+per-document permission. The decision, with the readiness condition below, is
+[ADR 0033](../decisions/0033-task-scope-permission-and-readiness.md).
 
 ## Executors and actors
 
@@ -150,8 +165,9 @@ steps:
       - id: findings # optional; default exit-<n> / entry-<n> (from 1)
         type: document
         documentType: research # a defined document type
-        scope: subject # default; or specification (the Specification of a Task)
+        scope: subject # default; or specification (the Specification of a Task); or drafts
         requiredSections: [Findings, Open questions] # optional Markdown headings
+        content: non-baseline # optional: not just the initial content SpecFlow wrote
         when: [answered] # exit gates only: just for these results; default every one
         label: Findings are written # optional display text
     transitions:
@@ -175,6 +191,39 @@ steps:
   Ignored: a front matter block at the very start (`---` to `---` or `...`), fenced code (CommonMark: a
   fence closes only with the same character, at least as many, and no info string) and the lines of an
   HTML comment (`<!--` to `-->`). A required section has a non-whitespace character (schema).
+- **Content.** `content: non-baseline` adds one condition on the document that satisfies the gate:
+  it is past its initial content (content state `baseline`: the file is exactly the text SpecFlow
+  generated when it created the document, such as a draft Task's `task.md` from its title and
+  summary). The gate stays existential: it holds when **one** registered document of the type meets
+  **every** condition together (a readable file, every required section, past its initial content);
+  the other documents of the type do not matter, and the conditions are never met by different
+  documents (one with the sections, another written). For example `architecture.md` written and
+  `alternative-architecture.md` still at its initial content satisfy it. When no document meets
+  them all, the reason is the furthest any got: `content-baseline` (a document with every section,
+  still at its initial content; it is named), then `sections-missing`, `unreadable`, `file-missing`.
+  A document is past its initial content once someone wrote it, it was created from given content,
+  or its initial content was **accepted as it is** (`accept-initial`, a documents operation that
+  drops the entry's recorded baseline without changing the file; a no-op on a document already past
+  it). The value is the only one; the gate never asks who wrote the document.
+- **Drafts (`scope: drafts`, issue 361).** Valid only in an **exit gate of a step with
+  `produces: tasks`** (a definition error anywhere else, entry gates and Task workflows included:
+  `/steps/<n>/exitGates/<m>/scope`). The gate is judged on **each Task the step owns as a draft**
+  (`ownsDraft`) in the state the finish would leave: Tasks the finish's list creates are judged with
+  the `task.md` the same change would write (generated, so `baseline`), revised drafts with their
+  documents on disk, drafts the finish drops (cancelled) and Tasks created by hand are not judged. It
+  holds when every such Task satisfies it in its own Task scope (for `task`, its single `task.md`;
+  for another type, a document of that type the Task registers, with every declared condition).
+  With no drafts it shows as **satisfied**, but a finish whose list creates new Tasks is still
+  refused: those Tasks get only their generated `task.md`, so draft them first (with their content,
+  or accept it; for another type, add that document) and list them. Unsatisfied, its `GateStatus`
+  names every failing Task (`drafts[]`: `taskId`, `title`, the failing `documentId`, `reason`, in Task
+  id order) and the refusal says how to fix each one for the gate's document type: for `task`, write
+  the document, create the draft with its content, or accept the initial content; for another type
+  (`documentType: test-plan`, `requiredSections: [Verification]`, `content: non-baseline`), add or
+  write that document in the Task (`specs documents add <spec-id> --task <task-id> --type test-plan`),
+  naming the sections and the content it still needs. The agent brief and the CLI start word it the
+  same way. The Engine's own `task` document type needs no definition for this gate. The finish's
+  `--tasks-file` is not restricted: it is the gate that decides.
 
 ### Gate projection and evaluation
 
@@ -195,3 +244,9 @@ steps:
   evaluates the step's entry gates after the Task's own readiness and context checks. An unsatisfied
   gate refuses with `WORKFLOW_GATE_UNSATISFIED` (`GateUnsatisfiedError`: `phase`, `step`, `gates`). A
   repeated finish (F16 replay) returns the recorded result without evaluating gates again.
+- **Atomic refusal.** The exit gates are part of planning the finish (`completeFinish`, also for an
+  agent's proposal and its finalize, and for the owner's confirmation): a refused finish applies
+  nothing of itself, so no Task is created, revised or cancelled, no `task.md` is written, the run,
+  its journal and transitions are unchanged and no attempt commit is made. A `drafts` gate is judged
+  on the change's own working set (`ExecutionWorkingSet`), so it sees the state that change would
+  write, not the state before it.

@@ -50,6 +50,13 @@ steps:
     archetype: task-planner
     purpose: Draft Tasks that together cover the solution, each one verifiable.
     produces: tasks
+    exitGates:
+      - id: draft-scopes
+        label: Each draft Task's task.md is written, or its initial content accepted
+        type: document
+        documentType: task
+        scope: drafts
+        content: non-baseline
     transitions:
       - id: proposed
         label: Breakdown proposed

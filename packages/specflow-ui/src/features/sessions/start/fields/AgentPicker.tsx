@@ -1,11 +1,6 @@
-import { useId, useMemo, type Ref } from 'react';
-import { cn } from '@nevo/ui';
+import { useId, useMemo, type Ref, type ReactNode } from 'react';
 import { useMessage } from '../../../../i18n/message';
-import {
-  ChoiceTile,
-  ChoiceTileGroup,
-  type ChoiceTileProps,
-} from '../../../../shared/controls/ChoiceTile';
+import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
 import { AgentTileLimits } from '../../limits/AgentTileLimits';
@@ -62,6 +57,8 @@ interface AgentTilesProps {
   onSelect: (providerId: string) => void;
   /** The group's element, where focus returns when what led away from it is gone. */
   groupRef?: Ref<HTMLDivElement>;
+  /** Controls shown only inside the selected card, as siblings of its radio label. */
+  selectedConfiguration?: ReactNode;
 }
 
 function AgentTiles({
@@ -71,6 +68,7 @@ function AgentTiles({
   describedBy,
   onSelect,
   groupRef,
+  selectedConfiguration,
   readings,
 }: AgentTilesProps & { readings?: ReadonlyMap<string, LimitsReading> | undefined }) {
   const now = useNow();
@@ -94,18 +92,10 @@ function AgentTiles({
     return null;
   }
 
-  const columns = cn(
-    providers.length === 3 ? '@2xl:grid-cols-3' : providers.length > 1 && '@lg:grid-cols-2',
-    providers.length >= 5 && '@2xl:grid-cols-3',
-  );
-  // The breakpoint from which the group has more than one column (see `columns`).
-  const stackAt: ChoiceTileProps['stackAt'] =
-    providers.length === 3 ? '2xl' : providers.length > 1 ? 'lg' : undefined;
-
   return (
     <div ref={groupRef} className="contents">
       <div ref={root} className="@container min-w-0">
-        <ChoiceTileGroup aria-labelledby={labelledBy} columns={columns} describedBy={describedBy}>
+        <ChoiceTileGroup aria-labelledby={labelledBy} describedBy={describedBy}>
           {providers.map((provider, index) => (
             <AgentTile
               key={provider.id}
@@ -117,7 +107,7 @@ function AgentTiles({
               windowSeconds={windowSeconds}
               layout={layout}
               now={now}
-              stackAt={stackAt}
+              configuration={providerId === provider.id ? selectedConfiguration : undefined}
             />
           ))}
         </ChoiceTileGroup>
@@ -135,7 +125,7 @@ function AgentTile({
   windowSeconds,
   layout,
   now,
-  stackAt,
+  configuration,
 }: {
   provider: StartProvider;
   demo: boolean;
@@ -145,7 +135,7 @@ function AgentTile({
   windowSeconds: readonly number[];
   layout: AgentLimitLayout;
   now: number;
-  stackAt: ChoiceTileProps['stackAt'];
+  configuration?: ReactNode;
 }) {
   const text = useMessage();
   const limitsId = useId();
@@ -167,7 +157,7 @@ function AgentTile({
           {agentStatusText(provider, demo, text)}
         </>
       }
-      stackAt={stackAt}
+      configuration={configuration}
       limits={
         selection ? (
           <AgentTileLimits

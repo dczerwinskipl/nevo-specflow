@@ -138,7 +138,27 @@ export const KeyboardAndShortViewport: Story = {
     }
 
     try {
-      const model = await canvas.findByRole('button', { name: 'Wybrany model: Gemini 2 Pro' });
+      const provider = canvas.getByRole('radio', { name: 'Antigravity' });
+      const selectedCard = provider.closest<HTMLElement>('[data-choice-card]')!;
+      const model = await within(selectedCard).findByRole('button', {
+        name: 'Wybrany model: Gemini 2 Pro',
+      });
+      await expect(model.closest('label')).toBeNull();
+      const cards = canvas
+        .getAllByRole('radio')
+        .map((radio) => radio.closest<HTMLElement>('[data-choice-card]')!);
+      for (const card of cards) {
+        await expect(
+          card.querySelector('label')!.getBoundingClientRect().height,
+        ).toBeGreaterThanOrEqual(44);
+      }
+
+      for (let index = 1; index < cards.length; index += 1) {
+        await expect(cards[index]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          cards[index - 1]!.getBoundingClientRect().bottom,
+        );
+      }
+
       await userEvent.click(model);
       const menu = await within(document.body).findByRole('menu', {
         name: 'Wybrany model: Gemini 2 Pro',
@@ -155,6 +175,28 @@ export const KeyboardAndShortViewport: Story = {
       );
       await expect(canvas.getByRole('button', { name: 'Effort: high' })).toBeVisible();
       await expect(model).toHaveTextContent('Gemini 2 Pro');
+      await expect(provider).toBeChecked();
+      provider.focus();
+      await userEvent.keyboard('{ArrowUp}');
+      const codex = canvas.getByRole('radio', { name: 'Codex' });
+      await expect(codex).toBeChecked();
+      await expect(codex).toHaveFocus();
+      await expect(within(selectedCard).queryByRole('button')).toBeNull();
+      await expect(
+        within(codex.closest<HTMLElement>('[data-choice-card]')!).getByRole('group', {
+          name: 'Codex',
+        }),
+      ).toBeVisible();
+      if (resized) {
+        // Hit-test the label's padding, not the radio/header or a synthetic label click.
+        await (
+          await browserPage()
+        )
+          .elementLocator(selectedCard.querySelector('label')!)
+          .click({ position: { x: 4, y: 4 } });
+        await expect(provider).toBeChecked();
+      }
+
       await waitFor(() =>
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth),
       );

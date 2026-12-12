@@ -1,0 +1,72 @@
+[
+  {
+    "stage": "before",
+    "host": "component",
+    "id": "specflow-components-agentconfiguration--default",
+    "theme": "dark",
+    "width": 1100,
+    "height": 740,
+    "file": "before-component-1100x740-dark.png",
+    "overflow": false
+  },
+  {
+    "stage": "before",
+    "host": "component",
+    "id": "specflow-components-agentconfiguration--default",
+    "theme": "light",
+    "width": 390,
+    "height": 844,
+    "file": "before-component-390x844-light.png",
+    "overflow": false
+  },
+  {
+    "stage": "before",
+    "host": "create",
+    "id": "specflow-screens-create-choice--agent-form-limits",
+    "theme": "dark",
+    "width": 1440,
+    "height": 900,
+    "file": "before-create-1440x900-dark.png",
+    "overflow": false
+  },
+  {
+    "stage": "before",
+    "host": "session",
+    "id": "specflow-screens-session-start--limits-near-and-at-limit",
+    "theme": "light",
+    "width": 1440,
+    "height": 900,
+    "file": "before-session-1440x900-light.png",
+    "overflow": false
+  },
+  {
+    "stage": "before",
+    "host": "session",
+    "id": "specflow-screens-session-start--limits-near-and-at-limit",
+    "theme": "dark",
+    "width": 390,
+    "height": 844,
+    "file": "before-session-390x844-dark.png",
+    "overflow": false
+  },
+  {
+    "stage": "before",
+    "host": "run",
+    "id": "specflow-screens-run-with-agent--new-session",
+    "theme": "dark",
+    "width": 1440,
+    "height": 900,
+    "file": "before-run-1440x900-dark.png",
+    "overflow": false
+  },
+  {
+    "stage": "before",
+    "host": "run",
+    "id": "specflow-screens-run-with-agent--new-session",
+    "theme": "light",
+    "width": 844,
+    "height": 390,
+    "file": "before-run-844x390-light.png",
+    "overflow": false
+  }
+]

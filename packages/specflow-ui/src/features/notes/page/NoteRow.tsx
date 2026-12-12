@@ -16,6 +16,7 @@ export function NoteRow({
   text,
   selected = false,
   clampTitle = false,
+  showsTarget = true,
   onOpen,
 }: {
   readonly entry: AgentNoteEntry;
@@ -23,6 +24,8 @@ export function NoteRow({
   readonly selected?: boolean;
   /** At most two lines of title where the row is narrow (the Overview preview). */
   readonly clampTitle?: boolean;
+  /** The Task the note is about, under it; off where the screen is that Task's own. */
+  readonly showsTarget?: boolean;
   readonly onOpen: (noteId: string) => void;
 }) {
   const { note, state } = entry;
@@ -63,7 +66,7 @@ export function NoteRow({
       selected={selected}
       factsLayout="inline"
       compactFacts={changed === undefined ? [text.status(entry)] : [text.status(entry), changed]}
-      supporting={text.target(state.target.taskId)}
+      supporting={showsTarget ? text.target(state.target.taskId) : undefined}
       dataAttributes={{ 'data-agent-note': note.id, 'aria-current': selected ? 'true' : undefined }}
     />
   );

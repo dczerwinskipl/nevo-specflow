@@ -44,6 +44,7 @@ const taskScope = deriveAgentScope({
   step: 'implement',
   attempt: 1,
   producesTasks: false,
+  taskScopeEditable: false,
 });
 
 const note = (id: string, overrides: Partial<StepNote['note']> = {}): StepNote['note'] => ({
@@ -226,6 +227,7 @@ describe('agent brief: agent notes', () => {
       step: 'breakdown',
       attempt: 1,
       producesTasks: true,
+      taskScopeEditable: false,
     });
 
     const text = sectionOf(composeAgentBrief({ context, scope }), 'notes');

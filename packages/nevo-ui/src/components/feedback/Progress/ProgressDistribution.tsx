@@ -3,10 +3,12 @@ import { cn } from '../../../lib';
 
 /**
  * The state tones of a distribution, from the Visual conventions: done is success, active is
- * info (blue), `neutral` the lighter neutral of something that can start, `track` the empty track
- * of what waits, `muted` what was dropped (cancelled).
+ * info (blue), `info-subtle` the lighter blue of something started that is not running now,
+ * `neutral` the lighter neutral of something that can start, `track` the empty track of what
+ * waits, `muted` what was dropped (cancelled).
  */
-export type ProgressDistributionTone = 'success' | 'info' | 'neutral' | 'track' | 'muted';
+export type ProgressDistributionTone =
+  'success' | 'info' | 'info-subtle' | 'neutral' | 'track' | 'muted';
 
 export interface ProgressDistributionPart {
   readonly tone: ProgressDistributionTone;
@@ -16,6 +18,7 @@ export interface ProgressDistributionPart {
 const toneClasses: Record<ProgressDistributionTone, string> = {
   success: 'bg-status-success',
   info: 'bg-status-info',
+  'info-subtle': 'bg-status-info/35',
   neutral: 'bg-content-muted',
   track: 'bg-progress-track',
   muted: 'bg-content-muted/45',

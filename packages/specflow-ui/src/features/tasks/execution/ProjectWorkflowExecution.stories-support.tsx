@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { waitFor } from 'storybook/test';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { HttpClientError } from '@nevo/http-client';
@@ -455,6 +456,24 @@ function specificationScenario(scenario: WorkflowStoryScenario): SpecificationWo
         : 'waiting';
 }
 
+/**
+ * The screen's Now block once it renders. A Task's compact NOW is named by its step
+ * ("Implementation"), a Specification's by "Now" or its phase, so plays find it by its slot.
+ */
+export function findNowBlock(canvasElement: HTMLElement): Promise<HTMLElement> {
+  return waitFor(
+    () => {
+      const now = canvasElement.querySelector<HTMLElement>('[data-workflow-now]');
+      if (!now) {
+        throw new Error('The Now block has not rendered yet');
+      }
+
+      return now;
+    },
+    { timeout: 10000 },
+  );
+}
+
 export function refusal(code: string, data: Record<string, unknown> = {}) {
   return new ApiError({
     kind: 'conflict',
@@ -577,8 +596,41 @@ function handoffHistory(projection: WorkflowActionProjection): WorkflowHistory {
             },
           ]
         : [];
+  // Then the attempt the run is at (repeats of its step before it), so the path ends where it is.
+  const { position } = projection;
+  const at =
+    position.kind === 'active' || position.kind === 'awaiting-confirmation' ? position : undefined;
+  const earlier: WorkflowHistory['items'] = at
+    ? Array.from({ length: at.attempt.number - 1 }, (_, index) => ({
+        kind: 'attempt' as const,
+        sequence: 0,
+        step: at.step.id,
+        stepTitle: at.step.title,
+        attempt: index + 1,
+        startedAt: '2026-11-12T09:00:00Z',
+        endedAt: '2026-11-12T12:00:00Z',
+      }))
+    : [];
+  const current: WorkflowHistory['items'] = at
+    ? [
+        {
+          kind: 'attempt',
+          sequence: 0,
+          step: at.step.id,
+          stepTitle: at.step.title,
+          attempt: at.attempt.number,
+          startedAt: at.attempt.startedAt,
+          ...(at.attempt.actor ? { actor: at.attempt.actor } : {}),
+        },
+      ]
+    : [];
+  // Oldest first in sequence; the read answers newest first.
+  const ordered = [...earlier, ...items, ...current].map((item, index) => ({
+    ...item,
+    sequence: index + 1,
+  }));
 
-  return { subject, items };
+  return { subject, items: ordered.reverse() };
 }
 
 /** The projection reads no Git: a dirty checkout shows only in the check and the refused start. */
@@ -746,7 +798,8 @@ function services(
             ? groupTaskList(scenario, specId, query.group)
             : never(),
       getTask: () => {
-        const response = taskResponse('started');
+        // The definition the projection runs, so the inspector's steps agree with its position.
+        const response = taskResponse('started', taskProjection());
 
         return Promise.resolve({
           ...response,
@@ -1086,6 +1139,7 @@ async function specificationWorkspace(
                         // The effort the owner chose at Create (dogfood 4b: "Opus 5.5 · high").
                         effort: 'high',
                         updatedAt: session.at,
+                        lastActivityAt: session.at,
                       }))
                     : []),
                   ...(scenario === 'attempt-confirmation'
@@ -1097,6 +1151,7 @@ async function specificationWorkspace(
                           taskIds: [],
                           providerId: 'claude',
                           updatedAt: '2026-11-12T14:05:00.000Z',
+                          lastActivityAt: '2026-11-12T14:05:00.000Z',
                         },
                       ]
                     : []),
@@ -1119,6 +1174,7 @@ async function specificationWorkspace(
                           providerTitle: 'Claude',
                           modelTitle: 'Sonnet 5',
                           updatedAt: '2026-11-13T10:05:00.000Z',
+                          lastActivityAt: '2026-11-13T10:05:00.000Z',
                         },
                       ]
                     : []),
@@ -1131,6 +1187,7 @@ async function specificationWorkspace(
                     providerTitle: 'Claude',
                     modelTitle: 'Sonnet 5',
                     updatedAt: '2026-11-13T10:00:00.000Z',
+                    lastActivityAt: '2026-11-13T10:00:00.000Z',
                   },
                 ],
                 attention: [],

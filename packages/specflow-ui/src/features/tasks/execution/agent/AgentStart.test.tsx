@@ -228,8 +228,28 @@ function renderNoticeDialog(
 }
 
 describe('Run with agent entry', () => {
-  it('offers the manual start as the main action and Run with agent beside it', () => {
+  it('offers Run with agent as the main action and the manual start beside it', () => {
     renderNow(agentOptions.fresh, { checkAgentExecution: never, startAgentExecution: never });
+
+    const actions = screen
+      .getAllByRole('button')
+      .filter(
+        (button) =>
+          button.textContent === 'Start Implementation' || button.textContent === 'Run with agent',
+      );
+    expect(actions.map((button) => button.textContent)).toEqual([
+      'Run with agent',
+      'Start Implementation',
+    ]);
+    // One primary: the manual start is the secondary, never a second filled button.
+    expect(actions[1]!.className).not.toContain('bg-action-primary');
+  });
+
+  it('keeps the manual start as the main action while the agent cannot run now', () => {
+    renderNow(agentOptions['no-agent'], {
+      checkAgentExecution: never,
+      startAgentExecution: never,
+    });
 
     const actions = screen
       .getAllByRole('button')
@@ -644,8 +664,7 @@ describe('Run with agent dialog', () => {
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(screen.queryByRole('menu')).toBeNull();
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     // The owner chose the model: nothing in the dialog calls it preselected from the settings.
     expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
@@ -684,7 +703,7 @@ describe('Run with agent dialog', () => {
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() =>

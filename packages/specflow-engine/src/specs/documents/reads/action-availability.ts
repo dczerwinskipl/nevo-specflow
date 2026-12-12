@@ -47,6 +47,44 @@ export interface AvailabilityContext {
   readonly attemptHeld?: ReadonlySet<string> | 'unreadable';
 }
 
+/** The context of a read: the Specification's location, Git policy, open commits and attempt holds. */
+export function availabilityContextOf(input: {
+  readonly archived: boolean;
+  readonly policyReason?: PolicyReason;
+  readonly commits: DocumentCommitView;
+  /** The tree's attempt-commit hold (`TreeAttemptCommit`): the paths it takes, or `unreadable`. */
+  readonly attemptCommit?:
+    { readonly kind: 'unreadable' } | { readonly kind: 'held'; readonly paths: readonly string[] };
+}): AvailabilityContext {
+  return {
+    archived: input.archived,
+    ...(input.policyReason !== undefined ? { policyReason: input.policyReason } : {}),
+    commits: input.commits,
+    ...(input.attemptCommit !== undefined
+      ? {
+          attemptHeld:
+            input.attemptCommit.kind === 'unreadable'
+              ? ('unreadable' as const)
+              : new Set(input.attemptCommit.paths.map((path) => foldPathKey(path))),
+        }
+      : {}),
+  };
+}
+
+/**
+ * An action on a document that changes its registry entry (`authoring`, `accept-initial`): the
+ * write needs the document's own path and the registry file (`registry`) free.
+ */
+export function registryEntryAvailability(
+  context: AvailabilityContext,
+  path: string,
+  registry: string,
+): Action {
+  const file = availabilityOf(context, { kind: 'file', path });
+
+  return file.available ? availabilityOf(context, { kind: 'file', path: registry }) : file;
+}
+
 /** The registry file a capability (create, import, classify) always writes. */
 const MANIFEST_KEY = foldPathKey('specification.yaml');
 

@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import {
+  WorkflowExecutionFixture,
+  findNowBlock,
+} from '../ProjectWorkflowExecution.stories-support';
 import { stoppedAttemptGit } from './agentAttempt.stories-support';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
@@ -24,41 +27,68 @@ type Story = StoryObj<typeof meta>;
 const wait = { timeout: 10000 };
 
 async function findNow(canvasElement: HTMLElement) {
-  return within(canvasElement).findByRole('region', { name: 'Now' }, wait);
-}
-
-/** The labels of the action row's buttons, in order. */
-function actionsOf(now: HTMLElement) {
-  const row = now.querySelector('[data-slot="workflow-actions"]');
-
-  return Array.from(row?.querySelectorAll('button') ?? []).map((button) => button.textContent);
-}
-
-/** The labels of the executor group's buttons (Stop agent beside the agent and its Session). */
-function executorActionsOf(now: HTMLElement) {
-  const group = now.querySelector('[data-now-executor] [data-now-executor-action]');
-
-  return Array.from(group?.querySelectorAll('button') ?? []).map((button) => button.textContent);
+  return findNowBlock(canvasElement);
 }
 
 /**
- * Running: the state line leads with the in-progress mark ("Agent working · Review"), the executor
- * group holds the agent, its state, Open session and Stop agent, one short line under it; the
- * action row is empty (owner review, 2026-11-27).
+ * The labels of the buttons the owner has for the attempt, in order: the agent-work row's commands,
+ * then the Now's action row (the `⋯` menus are not part of it).
+ */
+function actionsOf(now: HTMLElement) {
+  return Array.from(
+    now.querySelectorAll(
+      '[data-now-executor] [data-now-row-commands] button, [data-slot="workflow-actions"] button',
+    ),
+  )
+    .map((button) => button.textContent)
+    .filter(Boolean);
+}
+
+/** The agent-work row's `⋯` operations, opened (Stop agent, as on the Specification's NOW). */
+async function rowMenuOf(now: HTMLElement) {
+  const trigger = now.querySelector<HTMLElement>(
+    '[data-now-executor] [data-now-row-commands] button[aria-label]',
+  );
+  if (!trigger) {
+    return [];
+  }
+
+  await userEvent.click(trigger);
+  const items = await within(document.body).findAllByRole('menuitem', {}, wait);
+  const labels = items.map((item) => item.textContent);
+  await userEvent.keyboard('{Escape}');
+
+  return labels;
+}
+
+/**
+ * Running: the Specification NOW's agent-work row (owner, 2026-12-11): the spinner, "Agent
+ * working", `Claude Code · 6 min`, Open session as the primary on the right and Stop agent in the
+ * row's `⋯`; no second action row.
  */
 export const Running: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await expect(await within(now).findByText(/agent working since/, {}, wait)).toBeVisible();
-    await expect(now.querySelector('[data-now-active] svg')).not.toBeNull();
-    await expect(
-      await within(now).findByRole('link', { name: 'Open session' }, wait),
-    ).toBeVisible();
-    await expect(executorActionsOf(now)).toEqual(['Stop agent']);
-    await expect(actionsOf(now)).toEqual([]);
-    await expect(
-      within(now).getByText("You don't need to do anything until it finishes."),
-    ).toBeVisible();
+    const row = await waitFor(() => {
+      const found = now.querySelector<HTMLElement>('[data-now-executor="working"]');
+      if (!found) {
+        throw new Error('the agent-work row is not there yet');
+      }
+
+      return found;
+    }, wait);
+    await expect(row.querySelector('[data-now-row-state="info"]')).toHaveTextContent(
+      'Agent working',
+    );
+    // `tool · how long it runs` (this fixture's start is a fixed date, so its unit varies).
+    await expect(row).toHaveTextContent(/Agent workingClaude( Code)? · \d+ \w+/);
+    await expect(within(row).getByRole('button', { name: 'Open session' }).className).toContain(
+      'bg-action-primary',
+    );
+    await expect(actionsOf(now)).toEqual(['Open session']);
+    await expect(await rowMenuOf(now)).toEqual(['Stop agent']);
+    // The compact Task NOW adds no working note: Stop beside the state says it all.
+    await expect(within(now).queryByText(/You don't need to do anything/)).toBeNull();
   },
 };
 
@@ -82,7 +112,7 @@ export const TaskFeedback: Story = {
   args: { scenario: 'attempt-working' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await userEvent.click(await within(now).findByRole('button', { name: 'View feedback' }, wait));
+    await userEvent.click(await within(now).findByRole('button', { name: 'View result' }, wait));
     const view = await feedbackView();
     await expect(within(view).getByRole('heading', { name: 'Review' })).toBeVisible();
     await expect(view.querySelector('[data-feedback-markdown]')?.textContent).toBeTruthy();
@@ -109,13 +139,13 @@ export const ConfirmationFeedback: Story = {
 export const WaitingForOwner: Story = {
   args: { scenario: 'attempt-waiting-for-owner' },
   play: async ({ canvasElement }) => {
-    const now = await within(canvasElement).findByRole('region', { name: 'Now' });
+    const now = await findNow(canvasElement);
     await expect(
       await within(now).findByText(/The agent is waiting for you: it asked a question/),
     ).toBeVisible();
     await expect(within(now).queryByText(/You don't need to do anything/)).toBeNull();
     await expect(actionsOf(now)).toEqual(['Answer the question']);
-    await expect(executorActionsOf(now)).toEqual(['Stop agent']);
+    await expect(await rowMenuOf(now)).toEqual(['Stop agent']);
     // Nothing runs while the agent waits for the owner: no in-progress mark.
     await expect(now.querySelector('[data-now-active]')).toBeNull();
   },
@@ -125,13 +155,14 @@ export const Stopping: Story = {
   args: { scenario: 'attempt-stopping' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await expect(await within(now).findByText(/stopping the agent/, {}, wait)).toBeVisible();
+    await expect(await within(now).findByText(/stopping the agent/i, {}, wait)).toBeVisible();
     await expect(within(now).getByText(/stays locked until SpecFlow sees/)).toBeVisible();
-    await expect(executorActionsOf(now)).toEqual(['Stopping…']);
-    await expect(now.querySelector('[data-now-active]')).not.toBeNull();
-    const stopping = within(now).getByRole('button', { name: 'Stopping…' });
-    await expect(stopping).toBeDisabled();
-    await expect(stopping).toHaveAttribute('aria-busy', 'true');
+    // As the Specification's row: the state, Open session; no second Stop.
+    await expect(now.querySelector('[data-now-executor="stopping"]')).toHaveTextContent(
+      /Stopping the agent/,
+    );
+    await expect(actionsOf(now)).toEqual(['Open session']);
+    await expect(await rowMenuOf(now)).toEqual([]);
     await expect(within(now).queryByText(/stopped/)).toBeNull();
   },
 };
@@ -142,10 +173,10 @@ export const ReturnRequested: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/return requested · waiting for the agent to stop/, {}, wait),
+      await within(now).findByText(/only once its process has ended/, {}, wait),
     ).toBeVisible();
-    await expect(within(now).getByText(/only once its process has ended/)).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Returning…']);
+    await expect(now.querySelector('[data-now-executor="stopping"]')).not.toBeNull();
+    await expect(actionsOf(now)).toEqual(['Returning…', 'Open session']);
   },
 };
 
@@ -155,8 +186,7 @@ export const ReturnStopFailed: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(await within(now).findByRole('alert', {}, wait)).toBeVisible();
-    await expect(executorActionsOf(now)).toEqual(['Stop again']);
-    await expect(actionsOf(now)).toEqual([]);
+    await expect(actionsOf(now)).toEqual(['Stop again', 'Open session']);
   },
 };
 
@@ -194,7 +224,32 @@ export const OutcomeUnknown: Story = {
     await expect(
       within(alert).getByText(/cannot tell whether the agent is still working/),
     ).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Check outcome']);
+    await expect(actionsOf(now)).toEqual(['Check outcome', 'Open session']);
+  },
+};
+
+/**
+ * Two actions on a phone (375 px): the state keeps 12rem, so Retry start and Take over fall under
+ * it; the state reads on at most two lines, never one letter per line.
+ */
+export const SessionMissingPhone: Story = {
+  args: { scenario: 'attempt-session-missing' },
+  play: async ({ canvasElement }) => {
+    try {
+      await settleViewport(375, 812);
+      const now = await findNow(canvasElement);
+      const state = await within(now).findByText('Interrupted, needs your decision', {}, wait);
+      const lineHeight = parseFloat(getComputedStyle(state).lineHeight);
+      await expect(state.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight * 2 + 1);
+      // The agent-work row: its content keeps 12rem, its commands fall under it.
+      const row = now.querySelector<HTMLElement>('[data-now-executor] li[data-now-row]')!;
+      const content = row.firstElementChild!.getBoundingClientRect();
+      const actions = row.querySelector('[data-now-row-commands]')!.getBoundingClientRect();
+      await expect(content.width).toBeGreaterThanOrEqual(12 * 16 - 1);
+      await expect(actions.top).toBeGreaterThanOrEqual(content.bottom - 1);
+    } finally {
+      await settleViewport();
+    }
   },
 };
 
@@ -203,7 +258,11 @@ export const SessionMissing: Story = {
   args: { scenario: 'attempt-session-missing' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await expect(await within(now).findByText(/the agent did not start/, {}, wait)).toBeVisible();
+    // Interrupted, as the Specification's row says it; the note says the agent did not start.
+    await expect(
+      await within(now).findByText('Interrupted, needs your decision', {}, wait),
+    ).toBeVisible();
+    await expect(within(now).getByText(/did not start/i)).toBeVisible();
     await expect(actionsOf(now)).toEqual(['Retry start', 'Take over']);
   },
 };
@@ -214,8 +273,9 @@ export const EndedWithoutResult: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/stopped without a result ·/, {}, wait),
+      await within(now).findByText('Interrupted, needs your decision', {}, wait),
     ).toBeVisible();
+    await expect(now.querySelector('[data-now-executor]')).toHaveTextContent(/stopped .+ ago/);
     await expect(
       within(now).getByText('The agent stopped without proposing a result.'),
     ).toBeVisible();
@@ -262,7 +322,7 @@ export const SessionGone: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/its session no longer exists/, {}, wait),
+      await within(now).findByText(/its session no longer exists/i, {}, wait),
     ).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeDisabled();
   },
@@ -274,7 +334,7 @@ export const ConfirmationPending: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/Waiting for your confirmation/, {}, wait),
+      await within(now).findByText('Ready for your confirmation', {}, wait),
     ).toBeVisible();
     await expect(within(now).getByText('Tasks approved')).toBeVisible();
     await expect(

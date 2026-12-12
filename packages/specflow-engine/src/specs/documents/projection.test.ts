@@ -507,6 +507,34 @@ describe('the open commits in the tree', () => {
     expect(tree.capabilities.createFile).toEqual({ available: true });
   });
 
+  it('offers accepting the initial content while the document and the registry are free, busy otherwise', () => {
+    const free = projectDocumentTree(input());
+    expect(free.documents.map((document) => document.actions.acceptInitial)).toEqual([
+      AVAILABLE,
+      AVAILABLE,
+    ]);
+    expect(
+      projectDocumentTree(input({ location: 'archive' })).documents[0]!.actions.acceptInitial,
+    ).toEqual({ available: false, reason: 'archived' });
+    // Another write holds the registry: accepting (a registry change) waits, saving does not.
+    const held = projectDocumentTree(
+      input({
+        commits: commits({
+          journal: buildJournal('files-writing'),
+          paths: [at('specification.yaml')],
+        }),
+      }),
+    );
+    const behaviour = held.documents.find((document) => document.id === 'behaviour')!;
+    expect(behaviour.actions.acceptInitial).toMatchObject({ available: false, reason: 'busy' });
+    expect(behaviour.actions.save).toEqual(AVAILABLE);
+    // An unclassified file has no registry entry to accept.
+    const loose = projectDocumentTree(input({ files: [file('overview.md'), file('notes.md')] }));
+    expect(
+      loose.documents.find((document) => document.path === 'notes.md')!.actions,
+    ).not.toHaveProperty('acceptInitial');
+  });
+
   it('changes the revision with each state of a commit and with nothing about its age', () => {
     const revisionOf = (...journals: OperationPaths[]): string =>
       projectDocumentTree(input({ commits: commits(...journals) })).revision;

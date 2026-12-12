@@ -31,6 +31,7 @@ export interface AgentCommandEntry {
     | 'documents.create'
     | 'documents.save'
     | 'documents.classify'
+    | 'documents.accept-initial'
     | 'documents.authoring'
     | 'tasks.create'
     | 'tasks.edit'
@@ -180,6 +181,14 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `specs documents classify ${c.specId} <document-id>${documentTask(c)} --type <type> --expected-revision <revision>`,
     purpose: 'Give a registered document its type.',
+  },
+  'specs documents accept-initial': {
+    placement: 'brokered',
+    operation: 'documents.accept-initial',
+    form: (c) =>
+      `specs documents accept-initial ${c.specId} <document-id>${documentTask(c)} --expected-revision <revision>`,
+    purpose:
+      'Accept the initial content of a document as it is (for example a short task.md that already says enough): it then counts as written; its text does not change.',
   },
   'specs documents authoring': {
     placement: 'brokered',

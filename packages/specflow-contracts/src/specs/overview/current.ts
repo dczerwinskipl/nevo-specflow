@@ -128,6 +128,11 @@ export const CurrentSpecWorkflowSchema = Type.Union(
               total: CountSchema,
               inProgress: CountSchema,
               readyToStart: CountSchema,
+              /**
+               * Of `inProgress`, the Tasks whose open attempt runs now (`RUNNING_WORK_STATES` of
+               * the Overview's active works); absent when the attempts were not read.
+               */
+              running: Type.Optional(CountSchema),
             },
             { additionalProperties: false },
           ),

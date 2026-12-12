@@ -70,28 +70,28 @@ const UNRESOLVED_DETAILS = {
  * The row's trailing label (the shared document row's state): the problem the projection reports
  * with its short reason, visible at every width ("Not found · required"), else when the step needs
  * the entry. An entry that does not resolve is attention; an awaited artifact is expected, so it
- * stays quiet.
+ * stays quiet. In a narrow row (the 320 px side column) the label sits under the name: the name is
+ * the entry's identity and never gives way to it.
  */
-export function entryState(row: ContextRow, t: TFunction): TreeRowState {
+export function entryState(row: ContextRow, t: TFunction): TreeRowState | undefined {
   const { entry, problem } = row;
   const need = entry.required
     ? t('taskAuthoring.context.requiredShort')
     : t('taskAuthoring.context.optionalShort');
   if (problem?.kind === 'awaited') {
-    return { text: t('taskAuthoring.context.awaitedLabel') };
+    return { text: t('taskAuthoring.context.awaitedLabel'), stack: true };
   }
 
   if (problem?.kind === 'unresolved') {
-    return { text: `${t(UNRESOLVED_LABEL[problem.reason])} · ${need}`, attention: true };
+    return {
+      text: `${t(UNRESOLVED_LABEL[problem.reason])} · ${need}`,
+      attention: true,
+      stack: true,
+    };
   }
 
-  return {
-    text: row.locked
-      ? t('taskAuthoring.context.alwaysFirst')
-      : entry.required
-        ? t('taskAuthoring.context.required')
-        : t('taskAuthoring.context.optional'),
-  };
+  // An ordinary entry is required: only the exception, Optional, is said (owner, 2026-12-11).
+  return entry.required ? undefined : { text: t('taskAuthoring.context.optional'), stack: true };
 }
 
 /**

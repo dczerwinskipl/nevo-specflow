@@ -1,117 +1,119 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
+import type { TaskListResponse } from '@nevo/specflow-contracts/tasks';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { mapWorkspaceResponse } from '../../../specs/read-model/mapWorkspaceResponse';
 import { createFakeWorkspaceRuntime } from '../../../specs/workspace/WorkspaceContext';
-import { controlCenterWorkspace } from '../../overview/controlCenter.stories-support';
+import {
+  controlCenterTaskList,
+  controlCenterWorkspace,
+} from '../../overview/controlCenter.stories-support';
 import { specificationWorkflowProjection } from '../../execution/projections.stories-support';
+import { SupportSectionStateProvider } from '../../authoring/supportSectionState';
 import { emptyTasksLine, TasksSummarySection } from './TasksSummarySection';
-import { tasksPreviewFixtures } from './tasksPreview.stories-support';
 
-// An open compact group (Cancelled starts open) reads its rows with the Tasks page's list query;
-// here it stays loading, so the summary renders without the application's services.
-vi.mock('../../list/useTaskListState', () => ({
-  useTaskListState: () => ({ status: 'loading' }),
+// The Overview's Tasks read the Tasks page's list (`GET /api/specs/:specId/tasks`).
+const getTaskList = vi.hoisted(() =>
+  vi.fn<() => Promise<TaskListResponse>>(() => new Promise(() => undefined)),
+);
+vi.mock('../../../../app/useAppServices', () => ({
+  useAppServices: () => ({ taskApi: { getTaskList } }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  getTaskList.mockReset();
+});
 
-async function renderSummary(overview?: TaskOverview) {
-  const mapped = mapWorkspaceResponse(await controlCenterWorkspace('waiting'));
-  const data = overview ? { ...mapped, taskOverview: overview } : mapped;
+async function renderSummary(list: () => Promise<TaskListResponse>) {
+  getTaskList.mockImplementation(list);
+  const data = mapWorkspaceResponse(await controlCenterWorkspace('waiting'));
   const actions = createFakeWorkspaceRuntime({ openTasks: vi.fn(), openTask: vi.fn() });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const summary = <TasksSummarySection specId="sso" data={data} actions={actions} />;
   const view = render(
-    <LocalizationProvider instance={createSpecFlowI18n('en')}>
-      <TasksSummarySection specId="sso" data={data} actions={actions} />
-    </LocalizationProvider>,
+    <QueryClientProvider client={client}>
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        {/* One visit: a remount keeps the user's group toggles. */}
+        <SupportSectionStateProvider>{summary}</SupportSectionStateProvider>
+      </LocalizationProvider>
+    </QueryClientProvider>,
   );
 
-  return { ...view, actions };
+  return { ...view, actions, client };
 }
+
+/** The scenario's list as the default grouping configures it: only Done starts collapsed. */
+const taskList = (): TaskListResponse => {
+  const list = controlCenterTaskList('waiting');
+
+  return {
+    ...list,
+    groups: list.groups.map((group) => ({ ...group, collapsed: group.id === 'done' })),
+  };
+};
 
 const rows = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLElement>('[data-row-task]')].map((row) => row.dataset.rowTask);
 
-describe('Overview Tasks summary', () => {
-  it('shows every row group under its name and count, its rows not repeating the state', async () => {
-    const { container } = await renderSummary(tasksPreviewFixtures.three);
+describe('Overview Tasks', () => {
+  it('lists every Task under its group header, only Done collapsed, with the total count', async () => {
+    const list = taskList();
+    const { container } = await renderSummary(() => Promise.resolve(list));
 
-    expect(rows(container)).toEqual(['oidc-callback', 'session-refresh', 'sign-in-screen']);
-    expect(container.querySelector('[data-collection-columns]')).toBeNull();
-    // A held Task that nothing waits on is not attention: its reason is the supporting line.
-    expect(container.querySelector('[data-task-attention]')).toBeNull();
-    expect(
-      container.querySelector('[data-row-task="sign-in-screen"] [data-task-status-cell]')
-        ?.textContent,
-    ).toBe('Waiting for the identity provider sandbox account from IT.');
-    expect(screen.getByRole('heading', { name: 'On hold' })).not.toBeNull();
-    // The Task's key is left to the Tasks page.
-    expect(container.querySelector('[data-row-task="sign-in-screen"] .font-mono')).toBeNull();
+    await waitFor(() => expect(rows(container).length).toBeGreaterThan(0));
+    const done = list.groups.find((group) => group.id === 'done')!;
+    const expected = list.groups
+      .filter((group) => !group.collapsed)
+      .flatMap((group) => group.tasks.map((task) => task.id));
+    expect(rows(container)).toEqual(expected);
+    // No preview limit and no "Show more" link: the full list.
     expect(container.querySelector('[data-summary-more]')).toBeNull();
-  });
-
-  it('bounds the rows by group, the held Task that holds up others first with its overlay', async () => {
-    const { container } = await renderSummary(tasksPreviewFixtures.twentyFive);
-
-    expect(rows(container)).toHaveLength(8);
-    const held = container.querySelector<HTMLElement>('[data-row-task="T-07"]')!;
-    expect(held.dataset.taskAttention).toBe('true');
-    expect(held.textContent).toContain(
-      'Requires attention · holds up Sign-in button and provider redirect, Return users to where they were',
-    );
-    expect(
-      [...container.querySelectorAll('[data-summary-more]')].map((link) => link.textContent),
-    ).toEqual(['Show 2 more', 'Show 1 more', 'Show 3 more']);
-    // Done and Cancelled are groups (the banded header and its count), not links; only Done starts
-    // collapsed (owner, 2026-12-02).
     expect(
       screen.getByRole('button', { name: 'Expand Done section' }).getAttribute('aria-expanded'),
     ).toBe('false');
-    expect(
-      screen
-        .getByRole('button', { name: 'Collapse Cancelled section' })
-        .getAttribute('aria-expanded'),
-    ).toBe('true');
+    const total = list.groups.reduce((count, group) => count + group.tasks.length, 0);
+    expect(container.querySelector('#tasks-summary-heading')?.nextElementSibling?.textContent).toBe(
+      String(total),
+    );
 
-    expect(screen.queryByRole('link', { name: 'Done 10' })).toBeNull();
+    // The toggle is remembered for the visit.
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Done section' }));
+    expect(rows(container)).toEqual(expect.arrayContaining(done.tasks.map((task) => task.id)));
+    expect(
+      screen.getByRole('button', { name: 'Collapse Done section' }).getAttribute('aria-expanded'),
+    ).toBe('true');
   });
 
-  it('opens the Tasks page filtered to a group, the Full Task from a row', async () => {
-    const { actions } = await renderSummary(tasksPreviewFixtures.seven);
-    const more = screen.getByRole('link', { name: 'Show 2 more tasks: Waiting' });
+  it('opens the Full Task from a row and the Tasks page from All tasks', async () => {
+    const list = taskList();
+    const first = list.groups.find((group) => !group.collapsed && group.tasks.length > 0)!
+      .tasks[0]!;
+    const { actions } = await renderSummary(() => Promise.resolve(list));
 
-    expect(more.getAttribute('href')).toBe('/specs/fake/tasks');
-    fireEvent.click(more);
-    fireEvent.click(screen.getByRole('link', { name: 'Evaluate identity provider SDKs' }));
+    fireEvent.click(await screen.findByRole('link', { name: first.title }));
     fireEvent.click(screen.getByRole('button', { name: 'All tasks' }));
 
-    expect(actions.openTasks).toHaveBeenNthCalledWith(1, { group: 'waiting' });
-    expect(actions.openTask).toHaveBeenCalledWith('T-01');
-    expect(actions.openTasks).toHaveBeenNthCalledWith(2);
+    expect(actions.openTask).toHaveBeenCalledWith(first.id);
+    expect(actions.openTasks).toHaveBeenCalledWith();
   });
 
-  it('renders the Runtime preview of a workspace read, only Done collapsed', async () => {
-    const { container } = await renderSummary();
+  it('keeps only its header before the first answer, and says an unreadable list with Retry', async () => {
+    const pending = await renderSummary(() => new Promise(() => undefined));
+    expect(screen.getByRole('heading', { name: 'Tasks' })).not.toBeNull();
+    expect(screen.queryByText('No tasks yet')).toBeNull();
+    pending.unmount();
 
-    // Needs approval, In progress, Cannot start, Waiting, On hold: one row each.
-    expect(rows(container)).toEqual(['T-04', 'T-02', 'T-07', 'T-03', 'T-05']);
-    expect(container.querySelector('[data-row-task="T-07"]')?.textContent).toContain(
-      'Requires attention · Cannot start: its context entry',
-    );
-    expect(screen.getByRole('heading', { name: 'Cancelled' })).not.toBeNull();
-    expect(
-      screen
-        .getByRole('button', { name: 'Collapse Cancelled section' })
-        .getAttribute('aria-expanded'),
-    ).toBe('true');
+    await renderSummary(() => Promise.reject(new Error('offline')));
+    expect(await screen.findByRole('button', { name: 'Retry' })).not.toBeNull();
   });
 
-  it('keeps its place without Tasks', async () => {
-    await renderSummary({ rows: [], compact: [] });
+  it('says it has no Tasks in place', async () => {
+    await renderSummary(() => Promise.resolve({ ...taskList(), groups: [] }));
 
-    expect(screen.getByText('No tasks yet')).not.toBeNull();
+    expect(await screen.findByText('No tasks yet')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'All tasks' })).not.toBeNull();
   });
 });

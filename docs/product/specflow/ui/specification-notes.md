@@ -55,11 +55,19 @@ that fails keeps the notes shown; only a first read that fails shows the error.
 
 ## Rows
 
-The same row on the page and in the Overview preview: the kind's mark (issue or idea, named by its
+The same row on the page, in the Overview preview and in a Task's Notes: the kind's mark (issue or idea, named by its
 tooltip and to assistive technology), the title, `status · relative date of the latest change` and
 what the note is about (a Task's title or **Specification**). An **Open again** row has no date: its
 reopen is derived (no stored change), and the stored date is the earlier resolution's. Where the note came from is in the
 details only.
+
+### Task notes
+
+A Task screen's **Notes** section (Secondary, after Context) lists the notes whose target is that
+Task, from the same notes read: at most three on this row, open ones first, with the count, "Raised
+while working on this task" and **All notes**. Its rows leave out what the note is about (the
+screen is that Task's). In one column it collapses like the Task's Documents and Context. Hidden
+while the Task has no note.
 
 ## Statuses
 

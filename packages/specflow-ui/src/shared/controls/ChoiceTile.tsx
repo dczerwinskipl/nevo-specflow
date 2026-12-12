@@ -59,7 +59,7 @@ export interface ChoiceTileProps {
   /**
    * `compact`: a short list of named choices (the agent picker): a 28 px mark centred on the left
    * (greyed out while unavailable), with title and status sharing the header and no trailing slot.
-   * The header stacks its status in narrower columns (see `stackAt`). `meta` and `note` are not shown.
+   * `meta` and `note` are not shown. Interactive configuration is a sibling of the label.
    */
   readonly size?: 'default' | 'compact';
   /**
@@ -69,22 +69,9 @@ export interface ChoiceTileProps {
   readonly limits?: ReactNode;
   /** The element that says `limits` to assistive technology; it also describes the radio. */
   readonly limitsDescriptionId?: string;
-  /**
-   * `compact` only: from this container breakpoint (the group's multi-column one) the tile is a
-   * narrow column: the description sits below the title; wide columns restore the inline status.
-   */
-  readonly stackAt?: 'lg' | '2xl';
+  /** `compact` only: controls in a separate region inside the card, outside its radio label. */
+  readonly configuration?: ReactNode;
 }
-
-/**
- * Placement of a `compact` header: its mark stays centred on the whole title/status group.
- * Static strings keep the container-driven status composition visible to Tailwind.
- */
-const compactPlacement = {
-  none: '',
-  lg: '@lg:flex-col @lg:items-start @min-[52rem]:flex-row @min-[52rem]:items-center',
-  '2xl': '@2xl:flex-col @2xl:items-start @min-[52rem]:flex-row @min-[52rem]:items-center',
-} as const;
 
 export function ChoiceTile({
   name,
@@ -102,7 +89,7 @@ export function ChoiceTile({
   size = 'default',
   limits,
   limitsDescriptionId,
-  stackAt,
+  configuration,
 }: ChoiceTileProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -132,53 +119,54 @@ export function ChoiceTile({
   );
 
   if (size === 'compact') {
-    const place = compactPlacement[stackAt ?? 'none'];
-
     return (
-      <label
+      <div
         aria-disabled={blocked || undefined}
-        className={cn(choiceSurfaceClassName, 'grid content-start gap-2.5 px-3.5 py-3.5')}
+        data-choice-card=""
+        className={cn(choiceSurfaceClassName, 'grid content-start p-0')}
       >
-        {radio}
-        <span
-          className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-x-2.5"
-          data-choice-header=""
-        >
+        <label className="grid min-w-0 cursor-inherit content-start gap-2.5 p-3.5">
+          {radio}
           <span
-            className={cn(
-              'flex size-7 items-center justify-center',
-              unavailable ? 'text-content-muted opacity-60 grayscale' : iconClassName,
-            )}
-          >
-            {icon}
-          </span>
-          <span
-            className={cn(
-              'flex min-h-7 min-w-0 items-center justify-between gap-x-2 gap-y-1',
-              place,
-            )}
+            className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-x-2.5"
+            data-choice-header=""
           >
             <span
-              id={titleId}
               className={cn(
-                'min-w-0 truncate text-title-md',
-                unavailable ? 'text-content-secondary' : 'text-content-primary',
+                'flex size-7 items-center justify-center',
+                unavailable ? 'text-content-muted opacity-60 grayscale' : iconClassName,
               )}
             >
-              {title}
+              {icon}
             </span>
-            {description ? (
+            <span className="flex min-h-7 min-w-0 items-center justify-between gap-x-2 gap-y-1">
               <span
-                id={descriptionId}
-                className="flex shrink-0 items-center gap-1.5 text-body-sm whitespace-nowrap text-content-secondary"
+                id={titleId}
+                className={cn(
+                  'min-w-0 max-w-full truncate text-title-md',
+                  unavailable ? 'text-content-secondary' : 'text-content-primary',
+                )}
               >
-                {description}
+                {title}
               </span>
-            ) : null}
+              {description ? (
+                <span
+                  id={descriptionId}
+                  className="flex shrink-0 items-center gap-1.5 text-body-sm whitespace-nowrap text-content-secondary"
+                >
+                  {description}
+                </span>
+              ) : null}
+            </span>
           </span>
-        </span>
-        {limits ? <span className="block min-w-0">{limits}</span> : null}
-      </label>
+          {limits ? <span className="block min-w-0">{limits}</span> : null}
+        </label>
+        {configuration ? (
+          <div role="group" aria-labelledby={titleId} className="min-w-0 px-3.5 pb-3.5">
+            {configuration}
+          </div>
+        ) : null}
+      </div>
     );
   }
 

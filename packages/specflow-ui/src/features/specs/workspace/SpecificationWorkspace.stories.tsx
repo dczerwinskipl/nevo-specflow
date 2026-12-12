@@ -10,8 +10,18 @@ import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { createSpecificationWorkspaceFixture } from '../../../../test-support/specs/workspace/fixtures';
+import type { TaskListResponse } from '@nevo/specflow-contracts/tasks';
 import type { ActivityEvent, SpecificationWorkspaceData } from '../read-model/model';
 import { SpecificationWorkspace } from './SpecificationWorkspace';
+
+/** The Tasks list of a Specification without Tasks. */
+const emptyTaskList = (specId: string) =>
+  ({
+    specId,
+    groups: [],
+    progress: { completed: 0, total: 0, cancelled: 0, ended: 0 },
+    attention: [],
+  }) as unknown as TaskListResponse;
 
 type ProjectState = 'no-session' | 'with-session' | 'sessions-disabled' | 'tasks-unreadable';
 
@@ -101,7 +111,17 @@ function Workspace({
   readonly onNewSession?: () => void;
 }) {
   const setup = useMemo(
-    () => ({ query: createSpecFlowQueryClient(), services: createSpecFlowAppServices({}) }),
+    () => ({
+      query: createSpecFlowQueryClient(),
+      services: createSpecFlowAppServices({
+        // The Overview's Tasks read the Tasks page's list (T5): an empty Specification's here.
+        taskApi: {
+          getTaskList: (specId) => Promise.resolve(emptyTaskList(specId)),
+          getTask: () => new Promise(() => undefined),
+          getHistory: () => new Promise(() => undefined),
+        },
+      }),
+    }),
     [],
   );
   const data = useMemo(

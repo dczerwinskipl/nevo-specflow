@@ -11,10 +11,13 @@ export function CheckoutRepository({
   specId,
   title,
   pullRequest,
+  commitEmphasis,
 }: {
   readonly specId: string;
   readonly title: string;
   readonly pullRequest?: RepositoryPullRequest;
+  /** Commit's weight (`RepositoryBlock`): `secondary` while NOW leads with the commit. */
+  readonly commitEmphasis?: 'primary' | 'secondary';
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -25,6 +28,7 @@ export function CheckoutRepository({
         specId={specId}
         onCommit={() => setOpen(true)}
         {...(pullRequest ? { pullRequest } : {})}
+        {...(commitEmphasis ? { commitEmphasis } : {})}
       />
       <CommitPanel
         specId={specId}

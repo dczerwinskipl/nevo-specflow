@@ -94,7 +94,7 @@ export function coverShowcase(kit, screens) {
 ${rightOf(1500, c.blue)}
 ${kit.logo('horizontal-colour-on-dark', { height: 80, style: `position:absolute;left:${M - 3}px;top:${M}px` })}
 ${at(`left:${M - 4}px;top:380px;width:820px;${display(80, c.snow)}`, 'Spec-driven<br>development with<br>configurable<br>workflows.', 'h1')}
-${at(`left:${M}px;bottom:${M - 12}px;${type(26, 34, 400, c.fog)}`, 'Product overview · 2026', 'p')}
+${at(`left:${M}px;bottom:${M - 12}px;${type(26, 34, 400, c.fog)}`, 'Product demo · 2026', 'p')}
 ${crop(screens.overviewLight, region, scale, { left, top, radius: 14, shadow: '0 30px 80px rgba(1,19,34,.45)' })}`,
   );
 }

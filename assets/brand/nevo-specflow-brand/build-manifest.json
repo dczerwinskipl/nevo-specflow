@@ -1,7 +1,7 @@
 {
   "$comment": "Generated from brand.json by tools/brand/build.mjs — do not edit. Input hash of every binary output.",
   "binaries": {
-    "book/nevo-specflow-brand-book.pdf": "430952757822c5ec299653ea27102f4d3eff42a31ef76b6a25e20bf04d3cf512",
+    "book/nevo-specflow-brand-book.pdf": "34644d933c8d27bec0446062a9913ad71e58f1d7c171dbf897704999971be100",
     "examples/announcement-overview-social.png": "8b83b09b40029f821eebadb6c72b743264a900460e03b5cc3349fd7983f59386",
     "examples/announcement-run-with-agent-square.png": "f2331629033ddf1e72d03a2fb764030d8db9e9ec2010316599650d1c6abbf260",
     "examples/diagram-architecture-dark.png": "b55343d4feda183b6cb5ac1942c90475d2f6a6f781d0ccaed5511e147867518a",
@@ -18,7 +18,7 @@
     "examples/presentation-6-start.png": "5457b2ee54ed605df71d26e0f0ebafc360530917065e3f77d66e0464ea02c874",
     "examples/presentation-cover-a-product.png": "743d4013cfd286d159eb1a27837ede3fd41596517dd1b4d186befb399eb6f785",
     "examples/presentation-cover-b-value.png": "8c2f3e13111d344dd276d641db89f8f3d769cf6711a9d5293a83dd6c74cd5d50",
-    "examples/presentation-cover-c-showcase.png": "2e7e43a3c6392de95a83f127b1269ecf1c865341774197f88d88935f9418b64a",
+    "examples/presentation-cover-c-showcase.png": "a9925204f8c48d45f63150ddc6bb1c6e063621b01a50fad8f9d6bf28f6313410",
     "fonts/inter-latin-ext-wght-normal.woff2": "df746986d998fde525efd84a38b52ab84d09c40c1f3f4a479dec922b51ba3610",
     "fonts/inter-latin-wght-normal.woff2": "df4acd1e8859b55e930dc47bd9d71ceedc7b412c4f5aba870c9f18d23b0fce80",
     "icons/app-icon-1024.png": "8530b943e501f63c3c00668a6d4c7b7a3a5c8c14f0342ec975974229c8bd7da0",

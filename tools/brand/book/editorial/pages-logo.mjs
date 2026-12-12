@@ -41,11 +41,11 @@ ${placed('mark-colour', 72, col(10), 354)}
 ${caption('<b style="color:var(--ink)">Mark.</b> Where a square icon or avatar is needed.', col(10), 466, span(3))}
 <p class="abs kicker" style="left:${col(1)}px;top:${nightTop + 48}px">On dark grounds</p>
 ${placed('horizontal-colour-on-dark', 64, col(1), nightTop + 96)}
-${caption('Night and Ink grounds take the colour lockup with a white "nevo".', col(1), nightTop + 184, span(3), 'var(--fog)')}
+${caption('On Night and Ink, use the colour lockup with a white "nevo" wordmark.', col(1), nightTop + 184, span(3), 'var(--fog)')}
 ${placed('stacked-colour-on-dark', 96, col(4) + 10, nightTop + 96)}
 <p class="abs kicker" style="left:${col(9) + 24}px;top:${nightTop + 48}px;color:var(--snow)">On Nevo Blue</p>
 ${placed('horizontal-mono-white', 56, col(9) + 24, nightTop + 100)}
-${caption('Only the white monochrome logo. The colour mark disappears into Nevo Blue.', col(9) + 24, nightTop + 184, span(3), 'var(--snow)')}
+${caption('Use only the white monochrome logo. The colour mark does not stand out against Nevo Blue.', col(9) + 24, nightTop + 184, span(3), 'var(--snow)')}
 ${caption('The light lockups on this page use the accessible "SpecFlow" colour recommended for communication on light grounds (Chapter 3).', col(1), H - 124, span(5), 'var(--fog)')}`,
   });
 }
@@ -93,7 +93,7 @@ export function clearSpacePage(kit, { chapter, pageNo }) {
     chapter,
     pageNo,
     body: `${title('Clear space and size')}
-${lead(`Keep free space around the logo equal to one band of the mark: ${mark.bandWidth} of its ${mark.field.width} units, about ${band.toFixed(2)} × the mark width. Nothing else enters that space.`, { width: span(8) })}
+${lead(`Keep free space around the logo equal to one band of the mark: ${mark.bandWidth} of its ${mark.field.width} units, about ${band.toFixed(2)} × the mark width. Keep other elements out of it.`, { width: span(8) })}
 ${zone(markX, markY, markWidth, markHeight, clear)}
 ${logo('mark-colour', { height: markHeight, className: 'abs', style: `left:${markX}px;top:${markY}px` })}
 ${zone(lockX, lockY, lockupWidth, lockupHeight, lockupClear)}
@@ -168,7 +168,7 @@ ${logo(entry.file, { height: logoHeight, className: 'abs', style: `left:${x + (w
     chapter,
     pageNo,
     body: `${title('Grounds')}
-${lead('Place the logo on a calm, solid ground. Paper and Mist take the light lockup, Night and Ink the dark one, and Nevo Blue only the white monochrome logo.', { width: span(6) })}
+${lead('Use a plain, solid ground: the light lockup on Paper and Mist, the dark one on Night and Ink, and only the white logo on Nevo Blue.', { width: span(6) })}
 ${tiles}
 ${at(
   { x: col(1), y: 590, width: span(4) },

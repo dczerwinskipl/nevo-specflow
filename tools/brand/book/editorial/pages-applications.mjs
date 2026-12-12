@@ -54,9 +54,13 @@ ${key(
     [
       '2',
       'Statement',
-      'One question, set large on a Nevo Blue plane; the answer stands on the open side.',
+      'A question set large on Nevo Blue with the problem below it; the answer is on the Paper side.',
     ],
-    ['3', 'Content', 'A real workflow definition, with numbered notes that point into it.'],
+    [
+      '3',
+      'Content',
+      'An excerpt of a real workflow definition, with numbered notes on specific lines.',
+    ],
   ],
   { x: col(1), y: 520, width: span(4) },
 )}
@@ -94,14 +98,14 @@ ${key(
     [
       '6',
       'Summary',
-      'Numbered points beside the title, a Mist plane on the left and the logo at its foot.',
+      'Numbered points to the right; the title and the logo sit on a Mist plane on the left.',
     ],
   ],
   { x: col(9), y: top + 2 * smallHeight + 60, width: span(4) },
 )}
 ${at(
   { x: col(1), y: top + shownHeight(slides[3], big) + 32, width: span(8) },
-  `<p class="body">Text on slides stays readable from the back of a room: about 32 to 42 px at 1920 × 1080 for body text. Slides need not share one layout; the plane, the ground and the amount of text change with the content.</p>`,
+  `<p class="body">Set body text on slides at about 32 to 42 px at 1920 × 1080. Slides do not need to share one layout: choose the plane, the ground and the amount of text to suit the content.</p>`,
 )}`,
   });
 }
@@ -123,7 +127,7 @@ ${lead(kind.guidance, { width: span(8) })}
 ${shown(social, col(1), top, socialWidth, { style: edge })}
 ${shown(square, squareX, top, squareHeight, { style: edge })}
 ${at({ x: col(1), y: top + squareHeight + 16, width: socialWidth }, `<p class="small"><b style="color:var(--ink);font-weight:600">Social card, 1200 × 675.</b> A crop of the real Overview below the headline.</p>`)}
-${at({ x: squareX, y: top + squareHeight + 16, width: span(5) }, `<p class="small"><b style="color:var(--ink);font-weight:600">Square post, 1080 × 1080.</b> One action, shown on the real step card.</p>`)}
-${at({ x: col(1), y: H - 104, width: span(8) }, `<p class="small">Announcements are warmer and shorter than product copy, with no hype and no exclamation marks. The outcome for the reader comes first.</p>`)}`,
+${at({ x: squareX, y: top + squareHeight + 16, width: span(5) }, `<p class="small"><b style="color:var(--ink);font-weight:600">Square post, 1080 × 1080.</b> Run with agent, shown on a crop of a real Task step.</p>`)}
+${at({ x: col(1), y: H - 104, width: span(8) }, `<p class="small">Announcements can be shorter and less formal than product copy, but use no hype and no exclamation marks. Start with what the reader gets.</p>`)}`,
   });
 }

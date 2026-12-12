@@ -27,10 +27,10 @@ What the product does, its workflows and vocabulary: `product-context.md` (gener
 
 ### Principles
 
-- **Human-led.** The repository owner decides; agents propose options with a recommendation and implement approved work. `approved: observed` — `docs/product/specflow/overview.md:30`, `docs/product/specflow/overview.md:31`
+- **Human-led.** The repository owner makes scope and architecture decisions; agents propose options with a recommendation and implement approved work. `approved: observed` — `docs/product/specflow/overview.md:30`, `docs/product/specflow/overview.md:31`
 - **Spec-anchored.** Every non-trivial change is anchored to a Specification. `approved: observed` — `docs/product/specflow/overview.md:34`
 - **Tool-enforced and deterministic.** The workflow runs through commands with stable, machine-readable output. `approved: observed` — `docs/product/specflow/overview.md:37`
-- **Vendor-neutral.** Agents reach the workflow through thin adapters over one source of truth, not one tool. `approved: observed` — `docs/product/specflow/overview.md:40`
+- **Vendor-neutral.** Agents use the workflow through thin adapters over one source of truth, so it is not tied to a single agent tool. `approved: observed` — `docs/product/specflow/overview.md:40`
 - **Self-hosted, in your repository.** Workflow definitions live in your Git repository; you host Nevo SpecFlow yourself. `approved: observed` — `README.md:61`, `README.md:11`
 
 ### Personality `recommendation`
@@ -68,7 +68,7 @@ Known gaps in the product (documented, not fixed here):
 
 ## Brand architecture `recommendation`
 
-Minimal two-layer model; only what exists today. No rules for future products.
+A minimal two-layer model that covers only what exists today. It sets no rules for future products.
 
 - **Nevo family (shared):** the N mark geometry; the "nevo" wordmark; Inter; the visual language (composition, the slanted edge, full colour grounds); the voice principles; neutral ink and paper; the mark palette as the default Nevo palette.
 - **Nevo SpecFlow (product):** the product name in the lockup; the product colour Azure (the "SpecFlow" word); the tagline; product screenshots; the domain vocabulary.
@@ -82,13 +82,13 @@ Four separate layers. Only the first two are brand identity. There are no target
 
 ### 1. Brand colours `approved: observed`
 
-Official and fixed. Values are measured from the mark (the README logo SVG and the palette the product derives from its two seeds); the names are design recommendations.
+Official and fixed. The values are measured from the mark: the README logo SVG and the palette the product derives from two base colours. The colour names are design recommendations.
 
 | Name | Hex | OKLCH | Role | Kind |
 | --- | --- | --- | --- | --- |
-| Nevo Blue | #2b6bff | oklch(57.9% 0.230 263.3) | Core seed; the top-left end of the ribbon; the default product action colour; the information colour in communication (main path, active element). | `approved: observed` (name `recommendation`) |
+| Nevo Blue | #2b6bff | oklch(57.9% 0.230 263.3) | Primary base colour of the mark palette; the top-left end of the ribbon; the default product action colour; the information colour in communication (main path, active element). | `approved: observed` (name `recommendation`) |
 | Azure | #00aff1 | oklch(71.1% 0.150 234.6) | Middle of the ribbon; the "SpecFlow" word. | `approved: observed` (name `recommendation`) |
-| Cyan | #21d7e8 | oklch(80.4% 0.133 205.3) | Secondary seed; the bottom-right end of the ribbon. | `approved: observed` (name `recommendation`) |
+| Cyan | #21d7e8 | oklch(80.4% 0.133 205.3) | Secondary base colour of the mark palette; the bottom-right end of the ribbon. | `approved: observed` (name `recommendation`) |
 | Deep Blue | #2548ac | oklch(44.0% 0.165 265.3) | Top of the upright bands. | `approved: observed` (name `recommendation`) |
 | Steel Teal | #277aa5 | oklch(55.0% 0.102 236.0) | Middle of the upright bands. | `approved: observed` (name `recommendation`) |
 | Teal | #39a8b3 | oklch(67.4% 0.099 204.6) | Bottom of the upright bands. | `approved: observed` (name `recommendation`) |
@@ -98,7 +98,7 @@ Official and fixed. Values are measured from the mark (the README logo SVG and t
 
 - **Brand gradient:** Cyan 0 → Azure 0.49666 → Nevo Blue 1. From the bottom-right (Cyan) to the top-left (Nevo Blue), along the diagonal of the mark field. `approved: observed` — `assets/brand/nevo-specflow-repository-light.svg:6`
 - **Mark band gradient:** Deep Blue 0 → Steel Teal 0.5 → Teal 1. Top to bottom along each upright band. `approved: observed` — `assets/brand/nevo-specflow-repository-light.svg:2`
-- The product derives the mark palette from the two seeds (Nevo Blue core, Cyan secondary); the build verifies that the derived palette equals the brand colours above. `approved: observed` — `packages/specflow-ui/src/brand/nevo/palette.ts:175`
+- The product derives the mark palette from two base colours, Nevo Blue (primary) and Cyan (secondary). The build checks that the derived palette matches the brand colours above. `approved: observed` — `packages/specflow-ui/src/brand/nevo/palette.ts:175`
 
 ### 2. Product colour (Nevo SpecFlow)
 
@@ -280,7 +280,7 @@ For slides, graphics and the brand book. Sizes and line heights in px at 1920 ×
 
 ### Type sizes per format `recommendation`
 
-Starting points for type sizes, measured at the format's native size. They are not limits: let the content and the composition decide within them.
+Starting points for type sizes, measured at the format's native size. Adjust them to the content; they are not hard limits.
 
 **Slides, 1920 × 1080** (px)
 
@@ -355,32 +355,32 @@ Radii: control-inline 4px, control 6px, composite 12px, surface 16px.
 
 ## Visual language
 
-Nevo SpecFlow material gets its character from composition, colour and type: large calm surfaces, a slanted edge that divides them, strong contrast in type size, and the full brand palette. None of these is a required element; use them where they help the content.
+Nevo SpecFlow layouts use large areas of flat colour, a slanted edge between them, a large difference in type size, and the full brand palette. None of these is required; use them where they help the content.
 
-- **Slanted edge.** Where a layout uses a slanted edge, tilt it about 20° from vertical. 15–30° is acceptable; avoid 45° and steep, aggressive angles. The slanted edge organises space. It divides a page into surfaces, separates a dark area from a light one, or frames an image or a screenshot. It is not decoration added to a finished layout, and no format requires it. `approved: owner decision`
+- **Slanted edge.** Where a layout uses a slanted edge, tilt it about 20° from vertical. 15–30° is acceptable; avoid 45° and steep angles. Use the slanted edge to divide a page into areas, to separate a dark area from a light one, or to frame an image or a screenshot. Make it part of the layout from the start; no format requires it. `approved: owner decision`
   - A large colour plane that takes one side of a cover, an opener or a slide.
   - A slanted boundary between a light and a dark surface.
-  - A plane that leaves the frame at one or two edges, so the page reads as part of a larger form.
+  - A plane that runs off the page at one or two edges.
   - Two overlapping planes in neighbouring colours (for example Deep Blue and the brand gradient).
   - A slanted mask for a screenshot, an illustration or a colour field.
-- **Placement.** Planes may sit on the left or the right, hang from the top or rise from the foot. Vary the placement between pages and slides; do not repeat one layout everywhere. `recommendation`
-- **Grounds.** Full grounds of Nevo Blue, Deep Blue, Ink and Night are part of the identity. Use them for covers, chapter openers, statement slides and marketing. Paper, Snow and Mist carry most content pages. The brand gradient (Nevo Blue → Azure → Cyan) may fill a large plane as part of the composition. Do not use it as a glow, a text fill or a wash behind text. There are no target colour proportions. Judge the balance on the page: light pages should not look sterile, dark pages should not feel heavy. `approved: owner decision`
-- **Margins.** The base margin is 64 px at 1920 px wide; scale it with the canvas width. Larger margins are fine when the composition, format or character calls for them. `approved: owner decision` Place elements on an 8 px grid at 1920 × 1080. `recommendation`
-- **Registers.** One identity, three registers. They share the logo, palette and type; they differ in how much freedom the composition takes. `approved: owner decision`
-  - **Functional** (Diagrams, architecture, technical documentation): Correctness, legibility and precision first. No slanted planes forced into a diagram. A colour may repeat when it has one consistent meaning, named in a legend.
-  - **Editorial** (The brand book, presentations, articles, training material): Typography, asymmetry, rhythm and contrast in scale; the page divided into clear areas. Planes and full grounds on openers and selected pages.
-  - **Expressive** (Covers, marketing, announcements, brand material): More freedom with colour, gradients, large planes and type. Still one message per piece, and claims must be true.
-  - Do not carry diagram constraints into marketing, or marketing freedom into diagrams.
+- **Placement.** A plane can sit on the left or the right, or start at the top or the bottom edge. Vary the placement between pages and slides instead of repeating one layout. `recommendation`
+- **Grounds.** Full grounds of Nevo Blue, Deep Blue, Ink and Night are part of the identity. Use them for covers, chapter openers, statement slides and marketing. Most content pages use Paper, Snow or Mist. The brand gradient (Nevo Blue → Azure → Cyan) may fill a large plane as part of the composition. Do not use it as a glow, a text fill or a wash behind text. There are no target colour proportions. Judge the balance on the page itself: a light page should not look empty, and a dark page should not look heavy. `approved: owner decision`
+- **Margins.** The base margin is 64 px at 1920 px wide; scale it with the canvas width. Use larger margins when the layout or the format needs them. `approved: owner decision` Place elements on an 8 px grid at 1920 × 1080. `recommendation`
+- **Registers.** The three registers share the logo, palette and type; they differ in how freely the layout is composed. `approved: owner decision`
+  - **Functional** (Diagrams, architecture, technical documentation): Accuracy and legibility come first. Do not add slanted planes to a diagram. A colour may repeat when it always means the same thing, and the legend says what that is.
+  - **Editorial** (The brand book, presentations, articles, training material): Layouts built from type, asymmetry and differences in size, with the page divided into clear areas. Use planes and full-colour grounds on openers and selected pages.
+  - **Expressive** (Covers, marketing, announcements, brand material): More freedom with colour, gradients, large planes and type. Each piece still makes one point, and every claim must be true.
+  - Do not apply diagram rules to marketing, or marketing freedom to diagrams.
 
 Composition `recommendation`:
 
-- Vertical and horizontal alignment remain the basis of every layout; a slanted edge is the exception that gives it character.
-- Use few elements at considered sizes. Leave space empty rather than filling it.
-- Make the main message clearly larger than everything else; contrast in scale does more than extra elements.
+- Align elements vertically and horizontally. A slanted edge is the one exception.
+- Use few elements and size each one deliberately. Leave space empty instead of filling it.
+- Make the main message clearly larger than everything else. A difference in size works better than adding elements.
 - Left-aligned Inter, sentence case. One message per slide or card.
-- Light and dark pages of one document should feel like the same publication: same margins, same type, same palette.
+- Light and dark pages in one document use the same margins, type and palette, so they look like one publication.
 
-Illustration `recommendation`: Prefer real product screenshots, diagrams that explain the subject, and abstract compositions of flat planes in the brand palette. Avoid people and mascots, 3D renders and stock photos, neon, glow and lens effects, purple gradients, robots or "AI brain" imagery.
+Illustration `recommendation`: Prefer real product screenshots, diagrams that explain the subject, and abstract layouts of flat planes in the brand palette. Avoid people and mascots, 3D renders and stock photos, neon, glow and lens effects, purple gradients, robots or "AI brain" imagery.
 
 Avoid `approved: owner decision`:
 
@@ -448,7 +448,7 @@ Captured 2026-12-12 from Nevo SpecFlow UI (nevo-specflow start --demo, demo data
 
 | We are | We are not | Example |
 | --- | --- | --- |
-| Calm | Alarmist | Waiting for tasks — not a red alert for something that is merely in progress. |
+| Calm | Alarmist | Waiting for tasks is shown as a normal status. Red alert styling is for problems, not for work in progress. |
 | Plain | Clever | "Run with agent", not a pun or a metaphor. |
 | Specific | Vague | "The specification was not created. … Enter a different branch name — the other settings are kept." — not "Not available now". |
 | Honest about limits | Hype | "Codex and Antigravity … haven't been verified end to end." |
@@ -474,21 +474,21 @@ How to name the product and its objects in communication.
 
 ### Registers `recommendation`
 
-- **Product** (UI and documentation): Calm, exact, sentence case; the existing UI copy rules apply. Example: "Review asked for changes on the session cookie Task, so its next Implementation attempt is ready to start."
-- **Announcement** (Release notes and social posts): Warmer and shorter, but no hype and no exclamation marks; the concrete outcome comes first. Example: "Agents can now leave notes. An issue outside the Task or an idea goes to the Specification's Notes page instead of getting lost in the chat."
-- Announcements never change product terms; they only shorten the sentence around them.
+- **Product** (UI and documentation): Plain and exact, in sentence case. The existing UI copy rules apply. Example: "Review asked for changes on the session cookie Task, so its next Implementation attempt is ready to start."
+- **Announcement** (Release notes and social posts): Shorter and less formal than product copy, without hype or exclamation marks. Start with the concrete outcome. Example: "Agents can now leave notes. An issue outside the Task or an idea goes to the Specification's Notes page instead of getting lost in the chat."
+- Announcements use the same product terms as the UI and the docs. Only the sentence around a term may be shorter.
 
 ## Applications `recommendation`
 
 Reference examples in examples/ show the identity applied to real material. They are examples, not templates: keep the logo, palette, type and rules, and compose each piece for its content.
 
-- Keep the identity, not the app: communication material does not imitate app chrome, sidebars or dashboards. Real screenshots appear as product imagery.
-- Every claim is true. Workflow and architecture diagrams are read from the repository, not drawn from memory; product-context.md holds the facts.
-- Every slide or card has a message. Do not make a piece only to show a colour, a type size or a plane.
+- Communication material uses the brand identity and does not imitate app chrome, sidebars or dashboards. Show the product with real screenshots.
+- Every claim must be true. Draw workflow and architecture diagrams from the repository, not from memory; product-context.md holds the facts.
+- Every slide or card must make a point. Do not make a piece only to show a colour, a type size or a plane.
 
-- **Presentations.** Use different slide kinds for different jobs: a cover, a statement slide for one short message, content slides with real material (a screenshot, a list, a comparison) and slides with a diagram. Slides need not share one layout or carry numbers.
-- **Feature announcements.** Communicate one specific feature. Depending on the topic use a real screenshot or a well-cropped part of it, a diagram of what changed, or a typographic composition with the brand's planes and colours. Do not fill space with unrelated workflow steps or icons.
-- **Diagrams.** Functional register: legibility, hierarchy and a clear legend first. A presentation diagram may simplify; it must not change what the documentation diagram says.
+- **Presentations.** Use a different kind of slide for each job: a cover, a statement slide for one short message, content slides with real material (a screenshot, a list, a comparison) and diagram slides. Slides do not need to share one layout or have numbers.
+- **Feature announcements.** Announce one specific feature. Depending on the topic, use a real screenshot or a crop of it, a diagram of what changed, or a type-only layout with the brand's planes and colours. Do not fill space with unrelated workflow steps or icons.
+- **Diagrams.** Diagrams belong to the functional register: legibility, a clear hierarchy and a legend come first. A presentation diagram may simplify the documentation diagram but must not change what it says.
 
 Reference examples (attach them to AI image prompts as style references):
 
@@ -500,10 +500,10 @@ Reference examples (attach them to AI image prompts as style references):
 - [presentation-6-team.png](examples/presentation-6-team.png): Presentation: summary slide
 - [announcement-overview-social.png](examples/announcement-overview-social.png): Feature announcement: social card with a screenshot crop
 - [announcement-run-with-agent-square.png](examples/announcement-run-with-agent-square.png): Feature announcement: square post
-- [diagram-workflow-definitions-light.png](examples/diagram-workflow-definitions-light.png): Two workflow definitions, one engine
+- [diagram-workflow-definitions-light.png](examples/diagram-workflow-definitions-light.png): Two workflow definitions run by the same engine
 - [diagram-process-light.png](examples/diagram-process-light.png): Example: the standard Specification and Task workflows
 - [diagram-architecture-light.png](examples/diagram-architecture-light.png): How the parts of Nevo SpecFlow fit together
-- [diagram-workflow-definitions-dark.png](examples/diagram-workflow-definitions-dark.png): Two workflow definitions, one engine
+- [diagram-workflow-definitions-dark.png](examples/diagram-workflow-definitions-dark.png): Two workflow definitions run by the same engine
 - [diagram-process-dark.png](examples/diagram-process-dark.png): Example: the standard Specification and Task workflows
 - [diagram-architecture-dark.png](examples/diagram-architecture-dark.png): How the parts of Nevo SpecFlow fit together
 

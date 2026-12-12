@@ -240,7 +240,7 @@ export function processSlide(kit, { theme = 'light', logo = true } = {}) {
     right + 40,
     escY - 116,
     W - M - right - 40,
-    `${strong('A Task needs a Specification change')}<br>The Specification goes back to the breakdown, and the owner restarts it.`,
+    `${strong('A Task needs a Specification change')}<br>The Specification goes back to the breakdown, and the owner starts that step.`,
   );
 
   if (logo) {

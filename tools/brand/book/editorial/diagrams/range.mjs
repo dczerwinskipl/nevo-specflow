@@ -326,7 +326,7 @@ export function workflowRange(kit, { theme = 'light', background = false } = {})
   return {
     width: book.width,
     height: book.height,
-    title: 'Two workflow definitions, one engine',
+    title: 'Two workflow definitions run by the same engine',
     html: fragment(t, {
       width: book.width,
       height: book.height,

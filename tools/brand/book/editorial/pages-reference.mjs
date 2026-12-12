@@ -50,7 +50,7 @@ export function voicePage(kit, { chapter, pageNo }) {
     pageNo,
     body: `${leftOf(foot, 'var(--mist)', { height: H, top: planeTop })}
 ${title('Voice and tone', { width: span(6) })}
-${lead('Write the way the product UI does: calm, exact and in sentence case. Say what happened and what to do next, and state limits plainly.', { width: span(6) })}
+${lead('Write like the product UI: plain, exact sentences in sentence case. Say what happened and what to do next, and state limitations without softening them.', { width: span(6) })}
 ${at({ x: col(1), y: 322, width: span(6) }, `<div style="display:grid;grid-template-columns:1fr 1fr;row-gap:8px;column-gap:24px">${pairs}</div>`)}
 <p class="abs kicker" style="left:${col(1)}px;top:${planeTop + 44}px">Two registers</p>
 ${at({ x: col(1), y: planeTop + 80, width: span(5) }, registers)}
@@ -98,7 +98,7 @@ ${at(
   { x: col(4), y: 216, width: span(3) },
   block('Logo', [
     'Use the approved files unchanged. The horizontal lockup is the default, the stacked lockup is for square spaces, the mark is for icons.',
-    `Clear space: one band of the mark on every side. Smallest sizes: 16 px for the mark, a 20 px mark in the horizontal lockup (page ${pages.clearSpace}).`,
+    `Clear space: one band of the mark on every side. Smallest sizes: mark 16 px; horizontal lockup with a 20 px mark (page ${pages.clearSpace}).`,
     'On Nevo Blue, only the white logo.',
   ]),
 )}
@@ -115,7 +115,7 @@ ${at(
   block('Layout', [
     `Base margin ${v.layout.margin.value} px at ${v.layout.margin.at} px wide; scale it with the canvas.`,
     `A slanted edge, where you use one, leans about ${v.diagonal.tiltFromVertical}° from vertical.`,
-    'Large, calm surfaces of colour. Use Nevo Blue for the one element a reader should notice first.',
+    'Use large areas of flat colour. Nevo Blue marks information, such as the main path or the active element.',
   ]),
 )}
 ${at(

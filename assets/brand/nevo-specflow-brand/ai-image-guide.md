@@ -27,17 +27,17 @@ For claims about the product, use `product-context.md`; for real screens, use `s
 
 ## Visual language
 
-Nevo SpecFlow material gets its character from composition, colour and type: large calm surfaces, a slanted edge that divides them, strong contrast in type size, and the full brand palette. None of these is a required element; use them where they help the content.
+Nevo SpecFlow layouts use large areas of flat colour, a slanted edge between them, a large difference in type size, and the full brand palette. None of these is required; use them where they help the content.
 
-- **Slanted edge.** Where a layout uses a slanted edge, tilt it about 20° from vertical. 15–30° is acceptable; avoid 45° and steep, aggressive angles. The slanted edge organises space. It divides a page into surfaces, separates a dark area from a light one, or frames an image or a screenshot. It is not decoration added to a finished layout, and no format requires it. `approved: owner decision`
-- **Placement.** Planes may sit on the left or the right, hang from the top or rise from the foot. Vary the placement between pages and slides; do not repeat one layout everywhere. `recommendation`
-- **Grounds.** Full grounds of Nevo Blue, Deep Blue, Ink and Night are part of the identity. Use them for covers, chapter openers, statement slides and marketing. Paper, Snow and Mist carry most content pages. The brand gradient (Nevo Blue → Azure → Cyan) may fill a large plane as part of the composition. Do not use it as a glow, a text fill or a wash behind text. There are no target colour proportions. Judge the balance on the page: light pages should not look sterile, dark pages should not feel heavy. `approved: owner decision`
-- **Margins.** The base margin is 64 px at 1920 px wide; scale it with the canvas width. Larger margins are fine when the composition, format or character calls for them. `approved: owner decision`
-- **Registers.** One identity, three registers. They share the logo, palette and type; they differ in how much freedom the composition takes. `approved: owner decision`
-  - **Functional** (Diagrams, architecture, technical documentation): Correctness, legibility and precision first. No slanted planes forced into a diagram. A colour may repeat when it has one consistent meaning, named in a legend.
-  - **Editorial** (The brand book, presentations, articles, training material): Typography, asymmetry, rhythm and contrast in scale; the page divided into clear areas. Planes and full grounds on openers and selected pages.
-  - **Expressive** (Covers, marketing, announcements, brand material): More freedom with colour, gradients, large planes and type. Still one message per piece, and claims must be true.
-  - Do not carry diagram constraints into marketing, or marketing freedom into diagrams.
+- **Slanted edge.** Where a layout uses a slanted edge, tilt it about 20° from vertical. 15–30° is acceptable; avoid 45° and steep angles. Use the slanted edge to divide a page into areas, to separate a dark area from a light one, or to frame an image or a screenshot. Make it part of the layout from the start; no format requires it. `approved: owner decision`
+- **Placement.** A plane can sit on the left or the right, or start at the top or the bottom edge. Vary the placement between pages and slides instead of repeating one layout. `recommendation`
+- **Grounds.** Full grounds of Nevo Blue, Deep Blue, Ink and Night are part of the identity. Use them for covers, chapter openers, statement slides and marketing. Most content pages use Paper, Snow or Mist. The brand gradient (Nevo Blue → Azure → Cyan) may fill a large plane as part of the composition. Do not use it as a glow, a text fill or a wash behind text. There are no target colour proportions. Judge the balance on the page itself: a light page should not look empty, and a dark page should not look heavy. `approved: owner decision`
+- **Margins.** The base margin is 64 px at 1920 px wide; scale it with the canvas width. Use larger margins when the layout or the format needs them. `approved: owner decision`
+- **Registers.** The three registers share the logo, palette and type; they differ in how freely the layout is composed. `approved: owner decision`
+  - **Functional** (Diagrams, architecture, technical documentation): Accuracy and legibility come first. Do not add slanted planes to a diagram. A colour may repeat when it always means the same thing, and the legend says what that is.
+  - **Editorial** (The brand book, presentations, articles, training material): Layouts built from type, asymmetry and differences in size, with the page divided into clear areas. Use planes and full-colour grounds on openers and selected pages.
+  - **Expressive** (Covers, marketing, announcements, brand material): More freedom with colour, gradients, large planes and type. Each piece still makes one point, and every claim must be true.
+  - Do not apply diagram rules to marketing, or marketing freedom to diagrams.
 
 Avoid `approved: owner decision`:
 
@@ -51,7 +51,7 @@ Avoid `approved: owner decision`:
 
 ## Composition
 
-- Calm, flat and precise. Large surfaces of colour, divided where useful by a straight edge tilted about 20° from vertical (never 45°).
+- Flat, simple shapes. Large areas of colour, divided where useful by a straight edge tilted about 20° from vertical (never 45°).
 - Use full grounds when they suit the piece: Night, Ink, Deep Blue or Nevo Blue for covers and statements; Paper, Snow or Mist for content.
 - The brand gradient (Nevo Blue → Azure → Cyan) may fill one large plane. No glow, no text on the gradient.
 - Text in Inter (or a plain neo-grotesque sans-serif), left-aligned, sentence case, no exclamation marks. Margins of 64 px at 1920 px wide, or more.

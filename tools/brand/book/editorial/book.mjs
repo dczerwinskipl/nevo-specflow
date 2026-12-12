@@ -66,7 +66,7 @@ function plan(kit, { provenance }) {
       ({ pageNo }) =>
         chapterColour(kit, {
           number: chapter('Colour').number,
-          lead: 'The brand colours, the grounds they sit on, and which text colours pass on each.',
+          lead: 'The brand colours, the grounds, and which text colours have enough contrast on each.',
           pageNo,
         }),
     ],
@@ -87,7 +87,7 @@ function plan(kit, { provenance }) {
           number: chapter('Applications').number,
           title: 'Applications.',
           size: 136,
-          lead: 'Presentations and feature announcements made with the identity, from real product material.',
+          lead: 'Example presentations and feature announcements, built from real product material.',
           pageNo,
         }),
     ],

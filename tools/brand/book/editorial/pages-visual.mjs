@@ -40,22 +40,22 @@ export function slantPage(kit, { chapter, pageNo }) {
     [
       coverDark(kit),
       'Cover',
-      'The edge divides the page: the title on Night, Deep Blue and the gradient on the right.',
+      'A slanted edge splits the page: the title on Night, Deep Blue and the gradient on the right.',
     ],
     [
       coverLightHanging(kit),
       'Light cover',
-      'A gradient plane hangs from the top edge and leaves the frame; the title stands below it.',
+      'A gradient plane runs off the top and right edges; the title sits below it.',
     ],
     [
       chapterColour(kit, { number: 3, lead: 'The brand colours, grounds and contrast.' }),
       'Chapter opener',
-      'The plane sits on the left and leaves the page on three sides.',
+      'A gradient plane fills the left side and runs off the page on three sides.',
     ],
     [
       colourPage(kit, { number: 3, page: '' }),
       'Content page',
-      'The edge separates the palette from the text and closes the dark text samples.',
+      'The slanted edge separates the palette from the text and bounds the dark area behind the text samples.',
     ],
   ];
   const width = (span(12) - 3 * 24) / 4;
@@ -74,11 +74,11 @@ export function slantPage(kit, { chapter, pageNo }) {
     chapter,
     pageNo,
     body: `${title('Visual language')}
-${lead('Nevo SpecFlow material gets its character from composition: large, calm surfaces of colour, a slanted edge that divides them, and a strong contrast in type size. Use them where they help the content; no format requires them.', { width: span(7) })}
+${lead('Nevo SpecFlow layouts use large areas of flat colour, a slanted edge between them, and a large difference in type size. Use these where they help the content; no format requires them.', { width: span(7) })}
 ${angleFigure(col(10), 120, 200)}
 ${at({ x: col(10), y: 340, width: span(3) }, `<p class="small">${h(diagonal.rule)}</p>`)}
 ${thumbs}
-${at({ x: col(1), y: 728, width: span(6) }, `<p class="h">The edge organises space</p><p class="body" style="margin-top:6px">${h(diagonal.purpose)}</p>`)}
+${at({ x: col(1), y: 728, width: span(6) }, `<p class="h">What the edge is for</p><p class="body" style="margin-top:6px">${h(diagonal.purpose)}</p>`)}
 ${at({ x: col(7) + 24, y: 728, width: span(6) - 24 }, `<p class="h">Vary the placement</p><p class="body" style="margin-top:6px">${h(diagonal.sides)}</p>`)}`,
   });
 }
@@ -155,7 +155,7 @@ export function screenshotsPage(kit, { chapter, pageNo, provenance }) {
       text: 'A tight crop shown large is better than a full window reduced until its text is unreadable.',
     },
     {
-      label: 'Calm presentation',
+      label: 'Plain presentation',
       text: 'A plain ground, a hairline or a slanted mask. No device mock-ups, perspective or shadows. Say when the data is demo data.',
     },
   ];
@@ -165,12 +165,12 @@ export function screenshotsPage(kit, { chapter, pageNo, provenance }) {
     pageNo,
     body: `${rightOf(foot, 'var(--mist)', { width: W, height: H })}
 ${title('Screenshots', { width: span(6) })}
-${lead('Product material shows the real product. The package holds current screenshots of the app with demo data, with the date, app version and commit they were taken from.', { width: span(5) })}
+${lead('Use real screenshots of the product. The package includes current ones with demo data, with the capture date, app version and commit.', { width: span(5) })}
 ${list(rules, { x: col(1), y: 352, width: span(5) })}
 <img class="abs" src="${full.uri}" style="left:${fullX}px;top:120px;width:${fullWidth}px;box-shadow:0 0 0 1px var(--line)">
 <p class="abs small" style="left:${fullX + fullWidth + 20}px;top:120px;width:${cropWidth - fullWidth - 20}px"><b style="color:var(--ink);font-weight:600">Full screen.</b> Specification overview, 1440 × 900.</p>
 <img class="abs" src="${crop.uri}" style="left:${fullX}px;top:${120 + (full.height * fullWidth) / full.width + 40}px;width:${cropWidth}px;box-shadow:0 0 0 1px var(--line)">
-<p class="abs small" style="left:${fullX}px;top:${120 + (full.height * fullWidth) / full.width + 52 + (crop.height * cropWidth) / crop.width}px;width:${cropWidth}px"><b style="color:var(--ink);font-weight:600">Crop.</b> Only the current step, shown at a readable size. Its meaning does not change.</p>
+<p class="abs small" style="left:${fullX}px;top:${120 + (full.height * fullWidth) / full.width + 52 + (crop.height * cropWidth) / crop.width}px;width:${cropWidth}px"><b style="color:var(--ink);font-weight:600">Crop.</b> Only the current step, at a readable size. The crop keeps its meaning.</p>
 <p class="abs small" style="left:${col(1)}px;top:${H - 98}px;width:${span(5)}px">Screenshots captured ${h(provenance.captured)} from commit ${h(provenance.sourceCommit.slice(0, 9))}.</p>`,
   });
 }

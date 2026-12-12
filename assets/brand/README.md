@@ -1,9 +1,9 @@
 # Brand assets
 
-- `nevo-specflow-repository-light.svg`, `nevo-specflow-repository-dark.svg` — the logo shown at the
-  top of the repository README. Kept as they are.
-- `nevo-specflow-brand/` — the portable brand package (it works without the repository; zip the
-  folder to share it). `brand.json` is the single source of truth; `SKILL.md` tells an agent how to
+- `nevo-specflow-repository-light.svg`, `nevo-specflow-repository-dark.svg`: the logo shown at the
+  top of the repository README. They are left unchanged.
+- `nevo-specflow-brand/`: the portable brand package. It works without the repository; zip the
+  folder to share it. `brand.json` is the single source of truth; `SKILL.md` tells an agent how to
   use the package; `BRAND.md` is the readable reference; `examples/` holds reference artwork and
   `book/` the brand book (HTML and PDF).
 

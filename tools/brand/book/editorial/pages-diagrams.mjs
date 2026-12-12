@@ -44,6 +44,6 @@ export function architecturePage(kit, args) {
     ...args,
     art: architectureDiagram(kit, { theme: 'light' }),
     caption:
-      'Architecture diagrams name the real parts and what passes between them. Nevo Blue marks one meaning, and the legend says which.',
+      'Architecture diagrams name the real parts and what passes between them. Nevo Blue has one meaning per diagram, and the legend states it.',
   });
 }

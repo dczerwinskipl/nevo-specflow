@@ -189,7 +189,7 @@ ${at(
     ) +
     note(
       3,
-      'A Task can escalate when the Specification needs to change. The owner then decides how to continue.',
+      'Review can escalate when the Specification itself has to change. The Task goes on hold, with the feedback, until the Specification is updated.',
     ),
 )}`,
     ),

@@ -260,7 +260,7 @@ function handOffs(specification, tasks) {
 /** Framing for every reader: the standard workflows are examples of configured workflows. */
 const configurableStatement = [
   'Workflows are configurable. Every step, who may execute it, every transition, return and escalation is defined per workflow in YAML files under `.nevo/definitions/workflow/` in each repository.',
-  'The Engine runs whatever a valid definition says; it builds in no particular process. The standard Specification and Task workflows below are the definitions Nevo SpecFlow installs as starting points, and a repository can change or replace them.',
+  'The Engine runs whatever a valid definition says and has no process of its own built in. The standard Specification and Task workflows below are the definitions Nevo SpecFlow installs as starting points, and a repository can change or replace them.',
   'In material about the product, present them as examples ("in the standard Specification workflow, only a person can accept the result"), never as how Nevo SpecFlow works. A statement about a step, an executor or an acceptance point is true of a definition, not of the product.',
 ];
 

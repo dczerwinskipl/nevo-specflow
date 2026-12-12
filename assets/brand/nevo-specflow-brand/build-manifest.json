@@ -1,7 +1,7 @@
 {
   "$comment": "Generated from brand.json by tools/brand/build.mjs — do not edit. Input hash of every binary output.",
   "binaries": {
-    "book/nevo-specflow-brand-book.pdf": "e7c8b5f8d14c72a24d8144215161e83cb79759d749c05742cc0dc647128a3b23",
+    "book/nevo-specflow-brand-book.pdf": "7d7d3115aeeea52f10017c49be2f180cd3216540f6ade57e4d618f0e7f02c5cf",
     "examples/announcement-overview-social.png": "bcaddcf689ef6a263a918ee8b5607148c898fbb8ba77ae0c6cee2dc2c48fb480",
     "examples/announcement-run-with-agent-square.png": "851dae79d53ebb54116050549c18e0ddf8b1713b6f2c4e5dd541797d7cd62a77",
     "examples/diagram-architecture-dark.png": "d909d36876b0071b44c38f81c0ac4a260f5a4cc4bc4e5a644efb070c09323109",
@@ -12,7 +12,7 @@
     "examples/diagram-workflow-definitions-light.png": "2314eb803abe850af6647c1b754ea5e2a1a75a65eebb67a7d6fd1f375c1f73d4",
     "examples/presentation-1-cover.png": "44085495460b687ecb4da46d300287000a8aa8cfe18ca810948487c7afa85177",
     "examples/presentation-2-question.png": "04534306dc6aa142caa28e6a30ddf07ffd5bb065892e115ec24e6c68a13980dc",
-    "examples/presentation-3-workflow-file.png": "b40eaea6f081c18675e4415ef4f19d4832384b286e0c6278811f89d51705b3fd",
+    "examples/presentation-3-workflow-file.png": "35d807c80cb4de670011b8395189edc60030e711ec5d71c27cdeaa4d4bb63694",
     "examples/presentation-4-diagram.png": "ee10fbaad5717ffabe5fa7d7c51bb2aee115cd3e1d045cc3cf5b947e4f9b01ca",
     "examples/presentation-5-attention.png": "c0c860d2d796b2939d1b8efaf04cfe4d5722f3ee55c1cd82807ff3ccc5e1b6f3",
     "examples/presentation-6-team.png": "d1e5b65368b2f77ece98cf7bc85d3b9cfe2aabff3ddedf5ae679ba89630a5bc0",

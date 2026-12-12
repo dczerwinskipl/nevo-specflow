@@ -1,6 +1,7 @@
 import type {
   SessionPolicy,
   WorkflowEffect,
+  WorkflowGateContent,
   WorkflowGateScope,
 } from '@nevo/specflow-contracts/documents';
 
@@ -28,7 +29,10 @@ export type WorkflowSubjectKind = 'specification' | 'task';
 /**
  * A condition the Engine checks before a step starts (entry) or finishes (exit); `../gates`
  * evaluates it. The only type today is `document`: the scope registers a document of
- * `documentType` whose file exists and has a heading for each of `requiredSections`. The core never
+ * `documentType` whose file exists and has a heading for each of `requiredSections` and, with
+ * `content: non-baseline`, no document of the type still holds only its initial content. A `drafts`
+ * scope (an exit gate of a step that produces Tasks) asks all of it of each draft Task the step owns
+ * after the finish. The core never
  * reads a gate: it is a SpecFlow annotation of the work step, so it is part of the definition's
  * revision and a run keeps the gates it was pinned with.
  */
@@ -38,9 +42,18 @@ export interface DocumentGate {
   readonly type: 'document';
   readonly label?: string;
   readonly documentType: string;
-  /** `subject`: the Task or Specification the run drives; `specification`: its Specification. */
+  /**
+   * `subject`: the Task or Specification the run drives; `specification`: its Specification;
+   * `drafts`: each draft Task the producing step owns after the finish (`ownsDraft`).
+   */
   readonly scope: WorkflowGateScope;
   readonly requiredSections: readonly string[];
+  /**
+   * `non-baseline`: the document that satisfies the gate (one registered document of the type with
+   * every required section) must also be past its initial content (content state not `baseline`).
+   * Absent when the file declares none, so the gate keeps its revision.
+   */
+  readonly content?: WorkflowGateContent;
 }
 
 export type EntryGate = DocumentGate;

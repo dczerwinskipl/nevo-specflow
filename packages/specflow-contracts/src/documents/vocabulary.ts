@@ -53,7 +53,8 @@ export type Classification = (typeof CLASSIFICATIONS)[number];
  * `baseline` while it still has exactly the revision its registry entry records as
  * `baselineRevision` (the initial content the Engine itself wrote, from an archetype template or
  * generated, such as `task.md` from the Task's title and summary); `authored` once a person or an
- * agent changed it, or when it was created from given content.
+ * agent changed it, when it was created from given content, or once its initial content was
+ * accepted as it is (the entry no longer records a baseline; the text may be unchanged).
  */
 export const DOCUMENT_CONTENT_STATES = ['baseline', 'authored'] as const;
 export const DocumentContentStateSchema = closedUnion(DOCUMENT_CONTENT_STATES);

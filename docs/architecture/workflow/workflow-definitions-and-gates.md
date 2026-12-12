@@ -84,7 +84,8 @@ runs. On a Specification workflow it is a definition error (`/steps/<n>/taskScop
 enforces it at the Task document write and the broker refuses earlier
 ([agent step execution](../runtime/agent-step-execution.md#scope)). It is an explicit, per-step
 permission: the Engine never infers it from an archetype or profile name, and there is no general
-per-document permission.
+per-document permission. The decision, with the readiness condition below, is
+[ADR 0033](../decisions/0033-task-scope-permission-and-readiness.md).
 
 ## Executors and actors
 
@@ -164,8 +165,9 @@ steps:
       - id: findings # optional; default exit-<n> / entry-<n> (from 1)
         type: document
         documentType: research # a defined document type
-        scope: subject # default; or specification (the Specification of a Task)
+        scope: subject # default; or specification (the Specification of a Task); or drafts
         requiredSections: [Findings, Open questions] # optional Markdown headings
+        content: non-baseline # optional: not just the initial content SpecFlow wrote
         when: [answered] # exit gates only: just for these results; default every one
         label: Findings are written # optional display text
     transitions:
@@ -189,6 +191,39 @@ steps:
   Ignored: a front matter block at the very start (`---` to `---` or `...`), fenced code (CommonMark: a
   fence closes only with the same character, at least as many, and no info string) and the lines of an
   HTML comment (`<!--` to `-->`). A required section has a non-whitespace character (schema).
+- **Content.** `content: non-baseline` adds one condition on the document that satisfies the gate:
+  it is past its initial content (content state `baseline`: the file is exactly the text SpecFlow
+  generated when it created the document, such as a draft Task's `task.md` from its title and
+  summary). The gate stays existential: it holds when **one** registered document of the type meets
+  **every** condition together (a readable file, every required section, past its initial content);
+  the other documents of the type do not matter, and the conditions are never met by different
+  documents (one with the sections, another written). For example `architecture.md` written and
+  `alternative-architecture.md` still at its initial content satisfy it. When no document meets
+  them all, the reason is the furthest any got: `content-baseline` (a document with every section,
+  still at its initial content; it is named), then `sections-missing`, `unreadable`, `file-missing`.
+  A document is past its initial content once someone wrote it, it was created from given content,
+  or its initial content was **accepted as it is** (`accept-initial`, a documents operation that
+  drops the entry's recorded baseline without changing the file; a no-op on a document already past
+  it). The value is the only one; the gate never asks who wrote the document.
+- **Drafts (`scope: drafts`, issue 361).** Valid only in an **exit gate of a step with
+  `produces: tasks`** (a definition error anywhere else, entry gates and Task workflows included:
+  `/steps/<n>/exitGates/<m>/scope`). The gate is judged on **each Task the step owns as a draft**
+  (`ownsDraft`) in the state the finish would leave: Tasks the finish's list creates are judged with
+  the `task.md` the same change would write (generated, so `baseline`), revised drafts with their
+  documents on disk, drafts the finish drops (cancelled) and Tasks created by hand are not judged. It
+  holds when every such Task satisfies it in its own Task scope (for `task`, its single `task.md`;
+  for another type, a document of that type the Task registers, with every declared condition).
+  With no drafts it shows as **satisfied**, but a finish whose list creates new Tasks is still
+  refused: those Tasks get only their generated `task.md`, so draft them first (with their content,
+  or accept it; for another type, add that document) and list them. Unsatisfied, its `GateStatus`
+  names every failing Task (`drafts[]`: `taskId`, `title`, the failing `documentId`, `reason`, in Task
+  id order) and the refusal says how to fix each one for the gate's document type: for `task`, write
+  the document, create the draft with its content, or accept the initial content; for another type
+  (`documentType: test-plan`, `requiredSections: [Verification]`, `content: non-baseline`), add or
+  write that document in the Task (`specs documents add <spec-id> --task <task-id> --type test-plan`),
+  naming the sections and the content it still needs. The agent brief and the CLI start word it the
+  same way. The Engine's own `task` document type needs no definition for this gate. The finish's
+  `--tasks-file` is not restricted: it is the gate that decides.
 
 ### Gate projection and evaluation
 
@@ -209,3 +244,9 @@ steps:
   evaluates the step's entry gates after the Task's own readiness and context checks. An unsatisfied
   gate refuses with `WORKFLOW_GATE_UNSATISFIED` (`GateUnsatisfiedError`: `phase`, `step`, `gates`). A
   repeated finish (F16 replay) returns the recorded result without evaluating gates again.
+- **Atomic refusal.** The exit gates are part of planning the finish (`completeFinish`, also for an
+  agent's proposal and its finalize, and for the owner's confirmation): a refused finish applies
+  nothing of itself, so no Task is created, revised or cancelled, no `task.md` is written, the run,
+  its journal and transitions are unchanged and no attempt commit is made. A `drafts` gate is judged
+  on the change's own working set (`ExecutionWorkingSet`), so it sees the state that change would
+  write, not the state before it.

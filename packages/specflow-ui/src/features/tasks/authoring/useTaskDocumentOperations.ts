@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useAppServices } from '../../../../app/useAppServices';
-import { invalidateAfterTaskChange, taskAuthoringKeys } from '../queries';
-import { newId } from '../../../../shared/ids/newId';
+import { useAppServices } from '../../../app/useAppServices';
+import { invalidateAfterTaskChange, taskAuthoringKeys } from './queries';
+import { newId } from '../../../shared/ids/newId';
 
 /** A new Task document: its path in the Task folder and its catalogue document type. */
 export interface NewTaskDocument {
@@ -10,7 +10,7 @@ export interface NewTaskDocument {
 }
 
 /**
- * The Task documents' create, rename and delete (the Task-scoped Documents routes). Each write
+ * The Task documents' create, rename, delete and accept-initial (the Task-scoped Documents routes). Each write
  * carries a fresh `operationId` (idempotency key) and, for an existing document, the file
  * revision it was planned against. The registry is part of the Task resource, so the Task is
  * refreshed with it.
@@ -52,7 +52,23 @@ export function useTaskDocumentOperations(specId: string, taskId: string) {
     onSuccess: refresh,
   });
 
-  return { create, rename, remove };
+  // Use as scope: the initial content of a document is accepted as it is (the file does not
+  // change). Pending until the refreshed tree says so, so the row never offers it again meanwhile;
+  // a refusal refreshes the tree as well (its revision or availability may have changed).
+  const acceptInitial = useMutation({
+    mutationFn: (input: { documentId: string; revision: string }) =>
+      taskAuthoringApi.operateDocument(specId, taskId, {
+        operationId: newId(),
+        action: 'accept-initial',
+        kind: 'document',
+        documentId: input.documentId,
+        expectedRevision: input.revision,
+      }),
+    onSuccess: refresh,
+    onError: () => void refresh(),
+  });
+
+  return { create, rename, remove, acceptInitial };
 }
 
 /** The document types a new Task document may have (the project's catalogue). */

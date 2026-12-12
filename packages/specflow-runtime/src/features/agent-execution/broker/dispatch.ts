@@ -365,6 +365,23 @@ export function createBrokerDispatcher(options: {
           ),
         };
         break;
+      case 'documents.accept-initial':
+        value = {
+          operation: operation.name,
+          result: await documents.operate(
+            operation.specId,
+            {
+              operationId,
+              action: 'accept-initial',
+              kind: 'document',
+              documentId: operation.documentId,
+              expectedRevision: operation.expectedRevision,
+            },
+            owned,
+            operation.taskId,
+          ),
+        };
+        break;
       case 'documents.authoring':
         value = {
           operation: operation.name,

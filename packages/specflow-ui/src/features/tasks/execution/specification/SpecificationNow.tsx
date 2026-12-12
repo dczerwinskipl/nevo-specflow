@@ -14,7 +14,7 @@ import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/Tas
 import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
 import type { FeedbackRef } from '../feedback/feedbackRef';
-import { documentGateFix } from '../presentation';
+import { documentGateFix, draftsGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
 import { NowLastCompleted } from '../now/NowLastCompleted';
 import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
@@ -272,6 +272,16 @@ function SpecificationNowBlock({
     </Typography>
   ) : undefined;
   const gateAction = (gate: GateStatus) => {
+    // The breakdown's drafts: open the first one that fails, where its scope is prepared.
+    const drafts = draftsGateFix(t, gate);
+    if (drafts) {
+      return {
+        label: drafts.label,
+        ...(drafts.hint !== undefined ? { hint: drafts.hint } : {}),
+        onSelect: () => onOpenTask(drafts.taskId),
+      };
+    }
+
     if (gate.scope.kind !== 'specification' || !gate.documentId) {
       return undefined;
     }
@@ -321,6 +331,7 @@ function SpecificationNowBlock({
       }
       artifactOptions={documents}
       gateAction={gateAction}
+      gateTask={{ href: fullTaskHref, onOpen: (taskId) => onOpenTask(taskId) }}
       gateDocument={(gate) =>
         gate.scope.kind === 'specification' && gate.documentId
           ? documentName(gate.documentId)

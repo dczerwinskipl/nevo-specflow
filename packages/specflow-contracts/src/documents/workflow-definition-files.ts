@@ -112,14 +112,30 @@ const stepCommon = () => ({
 export const WORKFLOW_GATE_TYPES = ['document'] as const;
 export type WorkflowGateType = (typeof WORKFLOW_GATE_TYPES)[number];
 
-/** Where a `document` gate looks: the run's own subject (default) or the Specification. */
-export const WORKFLOW_GATE_SCOPES = ['subject', 'specification'] as const;
+/**
+ * Where a `document` gate looks: the run's own subject (default), the Specification, or (`drafts`,
+ * only in an exit gate of a step that produces Tasks) each draft Task the step owns after the finish.
+ */
+export const WORKFLOW_GATE_SCOPES = ['subject', 'specification', 'drafts'] as const;
 export type WorkflowGateScope = (typeof WORKFLOW_GATE_SCOPES)[number];
 
 /**
+ * What a `document` gate requires of the content: `non-baseline`, the document that satisfies the
+ * gate no longer holds only the initial content the Engine wrote (its file differs from the entry's
+ * `baselineRevision`, or the initial content was accepted, which removes it). One more condition on
+ * that one document, not a rule over every document of the type.
+ */
+export const WORKFLOW_GATE_CONTENT = ['non-baseline'] as const;
+export type WorkflowGateContent = (typeof WORKFLOW_GATE_CONTENT)[number];
+
+/**
  * A `document` gate: satisfied when the scope (the Task or the Specification the run drives, or the
- * Specification of a Task) registers a document of `documentType` whose file exists and, when
- * `requiredSections` is given, has a Markdown heading with each of these texts (case-insensitive).
+ * Specification of a Task) registers ONE document of `documentType` that meets every condition
+ * together: its file exists and can be read, it has a Markdown heading with each `requiredSections`
+ * text (case-insensitive) and, with `content: non-baseline`, it is past its initial content. Other
+ * documents of the type do not matter. A `drafts` scope (exit gates of a step that produces Tasks
+ * only) requires it of each draft Task the step owns after the finish, in that Task's own scope
+ * (checked by the Engine).
  */
 const documentGateFields = () => ({
   /** Names the gate in projections and refusals; default `entry-<n>` or `exit-<n>` (from 1). */
@@ -127,8 +143,10 @@ const documentGateFields = () => ({
   label: Type.Optional(title()),
   type: Type.Literal('document'),
   documentType: catalogueId(),
-  /** Default `subject`. */
+  /** Default `subject`. `drafts`: only in an exit gate of a step that produces Tasks. */
   scope: Type.Optional(Type.Union(WORKFLOW_GATE_SCOPES.map((scope) => Type.Literal(scope)))),
+  /** Absent: any content counts. */
+  content: Type.Optional(Type.Union(WORKFLOW_GATE_CONTENT.map((value) => Type.Literal(value)))),
   requiredSections: Type.Optional(
     /** Heading texts; each has a non-whitespace character. */
     Type.Array(Type.String({ minLength: 1, maxLength: 200, pattern: '\\S' }), {

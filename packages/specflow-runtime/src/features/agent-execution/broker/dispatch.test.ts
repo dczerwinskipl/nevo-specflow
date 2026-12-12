@@ -143,6 +143,7 @@ describe('agent broker dispatch', () => {
             'documents.create',
             'documents.save',
             'documents.classify',
+            'documents.accept-initial',
             'documents.authoring',
             'notes.add',
             'notes.resolve',
@@ -437,11 +438,21 @@ describe('agent broker dispatch', () => {
           commit,
         }),
       );
+      const operate = vi.fn<BrokerDocuments['operate']>().mockImplementation((_spec, input) =>
+        Promise.resolve({
+          operationId: input.operationId,
+          revision: 'tree',
+          documents: [],
+          removedDocumentIds: [],
+          folders: [],
+          commit,
+        }),
+      );
       const documents: BrokerDocuments = {
         workspaceOf: () => Promise.resolve('/work/one'),
         create: vi.fn(() => Promise.reject(new Error('unused'))),
         save,
-        operate: vi.fn(() => Promise.reject(new Error('unused'))),
+        operate,
       };
       const assertDraftTask = vi.fn(() =>
         refuseDraft ? Promise.reject(refuseDraft) : Promise.resolve(),
@@ -502,7 +513,16 @@ describe('agent broker dispatch', () => {
           operation,
         });
 
-      return { save, assertDraftTask, removeTask, addNote, changeNote, dispatcher, request };
+      return {
+        save,
+        operate,
+        assertDraftTask,
+        removeTask,
+        addNote,
+        changeNote,
+        dispatcher,
+        request,
+      };
     }
 
     const draftSave = {
@@ -519,6 +539,35 @@ describe('agent broker dispatch', () => {
       expect(await f.dispatcher.handle(f.request(draftSave))).toMatchObject({ ok: true });
       expect(f.assertDraftTask).toHaveBeenCalledWith(expect.anything(), 'S1', 'api');
       expect(f.save.mock.calls[0]!.slice(0, 2)).toEqual(['S1', 'task']);
+    });
+
+    it("accepts a draft Task's initial task.md in that Task's registry once the Engine confirms the draft", async () => {
+      const f = attemptFixture();
+      const accepted = await f.dispatcher.handle(
+        f.request({
+          name: 'documents.accept-initial',
+          specId: 'S1',
+          taskId: 'api',
+          documentId: 'task',
+          expectedRevision: 'r1',
+        }),
+      );
+      expect(accepted).toMatchObject({
+        ok: true,
+        value: { operation: 'documents.accept-initial' },
+      });
+      expect(f.assertDraftTask).toHaveBeenCalledWith(expect.anything(), 'S1', 'api');
+      expect(f.operate).toHaveBeenCalledWith(
+        'S1',
+        expect.objectContaining({
+          action: 'accept-initial',
+          kind: 'document',
+          documentId: 'task',
+          expectedRevision: 'r1',
+        }),
+        expect.anything(),
+        'api',
+      );
     });
 
     it('refuses the document of a Task that is not a draft of the step, and writes nothing', async () => {

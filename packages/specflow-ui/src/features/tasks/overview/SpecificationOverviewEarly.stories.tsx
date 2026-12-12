@@ -1,11 +1,17 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, screen, userEvent, within } from 'storybook/test';
+import {
+  draftsGate as scopeDraftsGate,
+  lastDraftFails,
+  testPlanDraftsGate,
+} from '../execution/projections.stories-support';
 import { RoutedSpecificationApp, type ControlCenterPage } from './ControlCenterApp.stories-support';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import {
   earlyCatalogue,
   earlyDocumentApi,
+  earlyDraftsGateProjection,
   earlyProjection,
   earlyTaskList,
   earlyWorkspace,
@@ -16,22 +22,56 @@ import {
 function EarlyOverviewApp({
   scenario,
   page = 'overview',
+  draftsGate,
+  locale = 'en',
 }: {
   readonly scenario: EarlyScenario;
   readonly page?: ControlCenterPage;
+  /**
+   * The breakdown's drafts gate (#361), at `tasks-created`: how many drafts the breakdown created
+   * and how many of them still hold only their initial content.
+   */
+  readonly draftsGate?: {
+    readonly drafts: number;
+    readonly failing: number;
+    /**
+     * `test-plan`: the gate asks each draft for a Test plan document (another document type);
+     * `last-fails`: only the last draft fails the Task scope gate (the others have their scope).
+     */
+    readonly gate?: 'test-plan' | 'last-fails';
+  };
+  readonly locale?: 'en' | 'pl';
 }) {
   const source = useMemo(
-    () => ({
-      workspace: () => earlyWorkspace(scenario),
-      projection: () => earlyProjection(scenario),
-      taskList: () => earlyTaskList(scenario),
-      documents: earlyDocumentApi,
-      catalogue: earlyCatalogue,
-    }),
-    [scenario],
+    () =>
+      draftsGate
+        ? {
+            workspace: () => earlyWorkspace('tasks-created', draftsGate.drafts),
+            projection: () =>
+              earlyDraftsGateProjection(
+                draftsGate.failing,
+                draftsGate.drafts,
+                draftsGate.gate === 'test-plan'
+                  ? testPlanDraftsGate(draftsGate.failing)
+                  : draftsGate.gate === 'last-fails'
+                    ? lastDraftFails(draftsGate.drafts)
+                    : scopeDraftsGate(draftsGate.failing),
+              ),
+            taskList: () => earlyTaskList('tasks-created', draftsGate.drafts),
+            documents: earlyDocumentApi,
+            catalogue: earlyCatalogue,
+          }
+        : {
+            workspace: () => earlyWorkspace(scenario),
+            projection: () => earlyProjection(scenario),
+            taskList: () => earlyTaskList(scenario),
+            documents: earlyDocumentApi,
+            catalogue: earlyCatalogue,
+          },
+    [scenario, draftsGate],
   );
 
-  return <RoutedSpecificationApp source={source} page={page} />;
+  return <RoutedSpecificationApp source={source} page={page} locale={locale} />;
 }
 
 /**
@@ -74,6 +114,7 @@ const meta = {
       ],
     },
     page: { control: 'inline-radio', options: ['overview', 'tasks'] },
+    locale: { control: 'inline-radio', options: ['en', 'pl'] },
   },
 } satisfies Meta<typeof EarlyOverviewApp>;
 export default meta;
@@ -381,5 +422,161 @@ export const TasksPageEmptyEnded: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('No tasks were created')).toBeVisible();
     await expect(canvas.queryByText(/yet|appear here once|creates the tasks/)).toBeNull();
+  },
+};
+
+/** The action row of Now, each button with its DS variant (from its recipe's fill). */
+function nowActionRow(canvasElement: HTMLElement) {
+  const actions = canvasElement.querySelector<HTMLElement>('[data-slot="workflow-actions"]')!;
+
+  return within(actions)
+    .getAllByRole('button')
+    .map((button) => [
+      button.textContent,
+      button.classList.contains('bg-action-primary')
+        ? 'primary'
+        : button.classList.contains('bg-action-secondary')
+          ? 'secondary'
+          : 'ghost',
+    ]);
+}
+
+/**
+ * The breakdown's drafts gate is unmet (#361): "Done when" lists the two drafts that hold only
+ * their initial content as links; opening the first is the main action, Finish step stays beside it
+ * and New task is a quiet button, never the primary. ⋯ keeps its place in the card header.
+ */
+export const DraftsGate: Story = {
+  tags: ['contract'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 2, failing: 2 } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Prepare scope' });
+    await expect(nowActionRow(canvasElement)).toEqual([
+      ['Prepare scope', 'primary'],
+      ['Finish step', 'secondary'],
+      ['New task', 'ghost'],
+    ]);
+    const drafts = canvasElement.querySelector<HTMLElement>('[data-gate-drafts]')!;
+    await expect(drafts.closest('li')).toHaveTextContent(
+      'not yet · 2 tasks have initial content only:',
+    );
+    await expect(
+      within(drafts)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Calibrate and document the cutoff', 'Drop vector-only hits below minSimilarity']);
+    await expect(
+      canvasElement.querySelector(
+        '[data-slot="workflow-actions"] [aria-label="Workflow operations"]',
+      ),
+    ).toBeNull();
+  },
+};
+
+/** Five drafts fail it: the first three, then "Show 2 more". */
+export const DraftsGateMany: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 5, failing: 5 } },
+};
+
+/** Five drafts fail it, the list expanded. */
+export const DraftsGateManyExpanded: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 5, failing: 5 } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: 'Show 2 more' }, { timeout: 10000 }),
+    );
+  },
+};
+
+/** The Finish dialog lists the same drafts under the gate of the chosen result. */
+export const DraftsGateFinish: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 2, failing: 2 } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: 'Finish step' }, { timeout: 10000 }),
+    );
+  },
+};
+
+/** Every draft has its scope: the gate is a met check and Finish step leads again. */
+export const DraftsGateMet: Story = {
+  tags: ['contract'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 2, failing: 0 } },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole('button', { name: 'Finish step' }, { timeout: 10000 });
+    await expect(nowActionRow(canvasElement)).toEqual([
+      ['Finish step', 'primary'],
+      ['New task', 'secondary'],
+    ]);
+    await expect(canvasElement.querySelector('[data-gate-drafts]')).toBeNull();
+  },
+};
+
+/**
+ * A drafts gate on another document type (#361 review): each draft needs a Test plan document with
+ * a Verification section, past its initial content. "Open task" opens the first failing draft.
+ */
+export const DraftsGateTestPlan: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 3, failing: 2, gate: 'test-plan' } },
+};
+
+/**
+ * Three drafts, only the last at its initial content; the owner unticks it in the Finish dialog:
+ * the finish cancels it, so the gate is met and Finish step is available (#361 review).
+ */
+export const DraftsGateFinishUnticked: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 3, failing: 1, gate: 'last-fails' } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: 'Finish step' }, { timeout: 10000 }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    await userEvent.click(dialog.getByRole('checkbox', { name: /^nonsense-queries · / }));
+  },
+};
+
+/** The unmet drafts gate in Polish (Task titles are Runtime data and stay as they are). */
+export const DraftsGatePolish: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 5, failing: 2 }, locale: 'pl' },
+};
+
+/**
+ * New task with the optional Task scope (#361): a few lines of markdown after Summary, sent as the
+ * Task's first task.md; empty, the Task starts from its title and summary.
+ */
+export const NewTaskWithScope: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created' },
+  play: async ({ canvasElement }) => {
+    // Now's New task (the Tasks section header has one too).
+    const [newTask] = await within(canvasElement).findAllByRole(
+      'button',
+      { name: 'New task' },
+      { timeout: 10000 },
+    );
+    await userEvent.click(newTask!);
+    const dialog = within(
+      await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'New task' }),
+    );
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Task id' }), 'fusion-cutoff-docs');
+    await userEvent.type(
+      dialog.getByRole('textbox', { name: 'Title' }),
+      'Document the minSimilarity cutoff',
+    );
+    await userEvent.type(
+      dialog.getByRole('textbox', { name: 'Summary' }),
+      'Say where the cutoff lives and how it was calibrated.',
+    );
+    await userEvent.type(
+      dialog.getByRole('textbox', { name: 'Task scope (optional)' }),
+      '## What{enter}{enter}Document `minSimilarity` in the search reference.{enter}{enter}## Done when{enter}{enter}- the reference names the value and its calibration run.',
+    );
   },
 };

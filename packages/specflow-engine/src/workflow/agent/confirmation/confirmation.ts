@@ -415,6 +415,7 @@ async function planConfirm(
     decision,
     taskDecisions: pendingOwnerDecisionsOf(finished),
     ...(outcome.feedback !== undefined ? { feedback: outcome.feedback } : {}),
+    advice: 'owner',
   });
 
   return {

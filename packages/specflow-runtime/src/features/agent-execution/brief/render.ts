@@ -27,7 +27,7 @@ import type {
   StepNotes,
 } from '@nevo/specflow-engine';
 
-import { PRIOR_WORK_BRIEF_LIMITS } from '@nevo/specflow-engine';
+import { PRIOR_WORK_BRIEF_LIMITS, draftGateLines } from '@nevo/specflow-engine';
 
 import {
   finishCommand,
@@ -356,8 +356,24 @@ function renderFinish(context: StepContext, finish: string): string[] {
           '  type: implementation',
           '  dependsOn: [create-adapter]',
           '```',
+          ...taskScopeLines(context.subject.specId, context.finish.tasks.draftGates ?? []),
         ]
       : []),
+  ];
+}
+
+/**
+ * Where a draft Task's scope goes (#361): `summary` is one line; the scope is the Task's `task.md`,
+ * written when the draft is created or afterwards, or its generated first text accepted as it is.
+ * A step with `drafts` gates says what each draft must have before the finish is accepted.
+ */
+function taskScopeLines(
+  specId: string,
+  gates: NonNullable<NonNullable<StepContext['finish']['tasks']>['draftGates']>,
+): string[] {
+  return [
+    `The \`summary\` is a one-line label, not the Task's scope. A Task's scope is its \`${TASK_MAIN_DOCUMENT.path}\`: write it when you draft the Task (\`tasks create ${specId} ... --content-file <file>\`) or afterwards (\`specs documents save ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision> --content-file <file>\`). When the \`${TASK_MAIN_DOCUMENT.path}\` SpecFlow generates from the title and summary already says enough, accept it as it is: \`specs documents accept-initial ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision>\`.`,
+    ...draftGateLines(gates, specId, oneLine),
   ];
 }
 
@@ -939,8 +955,8 @@ function renderTask(
   const where = document
     ? `: \`${meaningfulLine(document.path, reads.stepContext)}\` (revision ${oneLine(document.revision)}, ${
         document.templateOnly
-          ? 'initial content only: SpecFlow wrote it from the title and summary and nobody has written the scope yet'
-          : 'authored'
+          ? 'initial content only: SpecFlow wrote it from the title and summary and nobody has written or accepted the scope yet'
+          : 'written or accepted'
       })`
     : '';
 

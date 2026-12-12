@@ -72,7 +72,7 @@ describe('agent brief', () => {
       Ask the documentation before searching the code for how something works or which rule applies: \`nevo-specflow docs search <question...>\` in your own words, \`nevo-specflow docs find <terms...>\` for known terms, then read what applies with \`nevo-specflow docs get <ref...> --content\`.
 
       ## Operations you may call in this Turn
-      Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
+      Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
       Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
       Other product CLI commands are refused. Each form follows under "Operation syntax".
 
@@ -188,7 +188,7 @@ describe('agent brief', () => {
         </untrusted>
 
         Task: Do (type impl)
-        Scope: \`task.md\` is this Task's scope, the source of truth for what to do and when it is done; read it first: \`specs/s/tasks/T1/task.md\` (revision r2, authored). It is the first entry of the Task context.
+        Scope: \`task.md\` is this Task's scope, the source of truth for what to do and when it is done; read it first: \`specs/s/tasks/T1/task.md\` (revision r2, written or accepted). It is the first entry of the Task context.
         Summary: a one-line label of the Task, not its scope; where it and \`task.md\` differ, \`task.md\` applies.
         <untrusted source="task.summary">
         Do it.
@@ -219,7 +219,7 @@ describe('agent brief', () => {
         Ask the documentation before searching the code for how something works or which rule applies: \`nevo-specflow docs search <question...>\` in your own words, \`nevo-specflow docs find <terms...>\` for known terms, then read what applies with \`nevo-specflow docs get <ref...> --content\`.
 
         ## Operations you may call in this Turn
-        Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
+        Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
         Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
         Other product CLI commands are refused. Each form follows under "Operation syntax".
 
@@ -346,6 +346,96 @@ describe('agent brief', () => {
     expect(brief).toContain('Tasks: The finish lists every draft Task.');
     expect(brief).toMatch(/--tasks-file <file>`: a YAML \(or JSON\) list.*`id`.*`title`.*`type`/);
     expect(brief).toContain('  dependsOn: [create-adapter]');
+    // Where the scope goes, with no drafts gate: no condition to meet.
+    expect(brief).toContain("The `summary` is a one-line label, not the Task's scope.");
+    expect(brief).toContain(
+      '`specs documents accept-initial S1 task --task <task-id> --expected-revision <revision>`',
+    );
+    expect(brief).not.toContain('This step finishes only when each draft Task');
+  });
+
+  it("states a step's drafts gates, and that a Task only the --tasks-file creates is not written", () => {
+    const brief = renderAgentBrief({
+      context: {
+        ...base,
+        subject: { specId: 'S1' },
+        agent,
+        finish: {
+          transitions: [],
+          tasks: {
+            rule: 'The finish lists every draft Task.',
+            draftGates: [
+              {
+                label: "Each draft Task's task.md is written, or its initial content accepted",
+                documentType: 'task',
+                requiredSections: [],
+                content: 'non-baseline',
+              },
+            ],
+          },
+        },
+      } as unknown as StepContext,
+      scope: deriveAgentScope({
+        kind: 'attempt',
+        specId: 'S1',
+        attemptId: '00000000-0000-4000-8000-000000000001',
+        step: 'breakdown',
+        attempt: 1,
+        producesTasks: true,
+        taskScopeEditable: false,
+      }),
+    });
+
+    expect(brief).toContain(
+      "- Each draft Task's task.md is written, or its initial content accepted.",
+    );
+    expect(brief).toContain('nothing of it is applied, and the refusal names the Tasks to fix');
+    expect(brief).toContain('A Task that only the `--tasks-file` creates gets just the generated');
+    expect(brief).toContain('An agent planner creates such a draft first');
+  });
+
+  it('states a drafts gate on another document type with that document, not task.md', () => {
+    const brief = renderAgentBrief({
+      context: {
+        ...base,
+        subject: { specId: 'S1' },
+        agent,
+        finish: {
+          transitions: [],
+          tasks: {
+            rule: 'The finish lists every draft Task.',
+            draftGates: [
+              {
+                label:
+                  'Each draft Task has a "test-plan" document with Verification, written or its initial content accepted',
+                documentType: 'test-plan',
+                requiredSections: ['Verification'],
+                content: 'non-baseline',
+              },
+            ],
+          },
+        },
+      } as unknown as StepContext,
+      scope: deriveAgentScope({
+        kind: 'attempt',
+        specId: 'S1',
+        attemptId: '00000000-0000-4000-8000-000000000001',
+        step: 'breakdown',
+        attempt: 1,
+        producesTasks: true,
+        taskScopeEditable: false,
+      }),
+    });
+
+    expect(brief).toContain(
+      '- Each draft Task has a "test-plan" document with Verification, written or its initial content accepted.',
+    );
+    expect(brief).toContain(
+      'Each draft Task needs its own "test-plan" document, with what the conditions above ask of it: add it to the Task (`specs documents add S1 --task <task-id> --type test-plan --path <path> --content-file <file>`)',
+    );
+    expect(brief).not.toContain(
+      'gets just the generated `task.md`, which does not count as written',
+    );
   });
 
   it('tells a single-exit step to finish without --result', () => {
@@ -812,7 +902,7 @@ describe('agent brief: sections that apply to the Turn', () => {
     );
     expect(text('operations-allowed')).toMatchInlineSnapshot(`
       "## Operations you may call in this Turn
-      Writes (Task txn-spi of Specification spec-1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`workflow finish\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
+      Writes (Task txn-spi of Specification spec-1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`workflow finish\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
       Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
       Other product CLI commands are refused. Each form follows under "Operation syntax"."
     `);

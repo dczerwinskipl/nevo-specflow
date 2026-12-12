@@ -12,6 +12,9 @@ import type {
   WorkflowOutline,
 } from '@nevo/specflow-contracts/workflow';
 import type { ProgressPosition } from '@nevo/ui';
+import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
+import { translateMessage } from '../../../i18n/message';
+import { draftsGateNeed } from '../../documents';
 
 /** The recorded identity of the trusted local person (no authentication configured). */
 const TRUSTED_LOCAL_ACTOR = 'runtime:trusted-local';
@@ -322,6 +325,43 @@ export function documentGateFix(
           }),
         }
       : {}),
+  };
+}
+
+/**
+ * The fix of an unmet `drafts` gate: open the first failing draft Task (the gate lists them in Task
+ * id order), where its Task scope row offers Edit and Use as scope. On the Task scope (the Task's
+ * main document) it reads "Prepare scope" and, while every failing draft holds only its initial
+ * content, says what to do there; for another document type it reads "Open task" and names that
+ * document with every condition the gate declares ("To finish, each listed task needs a Test plan
+ * document with a Verification section, written or its initial content accepted."). Undefined for
+ * any other gate. Built from the gate's facts only, never from a step id.
+ */
+export function draftsGateFix(
+  t: TFunction,
+  gate: GateStatus,
+): { readonly taskId: string; readonly label: string; readonly hint?: string } | undefined {
+  const drafts = gate.status === 'unsatisfied' && gate.scope.kind === 'drafts' ? gate.drafts : [];
+  const first = drafts?.[0];
+  if (!drafts || !first) {
+    return undefined;
+  }
+
+  const scope = gate.documentType === TASK_MAIN_DOCUMENT.type;
+  const need = draftsGateNeed(gate);
+  const hint =
+    need !== undefined
+      ? translateMessage(t, need)
+      : drafts.every((draft) => draft.reason === 'content-baseline')
+        ? t('workflowExecution.now.draftsScopeToFinish', { count: drafts.length })
+        : undefined;
+
+  return {
+    taskId: first.taskId,
+    label: scope
+      ? t('workflowExecution.now.prepareScope')
+      : t('workflowExecution.now.openFirstTask'),
+    ...(hint !== undefined ? { hint } : {}),
   };
 }
 

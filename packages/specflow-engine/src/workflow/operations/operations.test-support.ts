@@ -3,7 +3,8 @@ import { join } from 'node:path';
 
 import { loadDefinitions } from '../../specs/definitions/loader';
 import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
-import { locateSeedDirectory, openSeedSource } from '../../definitions/seed';
+import { locateSeedDirectory } from '../../definitions/seed';
+import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import { createRecordingMemoryWorkflowStore } from '../state/memory-store.test-support';
 import type { OwnerActor, WorkflowActor, WorkflowSubject } from '../state/model';
@@ -14,12 +15,16 @@ import { startSpecificationExecution, startTaskExecution } from './start';
 import type { GateDocument, GateScopeRef } from '../gates/evaluate';
 import type { DocumentTextRef, TaskReferences } from './task-references';
 
-/** The execution catalogue of the shipped seed definitions. */
+/**
+ * The execution catalogue of the shipped seed definitions, without the Breakdown's drafts gate
+ * ({@link seedDefinitionFiles}).
+ */
 export async function seedExecutionCatalogue(): Promise<ExecutionCatalogue> {
-  const seeds = await openSeedSource();
-
   return resolveExecutionCatalogue(
-    await loadDefinitions(seeds.source, createDefaultDefinitionRegistry()),
+    await loadDefinitions(
+      new MemoryDefinitionSource(await seedDefinitionFiles()),
+      createDefaultDefinitionRegistry(),
+    ),
   );
 }
 
@@ -47,6 +52,32 @@ export function restrictTaskTypes(catalogue: ExecutionCatalogue): ExecutionCatal
 
 /** Every shipped seed file by its path relative to the definitions folder, to copy and edit. */
 export async function seedDefinitionFiles(): Promise<Record<string, string>> {
+  const files = await shippedSeedDefinitionFiles();
+  const workflow = files[SEED_BREAKDOWN_WORKFLOW] ?? '';
+  if (!workflow.includes(SEED_DRAFTS_GATE)) {
+    throw new Error('The shipped Breakdown no longer declares the drafts gate these tests remove.');
+  }
+
+  files[SEED_BREAKDOWN_WORKFLOW] = workflow.replace(SEED_DRAFTS_GATE, '');
+
+  return files;
+}
+
+/** The seed's Specification workflow and its Breakdown's drafts gate (#361), as shipped. */
+export const SEED_BREAKDOWN_WORKFLOW = 'workflow/specification-standard.yaml';
+export const SEED_DRAFTS_GATE = [
+  '    exitGates:',
+  '      - id: draft-scopes',
+  "        label: Each draft Task's task.md is written, or its initial content accepted",
+  '        type: document',
+  '        documentType: task',
+  '        scope: drafts',
+  '        content: non-baseline',
+  '',
+].join('\n');
+
+/** The shipped seed definition files, as they are (`path` relative to the seed directory). */
+export async function shippedSeedDefinitionFiles(): Promise<Record<string, string>> {
   const directory = await locateSeedDirectory();
   const files: Record<string, string> = {};
   for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {

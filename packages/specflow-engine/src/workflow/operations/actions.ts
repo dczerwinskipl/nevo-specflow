@@ -77,7 +77,8 @@ import {
   type TaskLifecycleActions,
 } from './task-authoring';
 import { entryGatesOf, exitGatesFor, type GateStatus } from '../gates/evaluate';
-import { evaluateGates, type GateDocuments } from '../gates/read';
+import { gateDraftsOf } from '../gates/drafts';
+import { evaluateGates, type GateDocuments, type GateDrafts } from '../gates/read';
 import type { StartBlocker } from './start-blockers';
 import {
   documentRelationsOf,
@@ -1078,6 +1079,23 @@ function startable(
 interface GateReading {
   readonly subject: WorkflowSubject;
   readonly documents: GateDocuments;
+  /**
+   * A Specification's Tasks now: a `drafts` gate of a step that produces Tasks judges the step's
+   * drafts among them. Read on first use.
+   */
+  readonly tasks?: () => readonly ExecutionTask[];
+}
+
+/** The drafts a `drafts` gate of `step` judges now; none for a step that produces no Tasks. */
+function gateDraftsFor(gates: GateReading, step: WorkflowStep): GateDrafts | undefined {
+  return step.kind === 'work' && step.annotations.produces === 'tasks' && gates.tasks
+    ? gateDraftsOf({
+        documents: gates.documents,
+        specId: gates.subject.specId,
+        step: step.id,
+        tasks: gates.tasks(),
+      })
+    : undefined;
 }
 
 /** The startable step with the status of its entry gates, when it declares any. */
@@ -1150,6 +1168,7 @@ async function withDocumentRelations<P extends Pick<ActionProjection, 'position'
       gates.documents,
       gates.subject,
       relationStepsOf(definition, projection.position),
+      (step) => gateDraftsFor(gates, step),
     ),
   };
 }
@@ -1230,6 +1249,7 @@ async function stepExits(
         input.gates.documents,
         input.gates.subject,
         step.annotations.exitGates ?? [],
+        gateDraftsFor(input.gates, step),
       )
     ).map((status) => [status.id, status] as const),
   );
@@ -1612,7 +1632,12 @@ async function specificationPosition(
       ? { exit: await dependencies.specificationExit.exitActions(snapshot) }
       : {}),
   };
-  const gates: GateReading = { subject, documents: dependencies.references };
+  let tasks: readonly ExecutionTask[] | undefined;
+  const gates: GateReading = {
+    subject,
+    documents: dependencies.references,
+    tasks: () => (tasks ??= executionTasks(catalogue, snapshot).tasks),
+  };
   const record = snapshot.specification?.value;
   if (!record) {
     const resolved = resolveSpecificationExecution(

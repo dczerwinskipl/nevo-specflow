@@ -89,15 +89,8 @@ export const MenuContent = forwardRef<ComponentRef<typeof DropdownMenu.Content>,
               className={cn(
                 'menu-content',
                 floatingContentClassName,
-                // Height counterpart to the existing `available-width` cap just below: without it, a
-                // menu taller than the collision-detected space Radix leaves it (e.g. a popover with
-                // several labeled sections and per-item descriptions open near the bottom of a short
-                // mobile viewport) silently clips past the viewport edge instead of scrolling its own
-                // content — `floatingContentClassName`'s own `overflow-hidden` (from
-                // `floatingSurfaceClassName`) was built for corner-radius clipping, not meant to hide
-                // overflowing content (a long section at 390px wide was clipped). `overflow-y-auto` scrolls the menu's own content inside its fixed
-                // rounded/bordered surface instead.
-                'w-56 [&]:min-w-0 max-w-[var(--radix-dropdown-menu-content-available-width)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto',
+                // The material rim belongs to this fixed surface; only the inner items scroll.
+                'flex w-56 p-0 [&]:min-w-0 max-w-[var(--radix-dropdown-menu-content-available-width)] max-h-[var(--radix-dropdown-menu-content-available-height)] flex-col',
                 className,
               )}
               collisionPadding={collisionPadding}
@@ -106,7 +99,12 @@ export const MenuContent = forwardRef<ComponentRef<typeof DropdownMenu.Content>,
               {...props}
               {...capture}
             >
-              <div {...designSlot('Menu', 'items')}>{children}</div>
+              <div
+                className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-1"
+                {...designSlot('Menu', 'items')}
+              >
+                {children}
+              </div>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         )}

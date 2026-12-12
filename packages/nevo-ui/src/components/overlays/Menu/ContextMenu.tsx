@@ -49,7 +49,7 @@ export const ContextMenuContent = forwardRef<
               'menu-content',
               floatingContentClassName,
               // Same caps as `MenuContent`, on the context menu's own available-space variables.
-              'w-56 [&]:min-w-0 max-w-[var(--radix-context-menu-content-available-width)] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto',
+              'flex w-56 p-0 [&]:min-w-0 max-w-[var(--radix-context-menu-content-available-width)] max-h-[var(--radix-context-menu-content-available-height)] flex-col',
               className,
             )}
             collisionPadding={collisionPadding}
@@ -57,7 +57,12 @@ export const ContextMenuContent = forwardRef<
             {...props}
             {...capture}
           >
-            <div {...designSlot('Menu', 'items')}>{children}</div>
+            <div
+              className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-1"
+              {...designSlot('Menu', 'items')}
+            >
+              {children}
+            </div>
           </RadixContextMenu.Content>
         </RadixContextMenu.Portal>
       )}

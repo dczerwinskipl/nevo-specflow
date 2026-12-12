@@ -389,7 +389,7 @@ function WorkspaceActionMenu({
         aria-label={label}
         className={
           groupLabels
-            ? 'w-60 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto'
+            ? 'w-60 max-h-[var(--radix-dropdown-menu-content-available-height)]'
             : 'w-auto'
         }
         onCloseAutoFocus={onCloseAutoFocus}

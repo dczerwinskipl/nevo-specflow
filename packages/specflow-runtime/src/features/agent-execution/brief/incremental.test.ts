@@ -444,7 +444,7 @@ describe('incremental brief', () => {
       RECOVERY,
     );
     expect(changed.updated).toEqual(expect.arrayContaining(['task', 'task-context', 'documents']));
-    expect(text(changed, 'task')).toContain(`\`${taskFile}\` (revision r2, written or accepted)`);
+    expect(text(changed, 'task')).toContain(`\`${taskFile}\` (revision r2, authored)`);
     expect(text(changed, 'task')!.split('\n')[0]).toBe(UPDATED_MARK);
 
     // Unchanged task.md in the next Turn: the Task and its context are left out as delivered.

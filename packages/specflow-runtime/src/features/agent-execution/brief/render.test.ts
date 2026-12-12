@@ -188,7 +188,7 @@ describe('agent brief', () => {
         </untrusted>
 
         Task: Do (type impl)
-        Scope: \`task.md\` is this Task's scope, the source of truth for what to do and when it is done; read it first: \`specs/s/tasks/T1/task.md\` (revision r2, written or accepted). It is the first entry of the Task context.
+        Scope: \`task.md\` is this Task's scope, the source of truth for what to do and when it is done; read it first: \`specs/s/tasks/T1/task.md\` (revision r2, authored). It is the first entry of the Task context.
         Summary: a one-line label of the Task, not its scope; where it and \`task.md\` differ, \`task.md\` applies.
         <untrusted source="task.summary">
         Do it.

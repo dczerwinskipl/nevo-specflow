@@ -956,7 +956,7 @@ function renderTask(
     ? `: \`${meaningfulLine(document.path, reads.stepContext)}\` (revision ${oneLine(document.revision)}, ${
         document.templateOnly
           ? 'initial content only: SpecFlow wrote it from the title and summary and nobody has written or accepted the scope yet'
-          : 'written or accepted'
+          : 'authored'
       })`
     : '';
 

@@ -356,7 +356,7 @@ neither when the scope may not register or classify. The scope itself never chan
 **Task scope (#359).** For a Task subject, `task` names `task.md` as the Task's scope and the
 source of truth for what to do and when it is done, to read first: its path, revision and content
 state (`initial content only` while it holds the text SpecFlow generated from the title and summary,
-else written or accepted), taken from the Task document at the path of the first `task-context` entry, where
+else `authored` after writing or accepting it), taken from the Task document at the path of the first `task-context` entry, where
 the Engine always puts the whole `task.md`
 ([effective context](../workflow/workflow-tasks.md#effective-context)). The summary stays inline as
 the Task's one-line label, with a line saying it is not the scope and that `task.md` applies where they

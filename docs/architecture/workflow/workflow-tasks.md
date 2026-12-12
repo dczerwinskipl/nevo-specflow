@@ -247,8 +247,9 @@ at any time. A Task's own agent attempt changes it only when its step declares `
 (issue 360); without it `task.md` is read-only for the attempt and its results go to other Task
 documents, new Task documents and agent notes, which stay writable. The Engine's Task document write
 refuses the save itself (`DOCUMENT_PROTECTED`, cause `task-scope-read-only`; another Task's
-`task.md` is never an agent attempt's to change, cause `task-scope-not-own`), the broker earlier, and the brief says which applies
-([agent step execution](../runtime/agent-step-execution.md#scope)). A `produces: tasks` step keeps
+`task.md` is never an agent attempt's to change, cause `task-scope-not-own`), the broker earlier, and
+the brief says which applies ([agent step execution](../runtime/agent-step-execution.md#scope)). A
+`produces: tasks` step keeps
 writing its own drafts' `task.md`, and accepting their initial content: that right comes from
 `produces: tasks`, not from `taskScope`. Accepting the initial content (`accept-initial`) is a change
 of the scope and is judged by the same rule: a Task attempt without `taskScope: edit` cannot accept

@@ -4,7 +4,7 @@ Reviewed own production changes in `2de589231..2f412102b` and documentation foll
 
 ## Current outcome
 
-**PASS at final reviewed HEAD `441634c91372fed2dbb529538f520feba5e29bbb`.** The P2 stale regression assertion recorded below was corrected and independently source-reviewed. No unresolved production correctness finding remains. Full final-head CI is pending and is not counted as passed.
+**PASS at final reviewed HEAD `048b81157ebf5f4052dd4467a9c954a7bc57a951`.** The P2 stale regression assertion recorded below was corrected and independently source-reviewed. No unresolved production correctness finding remains. Full final-head CI is pending and is not counted as passed.
 
 Resolved P2, test contract (historical finding at 1a6d1c813): `packages/specflow-ui/src/features/specs/creation/CreateSpecificationScreen.stories.tsx`, `TwoProviders`, currently line 556, still requires both provider cards to share the same top at 1440px. The newly requested contract is always one card per row, and the same play function immediately calls `expectProviderRows`, which requires the second card below the first. These assertions are contradictory. Replace the former desktop top equality with explicit vertical order; retain mobile and overflow assertions. `ThreeProvidersNoOrphan` can also tighten its historical allowed `[1, 3]` top count to exactly 3 and update its old one-row-or-stack comment. No owner decision is needed. Root and implementer were notified during review.
 
@@ -38,4 +38,11 @@ Separate independent first-read and actual interaction review is recorded in [in
 Independently inspected the complete 1a6d1c813..441634c91 diff: TwoProviders now explicitly requires second.top >= first.bottom at desktop, retaining expectProviderRows, the390px order check and overflow checks. ThreeProvidersNoOrphan now requires exactly three top positions and its comment matches the owner-requested vertical list. The correction restores meaningful regression assertions rather than weakening them. No production delta and no new finding.
 
 Author reports the single changed TwoProviders browser case passed1/1. This reviewer did not repeat the browser case; source delta and git diff --check1a6d1c813..441634c91 passed. Scoped independent code review outcome: PASS. Separate visual-first-read evidence remains applicable to unchanged production code. Required full CI at final HEAD remains pending.
+
+
+## Final imported-story correction re-review — 048b81157
+
+Independently inspected the complete 441634c91..048b81157 diff. Only SpecificationNow.stories.tsx RunWithAgentFromNext changes: after choosing Claude Sonnet, it waits until the paired model menu is absent and verifies the Run dialog remains visible, rather than issuing Escape after the menu has already closed. The enabled-footer assertion, Run action and Creating session destination assertion remain intact. This is a valid update for the accepted paired-menu behavior, not a weakening of launch coverage. No production source delta and no new finding.
+
+Coordinator reports the prior full UI CI passed 3009 tests and full Storybook passed1522/failed1 on the stale imported-story Escape action. The single corrected browser case then passed1/1 including Creating session. Those are reported author/coordinator results, not tests rerun by this reviewer. The earlier failed corpus is acknowledged and not represented as a passing full run. Fresh final-head CI remains pending. Reviewer command git diff --check441634c91..048b81157 passed. Scoped independent code review remains PASS at048b81157ebf5f4052dd4467a9c954a7bc57a951; unchanged production render evidence remains applicable.
 

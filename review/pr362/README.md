@@ -1,6 +1,6 @@
 # #362 / #288 — Model i Effort w wybranym kafelku
 
-**Do review.** [PR #362](https://github.com/dczerwinskipl/nevo-specflow/pull/362), kod [`441634c913`](https://github.com/dczerwinskipl/nevo-specflow/commit/441634c91372fed2dbb529538f520feba5e29bbb). Main `aa3434bfc` został scalony do gałęzi. Bez merge PR.
+**Do review.** [PR #362](https://github.com/dczerwinskipl/nevo-specflow/pull/362), kod [`048b81157e`](https://github.com/dczerwinskipl/nevo-specflow/commit/048b81157ebf5f4052dd4467a9c954a7bc57a951). Main `aa3434bfc` został scalony do gałęzi. Bez merge PR.
 
 Aktualna iteracja realizuje ostatnią decyzję właściciela:
 
@@ -10,6 +10,8 @@ Aktualna iteracja realizuje ostatnią decyzję właściciela:
 - Logotypy, limity, dostępność, zaznaczenie bez ptaszków i Glass zostały zachowane. Tryb pracy zachowuje dotychczasowe miejsce i politykę danego ekranu.
 
 To rzeczywisty wspólny komponent używany przez Create, New Session i Run with agent. Pełny layout Create #228 nadal wymaga osobnej akceptacji.
+
+[Interaktywny Storybook](https://6abbeca7e458e66828903e30-qqjgbwyupt.chromatic.com/?path=/story/specflow-components-agentconfiguration--default) — opublikowany komponent zweryfikowany rzeczywistym renderem; późniejsze commity zmieniają wyłącznie testy innych scenariuszy.
 
 ## Reprezentatywne rendery
 
@@ -27,7 +29,7 @@ Run with agent — ten sam komponent w rzeczywistym dialogu:
 
 ## Before / after tej iteracji
 
-Before: poprzedni HEAD PR `2de589231c`, z zewnętrznym wierszem Model / Effort. After: nowy kod `441634c913`. Zrzuty wykonano po fontach i zakończeniu skończonych animacji. Różnice tła ekranu Run wynikają także z przyjętego redesignu Overview z main; wspólny komponent pokazują porównania standalone. Fixture'y limitów używają czasu względnego — godziny resetu mogą różnić się o minuty.
+Before: poprzedni HEAD PR `2de589231c`, z zewnętrznym wierszem Model / Effort. After: nowy kod `048b81157e`. Zrzuty wykonano po fontach i zakończeniu skończonych animacji. Różnice tła ekranu Run wynikają także z przyjętego redesignu Overview z main; wspólny komponent pokazują porównania standalone. Fixture'y limitów używają czasu względnego — godziny resetu mogą różnić się o minuty.
 
 | Stan | Before | After |
 |---|---|---|
@@ -53,7 +55,7 @@ Before: poprzedni HEAD PR `2de589231c`, z zewnętrznym wierszem Model / Effort. 
 
 [New Session, desktop](videos/session-1440x900.webm) · [New Session, 844×390](videos/session-844x390.webm).
 
-Rzeczywista kompozycja produkcyjna na fixture'ach: provider → Model w jego kafelku → Effort → Escape z powrotem focusu → dojście do akcji startowej. Pauzy służą czytelnemu obejrzeniu stanów. Nie uruchomiono płatnego providera. Nagrania i główne rendery powstały na produkcyjnym kodzie `1a6d1c813`; końcowy `441634c913` zmienia tylko asercje innego scenariusza Storybook, bez różnicy w pokazanych komponentach.
+Rzeczywista kompozycja produkcyjna na fixture'ach: provider → Model w jego kafelku → Effort → Escape z powrotem focusu → dojście do akcji startowej. Pauzy służą czytelnemu obejrzeniu stanów. Nie uruchomiono płatnego providera. Nagrania i główne rendery powstały na produkcyjnym kodzie `1a6d1c813`; późniejsze commity do `048b81157e` zmieniają wyłącznie asercje scenariuszy Storybook, bez różnicy w pokazanych komponentach.
 
 ## Weryfikacja
 
@@ -61,8 +63,9 @@ Rzeczywista kompozycja produkcyjna na fixture'ach: provider → Model w jego kaf
 - Celowane jednostkowe: 54/54 PASS w 7 plikach. Testy obejmują powiązanie konfiguracji z wybranym providerem, stabilność tożsamości radio/focusu i brak submit/reselekcji przez menu.
 - Zmieniony scenariusz `Keyboard And Short Viewport`: 1/1 PASS, w tym 13 modeli, typeahead, Escape, natywne strzałki i kliknięcie rzeczywistego paddingu etykiety.
 - Zmieniony scenariusz `Two Providers`: 1/1 PASS; wymaga teraz pionowego układu także na desktopie, zachowuje mobile/overflow.
+- Zmieniony scenariusz `Run With Agent From Next`: 1/1 PASS; wybór modelu pozostawia dialog otwarty, a akcja uruchomienia przechodzi do „Creating session…”.
 - [Niezależne świeże review wizualne i interakcyjne](selected-card-iteration/independent-FIRST-READ.md): PASS. Notatki pierwszego odczytu powstały przed kodem i uzasadnieniem autora.
-- [Niezależne review kodu](selected-card-iteration/independent-CODE-REVIEW.md): PASS na `441634c913`. Znaleziona sprzeczna asercja starego poziomego układu została poprawiona; finding i re-review są zachowane w raporcie.
+- [Niezależne review kodu](selected-card-iteration/independent-CODE-REVIEW.md): PASS na `048b81157e`. Znaleziona sprzeczna asercja starego poziomego układu została poprawiona; finding i re-review są zachowane w raporcie.
 - [Wyniki interakcji](selected-card-iteration/independent-interactions.json), [wybory i długie nazwy](selected-card-iteration/independent-selection-checks.json).
 - Pełne CI, CodeQL i Chromatic dla końcowego HEAD: [aktualny status w PR](https://github.com/dczerwinskipl/nevo-specflow/pull/362/checks). Wynik poprzedniego HEAD nie jest liczony jako wynik tej iteracji.
 

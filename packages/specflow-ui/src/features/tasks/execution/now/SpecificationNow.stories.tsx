@@ -309,7 +309,8 @@ export const RunWithAgentFromNext: Story = {
     await userEvent.click(
       await within(document.body).findByRole('menuitemradio', { name: /Claude Sonnet/ }, wait),
     );
-    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(within(document.body).queryByRole('menu')).toBeNull(), wait);
+    await expect(dialog).toBeVisible();
     const footer = within(dialog).getByRole('button', { name: 'Cancel' }).parentElement!;
     const run = within(footer).getByRole('button', { name: 'Run with agent' });
     await waitFor(() => expect(run).toBeEnabled(), wait);

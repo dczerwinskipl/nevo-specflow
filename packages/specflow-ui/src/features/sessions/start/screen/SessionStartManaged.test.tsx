@@ -205,7 +205,7 @@ it('starts a provider without models at its defaults: Model is a fact, the work 
   const f = fixture();
   view(f.api);
   await clickStart();
-  expect(screen.queryByRole('combobox', { name: 'Model' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Model:/ })).toBeNull();
   expect(screen.getByText('Provider default')).toBeDefined();
   await waitFor(() => expect(f.create).toHaveBeenCalledOnce());
   expect(f.create.mock.calls[0]?.[0]).toMatchObject({ providerId: 'claude', mode: 'read-only' });
@@ -348,10 +348,10 @@ it('sends the chosen model, effort and an own name, and opens the Session with t
     (await screen.findByRole('button', { name: 'Start session' })).hasAttribute('disabled'),
   ).toBe(true);
   expect(screen.getByText('Choose a model.')).toBeDefined();
-  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Model' }), { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('option', { name: 'Model one' }));
-  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Effort' }), { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('option', { name: 'high' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Model one' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
   fireEvent.change(screen.getByRole('textbox', { name: /Session name/ }), {
     target: { value: ' Review SSO ' },
   });
@@ -446,8 +446,8 @@ const twoProviders = async (f: ReturnType<typeof fixture>) => {
 async function startCodexWithLostResponse(f: ReturnType<typeof fixture>) {
   const first = view(f.api);
   fireEvent.click(await screen.findByRole('radio', { name: /Codex/ }));
-  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Model' }), { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('option', { name: 'Model one' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Model one' }));
   fireEvent.change(screen.getByRole('textbox', { name: /Session name/ }), {
     target: { value: 'Review SSO' },
   });

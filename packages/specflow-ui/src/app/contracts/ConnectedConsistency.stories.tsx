@@ -1144,12 +1144,12 @@ export const LaterSessionConfiguration: Story = {
     await viewport(390, 844);
     await canvas.findByRole('heading', { level: 1, name: 'Nowa sesja' });
     await expect(canvas.queryByText(/wykonawcę pierwszej sesji/)).not.toBeInTheDocument();
-    await userEvent.click(canvas.getByRole('combobox', { name: 'Model' }));
+    await userEvent.click(canvas.getByRole('button', { name: /^Wybrany model:/ }));
     await userEvent.click(
-      await within(document.body).findByRole('option', { name: 'codex model A' }),
+      await within(document.body).findByRole('menuitemradio', { name: 'codex model A' }),
     );
     await settleViewport(390, 844);
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
       'codex model A',
     );
     // Nothing was saved before Start, so leaving needs no confirmation (full-session.md "Starting a

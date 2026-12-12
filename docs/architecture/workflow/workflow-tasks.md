@@ -191,6 +191,29 @@ Task whose direct dependency ended `abandoned` or was cancelled fails with
 be returned. A Task that is not `ready` after its own finish gets the continuation `none {on-hold}`
 and no attention.
 
+#### Effective context
+
+- The context a Task's steps read is its explicit list (`context` in `task.yaml`), else the default:
+  `task.md`, the Task's other registered documents and the Specification overview when the
+  Specification registers it, each required (`defaultContextOf`; `context: null` returns to it).
+- **`task.md` always first (#359).** `task.md` is the Task's scope (the summary is only its one-line
+  label), so the effective list always holds the whole `task.md` exactly once, first and required
+  (`withTaskDocumentFirst`): an explicit list without it gets it in front; one that names it
+  elsewhere, optional or twice gets one required entry in front (a note it had is kept, an `artifact`
+  mark dropped). Entries naming a section of `task.md` stay where they are.
+- It is a rule of reading, not a migration: create and edit store the list as sent and never refuse
+  one without `task.md`. Every start, gate, projection (`taskAuthoring.context`), `unresolvedContext`
+  check and agent context reads the effective list, so the context digest always covers `task.md`.
+- **Budget.** An explicit list holds at most `TASK_CONTEXT_ENTRIES_MAX` (50) entries besides the
+  whole `task.md`, which is outside the budget because the effective list always holds it: a list
+  may name it on top (at most 51 entries in all; a second one is a duplicate). A list at the budget
+  without `task.md` therefore reads as 51 entries, and an edit that sends that effective list back
+  (the UI context editor does) is stored as sent. Create, edit and the `task.yaml` read refuse more
+  than 50 other entries (`taskManifestProblems`); nothing is dropped.
+- Positions: start blockers, the authoring states and the agent context count in the effective list;
+  a create or an edit names a refused entry by its position in the list it sent
+  (`atListedPositions`).
+
 #### Context admission
 
 - The entry gate of every Task step is its own context: a required context entry that does not resolve refuses the start (`WORKFLOW_TASK_CONTEXT_UNRESOLVED`).

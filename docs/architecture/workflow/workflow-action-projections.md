@@ -86,6 +86,7 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
 
 - **Scope:** `taskAuthoring` appears only for one non-broken Task. Engine `context` entries are `resolved`, `unresolved` or `awaited`; `artifact:true` marks an expected process artifact.
 - **Default:** without explicit context, require `task.md`, other Task documents and registered Specification overview. `defaultEntries` is Engine's read-time default; `context:null` resets to it, not to UI-calculated rules.
+- **`task.md` first:** `entries` always start with the whole `task.md`, required, also for an explicit list that leaves it out or makes it optional ([effective context](workflow-tasks.md#effective-context)); the UI shows that row locked.
 - **Dependencies:** `dependencyCandidates` gives ordered Tasks and `dependency`/`would-create-cycle`/`cancelled`/`broken` refusals. Empty when editing is unavailable; UI never approximates graph checks.
 
 ## Start, finish, return, wait and Abandon

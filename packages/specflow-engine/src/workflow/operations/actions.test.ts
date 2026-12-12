@@ -714,6 +714,25 @@ describe('Task positions', () => {
     });
   });
 
+  it('shows an explicit list that leaves task.md out, or makes it optional, with task.md first and required (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const path = { kind: 'path', path: 'packages/specflow-engine/src', required: false } as const;
+    await create(dependencies, 'api', { context: [path] });
+    await create(dependencies, 'web', {
+      context: [path, { kind: 'task-document', id: 'task', required: false }],
+    });
+
+    for (const id of ['api', 'web']) {
+      expect((await project(dependencies, task(id))).taskAuthoring?.context).toMatchObject({
+        isDefault: false,
+        entries: [
+          { entry: { kind: 'task-document', id: 'task', required: true }, state: 'resolved' },
+          { entry: path, state: 'resolved' },
+        ],
+      });
+    }
+  });
+
   it('refuses a start while a required context entry does not resolve', async () => {
     const dependencies = memoryDependencies(catalogue);
     await create(dependencies, 'api', {
@@ -725,10 +744,11 @@ describe('Task positions', () => {
     await decide(dependencies, 'api', 'ready');
     dependencies.references.paths.clear();
 
+    // Positions in the effective list, which reads task.md first (#359).
     expect((await project(dependencies, task('api'))).position).toMatchObject({
       kind: 'blocked',
       blockers: [
-        { kind: 'context-unresolved', entries: [{ index: 1, kind: 'path', reason: 'not-found' }] },
+        { kind: 'context-unresolved', entries: [{ index: 2, kind: 'path', reason: 'not-found' }] },
       ],
       preview: { firstStep: 'implement' },
     });

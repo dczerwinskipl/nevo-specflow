@@ -293,6 +293,15 @@ type catalogue, the template ids and what the Specification archetype requires
 document; a Task subject with that scope gets one line pointing to `workflow context` for the types;
 neither when the scope may not register or classify. The scope itself never changes with this.
 
+**Task scope (#359).** For a Task subject, `task` names `task.md` as the Task's scope and the
+source of truth for what to do and when it is done, to read first: its path, revision and content
+state (`initial content only` while it holds the text SpecFlow generated from the title and summary,
+else `authored`), taken from the Task document at the path of the first `task-context` entry, where
+the Engine always puts the whole `task.md`
+([effective context](../workflow/workflow-tasks.md#effective-context)). The summary stays inline as
+the Task's one-line label, with a line saying it is not the scope and that `task.md` applies where they
+differ. `task.md` is a reference, never inlined.
+
 **Agent notes.** `notes` shows the agent notes of the step context (`StepContext.notes`, ADR 0032
 "Delivery to agents"): the open notes about the subject (a Task step: about its Task; a Specification
 step: about the whole Specification), with why one is open again (reopened with its reason, its
@@ -364,6 +373,12 @@ Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 
 | delivered earlier, not in this Turn's brief                                                         | withdrawn by name in the `delivery` notice ("No longer applies") |
 | uncertain (sent by a Turn the model never answered), in this Turn's brief                           | sent whole, marked updated under its heading                     |
 | uncertain, not in this Turn's brief                                                                 | withdrawn again by name in the `delivery` notice                 |
+
+A change of `task.md` (a new revision) changes `task` (its revision), `task-context` (the file's
+digest, and with it the context digest) and `documents`, so the next Turn sends the three again
+marked updated. The registry belongs to the Session's native conversation, not to an attempt or a
+step, so this holds the same for the next Turn of the attempt, a retry and another step that reuses
+the Session (`sessionGroup`).
 
 The `delivery` notice follows the header: which sections are left out (each still applies) and the
 read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full

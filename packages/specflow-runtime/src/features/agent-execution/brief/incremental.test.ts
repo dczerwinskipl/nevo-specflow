@@ -366,4 +366,89 @@ describe('incremental brief', () => {
     expect(next.withdrawn).toEqual(['document-registration']);
     expect(text(next, 'delivery')).toContain('No longer applies in this Turn');
   });
+
+  it('(#359) sends the Task and its context again when task.md changed, also in a Session reused by another step', () => {
+    const taskFile = 'specs/active/s/tasks/txn-spi/task.md';
+    /** The Task's step context with task.md at a revision, as the Engine reads it for each Turn. */
+    const withTaskFile = (
+      context: StepContext,
+      revision: string,
+      sha256: string,
+      templateOnly: boolean,
+    ): StepContext => {
+      const agent = context.agent!;
+
+      return {
+        ...context,
+        agent: {
+          ...agent,
+          documents: [
+            ...agent.documents,
+            { id: 'task', type: 'task', title: 'Task', path: taskFile, revision, templateOnly },
+          ],
+          taskContext: {
+            digest: sha256.slice(0, 1).repeat(64),
+            entries: [
+              {
+                kind: 'task-document',
+                ref: 'task',
+                path: taskFile,
+                sha256,
+                bytes: 1800,
+                required: true,
+              },
+            ],
+          },
+        },
+      };
+    };
+
+    const reviewScope = deriveAgentScope({
+      kind: 'attempt',
+      specId: 'spec-1',
+      taskId: 'txn-spi',
+      attemptId: '00000000-0000-4000-8000-000000000005',
+      step: 'review',
+      attempt: 1,
+      producesTasks: false,
+    });
+    const review = (revision: string, sha256: string) =>
+      full(
+        withTaskFile(
+          {
+            ...implementContext(1),
+            step: { id: 'review', title: 'Review', kind: 'work', purpose: 'Review it.' },
+          },
+          revision,
+          sha256,
+          false,
+        ),
+        reviewScope,
+      );
+
+    const implement = incrementalBrief(
+      full(withTaskFile(implementContext(1), 'r1', 'd'.repeat(64), true)),
+      [],
+      RECOVERY,
+    );
+    expect(text(implement, 'task')).toContain(`\`${taskFile}\` (revision r1, initial content only`);
+
+    // The implementer wrote the scope into task.md; the Session continues into the review step.
+    const changed = incrementalBrief(
+      review('r2', 'e'.repeat(64)),
+      confirm([], implement),
+      RECOVERY,
+    );
+    expect(changed.updated).toEqual(expect.arrayContaining(['task', 'task-context', 'documents']));
+    expect(text(changed, 'task')).toContain(`\`${taskFile}\` (revision r2, authored)`);
+    expect(text(changed, 'task')!.split('\n')[0]).toBe(UPDATED_MARK);
+
+    // Unchanged task.md in the next Turn: the Task and its context are left out as delivered.
+    const same = incrementalBrief(
+      review('r2', 'e'.repeat(64)),
+      confirm(confirm([], implement), changed),
+      RECOVERY,
+    );
+    expect(same.omitted).toEqual(expect.arrayContaining(['task', 'task-context', 'documents']));
+  });
 });

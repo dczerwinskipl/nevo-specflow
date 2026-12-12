@@ -146,12 +146,31 @@ describe('agent brief', () => {
     const context = {
       ...base,
       subject: { specId: 'S1', taskId: 'T1' },
-      task: { id: 'T1', title: 'Do', type: 'impl' },
+      task: { id: 'T1', title: 'Do', type: 'impl', summary: 'Do it.' },
       agent: {
         ...agent,
+        documents: [
+          ...agent.documents,
+          {
+            id: 'task',
+            type: 'task',
+            title: 'Task',
+            path: 'specs/s/tasks/T1/task.md',
+            revision: 'r2',
+            templateOnly: false,
+          },
+        ],
         taskContext: {
           digest: 'abc',
           entries: [
+            {
+              kind: 'task-document',
+              ref: 'task',
+              path: 'specs/s/tasks/T1/task.md',
+              sha256: 't',
+              bytes: 9,
+              required: true,
+            },
             { kind: 'file', ref: 'a.md', path: 'a.md', sha256: 'h', bytes: 3, required: true },
             { kind: 'instructions', text: 'Be brief.', required: true },
           ],
@@ -169,10 +188,16 @@ describe('agent brief', () => {
         </untrusted>
 
         Task: Do (type impl)
+        Scope: \`task.md\` is this Task's scope, the source of truth for what to do and when it is done; read it first: \`specs/s/tasks/T1/task.md\` (revision r2, authored). It is the first entry of the Task context.
+        Summary: a one-line label of the Task, not its scope; where it and \`task.md\` differ, \`task.md\` applies.
+        <untrusted source="task.summary">
+        Do it.
+        </untrusted>
 
         ## Task context (digest abc)
         References only: read each file yourself.
         <untrusted source="task.context">
+        - task-document task (required; path specs/s/tasks/T1/task.md, 9 bytes, sha256 t)
         - file a.md (required; path a.md, 3 bytes, sha256 h)
         - instructions (required): Be brief.
         </untrusted>
@@ -180,6 +205,7 @@ describe('agent brief', () => {
         ## Documents
         <untrusted source="documents">
         - d1 [spec] Spec - docs/spec.md (revision r1)
+        - task [task] Task - specs/s/tasks/T1/task.md (revision r2)
         </untrusted>
 
         Registering a document: only if this Task needs a new document, add it with \`specs documents add\` and its \`--type\` (or classify one with \`specs documents classify\`), as the operation syntax below shows; \`nevo-specflow workflow context S1 --task T1\` lists the document types you may give it.

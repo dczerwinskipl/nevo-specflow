@@ -60,7 +60,9 @@ export function ModelEffortControls({
     <div
       role="group"
       aria-label={t('sessionStart.fields.settings')}
-      className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1"
+      // The embedded row shares the card content edge. Let padded ghost controls bleed into the
+      // host inset, as in SessionTelemetrySection, instead of padding their labels a second time.
+      className="-mx-control-padding-compact flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1"
     >
       <Menu>
         <MenuTrigger asChild>

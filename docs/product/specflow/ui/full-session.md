@@ -520,7 +520,9 @@ full-form alternatives A/B were rejected and are not an implementation target.
   quota information, compact ghost-style triggers show
   both field identities and current values without opening a menu. Values are more prominent than
   their quiet labels. Both controls share material, typography and hover/pressed/focus treatment,
-  with content-appropriate widths rather than stretched form fields. Their menus use the existing
+  with content-appropriate widths rather than stretched form fields. The embedded row shares the
+  card's content edge: trigger padding contributes to its inset, rather than adding a second inset
+  or padded panel. Compact controls retain their native hit areas and focus treatment. Their menus use the existing
   menu-radio interaction, bounded scrolling and native keyboard typeahead, without a visible search
   input. Opening a long model list never buries Effort; Escape returns focus to the trigger and
   closes the menu before a surrounding Run dialog. Keep keyboard and touch targets usable in short

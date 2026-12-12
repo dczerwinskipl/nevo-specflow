@@ -125,7 +125,12 @@ export function ChoiceTile({
         data-choice-card=""
         className={cn(choiceSurfaceClassName, 'grid content-start p-0')}
       >
-        <label className="grid min-w-0 cursor-inherit content-start gap-2.5 p-3.5">
+        <label
+          className={cn(
+            'grid min-w-0 cursor-inherit content-start gap-2.5 p-3.5',
+            configuration && 'pb-1',
+          )}
+        >
           {radio}
           <span
             className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-x-2.5"
@@ -162,7 +167,7 @@ export function ChoiceTile({
           {limits ? <span className="block min-w-0">{limits}</span> : null}
         </label>
         {configuration ? (
-          <div role="group" aria-labelledby={titleId} className="min-w-0 px-3.5 pb-3.5">
+          <div role="group" aria-labelledby={titleId} className="min-w-0 px-3.5 pb-1">
             {configuration}
           </div>
         ) : null}

@@ -64,6 +64,8 @@ export interface ManagedStartSpecification {
   specId: string;
   /** Its identity as Context shows it (the pinned Specification). */
   fact: ContextFact<ContextSpecification>;
+  /** The Tasks the Session is created with (`taskIds`), when started from a Task's Sessions. */
+  taskIds?: readonly string[];
 }
 
 /**
@@ -115,7 +117,7 @@ export function useManagedStartSource(
   associations: SessionAssociationsApi,
   specification: ManagedStartSpecification,
 ): SessionStartSource {
-  const { specId, fact } = specification;
+  const { specId, fact, taskIds } = specification;
   const queryClient = useQueryClient();
   const retained = useMemo(
     () => createSessionRequest(owner, browserSessionStorage(), specId),
@@ -174,7 +176,10 @@ export function useManagedStartSource(
           );
       try {
         const created = await retained.send(body, (request) =>
-          associations.createInSpecification(specId, request),
+          associations.createInSpecification(specId, {
+            ...request,
+            ...(taskIds && taskIds.length > 0 ? { taskIds: [...taskIds] } : {}),
+          }),
         );
         const association = startedAssociation(created.sessionId, created.association, fact);
         // Refresh-on-action: the workspace `revision` does not cover Sessions.
@@ -189,7 +194,7 @@ export function useManagedStartSource(
         reread();
       }
     },
-    [associations, items, retained, specId, fact, queryClient],
+    [associations, items, retained, specId, fact, taskIds, queryClient],
   );
 
   // An unreadable retained request is never dropped silently: the user discards it explicitly.

@@ -487,7 +487,7 @@ describe('materialized Session telemetry', () => {
 
     f.db.exec('PRAGMA user_version=1');
     initializeSessionSchema(f.db, f.get);
-    expect(f.get('PRAGMA user_version')?.user_version).toBe(4);
+    expect(f.get('PRAGMA user_version')?.user_version).toBe(5);
     expect(f.telemetry.read(f.s).usage.session).toMatchObject({
       status: 'unavailable',
       reason: 'BASELINE_MISSING',

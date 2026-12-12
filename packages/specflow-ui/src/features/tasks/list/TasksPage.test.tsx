@@ -52,40 +52,56 @@ describe('Tasks page', () => {
     expect(row(container, 'T-07')?.textContent).toContain(
       'Requires attention · Cannot start: its context entry requirements.md › Rate limits no longer exists',
     );
-    // A draft is neutral (approving it is an action, not attention); waiting names its dependency.
+    // A draft is neutral (approving it is an action, not attention) and never repeats its group
+    // ("Needs approval"); waiting names its dependency.
     expect(row(container, 'T-04')?.dataset.taskAttention).toBeUndefined();
-    expect(row(container, 'T-04')?.textContent).toContain('Draft · needs approval');
+    expect(row(container, 'T-04')?.textContent).not.toContain('needs approval');
     expect(row(container, 'T-03')?.textContent).toContain(
       'Waiting for Token exchange endpoint and session cookie',
     );
-    // The progress is the section count; Cancelled is collapsed by its configuration.
+    // The progress is the section count; Done is collapsed by its configuration (the default).
     expect(screen.getByText('1 of 6 done · 1 cancelled · 1 on hold')).not.toBeNull();
-    expect(row(container, 'T-06')).toBeNull();
+    expect(row(container, 'T-01')).toBeNull();
+    expect(row(container, 'T-06')).not.toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
-  it('lays the rows on the Task | Status columns: status kept, one supporting line', () => {
+  it('names a row by its key and type, and says only what its group does not', () => {
     const { container } = renderPage();
     const status = (taskId: string) =>
       row(container, taskId)!.querySelector<HTMLElement>('[data-task-status-cell]')!;
 
-    expect(container.querySelector('[data-collection-columns="task"]')?.textContent).toBe(
-      'TaskStatus',
-    );
     expect(row(container, 'T-05')!.querySelector('[data-task-identity]')?.textContent).toBe(
-      'T-05·Backend',
+      'T-05 · Backend',
     );
-    // On hold: the label once, then the reason verbatim as the supporting line.
-    expect(status('T-05').querySelector('p')?.textContent).toBe(
+    // On hold: the group says it; the reason verbatim is the supporting line.
+    expect(status('T-05').textContent).toBe(
       'Waiting for the retention policy from the security team.',
     );
-    expect(status('T-05').textContent).toBe(
-      'On holdWaiting for the retention policy from the security team.',
-    );
-    // A flagged row keeps its status; the overlay is added under it.
-    expect(status('T-07').textContent).toMatch(/^Cannot startRequires attention · Cannot start/);
+    // A flagged row: the overlay, never the group's state again.
+    expect(status('T-07').textContent).toMatch(/^Requires attention · Cannot start/);
     expect(row(container, 'T-07')?.dataset.taskAttention).toBe('true');
-    expect(row(container, 'T-07')?.querySelector('[data-mark-slot="empty"]')).not.toBeNull();
+  });
+
+  it('says where an In progress Task’s started work is, in place of its kind', () => {
+    const stepTitleOf = (_type: string | undefined, step: string) =>
+      step === 'implement' ? 'Implementation' : undefined;
+    const identity = (container: HTMLElement) =>
+      row(container, 'T-02')!.querySelector('[data-task-identity]')?.textContent;
+    // Its next step ready, no open attempt: ready to continue.
+    const ready = renderPage({ stepTitleOf });
+    expect(identity(ready.container)).toBe('T-02 · Implementation · Ready to continue');
+    cleanup();
+    // Its agent running: the open attempt's state, never the kind.
+    const running = renderPage({
+      stepTitleOf,
+      workStateOf: (taskId) => (taskId === 'T-02' ? 'working' : undefined),
+    });
+    expect(identity(running.container)).toBe('T-02 · Implementation · Agent working');
+    // A Task that has not started keeps its kind.
+    expect(row(running.container, 'T-05')!.querySelector('[data-task-identity]')?.textContent).toBe(
+      'T-05 · Backend',
+    );
   });
 
   it('renders the attention the Runtime puts on the row, never the response list', () => {
@@ -113,7 +129,7 @@ describe('Tasks page', () => {
 
     expect(row(container, 'T-05')?.dataset.taskAttention).toBe('true');
     expect(row(container, 'T-05')?.textContent).toContain(
-      'On holdRequires attention · escalated to the specification: Waiting for the retention policy',
+      'Requires attention · escalated to the specification: Waiting for the retention policy',
     );
     expect(row(container, 'T-03')?.dataset.taskAttention).toBeUndefined();
   });
@@ -250,8 +266,8 @@ describe('Tasks page', () => {
   it('opens the groups a search matches in, then restores the collapse once it is cleared', () => {
     const { container } = renderPage();
     const search = screen.getByRole('textbox', { name: 'Filter tasks' });
-    // Done collapsed by the person, Cancelled by its configuration.
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse Done section' }));
+    // Done collapsed by its configuration, Cancelled by the person.
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Cancelled section' }));
     expect(row(container, 'T-01')).toBeNull();
     expect(row(container, 'T-06')).toBeNull();
 

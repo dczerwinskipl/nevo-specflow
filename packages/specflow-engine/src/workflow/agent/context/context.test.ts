@@ -350,16 +350,53 @@ describe('agent context of a step', () => {
       ).taskContext;
 
     const first = await digest('c'.repeat(64));
-    expect(first?.entries).toEqual([
-      {
-        kind: 'project-document',
-        ref: 'architecture.workflow.workflow-kernel',
-        path: 'docs/guide.md',
-        bytes: 10,
-        sha256: 'c'.repeat(64),
-        required: true,
-      },
-    ]);
+    expect(first?.entries[1]).toEqual({
+      kind: 'project-document',
+      ref: 'architecture.workflow.workflow-kernel',
+      path: 'docs/guide.md',
+      bytes: 10,
+      sha256: 'c'.repeat(64),
+      required: true,
+    });
     expect((await digest('d'.repeat(64)))?.digest).not.toBe(first?.digest);
+  });
+
+  it('resolves task.md first in an explicit list that leaves it out, so a change of it changes the digest (#359)', async () => {
+    const references = fakeReferences();
+    const task = {
+      specId: SPEC,
+      taskId: 't',
+      documents: [{ id: 'task', path: 'task.md', type: 'task' }],
+      context: [{ kind: 'path', path: 'packages/specflow-engine/src', required: false }],
+    } as unknown as ExecutionTask;
+    const taskFile = 'specs/a/b/tasks/t/task.md';
+    const read = async (sha256: string) =>
+      (
+        await gatherAgentContext(
+          { references },
+          {
+            ...source,
+            documentFile: (scope, id) =>
+              Promise.resolve(
+                scope.kind === 'task' && id === 'task' ? file(taskFile, sha256) : undefined,
+              ),
+            checkoutFile: (_specId, path) => Promise.resolve(file(path)),
+          },
+          { kind: 'task', specId: SPEC, taskId: 't' },
+          task,
+        )
+      ).taskContext;
+
+    const first = await read('c'.repeat(64));
+    expect(first?.entries[0]).toEqual({
+      kind: 'task-document',
+      ref: 'task',
+      path: taskFile,
+      bytes: 10,
+      sha256: 'c'.repeat(64),
+      required: true,
+    });
+    expect(first?.entries.map((entry) => entry.kind)).toEqual(['task-document', 'path']);
+    expect((await read('d'.repeat(64)))?.digest).not.toBe(first?.digest);
   });
 });

@@ -141,6 +141,32 @@ Engine checks the shape of the finish input (`result`, `feedback`, `artifacts`, 
 `taskDecisions`) and of a `setTaskStatus` decision (`input-schema.ts`): a value of the wrong type is
 `WORKFLOW_INPUT_INVALID`. A breakdown may also draft no Task at all.
 
+#### Draft scope readiness
+
+A Task the list creates gets a `task.md` that SpecFlow generates from its title and summary; its
+registry entry records that text as the initial content (content state `baseline`). The summary is a
+one-line label, not the scope. A producing step may require each draft's scope to be past that first
+text with an exit gate `type: document`, `documentType: task`, `scope: drafts`,
+`content: non-baseline` ([gates](workflow-definitions-and-gates.md#document-and-section-gates),
+issue 361). The `specification-standard` Breakdown declares it, in this repository's definitions
+and in the Engine's shipped seed (installed projects are not migrated). Its drafts then need a
+`task.md` that was written (the draft created with `tasks create --content-file`, or saved with
+`specs documents save <spec-id> task --task <task-id>`) or whose initial content was accepted as it
+is (`specs documents accept-initial <spec-id> task --task <task-id>`). The gate is judged on the
+state the finish would leave and refuses it whole (nothing of it is applied).
+
+The gate judges only the drafts the step itself produced: the Tasks its attempts create and the
+Tasks its finish's list creates. A manual Task (created by hand, New task or `tasks create` by the
+owner) is never judged, also when it is created while the Breakdown runs, so in practice the gate
+applies to the drafts the step's attempts make. A finish whose list creates a new Task can
+therefore not pass that gate, and the fix depends on who finishes:
+
+- An agent planner creates the draft first, with its scope (`tasks create --content-file`, or writes
+  or accepts its `task.md` afterwards), then lists it in the `--tasks-file`.
+- An owner adds the Task by hand (New task, or `tasks create`, optionally with `--content-file`) and
+  leaves it out of the `--tasks-file` list: a list entry naming a Task created by hand is refused
+  (a breakdown cannot revise it), and Tasks created by hand are not judged.
+
 ### Status
 
 Each Task has a preparation status, separate from its run position (`TaskRecord.status`, with the
@@ -190,6 +216,46 @@ Task whose direct dependency ended `abandoned` or was cancelled fails with
 `WORKFLOW_DEPENDENCY_UNSATISFIED` naming that dependency (also a broken one). Only a `ready` Task can
 be returned. A Task that is not `ready` after its own finish gets the continuation `none {on-hold}`
 and no attention.
+
+#### Effective context
+
+- The context a Task's steps read is its explicit list (`context` in `task.yaml`), else the default:
+  `task.md`, the Task's other registered documents and the Specification overview when the
+  Specification registers it, each required (`defaultContextOf`; `context: null` returns to it).
+- **`task.md` always first (#359).** `task.md` is the Task's scope (the summary is only its one-line
+  label), so the effective list always holds the whole `task.md` exactly once, first and required
+  (`withTaskDocumentFirst`): an explicit list without it gets it in front; one that names it
+  elsewhere, optional or twice gets one required entry in front (a note it had is kept, an `artifact`
+  mark dropped). Entries naming a section of `task.md` stay where they are.
+- It is a rule of reading, not a migration: create and edit store the list as sent and never refuse
+  one without `task.md`. Every start, gate, projection (`taskAuthoring.context`), `unresolvedContext`
+  check and agent context reads the effective list, so the context digest always covers `task.md`.
+- **Budget.** An explicit list holds at most `TASK_CONTEXT_ENTRIES_MAX` (50) entries besides the
+  whole `task.md`, which is outside the budget because the effective list always holds it: a list
+  may name it on top (at most 51 entries in all; a second one is a duplicate). A list at the budget
+  without `task.md` therefore reads as 51 entries, and an edit that sends that effective list back
+  (the UI context editor does) is stored as sent. Create, edit and the `task.yaml` read refuse more
+  than 50 other entries (`taskManifestProblems`); nothing is dropped.
+- Positions: start blockers, the authoring states and the agent context count in the effective list;
+  a create or an edit names a refused entry by its position in the list it sent
+  (`atListedPositions`).
+
+#### Who changes the scope
+
+The scope is the whole `task.md` (document id `task`), never a heading in it. The owner changes it
+at any time. A Task's own agent attempt changes it only when its step declares `taskScope: edit`
+(issue 360); without it `task.md` is read-only for the attempt and its results go to other Task
+documents, new Task documents and agent notes, which stay writable. The Engine's Task document write
+refuses the save itself (`DOCUMENT_PROTECTED`, cause `task-scope-read-only`; another Task's
+`task.md` is never an agent attempt's to change, cause `task-scope-not-own`), the broker earlier, and
+the brief says which applies ([agent step execution](../runtime/agent-step-execution.md#scope)). A
+`produces: tasks` step keeps
+writing its own drafts' `task.md`, and accepting their initial content: that right comes from
+`produces: tasks`, not from `taskScope`. Accepting the initial content (`accept-initial`) is a change
+of the scope and is judged by the same rule: a Task attempt without `taskScope: edit` cannot accept
+its read-only `task.md`. The
+repository's Task workflows (`task-standard`, `task-ui`) declare no `taskScope`, so their implement
+and review attempts read the scope and never change it.
 
 #### Context admission
 

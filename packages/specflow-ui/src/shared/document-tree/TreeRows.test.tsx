@@ -155,6 +155,24 @@ describe('shared document tree rows', () => {
     expect(screen.getByText('Needed to finish').className).toContain('@max-md/tree-row:inline');
   });
 
+  it('puts a stacking label under the name in a narrow row (a container query)', () => {
+    tree(
+      <TreeDocumentRow
+        name="refresh-findings"
+        state={{ text: 'Awaited · needed to start', stack: true }}
+        current={false}
+        onOpen={noop}
+      />,
+      true,
+    );
+    expect(screen.getByRole('button', { name: /refresh-findings/ }).className).toContain(
+      '@max-md/tree-row:flex-wrap',
+    );
+    expect(screen.getByText('Awaited · needed to start').className).toContain(
+      '@max-md/tree-row:basis-full',
+    );
+  });
+
   it('lets a wrapping label take its own line instead of cutting the name', () => {
     tree(
       <TreeDocumentRow

@@ -1,15 +1,11 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, InformationList, SegmentedControl, Typography } from '@nevo/ui';
-import type { SessionListItem } from '@nevo/specflow-contracts/sessions';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import { useAnnouncer } from '../../../shared/a11y/useAnnouncer';
-import { OperationalRow } from '../../../shared/operational-list';
-import { useNow } from '../../../shared/operations/panel/relativeTime';
-import { SessionProviderIcon } from '../shared/SessionProviderIcon';
-import { sessionRowFacts, sessionRowStatus, type SessionRowAgent } from '../shared/sessionRow';
-import { sessionTitleOf } from '../shared/agentStepTitle';
+import { FilterChip, type FilterChipProps } from '../../../shared/operational-list';
 import type { SessionCollection } from './loadSessions';
+import { SessionListRow } from './SessionListRow';
 import type { SpecificationSessionListState } from './useSpecificationSessionList';
 import { productIcons } from '../../../shared/product-icons';
 
@@ -28,21 +24,12 @@ function owningHeading(element: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
-/** A list row's agent: its ids and the Runtime's display titles. */
-function agentOf(item: SessionListItem): SessionRowAgent {
-  return {
-    providerId: item.providerId,
-    ...(item.providerTitle ? { providerTitle: item.providerTitle } : {}),
-    ...(item.modelId ? { modelId: item.modelId } : {}),
-    ...(item.modelTitle ? { modelTitle: item.modelTitle } : {}),
-    ...(item.effort ? { effort: item.effort } : {}),
-  };
-}
-
 /**
  * The Specification Sessions list (`/specs/:specId/sessions`, specification-sessions.md): the
  * current/archive collections of the Session list read, newest first, paged by an explicit
  * **Show more**. `onNewSession` is present only when the workspace's `startSession` offers it.
+ * A Task filter (`?taskId=`, the Task screen's "All sessions") lists that Task's Sessions under a
+ * removable "Task: <title>" chip.
  */
 export function SpecificationSessionsList({
   state,
@@ -50,15 +37,17 @@ export function SpecificationSessionsList({
   onCollectionChange,
   onNewSession,
   onOpenSession,
+  filter,
 }: {
   state: SpecificationSessionListState;
   collection: SessionCollection;
   onCollectionChange: (collection: SessionCollection) => void;
   onNewSession?: () => void;
   onOpenSession: (sessionId: string) => void;
+  /** The active Task filter, removable. */
+  filter?: Omit<FilterChipProps, 'dataAttributes'>;
 }) {
-  const { t, i18n } = useTranslation();
-  const now = useNow();
+  const { t } = useTranslation();
   const { announce: setAnnouncement, region } = useAnnouncer();
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -162,6 +151,7 @@ export function SpecificationSessionsList({
         </SegmentedControl>
         {newSession}
       </div>
+      {filter ? <FilterChip {...filter} dataAttributes={{ 'data-task-filter': '' }} /> : null}
 
       {state.status === 'loading' ? (
         <LoadingPresentation shape="list" label={t('sessions.list.loadingMore')} fetching />
@@ -179,7 +169,9 @@ export function SpecificationSessionsList({
             {t(
               collection === 'archive'
                 ? 'sessions.list.emptyArchive'
-                : 'sessions.list.emptySpecification',
+                : filter
+                  ? 'sessions.list.emptyTask'
+                  : 'sessions.list.emptySpecification',
             )}
           </Typography>
           {collection === 'current' ? newSession : null}
@@ -189,29 +181,7 @@ export function SpecificationSessionsList({
           {state.rows.length > 0 ? (
             <InformationList>
               {state.rows.map((item) => (
-                <OperationalRow
-                  key={item.sessionId}
-                  leading={<SessionProviderIcon providerId={item.providerId} />}
-                  primary={sessionTitleOf(item.title, item.agentStep) ?? t('sessions.untitled')}
-                  onPrimaryClick={() => onOpenSession(item.sessionId)}
-                  factsLayout="inline"
-                  compactFacts={sessionRowFacts(
-                    {
-                      ...(item.agentStep ? { attempt: item.agentStep.attempt } : {}),
-                      updatedAt: item.updatedAt,
-                      agent: agentOf(item),
-                      taskCount:
-                        item.association.kind === 'specification'
-                          ? item.association.taskIds.length
-                          : 0,
-                    },
-                    t,
-                    now,
-                    i18n.language,
-                  )}
-                  supporting={sessionRowStatus(item.readiness, agentOf(item), t)}
-                  dataAttributes={{ 'data-session-row': item.sessionId }}
-                />
+                <SessionListRow key={item.sessionId} item={item} onOpen={onOpenSession} />
               ))}
             </InformationList>
           ) : null}

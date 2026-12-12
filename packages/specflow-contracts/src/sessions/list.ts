@@ -21,6 +21,16 @@ export const SessionListArchivedSchema = Type.Union([
 ]);
 
 /**
+ * The order of a Session list: `created` (default) is the immutable creation order, newest first;
+ * `activity` is the last meaningful activity (`lastActivityAt`), most recent first, ties by creation
+ * order. Both page by keyset.
+ */
+export const SessionListOrderSchema = Type.Union([
+  Type.Literal('created'),
+  Type.Literal('activity'),
+]);
+
+/**
  * Selects Sessions; it never grants. `specId` and `standalone` are mutually exclusive and `taskId`
  * requires `specId`.
  */
@@ -44,6 +54,7 @@ export const SessionListQuerySchema = Type.Object(
     taskId: Type.Optional(TaskIdSchema),
     standalone: Type.Optional(Type.Literal(true)),
     archived: Type.Optional(SessionListArchivedSchema),
+    order: Type.Optional(SessionListOrderSchema),
     limit: Type.Optional(Type.Integer({ minimum: 1, maximum: SessionListLimits.maxLimit })),
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
   },
@@ -89,6 +100,12 @@ export const SessionListItemSchema = Type.Object(
     archivedAt: Type.Optional(SessionInfoSchema.properties.archivedAt),
     createdAt: SessionInfoSchema.properties.createdAt,
     updatedAt: SessionInfoSchema.properties.updatedAt,
+    /**
+     * The last meaningful activity: moved by a Turn, a conversation entry, an interaction or a tool
+     * work item, never by rename, archive, unarchive or telemetry, and it never decreases. The
+     * `activity` list order reads it.
+     */
+    lastActivityAt: SessionInfoSchema.properties.updatedAt,
     association: ListAssociationSchema,
     /** An agent step execution Session's step and attempt (only with a `specification` association). */
     agentStep: Type.Optional(AgentStepOriginSchema),
@@ -106,6 +123,7 @@ export const SessionListPageSchema = Type.Object(
 );
 
 export type SessionListArchived = Static<typeof SessionListArchivedSchema>;
+export type SessionListOrder = Static<typeof SessionListOrderSchema>;
 export type SessionListFilter = Static<typeof SessionListFilterSchema>;
 export type SessionListQuery = Static<typeof SessionListQuerySchema>;
 export type ListAssociation = Static<typeof ListAssociationSchema>;

@@ -244,6 +244,9 @@ export function createBrokerDispatcher(options: {
                 }
               : {}),
             operations: ['scope.describe', ...binding.scope.operations],
+            ...(binding.scope.taskScope !== undefined
+              ? { taskScope: binding.scope.taskScope }
+              : {}),
           },
         },
       };
@@ -258,6 +261,7 @@ export function createBrokerDispatcher(options: {
       !operation.name.startsWith('notes.')
         ? { taskId: operation.taskId }
         : {}),
+      ...('documentId' in operation ? { documentId: operation.documentId } : {}),
     });
     if (!decision.admitted) {
       return refusal('AGENT_SCOPE_REFUSED', decision.message, {
@@ -354,6 +358,23 @@ export function createBrokerDispatcher(options: {
               kind: 'document',
               documentId: operation.documentId,
               type: operation.type,
+              expectedRevision: operation.expectedRevision,
+            },
+            owned,
+            operation.taskId,
+          ),
+        };
+        break;
+      case 'documents.accept-initial':
+        value = {
+          operation: operation.name,
+          result: await documents.operate(
+            operation.specId,
+            {
+              operationId,
+              action: 'accept-initial',
+              kind: 'document',
+              documentId: operation.documentId,
               expectedRevision: operation.expectedRevision,
             },
             owned,

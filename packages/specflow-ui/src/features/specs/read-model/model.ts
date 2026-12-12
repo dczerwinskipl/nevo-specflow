@@ -1,6 +1,7 @@
 import type { IconGlyph } from '@nevo/ui';
 import type {
   ActiveWork,
+  RecentResults,
   TaskOverview,
   WorkspaceAttention,
 } from '@nevo/specflow-contracts/specs/workspace';
@@ -59,6 +60,8 @@ export interface SessionSummary {
   /** The agent step attempt an agent step Session was made for (its title and facts lines). */
   readonly agentStep?: AgentStepOrigin;
   readonly updatedAt?: string;
+  /** The last meaningful activity: the row's age and the workspace Sessions order. */
+  readonly lastActivityAt?: string;
   /**
    * The agent: ids from the Session, display titles resolved by the Runtime. Every workspace row
    * carries `providerId`; only the navigator, which never names the agent, reads summaries
@@ -260,5 +263,10 @@ export interface SpecificationWorkspaceData {
    * be read.
    */
   readonly activeWorks?: readonly ActiveWork[];
+  /**
+   * The newest completed results of the Specification and its Tasks (NOW's Last completed and the
+   * step a Next continuation goes to); absent when the Tasks could not be read.
+   */
+  readonly recentResults?: RecentResults;
   readonly changes?: SpecificationChangesData;
 }

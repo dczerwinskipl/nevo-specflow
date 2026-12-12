@@ -1,18 +1,19 @@
 import { Type, type Static } from 'typebox';
 
 import {
-  TASK_CONTEXT_ENTRIES_MAX,
   TASK_DEPENDENCIES_MAX,
   TASK_ID_PATTERN,
   TASK_STATUS_REASON_MAX_LENGTH,
   TASK_SUMMARY_MAX_LENGTH,
   TASK_TITLE_MAX_LENGTH,
   TaskContextEntrySchema,
+  TaskContextListSchema,
   TaskDocumentEntrySchema,
   TaskOriginSchema,
   TaskStatusChangeSchema,
 } from '../documents/task-resource-files';
 import {
+  ActionSchema,
   CATALOGUE_ID_PATTERN,
   ClassificationSchema,
   ContentKindSchema,
@@ -35,7 +36,7 @@ const Dependencies = Type.Array(NewTaskId, {
   maxItems: TASK_DEPENDENCIES_MAX,
   uniqueItems: true,
 });
-const Context = Type.Array(TaskContextEntrySchema, { maxItems: TASK_CONTEXT_ENTRIES_MAX });
+const Context = TaskContextListSchema;
 
 export const TaskPreparationStatusSchema = Type.Union([
   Type.Literal('draft'),
@@ -214,6 +215,13 @@ export const TaskDocumentListingSchema = Type.Object({
   required: Type.Boolean(),
   /** `DocumentContentState` of a registered document with a readable file; absent otherwise. */
   contentState: Type.Optional(DocumentContentStateSchema),
+  /**
+   * What may be done with the document now, with the reason when not (`archived`, `busy`,
+   * `attempt-commit`, the Git policy reasons, `commit-blocked`): `acceptInitial` accepts the
+   * initial content as it is (registered documents with a file; a no-op for an `authored` one).
+   * Absent where the source cannot tell (the demo Runtime: its documents have no baseline).
+   */
+  actions: Type.Optional(Type.Object({ acceptInitial: ActionSchema })),
   /** Absent for a registered document without a readable file. */
   file: Type.Optional(
     Type.Object({

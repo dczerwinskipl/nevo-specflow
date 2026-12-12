@@ -1219,7 +1219,8 @@ export const NextReview: Story = {
       within(notice)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Review', 'Uruchom w nowej sesji']);
+      // Beside the start, the ways on are links (spec §5.7).
+    ).toEqual(['Review', 'Otwórz specyfikację', 'Otwórz zadanie', 'Uruchom w nowej sesji']);
   },
 };
 
@@ -1386,7 +1387,12 @@ export const NextManual: Story = {
     await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
     // Nobody started Review yet: no recipient, never the step's default agent.
     await expect(entry).not.toHaveTextContent(/Reviewer|Claude|sesj/);
-    await expect(within(entry).queryByRole('button')).toBeNull();
+    // Nothing to do here: the record leads on, the Specification first, its Task a link.
+    await expect(
+      within(entry)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Otwórz specyfikację', 'Otwórz zadanie']);
   },
 };
 
@@ -1754,10 +1760,14 @@ export const StaleAfterReturn: Story = {
 const noticeButtons = async (canvasElement: HTMLElement) => {
   const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
 
+  // The notice's own actions: after the step's name, without the ways on (links, Next Review).
+  const routes = new Set(['Otwórz specyfikację', 'Otwórz zadanie']);
+
   return within(notice)
     .getAllByRole('button')
     .map((button) => button.textContent)
-    .slice(1);
+    .slice(1)
+    .filter((label) => !routes.has(label ?? ''));
 };
 
 /** No group Session yet, and the Session in view may be continued: a new one is preferred. */

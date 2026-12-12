@@ -158,12 +158,17 @@ async function workspace(server: FastifyInstance, specId = 'S') {
   return body;
 }
 
-const row = { providerId: 'mock', updatedAt: '2026-11-08T00:00:00.000Z' };
+const row = {
+  providerId: 'mock',
+  updatedAt: '2026-11-08T00:00:00.000Z',
+  lastActivityAt: '2026-11-08T00:00:00.000Z',
+};
 /** A stored mock Session row: the catalogue's provider title, no model, its own update time. */
 const mockRow = {
   providerId: 'mock',
   providerTitle: 'Controlled mock (test only)',
   updatedAt: expect.any(String) as unknown,
+  lastActivityAt: expect.any(String) as unknown,
 };
 /** The catalogue's model of a titled seeded Session. */
 const mockModel = { modelId: 'mock', modelTitle: 'Deterministic test model' };

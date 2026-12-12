@@ -9,7 +9,7 @@ import {
 import type { TaskListRowView } from './taskListModel';
 
 /** Statuses whose row names the dependencies (`after T-02, T-03`): the Task has not run yet. */
-const NAMES_DEPENDENCIES = new Set(['draft', 'ready', 'on-hold', 'blocked']);
+const NAMES_DEPENDENCIES = new Set(['draft', 'on-hold', 'blocked']);
 
 /** The status column of a Task row, in reading order. */
 export interface TaskRowLines {
@@ -91,6 +91,8 @@ export function taskRowLines(
     status: taskStatusSupporting(row.statusId, label),
     ...(overlay ? { overlay } : {}),
     ...(text ? { text } : {}),
-    statusAddsDetail: waitingFor !== undefined,
+    // What a group's name does not say: the Tasks it waits for, broken files (never "Draft · needs
+    // approval" in the Needs approval group, owner 2026-12-11).
+    statusAddsDetail: waitingFor !== undefined || row.broken === true,
   };
 }

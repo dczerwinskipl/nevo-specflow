@@ -1,4 +1,5 @@
 export { activeAgentAttempt, agentAttemptScope } from './attempt';
+export { judgeAgentTaskScopeWrite } from './execution';
 export {
   AGENT_WRITE_OPERATIONS,
   admitAgentOperation,

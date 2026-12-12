@@ -77,11 +77,17 @@ export function RepositoryBlock({
   onCommit,
   pullRequest,
   headingTag = 'h3',
+  commitEmphasis = 'primary',
 }: {
   readonly specId: string;
   readonly onCommit: () => void;
   readonly pullRequest?: RepositoryPullRequest;
   readonly headingTag?: 'h2' | 'h3';
+  /**
+   * Commit's weight (F7): `secondary` while NOW already leads with Commit changes… for the same
+   * checkout (the checkout blocker), so the page has one filled Commit.
+   */
+  readonly commitEmphasis?: 'primary' | 'secondary';
 }) {
   const { t } = useTranslation();
   const { hidden, state, refetch } = useCheckoutGitState(specId);
@@ -151,7 +157,12 @@ export function RepositoryBlock({
                 ) : null}
               </div>
               {!state.incomplete && count > 0 ? (
-                <Button size="sm" leadingIcon={productIcons.commit} onClick={onCommit}>
+                <Button
+                  size="sm"
+                  variant={commitEmphasis}
+                  leadingIcon={productIcons.commit}
+                  onClick={onCommit}
+                >
                   {t('git.repository.commit')}
                 </Button>
               ) : null}

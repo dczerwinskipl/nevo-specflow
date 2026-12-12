@@ -85,6 +85,26 @@ describe('seeded document directories', () => {
     ).rejects.toMatchObject({ code: 'DOCUMENT_REVISION_CONFLICT' });
   });
 
+  it('accepts the initial content of a registered document as a no-op (the demo has no baseline)', async () => {
+    const { env, find, tree } = setup();
+    const before = await tree('localization');
+    const overview = node(before, 'overview.md');
+    expect(overview.actions.acceptInitial).toEqual({ available: true });
+    await env.documents.operate(
+      'alice',
+      'localization',
+      {
+        operationId: op(910),
+        action: 'accept-initial',
+        kind: 'document',
+        documentId: overview.id,
+        expectedRevision: overview.revision,
+      },
+      find,
+    );
+    expect(node(await tree('localization'), 'overview.md')).toEqual(overview);
+  });
+
   it('give every seeded Specification a protected, registered overview', async () => {
     const { tree } = setup();
     expect(node(await tree('localization'), 'overview.md')).toMatchObject({

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CurrentSpecWorkflow } from '@nevo/specflow-contracts/specs/overview';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { WorkflowActionProjection, WorkflowOutline } from '@nevo/specflow-contracts/workflow';
 import { createSpecificationWorkspaceFixture } from '../../../../../test-support/specs/workspace/fixtures';
 import {
   startReviewAttention,
@@ -14,7 +14,10 @@ import { taskAttentionEntry } from '../../contributions/specification-overview/a
 import { attentionActionLabel } from '../../overview/attentionWording';
 import { stepTrack } from '../presentation';
 import { handoffView } from './handoffView';
-import { readyToStartOf, situationOf } from './SpecificationSituation';
+import { situationOf, taskWorkOf } from './SpecificationSituation';
+
+/** The outline's declared steps, which these cases do not read. */
+const NO_STEPS: WorkflowOutline['steps'] = [];
 
 const { t } = createSpecFlowI18n('en');
 const locale = 'en';
@@ -22,6 +25,7 @@ const now = (projection: Pick<WorkflowActionProjection, 'outline' | 'position'>)
   stepTrack(t, projection);
 const outline = (position: number, title: string) => ({
   stepCount: 7,
+  steps: NO_STEPS,
   current: { step: `step-${position}`, title, position },
 });
 const owner = {
@@ -44,7 +48,7 @@ const states: readonly {
     name: 'not started',
     list: workflowFixtures.notStarted,
     projection: {
-      outline: { stepCount: 7 },
+      outline: { stepCount: 7, steps: NO_STEPS },
       position: {
         kind: 'not-started',
         preview: {
@@ -53,7 +57,7 @@ const states: readonly {
           revision: 'rev',
           title: 'Feature specification',
           firstStepTitle: 'Gather requirements',
-          steps: [],
+          steps: NO_STEPS,
         },
       } as unknown as WorkflowActionProjection['position'],
     },
@@ -98,14 +102,14 @@ const states: readonly {
         totalTasks: 12,
       },
     },
-    // Tasks that can start are the row's Task progress (`readyToStartOf`), as in the Now.
+    // Tasks that can start are the row's Task progress (`taskWorkOf`), as in the Now.
     title: 'Waiting for Tasks',
   },
   {
     name: 'completed',
     list: workflowFixtures.completed,
     projection: {
-      outline: { stepCount: 7 },
+      outline: { stepCount: 7, steps: NO_STEPS },
       position: { kind: 'terminal', outcome: 'completed' },
     },
     title: 'Completed',
@@ -146,9 +150,9 @@ describe('a Specifications list row and the Overview say the same', () => {
 
   it('hands the Tasks that can start to the row’s Task progress, not the workflow line', () => {
     expect(situationOf(t, workflowFixtures.waiting, { locale }).detail).toBeUndefined();
-    expect(readyToStartOf(workflowFixtures.waiting)).toBe(5);
-    expect(readyToStartOf(workflowFixtures.agentWorking)).toBeUndefined();
-    expect(readyToStartOf(undefined)).toBeUndefined();
+    expect(taskWorkOf(workflowFixtures.waiting)?.ready).toBe(5);
+    expect(taskWorkOf(workflowFixtures.agentWorking)).toBeUndefined();
+    expect(taskWorkOf(undefined)).toBeUndefined();
   });
 
   it('says when an abandoned run was abandoned, in the Now’s words for the time', () => {

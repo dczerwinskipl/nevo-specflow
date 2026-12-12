@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Button, InformationList, TooltipProvider } from '@nevo/ui';
+import { InformationList, TooltipProvider } from '@nevo/ui';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
@@ -44,21 +44,15 @@ export function AgentNotesPreview({
         title={title}
         icon={productIcons.note.collection}
         count={t('agentNotes.preview.counts', { count: counts.open, total })}
-        actions={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              void navigate({
-                to: '/specs/$specId/notes',
-                params: { specId },
-                search: { collection, ...(counts.open > 0 ? {} : { status: 'all' as const }) },
-              })
-            }
-          >
-            {t('agentNotes.preview.all')}
-          </Button>
-        }
+        viewAll={{
+          label: t('agentNotes.preview.all'),
+          onPress: () =>
+            void navigate({
+              to: '/specs/$specId/notes',
+              params: { specId },
+              search: { collection, ...(counts.open > 0 ? {} : { status: 'all' as const }) },
+            }),
+        }}
       />
       <TooltipProvider delayDuration={300}>
         <InformationList aria-labelledby="agent-notes-heading">

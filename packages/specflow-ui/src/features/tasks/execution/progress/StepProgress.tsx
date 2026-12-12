@@ -12,7 +12,7 @@ import { progressBlockMeasure } from './measure';
  *   at {@link progressBlockMeasure};
  * - `compact` (a list row): the same grammar in body text, as the list's Task progress
  *   (`TaskProgress` compact) beside or under it: the title with its position on the track's own
- *   label line, the track across the full width under it, then `detail` ("Attempt 1 · agent working
+ *   label line, the track across the full width under it, then `detail` ("Agent working
  *   since 11:18"). A row whose run has no place among the steps (a finished run) has no track, only
  *   its title and detail.
  */

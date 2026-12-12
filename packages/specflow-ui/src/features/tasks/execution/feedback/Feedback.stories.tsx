@@ -70,7 +70,9 @@ type Attempt = Extract<WorkflowHistory['items'][number], { kind: 'attempt' }>;
 
 /** The approved review behind the hand-off, as `controlCenterHistory` records it. */
 function reviewAttempt(): Attempt {
-  return controlCenterHistory('waiting').items[0] as Attempt;
+  return controlCenterHistory('waiting').items.find(
+    (item) => item.kind === 'attempt' && item.step === 'review-breakdown',
+  ) as Attempt;
 }
 
 function withFeedback(feedback: string | undefined) {

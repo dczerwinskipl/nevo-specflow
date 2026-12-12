@@ -11,12 +11,16 @@ import { copyText } from './copyText';
  */
 export function CopyableIdentifier({
   value,
+  displayValue = value,
   copyLabel,
   copiedLabel,
   failedLabel,
   className,
 }: {
+  /** What the action copies, in full. */
   readonly value: string;
+  /** What is shown when it is shorter than `value` (a revision's first characters); `value` by default. */
+  readonly displayValue?: string;
   /** The icon action's accessible name ("Copy task key"). */
   readonly copyLabel: string;
   readonly copiedLabel: string;
@@ -42,7 +46,7 @@ export function CopyableIdentifier({
       className={cn('flex min-w-0 items-center gap-1 text-content-muted', className)}
       data-copyable-identifier=""
     >
-      <span className="min-w-0 font-mono [overflow-wrap:anywhere] select-all">{value}</span>
+      <span className="min-w-0 font-mono [overflow-wrap:anywhere] select-all">{displayValue}</span>
       <IconButton
         aria-label={copyLabel}
         title={copyLabel}

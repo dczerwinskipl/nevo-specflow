@@ -5,6 +5,7 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import { transitionLabel } from '../presentation';
 import { workflowRefusalOf } from '../refusal';
 import { RejectResultDialog } from './ConfirmationParts';
+import { useNowStale, useStaleReason } from '../now/nowStale';
 import type { useAgentAttemptCommands } from './useAgentAttemptCommands';
 
 /** Confirm and Reject of an agent's result that waits for the owner, wherever they are offered. */
@@ -48,6 +49,9 @@ export function useResultConfirmation({
   const [rejecting, setRejecting] = useState(false);
   /** The feedback a Reject starts with (the owner messages the agent never got), if any. */
   const [rejectFeedback, setRejectFeedback] = useState<string | undefined>();
+  // A stale page decides nothing: both wait for a read that succeeds (F6).
+  const stale = useNowStale();
+  const staleReason = useStaleReason();
   const { position, actions } = projection;
   if (position.kind !== 'awaiting-confirmation') {
     return undefined;
@@ -88,7 +92,9 @@ export function useResultConfirmation({
                   confirmsDigest: position.confirmsDigest,
                 })
               }
-              disabled={commands.confirm.isPending || commitWaits}
+              {...(stale ? { variant: 'secondary' as const } : {})}
+              disabled={commands.confirm.isPending || commitWaits || stale}
+              {...staleReason}
               aria-busy={commands.confirm.isPending}
             >
               {commands.confirm.isPending
@@ -105,7 +111,8 @@ export function useResultConfirmation({
               {...sizeProps}
               variant="secondary"
               onClick={() => openReject()}
-              disabled={commands.confirm.isPending || commitWaits}
+              disabled={commands.confirm.isPending || commitWaits || stale}
+              {...staleReason}
             >
               {t('workflowExecution.confirmation.reject')}
             </Button>

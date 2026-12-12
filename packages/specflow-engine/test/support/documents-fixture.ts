@@ -57,7 +57,7 @@ export async function createdFeature(fixture: DocumentsFixture) {
 export interface HandBuiltOptions {
   slug?: string;
   location?: 'active' | 'archive';
-  documents?: { id: string; path: string; type: string }[];
+  documents?: { id: string; path: string; type: string; baselineRevision?: string }[];
   folders?: string[];
   files?: Record<string, string | Buffer>;
 }

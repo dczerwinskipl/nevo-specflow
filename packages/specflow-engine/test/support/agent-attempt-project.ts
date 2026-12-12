@@ -37,6 +37,7 @@ import {
   type WorkspaceExecutionIntent,
 } from '../../src/testing';
 import { readLedgerRecord } from '../../src/specs/durable';
+import { withoutDraftsGate } from './definitions';
 import { setLocalAutoCommit } from './document-writes';
 import { commitStaged, createGitTestProject, git } from './git-project';
 
@@ -497,6 +498,7 @@ export function useAttemptProject(prefix: string): void {
     git(template, 'checkout', '-q', '-b', 'feature/work');
     const designated = await bootstrapProjectHome(template);
     await installProjectDefinitions(designated);
+    await withoutDraftsGate(template);
     await writeOneStepDefinitions(template);
     await mkdir(join(template, 'src'), { recursive: true });
     await writeFile(join(template, 'src', 'app.ts'), 'export const app = 1;\n');

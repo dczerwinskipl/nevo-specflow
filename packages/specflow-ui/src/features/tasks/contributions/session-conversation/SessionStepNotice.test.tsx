@@ -722,7 +722,13 @@ describe('after this Session’s attempt ended', () => {
     expect(screen.getByText('Reviewer or manually')).toBeTruthy();
     // The purpose and how it runs are in the preview, not here.
     expect(screen.queryByText(/Review of the change|does not see this conversation/)).toBeNull();
-    expect(buttons()).toEqual(['Review', 'Run in a new session']);
+    // Beside the start, the ways on are links (spec §5.7).
+    expect(buttons()).toEqual([
+      'Review',
+      'Open the Specification',
+      'Open the Task',
+      'Run in a new session',
+    ]);
   });
 
   it('runs the next step with an agent only when the owner starts it, and opens its Session', async () => {
@@ -767,7 +773,8 @@ describe('after this Session’s attempt ended', () => {
     const { history } = renderNotice(nextWith({ kind: 'unavailable', reason: 'not-an-executor' }));
 
     expect(await within(history()[0]!).findByText('Handed off to: Review')).toBeTruthy();
-    expect(buttons()).toEqual([]);
+    // Nothing to do here: the record leads on, the Specification first.
+    expect(buttons()).toEqual(['Open the Specification', 'Open the Task']);
   });
 
   it('keeps Run with agent when no agent is chosen for the role: its dialog lets the owner choose', async () => {
@@ -775,7 +782,12 @@ describe('after this Session’s attempt ended', () => {
 
     await read();
     expect(await screen.findByText('Review')).toBeTruthy();
-    expect(buttons()).toEqual(['Review', 'Run in a new session']);
+    expect(buttons()).toEqual([
+      'Review',
+      'Open the Specification',
+      'Open the Task',
+      'Run in a new session',
+    ]);
   });
 
   it('waits, reading again, while the agent’s work is being saved: finished, not done', async () => {
@@ -798,7 +810,8 @@ describe('after this Session’s attempt ended', () => {
     renderNotice(finished({ reason: 'attempt-commit-failed', code: 'GIT_COMMIT_FAILED' }));
 
     expect(await screen.findByText('The result was not saved')).toBeTruthy();
-    expect(buttons()).toEqual(['Open the Task']);
+    // Its Retry commit is on the Task's NOW: that route leads, the Specification follows (§5.7).
+    expect(buttons()).toEqual(['Open the Task', 'Open the Specification']);
   });
 
   it('says a result waits for the owner’s acceptance, never that the step is done', async () => {
@@ -809,7 +822,13 @@ describe('after this Session’s attempt ended', () => {
     expect(screen.getByText('Confirming moves to Review.')).toBeTruthy();
     expect(container.textContent).not.toMatch(/complete/i);
     // The result's name opens its preview; Confirm and Reject are the Now block's own, here too.
-    expect(buttons()).toEqual(['Done', 'Reject', 'Confirm']);
+    expect(buttons()).toEqual([
+      'Done',
+      'Open the Specification',
+      'Open the Task',
+      'Reject',
+      'Confirm',
+    ]);
     expect(screen.getByRole('button', { name: 'Done – preview the result' })).toBeTruthy();
   });
 
@@ -869,14 +888,15 @@ describe('after this Session’s attempt ended', () => {
     renderNotice(awaitingAcceptance({ reason: 'attempt-commit-failed' }));
 
     expect(await screen.findByText('The result was not saved')).toBeTruthy();
-    expect(buttons()).toEqual(['Done', 'Open the Task']);
+    expect(buttons()).toEqual(['Done', 'Open the Task', 'Open the Specification']);
   });
 
   it('gives a viewer the way to the step, never the decision', async () => {
     renderNotice(awaitingAcceptance(), { canManage: false });
 
     expect(await screen.findByText('Confirming moves to Review.')).toBeTruthy();
-    expect(buttons()).toEqual(['Done', 'Open the Task']);
+    // A viewer's ways on are links, the Specification first (spec §5.7).
+    expect(buttons()).toEqual(['Done', 'Open the Specification', 'Open the Task']);
   });
 
   it('opens the result’s preview beside the Session: its files and where each decision leads', async () => {
@@ -973,10 +993,11 @@ describe('after this Session’s attempt ended', () => {
     expect(within(entry).getByTitle('Implementation · Done')).toBeTruthy();
     // No recipient line: never the step's default provider or model.
     expect(entry.textContent).not.toMatch(/Reviewer|Claude|session/i);
-    expect(buttons()).toEqual([]);
+    // A viewer's ways on are links.
+    expect(buttons()).toEqual(['Open the Specification', 'Open the Task']);
   });
 
-  it('says the attempt completed the workflow, with the way to the Task, only where it did', async () => {
+  it('says the attempt completed the workflow, with the ways to the Specification and the Task, only where it did', async () => {
     const { history, pushed } = renderNotice(
       { ...finished(), position: { kind: 'terminal', outcome: 'completed' } },
       { history: implementCompleted },
@@ -985,9 +1006,18 @@ describe('after this Session’s attempt ended', () => {
     const entry = history()[0]!;
     expect(await within(entry).findByText('Task workflow completed')).toBeTruthy();
     expect(within(entry).getByTitle('Implementation · Done')).toBeTruthy();
+    // Nothing waits here: the Specification leads (button-styled, first), the Task is a link.
+    expect(
+      within(entry)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Open the Specification', 'Open the Task']);
+    fireEvent.click(within(entry).getByRole('button', { name: 'Open the Specification' }));
     fireEvent.click(within(entry).getByRole('button', { name: 'Open the Task' }));
 
-    await waitFor(() => expect(pushed).toEqual([TASK_NOW]));
+    await waitFor(() =>
+      expect(pushed).toEqual([`/specs/${SPEC}?collection=current#spec-workflow-heading`, TASK_NOW]),
+    );
   });
 
   it('shows nothing while a Turn runs in the Session', async () => {
@@ -1003,7 +1033,7 @@ describe('after this Session’s attempt ended', () => {
     expect(await screen.findByTitle('Implementation · Done')).toBeTruthy();
     expect(screen.queryByText(/Saving/)).toBeNull();
     expect(screen.getByText('Waiting for another agent’s work to be saved')).toBeTruthy();
-    expect(buttons()).toEqual(['Review']);
+    expect(buttons()).toEqual(['Review', 'Open the Specification', 'Open the Task']);
   });
 
   it('reads again while the start waits for another Task’s commit, and offers Run with agent once it ran', async () => {
@@ -1028,7 +1058,7 @@ describe('after this Session’s attempt ended', () => {
     expect(
       screen.getByText('Another agent’s work was not saved – retry it from its step'),
     ).toBeTruthy();
-    expect(buttons()).toEqual(['Review', 'Open the Task']);
+    expect(buttons()).toEqual(['Review', 'Open the Task', 'Open the Specification']);
   });
 
   it('says a later step this Session ran is being saved, not done (a reused Session)', async () => {
@@ -1687,7 +1717,7 @@ describe('an attempt’s record, wherever the workflow is now', () => {
       const entry = history()[0]!;
       expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
       expect(entry.textContent?.replace(/\s+/g, ' ')).toBe(
-        'Implementation · DoneHanded off to: ReviewReviewer · Claude · opusOpen session',
+        'Implementation · DoneHanded off to: ReviewOpen the SpecificationOpen the TaskReviewer · Claude · opusOpen session',
       );
       expect(screen.queryByText(/Saving|not saved|moved on|in progress|waits/)).toBeNull();
       fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));

@@ -12,7 +12,7 @@ read_when:
   - changing a Session row shared with Continue session (provider mark, agent fact, status)
 summary: >
   The implemented Sessions list of one Specification: rows of its associated Sessions from the
-  paged Session list read, the shared Session row (provider mark, age, agent, Task count, effective
+  paged Session list read, the shared Session row (provider mark, kind, agent, age, effective
   readiness status), Current/Archive collections, explicit Show more paging that tolerates short and
   empty pages, states, New session gating and refresh-on-action freshness.
 related:
@@ -41,23 +41,33 @@ A row above the list holds the collection control and **New session**, which ope
 `actions.startSession` is available or has reason `no_provider`; it is omitted otherwise
 ([Full Session, Starting a Session](full-session.md#starting-a-session)).
 
+**Task filter.** From a Task screen's **All sessions** the list is filtered to that Task
+(`taskId=<id>` in the URL, sent as the read's `taskId`): a removable chip "Task: ‹title›" (the
+Task's title from the workspace read, its id until then) sits above the rows; its clear button
+("Show all sessions") lists every Session again and replaces the history entry. Switching the
+collection keeps the filter; **New session** from a filtered list creates the Session with that
+Task. An empty filtered list says "No sessions for this task yet".
+
 ## Rows
 
-One `OperationalRow` per Session in an `InformationList`, newest created first (the list read's
-order). The title opens `/sessions/:sessionId`. Rows show no ids; mode, effort and cost are not shown
+One `OperationalRow` per Session in an `InformationList`, most recent activity first: the list read
+with `order=activity` (`lastActivityAt`, ties newest created first). Activity is a Turn (start,
+settle, failure, Stop), a conversation entry, a question or permission and a tool work item; a
+rename, archive, unarchive or telemetry does not move a Session, so an unarchived Session returns to
+its place. The title opens `/sessions/:sessionId`. Rows show no ids; mode, effort and cost are not shown
 (cost is per-Session telemetry no row fetches; mode and effort stay in the Session's Context).
 
-| Slot    | Content                                                                                                                                                                 |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| leading | The provider mark (`SessionProviderIcon`, Codex, Claude, Antigravity; any other provider gets the `chat` glyph). Decorative, so every row has a mark                    |
-| primary | The Session title, else **Untitled session** (also used by the navigator preview and Continue session)                                                                  |
-| facts   | In this order, each omitted when absent: relative `updatedAt`; the agent fact; the associated Task count (**1 task**, **3 tasks**), only when the association has Tasks |
-| status  | The Session status below; nothing for a ready Session. No archived label under **Archive**                                                                              |
+| Slot    | Content                                                                                                                                                                                                                                                                    |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| leading | The provider mark (`SessionProviderIcon`, Codex, Claude, Antigravity; any other provider gets the `chat` glyph). Decorative, so every row has a mark                                                                                                                       |
+| primary | The Session title, else **Untitled session** (also used by the navigator preview and Continue session); two lines at most                                                                                                                                                  |
+| facts   | In this order, each omitted when absent: what it works on (**Task**, **Specification**, **Ad hoc**; **3 tasks** for a Session of several Tasks, read as **Associated with 3 tasks**); the agent fact; relative last activity (`lastActivityAt`, the order the rows follow) |
+| status  | The Session status below; nothing for a ready Session. No archived label under **Archive**                                                                                                                                                                                 |
 
 - **Agent step Sessions.** A Session the Runtime reports with `agentStep` (an agent step
   execution) is named by its step, with the Task's title for a Task's step ("Review the
-  breakdown", "Implementation · Token exchange"), and its facts read "Attempt 1 · Opus 5.5 · 10
-  hours ago" (attempt, agent, age; no Task count, the Task is in the title). A title the owner gave
+  breakdown", "Implementation · Token exchange"), and its facts read "Task · Opus 5.5 · 10 hours
+  ago" (owner visual review, 2026-12-11: no attempt and no Task count). A title the owner gave
   the Session wins; the Runtime's own "<step> · attempt <n>" and the old "Agent step execution" are
   not the owner's. The Overview's Sessions, this list and the Session's header use the same title.
 - **Agent fact.** Visible text: the model title, else the raw model id, else the provider title,
@@ -65,12 +75,12 @@ order). The title opens `/sessions/:sessionId`. Rows show no ids; mode, effort a
   model {model}** (the provider alone without a model), so the provider shown only by the decorative
   mark is announced. Titles come from the Runtime (`providerTitle`, `modelTitle`); the UI never
   joins rows with `GET /api/session-providers`, so a viewer without the Create capability still sees
-  them. The Task count's accessible text is **Associated with N tasks**.
-- **Inline facts.** The facts flow as one `·`-separated line, age first, so ages line up whether or
-  not a row has Tasks; an absent fact takes no space. A row at least 40 rem wide keeps the title on
+  them.
+- **Inline facts.** The facts flow as one `·`-separated line, what the Session works on first; an
+  absent fact takes no space. A row at least 40 rem wide keeps the title on
   one line (ellipsis) and puts the status after the facts as the last inline item; a narrower row
   wraps the title and facts and puts the status on its own line. A line breaks between facts, never
-  inside the age or the Task count, and never starts with a separator.
+  inside the age, and never starts with a separator.
 - **Mark placement.** The mark is centred on the row, against the title and the facts line
   (`InformationList.Leading align="center"`; owner, 2026-11-26), the same in the Overview's
   Sessions section and the Overview's attention rows. It does not capture clicks, so a click on it
@@ -95,12 +105,20 @@ muted. Status is always text; colour and icon only repeat it.
 
 ### The same row elsewhere
 
-- **Continue session** on the [Specification Overview](specification-overview.md#sections-and-order)
-  renders the same row (mark, age, agent, Task count, status) from the workspace Sessions section's
-  row fields.
+- The **Sessions** section of the [Specification Overview](specification-overview.md#sections-and-order)
+  renders the same row (mark, Task or Specification, agent, age, status) from the workspace
+  Sessions section's row fields: the newest four by last activity, **All sessions** and **New session** in its header.
+- The **Sessions** section of the [Task screen](workflow-execution.md#full-task-specsspecidtaskstaskid)
+  renders this list's row from the list read filtered to the Task (`taskId`, `order=activity`, ten
+  rows). The Task is implied there: no kind fact for a Session of just this Task (the agent, then the
+  age, as in every list), while one linked to several Tasks still says **3 tasks** (read as
+  **Associated with 3 tasks**), and an agent step Session is named by its step
+  and attempt ("Implementation · attempt 2") unless the owner gave it a title. **All sessions** only when the read has
+  more, opening this list with the Task filter; **New session** creates the Session with the Task
+  (`taskIds`), and the start form says so before Start ("The session is created for the task
+  ‹title›").
 - The **navigator preview** keeps its own row: an active/attention marker, only active and attention
   Sessions, no mark and no model; a Session needing a sign-in does not enter it.
-- The Task screen's Sessions section lists Engine attempt executions, a different subject.
 
 ## Collections
 
@@ -119,6 +137,10 @@ requested, or none, while `nextCursor` is present
 
 - One load (the first load or one press) follows `nextCursor` until at least one row arrives or the
   cursor ends, at most 4 requests.
+- **Activity while paging.** A Session that becomes active after its page was read only moves up,
+  above the first page: a later page never repeats it, and it shows at the top once the list is read
+  again from its first page ([Freshness](#freshness)). The UI adds no dedupe and no "new activity"
+  notice ([Session list, activity order](../../../architecture/ai/session-association-and-list.md#activity-order)).
 - **Rows arrived:** they are appended below without scrolling and a polite status says **Loaded N
   sessions**. Focus stays on the button, or moves to the first appended row when the list has ended
   and the button goes away.

@@ -188,8 +188,11 @@ case runs with operation id `uuidv8(sha256(invocationId, requestId))`, so a clie
 replay and the same request id under another invocation is another operation.
 
 **Operations** (`AGENT_BROKER_OPERATIONS`): `scope.describe` (always), `documents.create`,
-`documents.save`, `documents.classify`, `documents.authoring`, `tasks.create`, `tasks.edit`, `tasks.remove`,
-`workflow.finish`. A
+`documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring`, `tasks.create`,
+`tasks.edit`, `tasks.remove`, `workflow.finish`. `documents.accept-initial` (`specs documents accept-initial`,
+issue 361) accepts a document's initial content as it is: the registry entry drops its recorded
+baseline, the file is unchanged, and a document past its initial content is left as it is. It is
+admitted like `documents.save` (same subject and draft rules, an optional `taskId`). A
 `workflow.finish` answers `recorded`, `replaced` or `replayed`, with the changed files the proposal
 carries (`changes`: `declared` or `detected`, `gitEnabled`) and informational `notices`
 (`whitespace-only`); it is applied only by the finalize, and another finish of the Turn replaces it
@@ -198,13 +201,13 @@ until then. The CLI prints the list and the notices.
 **Refusals.** An Engine refusal of an admitted operation keeps its own code and details
 (`SPEC_BUSY`, `DOCUMENT_REVISION_CONFLICT`, `WORKFLOW_*`). The broker's own:
 
-| Code                       | Meaning                                                                                                                                                  |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_REQUEST_INVALID`    | Not a request of this protocol: frame, UTF-8, JSON, shape or size.                                                                                       |
-| `AGENT_REQUEST_REFUSED`    | The request names a field only the broker decides (`details.field`).                                                                                     |
-| `AGENT_CAPABILITY_INVALID` | No capability, not this Runtime's, or its Turn is not running (`details.reason`: `unknown`, `not-dispatched`, `ended`).                                  |
-| `AGENT_SCOPE_REFUSED`      | Outside the Turn's scope (`details.reason`: `operation-not-in-scope`, `other-specification`, `task-not-in-scope`, `workspace-changed`, `other-attempt`). |
-| `AGENT_BROKER_UNAVAILABLE` | The broker could not run the operation (internal failure, or `busy`).                                                                                    |
+| Code                       | Meaning                                                                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_REQUEST_INVALID`    | Not a request of this protocol: frame, UTF-8, JSON, shape or size.                                                                                                               |
+| `AGENT_REQUEST_REFUSED`    | The request names a field only the broker decides (`details.field`).                                                                                                             |
+| `AGENT_CAPABILITY_INVALID` | No capability, not this Runtime's, or its Turn is not running (`details.reason`: `unknown`, `not-dispatched`, `ended`).                                                          |
+| `AGENT_SCOPE_REFUSED`      | Outside the Turn's scope (`details.reason`: `operation-not-in-scope`, `other-specification`, `task-not-in-scope`, `task-scope-read-only`, `workspace-changed`, `other-attempt`). |
+| `AGENT_BROKER_UNAVAILABLE` | The broker could not run the operation (internal failure, or `busy`).                                                                                                            |
 
 Every message says what the agent can do and never carries the capability or an absolute path.
 
@@ -214,8 +217,59 @@ Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
 | Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`                                                                                                                                                                                 |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`                                                                                                                                                     |
 | `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget` (a Task subject: notes about its Task) |
+
+**Task scope** ([ADR 0026](../decisions/0026-agent-step-execution.md#scope-of-an-attempt), issue
+360). A Task subject's attempt may change its Task's main document `task.md` (the Task's scope, the
+whole document, never a heading) only when its step declares `taskScope: edit`
+([workflow definitions](../workflow/workflow-definitions-and-gates.md)); otherwise `task.md` is
+read-only for the attempt. It is one more fact the Engine reads from the pinned step definition into
+the binding (`taskScopeEditable`, like `producesTasks`), never inferred from an archetype or profile
+name. The scope carries it as `taskScope: read-only | editable` (Task subject only), and
+`scope.describe` answers it. Every other write of the attempt is unchanged: other and new Task
+documents, notes and the finish.
+
+- **Engine (authoritative).** Admission of a Task document change (`specs/documents/write/task-scope.ts`)
+  judges a plan that writes or removes a Task's required document (`isRequiredDocument`, the
+  resolved document, not the request's id; a batch save that names it is judged whole) under an
+  owned execution. It asks the workflow through the port `SpecFlowEngine.agentTaskScopeWrite`
+  (`workflow/agent/scope/execution.ts`: the execution's durable intent, the attempt journal, the
+  pinned step), and refuses with `DOCUMENT_PROTECTED` and `details.cause`:
+  - `task-scope-read-only`: a Task attempt's own Task, its step does not declare `taskScope: edit`;
+  - `task-scope-not-own`: a Task attempt and any other Task, whatever its step declares; or a
+    Specification attempt and a Task that is not a draft its producing step owns in its active
+    attempt (`assertAgentDraftTask`, the rule the broker applies to a draft's documents);
+  - `task-scope-unresolved`: the execution, the attempt journal or the pinned step cannot be
+    resolved, or the Engine has no `agentTaskScopeWrite` port (no workflow composed), so the rule
+    cannot be checked. That state should never exist, so the write is refused, never admitted.
+
+  The owner's writes (no owned execution) are never judged by it. An ad-hoc Turn's write (no
+  attempt) is admitted when the port answers that no attempt owns the execution; without the port it
+  is refused like any agent write (`task-scope-unresolved`). A `produces: tasks` step's write of its
+  own drafts' `task.md` is admitted. Accepting the initial content of `task.md` (`accept-initial`) is
+  judged the same way: its plan names the document even though only the registry changes, so a
+  planner accepts its own drafts' `task.md` and a Task attempt without `taskScope: edit` cannot
+  accept its read-only one.
+
+- **Broker (early).** `admitAgentOperation` refuses `documents.save`, `documents.classify` or
+  `documents.accept-initial` naming
+  the document `task` of the scope's Task with `AGENT_SCOPE_REFUSED`, reason `task-scope-read-only`,
+  before the Engine runs. Both messages say that `task.md` is the Task's scope and read-only in this
+  step, to put results in another Task document (`specs documents add`/`save`) or an agent note
+  (`notes add`), and to ask the owner to change the scope.
+
+Every other path by which a Task's own agent could change `task.md` was already closed: a create at
+the path `task.md` (path conflict) or of a second `task` document, folders, classify (refused for a
+Task container), authoring and `tasks.*` (not in a Task scope), rename, delete and move (not broker
+operations; the required document cannot be renamed or deleted), notes and the finish payload (no
+document content). A direct edit of `task.md` or `task.yaml` in the checkout is refused at the finish
+(`WORKFLOW_ENGINE_FILE_EDITED`, `WORKFLOW_UNREGISTERED_DOCUMENTS`) and blocks later agent starts, so
+the attempt commit, Retry commit, Confirm, Reject and Take over never carry it; the owner alone can
+commit it, where it shows as changed outside SpecFlow. **Limitation:** with Git disabled the Engine
+attributes no file changes by design, so a direct edit of `task.md` is not detected; the brief's rule
+and the write refusal still apply. An owner HTTP route called from an agent process is the owner's
+authentication mode's responsibility and out of this scope.
 
 `notes.add` records an agent note ([ADR 0031](../decisions/0031-agent-notes.md)): a capability of
 its own, independent of code modification, in every attempt scope and in the ad-hoc scope (a Session
@@ -257,7 +311,7 @@ set, every command is placed before its action runs:
 - `READ_ONLY_FORMS`: a command that is a local read only in its read-only form, with the options it
   may be given: `docs check` with none. Any other option given (`docs check --write` regenerates the
   index) refuses it with `AGENT_SCOPE_REFUSED`, naming the option and the read-only form;
-- `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify`,
+- `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify|accept-initial|authoring`,
   `tasks create|edit|remove`, `workflow finish` (optionally `--changed <path>` or `--no-changes`;
   without either SpecFlow takes the changed files it detects), sent to the broker;
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
@@ -275,6 +329,12 @@ command is denied with its size, the limit and `--content-file` as the remedy), 
 relative to the Specification folder, and that SpecFlow's own records (the Specification's
 `specification.yaml`, `.execution/**`, `tasks/index.yaml` and `tasks/<id>/task.yaml`) change during
 the attempt and are committed by SpecFlow, so the agent never edits, reverts or declares them.
+For a step that produces Tasks, after the `--tasks-file` example it says that a draft's `summary` is
+one line and its scope is its `task.md`, written with `tasks create --content-file` or
+`specs documents save ... --task`, or accepted as generated with `specs documents accept-initial
+... --task`; when the step declares `drafts` exit gates (`StepContext.finish.tasks.draftGates`) it
+lists their conditions, says that a refused finish applies nothing and names the Tasks to fix, and,
+for a `content: non-baseline` gate, that a Task only the `--tasks-file` creates is not written.
 
 **Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
 `header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
@@ -292,6 +352,18 @@ type catalogue, the template ids and what the Specification archetype requires
 (`document-registration`) only for a Specification subject whose scope may register or classify a
 document; a Task subject with that scope gets one line pointing to `workflow context` for the types;
 neither when the scope may not register or classify. The scope itself never changes with this.
+
+**Task scope (#359).** For a Task subject, `task` names `task.md` as the Task's scope and the
+source of truth for what to do and when it is done, to read first: its path, revision and content
+state (`initial content only` while it holds the text SpecFlow generated from the title and summary,
+else `authored` after writing or accepting it), taken from the Task document at the path of the first `task-context` entry, where
+the Engine always puts the whole `task.md`
+([effective context](../workflow/workflow-tasks.md#effective-context)). The summary stays inline as
+the Task's one-line label, with a line saying it is not the scope and that `task.md` applies where they
+differ. `task.md` is a reference, never inlined. The section also says whether the step may change
+`task.md` (the scope's `taskScope`): read-only (do not save or edit it; results go to another Task
+document or an agent note; ask the owner to change the scope) or editable (save it with the revision
+read).
 
 **Agent notes.** `notes` shows the agent notes of the step context (`StepContext.notes`, ADR 0032
 "Delivery to agents"): the open notes about the subject (a Task step: about its Task; a Specification
@@ -364,6 +436,12 @@ Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 
 | delivered earlier, not in this Turn's brief                                                         | withdrawn by name in the `delivery` notice ("No longer applies") |
 | uncertain (sent by a Turn the model never answered), in this Turn's brief                           | sent whole, marked updated under its heading                     |
 | uncertain, not in this Turn's brief                                                                 | withdrawn again by name in the `delivery` notice                 |
+
+A change of `task.md` (a new revision) changes `task` (its revision), `task-context` (the file's
+digest, and with it the context digest) and `documents`, so the next Turn sends the three again
+marked updated. The registry belongs to the Session's native conversation, not to an attempt or a
+step, so this holds the same for the next Turn of the attempt, a retry and another step that reuses
+the Session (`sessionGroup`).
 
 The `delivery` notice follows the header: which sections are left out (each still applies) and the
 read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full

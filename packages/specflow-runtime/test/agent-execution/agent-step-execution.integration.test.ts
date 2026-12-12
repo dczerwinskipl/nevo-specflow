@@ -203,6 +203,8 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
       taskId: 'api',
       title: 'API',
       type: 'implementation',
+      // Its scope written as it is drafted: the Breakdown's drafts gate (#361) needs it.
+      document: '# API\n\n## Scope\n\nThe routes of the API.\n',
     });
     seen.otherStep = await send('finish-other', {
       name: 'workflow.finish',

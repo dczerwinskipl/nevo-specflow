@@ -5,6 +5,7 @@ import {
   type CreateContextSessionResult,
   type SessionAssociationRead,
   type SessionListArchived,
+  type SessionListOrder,
   type SessionListPage,
 } from '@nevo/specflow-contracts/sessions';
 import { asApiError, createApiTransport } from '../../../api';
@@ -13,7 +14,11 @@ import { sessionErrorCodes } from '../managed/api';
 /** The Session list read a Specification's Sessions list pages through (`GET /api/sessions`). */
 export interface SpecificationSessionListQuery {
   specId: string;
+  /** Only the Sessions associated with this Task of the Specification. */
+  taskId?: string;
   archived: Exclude<SessionListArchived, 'include'>;
+  /** Absent: the creation order (the list's default). */
+  order?: SessionListOrder;
   cursor?: string;
   limit?: number;
 }
@@ -26,7 +31,10 @@ export interface SpecificationSessionListQuery {
 export interface SessionAssociationsApi {
   /** `GET /api/sessions/:sessionId/association`. */
   association(sessionId: string, signal?: AbortSignal): Promise<SessionAssociationRead>;
-  /** `GET /api/sessions?specId=&archived=&cursor=`: one page, possibly empty while a cursor remains. */
+  /**
+   * `GET /api/sessions?specId=&taskId=&archived=&order=&cursor=`: one page, possibly empty while
+   * a cursor remains.
+   */
   list(query: SpecificationSessionListQuery, signal?: AbortSignal): Promise<SessionListPage>;
   /** `POST /api/specs/:specId/sessions`: a Session associated with the Specification. */
   createInSpecification(
@@ -62,12 +70,14 @@ export function createSessionAssociationsApi(http: HttpRequestClient): SessionAs
         signal,
         isValid: sessionValidators.association,
       }),
-    list: ({ specId, archived, cursor, limit }, signal) =>
+    list: ({ specId, taskId, archived, order, cursor, limit }, signal) =>
       api.get('/api/sessions', {
         signal,
         params: {
           specId,
+          ...(taskId ? { taskId } : {}),
           archived,
+          ...(order ? { order } : {}),
           ...(cursor ? { cursor } : {}),
           ...(limit ? { limit } : {}),
         },

@@ -128,9 +128,38 @@ function stepIssues(
     issues.push(invalid(`${at}/produces`, 'Only a Specification workflow produces Tasks.'));
   }
 
-  issues.push(...gateIssues(step, at));
+  if (step.annotations.taskScope !== undefined && subject !== 'task') {
+    issues.push(
+      invalid(
+        `${at}/taskScope`,
+        "Only a step of a Task workflow can let its agent change the Task's scope (task.md). Remove `taskScope`.",
+      ),
+    );
+  }
+
+  issues.push(...gateIssues(step, at), ...draftsGateIssues(step, at));
 
   return issues;
+}
+
+/**
+ * A `drafts` gate judges the draft Tasks a finish leaves its step owning, so it is valid only as an
+ * exit gate of a step that produces Tasks (which only a Specification workflow has). Anywhere else
+ * (an entry gate, a step that produces nothing, a Task workflow) it is a definition error.
+ */
+function draftsGateIssues(step: WorkStep, at: string): DefinitionIssue[] {
+  const producing = step.annotations.produces === 'tasks';
+
+  return stepGates(step).flatMap(({ gate, location }) =>
+    gate.scope === 'drafts' && (!producing || location.startsWith('/entryGates/'))
+      ? [
+          invalid(
+            `${at}${location}/scope`,
+            'Only an exit gate of a step that produces Tasks can look at its drafts (`scope: drafts`).',
+          ),
+        ]
+      : [],
+  );
 }
 
 /** The gates of a step with their location in it (`/entryGates/<n>` or `/exitGates/<n>`). */

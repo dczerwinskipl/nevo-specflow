@@ -7,10 +7,12 @@ import {
 } from '@nevo/specflow-engine';
 import type { CurrentSpecWorkflow } from '@nevo/specflow-contracts/specs/overview';
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
-import type {
-  ActiveWork,
-  WorkspaceAttention,
-  WorkspaceTaskGroup,
+import {
+  attentionPlacementOf,
+  type ActiveWork,
+  type RecentResults,
+  type WorkspaceAttention,
+  type WorkspaceTaskGroup,
 } from '@nevo/specflow-contracts/specs/workspace';
 
 import {
@@ -42,6 +44,7 @@ import {
   type AgentTurnActivity,
   type AgentTurnActivitySource,
 } from './active-works';
+import { workspaceRecentResultsOf } from './recent-results';
 
 /** The shape of the Specification workspace `tasks` section (the Specs feature consumes it). */
 export type WorkspaceTasksSection =
@@ -57,6 +60,7 @@ export type WorkspaceTasksSection =
         readonly attention: WorkspaceAttention[];
         readonly overview: TaskOverview;
         readonly activeWorks: ActiveWork[];
+        readonly recentResults: RecentResults;
       };
     }
   | {
@@ -126,8 +130,8 @@ export function workspaceAttentionOf(
 /**
  * The workspace `tasks` section (the Overview's Tasks) of one Engine reading (`tasks: 'all'`): the
  * configured grouping with a per-row attention mark, the progress with cancelled and on hold apart,
- * the attention projection, and the Overview summary (its Tasks as the Tasks page rows) with
- * Now's explanation when the Specification is stuck. Pure.
+ * the attention projection, the Overview summary (its Tasks as the Tasks page rows) with Now's
+ * explanation when the Specification is stuck, and the newest completed results. Pure.
  */
 export function workspaceTasksOf(
   basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
@@ -195,6 +199,7 @@ export function workspaceTasksOf(
         ],
         overview: overviewOf(board, stuck),
         activeWorks: active.works,
+        recentResults: workspaceRecentResultsOf(basis),
       },
     },
     preparationState: basis.reading.preparation,
@@ -297,24 +302,30 @@ export function createEngineWorkspaceTasks(
 }
 
 /**
- * The Requires attention items open agent attempts add (`attempt-interrupted`,
- * `attempt-outcome-unknown`: the Specification's own and its Tasks'), from the same reading as the
- * workspace `tasks` section, for the Specifications list row (dogfood round 5, D9): an interrupted
- * attempt needs the owner there as on the Overview. `undefined` when the Tasks cannot be read now.
+ * A Specifications list row's open attempts (dogfood round 5, D9), from the same reading as the
+ * workspace `tasks` section: the Requires attention items they add (`attempt-interrupted`,
+ * `attempt-outcome-unknown`: the Specification's own and its Tasks'), so an interrupted attempt
+ * needs the owner there as on the Overview, and the Tasks' active works, so the row counts the
+ * running Tasks as the Overview's Now does. `undefined` when the Tasks cannot be read now.
  */
-export function createEngineAttemptAttention(
+export function createEngineRowAttempts(
   source: TaskEngine,
   agentTurns?: AgentTurnActivitySource,
-): (specId: string) => Promise<WorkspaceAttention[] | undefined> {
+): (
+  specId: string,
+) => Promise<{ attention: WorkspaceAttention[]; works: ActiveWork[] } | undefined> {
   const tasks = createEngineWorkspaceTasks(source, agentTurns);
 
   return async (specId) => {
     const { section } = await tasks(specId);
 
     return section.state === 'available'
-      ? section.data.attention.filter(
-          (item) => item.code === ATTEMPT_INTERRUPTED || item.code === ATTEMPT_OUTCOME_UNKNOWN,
-        )
+      ? {
+          attention: section.data.attention.filter(
+            (item) => item.code === ATTEMPT_INTERRUPTED || item.code === ATTEMPT_OUTCOME_UNKNOWN,
+          ),
+          works: section.data.activeWorks,
+        }
       : undefined;
   };
 }
@@ -322,7 +333,7 @@ export function createEngineAttemptAttention(
 /**
  * The Specs list facts of one Specification's execution (`OverviewExecutionRecord` of the Specs
  * feature): its Task progress, where its workflow run stands, how many attention items it has and
- * the first of them as the Overview's Requires attention lists it (the same record, with the titles
+ * the one it leads with (`overviewExecutionOf`: the same record as the Overview's, with the titles
  * of the Tasks it names).
  */
 export interface OverviewExecutionFacts {
@@ -390,11 +401,19 @@ export function overviewWorkflowOf(listing: SpecificationListing): CurrentSpecWo
 }
 
 /**
- * The list facts of one listing: its first attention item as the Overview's record
- * (`workspaceAttentionOf`), with the titles of the Tasks it names. Pure.
+ * The list facts of one listing: its lead attention item as the Overview's record
+ * (`workspaceAttentionOf`), with the titles of the Tasks it names. Agent launch settings
+ * (`attentionPlacementOf` `launch-dialog`: a missing model or provider) are the agent start
+ * dialog's, never the list's attention (owner decision Q2), so they are neither counted nor led
+ * with. The lead is the first item the Overview shows as Needs you, else the first counted. Pure.
  */
 export function overviewExecutionOf(listing: SpecificationListing): OverviewExecutionFacts {
-  const first = listing.attention[0];
+  const counted = listing.attention.filter(
+    (item) => attentionPlacementOf({ code: item.reason }) !== 'launch-dialog',
+  );
+  const first =
+    counted.find((item) => attentionPlacementOf({ code: item.reason }) === 'needs-you') ??
+    counted[0];
   const titles = listing.taskTitles;
   const named = first
     ? [...(first.subject.kind === 'task' ? [first.subject.taskId] : []), ...itemTaskIds(first)]
@@ -410,7 +429,7 @@ export function overviewExecutionOf(listing: SpecificationListing): OverviewExec
   return {
     progress: { completed: listing.progress.completed, total: listing.progress.total },
     workflow: overviewWorkflowOf(listing),
-    attention: listing.attention.length,
+    attention: counted.length,
     ...(first
       ? {
           firstAttention: {

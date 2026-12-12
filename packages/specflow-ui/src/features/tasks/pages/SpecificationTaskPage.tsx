@@ -18,12 +18,15 @@ import {
 } from '../../../app/navigation/ApplicationLocation';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { unreadableCauseOf, unreadableCopy } from '../../../shared/unreadable/unreadable';
+import { backParentTitleKey } from '../../../app/navigation/backParent';
 
 export interface SpecificationTaskPageProps {
   readonly specId: string;
   readonly taskId: string;
   readonly taskState: ReturnType<typeof useSpecificationTask>;
-  /** Returns to the Task's parent, the Specification's Tasks (the route resolves it). */
+  /** Where the Task was opened from: its Back and its trail's parent crumb name it. */
+  readonly parent?: 'overview' | 'tasks';
+  /** Returns to the Task's parent (the route resolves how: a step back or a navigation). */
   readonly onBack: () => void;
 }
 
@@ -32,14 +35,16 @@ export function SpecificationTaskPage({
   specId,
   taskId,
   taskState,
+  parent = 'tasks',
   onBack,
 }: SpecificationTaskPageProps) {
   const { t } = useTranslation();
   const workspaceLabels = useWorkspaceLabels(taskId);
   const back = {
-    label: t('navigation.backTo', { parent: t('specification.viewTasks') }),
+    label: t('navigation.backTo', { parent: t(backParentTitleKey[parent]) }),
     onBack,
   };
+  const trailParent = { id: parent, onNavigate: onBack };
   // Why the read failed, in plain words; an answer for another Task is an unexpected failure.
   const failed = unreadableCopy(taskState.isError ? unreadableCauseOf(taskState.error) : 'failed');
   if (
@@ -51,6 +56,7 @@ export function SpecificationTaskPage({
         task={mapFullTaskResponse(taskState.data)}
         specId={specId}
         back={back}
+        trailParent={trailParent}
         stale={taskState.isError}
         onRetry={() => void taskState.refetch()}
         reload={async () => {
@@ -76,6 +82,7 @@ export function SpecificationTaskPage({
                 specId={specId}
                 view="task"
                 detailLabel={taskId}
+                parent={trailParent}
               />
             }
           />

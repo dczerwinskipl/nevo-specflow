@@ -199,8 +199,12 @@ describe('tasks and workflow against a real project', () => {
       };
     }>(await cli(root, ['workflow', 'context', specId, '--task', 'build', '--json']));
     expect(context.agent.documents.map((document) => document.id)).toContain('overview');
-    expect(context.agent.taskContext.entries[0]).toMatchObject({ ref: 'overview' });
-    expect(context.agent.taskContext.entries[0]?.sha256).toMatch(/^[0-9a-f]{64}$/u);
+    // The list names only the overview; task.md, the Task's scope, is always read first (#359).
+    expect(context.agent.taskContext.entries.map((entry) => entry.ref)).toEqual([
+      'task',
+      'overview',
+    ]);
+    expect(context.agent.taskContext.entries[1]?.sha256).toMatch(/^[0-9a-f]{64}$/u);
 
     const finished = await cli(root, [
       'workflow',

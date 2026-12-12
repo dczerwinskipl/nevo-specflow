@@ -41,7 +41,7 @@ The Engine owns workflow definitions, pinned revisions, runs, transitions, gates
 ### Run position and next-step certainty
 
 - **Projection:** subject, pinned workflow (or start candidate), `not-started`/`ready`/`active`/`waiting`/`blocked`/`terminal` position, last handoff, allowed actions and terminal abandonment attribution.
-- **Outline:** `stepCount` and 1-based step positions follow the **definition**, not runtime progress; runs can branch or loop.
+- **Outline:** `stepCount` and 1-based step positions follow the **definition**, not runtime progress; runs can branch or loop. `steps` lists every declared step in declared order with its `kind` (`work` | `wait`) and position; the Engine derives no phase from it (phases, such as preparation before the one wait step, are UI presentation and never derived from step names).
 - **Certainty:** `current` is absent before start/after terminal. `next` exists only if all possible transitions reach the same step; before start it is the entry. `tasksStep` is the first certainly reachable `produces:tasks` step without branch/terminal edge.
 
 ### Agent option, agent attempt and project hold
@@ -86,6 +86,7 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
 
 - **Scope:** `taskAuthoring` appears only for one non-broken Task. Engine `context` entries are `resolved`, `unresolved` or `awaited`; `artifact:true` marks an expected process artifact.
 - **Default:** without explicit context, require `task.md`, other Task documents and registered Specification overview. `defaultEntries` is Engine's read-time default; `context:null` resets to it, not to UI-calculated rules.
+- **`task.md` first:** `entries` always start with the whole `task.md`, required, also for an explicit list that leaves it out or makes it optional ([effective context](workflow-tasks.md#effective-context)); the UI shows that row locked.
 - **Dependencies:** `dependencyCandidates` gives ordered Tasks and `dependency`/`would-create-cycle`/`cancelled`/`broken` refusals. Empty when editing is unavailable; UI never approximates graph checks.
 
 ## Start, finish, return, wait and Abandon

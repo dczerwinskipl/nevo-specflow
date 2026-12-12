@@ -1,4 +1,4 @@
-import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
+import { isWholeTaskDocumentEntry, TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
 import { OVERVIEW_DOCUMENT_ID } from '../../specs/document-rules/protection';
 import { describeSectionCandidates } from '../../specs/documents/sections';
 import { contextKey } from '../../tasks/resource/codec';
@@ -31,7 +31,7 @@ export async function effectiveTaskTypesOf(
   return effectiveTaskTypes(binding ? { binding } : {});
 }
 
-/** The context a Task's steps read: its explicit list, or the default one. */
+/** The context a Task's steps read: its explicit list (`task.md` first), or the default one. */
 export interface EffectiveContext {
   readonly entries: readonly TaskContextEntry[];
   /** No explicit list: the default context (an edit writes it out). */
@@ -39,8 +39,9 @@ export interface EffectiveContext {
 }
 
 /**
- * The effective context of a Task: its explicit list, or else the default one
- * (`defaultContextOf`). Every start, gate and projection reads this list.
+ * The effective context of a Task: its explicit list with `task.md` first
+ * ({@link withTaskDocumentFirst}), or else the default one (`defaultContextOf`, which starts with
+ * it). Every start, gate and projection reads this list.
  */
 export async function effectiveContextOf(
   dependencies: Pick<WorkflowDependencies, 'references'>,
@@ -48,8 +49,46 @@ export async function effectiveContextOf(
   manifest: Pick<TaskManifest, 'documents' | 'context'>,
 ): Promise<EffectiveContext> {
   return manifest.context
-    ? { entries: manifest.context, isDefault: false }
+    ? { entries: withTaskDocumentFirst(manifest.context), isDefault: false }
     : { entries: await defaultContextOf(dependencies, specId, manifest), isDefault: true };
+}
+
+/**
+ * `task.md` is the Task's scope (#359): a context list reads the whole document first, required,
+ * exactly once, whatever the list says. A list that lacks it gets it in front; one that names it
+ * elsewhere, optional or twice gets it moved to the front as one required entry (a note it had is
+ * kept; an `artifact` mark is dropped, the main document always exists). Entries naming a section of
+ * `task.md` stay where they are, and every other entry is kept as the same object. A rule of reading:
+ * a stored list is never rewritten for it. A list that already holds it so is returned as it is.
+ * The entry is outside the budget of explicit entries (`TASK_CONTEXT_ENTRIES_MAX`), so a list at the
+ * budget without it reads as one entry longer, and an edit may write that effective list back.
+ */
+export function withTaskDocumentFirst(
+  entries: readonly TaskContextEntry[],
+): readonly TaskContextEntry[] {
+  const listed = entries.filter(isWholeTaskDocumentEntry);
+  const [first] = entries;
+  if (
+    first !== undefined &&
+    listed.length === 1 &&
+    first === listed[0] &&
+    first.required &&
+    !(first.kind === 'task-document' && first.artifact === true)
+  ) {
+    return entries;
+  }
+
+  const note = listed.find((entry) => entry.note !== undefined)?.note;
+
+  return [
+    {
+      kind: 'task-document',
+      id: TASK_MAIN_DOCUMENT.id,
+      required: true,
+      ...(note !== undefined ? { note } : {}),
+    },
+    ...entries.filter((entry) => !isWholeTaskDocumentEntry(entry)),
+  ];
 }
 
 /**
@@ -115,6 +154,22 @@ export async function unresolvedContext(
   return validateTaskContext({ documents: manifest.documents, context: list }, lookup).filter(
     (issue) => checked.has(issue.entry),
   );
+}
+
+/**
+ * The issues of a create or an edit by their position in the list it writes (`listed`), not in the
+ * effective list, which may have `task.md` put first ({@link withTaskDocumentFirst} keeps every other
+ * entry as it is). An issue of an entry the list does not hold keeps its position.
+ */
+export function atListedPositions(
+  listed: readonly TaskContextEntry[] | undefined,
+  issues: readonly TaskContextIssue[],
+): TaskContextIssue[] {
+  return issues.map((issue) => {
+    const index = listed?.indexOf(issue.entry) ?? -1;
+
+    return index < 0 ? issue : { ...issue, index };
+  });
 }
 
 function describeEntry(issue: TaskContextIssue): string {

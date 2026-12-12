@@ -178,6 +178,7 @@ describe('fingerprint', () => {
       expectedRevision: 'r',
       expectedAuthoringRevision: 'm',
     },
+    { action: 'accept-initial', documentId: 'a', expectedRevision: 'r' },
   ];
 
   it('is a stable sha256 and differs between actions', () => {
@@ -258,6 +259,17 @@ describe('fingerprint', () => {
     expect(
       new Set([base, ...variants].map((request) => fingerprintDocumentChange(request))).size,
     ).toBe(5);
+  });
+
+  it('distinguishes the accepted document and its read revision', () => {
+    const base = { action: 'accept-initial', documentId: 'a', expectedRevision: 'r' } as const;
+    expect(
+      new Set(
+        [base, { ...base, documentId: 'b' }, { ...base, expectedRevision: 's' }].map((request) =>
+          fingerprintDocumentChange(request),
+        ),
+      ).size,
+    ).toBe(3);
   });
 
   it('ignores the order of a batch save and the catalogue revision, keeps the order of a create', () => {

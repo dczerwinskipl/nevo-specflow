@@ -10,16 +10,21 @@ export { WorkflowHistoryEntry } from './execution/agent/WorkflowHistoryEntry';
 export type { WorkflowTimelineEntry } from './execution/agent/workflowTimeline';
 export { historyDay } from './execution/agent/AgentAttemptHistory';
 export { SpecificationNow } from './execution/specification/SpecificationNow';
+export { NOW_STALE_REASON_ID } from './execution/now/nowStale';
 export type { AttemptRef } from './execution/StartBlockerLines';
 export type { FeedbackRef } from './execution/feedback/feedbackRef';
 export { feedbackStack } from './execution/feedback/feedbackStack';
 export {
+  SpecificationInspectorHistory,
+  specificationInspectorStack,
+} from './execution/inspector/specificationInspectorStack';
+export type { PushSecondaryStack } from './execution/inspector/workflowInspectorScreen';
+export {
   SpecificationSituation,
-  readyToStartOf,
-  inProgressOf,
+  taskWorkOf,
   type SituationAttention,
 } from './execution/progress/SpecificationSituation';
-export { TaskProgress } from './execution/progress/TaskProgress';
+export { NowTaskProgress, TaskProgress } from './execution/progress/TaskProgress';
 // Run with agent (workflow-execution.md): the agent and model picker of a fresh Session, the dialog
 // and the blocker explanation, also used by Create with an agent.
 export {
@@ -33,3 +38,10 @@ export { useStartedSessionIntent } from './execution/agent/startedSessionIntent'
 export { AgentBlocker } from './execution/agent/AgentBlocker';
 export { agentUnavailableWhy, unavailableAgentOf } from './execution/agent/agentBlockerKey';
 export type { UnavailableAgent } from './execution/agent/agentOption';
+/** The Task screen's extension point: sections other features add to its Secondary. */
+export {
+  taskWorkSections,
+  type TaskWorkSectionContext,
+  type TaskWorkSectionContribution,
+} from './extensions/taskWorkSections';
+export { OPEN_UP_TO, SupportSection } from './authoring/SupportSection';

@@ -2,6 +2,7 @@ import { newRun } from '@nevo/workflow';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { sha256Hex } from '../../hash';
+import { TASK_CONTEXT_ENTRIES_MAX } from '../limits';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { abandonSpecification } from './abandon';
 import { finishStep } from './finish';
@@ -321,6 +322,97 @@ describe('creating and editing Tasks', () => {
         { index: 1, key: 'specification-document:ux', reason: 'not-found' },
         { index: 2, key: 'task-document:notes', reason: 'not-registered' },
       ],
+    });
+  });
+
+  it('names a refused entry by its position in the list sent, though task.md is read first (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const created = await create(dependencies, 'web', {
+      context: [{ kind: 'path', path: 'packages/specflow-engine/src', required: false }],
+    });
+
+    await expect(
+      editTask(dependencies, {
+        specId: SPEC,
+        taskId: 'web',
+        expectedRevision: created.revision,
+        context: [
+          { kind: 'path', path: 'packages/specflow-engine/src', required: false },
+          { kind: 'specification-document', id: 'ux', required: true },
+          { kind: 'task-document', id: 'task', required: false },
+        ],
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_TASK_CONTEXT_UNRESOLVED',
+      unresolved: [{ index: 1, key: 'specification-document:ux', reason: 'not-found' }],
+    });
+    // The stored list stays as written; only its reading puts task.md first.
+    expect(created.task.context).toEqual([
+      { kind: 'path', path: 'packages/specflow-engine/src', required: false },
+    ]);
+  });
+
+  it('keeps the whole task.md outside the context budget, so the effective list of a full one is written back (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const others = Array.from({ length: TASK_CONTEXT_ENTRIES_MAX }, (_, index) => ({
+      kind: 'instructions' as const,
+      text: `Rule ${String(index)}.`,
+      required: true,
+    }));
+    const created = await create(dependencies, 'web', { context: others });
+    expect(created.task.context).toEqual(others);
+
+    // The editor sends the effective list: task.md first, then the full budget, one marked optional.
+    const effective = [
+      { kind: 'task-document' as const, id: 'task', required: true },
+      ...others.map((entry, index) => (index === 0 ? { ...entry, required: false } : entry)),
+    ];
+    const edited = await editTask(dependencies, {
+      specId: SPEC,
+      taskId: 'web',
+      expectedRevision: created.revision,
+      context: effective,
+      actor: owner,
+    });
+    expect(edited.task.context).toEqual(effective);
+
+    await expect(
+      editTask(dependencies, {
+        specId: SPEC,
+        taskId: 'web',
+        expectedRevision: edited.revision,
+        context: [...others, { kind: 'instructions', text: 'One too many.', required: true }],
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(
+        `51 entries besides the whole task.md; the budget is ${String(TASK_CONTEXT_ENTRIES_MAX)} entries`,
+      ) as string,
+    });
+  });
+
+  it('creates a Task with the full budget plus the whole task.md, and refuses one entry over it (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const others = Array.from({ length: TASK_CONTEXT_ENTRIES_MAX }, (_, index) => ({
+      kind: 'instructions' as const,
+      text: `Rule ${String(index)}.`,
+      required: true,
+    }));
+    const full = [{ kind: 'task-document' as const, id: 'task', required: true }, ...others];
+    const created = await create(dependencies, 'web', { context: full });
+    expect(created.task.context).toEqual(full);
+
+    await expect(
+      create(dependencies, 'api', {
+        context: [...others, { kind: 'instructions', text: 'One too many.', required: true }],
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(
+        `51 entries besides the whole task.md; the budget is ${String(TASK_CONTEXT_ENTRIES_MAX)} entries`,
+      ) as string,
     });
   });
 

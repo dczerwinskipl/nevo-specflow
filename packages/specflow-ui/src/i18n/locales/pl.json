@@ -208,7 +208,18 @@
     "attentionSession": "Sesja",
     "answerSessionAction": "Odpowiedz",
     "sessionsHeading": "Sesje",
-    "requiresAttentionHeading": "Wymaga uwagi"
+    "requiresAttentionHeading": "Wymaga uwagi",
+    "staleReadTitle": "Stan z odczytu {{ago}}",
+    "staleReadTitleRecent": "Stan z odczytu sprzed chwili",
+    "staleReadBody": "Runtime nie odpowiedział na ostatnie odświeżenie, więc wszystko na tej stronie mogło się od tego czasu zmienić.",
+    "staleCommandsOff": "Polecenia są wyłączone, dopóki strona nie zostanie odczytana ponownie.",
+    "details": {
+      "title": "Szczegóły",
+      "workflow": "Przepływ pracy",
+      "revision": "Rewizja",
+      "revisionValue": "Wersja {{version}} · {{revision}}",
+      "key": "Klucz"
+    }
   },
   "playground": {
     "title": "UI Playground",
@@ -1704,7 +1715,15 @@
       "associatedTasks_few": "Powiązana z {{count}} zadaniami",
       "associatedTasks_many": "Powiązana z {{count}} zadaniami",
       "associatedTasks_other": "Powiązana z {{count}} zadaniami",
-      "attempt": "Próba {{attempt}}"
+      "emptyTask": "To zadanie nie ma jeszcze sesji",
+      "taskFilter": "Zadanie: {{title}}",
+      "clearTaskFilter": "Pokaż wszystkie sesje",
+      "kind": {
+        "task": "Zadanie",
+        "specification": "Specyfikacja",
+        "adHoc": "Doraźna"
+      },
+      "stepAttempt": "{{step}} · próba {{attempt}}"
     },
     "limits": {
       "windowShortHours": "{{count}} h",
@@ -2278,7 +2297,8 @@
       "starting": "Rozpoczynanie…",
       "failedTitle": "Nie udało się rozpocząć sesji",
       "failedBody": "Twoje wybory zostały zachowane. Spróbuj ponownie.",
-      "configurationBody": "Twoje wybory pozostają zachowane. Odśwież konfigurację przed rozpoczęciem sesji."
+      "configurationBody": "Twoje wybory pozostają zachowane. Odśwież konfigurację przed rozpoczęciem sesji.",
+      "forTask": "Sesja zostanie utworzona dla zadania „{{title}}”: pojawi się w sesjach tego zadania."
     },
     "fields": {
       "effort": "Effort",
@@ -2421,9 +2441,11 @@
       "titleRequired": "Wpisz tytuł.",
       "typeRequired": "Wybierz typ zadania.",
       "summaryLabel": "Podsumowanie",
-      "summaryDescription": "Jedno lub dwa zdania na listę zadań. Szczegóły są w dokumencie zadania (task.md).",
+      "summaryDescription": "Jedno lub dwa zdania na listę zadań. Szczegóły wpisz w Zakresie zadania.",
       "dependsOnLegend": "Zależy od (opcjonalnie)",
-      "create": "Utwórz szkic"
+      "create": "Utwórz szkic",
+      "scopeLabel": "Zakres zadania (opcjonalnie)",
+      "scopeDescription": "Markdown, zapisany jako dokument zadania (task.md). Zostaw puste, aby zacząć od tytułu i podsumowania; zakres możesz napisać później."
     },
     "page": {
       "draft": "Szkic",
@@ -2548,7 +2570,6 @@
       },
       "required": "Wymagany",
       "optional": "Opcjonalny",
-      "alwaysFirst": "Zawsze pierwszy",
       "processArtifact": "Artefakt procesu",
       "awaited": "Oczekiwany: {{ref}} powstaje wcześniej w procesie. Potrzebny, gdy krok startuje.",
       "notFound": "Nie znaleziono: {{ref}} przeniesiono lub usunięto. Wymagany, więc następny krok nie wystartuje, dopóki go nie zastąpisz lub nie usuniesz.",
@@ -2610,7 +2631,8 @@
       "confirmCount_many": "Dodaj {{count}} dokumentów do kontekstu",
       "confirmCount_other": "Dodaj {{count}} dokumentu do kontekstu",
       "noneAvailable": "Wszystkie dokumenty są już w kontekście.",
-      "resultsInContext": "Wszystkie wyniki są już w kontekście."
+      "resultsInContext": "Wszystkie wyniki są już w kontekście.",
+      "showFewer": "Pokaż mniej"
     },
     "dependencies": {
       "none": "Brak zależności: zadanie może wystartować zaraz po zatwierdzeniu.",
@@ -2661,6 +2683,18 @@
       "searchTasks": "Szukaj zadań",
       "searchDocuments": "Szukaj dokumentów",
       "noMatches": "Nic nie pasuje do wyszukiwania."
+    },
+    "scope": {
+      "label": "Zakres zadania",
+      "edit": "Edytuj zakres zadania",
+      "show": "Pokaż zakres zadania",
+      "hide": "Ukryj zakres zadania",
+      "useAsScope": "Akceptuj zakres",
+      "useAsScopeHint": "Zachowaj treść początkową jako zakres tego zadania, bez zmieniania jej.",
+      "using": "Zapisywanie…",
+      "neededToFinish": "Tylko treść początkowa · potrzebny do kroku {{step}}",
+      "neededToStart": "Tylko treść początkowa · potrzebny do rozpoczęcia kroku {{step}}",
+      "useUnavailable": "Użycie jako zakresu jest teraz niedostępne: {{reason}}"
     }
   },
   "workflowExecution": {
@@ -2858,8 +2892,6 @@
         "abandoned": "Porzucono"
       },
       "abandonedBy": "{{at}}, porzucone przez {{actor}}",
-      "goal": "Cel",
-      "showMore": "Pokaż więcej",
       "showLess": "Pokaż mniej",
       "doneWhen": "Gotowe, gdy",
       "doneWhenWith": "Gotowe z wynikiem {{result}}, gdy",
@@ -2868,7 +2900,6 @@
       "returned": "Zawrócono do tego kroku",
       "start": "Rozpocznij: {{step}}",
       "finish": "Zakończ krok",
-      "return": "Wróć do wcześniejszego kroku",
       "finishKept": "Twoje zakończenie jest zachowane: wynik, uwagi i artefakty zostają bez zmian. Zakończ krok wraca do niego.",
       "operationCommitFailed": "{{done}} Jej commit się nie powiódł ({{reason}}): zmiana jest zapisana, ale niezacommitowana, i do tego czasu specyfikacji nie można zamknąć. Ponów commit poleceniem „nevo-specflow specs documents retry {{operationId}}”.",
       "operationCommitRecovery": "{{done}} Jej commit się nie powiódł ({{reason}}) i wymaga odtworzenia: zmiana jest zapisana, ale niezacommitowana, i do tego czasu specyfikacji nie można zamknąć. Ponowienie nie jest możliwe. Sprawdź operację poleceniem „nevo-specflow specs documents status {{operationId}}”, a potem odtwórz ją poleceniem „nevo-specflow specs documents recover {{operationId}}” z --resume, --adopt albo --abandon.",
@@ -2896,15 +2927,11 @@
       "waitReadyToSettle": "Wszystkie zadania są zamknięte. Możesz zakończyć oczekiwanie.",
       "startWorkflow": "Rozpocznij przepływ",
       "operations": "Operacje przepływu",
-      "history": "Historia przepływu",
-      "returnTo": "Wróć do: {{step}}",
-      "restart": "Zacznij od nowa: {{step}}",
+      "rowOperations": "Więcej dla zadania {{title}}",
       "finishAfterGate": "Zakończenie kroku będzie dostępne, gdy ten warunek zostanie spełniony.",
       "finishAfterTasks": "Zakończenie kroku będzie dostępne, gdy każde zadanie zostanie ukończone lub anulowane.",
       "tasksOpen": "Aby zakończyć z wynikiem {{result}}, każde zadanie musi być ukończone lub anulowane. Otwarte: {{tasks}}.",
       "tasksOpenDrafts": "Aby zakończyć z wynikiem {{result}}, pomiń otwarte szkice tego kroku: odznacz {{tasks}} przy kończeniu.",
-      "technicalStep": "Krok {{step}} · {{title}} wersja {{version}}",
-      "technical": "{{title}} wersja {{version}}",
       "openDocument": "Otwórz {{name}}",
       "runWithAgent": "Uruchom z agentem",
       "handToAgent": "Przekaż agentowi",
@@ -2918,10 +2945,7 @@
       "handUnavailable": "Przekazanie agentowi nie jest teraz możliwe: {{why}}.",
       "personActs": "Ten krok wykonuje {{actor}}; możesz śledzić go tutaj.",
       "handoffCommittedAll": "Praca zatwierdzona",
-      "openSession": "Otwórz sesję",
       "sessionGone": "Sesja usunięta",
-      "agentWorking": "Pracuje od {{since}}",
-      "agentWorkingAttempt": "Próba {{attempt}} · pracuje od {{since}}",
       "activityAgentWorking": "Agent pracuje · {{step}}",
       "activityAgentStopping": "Zatrzymywanie agenta · {{step}}",
       "waitingForDependencies": "Czeka na zależności",
@@ -2931,20 +2955,6 @@
       "dependenciesRemaining_other": "Pozostało {{count}} zależności",
       "viewDependencies": "Pokaż zależności",
       "activeWorks": {
-        "heading": "Aktywne w zadaniach",
-        "needYou_one": "{{count}} czeka na Ciebie",
-        "needYou_few": "{{count}} czekają na Ciebie",
-        "needYou_many": "{{count}} czeka na Ciebie",
-        "needYou_other": "{{count}} czeka na Ciebie",
-        "showMore_one": "Pokaż {{count}} więcej",
-        "showMore_few": "Pokaż {{count}} więcej",
-        "showMore_many": "Pokaż {{count}} więcej",
-        "showMore_other": "Pokaż {{count}} więcej",
-        "hiddenNeedYou_one": "({{count}} czeka na Ciebie)",
-        "hiddenNeedYou_few": "({{count}} czekają na Ciebie)",
-        "hiddenNeedYou_many": "({{count}} czeka na Ciebie)",
-        "hiddenNeedYou_other": "({{count}} czeka na Ciebie)",
-        "attempt": "{{step}} · próba {{attempt}}",
         "state": {
           "working": "Agent pracuje",
           "waiting-for-owner": "Czeka na Twoją odpowiedź",
@@ -2958,16 +2968,26 @@
         "time": {
           "working": "{{duration}}",
           "waiting-for-owner": "pytanie {{ago}}",
-          "awaiting-confirmation": "zakończone {{ago}}",
           "interrupted": "zatrzymane {{ago}}",
           "stopping": "{{duration}}",
           "outcome-unknown": "rozpoczęte {{ago}}",
           "owner-working": "rozpoczęte {{ago}}"
-        },
-        "rowAgent": ". {{agent}}. Otwórz jego sesję",
-        "rowAgentTask": ". {{agent}}. Otwórz zadanie",
-        "rowTask": ". Otwórz zadanie"
-      }
+        }
+      },
+      "draftsScopeToFinish_one": "Aby zakończyć, napisz zakres wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_few": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_many": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_other": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "prepareScope": "Przygotuj zakres",
+      "openFirstTask": "Otwórz zadanie",
+      "draftsNeedToFinish": "Aby zakończyć, każde wymienione zadanie musi mieć {{what}}.",
+      "needScope": "zakres",
+      "needDocument": "dokument typu {{type}}",
+      "needWithSection": "{{subject}} z sekcją {{sections}}",
+      "needWithSectionVowel": "{{subject}} z sekcją {{sections}}",
+      "needWithSections": "{{subject}} z sekcjami {{sections}}",
+      "needWritten": "{{subject}}, napisany albo z zaakceptowaną treścią początkową",
+      "needWrittenScope": "{{subject}}, napisany albo z treścią początkową zaakceptowaną jako zakres"
     },
     "blocker": {
       "dependencies_one": "Czeka na {{count}} zależność",
@@ -3011,7 +3031,28 @@
       "hasSections": "{{subject}} ma sekcje {{sections}}",
       "metHidden": " (spełnione)",
       "unmetHidden": " (niespełnione)",
-      "createDocument": "Utwórz dokument {{type}}"
+      "createDocument": "Utwórz dokument {{type}}",
+      "draftsSubject": "Dokument typu {{type}} każdego szkicu zadania",
+      "draftsScopeSubject": "Zakres każdego szkicu zadania",
+      "draftsHaveDocument": "Każdy szkic zadania ma dokument typu {{type}}",
+      "isWritten": "{{subject}} jest napisany",
+      "isWrittenHasSection": "{{subject}} jest napisany i ma sekcję {{sections}}",
+      "isWrittenHasSectionVowel": "{{subject}} jest napisany i ma sekcję {{sections}}",
+      "isWrittenHasSections": "{{subject}} jest napisany i ma sekcje {{sections}}",
+      "initialContentOnly": "jeszcze nie · tylko treść początkowa",
+      "draftsInitialContent_one": "jeszcze nie · {{count}} zadanie ma tylko treść początkową:",
+      "draftsInitialContent_few": "jeszcze nie · {{count}} zadania mają tylko treść początkową:",
+      "draftsInitialContent_many": "jeszcze nie · {{count}} zadań ma tylko treść początkową:",
+      "draftsInitialContent_other": "jeszcze nie · {{count}} zadania mają tylko treść początkową:",
+      "draftsNotMet_one": "jeszcze nie · nie spełnia go {{count}} zadanie:",
+      "draftsNotMet_few": "jeszcze nie · nie spełniają go {{count}} zadania:",
+      "draftsNotMet_many": "jeszcze nie · nie spełnia go {{count}} zadań:",
+      "draftsNotMet_other": "jeszcze nie · nie spełniają go {{count}} zadania:",
+      "draftsShowMore_one": "Pokaż jeszcze {{count}}",
+      "draftsShowMore_few": "Pokaż jeszcze {{count}}",
+      "draftsShowMore_many": "Pokaż jeszcze {{count}}",
+      "draftsShowMore_other": "Pokaż jeszcze {{count}}",
+      "draftsShowLess": "Pokaż mniej"
     },
     "finish": {
       "blocked": {
@@ -3342,22 +3383,11 @@
     },
     "agentAttempt": {
       "sessionFallback": "sesja agenta",
-      "stop": "Zatrzymaj agenta",
-      "stopping": "Zatrzymywanie…",
       "checkOutcome": "Sprawdź wynik",
       "continue": "Wznów agenta",
       "retryStart": "Spróbuj uruchomić ponownie",
       "line": {
-        "working": "Próba {{attempt}} · agent pracuje od {{since}}",
-        "stopping": "Próba {{attempt}} · zatrzymywanie agenta",
-        "unknown": "Próba {{attempt}} · wynik pracy agenta jest nieznany",
-        "sessionMissing": "Próba {{attempt}} · agent się nie uruchomił",
-        "stopped": "Próba {{attempt}} · agent zatrzymał się bez wyniku · {{at}}",
-        "refused": "Próba {{attempt}} · wynik agenta nie został przyjęty",
-        "applying": "Próba {{attempt}} · agent zaproponował wynik",
-        "returnRequested": "Próba {{attempt}} · zażądano powrotu · czekanie na zatrzymanie agenta",
-        "returnStopped": "Próba {{attempt}} · zażądano powrotu · agent się zatrzymał",
-        "waiting": "Próba {{attempt}} · agent pracuje od {{since}} · czeka na Ciebie"
+        "working": "Agent pracuje od {{since}}"
       },
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
@@ -3393,7 +3423,7 @@
       },
       "gone": {
         "title": "Nie można wznowić agenta: jego sesja już nie istnieje.",
-        "body": "SpecFlow nie uruchamia innej sesji w jej miejsce. Przejmij, aby dokończyć krok samodzielnie, albo wróć do wcześniejszego kroku z menu."
+        "body": "SpecFlow nie uruchamia innej sesji w jej miejsce. Przejmij, aby dokończyć krok samodzielnie, albo wróć do wcześniejszego kroku w Przepływie pracy."
       },
       "takeOver": "Przejmij",
       "takingOver": "Przejmowanie…",
@@ -3411,7 +3441,7 @@
       "stopAgain": "Zatrzymaj ponownie",
       "returnNote": "Poproszono o powrót do kroku {{target}}. SpecFlow najpierw zatrzymuje agenta: krok wraca do {{target}} dopiero po zakończeniu jego procesu, więc nic, co jeszcze zapisze, nie zginie ani nie wmiesza się w następną próbę.",
       "returnStopFailed": "SpecFlow nie mógł zatrzymać agenta, więc może on nadal pracować. Powrót do {{target}} czeka, aż agent się zatrzyma.",
-      "returnNextAction": "Agent się zatrzymał. Powrót do {{target}} zostanie zastosowany przy Twojej następnej akcji w tym kroku: wybierz Powrót w menu.",
+      "returnNextAction": "Agent się zatrzymał. Powrót do {{target}} zostanie zastosowany przy Twojej następnej akcji w tym kroku: wybierz Wróć… w Przepływie pracy.",
       "returnRefused": "Powrót do {{target}} nie został zastosowany: {{reason}} ({{code}}). Próba pozostaje bez zmian.",
       "continueDialog": {
         "title": "Kontynuuj: {{step}}",
@@ -3436,7 +3466,6 @@
         "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać."
       },
       "earlierStep": "wcześniejszy krok",
-      "workingNote": "Nie musisz nic robić, dopóki nie skończy.",
       "waiting": {
         "title": {
           "question": "Agent czeka na Ciebie: zadał pytanie.",
@@ -3704,6 +3733,123 @@
       "resultSection": "Wynik",
       "rejectionSection": "Dlaczego wynik odrzucono",
       "loading": "Wczytywanie uwag…"
+    },
+    "nowGrammar": {
+      "groups": {
+        "needs-you": "Czeka na ciebie",
+        "in-progress": "W toku",
+        "next": "Dalej"
+      },
+      "showMore_one": "Pokaż jeszcze {{count}}",
+      "showMore_few": "Pokaż jeszcze {{count}}",
+      "showMore_many": "Pokaż jeszcze {{count}}",
+      "showMore_other": "Pokaż jeszcze {{count}}",
+      "hiddenNeedYou_one": "({{count}} czeka na ciebie)",
+      "hiddenNeedYou_few": "({{count}} czekają na ciebie)",
+      "hiddenNeedYou_many": "({{count}} czeka na ciebie)",
+      "hiddenNeedYou_other": "({{count}} czeka na ciebie)",
+      "changesRequested": "Poproszono o zmiany",
+      "creatingSession": "Tworzę sesję…",
+      "starting": "Uruchamiam…",
+      "stopAgent": "Zatrzymaj agenta",
+      "checkOutcome": "Sprawdź wynik",
+      "reviewResult": "Przejrzyj wynik",
+      "answerQuestion": "Odpowiedz na pytanie",
+      "finishStep": "Zakończ {{step}}…",
+      "resumeAgent": "Wznów agenta",
+      "takeOver": "Przejmij…",
+      "runWithAgent": "Uruchom agenta",
+      "openSession": "Otwórz sesję",
+      "waitsForOutcome": "Czeka, aż wynik {{subject}} będzie znany",
+      "checkoutBlocker": "Agenci czekają na czysty checkout",
+      "checkoutFiles_one": "{{count}} plik bez commitu",
+      "checkoutFiles_few": "{{count}} pliki bez commitu",
+      "checkoutFiles_many": "{{count}} plików bez commitu",
+      "checkoutFiles_other": "{{count}} pliku bez commitu",
+      "commitChanges": "Zrób commit zmian…",
+      "lastCompleted": "Ostatnio ukończone",
+      "earlierResults_one": "{{count}} wcześniejszy wynik",
+      "earlierResults_few": "{{count}} wcześniejsze wyniki",
+      "earlierResults_many": "{{count}} wcześniejszych wyników",
+      "earlierResults_other": "{{count}} wcześniejszego wyniku",
+      "hideEarlier": "Ukryj wcześniejsze",
+      "rejectedBy": "Odrzucone przez: {{actor}}",
+      "specification": "Specyfikacja",
+      "phases": {
+        "preparation": "Przygotowanie",
+        "execution": "Realizacja",
+        "finish": "Zakończenie"
+      },
+      "ofTasksDone_one": "z {{count}} zadania ukończone",
+      "ofTasksDone_few": "z {{count}} zadań ukończonych",
+      "ofTasksDone_many": "z {{count}} zadań ukończonych",
+      "ofTasksDone_other": "z {{count}} zadania ukończonych",
+      "attentionUnreadable": "Nie udało się odczytać części spraw, które mogą na ciebie czekać.",
+      "nextUnreadable": "Nie udało się odczytać gotowych zadań.",
+      "allSettled": "Wszystkie zadania zakończone",
+      "movedOn": "To zadanie zmieniło się od odczytu tej strony, więc nie da się już tego zrobić stąd.",
+      "openTask": "Otwórz zadanie",
+      "startOnTask": "Rozpocznij w zadaniu…",
+      "unknownDetail": "Dopóki wynik nie jest znany, w tym checkoucie nic nie może zostać zapisane. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow.",
+      "viewAll": "Zobacz wszystkie",
+      "viewResult": "Zobacz wynik",
+      "viewFeedback": "Zobacz uwagi",
+      "session": "Sesja",
+      "startHeld": "Start będzie możliwy po zakończeniu bieżącego wykonania."
+    },
+    "inspector": {
+      "title": "Przepływ pracy",
+      "open": "Przepływ pracy",
+      "unavailable": "Nie udało się odczytać przepływu pracy.",
+      "stepsUnavailable": "Nie udało się odczytać kroków tego przepływu pracy.",
+      "stepsLabel": "Kroki",
+      "attempt": "Próba {{attempt}}",
+      "earlierAttempts": "Wcześniejsze próby {{count}}",
+      "possibleOutcomes": "Możliwe wyniki",
+      "you": "Ty",
+      "agentWorking": "Agent pracuje",
+      "youWorking": "Pracujesz nad tym",
+      "personWorking": "{{actor}} pracuje nad tym",
+      "awaitingConfirmation": "Wynik czeka na twoje potwierdzenie",
+      "upcoming": "Następny do rozpoczęcia",
+      "tasksOpen_one": "{{count}} zadanie wciąż otwarte",
+      "tasksOpen_few": "{{count}} zadania wciąż otwarte",
+      "tasksOpen_many": "{{count}} zadań wciąż otwartych",
+      "tasksOpen_other": "{{count}} zadania wciąż otwarte",
+      "continuesWhenDone": "Przejdzie dalej, gdy wszystkie zadania będą wykonane lub anulowane.",
+      "proposal": "Agent zakończył z wynikiem",
+      "decideInNow": "Potwierdź albo odrzuć go w sekcji Teraz.",
+      "finish": "Koniec",
+      "returnedHere": "Cofnięte do tego kroku",
+      "inPreviousAttempt": "{{result}} w poprzedniej próbie",
+      "arrivedAfter": "Po wyniku {{result}} w kroku {{step}}",
+      "arrivedReturnFrom": "Po cofnięciu z kroku {{step}}",
+      "arrivedReturn": "Po cofnięciu",
+      "arrivedRejected": "Po odrzuceniu wyniku",
+      "endReturned": "Cofnięte do kroku {{step}}",
+      "endAbandoned": "Zakończone bez wyniku",
+      "endTakenOver": "Przejęte",
+      "endEnded": "Zakończone",
+      "returnTo": "Wróć do kroku {{step}}…",
+      "returnEarlier": "Wróć do wcześniejszego kroku…",
+      "startAgain": "Zacznij od nowa: {{step}}…",
+      "returnHeld": {
+        "stale": "Teraz niedostępne: poczeka, aż stronę uda się odczytać ponownie.",
+        "attempt-commit": "Teraz niedostępne: poczeka, aż praca agenta zostanie zatwierdzona.",
+        "agent-stopping": "Teraz niedostępne: poczeka, aż agent się zatrzyma.",
+        "outcome-unknown": "Teraz niedostępne: poczeka, aż wynik agenta będzie znany.",
+        "return-requested": "Powrót jest już zlecony; zadziała, gdy agent się zatrzyma."
+      },
+      "attemptsFailed": "Nie udało się odczytać prób.",
+      "attemptsTruncated": "Najstarsze próby są pominięte.",
+      "history": "Historia wykonania",
+      "details": "Szczegóły techniczne",
+      "detailsIdentifier": "Identyfikator",
+      "detailsVersion": "Wersja",
+      "detailsRevision": "Rewizja",
+      "detailsCopyRevision": "Kopiuj rewizję",
+      "detailsRevisionCopied": "Skopiowano rewizję",
+      "detailsRevisionCopyFailed": "Nie udało się skopiować rewizji"
     }
   },
   "taskOverview": {
@@ -3748,17 +3894,7 @@
       }
     },
     "summary": {
-      "allTasks": "Wszystkie zadania",
-      "moreActions": "Zadania: więcej akcji",
-      "showMore_one": "Pokaż jeszcze {{count}}",
-      "showMore_few": "Pokaż jeszcze {{count}}",
-      "showMore_many": "Pokaż jeszcze {{count}}",
-      "showMore_other": "Pokaż jeszcze {{count}}",
-      "moreIn_one": "Pokaż jeszcze {{count}} zadanie: {{group}}",
-      "moreIn_few": "Pokaż jeszcze {{count}} zadania: {{group}}",
-      "moreIn_many": "Pokaż jeszcze {{count}} zadań: {{group}}",
-      "moreIn_other": "Pokaż jeszcze {{count}} zadań: {{group}}",
-      "groupFailed": "Nie udało się odczytać zadań tej grupy. Otwórz stronę Zadania, aby je zobaczyć."
+      "allTasks": "Wszystkie zadania"
     },
     "progress": {
       "tasksDone": "ukończone zadania: {{completed}} z {{total}}",
@@ -3787,7 +3923,19 @@
       "waiting_few": "{{count}} czekają",
       "waiting_many": "{{count}} czeka",
       "waiting_other": "{{count}} czeka",
-      "summary": "{{done}} — {{parts}}"
+      "summary": "{{done}} — {{parts}}",
+      "running_one": "{{count}} wykonywane",
+      "running_few": "{{count}} wykonywane",
+      "running_many": "{{count}} wykonywanych",
+      "running_other": "{{count}} wykonywanego",
+      "ready_one": "{{count}} gotowe",
+      "ready_few": "{{count}} gotowe",
+      "ready_many": "{{count}} gotowych",
+      "ready_other": "{{count}} gotowego",
+      "started_one": "{{count}} rozpoczęte",
+      "started_few": "{{count}} rozpoczęte",
+      "started_many": "{{count}} rozpoczętych",
+      "started_other": "{{count}} rozpoczętego"
     },
     "terminal": {
       "allDone_one": "Zadanie ukończone",
@@ -3827,6 +3975,7 @@
       "holdsUpMore": "wstrzymuje {{ids}} (+{{more}})",
       "holdsFinish": "{{step}} nie może się zakończyć, dopóki to zadanie jest wstrzymane",
       "holdsFinishUnnamed": "krok nie może się zakończyć, dopóki to zadanie jest wstrzymane",
+      "readyToContinue": "Gotowe do kontynuacji",
       "waitingFor": "Czeka na {{ids}}",
       "waitingForCount_one": "Czeka na {{count}} inne zadanie",
       "waitingForCount_few": "Czeka na {{count}} inne zadania",
@@ -3849,9 +3998,7 @@
       "clearGroup": "Wyczyść filtr: {{group}}",
       "clearGroupUnnamed": "Wyczyść filtr grupy",
       "shown": "Widoczne: {{matched}} z {{total}}",
-      "noMatch": "Żadne zadanie nie pasuje do filtra.",
-      "taskColumn": "Zadanie",
-      "statusColumn": "Status"
+      "noMatch": "Żadne zadanie nie pasuje do filtra."
     }
   },
   "documentReading": {
@@ -4272,6 +4419,9 @@
       "reject": "Notatka jest odrzucona.",
       "reopen": "Notatka jest znowu otwarta.",
       "retarget": "Zmieniono, czego dotyczy notatka."
+    },
+    "task": {
+      "title": "Notatki"
     }
   }
 }

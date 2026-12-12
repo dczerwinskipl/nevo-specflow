@@ -143,6 +143,7 @@ describe('agent broker dispatch', () => {
             'documents.create',
             'documents.save',
             'documents.classify',
+            'documents.accept-initial',
             'documents.authoring',
             'notes.add',
             'notes.resolve',
@@ -152,6 +153,80 @@ describe('agent broker dispatch', () => {
           ],
         },
       },
+    });
+  });
+
+  it("refuses a Task attempt's save of task.md unless its step lets it change the scope, and tells it in its scope", async () => {
+    const f = fixture();
+    const taskTurn = (invocationId: string, taskScopeEditable: boolean) => {
+      const handle = f.registry.mint({
+        invocationId,
+        sessionId: 'session-' + invocationId,
+        turnId: 'turn-' + invocationId,
+        specId: 'S1',
+        workspace: '/work/one',
+        scope: deriveAgentScope({
+          kind: 'attempt',
+          specId: 'S1',
+          taskId: 'T1',
+          attemptId: '00000000-0000-4000-8000-000000000003',
+          step: 'implement',
+          attempt: 1,
+          producesTasks: false,
+          taskScopeEditable,
+        }),
+        actor: {
+          class: 'agent',
+          details: { provider: 'claude', model: 'm1', sessionId: 'session-' + invocationId },
+        },
+      });
+      handle.activate();
+
+      return handle;
+    };
+
+    const saveTask = { ...f.saveOf(), taskId: 'T1', documentId: 'task' };
+
+    const readOnly = taskTurn('inv-read', false);
+    expect(
+      await f.dispatcher.handle(f.request(readOnly.value, { name: 'scope.describe' })),
+    ).toMatchObject({ ok: true, value: { scope: { taskId: 'T1', taskScope: 'read-only' } } });
+    expect(await f.dispatcher.handle(f.request(readOnly.value, saveTask))).toMatchObject({
+      ok: false,
+      error: {
+        code: 'AGENT_SCOPE_REFUSED',
+        details: { reason: 'task-scope-read-only', operation: 'documents.save' },
+      },
+    });
+    const refusal = await f.dispatcher.handle(f.request(readOnly.value, saveTask));
+    expect(refusal.ok === false && refusal.error.message).toMatch(
+      /task\.md is the scope of Task T1 and is read-only/,
+    );
+    expect(f.save).not.toHaveBeenCalled();
+    // Its other documents stay writable.
+    expect(
+      await f.dispatcher.handle(f.request(readOnly.value, { ...f.saveOf(), taskId: 'T1' })),
+    ).toMatchObject({ ok: true });
+
+    const editable = taskTurn('inv-edit', true);
+    expect(
+      await f.dispatcher.handle(f.request(editable.value, { name: 'scope.describe' })),
+    ).toMatchObject({ ok: true, value: { scope: { taskScope: 'editable' } } });
+    expect(await f.dispatcher.handle(f.request(editable.value, saveTask))).toMatchObject({
+      ok: true,
+    });
+    expect(f.save.mock.calls.at(-1)!.slice(0, 2)).toEqual(['S1', 'task']);
+
+    // The Engine's own refusal (it resolves the document itself) reaches the agent as it is.
+    f.save.mockRejectedValueOnce(
+      new DocumentError('DOCUMENT_PROTECTED', 'task.md is read-only in this step.', {
+        reason: 'protected',
+        cause: 'task-scope-read-only',
+      }),
+    );
+    expect(await f.dispatcher.handle(f.request(editable.value, saveTask))).toMatchObject({
+      ok: false,
+      error: { code: 'DOCUMENT_PROTECTED', details: { cause: 'task-scope-read-only' } },
     });
   });
 
@@ -363,11 +438,21 @@ describe('agent broker dispatch', () => {
           commit,
         }),
       );
+      const operate = vi.fn<BrokerDocuments['operate']>().mockImplementation((_spec, input) =>
+        Promise.resolve({
+          operationId: input.operationId,
+          revision: 'tree',
+          documents: [],
+          removedDocumentIds: [],
+          folders: [],
+          commit,
+        }),
+      );
       const documents: BrokerDocuments = {
         workspaceOf: () => Promise.resolve('/work/one'),
         create: vi.fn(() => Promise.reject(new Error('unused'))),
         save,
-        operate: vi.fn(() => Promise.reject(new Error('unused'))),
+        operate,
       };
       const assertDraftTask = vi.fn(() =>
         refuseDraft ? Promise.reject(refuseDraft) : Promise.resolve(),
@@ -412,6 +497,7 @@ describe('agent broker dispatch', () => {
           step: 'breakdown',
           attempt: 2,
           producesTasks: true,
+          taskScopeEditable: false,
         }),
         actor: {
           class: 'agent',
@@ -427,7 +513,16 @@ describe('agent broker dispatch', () => {
           operation,
         });
 
-      return { save, assertDraftTask, removeTask, addNote, changeNote, dispatcher, request };
+      return {
+        save,
+        operate,
+        assertDraftTask,
+        removeTask,
+        addNote,
+        changeNote,
+        dispatcher,
+        request,
+      };
     }
 
     const draftSave = {
@@ -444,6 +539,35 @@ describe('agent broker dispatch', () => {
       expect(await f.dispatcher.handle(f.request(draftSave))).toMatchObject({ ok: true });
       expect(f.assertDraftTask).toHaveBeenCalledWith(expect.anything(), 'S1', 'api');
       expect(f.save.mock.calls[0]!.slice(0, 2)).toEqual(['S1', 'task']);
+    });
+
+    it("accepts a draft Task's initial task.md in that Task's registry once the Engine confirms the draft", async () => {
+      const f = attemptFixture();
+      const accepted = await f.dispatcher.handle(
+        f.request({
+          name: 'documents.accept-initial',
+          specId: 'S1',
+          taskId: 'api',
+          documentId: 'task',
+          expectedRevision: 'r1',
+        }),
+      );
+      expect(accepted).toMatchObject({
+        ok: true,
+        value: { operation: 'documents.accept-initial' },
+      });
+      expect(f.assertDraftTask).toHaveBeenCalledWith(expect.anything(), 'S1', 'api');
+      expect(f.operate).toHaveBeenCalledWith(
+        'S1',
+        expect.objectContaining({
+          action: 'accept-initial',
+          kind: 'document',
+          documentId: 'task',
+          expectedRevision: 'r1',
+        }),
+        expect.anything(),
+        'api',
+      );
     });
 
     it('refuses the document of a Task that is not a draft of the step, and writes nothing', async () => {

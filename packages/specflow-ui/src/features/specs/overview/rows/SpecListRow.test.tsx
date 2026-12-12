@@ -150,10 +150,49 @@ describe('SpecListRow situation', () => {
     ).toBe('Waiting for Tasks | Step 6 of 7');
     // The Overview's segmented step track, named for assistive technology.
     expect(screen.getByRole('img', { name: 'Step 6 of 7: Waiting for Tasks' })).toBeTruthy();
-    // The Tasks the owner can start stand with the Task progress, as in the Now.
+    // The Tasks the owner can start stand with the Task progress, in the Now's words.
+    expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe('5 ready');
+  });
+
+  it('counts only work that runs now as running, as the Now does: a started Task that waits is not', () => {
+    // Two Tasks started: one agent works, the other's attempt was interrupted.
+    situation({
+      workflow: waitingForTasks({
+        open: 11,
+        total: 21,
+        inProgress: 2,
+        readyToStart: 2,
+        running: 1,
+      }),
+      classification: { section: 'in-progress' },
+    });
     expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe(
-      '5 ready to start',
+      '1 running · 2 ready',
     );
+    expect(
+      [...document.querySelectorAll('[data-task-progress] [data-progress-segment]')].map((part) =>
+        part.getAttribute('data-progress-segment'),
+      ),
+    ).toEqual(expect.arrayContaining(['info', 'info-subtle']));
+    cleanup();
+
+    // Nothing runs: the started Task is not "in progress".
+    situation({
+      workflow: waitingForTasks({
+        open: 11,
+        total: 21,
+        inProgress: 1,
+        readyToStart: 2,
+        running: 0,
+      }),
+      classification: { section: 'in-progress' },
+    });
+    expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe('2 ready');
+    const tones = [
+      ...document.querySelectorAll('[data-task-progress] [data-progress-segment]'),
+    ].map((part) => part.getAttribute('data-progress-segment'));
+    expect(tones).toContain('info-subtle');
+    expect(tones).not.toContain('info');
   });
 
   it('says a workflow that has not started is not started, never "In preparation"', () => {
@@ -171,7 +210,7 @@ describe('SpecListRow situation', () => {
         workflow: workflowFixtures.agentWorking,
         classification: { section: 'in-progress' },
       }),
-    ).toMatch(/^Break the solution down \| Step 4 of 7 \| Attempt 1 · agent working since /);
+    ).toMatch(/^Break the solution down \| Step 4 of 7 \| Agent working since /);
     cleanup();
     expect(
       situation({

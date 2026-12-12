@@ -25,7 +25,7 @@ const never = () => new Promise<never>(() => undefined);
 
 function renderTaskNow(
   scenario: TaskWorkflowScenario,
-  props: Partial<Pick<TaskNowProps, 'primary' | 'onOpenDocument'>> = {},
+  props: Partial<Pick<TaskNowProps, 'primary' | 'onOpenDocument' | 'onOpenWorkflow'>> = {},
 ) {
   stubLayoutApis();
   const services = createSpecFlowAppServices({
@@ -58,6 +58,7 @@ function renderTaskNow(
       projection={taskWorkflowProjection(scenario)}
       onOpenDocument={props.onOpenDocument ?? vi.fn()}
       {...(props.primary ? { primary: props.primary } : {})}
+      {...(props.onOpenWorkflow ? { onOpenWorkflow: props.onOpenWorkflow } : {})}
     />
   );
 
@@ -70,35 +71,33 @@ function renderTaskNow(
   );
 }
 
-const now = () => screen.getByRole('region', { name: 'Now' });
+/** The compact Task NOW is named by its step (owner, 2026-12-11). */
+const now = (step: string) => screen.getByRole('region', { name: step });
 
 describe('the Task Now block', () => {
-  it('says only where the work goes when the step has no document gates (no empty "Done when")', () => {
+  it('names the step in its heading, never "Then" or an empty "Done when"', () => {
     renderTaskNow('rework');
 
-    expect(now().querySelector('[data-now-done-when]')).toBeNull();
-    expect(within(now()).queryByText(/Done (with .+ )?when/)).toBeNull();
-    expect(within(now()).queryByText(/needed to (finish|start)/i)).toBeNull();
-    expect(within(now()).getByText('Then: Review')).toBeTruthy();
+    expect(now('Implementation').querySelector('[data-now-done-when]')).toBeNull();
+    expect(within(now('Implementation')).queryByText(/Done (with .+ )?when/)).toBeNull();
+    expect(now('Implementation').textContent).not.toContain('Then:');
   });
 
-  it('says what the step is for and what finishes it, with the fix of the unmet gate first', () => {
+  it('keeps the unmet gate and its fix first, without the step goal', () => {
     const onOpenDocument = vi.fn();
     renderTaskNow('implement-gate', { onOpenDocument });
+    const block = now('Implement');
 
-    expect(now().querySelector('[data-now-goal]')?.textContent).toBe(
-      'GoalWrite the code and its tests so the behaviour in task.md works.',
-    );
+    expect(block.querySelector('[data-now-goal]')).toBeNull();
     // An open item, not a warning: the step is being worked on.
-    const gates = within(now()).getByRole('list', { name: 'Done when' });
+    const gates = within(block).getByRole('list', { name: 'Done when' });
     expect(gates.textContent).toBe('task.md has a Verification section · not yet (not met)');
     expect(gates.querySelector('.text-status-attention')).toBeNull();
-    expect(within(now()).getByText('Then: Review')).toBeTruthy();
     expect(
-      within(now()).getByText('Add the Verification section to task.md to finish.'),
+      within(block).getByText('Add the Verification section to task.md to finish.'),
     ).toBeTruthy();
 
-    const actions = now().querySelector<HTMLElement>('[data-slot="workflow-actions"]')!;
+    const actions = block.querySelector<HTMLElement>('[data-slot="workflow-actions"]')!;
     expect(
       within(actions)
         .getAllByRole('button')
@@ -108,69 +107,65 @@ describe('the Task Now block', () => {
     expect(onOpenDocument).toHaveBeenCalledWith('task');
   });
 
-  it('keeps the step id, the workflow revision, a first attempt and Return out of the body', () => {
-    renderTaskNow('implement-gate');
+  it('keeps the step id, the workflow revision, a first attempt and Return in the Workflow inspector', () => {
+    const onOpenWorkflow = vi.fn();
+    renderTaskNow('implement-gate', { onOpenWorkflow });
 
-    const text = now().textContent ?? '';
-    expect(text).toContain('In progress since');
+    const text = now('Implement').textContent ?? '';
+    // Who works on it and since when, in the state line beside the actions.
+    expect(now('Implement').querySelector('[data-now-state-line]')?.textContent).toMatch(
+      /^dominik is working on it · started /,
+    );
     for (const token of ['implement', 'Standard Task', 'rev 1', 'Attempt 1', 'Return']) {
       expect(text).not.toContain(token);
     }
 
-    fireEvent.keyDown(within(now()).getByRole('button', { name: 'Workflow operations' }), {
-      key: 'Enter',
-    });
-    const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Return to Design' })).toBeTruthy();
-    expect(menu.textContent).toContain('Step implement · Standard Task rev 1');
+    // Return moved to the inspector (spec §5.3): nothing is left for a ⋯ menu here.
+    expect(
+      within(now('Implement')).queryByRole('button', { name: 'Workflow operations' }),
+    ).toBeNull();
+    fireEvent.click(within(now('Implement')).getByRole('button', { name: 'Workflow' }));
+    expect(onOpenWorkflow).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the last hand-off as the Specification does: its result, then the step', () => {
+  it('shows the last hand-off and no attempt number by default', () => {
     renderTaskNow('rework');
 
-    const handoff = now().querySelector<HTMLElement>('[data-now-handoff]')!;
-    // One look at every width: the same Last hand-off as the Specification's Now.
+    const handoff = now('Implementation').querySelector<HTMLElement>('[data-now-handoff]')!;
     expect(within(handoff).getByRole('heading', { name: 'Last hand-off' })).toBeTruthy();
-    // The result, then the step, who and when on their own lines.
     expect(
       Array.from(handoff.querySelectorAll('[data-now-handoff-lines] > span')).map(
         (line) => line.textContent,
       )[0],
     ).toBe('Review');
-    // A second attempt is named; the only result leads to Review.
-    expect(now().textContent).toContain('Attempt 2 · in progress since');
-    expect(within(now()).getByText('Then: Review')).toBeTruthy();
+    expect(now('Implementation').textContent).not.toContain('Attempt 2');
   });
 
-  it('says what finishes a step an agent runs, per result, with Restart for the step itself', () => {
+  it('says what finishes a step an agent runs, per result, and leaves Restart to the inspector', () => {
     renderTaskNow('review-agent');
+    const block = now('Review');
 
     // No Finish step for the viewer, yet the step's results are read: only Approved needs a gate.
-    expect(within(now()).queryByRole('button', { name: 'Finish step' })).toBeNull();
-    expect(within(now()).getByRole('list', { name: 'Done with Approved when' }).textContent).toBe(
+    expect(within(block).queryByRole('button', { name: 'Finish step' })).toBeNull();
+    expect(within(block).getByRole('list', { name: 'Done with Approved when' }).textContent).toBe(
       'task.md has a Review notes section · not yet (not met) Open task.md',
     );
-    // The results part ways (done or back to Implementation): no "Then".
-    expect(now().textContent).not.toContain('Then:');
-
-    fireEvent.keyDown(within(now()).getByRole('button', { name: 'Workflow operations' }), {
-      key: 'Enter',
-    });
-    expect(
-      within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Restart Review' }),
-    ).toBeTruthy();
+    expect(block.textContent).not.toContain('Then:');
+    // Restart (Return to the step itself) is the inspector's, not a ⋯ item.
+    expect(within(block).queryByRole('button', { name: 'Workflow operations' })).toBeNull();
   });
 
   it('on hold leads with the hold and its reason, the position secondary, Resume the one action', () => {
     const onPress = vi.fn();
     renderTaskNow('on-hold', { primary: { label: 'Resume', busy: false, onPress } });
+    const block = now('Design');
 
-    const lines = [...now().querySelectorAll('[aria-live="polite"] > p')].map(
+    const lines = [...block.querySelectorAll('[aria-live="polite"] > p')].map(
       (line) => line.textContent,
     );
-    expect(lines).toEqual(['On hold', HOLD_REASON, 'Not started · First step · Design']);
-    expect(now().querySelector('[data-now-goal]')?.textContent).toBe('GoalDesign of the change.');
-    const actions = now().querySelector<HTMLElement>('[data-slot="workflow-actions"]')!;
+    expect(lines).toEqual(['On hold', HOLD_REASON, 'Not started']);
+    expect(block.querySelector('[data-now-goal]')).toBeNull();
+    const actions = block.querySelector<HTMLElement>('[data-slot="workflow-actions"]')!;
     expect(
       within(actions)
         .getAllByRole('button')

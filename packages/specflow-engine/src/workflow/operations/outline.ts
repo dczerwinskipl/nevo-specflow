@@ -11,9 +11,19 @@ export interface OutlineStep {
 }
 
 /**
+ * A declared step of the outline: an {@link OutlineStep} with its kind (`work`: an agent or a person
+ * works on it; `wait`: the run waits for the Specification's Tasks). Display facts only: what the
+ * steps mean (for example a phase) is the client's presentation.
+ */
+export interface OutlineDeclaredStep extends OutlineStep {
+  readonly kind: 'work' | 'wait';
+}
+
+/**
  * Where a run stands among its workflow's steps, in declared order (display facts; a workflow may
  * loop or branch, so this is no execution order):
  * - `stepCount`: how many steps the workflow declares;
+ * - `steps`: every declared step, in declared order, with its kind;
  * - `current`: the step the run is at (active, waiting or ready); absent before the first start and
  *   once the run ended;
  * - `next`: the step a finish of `current` leads to, only when that is certain: every transition of
@@ -26,6 +36,7 @@ export interface OutlineStep {
  */
 export interface WorkflowOutline {
   readonly stepCount: number;
+  readonly steps: readonly OutlineDeclaredStep[];
   readonly current?: OutlineStep;
   readonly next?: OutlineStep;
   readonly tasksStep?: OutlineStep;
@@ -117,6 +128,12 @@ export function outlineOf(
 
   return {
     stepCount: steps.length,
+    steps: steps.map((step, index) => ({
+      step: step.id,
+      title: step.title,
+      kind: step.kind,
+      position: index + 1,
+    })),
     ...(current ? { current } : {}),
     ...(next ? { next } : {}),
     ...(tasksStep ? { tasksStep } : {}),

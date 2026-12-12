@@ -1,4 +1,5 @@
 import {
+  TASK_MAIN_DOCUMENT,
   AgentArchetypeDefinitionFileSchema,
   agentProfilePathProblem,
   checkAgentPermissionRule,
@@ -121,6 +122,8 @@ function parseStep(file: WorkflowDefinitionFile['steps'][number]): WorkflowStep 
       interaction: file.interaction ?? 'autonomous',
       ...(file.produces !== undefined ? { produces: file.produces } : {}),
       ...(file.sessionGroup !== undefined ? { sessionGroup: file.sessionGroup } : {}),
+      // Omitted when absent: a workflow that does not declare it keeps its revision.
+      ...(file.taskScope !== undefined ? { taskScope: file.taskScope } : {}),
       // Omitted when empty: a workflow without gates keeps its revision.
       ...(entryGates.length > 0 ? { entryGates } : {}),
       ...(exitGates.length > 0 ? { exitGates } : {}),
@@ -139,11 +142,14 @@ function parseGate(
     documentType: file.documentType,
     scope: file.scope ?? 'subject',
     requiredSections: [...(file.requiredSections ?? [])],
+    // Omitted when absent: a gate that does not declare it keeps its revision.
+    ...(file.content !== undefined ? { content: file.content } : {}),
   };
 }
 
 /**
- * A gate names a document type the project defines. Only a missing one is a problem of the
+ * A gate names a document type the project defines, or `task`, the type of a Task's main document
+ * `task.md` (the Engine's own, never a definition). Only a missing one is a problem of the
  * workflow: an invalid document-type file does not take the workflow down (no cascade); its gates
  * then never find a document of that type.
  */
@@ -153,6 +159,7 @@ function gateDocumentTypeIssues(
 ): DefinitionIssue[] {
   return workflow.steps.flatMap((step, index) =>
     stepGates(step).flatMap(({ gate, location }) =>
+      gate.documentType !== TASK_MAIN_DOCUMENT.type &&
       context.lookup(DOCUMENT_TYPE_KIND, gate.documentType).state === 'missing'
         ? [
             {
@@ -226,7 +233,11 @@ export const workflowKind = defineDefinitionKind<WorkflowDefinitionFile, Workflo
       .map((id) => ({ kind: AGENT_ARCHETYPE_KIND, id })),
     ...[
       ...new Set(
-        workflow.steps.flatMap((step) => stepGates(step).map(({ gate }) => gate.documentType)),
+        workflow.steps.flatMap((step) =>
+          stepGates(step)
+            .map(({ gate }) => gate.documentType)
+            .filter((type) => type !== TASK_MAIN_DOCUMENT.type),
+        ),
       ),
     ]
       .sort()

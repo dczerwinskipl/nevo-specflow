@@ -11,9 +11,9 @@ import {
 import { createKit, packageFontFaces } from '../book/editorial/kit.mjs';
 
 const titles = {
-  'cover-a-product': 'Presentation: cover, product first',
-  'cover-b-value': 'Presentation: cover, value first',
-  'cover-c-showcase': 'Presentation: cover with a product screenshot',
+  'cover-a-product': 'Presentation cover A: product overview',
+  'cover-b-value': 'Presentation cover B: value',
+  'cover-c-showcase': 'Presentation cover C: product demo',
   'slide-01-where': 'Presentation: problem and solution',
   'slide-02-compare': 'Presentation: comparison slide',
   'slide-03-overview': 'Presentation: product slide with a screenshot',
@@ -27,8 +27,10 @@ const titles = {
 /** Every example artwork: { file, title, width, height, html }. */
 export function exampleArtworks(context) {
   const kit = createKit(context);
-  const slides = presentationSlides(kit).map((slide, index) => ({
-    file: `examples/presentation-${index + 1}-${slide.name.replace(/^slide-\d+-/, '')}.png`,
+  const slides = presentationSlides(kit).map((slide) => ({
+    file: slide.name.startsWith('cover-')
+      ? `examples/presentation-${slide.name}.png`
+      : `examples/presentation-${slide.name.replace(/^slide-0?/, '')}.png`,
     title: titles[slide.name],
     ...slide,
   }));

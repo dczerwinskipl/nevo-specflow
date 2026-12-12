@@ -2297,7 +2297,7 @@
         "title": "Presentation cover slide",
         "attach": [
           "logos/png/horizontal-colour-on-dark@2x.png",
-          "examples/presentation-1-cover-a-product.png"
+          "examples/presentation-cover-a-product.png"
         ],
         "prompt": "Create a 16:9 presentation cover slide, 1920 × 1080 px. Full Night ground ({hex:night}). On the right, one large flat plane in the brand gradient ({hex:nevo-blue} → {hex:azure} → {hex:cyan}), with its left edge straight and tilted about 20° from vertical. No glow, no texture. On the left, inside a 64 px margin, a two-line title in {colour:snow} Inter, sentence case, left-aligned: \"[your title]\". Below it, one short line in {hex:text-secondary-dark}. Place the attached logo unchanged in the bottom-left corner, or leave that area empty. Follow the style of the attached reference slide; do not copy its text. No other shapes."
       },
@@ -2323,7 +2323,7 @@
       {
         "id": "abstract-planes",
         "title": "Abstract plane composition (background or header)",
-        "attach": ["examples/presentation-2-cover-b-value.png"],
+        "attach": ["examples/presentation-cover-b-value.png"],
         "prompt": "Create an abstract background, [width × height] px, for a Nevo SpecFlow header. Two or three large flat planes of colour only: a Night ({hex:night}) or Paper ({hex:paper}) ground and one plane in {colour:deep-blue} or in the brand gradient ({hex:nevo-blue} → {hex:azure} → {hex:cyan}). Divide them with straight edges tilted about 20° from vertical, all parallel. Leave at least half of the image calm and empty for text. No text, logo, icons, people, textures, glow or 3D. Use the attached image only for colour and the angle of the edges."
       }
     ]

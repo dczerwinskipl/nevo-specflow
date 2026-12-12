@@ -490,15 +490,15 @@ Reference examples in examples/ show the identity applied to real material. They
 
 Reference examples (attach them to AI image prompts as style references):
 
-- [presentation-1-cover-a-product.png](examples/presentation-1-cover-a-product.png): Presentation: cover, product first
-- [presentation-2-cover-b-value.png](examples/presentation-2-cover-b-value.png): Presentation: cover, value first
-- [presentation-3-cover-c-showcase.png](examples/presentation-3-cover-c-showcase.png): Presentation: cover with a product screenshot
-- [presentation-4-where.png](examples/presentation-4-where.png): Presentation: problem and solution
-- [presentation-5-compare.png](examples/presentation-5-compare.png): Presentation: comparison slide
-- [presentation-6-overview.png](examples/presentation-6-overview.png): Presentation: product slide with a screenshot
-- [presentation-7-return.png](examples/presentation-7-return.png): Presentation: conceptual diagram
-- [presentation-8-yaml.png](examples/presentation-8-yaml.png): Presentation: technical slide with YAML
-- [presentation-9-start.png](examples/presentation-9-start.png): Presentation: closing slide
+- [presentation-cover-a-product.png](examples/presentation-cover-a-product.png): Presentation cover A: product overview
+- [presentation-cover-b-value.png](examples/presentation-cover-b-value.png): Presentation cover B: value
+- [presentation-cover-c-showcase.png](examples/presentation-cover-c-showcase.png): Presentation cover C: product demo
+- [presentation-1-where.png](examples/presentation-1-where.png): Presentation: problem and solution
+- [presentation-2-compare.png](examples/presentation-2-compare.png): Presentation: comparison slide
+- [presentation-3-overview.png](examples/presentation-3-overview.png): Presentation: product slide with a screenshot
+- [presentation-4-return.png](examples/presentation-4-return.png): Presentation: conceptual diagram
+- [presentation-5-yaml.png](examples/presentation-5-yaml.png): Presentation: technical slide with YAML
+- [presentation-6-start.png](examples/presentation-6-start.png): Presentation: closing slide
 - [announcement-overview-social.png](examples/announcement-overview-social.png): Feature announcement: social card with a screenshot crop
 - [announcement-run-with-agent-square.png](examples/announcement-run-with-agent-square.png): Feature announcement: square post
 - [diagram-workflow-definitions-light.png](examples/diagram-workflow-definitions-light.png): Workflow definition in YAML

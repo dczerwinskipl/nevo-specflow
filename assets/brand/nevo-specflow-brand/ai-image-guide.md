@@ -79,7 +79,7 @@ Copy a block, attach the files it names, and replace the text in [square bracket
 
 ### Presentation cover slide
 
-Attach: `horizontal-colour-on-dark@2x.png` (`logos/png/horizontal-colour-on-dark@2x.png`), `presentation-1-cover-a-product.png` (`examples/presentation-1-cover-a-product.png`)
+Attach: `horizontal-colour-on-dark@2x.png` (`logos/png/horizontal-colour-on-dark@2x.png`), `presentation-cover-a-product.png` (`examples/presentation-cover-a-product.png`)
 
 ```text
 Create a 16:9 presentation cover slide, 1920 × 1080 px. Full Night ground (#011322). On the right, one large flat plane in the brand gradient (#2b6bff → #00aff1 → #21d7e8), with its left edge straight and tilted about 20° from vertical. No glow, no texture. On the left, inside a 64 px margin, a two-line title in Snow (#f7fafc) Inter, sentence case, left-aligned: "[your title]". Below it, one short line in #b3b5bb. Place the attached logo unchanged in the bottom-left corner, or leave that area empty. Follow the style of the attached reference slide; do not copy its text. No other shapes.
@@ -103,7 +103,7 @@ Redraw a workflow diagram in the style of the attached references, for the workf
 
 ### Abstract plane composition (background or header)
 
-Attach: `presentation-2-cover-b-value.png` (`examples/presentation-2-cover-b-value.png`)
+Attach: `presentation-cover-b-value.png` (`examples/presentation-cover-b-value.png`)
 
 ```text
 Create an abstract background, [width × height] px, for a Nevo SpecFlow header. Two or three large flat planes of colour only: a Night (#011322) or Paper (#ffffff) ground and one plane in Deep Blue (#2548ac) or in the brand gradient (#2b6bff → #00aff1 → #21d7e8). Divide them with straight edges tilted about 20° from vertical, all parallel. Leave at least half of the image calm and empty for text. No text, logo, icons, people, textures, glow or 3D. Use the attached image only for colour and the angle of the edges.

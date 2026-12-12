@@ -56,9 +56,12 @@ export function presentationsPage(kit, { chapter, pageNo, slides }) {
   const top = 440;
   const width = span(4);
   const covers = [
-    ['A. Product first.', 'The lockup set large, with the positioning line under it.'],
-    ['B. Value first.', 'A short line on what the product does, with the lockup above.'],
-    ['C. Product showcase.', 'Name, positioning and a real screen of the product.'],
+    [
+      'A. Product overview.',
+      'For introducing the product: the lockup set large, with the positioning line.',
+    ],
+    ['B. Value.', 'For talks about the problem it solves: one line on what the product does.'],
+    ['C. Product demo.', 'For demos and feature talks: positioning next to a real product screen.'],
   ];
   const tips = [
     [
@@ -79,7 +82,7 @@ export function presentationsPage(kit, { chapter, pageNo, slides }) {
     chapter,
     pageNo,
     body: `${title('Presentations', { width: span(6), size: 56 })}
-${lead('Slides support a spoken talk. In a product deck, show the product name clearly, starting with the cover.', { y: 180, width: span(8) })}
+${lead('Slides support a spoken talk. A deck uses one cover; choose A, B or C by the purpose of the talk.', { y: 180, width: span(8) })}
 ${tips.map(([heading, text], i) => note({ heading, text }, { x: col(1 + i * 4), y: 290, width: span(4) - 16 })).join('')}
 ${slides
   .slice(0, 3)

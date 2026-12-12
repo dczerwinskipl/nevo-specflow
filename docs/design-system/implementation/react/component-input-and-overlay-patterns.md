@@ -242,6 +242,11 @@ Nothing converts automatically; existing `Select` consumers stay as they are. AP
 
 ## Menu notes and labels
 
+- `MenuContent` and `ContextMenuContent` keep one fixed material surface, capped to the available
+  viewport. Their inner items viewport scrolls; the material host and its rim do not. This matches
+  the existing Select viewport and Popover content pattern. The scrolling child has no material
+  fill, rim or shadow of its own. Preserve the shared Glass recipes and palette tokens.
+
 - `MenuLabel` is a short truncating caption (uppercase `section-label`, about 21 characters at `w-56`).
   Entity or scope titles are truncated by contract; keep `OverflowMenu label` to about 20 characters or omit
   it. Never put a reason or sentence in it.

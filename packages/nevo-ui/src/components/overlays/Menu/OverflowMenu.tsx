@@ -63,7 +63,7 @@ export const OverflowMenu = forwardRef<HTMLButtonElement, OverflowMenuProps>(fun
         align="end"
         aria-label={triggerLabel}
         onCloseAutoFocus={onCloseAutoFocus}
-        className="overflow-menu-content w-auto max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto"
+        className="overflow-menu-content w-auto max-h-[var(--radix-dropdown-menu-content-available-height)]"
         sideOffset={-anchor.height}
         style={
           {

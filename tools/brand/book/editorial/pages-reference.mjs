@@ -23,12 +23,12 @@ const bookRule = (text) =>
 
 export function voicePage(kit, { chapter, pageNo }) {
   const { voice } = kit.brand;
-  const planeTop = 470;
+  const planeTop = 500;
   const foot = 600;
   const pairs = voice.weAre.rows
     .map(
       (row) =>
-        `<p style="font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em">${h(row.are)}<span style="font-weight:400;color:var(--slate)">, not ${h(row.areNot.toLowerCase())}</span></p>`,
+        `<div><p style="font-size:16px;line-height:22px;font-weight:600;letter-spacing:-.01em">${h(row.rule)}</p><p class="small" style="margin-top:2px">${h(row.example)}</p></div>`,
     )
     .join('');
   const registers = voice.registers.items
@@ -52,7 +52,7 @@ export function voicePage(kit, { chapter, pageNo }) {
 ${title('Voice and tone', { width: span(6) })}
 ${lead('Write like the product UI: plain, exact sentences in sentence case. Say what happened and what to do next, and state limitations without softening them.', { width: span(6) })}
 ${at({ x: col(1), y: 322, width: span(6) }, `<div style="display:grid;grid-template-columns:1fr 1fr;row-gap:8px;column-gap:24px">${pairs}</div>`)}
-<p class="abs kicker" style="left:${col(1)}px;top:${planeTop + 44}px">Two registers</p>
+<p class="abs kicker" style="left:${col(1)}px;top:${planeTop + 44}px">${h(voice.registers.title)}</p>
 ${at({ x: col(1), y: planeTop + 80, width: span(5) }, registers)}
 <p class="abs kicker" style="left:${col(8)}px;top:104px">Product terminology</p>
 ${list(terms, { x: col(8), y: 132, width: span(5), className: 'terms' })}`,
@@ -98,14 +98,14 @@ ${at(
   { x: col(4), y: 216, width: span(3) },
   block('Logo', [
     'Use the approved files unchanged. The horizontal lockup is the default, the stacked lockup is for square spaces, the mark is for icons.',
-    `Clear space: one band of the mark on every side. Smallest sizes: mark 16 px; horizontal lockup with a 20 px mark (page ${pages.clearSpace}).`,
+    `Clear space: one band of the mark on every side. Minimum sizes: mark 16 px; horizontal lockup with a 20 px mark (page ${pages.clearSpace}).`,
     'On Nevo Blue, only the white logo.',
   ]),
 )}
 ${at(
   { x: col(7), y: 216, width: span(3) },
   block('Type', [
-    'Inter for everything: headings 600, text 400, sentence case, left-aligned.',
+    'Inter for all text (the wordmark is a fixed logo file). Headings 600–700, body 400. Sentence case, left-aligned.',
     `On a 1920 × 1080 slide: statement ${statement.size} px, slide text about 32 to 42 px (page ${pages.typeSizes}).`,
     'Product screens keep the product UI type scale.',
   ]),

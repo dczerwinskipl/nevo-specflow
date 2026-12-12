@@ -39,7 +39,7 @@ ${placed('stacked-colour-on-light-accessible', 120, col(7), 330)}
 ${caption('<b style="color:var(--ink)">Stacked lockup.</b> For square and narrow spaces.', col(7), 466, span(3))}
 ${placed('mark-colour', 72, col(10), 354)}
 ${caption('<b style="color:var(--ink)">Mark.</b> Where a square icon or avatar is needed.', col(10), 466, span(3))}
-<p class="abs kicker" style="left:${col(1)}px;top:${nightTop + 48}px">On dark grounds</p>
+<p class="abs kicker" style="left:${col(1)}px;top:${nightTop + 48}px;color:var(--fog)">On dark grounds</p>
 ${placed('horizontal-colour-on-dark', 64, col(1), nightTop + 96)}
 ${caption('On Night and Ink, use the colour lockup with a white "nevo" wordmark.', col(1), nightTop + 184, span(3), 'var(--fog)')}
 ${placed('stacked-colour-on-dark', 96, col(4) + 10, nightTop + 96)}
@@ -74,12 +74,12 @@ export function clearSpacePage(kit, { chapter, pageNo }) {
   const lockX = col(6) + lockupClear;
   const lockY = markY + (markHeight - lockupHeight) / 2;
   const sizes = [
-    { file: 'mark-colour', height: 16, label: 'Mark, 16 px', note: 'Smallest on screen' },
+    { file: 'mark-colour', height: 16, label: 'Mark, 16 px', note: 'Minimum size on screen' },
     {
       file: 'horizontal-colour-on-light-accessible',
       height: 20,
       label: 'Horizontal lockup, 20 px mark',
-      note: 'Smallest on screen',
+      note: 'Minimum size on screen',
     },
     {
       file: 'horizontal-colour-on-light-accessible',
@@ -93,7 +93,7 @@ export function clearSpacePage(kit, { chapter, pageNo }) {
     chapter,
     pageNo,
     body: `${title('Clear space and size')}
-${lead(`Keep free space around the logo equal to one band of the mark: ${mark.bandWidth} of its ${mark.field.width} units, about ${band.toFixed(2)} × the mark width. Keep other elements out of it.`, { width: span(8) })}
+${lead(`Keep clear space around the logo equal to one band of the mark: ${mark.bandWidth} of its ${mark.field.width} units, about ${band.toFixed(2)} × the mark width. Keep other elements out of it.`, { width: span(8) })}
 ${zone(markX, markY, markWidth, markHeight, clear)}
 ${logo('mark-colour', { height: markHeight, className: 'abs', style: `left:${markX}px;top:${markY}px` })}
 ${zone(lockX, lockY, lockupWidth, lockupHeight, lockupClear)}
@@ -168,7 +168,7 @@ ${logo(entry.file, { height: logoHeight, className: 'abs', style: `left:${x + (w
     chapter,
     pageNo,
     body: `${title('Grounds')}
-${lead('Use a plain, solid ground: the light lockup on Paper and Mist, the dark one on Night and Ink, and only the white logo on Nevo Blue.', { width: span(6) })}
+${lead('Use a plain, solid background (ground): the light lockup on Paper and Mist, the lockup for dark backgrounds on Night and Ink, and only the white logo on Nevo Blue.', { width: span(6) })}
 ${tiles}
 ${at(
   { x: col(1), y: 590, width: span(4) },

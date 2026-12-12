@@ -212,6 +212,7 @@ function workflowFacts(workflow, file) {
 /** The hand-offs between the Specification and its Tasks, read from both definitions. */
 function handOffs(specification, tasks) {
   const facts = [];
+  const escalations = [];
   const wait = specification.steps.find((step) => step.kind === 'wait-for-tasks');
   const producer = specification.steps.find((step) => step.produces === 'tasks');
   const titleOf = (workflow, id) => workflow.steps.find((step) => step.id === id)?.title;
@@ -242,10 +243,11 @@ function handOffs(specification, tasks) {
           .map((transition) => ({ workflow, transition, step })),
       ),
     )) {
-      facts.push({
+      escalations.push({
         id: `escalation-${workflow.id}`,
+        title: workflow.title,
         text: [
-          `${workflow.title}: "${step.title}" can end with "${transition.label}"${transition.feedback === 'required' ? ', with required feedback' : ''}. The Task is then put on hold; when it is resumed, it continues at "${titleOf(workflow, transition.to)}" with the escalation feedback.`,
+          `"${step.title}" can end with "${transition.label}"${transition.feedback === 'required' ? ', with required feedback' : ''}. The Task is then put on hold; when it is resumed, it continues at "${titleOf(workflow, transition.to)}" with the escalation feedback.`,
           escalated
             ? `The Specification, at "${wait.title}", takes "${escalated.label}" back to "${titleOf(specification, escalated.to)}"${escalated.feedback === 'required' ? ' with the feedback' : ''}; this ${continuationText[escalated.continuation] ?? 'needs a person to start the next step'}. That step decides the held Task (resume or cancel) and can add or change Tasks.`
             : 'The Specification workflow declares no transition for an escalated Task.',
@@ -254,15 +256,76 @@ function handOffs(specification, tasks) {
     }
   }
 
+  // Workflows whose escalation reads the same are described once.
+  const merged = new Map();
+  for (const escalation of escalations) {
+    merged.set(escalation.text, [...(merged.get(escalation.text) ?? []), escalation]);
+  }
+
+  for (const [text, group] of merged) {
+    facts.push({
+      id: group[0].id,
+      text: `${group.map((entry) => entry.title).join(' and ')}: ${text}`,
+    });
+  }
+
   return facts;
 }
 
 /** Framing for every reader: the standard workflows are examples of configured workflows. */
 const configurableStatement = [
   'Workflows are configurable. Every step, who may execute it, every transition, return and escalation is defined per workflow in YAML files under `.nevo/definitions/workflow/` in each repository.',
-  'The Engine runs whatever a valid definition says and has no process of its own built in. The standard Specification and Task workflows below are the definitions Nevo SpecFlow installs as starting points, and a repository can change or replace them.',
+  'The Engine has no development process built in: it runs whatever a valid definition says. The standard Specification and Task workflows below are the definitions Nevo SpecFlow installs as starting points, and a repository can change or replace them.',
   'In material about the product, present them as examples ("in the standard Specification workflow, only a person can accept the result"), never as how Nevo SpecFlow works. A statement about a step, an executor or an acceptance point is true of a definition, not of the product.',
 ];
+
+/** What the Engine does for every workflow, in plain words. The schema is in the definitions doc. */
+const engineRules = [
+  'The Engine rejects an invalid definition when it loads it.',
+  'Only Task workflows can escalate, and escalation needs feedback.',
+  'Wait steps are entered only by the Engine.',
+  'Only document gates exist today.',
+];
+
+/** Naming rules for product prose, as plain instructions. */
+const namingRules = [
+  'Use **Nevo SpecFlow** as the product name. Do not use the pre-rebrand name, or "dashboard", as the product name.',
+  'Call the whole interactive application **Nevo SpecFlow UI** (or **UI** when the context is clear). "Dashboard" may name one screen.',
+  'Call the long-lived backend **Nevo SpecFlow Runtime** (or **Runtime**). "Server" may describe a specific server or transport adapter, not the whole backend.',
+  'The executable is `nevo-specflow`. Do not introduce `nevo-spec` in new commands, examples, scripts or documentation.',
+  'Lifecycle commands act on the product at the executable root, for example `nevo-specflow start`.',
+  'For resources with several operations, use `<noun> <verb>`, for example `nevo-specflow specs create` or `nevo-specflow documents list`.',
+  'Name the repository `nevo-specflow`. Name published product packages in the `@nevo/specflow*` family.',
+];
+
+/** Wording fixes for text taken from the repository docs. Each one must match, or the build stops. */
+const wording = [
+  [
+    'A single sign-on Specification includes',
+    'In the standard workflows, a single sign-on Specification includes',
+  ],
+  ['The engine records the result', 'The Engine records the result'],
+  ['Its engine records', 'Its Engine records'],
+  ['SpecFlow installs starting points under', 'Nevo SpecFlow installs starting points under'],
+  [
+    'Once review passes, the Task can complete. When all linked Tasks are done, the Specification can move to owner acceptance.',
+    'In the standard Task workflow, the Task completes once review passes. In the standard Specification workflow, the Specification moves to Acceptance when all its Tasks are finished.',
+  ],
+  [
+    'run through commands that produce stable, machine-readable output — safe for agents to drive.',
+    'run through commands that produce stable, machine-readable output, so agents can run them reliably.',
+  ],
+];
+
+function applyWording(text, { strict }) {
+  return wording.reduce((result, [from, to]) => {
+    if (strict && !result.includes(from)) {
+      throw new Error(`brand: product-context wording no longer matches the source: "${from}"`);
+    }
+
+    return result.replaceAll(from, to);
+  }, text);
+}
 
 const standardNote =
   'The definitions Nevo SpecFlow installs as starting points, derived from their YAML. They are examples of configured workflows: every step, executor, result, return and escalation below is a choice of that definition.';
@@ -315,17 +378,15 @@ export function productContext(context) {
     },
     vocabulary: {
       productFamily: table(sources.vocabulary, '## Product family'),
-      namingRules: bullets(sources.vocabulary, '## Naming rules'),
+      namingRules,
       workflow: table(sources.vocabulary, '## Workflow vocabulary'),
       screens: table(sources.vocabulary, '## Screen names'),
     },
     configurable: {
       statement: configurableStatement,
-      definitions: prose(sources.readme, '## Workflows defined in your repository', { limit: 2 }),
       // Without the closing sentence, which introduces a YAML sample that is not copied.
       gates: prose(sources.definitions, '## Gates', { limit: 1 })[0].replace(/ [^.]*:$/, ''),
-      engineRules: bullets(sources.definitions, '### Whole-workflow validation'),
-      escalation: prose(sources.tasks, '### Escalation'),
+      engineRules,
     },
     standardWorkflows: {
       note: standardNote,
@@ -339,7 +400,10 @@ export function productContext(context) {
     },
   };
 
-  return { data, markdown: renderMarkdown(data) };
+  return {
+    data: JSON.parse(applyWording(JSON.stringify(data), { strict: false })),
+    markdown: applyWording(renderMarkdown(data), { strict: true }),
+  };
 }
 
 function renderMarkdown(data) {
@@ -353,7 +417,7 @@ function renderMarkdown(data) {
     mdTable(
       ['Step', 'Who executes it', 'Purpose', 'How it ends'],
       workflow.steps.map((step) => [
-        `${step.title}${step.gate ? ' (gate: pass or fail result)' : ''}`,
+        `${step.title}${step.gate ? ' (result: pass or fail)' : ''}`,
         step.who,
         step.purpose ?? '',
         step.transitions
@@ -374,7 +438,7 @@ function renderMarkdown(data) {
     '',
     ...(workflow.returns.length
       ? [
-          `Steps a person can return the work to: ${workflow.returns.map((entry) => `${entry.to} ("${entry.label}")`).join(', ')}.`,
+          `Steps the owner can return the work to: ${workflow.returns.map((entry) => `${entry.to} ("${entry.label}")`).join(', ')}.`,
           '',
         ]
       : []),
@@ -417,18 +481,16 @@ function renderMarkdown(data) {
     '## Workflows are configurable',
     '',
     ...paragraphs(configurable.statement),
-    ...paragraphs(configurable.definitions),
     configurable.gates,
     '',
     '### What the Engine does for every workflow',
     '',
-    'These rules hold for any definition. The Engine checks each workflow when it loads and rejects an invalid one:',
+    'These rules hold for any definition:',
     '',
     ...configurable.engineRules.map((rule) => `- ${rule}`),
     '',
-    'Escalation, for any Task workflow that declares it:',
+    `The full rules are in \`${sources.definitions}\`; escalation is described in \`${sources.tasks}\`.`,
     '',
-    ...paragraphs(configurable.escalation),
     '## Example: the standard workflows',
     '',
     standardWorkflows.note,

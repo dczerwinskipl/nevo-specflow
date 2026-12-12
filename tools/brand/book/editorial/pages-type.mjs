@@ -32,7 +32,7 @@ export function contrastPage(kit, { chapter, pageNo }) {
     pageNoColour: 'var(--slate)',
     body: `<div class="abs" style="left:${splitX}px;top:0;width:${W - splitX}px;height:${H}px;background:var(--night)"></div>
 ${title('Contrast')}
-${lead('Text meets WCAG 2 contrast: 4.5:1 for body text, 3:1 for large text and for lines and shapes that carry meaning. The ratios below are measured.', { width: span(6) - 40 })}
+${lead('Text must meet WCAG 2 contrast: 4.5:1 for body text, 3:1 for large text and for lines and shapes that carry meaning. The ratios below are measured.', { width: span(6) - 40 })}
 ${at(
   { x: col(1), y: 330, width: columnWidth },
   light
@@ -51,7 +51,7 @@ ${at({ x: splitX + 48, y: 112, width: W - splitX - 48 - page.margin, style: 'col
 <div class="abs" style="left:${col(1)}px;top:716px;width:${splitX - col(1) - 48}px;border-top:1px solid var(--line);padding-top:16px;display:flex;gap:40px;align-items:flex-start">
 <div style="flex:none">${logo('horizontal-colour-on-light', { height: 30 })}<p class="small" style="margin-top:8px">Product lockup: Azure</p></div>
 <div style="flex:none">${logo('horizontal-colour-on-light-accessible', { height: 30 })}<p class="small" style="margin-top:8px">Recommended on light: ${colours.hex('azure-on-light-aa').toUpperCase()}</p></div>
-<p class="body" style="flex:1">On light grounds, we recommend the darker "SpecFlow" in communication, so the word passes 4.5:1 at every size. Use it for that word only, not for other text or shapes.</p></div>`,
+<p class="body" style="flex:1">Recommended: on light backgrounds, use the darker "SpecFlow" in communication, so the word passes 4.5:1 at every size. Use it for that word only, not for other text or shapes.</p></div>`,
   });
 }
 
@@ -68,7 +68,7 @@ export function typographyPage(kit, { chapter, pageNo }) {
     const label = `${style.id[0].toUpperCase()}${style.id.slice(1)} · ${style.size}/${style.lineHeight} · ${style.weight}`;
 
     return `<div style="display:flex;align-items:baseline;gap:24px;padding:10px 0;border-top:1px solid var(--line)">
-<span class="small num" style="width:150px;flex:none">${h(label)}</span>
+<span class="small num" style="width:190px;flex:none;white-space:nowrap">${h(label)}</span>
 <span style="font-size:${shown}px;line-height:${Math.min(style.lineHeight, shown * 1.15)}px;font-weight:${style.weight};letter-spacing:${style.tracking};${style.transform ? `text-transform:${style.transform};` : ''}white-space:nowrap;overflow:hidden">${style.id === 'statement' ? 'Workflows' : style.id === 'label' ? 'Standard workflow' : style.id === 'display' ? 'Specification' : 'Specification and Task'}</span></div>`;
   };
 

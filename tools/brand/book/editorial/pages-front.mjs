@@ -29,7 +29,7 @@ ${lead(
 )}
 ${at(
   { x: col(1), y: 470, width: span(5) },
-  `<p class="h">Rules and recommendations</p><p class="body" style="margin-top:6px">The logo, the palette, Inter and the logo usage rules are fixed. Layout, type sizes per format and the use of planes are recommendations: follow them by default and change them when the content needs it.</p>
+  `<p class="h">Rules and recommendations</p><p class="body" style="margin-top:6px">The logo files, the core palette, Inter and the logo usage rules (clear space, minimum sizes, allowed backgrounds, what not to do) are approved. Layout, type sizes and the slanted edge are recommendations: follow them by default and change them when the content needs it.</p>
 <p class="h" style="margin-top:28px">The agent package</p><p class="body" style="margin-top:6px">This book is part of the Nevo SpecFlow brand package. The package also holds the logo files, fonts, colour tokens, real product screenshots, a description of the product and its workflows, and prompts for image models.</p>`,
 )}
 ${rows}

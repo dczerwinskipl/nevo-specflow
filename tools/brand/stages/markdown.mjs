@@ -35,6 +35,10 @@ const withSources = (text, fact) =>
   `${text} ${tag(fact.status)}${fact.decided ? ` (${fact.decided})` : ''}${fact.sources?.length ? ` — ${sourceText(fact.sources)}` : ''}`;
 const ruled = (fact, text = fact.rule) => withSources(text, fact);
 
+/** The brand gradient reads from Nevo Blue to Cyan; the other gradient keeps its own order. */
+const gradientStops = (gradient) =>
+  gradient.id === 'ribbon' ? [...gradient.stops].reverse() : gradient.stops;
+
 function readingSection(brand) {
   const legend = Object.entries(brand.meta.statusLegend).map(
     ([status, meaning]) => `- ${tag(status)} ${meaning}`,
@@ -48,6 +52,8 @@ function readingSection(brand) {
     ...legend,
     '',
     brand.meta.sourceNote,
+    '',
+    brand.meta.terms,
   ];
 }
 
@@ -74,7 +80,7 @@ function identitySection(brand) {
     '',
     `### Personality ${tag(identity.personality.status)}`,
     '',
-    `Is: ${identity.personality.words.join(', ')}. Is not: ${identity.personality.notWords.join(', ')}.`,
+    `The voice is ${identity.personality.words.join(', ')}. Avoid ${identity.personality.avoid.join(', ')}.`,
     '',
     '### Audience',
     '',
@@ -161,7 +167,11 @@ function colourSection(context) {
     '',
     ...colour.brand.gradients.map(
       (gradient) =>
-        `- **${gradient.name}:** ${gradient.stops.map((stop) => `${name(stop.colour)} ${stop.offset}`).join(' → ')}. ${gradient.direction} ${tag(gradient.status)} — ${sourceText(gradient.sources)}`,
+        `- **${gradient.name}:** ${gradientStops(gradient)
+          .map((stop) => `${name(stop.colour)} ${stop.offset}`)
+          .join(
+            ' → ',
+          )}. ${gradient.direction} ${tag(gradient.status)} — ${sourceText(gradient.sources)}`,
     ),
     `- ${withSources(colour.brand.markPalette.fact, colour.brand.markPalette)}`,
     '',
@@ -170,7 +180,6 @@ function colourSection(context) {
     table(['Name', 'Hex', 'OKLCH', 'Role', 'Kind'], productRows),
     '',
     ...colour.product.rules.map((rule) => `- ${ruled(rule)}`),
-    `- ${fillColours(colour.communication.lockupWord.summary, colours)} ${tag(colour.communication.lockupWord.status)}`,
     '',
     `### 3. Product UI palette (reference) ${tag(colour.ui.status)}`,
     '',
@@ -248,7 +257,6 @@ function logoSection(context) {
       : variant.title,
     tag(composition === 'mark' && variant.mark !== 'monochrome' ? 'observed' : variant.status),
   ]);
-  const clearSpace = product.mark.bandWidth / product.mark.field.width;
 
   return [
     '## Logo',
@@ -260,11 +268,10 @@ function logoSection(context) {
     ...logo.mark.appearances.map((appearance) => `- ${withSources(appearance.title, appearance)}`),
     ...logo.compositions.items.map((item) => `- Composition: ${withSources(item.title, item)}`),
     ...logo.compositions.usage.map((rule) => `- ${ruled(rule)}`),
-    `- Product sizes: mark ${Object.values(product.mark.pixelSizes).join(' / ')} px; horizontal mark ${Object.values(product.logoSizes.horizontalMark).join(' / ')} px with wordmark ${Object.values(product.logoSizes.wordmark).join(' / ')} px ${tag('observed')}.`,
     '',
     `### Wordmark ${tag(wordmark.status)}`,
     '',
-    `${typeface.outcome} Every lockup file uses **${selected.family} ${selected.weight}** for "nevo" and **${productWord.family} ${productWord.weight}** for "${wordmark.productWord.text}". All lettering is outlined, so no font is needed to use the logo.`,
+    `**${selected.family} ${selected.weight}** for "nevo" and **${productWord.family} ${productWord.weight}** for "${wordmark.productWord.text}" (owner decision, ${typeface.decided}). All lettering is outlined, so no font is needed to use the logo.`,
     '',
     `Licence notes: ${brand.legal.note} ${brand.legal.references.map((reference) => `[${reference.title}](${reference.url})`).join(', ')}.`,
     '',
@@ -285,9 +292,10 @@ function logoSection(context) {
     '### Usage',
     '',
     ...logo.usage.map((rule) => `- ${ruled(rule)}`),
-    `- Clear space in numbers: one band = ${product.mark.bandWidth} of ${product.mark.field.width} mark units = ${clearSpace.toFixed(2)} × the mark width.`,
     '',
-    `Don't ${tag(logo.donts.status)}: ${logo.donts.items.join('; ')}.`,
+    `Don't ${tag(logo.donts.status)}:`,
+    '',
+    ...logo.donts.items.map((item) => `- ${item}`),
   ];
 }
 
@@ -454,12 +462,9 @@ function voiceSection({ brand }) {
         `- ${rule.check ? `${rule.rule} ${tag(rule.status)} — verified: \`${rule.check.path}\` has no "${rule.check.absent}"` : ruled(rule)}`,
     ),
     '',
-    `### We are / we are not ${tag(voice.weAre.status)}`,
+    `### ${voice.weAre.title} ${tag(voice.weAre.status)}`,
     '',
-    table(
-      ['We are', 'We are not', 'Example'],
-      voice.weAre.rows.map((row) => [row.are, row.areNot, row.example]),
-    ),
+    ...voice.weAre.rows.map((row) => `- ${row.rule} Example: ${row.example}`),
     '',
     '### Product terminology',
     '',
@@ -472,7 +477,7 @@ function voiceSection({ brand }) {
     `- Use: ${voice.vocabulary.use.join(', ')}.`,
     `- Avoid: ${voice.vocabulary.avoid.join(', ')}.`,
     '',
-    `### Registers ${tag(voice.registers.status)}`,
+    `### ${voice.registers.title} ${tag(voice.registers.status)}`,
     '',
     ...voice.registers.items.map(
       (register) =>
@@ -674,7 +679,7 @@ export function renderAiImageGuide(context) {
     '',
     `# Making images for ${brand.identity.name.value} with an AI image model`,
     '',
-    `For: ${guide.audience} Everything here is a ${tag(guide.status)} unless marked as approved.`,
+    `For ${guide.audience} Everything here is a ${tag(guide.status)} unless marked as approved.`,
     '',
     '## Files to attach',
     '',
@@ -696,7 +701,8 @@ export function renderAiImageGuide(context) {
     `- ${fillColours(guide.colourByFunction.information, colours)}`,
     `- ${guide.colourByFunction.decorative} ${brand.colour.brand.gradients
       .find((gradient) => gradient.id === 'ribbon')
-      .stops.map((stop) => swatch(stop.colour))
+      .stops.toReversed()
+      .map((stop) => swatch(stop.colour))
       .join(' → ')}.`,
     `- Text contrast: ${swatch('ink')} on ${swatch('paper')} ${formatRatio(contrastRatio(colours.hex('ink'), colours.hex('paper')))}; ${swatch('snow')} on ${swatch('night')} ${formatRatio(contrastRatio(colours.hex('snow'), colours.hex('night')))}.`,
     '',
@@ -718,7 +724,7 @@ export function renderAiImageGuide(context) {
     '',
     '## Prompts',
     '',
-    'Copy a block, attach the files it names, and edit only the words in quotes.',
+    'Copy a block, attach the files it names, and replace the text in [square brackets].',
     '',
     ...guide.prompts.flatMap((prompt) => [
       `### ${prompt.title}`,

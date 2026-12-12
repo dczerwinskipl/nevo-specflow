@@ -40,7 +40,7 @@ export function slantPage(kit, { chapter, pageNo }) {
     [
       coverDark(kit),
       'Cover',
-      'A slanted edge splits the page: the title on Night, Deep Blue and the gradient on the right.',
+      'A slanted edge splits the page. The title sits on Night; Deep Blue and the gradient fill the right side.',
     ],
     [
       coverLightHanging(kit),
@@ -74,7 +74,7 @@ export function slantPage(kit, { chapter, pageNo }) {
     chapter,
     pageNo,
     body: `${title('Visual language')}
-${lead('Nevo SpecFlow layouts use large areas of flat colour, a slanted edge between them, and a large difference in type size. Use these where they help the content; no format requires them.', { width: span(7) })}
+${lead('Nevo SpecFlow layouts use large areas of flat colour, a slanted edge between them, and a large difference in type size. Use these where they help the content.', { width: span(7) })}
 ${angleFigure(col(10), 120, 200)}
 ${at({ x: col(10), y: 340, width: span(3) }, `<p class="small">${h(diagonal.rule)}</p>`)}
 ${thumbs}
@@ -170,7 +170,7 @@ ${list(rules, { x: col(1), y: 352, width: span(5) })}
 <img class="abs" src="${full.uri}" style="left:${fullX}px;top:120px;width:${fullWidth}px;box-shadow:0 0 0 1px var(--line)">
 <p class="abs small" style="left:${fullX + fullWidth + 20}px;top:120px;width:${cropWidth - fullWidth - 20}px"><b style="color:var(--ink);font-weight:600">Full screen.</b> Specification overview, 1440 × 900.</p>
 <img class="abs" src="${crop.uri}" style="left:${fullX}px;top:${120 + (full.height * fullWidth) / full.width + 40}px;width:${cropWidth}px;box-shadow:0 0 0 1px var(--line)">
-<p class="abs small" style="left:${fullX}px;top:${120 + (full.height * fullWidth) / full.width + 52 + (crop.height * cropWidth) / crop.width}px;width:${cropWidth}px"><b style="color:var(--ink);font-weight:600">Crop.</b> Only the current step, at a readable size. The crop keeps its meaning.</p>
+<p class="abs small" style="left:${fullX}px;top:${120 + (full.height * fullWidth) / full.width + 52 + (crop.height * cropWidth) / crop.width}px;width:${cropWidth}px"><b style="color:var(--ink);font-weight:600">Crop.</b> Only the current step, at a readable size.</p>
 <p class="abs small" style="left:${col(1)}px;top:${H - 98}px;width:${span(5)}px">Screenshots captured ${h(provenance.captured)} from commit ${h(provenance.sourceCommit.slice(0, 9))}.</p>`,
   });
 }

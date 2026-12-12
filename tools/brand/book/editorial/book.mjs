@@ -6,6 +6,7 @@ import {
   presentationSlides,
   presentationsPage,
   presentationsPage2,
+  presentationsPage3,
 } from './pages-applications.mjs';
 import { chapterColour, chapterHanging } from './chapter.mjs';
 import { coverDark } from './covers.mjs';
@@ -85,7 +86,7 @@ function plan(kit, { provenance }) {
       ({ pageNo }) =>
         chapterHanging(kit, {
           number: chapter('Applications').number,
-          title: 'Applications.',
+          title: 'Applications',
           size: 136,
           lead: 'Example presentations and feature announcements, built from real product material.',
           pageNo,
@@ -93,6 +94,7 @@ function plan(kit, { provenance }) {
     ],
     ['Applications', (args) => presentationsPage(kit, { ...args, slides })],
     ['Applications', (args) => presentationsPage2(kit, { ...args, slides })],
+    ['Applications', (args) => presentationsPage3(kit, { ...args, slides })],
     ['Applications', (args) => announcementsPage(kit, { ...args, cards })],
     ['Voice and tone', (args) => voicePage(kit, args)],
     ['Quick reference', (args) => quickReferencePage(kit, args)],

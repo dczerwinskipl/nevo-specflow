@@ -12,7 +12,7 @@ function openerText({ number, title, lead, x, size = 168 }) {
 }
 
 /** The brand gradient as a plane on the left; the title on the right. */
-export function chapterColour(kit, { number, title = 'Colour.', lead, pageNo }) {
+export function chapterColour(kit, { number, title = 'Colour', lead, pageNo }) {
   return `<section class="pg night">
 ${leftOf(392, ribbonFill(kit, { angle: 118, start: 10, middle: 78, end: 128 }), { height: H })}
 ${openerText({ number, title, lead, x: col(7) })}

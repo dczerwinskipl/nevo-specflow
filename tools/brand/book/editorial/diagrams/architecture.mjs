@@ -4,7 +4,7 @@
 //
 // Encoding: numbered layers as columns; one box per process or store; Nevo Blue marks one thing,
 // the path every change to Specifications, Tasks and workflow runs takes (through the Engine).
-import { block, diagramTheme, elbow, fragment, markers, stroke, text } from './theme.mjs';
+import { block, diagramTheme, elbow, fragment, markers, PAD, stroke, text } from './theme.mjs';
 
 export const architectureSize = { width: 1344, height: 700 };
 
@@ -294,8 +294,8 @@ export function architectureDiagram(kit, { theme = 'light', background = false }
   );
 
   return {
-    width: W,
-    height: H,
+    width: W + 2 * PAD,
+    height: H + 2 * PAD,
     title: 'How the parts of Nevo SpecFlow fit together',
     html: fragment(t, {
       width: W,

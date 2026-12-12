@@ -1,113 +1,82 @@
-// Applications: the presentation deck (with the diagram slide after slide 3) and the feature
-// announcements, all from the application and diagram modules. Slides are shown scaled, with a
-// hairline so light slides keep their edge on Paper.
-import { readScreens } from './applications/common.mjs';
+// Applications: the presentation deck and the feature announcements, from the application
+// modules. Slides are shown two to a row, large enough to read, with a hairline so light slides
+// keep their edge on Paper.
+import path from 'node:path';
+import { readScreen, readScreens } from './applications/common.mjs';
 import { announcements } from './applications/announcements.mjs';
 import { deck } from './applications/deck.mjs';
-import { workflowRangeSlide } from './diagrams/index.mjs';
 import { fromPackage } from '../../lib/paths.mjs';
-import { at, col, h, lead, page, shell, shown, shownHeight, span, title } from './parts.mjs';
+import { at, col, lead, page, shell, shown, shownHeight, span, title } from './parts.mjs';
 
 const { height: H } = page;
 const edge = 'box-shadow:0 0 0 1px var(--line)';
 
-/** The deck in order: cover, question, workflow file, the diagram slide, attention, team. */
-export function presentationSlides(kit) {
-  const slides = deck(kit, readScreens(fromPackage('screenshots')));
-  const diagram = { name: 'slide-4-diagram', ...workflowRangeSlide(kit, { theme: 'light' }) };
+/** The screens the deck crops: the three dark ones plus the light list and Overview. */
+function deckScreens() {
+  const dir = fromPackage('screenshots');
 
-  return [...slides.slice(0, 3), diagram, ...slides.slice(3)];
+  return {
+    ...readScreens(dir),
+    listLight: readScreen(path.join(dir, 'specifications-light.png')),
+    overviewLight: readScreen(path.join(dir, 'overview-light.png')),
+  };
+}
+
+/** The deck in order, ten slides. */
+export function presentationSlides(kit) {
+  return deck(kit, deckScreens());
 }
 
 export function announcementArtworks(kit) {
   return announcements(kit, readScreens(fromPackage('screenshots')));
 }
 
-const key = (items, place) =>
-  at(
-    place,
-    items
-      .map(
-        ([number, name, text], index) =>
-          `<div style="display:flex;gap:14px;${index ? 'margin-top:18px' : ''}"><span class="num" style="flex:none;width:20px;font-size:14px;line-height:21px;font-weight:600;color:var(--blue)">${number}</span><p class="body"><b style="color:var(--ink);font-weight:600">${h(name)}.</b> ${h(text)}</p></div>`,
-      )
-      .join(''),
-  );
+/** Four slides, two to a row, from y = top; a little narrower than half the page so two rows fit. */
+const quarter = 612;
+const grid = (slides, top) =>
+  slides
+    .map((slide, i) =>
+      shown(
+        slide,
+        i % 2 ? page.width - page.margin - quarter : col(1),
+        top + Math.floor(i / 2) * (shownHeight(slide, quarter) + 24),
+        quarter,
+        { style: edge },
+      ),
+    )
+    .join('');
 
-/** Slides 1 to 3: a large cover, then the statement and the content slide. */
+/** Slides 1 and 2, with what the deck is for and how it is built. */
 export function presentationsPage(kit, { chapter, pageNo, slides }) {
   const kind = kit.brand.applications.kinds.find((entry) => entry.id === 'presentation');
-  const x = col(5);
-  const big = span(8);
-  const small = (big - 24) / 2;
-  const top = 104;
-  const lower = top + shownHeight(slides[0], big) + 24;
+  const top = 330;
+  const below = top + shownHeight(slides[0], quarter) + 28;
 
   return shell({
     chapter,
     pageNo,
-    body: `${title('Presentations', { width: span(4), size: 56 })}
-${lead(kind.guidance, { y: 180, width: span(4) })}
-${key(
-  [
-    ['1', 'Cover', 'The title on Night; Deep Blue and the brand gradient on planes to the right.'],
-    [
-      '2',
-      'Statement',
-      'A question set large on Nevo Blue with the problem below it; the answer is on the Paper side.',
-    ],
-    [
-      '3',
-      'Content',
-      'An excerpt of a real workflow definition, with numbered notes on specific lines.',
-    ],
-  ],
-  { x: col(1), y: 520, width: span(4) },
+    body: `${title('Presentations', { width: span(6), size: 56 })}
+${lead(kind.guidance, { y: 180, width: span(8) })}
+${grid(slides.slice(0, 2), top)}
+${at(
+  { x: col(1), y: below, width: quarter },
+  `<p class="body">A ten-slide product presentation for engineering leads. Each slide makes one point, and every product claim comes from the README, the workflow definitions or the architecture documents.</p>`,
 )}
-${shown(slides[0], x, top, big, { style: edge })}
-${shown(slides[1], x, lower, small, { style: edge })}
-${shown(slides[2], x + small + 24, lower, small, { style: edge })}`,
+${at(
+  { x: page.width - page.margin - quarter, y: below, width: quarter },
+  `<p class="body">Grounds change from slide to slide: Paper, Night, Nevo Blue. Body text is 32 to 36 px at 1920 × 1080, and screenshots are cropped to the part the slide talks about.</p>`,
+)}`,
   });
 }
 
-/** Slides 4 to 6: the diagram slide large, then the screenshot and summary slides. */
+/** Slides 3 to 6: how the product is configured and what the Engine does. */
 export function presentationsPage2(kit, { chapter, pageNo, slides }) {
-  const big = span(8);
-  const small = span(4);
-  const top = 104;
-  const smallHeight = shownHeight(slides[4], small);
+  return shell({ chapter, pageNo, body: grid(slides.slice(2, 6), 104) });
+}
 
-  return shell({
-    chapter,
-    pageNo,
-    body: `${shown(slides[3], col(1), top, big, { style: edge })}
-${shown(slides[4], col(9), top, small, { style: edge })}
-${shown(slides[5], col(9), top + smallHeight + 24, small, { style: edge })}
-${key(
-  [
-    [
-      '4',
-      'Diagram',
-      'Two workflow definitions side by side, simplified from the documentation diagram without changing what it says.',
-    ],
-    [
-      '5',
-      'Screenshot',
-      'A real screen, cropped to the part the slide talks about and shown large enough to read.',
-    ],
-    [
-      '6',
-      'Summary',
-      'Numbered points to the right; the title and the logo sit on a Mist plane on the left.',
-    ],
-  ],
-  { x: col(9), y: top + 2 * smallHeight + 60, width: span(4) },
-)}
-${at(
-  { x: col(1), y: top + shownHeight(slides[3], big) + 32, width: span(8) },
-  `<p class="body">Set body text on slides at about 32 to 42 px at 1920 × 1080. Slides do not need to share one layout: choose the plane, the ground and the amount of text to suit the content.</p>`,
-)}`,
-  });
+/** Slides 7 to 10: cost, parallel work, people, and how to start. */
+export function presentationsPage3(kit, { chapter, pageNo, slides }) {
+  return shell({ chapter, pageNo, body: grid(slides.slice(6, 10), 104) });
 }
 
 /** Feature announcements: a social card and a square post. */

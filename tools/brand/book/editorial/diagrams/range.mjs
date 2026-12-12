@@ -1,337 +1,318 @@
-// The range of what a team can define: two workflow definitions side by side, drawn with the same
-// grammar. (a) is a minimal three-step Specification workflow with no Tasks, the sample file
-// samples/workflow/plan-execute-review.yaml (valid under `nevo-specflow definitions validate`).
-// (b) is the standard Specification workflow with the standard Task workflow, as installed by
-// SpecFlow (.nevo/definitions/workflow/specification-standard.yaml and task-standard.yaml).
-// The same engine runs both; only the YAML differs.
+// What a team can configure: one workflow, the standard Task workflow installed by Nevo SpecFlow
+// (.nevo/definitions/workflow/task-standard.yaml), drawn with numbered callouts that point from
+// each visual element to the YAML field that defines it. The sample plan-execute-review.yaml and
+// the standard Specification workflow appear only as other examples of what a definition can look
+// like. Message: every step, who may do it, results, transitions, returns and escalation are
+// defined in YAML, and teams shape the workflow to their process.
 import { h } from '../kit.mjs';
-import { block, diagramTheme, elbow, fragment, markers, stroke, text } from './theme.mjs';
+import { block, diagramTheme, elbow, fragment, markers, PAD, stroke, text } from './theme.mjs';
 
-const yamlExcerpt = `- id: review
-  kind: work
-  title: Review
-  executors: [agent, human]
-  archetype: reviewer
-  transitions:
-    - id: approved
-      label: Approved
-      result: pass
-      to: { terminal: completed }
-    - id: changes-requested
-      label: Changes requested
-      result: fail
-      to: { step: execute }
-      feedback: required
-      continuation: auto`;
+const MONO = 'ui-monospace,Consolas,monospace';
 
-const fullSteps = [
-  'Gather requirements',
-  'Write the Specification',
-  'Design the solution',
-  'Break the solution down',
-  'Review the breakdown',
-  'Waiting for Tasks',
-  'Acceptance',
+/** A filled numeric callout that ties a visual element to its YAML field. */
+const badge = (t, n, size, inline = false) =>
+  `<span style="display:${inline ? 'inline-flex;vertical-align:middle;margin-right:' + Math.round(size * 0.4) + 'px' : 'flex'};align-items:center;justify-content:center;flex:none;width:${size}px;height:${size}px;box-sizing:border-box;border-radius:50%;background:${t.text};color:${t.surface};font-size:${Math.round(size * 0.58)}px;line-height:1;font-weight:600;font-family:Inter,sans-serif;font-variant-numeric:tabular-nums">${n}</span>`;
+
+/** The YAML excerpt: one row per line, with a callout in the gutter where a field is explained. */
+function yamlPanel(t, lines, { x, y, w, font, lineH, size, radius }) {
+  const gutter = Math.round(size * 1.9);
+  const pad = Math.round(lineH * 0.7);
+  const rows = lines
+    .map(
+      ([value, n]) =>
+        `<div style="position:relative;height:${lineH}px;white-space:pre">${n ? `<span style="position:absolute;left:${-gutter + Math.round(size * 0.2)}px;top:${(lineH - size) / 2}px">${badge(t, n, size)}</span>` : ''}${h(value)}</div>`,
+    )
+    .join('');
+
+  return {
+    height: lines.length * lineH + pad * 2,
+    html: block(
+      x,
+      y,
+      w,
+      `<div style="margin-left:${gutter}px">${rows}</div>`,
+      `box-sizing:border-box;padding:${pad}px ${pad}px ${pad}px ${pad}px;border-radius:${radius}px;background:${t.quiet};color:${t.text};font-family:${MONO};font-size:${font}px;line-height:${lineH}px`,
+    ),
+  };
+}
+
+const bookYaml = [
+  ['steps:'],
+  ['  - id: review'],
+  ['    title: Review'],
+  ['    executors: [agent, human]', 1],
+  ['    transitions:'],
+  ['      - label: Approved', 2],
+  ['        result: pass'],
+  ['        to: { terminal: completed }'],
+  ['      - label: Changes requested', 3],
+  ['        result: fail'],
+  ['        to: { step: implement }'],
+  ['        feedback: required', 3],
+  ['        continuation: auto'],
+  ['      - label: The Specification needs a change'],
+  ['        to: { step: implement }'],
+  ['        feedback: required'],
+  ['        escalate: true', 4],
+  ['returns:', 5],
+  ['  - step: implement', 5],
+  ['    label: Back to implementation'],
 ];
-const minimalSteps = ['Plan', 'Execute', 'Review'];
 
-/** Book page metrics (fragment 1344 × 760) and slide metrics (full 1920 × 1080 slide). */
-const book = {
-  width: 1344,
-  height: 760,
-  top: 76,
-  rowH: 56,
-  gap: 22,
-  font: 17,
-  small: 13,
-  head: 20,
-  stroke: 1.25,
-  main: 3,
-  back: 1.5,
-  dash: '6 5',
-  marker: 10,
-  radius: 10,
-  a: { x: 0, w: 220, labelW: 120, yaml: 12, yamlLine: 16, yamlW: 380 },
-  keyX: 0,
-  divider: 420,
-  b: { x: 460, w: 280 },
-  task: { implementX: 828, implementW: 160, reviewX: 1024, reviewW: 150, doneX: 1212, doneW: 132 },
-};
-const slide = {
-  width: 1920,
-  height: 1080,
-  top: 300,
-  rowH: 58,
-  gap: 24,
-  font: 26,
-  small: 22,
-  head: 32,
-  stroke: 2,
-  main: 5,
-  back: 2.5,
-  dash: '10 8',
-  marker: 18,
-  radius: 12,
-  margin: 64,
-  a: { x: 64, w: 300, labelW: 170, yaml: 14, yamlLine: 19, yamlW: 480 },
-  keyX: 652,
-  divider: 604,
-  b: { x: 652, w: 440 },
-  task: { implementX: 1176, implementW: 220, reviewX: 1444, reviewW: 196, doneX: 1680, doneW: 176 },
-};
+const fieldList = [
+  [1, 'Steps and who may do them', 'steps  executors'],
+  [2, 'Results and transitions', 'transitions  result  to'],
+  [3, 'Feedback and continuation', 'feedback  continuation'],
+  [4, 'Escalation to the Specification', 'escalate'],
+  [5, 'Returns the owner may use', 'returns'],
+];
 
-function draw(kit, t, m) {
+const sampleSteps = ['Plan', 'Execute', 'Review'];
+
+/** The book page: fragment 1344 × 740 inside the standard padding. */
+function drawBook(t) {
+  const W = 1344;
+  const H = 740;
   const svg = [];
   const html = [];
-  const rowY = (i) => m.top + i * (m.rowH + m.gap);
-  const rowMid = (i) => rowY(i) + m.rowH / 2;
-  const small = `font-size:${m.small}px;line-height:${Math.round(m.small * 1.4)}px;color:${t.muted}`;
+  const small = `font-size:13px;line-height:18px;color:${t.muted}`;
   const strong = (value) => `<b style="font-weight:600;color:${t.text}">${text(value)}</b>`;
-  const back = { colour: t.muted, width: m.back, dash: m.dash, head: 'back' };
-  const main = { colour: t.main, width: m.main, head: 'main' };
-  const titleStyle = `font-size:${m.font}px;line-height:${Math.round(m.font * 1.25)}px;font-weight:600;letter-spacing:-.01em`;
-  const labelH = Math.round(m.small * 1.4);
+  const file = (value) => `<span style="color:${t.text};font-weight:500">${text(value)}</span>`;
+  const back = { colour: t.muted, width: 1.5, dash: '6 5', head: 'back' };
+  const escape = { ...back, colour: t.edge, head: 'edge' };
+  const main = { colour: t.main, width: 3, head: 'main' };
+  const titleStyle = 'font-size:18px;line-height:23px;font-weight:600;letter-spacing:-.01em';
 
-  svg.push(`<defs>${markers(t, { main: t.main, back: t.muted, edge: t.edge }, m.marker)}</defs>`);
+  svg.push(`<defs>${markers(t, { main: t.main, back: t.muted, edge: t.edge })}</defs>`);
 
-  const box = (x, y, w, { wait = false, focus = false } = {}) =>
-    svg.push(
-      `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${m.rowH - 2}" rx="${m.radius}" fill="${wait ? t.quiet : t.surface}" stroke="${focus ? t.edge : t.strong}" stroke-width="${focus ? m.stroke * 1.6 : m.stroke}"${wait ? ` stroke-dasharray="${m.dash}"` : ''}/>`,
-    );
-  const step = (x, y, w, number, title, { right, ...options } = {}) => {
-    box(x, y, w, options);
-    const pad = Math.round(m.font * 0.9);
-    html.push(
-      block(
-        x + pad,
-        y + (m.rowH - m.font * 1.25) / 2,
-        w - pad * 2,
-        `${number ? `<span style="color:${t.muted};font-weight:500;font-variant-numeric:tabular-nums;margin-right:${Math.round(m.font * 0.6)}px">${number}</span>` : ''}${text(title)}${right ? `<span style="float:right;color:${t.muted};font-weight:500">${text(right)}</span>` : ''}`,
-        titleStyle,
-      ),
-    );
-  };
-
-  const end = (cx, y, w) => {
-    svg.push(
-      `<rect x="${cx - w / 2 + 1.5}" y="${y + 1.5}" width="${w - 3}" height="${m.rowH - 3}" rx="${(m.rowH - 3) / 2}" fill="none" stroke="${t.edge}" stroke-width="${m.stroke * 1.6}"/>`,
-    );
-    html.push(
-      block(
-        cx - w / 2,
-        y + (m.rowH - m.font * 1.25) / 2,
-        w,
-        'Completed',
-        `${titleStyle};text-align:center`,
-      ),
-    );
-  };
-
-  const down = (x, i) =>
-    svg.push(stroke(t, `M${x},${rowY(i) + m.rowH} L${x},${rowY(i + 1) - 2}`, main));
-  const header = (x, w, title, detail) =>
+  const heading = (x, y, w, title, detail) =>
     html.push(
       block(
         x,
-        m.top - m.head * 1.25 - labelH - 22,
+        y,
         w,
-        `<p style="margin:0;font-size:${m.head}px;line-height:${Math.round(m.head * 1.25)}px;font-weight:600;letter-spacing:-.015em">${text(title)}</p><p style="margin:4px 0 0;${small}">${detail}</p>`,
+        `<span style="font-size:20px;line-height:26px;font-weight:600;letter-spacing:-.015em">${text(title)}</span><span style="${small};margin-left:12px">${detail}</span>`,
       ),
     );
-  const file = (value) => `<span style="color:${t.text};font-weight:500">${text(value)}</span>`;
-
-  // (a) Minimal: three steps, no Tasks.
-  const A = m.a;
-  header(
-    A.x,
-    m.divider - A.x - 24,
-    'Three steps, no Tasks',
-    `${file('plan-execute-review.yaml')}, a sample`,
-  );
-  minimalSteps.forEach((title, i) => {
-    step(A.x, rowY(i), A.w, String(i + 1).padStart(2, '0'), title);
-    down(A.x + A.w / 2, i);
-  });
-  end(A.x + A.w / 2, rowY(3), Math.min(A.w, m.font * 7.6));
-  const aLoop = A.x + A.w + m.gap;
-  svg.push(
-    stroke(
-      t,
-      elbow(
-        [
-          [A.x + A.w, rowMid(2)],
-          [aLoop, rowMid(2)],
-          [aLoop, rowMid(1)],
-          [A.x + A.w + 3, rowMid(1)],
-        ],
-        m.radius,
+  const box = (x, y, w, hgt, { wait = false, focus = false } = {}) =>
+    svg.push(
+      `<rect x="${x + 0.75}" y="${y + 0.75}" width="${w - 1.5}" height="${hgt - 1.5}" rx="10" fill="${wait ? t.quiet : t.surface}" stroke="${focus ? t.edge : t.strong}" stroke-width="${focus ? 2 : 1.25}"${wait ? ' stroke-dasharray="5 4"' : ''}/>`,
+    );
+  const caption = (x, y, w, value, style = '') =>
+    html.push(block(x, y, w, value, `${small};${style}`));
+  const centred = (x, y, w, hgt, value, style) =>
+    html.push(
+      block(
+        x,
+        y,
+        w,
+        value,
+        `${style};height:${hgt}px;display:flex;align-items:center;justify-content:center`,
       ),
-      back,
-    ),
-  );
-  html.push(
-    block(aLoop + 12, rowMid(1) + m.rowH * 0.3, A.labelW, strong('Changes requested'), small),
-  );
+    );
+  const pill = (x, y, w, hgt) => {
+    svg.push(
+      `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${hgt - 2}" rx="${(hgt - 2) / 2}" fill="none" stroke="${t.edge}" stroke-width="2"/>`,
+    );
+    centred(x, y, w, hgt, 'Completed', `${titleStyle};font-size:16px`);
+  };
 
-  // A real excerpt of the file: the review step with its two results.
-  const yamlTop = rowY(4) + 8;
-  html.push(block(A.x, yamlTop, A.yamlW, `From ${file('plan-execute-review.yaml')}`, small));
-  html.push(
-    `<pre style="position:absolute;left:${A.x}px;top:${yamlTop + labelH + 8}px;width:${A.yamlW}px;box-sizing:border-box;margin:0;padding:${Math.round(A.yaml * 1.1)}px ${Math.round(A.yaml * 1.3)}px;border-radius:${m.radius}px;background:${t.quiet};color:${t.text};font-family:ui-monospace,Consolas,monospace;font-size:${A.yaml}px;line-height:${A.yamlLine}px">${h(yamlExcerpt)}</pre>`,
-  );
+  // One workflow, annotated.
+  heading(0, 0, 640, 'Standard Task workflow', file('task-standard.yaml'));
+  const y = 120;
+  const hh = 64;
+  const mid = y + hh / 2;
+  const impl = { x: 0, w: 180 };
+  const review = { x: 240, w: 180 };
+  box(impl.x, y, impl.w, hh);
+  box(review.x, y, review.w, hh);
+  centred(impl.x, y, impl.w, hh, 'Implement', titleStyle);
+  centred(review.x, y, review.w, hh, 'Review', titleStyle);
+  svg.push(stroke(t, `M${impl.x + impl.w},${mid} L${review.x - 2},${mid}`, main));
+  svg.push(stroke(t, `M${review.x + review.w},${mid} L${478},${mid}`, main));
+  pill(480, y + 4, 150, hh - 8);
 
+  // Who may do the steps.
   svg.push(
     stroke(
       t,
-      `M${m.divider},${m.top - m.head * 1.25 - labelH - 22} L${m.divider},${rowY(7) + m.rowH}`,
+      `M0,${y - 14} L0,${y - 20} L${review.x + review.w},${y - 20} L${review.x + review.w},${y - 14}`,
       {
-        colour: t.line,
+        colour: t.strong,
         width: 1,
       },
     ),
   );
-
-  // (b) The standard Specification workflow with its Tasks.
-  const B = m.b;
-  const T = m.task;
-  header(
-    B.x,
-    m.width - B.x - (m.margin ?? 0),
-    'Specification and Tasks',
-    `${file('specification-standard.yaml')} and ${file('task-standard.yaml')}, installed by SpecFlow`,
+  html.push(
+    block(
+      0,
+      y - 50,
+      420,
+      `<span style="font-size:14px;line-height:20px;font-weight:600">Agent or person</span><span style="${small};margin-left:8px">either may do these steps</span>`,
+    ),
   );
-  fullSteps.forEach((title, i) => {
-    step(B.x, rowY(i), B.w, String(i + 1).padStart(2, '0'), title, {
-      wait: i === 5,
-      focus: i === 6,
-      right: i === 6 ? 'Person' : undefined,
-    });
-    down(B.x + B.w / 2, i);
+
+  // Callouts 1 and 2 on the step and its result.
+  html.push(block(review.x + review.w - 13, y - 11, 22, badge(t, 1, 22)));
+  html.push(block(review.x + review.w + 19, mid - 36, 22, badge(t, 2, 22)));
+
+  // Returns with feedback, then the escalation, nested so the two never cross.
+  const bottom = y + hh;
+  const innerY = bottom + 30;
+  svg.push(
+    stroke(
+      t,
+      elbow([
+        [review.x + 40, bottom],
+        [review.x + 40, innerY],
+        [90, innerY],
+        [90, bottom + 3],
+      ]),
+      back,
+    ),
+  );
+  caption(
+    100,
+    innerY + 8,
+    220,
+    `${badge(t, 3, 20, true)}${strong('Changes requested')}<br><span style="margin-left:28px">Feedback required</span>`,
+  );
+  const outerY = bottom + 88;
+  svg.push(
+    stroke(
+      t,
+      elbow([
+        [review.x + 140, bottom],
+        [review.x + 140, outerY],
+        [30, outerY],
+        [30, bottom + 3],
+      ]),
+      escape,
+    ),
+  );
+  caption(
+    0,
+    outerY + 8,
+    500,
+    `${badge(t, 4, 20, true)}${strong('The Specification needs a change')}<br><span style="margin-left:28px">Back to Implement with feedback. The Task is put on hold.</span>`,
+  );
+
+  // What each callout means.
+  const listY = 372;
+  html.push(
+    block(
+      0,
+      listY - 36,
+      640,
+      '<span style="font-size:14px;line-height:20px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">What the YAML defines</span>',
+    ),
+  );
+  fieldList.forEach(([n, name, keys], i) => {
+    html.push(
+      block(
+        0,
+        listY + i * 34,
+        640,
+        `${badge(t, n, 22)}<span style="font-size:16px;line-height:22px;font-weight:600;margin-left:14px;white-space:nowrap">${text(name)}</span><span style="margin-left:14px;font-family:${MONO};font-size:13px;color:${t.muted};white-space:pre">${text(keys)}</span>`,
+        'display:flex;align-items:center',
+      ),
+    );
   });
-  end(B.x + B.w / 2, rowY(7), Math.min(B.w, m.font * 7.6));
 
-  const bRight = B.x + B.w;
-  const bLoop = bRight + m.gap + 4;
-  svg.push(
-    stroke(
-      t,
-      elbow(
-        [
-          [bRight, rowMid(4)],
-          [bLoop, rowMid(4)],
-          [bLoop, rowMid(3) + m.rowH * 0.18],
-          [bRight + 3, rowMid(3) + m.rowH * 0.18],
-        ],
-        m.radius,
-      ),
-      back,
-    ),
+  // The YAML itself.
+  const panelX = 716;
+  heading(panelX, 0, 628, 'The definition', 'excerpt');
+  html.push(
+    yamlPanel(t, bookYaml, { x: panelX, y: 44, w: 628, font: 14, lineH: 22, size: 22, radius: 10 })
+      .html,
   );
-  html.push(block(bLoop + 12, rowY(4) - labelH / 2 - 2, 260, strong('Changes requested'), small));
 
-  // Each Task runs its own workflow, beside the waiting step.
-  const taskY = rowY(5);
-  const taskMid = rowMid(5);
-  svg.push(
-    stroke(t, `M${bRight},${taskMid} L${T.implementX - 2},${taskMid}`, {
-      colour: t.edge,
-      width: m.back,
-      head: 'edge',
-    }),
-  );
+  // Other definitions use the same fields.
+  const rowY = 618;
+  svg.push(stroke(t, `M0,${rowY - 44} L${W},${rowY - 44}`, { colour: t.line, width: 1 }));
   html.push(
     block(
-      T.implementX,
-      taskY - labelH - 10,
-      T.reviewX + T.reviewW - 60 - T.implementX,
-      `${strong('Each Task')}`,
-      small,
+      0,
+      rowY - 32,
+      W,
+      `<span style="font-size:16px;line-height:22px;font-weight:600">Other definitions use the same fields</span><span style="${small};margin-left:12px">Teams add, remove and reorder steps, executors, transitions and returns.</span>`,
     ),
   );
-  step(T.implementX, taskY, T.implementW, '', 'Implement');
-  step(T.reviewX, taskY, T.reviewW, '', 'Review');
-  svg.push(
-    stroke(t, `M${T.implementX + T.implementW},${taskMid} L${T.reviewX - 2},${taskMid}`, main),
+  const miniH = 36;
+  sampleSteps.forEach((title, i) => {
+    const x = i * 140;
+    box(x, rowY + 8, 100, miniH);
+    centred(x, rowY + 8, 100, miniH, text(title), 'font-size:15px;font-weight:600');
+    svg.push(
+      stroke(t, `M${x + 100},${rowY + 8 + miniH / 2} L${x + 138},${rowY + 8 + miniH / 2}`, main),
+    );
+  });
+  pill(420, rowY + 8, 120, miniH);
+  caption(
+    0,
+    rowY + 54,
+    640,
+    `${file('plan-execute-review.yaml')}, a sample: three steps, no Tasks`,
   );
-  svg.push(stroke(t, `M${T.reviewX + T.reviewW},${taskMid} L${T.doneX - 2},${taskMid}`, main));
-  end(T.doneX + T.doneW / 2, taskY, T.doneW);
-  const taskLoopY = taskY + m.rowH + m.gap;
-  svg.push(
-    stroke(
-      t,
-      elbow(
-        [
-          [T.reviewX + m.rowH * 0.5, taskY + m.rowH],
-          [T.reviewX + m.rowH * 0.5, taskLoopY],
-          [T.implementX + T.implementW / 2, taskLoopY],
-          [T.implementX + T.implementW / 2, taskY + m.rowH + 3],
-        ],
-        m.radius,
-      ),
-      back,
-    ),
-  );
-  html.push(block(T.implementX, taskLoopY + 8, 320, strong('Changes requested'), small));
-
-  // Escalation: a Task's review sends the Specification back to the breakdown.
-  const escX = T.reviewX + T.reviewW - m.rowH * 0.5;
-  const escY = rowMid(3) - m.rowH * 0.18;
-  svg.push(
-    stroke(
-      t,
-      elbow(
-        [
-          [escX, taskY],
-          [escX, escY],
-          [bRight + 3, escY],
-        ],
-        m.radius,
-      ),
-      { ...back, colour: t.edge, head: 'edge' },
-    ),
-  );
-  html.push(
-    block(
-      bLoop + 12,
-      escY - labelH * 2 - 10,
-      m.width - (m.margin ?? 0) - bLoop - 12,
-      `${strong('A Task needs a Specification change')}<br>Back to the breakdown; the owner starts it`,
-      small,
-    ),
+  const minis = [0, 1, 2, 3, 4, 5, 6];
+  minis.forEach((i) => {
+    const x = panelX + i * 92;
+    box(x, rowY + 8, 72, miniH, { wait: i === 5, focus: i === 6 });
+    centred(
+      x,
+      rowY + 8,
+      72,
+      miniH,
+      String(i + 1).padStart(2, '0'),
+      `font-size:15px;font-weight:600;color:${t.muted}`,
+    );
+    if (i < 6) {
+      svg.push(
+        stroke(t, `M${x + 72},${rowY + 8 + miniH / 2} L${x + 90},${rowY + 8 + miniH / 2}`, main),
+      );
+    }
+  });
+  caption(
+    panelX,
+    rowY + 54,
+    628,
+    `${file('specification-standard.yaml')}, installed by Nevo SpecFlow: seven steps, each Task runs the Task workflow`,
   );
 
   // Key.
-  const keyY = m.height - (m.margin ?? 0) - labelH;
-  const keyItem = (x, sample, value) => {
-    svg.push(sample(x, keyY + labelH / 2));
-    html.push(block(x + m.small * 3.4, keyY, 420, text(value), `${small};color:${t.text}`));
+  const keyY = H - 14;
+  const key = (x, sample, value) => {
+    svg.push(sample(x, keyY));
+    html.push(
+      block(x + 48, keyY - 10, 260, text(value), `font-size:14px;line-height:20px;color:${t.text}`),
+    );
   };
 
-  const len = m.small * 2.6;
-  keyItem(m.keyX, (x, y) => stroke(t, `M${x},${y} L${x + len},${y}`, main), 'Main path');
-  keyItem(
-    m.keyX + m.small * 13,
-    (x, y) => stroke(t, `M${x},${y} L${x + len},${y}`, back),
-    'Back, with feedback',
+  key(
+    0,
+    (x, yy) => stroke(t, `M${x},${yy} L${x + 36},${yy}`, { ...main, width: 2.5 }),
+    'Main path',
   );
+  key(150, (x, yy) => stroke(t, `M${x},${yy} L${x + 36},${yy}`, back), 'Returns (with feedback)');
+  key(380, (x, yy) => stroke(t, `M${x},${yy} L${x + 36},${yy}`, escape), 'Escalation');
 
-  return { svg, html };
+  return { svg, html, W, H };
 }
 
-/** The book figure: two definitions side by side. Options: `theme`, `background`. */
+/** The book figure: one workflow, with each visual element tied to the YAML that defines it. */
 export function workflowRange(kit, { theme = 'light', background = false } = {}) {
   const t = diagramTheme(kit, theme);
-  const { svg, html } = draw(kit, t, book);
+  const { svg, html, W, H } = drawBook(t);
 
   return {
-    width: book.width,
-    height: book.height,
-    title: 'Two workflow definitions run by the same engine',
+    width: W + 2 * PAD,
+    height: H + 2 * PAD,
+    title: 'Every part of a workflow is defined in YAML',
     html: fragment(t, {
-      width: book.width,
-      height: book.height,
+      width: W,
+      height: H,
       label:
-        'Two workflow definitions side by side. A minimal one with three steps, Plan, Execute and Review, and no Tasks. The standard Specification workflow with seven steps, where each Task runs its own Implement and Review workflow. The same engine runs both; the team defines the steps in YAML files in .nevo/definitions/workflow/.',
+        'The standard Task workflow installed by Nevo SpecFlow, annotated with the YAML fields that define it: steps and executors, results and transitions, feedback and continuation, escalation to the Specification, and returns. Other definitions, such as the three-step plan-execute-review sample and the standard Specification workflow, use the same fields. Teams shape the workflow to their process in .nevo/definitions/workflow/.',
       svg: svg.join(''),
       html: html.join(''),
       background,
@@ -339,19 +320,45 @@ export function workflowRange(kit, { theme = 'light', background = false } = {})
   };
 }
 
-/** A full 1920 × 1080 slide with headline and the same comparison. Options: `theme`, `logo`. */
+const slideYaml = [
+  ['- id: review', 1],
+  ['  executors: [agent, human]', 1],
+  ['  transitions:'],
+  ['    - label: Approved', 2],
+  ['      to: { terminal: completed }'],
+  ['    - label: Changes requested', 3],
+  ['      to: { step: implement }'],
+  ['      feedback: required', 3],
+  ['    - label: The Specification needs a change', 4],
+  ['      to: { step: implement }'],
+  ['      escalate: true', 4],
+];
+
+/** A full 1920 × 1080 slide: one message, You define every step in YAML. */
 export function workflowRangeSlide(kit, { theme = 'light', logo = true } = {}) {
   const t = diagramTheme(kit, theme);
-  const { svg, html } = draw(kit, t, slide);
-  const { width: W, height: H, margin: M } = slide;
+  const W = 1920;
+  const H = 1080;
+  const M = 64;
+  const svg = [];
+  const html = [];
+  const small = `font-size:28px;line-height:38px;color:${t.muted}`;
+  const strong = (value) => `<b style="font-weight:600;color:${t.text}">${text(value)}</b>`;
+  const back = { colour: t.muted, width: 2.5, dash: '10 8', head: 'back' };
+  const escape = { ...back, colour: t.edge, head: 'edge' };
+  const main = { colour: t.main, width: 5, head: 'main' };
+  const titleStyle = 'font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.01em';
+  const size = 40;
+
+  svg.push(`<defs>${markers(t, { main: t.main, back: t.muted, edge: t.edge }, 18)}</defs>`);
 
   html.push(
     block(
       M,
       M - 6,
-      1300,
-      `<p style="margin:0;font-size:58px;line-height:66px;font-weight:600;letter-spacing:-.03em">Each team defines its own workflow</p>
-<p style="margin:14px 0 0;font-size:28px;line-height:38px;color:${t.muted}">Both are YAML files in <span style="color:${t.text};font-weight:500">.nevo/definitions/workflow/</span>. The same engine runs either one.</p>`,
+      1600,
+      `<p style="margin:0;font-size:72px;line-height:80px;font-weight:600;letter-spacing:-.03em">You define every step in YAML</p>
+<p style="margin:16px 0 0;font-size:32px;line-height:44px;color:${t.muted}">Who may do it, results, transitions, returns and escalation. Teams shape the workflow to their process.</p>`,
     ),
   );
   if (logo) {
@@ -360,10 +367,167 @@ export function workflowRangeSlide(kit, { theme = 'light', logo = true } = {}) {
     );
   }
 
+  const box = (x, y, w, hgt) =>
+    svg.push(
+      `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${hgt - 2}" rx="12" fill="${t.surface}" stroke="${t.strong}" stroke-width="2"/>`,
+    );
+  const centred = (x, y, w, hgt, value) =>
+    html.push(
+      block(
+        x,
+        y,
+        w,
+        value,
+        `${titleStyle};height:${hgt}px;display:flex;align-items:center;justify-content:center`,
+      ),
+    );
+
+  // The workflow.
+  html.push(
+    block(
+      M,
+      296,
+      860,
+      `<span style="font-size:36px;line-height:44px;font-weight:600;letter-spacing:-.015em">Standard Task workflow</span>`,
+    ),
+  );
+  html.push(block(M, 344, 860, 'task-standard.yaml', `${small};color:${t.text};font-weight:500`));
+
+  const y = 500;
+  const hh = 84;
+  const mid = y + hh / 2;
+  const impl = { x: M, w: 250 };
+  const review = { x: 394, w: 230 };
+  const done = { x: 704, w: 220 };
+  box(impl.x, y, impl.w, hh);
+  box(review.x, y, review.w, hh);
+  centred(impl.x, y, impl.w, hh, 'Implement');
+  centred(review.x, y, review.w, hh, 'Review');
+  svg.push(stroke(t, `M${impl.x + impl.w},${mid} L${review.x - 3},${mid}`, main));
+  svg.push(stroke(t, `M${review.x + review.w},${mid} L${done.x - 3},${mid}`, main));
+  svg.push(
+    `<rect x="${done.x + 1.5}" y="${y + 6}" width="${done.w - 3}" height="${hh - 12}" rx="${(hh - 12) / 2}" fill="none" stroke="${t.edge}" stroke-width="3"/>`,
+  );
+  centred(done.x, y + 6, done.w, hh - 12, 'Completed');
+
+  // Who may do the steps.
+  svg.push(
+    stroke(
+      t,
+      `M${impl.x},${y - 14} L${impl.x},${y - 22} L${review.x + review.w},${y - 22} L${review.x + review.w},${y - 14}`,
+      {
+        colour: t.strong,
+        width: 1.5,
+      },
+    ),
+  );
+  html.push(
+    block(
+      M,
+      y - 66,
+      600,
+      `<span style="${small};color:${t.text};font-weight:600">Agent or person</span>`,
+    ),
+  );
+  html.push(block(review.x + review.w - 20, y - 20, size, badge(t, 1, size)));
+  html.push(block(review.x + review.w + 22, mid - 70, size, badge(t, 2, size)));
+
+  const bottom = y + hh;
+  const innerY = bottom + 56;
+  svg.push(
+    stroke(
+      t,
+      elbow(
+        [
+          [review.x + 50, bottom],
+          [review.x + 50, innerY],
+          [impl.x + 190, innerY],
+          [impl.x + 190, bottom + 3],
+        ],
+        14,
+      ),
+      back,
+    ),
+  );
+  html.push(
+    block(
+      M + 90,
+      innerY + 10,
+      360,
+      `${badge(t, 3, 32, true)}${strong('Changes requested')}`,
+      small,
+    ),
+  );
+  const outerY = bottom + 140;
+  svg.push(
+    stroke(
+      t,
+      elbow(
+        [
+          [review.x + 170, bottom],
+          [review.x + 170, outerY],
+          [impl.x + 60, outerY],
+          [impl.x + 60, bottom + 3],
+        ],
+        14,
+      ),
+      escape,
+    ),
+  );
+  html.push(
+    block(
+      M,
+      outerY + 12,
+      860,
+      `${badge(t, 4, 32, true)}${strong('The Specification needs a change')}`,
+      small,
+    ),
+  );
+
+  // The YAML.
+  const panelX = 1000;
+  html.push(
+    block(
+      panelX,
+      296,
+      856,
+      `<span style="font-size:36px;line-height:44px;font-weight:600;letter-spacing:-.015em">The definition</span>`,
+    ),
+  );
+  html.push(
+    yamlPanel(t, slideYaml, { x: panelX, y: 364, w: 856, font: 28, lineH: 42, size, radius: 14 })
+      .html,
+  );
+
+  html.push(
+    block(
+      M,
+      904,
+      1700,
+      'The standard workflows installed by Nevo SpecFlow are one example. Your team can define its own.',
+      `font-size:32px;line-height:44px;color:${t.text}`,
+    ),
+  );
+
+  // Key.
+  const keyY = H - M - 38;
+  const key = (x, sample, value) => {
+    svg.push(sample(x, keyY + 19));
+    html.push(block(x + 100, keyY, 520, text(value), `${small};color:${t.text}`));
+  };
+
+  key(M, (x, yy) => stroke(t, `M${x},${yy} L${x + 80},${yy}`, main), 'Main path');
+  key(
+    M + 380,
+    (x, yy) => stroke(t, `M${x},${yy} L${x + 80},${yy}`, back),
+    'Returns (with feedback)',
+  );
+  key(M + 920, (x, yy) => stroke(t, `M${x},${yy} L${x + 80},${yy}`, escape), 'Escalation');
+
   return {
     width: W,
     height: H,
-    html: `<div role="img" aria-label="${h('Each team defines its own workflow. Left: a three-step workflow, Plan, Execute, Review, with no Tasks. Right: the standard Specification workflow, where each Task runs its own Implement and Review workflow. Both are YAML files in .nevo/definitions/workflow/, run by the same engine.')}" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;background:${t.ground};color:${t.text};font-family:Inter,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:'cv11' 1,'ss03' 1">
+    html: `<div role="img" aria-label="${h('You define every step in YAML. The standard Task workflow installed by Nevo SpecFlow: Implement, then Review, then Completed. Review can send the Task back to Implement with feedback, or escalate because the Specification needs a change. Each of these is a field in the YAML definition: executors, transitions, feedback and escalate. Teams shape the workflow to their process.')}" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;background:${t.ground};color:${t.text};font-family:Inter,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:'cv11' 1,'ss03' 1">
 <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;inset:0" aria-hidden="true">${svg.join('')}</svg>
 <div aria-hidden="true">${html.join('')}</div>
 </div>`,

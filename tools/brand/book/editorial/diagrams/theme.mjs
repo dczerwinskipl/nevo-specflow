@@ -76,10 +76,20 @@ export function block(x, y, width, html, style = '') {
 
 export const text = (value) => h(value);
 
-/** The fragment wrapper: a fixed-size box with the SVG layer under the text layer. */
+/** Safe inner padding around every exported fragment, in fragment px. */
+export const PAD = 24;
+
+/**
+ * The fragment wrapper: the drawing (`width` × `height`) sits inside `PAD` of safe padding on every
+ * side, so the box it returns is `width + 2 * PAD` wide and `height + 2 * PAD` tall. The SVG layer
+ * is under the text layer.
+ */
 export function fragment(t, { width, height, label, svg, html, background = false }) {
-  return `<div role="img" aria-label="${h(label)}" style="position:relative;width:${width}px;height:${height}px;font-family:Inter,sans-serif;color:${t.text};${background ? `background:${t.ground};` : ''}-webkit-font-smoothing:antialiased;font-feature-settings:'cv11' 1,'ss03' 1;line-height:1.3">
-<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="position:absolute;left:0;top:0;overflow:visible" aria-hidden="true">${svg}</svg>
-<div aria-hidden="true">${html}</div>
+  const w = width + 2 * PAD;
+  const hgt = height + 2 * PAD;
+
+  return `<div role="img" aria-label="${h(label)}" style="position:relative;width:${w}px;height:${hgt}px;font-family:Inter,sans-serif;color:${t.text};${background ? `background:${t.ground};` : ''}-webkit-font-smoothing:antialiased;font-feature-settings:'cv11' 1,'ss03' 1;line-height:1.3">
+<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="position:absolute;left:${PAD}px;top:${PAD}px;overflow:visible" aria-hidden="true">${svg}</svg>
+<div aria-hidden="true" style="position:absolute;left:${PAD}px;top:${PAD}px;width:${width}px;height:${height}px">${html}</div>
 </div>`;
 }

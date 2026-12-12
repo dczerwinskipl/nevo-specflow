@@ -18,13 +18,13 @@ ${shown(art, col(1), top, art.width * scale)}`,
   });
 }
 
-/** Two workflow definitions run by the same engine: a minimal one and the standard one. */
+/** One workflow with each visual element tied to the YAML field that defines it. */
 export function workflowRangePage(kit, args) {
   return diagramPage({
     ...args,
     art: workflowRange(kit, { theme: 'light' }),
     caption:
-      'Workflows are configured per repository. Draw the definition you are describing, name it, and keep what the Engine does apart from what a definition chooses.',
+      'Every step, who may do it, the results, transitions, returns and escalation are defined in YAML. Teams shape the workflow to their process. Each callout points from the drawing to the field that defines it.',
   });
 }
 

@@ -11,12 +11,16 @@ import {
 import { createKit, packageFontFaces } from '../book/editorial/kit.mjs';
 
 const titles = {
-  'slide-1-cover': 'Presentation: cover slide',
-  'slide-2-question': 'Presentation: statement slide',
-  'slide-3-workflow-file': 'Presentation: content slide with a workflow definition',
-  'slide-4-diagram': 'Presentation: diagram slide with two workflow definitions',
-  'slide-4-attention': 'Presentation: slide with a product screenshot',
-  'slide-5-team': 'Presentation: summary slide',
+  'slide-01-cover': 'Presentation: cover slide',
+  'slide-02-difference': 'Presentation: slide on how Nevo SpecFlow differs',
+  'slide-03-yaml': 'Presentation: slide with a workflow definition',
+  'slide-04-adapt': 'Presentation: slide on adapting the workflow',
+  'slide-05-engine': 'Presentation: slide on what the Engine does',
+  'slide-06-context': 'Presentation: slide with a product screenshot',
+  'slide-07-cost': 'Presentation: slide on cost',
+  'slide-08-worktrees': 'Presentation: slide on worktrees',
+  'slide-09-people': 'Presentation: slide on people and agents',
+  'slide-10-start': 'Presentation: closing slide',
   'announce-overview-social': 'Feature announcement: social card with a screenshot crop',
   'announce-run-with-agent-square': 'Feature announcement: square post',
 };
@@ -25,7 +29,7 @@ const titles = {
 export function exampleArtworks(context) {
   const kit = createKit(context);
   const slides = presentationSlides(kit).map((slide, index) => ({
-    file: `examples/presentation-${index + 1}-${slide.name.replace(/^slide-\d-/, '')}.png`,
+    file: `examples/presentation-${index + 1}-${slide.name.replace(/^slide-\d+-/, '')}.png`,
     title: titles[slide.name],
     ...slide,
   }));

@@ -10,13 +10,13 @@ Sources: `README.md`, `docs/product/specflow/overview.md`, `docs/product/shared/
 
 **Nevo SpecFlow.** Spec-driven development with workflows you define.
 
-**Nevo SpecFlow** runs development workflows defined in your Git repository. Its engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and CLI.
+**Nevo SpecFlow** runs development workflows defined in your Git repository. Its Engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and CLI.
 
 **Nevo SpecFlow** is a framework and toolset for **spec-driven, AI-assisted development**:
 
 - The work is **human-led**. The repository owner makes architectural and scope decisions. AI agents propose options with a recommendation and implement approved work inside an explicitly declared context — they do not decide on the owner's behalf.
 - Every non-trivial change is **anchored to a specification**. A Specification's **archetype** (chosen at Create) decides which documents its shape requires and suggests; owner approval gates are part of the workflow model.
-- The workflow is **tool-enforced and deterministic**. Discovery, specification, task decomposition, start/verify/finalize, and documentation discovery run through commands that produce stable, machine-readable output — safe for agents to drive.
+- The workflow is **tool-enforced and deterministic**. Discovery, specification, task decomposition, start/verify/finalize, and documentation discovery run through commands that produce stable, machine-readable output, so agents can run them reliably.
 - It is **vendor-neutral**. The workflow is exposed to AI coding agents through thin adapters over one source of truth, rather than being tied to any single tool.
 
 | Surface | Command / entry | Role |
@@ -27,11 +27,11 @@ Sources: `README.md`, `docs/product/specflow/overview.md`, `docs/product/shared/
 
 ## How work runs
 
-A single sign-on Specification includes a Task to exchange an authorization code for a session. During independent review, the reviewer finds that the original return URL is lost when the session cookie expires and requests a fix and a test. The engine records the result, sends the Task back to implementation, and makes the feedback available to the next executor. If the workflow calls for automatic continuation and an executor is available, corrections can begin in a fresh agent session.
+In the standard workflows, a single sign-on Specification includes a Task to exchange an authorization code for a session. During independent review, the reviewer finds that the original return URL is lost when the session cookie expires and requests a fix and a test. The Engine records the result, sends the Task back to implementation, and makes the feedback available to the next executor. If the workflow calls for automatic continuation and an executor is available, corrections can begin in a fresh agent session.
 
-Once review passes, the Task can complete. When all linked Tasks are done, the Specification can move to owner acceptance. Developers can also complete workflow steps manually. Your team defines how much review and verification each kind of work needs. A discovery Task might end with a research note and a decision, while a small change might need only implementation and automated verification.
+In the standard Task workflow, the Task completes once review passes. In the standard Specification workflow, the Specification moves to Acceptance when all its Tasks are finished. Developers can also complete workflow steps manually. Your team defines how much review and verification each kind of work needs. A discovery Task might end with a research note and a decision, while a small change might need only implementation and automated verification.
 
-Workflow definitions live in your Git repository, alongside the code. SpecFlow installs starting points under `.nevo/definitions/`, including the standard Specification workflow and the standard Task workflow.
+Workflow definitions live in your Git repository, alongside the code. Nevo SpecFlow installs starting points under `.nevo/definitions/`, including the standard Specification workflow and the standard Task workflow.
 
 A **workflow** defines the steps, who executes them, which results allow a transition, and when work can continue automatically or needs a human decision. A **Task type** selects the workflow for a kind of work. For example, UI implementation selects the UI Task workflow. An **agent archetype**, such as Reviewer, points to the executor's instructions and sets provider and model preferences.
 
@@ -59,36 +59,22 @@ Standalone downloads and npm distribution aren't public yet.
 
 Workflows are configurable. Every step, who may execute it, every transition, return and escalation is defined per workflow in YAML files under `.nevo/definitions/workflow/` in each repository.
 
-The Engine runs whatever a valid definition says and has no process of its own built in. The standard Specification and Task workflows below are the definitions Nevo SpecFlow installs as starting points, and a repository can change or replace them.
+The Engine has no development process built in: it runs whatever a valid definition says. The standard Specification and Task workflows below are the definitions Nevo SpecFlow installs as starting points, and a repository can change or replace them.
 
 In material about the product, present them as examples ("in the standard Specification workflow, only a person can accept the result"), never as how Nevo SpecFlow works. A statement about a step, an executor or an acceptance point is true of a definition, not of the product.
-
-Workflow definitions live in your Git repository, alongside the code. SpecFlow installs starting points under `.nevo/definitions/`, including the standard Specification workflow and the standard Task workflow.
-
-A **workflow** defines the steps, who executes them, which results allow a transition, and when work can continue automatically or needs a human decision. A **Task type** selects the workflow for a kind of work. For example, UI implementation selects the UI Task workflow. An **agent archetype**, such as Reviewer, points to the executor's instructions and sets provider and model preferences.
 
 A work step may declare **entry gates** (checked before it starts) and **exit gates** (checked before it finishes). They are user-definable conditions of the definition, so a project adds process checks without code; nothing about a particular process is built in.
 
 ### What the Engine does for every workflow
 
-These rules hold for any definition. The Engine checks each workflow when it loads and rejects an invalid one:
+These rules hold for any definition:
 
-- **Graph:** unique IDs, all targets present; each step has one unconditional transition or distinct result labels.
-- **Executors:** agent-capable steps name an archetype; human-only steps do not. A `sessionGroup` is allowed on agent-capable steps only, never on a step whose archetype is `fresh`, and a group that holds a step of an `own` archetype holds no step of another archetype (ADR 0030). A transition naming `session` is invalid. `confirmation: owner` is allowed on work-step transitions only.
-- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target.
-- **Wait steps:** entered only by Engine, never as an entry/return target. Transitions select Task events (`on: tasks-finished | task-escalated`), not results. Missing `on` means `tasks-finished` for legacy definitions. Require exactly one `tasks-finished` without required feedback; allow at most one `task-escalated`, with required feedback and a work-step target. No Session reuse, result or wait-to-wait transition.
-- **Titles:** nonblank single-line titles for workflows, steps, transitions and returns. Projection carries stable ID plus `title`, `firstStepTitle`, `targetTitle` or `stepTitle` as appropriate; Task reads also display titles.
-- **Gates:** only work steps have them. IDs unique per step; `when` exists only for exit gates and names a declared result. Only `document` gates are supported; referenced `documentType` must be defined. A missing type is `reference-missing`; an invalid type definition does not invalidate an otherwise valid workflow.
+- The Engine rejects an invalid definition when it loads it.
+- Only Task workflows can escalate, and escalation needs feedback.
+- Wait steps are entered only by the Engine.
+- Only document gates exist today.
 
-Escalation, for any Task workflow that declares it:
-
-A Task workflow transition may declare `escalate: true`. It needs `feedback: required` and a step target (checked at load time). Finishing with it:
-
-- is accepted like any finish; the run goes to `ready {step}`, so the handoff of that step keeps the feedback;
-- sets the Task `on-hold` with `statusChange {source: escalation, reason: feedback}`. A Task already on hold (held while its step ran) gets the same: the escalation replaces its earlier `statusChange`;
-- settles the Specification in the same change, only while it is active on its wait step: it takes the wait step's `task-escalated` transition, or, when the workflow declares none, needs the owner's attention `task-escalated` (see "Wait step"). A Specification at any other position (for example `ready` at its breakdown after a return, needing an `owner-action`, or active on a work step) is left alone; it cannot enter the wait step again until the escalation is resolved (see "Draft and escalation guard").
-
-The seeds `task-standard` and `task-ui` declare the result `needs-spec-change` on `review`, with escalation, back to `implement`. The seed `specification-standard` declares `task-escalated` on its wait step `implementation`, to `breakdown` with `continuation: owner-action`, so the owner sees the move before the planner runs; that step's context lists every Task with its status and last status change. Resuming the Task (`on-hold → ready`) continues at `implement` with the escalation feedback in the handoff.
+The full rules are in `docs/architecture/workflow/workflow-definitions-and-gates.md`; escalation is described in `docs/architecture/workflow/workflow-tasks.md`.
 
 ## Example: the standard workflows
 
@@ -104,11 +90,11 @@ Requirements with the owner, Specification, solution design, a breakdown into dr
 | Write the Specification | An agent or a person | Documents that state what to build and how to tell it is done. | "Specification written" → Design the solution, continues automatically when an agent can be started |
 | Design the solution | An agent or a person | A chosen approach, with its trade-offs and decisions written down. | "Solution designed" → Break the solution down, continues automatically when an agent can be started |
 | Break the solution down | An agent or a person | Draft Tasks that together cover the solution, each one verifiable. | "Breakdown proposed" → Review the breakdown, continues automatically when an agent can be started |
-| Review the breakdown (gate: pass or fail result) | An agent or a person | No gaps or conflicts between the Specification, solution and Tasks. | "Breakdown approved" → Waiting for Tasks, result pass; "Changes requested" → Break the solution down, result fail, feedback required, continues automatically when an agent can be started |
+| Review the breakdown (result: pass or fail) | An agent or a person | No gaps or conflicts between the Specification, solution and Tasks. | "Breakdown approved" → Waiting for Tasks, result pass; "Changes requested" → Break the solution down, result fail, feedback required, continues automatically when an agent can be started |
 | Waiting for Tasks | No one: waits for the Tasks | The Specification is built, Task by Task. | "All Tasks finished" → Acceptance; "A Task needs a Specification change" → Break the solution down, feedback required, waits until the owner starts the next step |
 | Acceptance | A person only | Confirmation that the delivered work does what the owner asked for. | "Specification accepted" → end: completed |
 
-Steps a person can return the work to: Gather requirements ("Back to requirements"), Write the Specification ("Back to the Specification"), Design the solution ("Back to the solution"), Break the solution down ("Add or change Tasks").
+Steps the owner can return the work to: Gather requirements ("Back to requirements"), Write the Specification ("Back to the Specification"), Design the solution ("Back to the solution"), Break the solution down ("Add or change Tasks").
 
 ### Standard Task
 
@@ -117,9 +103,9 @@ Implement the Task, then an independent review; a rejected review goes back to i
 | Step | Who executes it | Purpose | How it ends |
 | --- | --- | --- | --- |
 | Implement | An agent or a person | The Task's change works and stays within its scope. | "Implemented" → Review, continues automatically when an agent can be started |
-| Review (gate: pass or fail result) | An agent or a person | The change is confirmed correct, in scope and within repository rules. | "Approved" → end: completed, result pass; "Changes requested" → Implement, result fail, feedback required, continues automatically when an agent can be started; "The Specification needs a change" → Implement, result needs-spec-change, feedback required, escalates the Task |
+| Review (result: pass or fail) | An agent or a person | The change is confirmed correct, in scope and within repository rules. | "Approved" → end: completed, result pass; "Changes requested" → Implement, result fail, feedback required, continues automatically when an agent can be started; "The Specification needs a change" → Implement, result needs-spec-change, feedback required, escalates the Task |
 
-Steps a person can return the work to: Implement ("Back to implementation").
+Steps the owner can return the work to: Implement ("Back to implementation").
 
 ### UI Task
 
@@ -128,16 +114,15 @@ Implement the UI Task from its UX contract, then an independent review; a reject
 | Step | Who executes it | Purpose | How it ends |
 | --- | --- | --- | --- |
 | Implement | An agent or a person | Working screens that follow their UX contract. | "Implemented" → Review, continues automatically when an agent can be started |
-| Review (gate: pass or fail result) | An agent or a person | The UI is confirmed to match its UX contract and the design system. | "Approved" → end: completed, result pass; "Changes requested" → Implement, result fail, feedback required, continues automatically when an agent can be started; "The Specification needs a change" → Implement, result needs-spec-change, feedback required, escalates the Task |
+| Review (result: pass or fail) | An agent or a person | The UI is confirmed to match its UX contract and the design system. | "Approved" → end: completed, result pass; "Changes requested" → Implement, result fail, feedback required, continues automatically when an agent can be started; "The Specification needs a change" → Implement, result needs-spec-change, feedback required, escalates the Task |
 
-Steps a person can return the work to: Implement ("Back to implementation").
+Steps the owner can return the work to: Implement ("Back to implementation").
 
 ### Between the Specification and its Tasks (standard workflows)
 
 - "Break the solution down" proposes the draft Tasks. They are approved when "Review the breakdown" ends with "Breakdown approved"; the Specification then moves to "Waiting for Tasks".
 - While the Specification is at "Waiting for Tasks", each Task runs its own workflow. When all Tasks are finished ("All Tasks finished"), the Specification moves to "Acceptance".
-- Standard Task: "Review" can end with "The Specification needs a change", with required feedback. The Task is then put on hold; when it is resumed, it continues at "Implement" with the escalation feedback. The Specification, at "Waiting for Tasks", takes "A Task needs a Specification change" back to "Break the solution down" with the feedback; this waits until the owner starts the next step. That step decides the held Task (resume or cancel) and can add or change Tasks.
-- UI Task: "Review" can end with "The Specification needs a change", with required feedback. The Task is then put on hold; when it is resumed, it continues at "Implement" with the escalation feedback. The Specification, at "Waiting for Tasks", takes "A Task needs a Specification change" back to "Break the solution down" with the feedback; this waits until the owner starts the next step. That step decides the held Task (resume or cancel) and can add or change Tasks.
+- Standard Task and UI Task: "Review" can end with "The Specification needs a change", with required feedback. The Task is then put on hold; when it is resumed, it continues at "Implement" with the escalation feedback. The Specification, at "Waiting for Tasks", takes "A Task needs a Specification change" back to "Break the solution down" with the feedback; this waits until the owner starts the next step. That step decides the held Task (resume or cancel) and can add or change Tasks.
 
 Escalation: `docs/architecture/workflow/workflow-tasks.md` (section Escalation); attention rules: `docs/architecture/workflow/workflow-continuation-and-attention.md`; definition schema: `docs/architecture/workflow/workflow-definitions-and-gates.md`.
 
@@ -155,13 +140,13 @@ Escalation: `docs/architecture/workflow/workflow-tasks.md` (section Escalation);
 | **`@nevo/specflow-runtime`** | Runtime capability package. | Internal package/API references. |
 | **`@nevo/specflow-ui`** | SpecFlow product UI capability package. | Internal package/API references. |
 
-- Product prose and branding MUST use **Nevo SpecFlow** as the formal product name. They MUST NOT use pre-rebrand naming or "dashboard" as the product name.
-- The whole interactive application MUST be called **Nevo SpecFlow UI** (or **UI** when the product context is unambiguous). **Dashboard** MAY name an individual screen/view, not the surface itself.
-- The long-lived application backend MUST be called **Nevo SpecFlow Runtime** (or **Runtime** in context). **Server** MAY describe a concrete server/transport adapter and MUST NOT be used as a competing name for the whole backend.
-- The executable MUST be `nevo-specflow`. `nevo-spec` MUST NOT be introduced in new commands, examples, scripts, or documentation.
-- Product lifecycle commands MUST operate on SpecFlow itself at the executable root: `nevo-specflow start`, and eventually `stop` / `status` when implemented.
-- Resource-oriented commands SHOULD use `<noun> <verb>` where a resource has multiple operations, for example `nevo-specflow specs create` or `nevo-specflow documents list`. A deviation requires a clearer product-level command model.
-- The repository MUST be named `nevo-specflow`; published product packages MUST use the `@nevo/specflow*` family.
+- Use **Nevo SpecFlow** as the product name. Do not use the pre-rebrand name, or "dashboard", as the product name.
+- Call the whole interactive application **Nevo SpecFlow UI** (or **UI** when the context is clear). "Dashboard" may name one screen.
+- Call the long-lived backend **Nevo SpecFlow Runtime** (or **Runtime**). "Server" may describe a specific server or transport adapter, not the whole backend.
+- The executable is `nevo-specflow`. Do not introduce `nevo-spec` in new commands, examples, scripts or documentation.
+- Lifecycle commands act on the product at the executable root, for example `nevo-specflow start`.
+- For resources with several operations, use `<noun> <verb>`, for example `nevo-specflow specs create` or `nevo-specflow documents list`.
+- Name the repository `nevo-specflow`. Name published product packages in the `@nevo/specflow*` family.
 
 | Term | Meaning |
 | --- | --- |

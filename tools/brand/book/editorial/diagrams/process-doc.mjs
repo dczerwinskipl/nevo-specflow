@@ -1,6 +1,6 @@
 // Documentation diagram, framed as an example: SpecFlow runs whatever workflows a repository
-// defines, and this draws the two it installs as starting points, the Standard Specification
-// workflow with the Standard Task workflow that
+// defines, and this draws the two it installs as starting points, the standard Specification
+// workflow with the standard Task workflow that
 // runs inside its waiting step. Read from .nevo/definitions/workflow/specification-standard.yaml
 // and task-standard.yaml; the notes on owner starts, holds and returns come from
 // docs/architecture/workflow (workflow-tasks.md, workflow-runs-and-handoffs.md).
@@ -10,7 +10,7 @@
 // - a path back is a dashed line, and its label says what it carries;
 // - who does a step is a bracket above the steps, not a badge in every box;
 // - the waiting step, where no one works, is a dashed box; end states are outlined pills.
-import { block, diagramTheme, elbow, fragment, markers, stroke, text } from './theme.mjs';
+import { block, diagramTheme, elbow, fragment, markers, PAD, stroke, text } from './theme.mjs';
 
 export const processDocumentationSize = { width: 1344, height: 740 };
 
@@ -180,7 +180,7 @@ export function processDocumentation(kit, { theme = 'light', background = false 
     0,
     busY + 14,
     into4.owner + 8,
-    `${strong('Returns this definition declares.')} The owner can move the Specification back to any of these steps it has already reached, with feedback, until it is completed.`,
+    `${strong('Owner returns in this definition.')} The owner can move the Specification back to any of these steps it has already reached, with feedback, until it is completed.`,
   );
 
   // The Task workflow, run by the waiting step once for every approved Task.
@@ -196,7 +196,7 @@ export function processDocumentation(kit, { theme = 'light', background = false 
       taskBracketY - 88,
       W - dropX - 16,
       `<p style="margin:0;font-size:13px;line-height:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">Task</p>
-<p style="margin:2px 0 0;${small}">task-standard.yaml. Each approved Task runs the workflow its Task type names, here the Standard Task workflow. The owner starts each Task.</p>`,
+<p style="margin:2px 0 0;${small}">task-standard.yaml. Each approved Task runs the workflow its Task type names, here the standard Task workflow. The owner starts each Task.</p>`,
     ),
   );
   bracket(TASK.implementX, TASK.reviewX + TASK.w, taskBracketY, 'Agent or person');
@@ -226,7 +226,9 @@ export function processDocumentation(kit, { theme = 'light', background = false 
   mainArrow(TASK.reviewX + TASK.w, END.x, taskMid);
   endState(END.x, taskMid, END.w);
 
-  // Review → Implement with feedback.
+  // Task side: Review → Implement with feedback (inner loop), and the escalation that also goes
+  // back to Implement with feedback while the Task is put on hold (outer loop, nested so the two
+  // never cross).
   const taskBottom = TASK.y + TASK.h;
   const loopY = taskBottom + 28;
   svg.push(
@@ -249,15 +251,35 @@ export function processDocumentation(kit, { theme = 'light', background = false 
     'text-align:center',
   );
 
-  // Escalation: the Task goes back to Implement on hold, and the Specification goes back to
-  // Break the solution down, where the owner starts the step.
-  const escY = loopY + 72;
-  const escFrom = TASK.reviewX + 164;
+  const holdY = loopY + 64;
   svg.push(
     stroke(
       t,
       elbow([
-        [escFrom, taskBottom],
+        [TASK.reviewX + 150, taskBottom],
+        [TASK.reviewX + 150, holdY],
+        [TASK.implementX + 40, holdY],
+        [TASK.implementX + 40, taskBottom + 3],
+      ]),
+      { ...backStyle, colour: t.edge, head: 'edge' },
+    ),
+  );
+  label(
+    TASK.implementX,
+    holdY + 8,
+    TASK.reviewX + 150 - TASK.implementX,
+    `${strong('The Specification needs a change')}<br>Back to Implement with feedback. The Task is put on hold.`,
+  );
+
+  // Specification side: the waiting step goes back to Break the solution down. The owner starts
+  // that step, and there resumes or cancels the held Task.
+  const escY = stepBottom + 60;
+  const escFrom = stepX(5) + 20;
+  svg.push(
+    stroke(
+      t,
+      elbow([
+        [escFrom, stepBottom],
         [escFrom, escY],
         [into4.escalation, escY],
         [into4.escalation, stepBottom + 3],
@@ -266,23 +288,10 @@ export function processDocumentation(kit, { theme = 'light', background = false 
     ),
   );
   label(
-    escFrom + 12,
-    taskBottom + 8,
-    W - escFrom - 12,
-    `${strong('The Specification needs a change')}`,
-  );
-  label(
-    escFrom + 12,
-    taskBottom + 48,
-    W - escFrom - 12,
-    'The Task goes back to Implement and waits on hold. Feedback required.',
-  );
-  label(
-    into4.escalation - 300,
-    busY + 100,
-    284,
-    `${strong('A Task needs a Specification change')}<br>The Specification goes back to the breakdown, and the owner starts that step.`,
-    'text-align:right',
+    into4.escalation + 14,
+    escY + 8,
+    escFrom - into4.escalation - 24,
+    `${strong('A Task needs a Specification change')}<br>Owner action. The Specification goes back to the breakdown, where the held Task is resumed or cancelled.`,
   );
 
   // Key: only what the drawing cannot say by itself.
@@ -297,23 +306,23 @@ export function processDocumentation(kit, { theme = 'light', background = false 
     (x, y) => stroke(t, `M${x},${y} L${x + 36},${y}`, { colour: t.main, width: 2.5, head: 'main' }),
     'Main path',
   );
-  key(150, (x, y) => stroke(t, `M${x},${y} L${x + 36},${y}`, backStyle), 'Goes back');
+  key(150, (x, y) => stroke(t, `M${x},${y} L${x + 36},${y}`, backStyle), 'Returns (with feedback)');
   key(
-    296,
+    360,
     (x, y) =>
       `<rect x="${x + 0.75}" y="${y - 9}" width="34" height="18" rx="4" fill="${t.quiet}" stroke="${t.strong}" stroke-width="1.5" stroke-dasharray="4 3"/>`,
-    'No one works here; the engine waits',
+    'No one works here; the Engine waits',
   );
 
   return {
-    width: W,
-    height: H,
+    width: W + 2 * PAD,
+    height: H + 2 * PAD,
     title: 'Example: the standard Specification and Task workflows',
     html: fragment(t, {
       width: W,
       height: H,
       label:
-        'Example of configured workflows: the standard Specification workflow that SpecFlow installs, with steps Gather requirements, Write the Specification, Design the solution, Break the solution down, Review the breakdown, Waiting for Tasks, Acceptance by a person, Completed. While it waits, each approved Task runs the standard Task workflow, Implement then Review. In this definition review can request changes, or report that the Specification needs a change, which sends the Specification back to the breakdown. Teams can change all of this in their workflow definitions.',
+        'Example of configured workflows: the standard Specification workflow installed by Nevo SpecFlow, with steps Gather requirements, Write the Specification, Design the solution, Break the solution down, Review the breakdown, Waiting for Tasks, Acceptance by a person, Completed. While it waits, each approved Task runs the standard Task workflow, Implement then Review. In the Task workflow, Review can request changes, or report that the Specification needs a change: the Task goes back to Implement on hold, and the Specification goes back to Break the solution down, where the owner resumes or cancels the held Task. Teams can change all of this in their workflow definitions.',
       svg: svg.join(''),
       html: html.join(''),
       background,

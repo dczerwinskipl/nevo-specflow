@@ -19,6 +19,8 @@ import { registerFonts } from './stages/fonts.mjs';
 import { registerIcons } from './stages/icons.mjs';
 import { registerLogos } from './stages/logos.mjs';
 import { registerMarkdown } from './stages/markdown.mjs';
+import { registerProductContext } from './stages/product-context.mjs';
+import { registerScreenshots } from './stages/screenshots.mjs';
 import { registerTokens } from './stages/tokens.mjs';
 
 const stages = [
@@ -26,6 +28,8 @@ const stages = [
   registerLogos,
   registerIcons,
   registerFonts,
+  registerScreenshots,
+  registerProductContext,
   registerExamples,
   registerBook,
   registerMarkdown,

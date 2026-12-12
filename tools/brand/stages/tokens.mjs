@@ -49,7 +49,7 @@ export function tokenModel({ brand, colours, product }) {
     brand: layer('brand'),
     product: layer('product'),
     communication: layer('communication'),
-    // The light-ground lockup word colour communication uses (owner decision B), as one token.
+    // The recommended "SpecFlow" word colour for light-ground lockups, as one token (not a palette colour).
     lockupWord: {
       id: lockupWord.id,
       name: used.name,
@@ -86,15 +86,13 @@ export function registerTokens(outputs, context) {
   ];
   const colourLines = (entries, prefix) =>
     entries.forEach((entry) =>
-      lines.push(
-        `  --${prefix}-${entry.id}: ${entry.hex}; /* ${entry.oklch}${entry.unused ? `; ${context.brand.colour.communication.lockupWord.alternativeNote}` : ''} */`,
-      ),
+      lines.push(`  --${prefix}-${entry.id}: ${entry.hex}; /* ${entry.oklch} */`),
     );
   lines.push('  /* Brand colours */');
   colourLines(model.brand, 'nevo-brand');
   lines.push('  /* Product colours (Nevo SpecFlow) */');
   colourLines(model.product, 'nevo-product');
-  lines.push('  /* Communication palette (proposal) */');
+  lines.push('  /* Communication palette (recommendation) */');
   colourLines(model.communication, 'nevo-comm');
   lines.push(
     `  --nevo-comm-${model.lockupWord.id}: ${model.lockupWord.hex}; /* ${model.lockupWord.oklch}; ${model.lockupWord.note} */`,

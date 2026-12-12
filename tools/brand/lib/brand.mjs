@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { brandJsonPath, fromPackage, fromRepo } from './paths.mjs';
 import { contrastRatio, deriveColour, formatOklch, formatRatio, parseHex } from './colour.mjs';
 
-const statuses = new Set(['existing', 'proposal', 'pending-decision', 'owner-decision']);
+const statuses = new Set(['observed', 'owner-decision', 'recommendation']);
 
 export function loadBrand() {
   return JSON.parse(readFileSync(brandJsonPath, 'utf8'));
@@ -36,7 +36,7 @@ function verifySource(source, where, problems) {
   }
 }
 
-/** Walks every object with a `status`; existing facts need sources (or a check / note / readFrom). */
+/** Walks every object with a `status`; observed facts need sources (or a check / note / readFrom). */
 function verifyFacts(node, where, problems) {
   if (Array.isArray(node)) {
     node.forEach((item, index) => verifyFacts(item, `${where}[${index}]`, problems));
@@ -54,20 +54,12 @@ function verifyFacts(node, where, problems) {
     }
 
     const evidence = node.sources?.length || node.readFrom || node.check || node.note;
-    if (node.status === 'existing' && !evidence) {
-      problems.push(`${where}: an existing fact needs sources`);
+    if (node.status === 'observed' && !evidence) {
+      problems.push(`${where}: an observed fact needs sources`);
     }
 
     if (node.status === 'owner-decision' && !/^\d{4}-\d{2}-\d{2}$/.test(node.decided ?? '')) {
       problems.push(`${where}: an owner decision needs its date (decided: YYYY-MM-DD)`);
-    }
-
-    if (
-      node.status === 'pending-decision' &&
-      !node.decision &&
-      !where.startsWith('brand.decisions')
-    ) {
-      problems.push(`${where}: a pending fact must name its decision`);
     }
   }
 

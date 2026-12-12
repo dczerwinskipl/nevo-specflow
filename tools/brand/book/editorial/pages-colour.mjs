@@ -122,7 +122,7 @@ ${palette}
 ${night}
 ${folio({ number, title: 'Colour' })}
 <h2 class="abs title" style="left:${col(1) - 3}px;top:104px">Colour</h2>
-<p class="abs lead" style="left:${col(1)}px;top:200px;width:${textW}px">Nevo Blue and Cyan give the mark its colour. Grounds and type carry the page; Nevo Blue marks what matters, and on dark grounds its text form is Azure.</p>
+<p class="abs lead" style="left:${col(1)}px;top:200px;width:${textW}px">The mark is drawn in Nevo Blue and Cyan, and the brand gradient runs between them. Paper, Snow and Mist are the grounds for most pages; Ink, Night and Deep Blue give dark surfaces. On dark grounds, coloured text is set in Azure.</p>
 <p class="abs h" style="left:${col(1)}px;top:360px">Light grounds</p>
 ${['paper', 'snow', 'mist'].map((id, index) => ground(kit, id, across(index), 392, cell)).join('')}
 <p class="abs h" style="left:${col(1)}px;top:556px">Text on Paper</p>

@@ -1,72 +1,55 @@
-// Renders a preview of the editorial brand book (cover directions and representative pages) as
-// PNG files at 2x and one combined PDF. It writes outside the brand package and does not touch
-// the shipped book, examples or markdown.
+// Renders every page of the brand book to PNG at 2x, for review outside the brand package. It
+// writes nothing into the package; `pnpm brand:build` produces the shipped HTML and PDF.
 //
-//   node tools/brand/preview-book.mjs [output-dir] [--only=<name,...>] [--no-logo]
-//     [--screenshot=<png>]
-//
-// --screenshot is a product screen captured at device scale 2 from the real app (1440 × 900 CSS
-// px); the presentation page crops it onto its content slide. It is read at render time and never
-// stored with the generator, so the preview never shows a stale screen.
-//
-// --no-logo draws every logo as an empty box: a test of whether the pages still read as the
-// brand without it. Its output is for inspection only.
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+//   node tools/brand/preview-book.mjs <output-dir> [--only=<page numbers, comma separated>]
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createContext } from './build.mjs';
+import { packageFontFaces, page } from './book/editorial/kit.mjs';
+import { bookPages } from './book/editorial/book.mjs';
+import { editorialCss } from './book/editorial/style.mjs';
 import { openRenderer } from './lib/render.mjs';
-import { editorialPreview } from './book/editorial/preview.mjs';
+import { verifyScreenshots } from './stages/screenshots.mjs';
 
 const args = process.argv.slice(2);
-const outDir = path.resolve(args.find((arg) => !arg.startsWith('--')) ?? 'brand-book-preview');
+const outDir = path.resolve(args.find((arg) => !arg.startsWith('--')) ?? 'brand-book-pages');
 const only = args
   .find((arg) => arg.startsWith('--only='))
   ?.slice(7)
-  .split(',');
-
-const screenshotPath = args.find((arg) => arg.startsWith('--screenshot='))?.slice(13);
-const screenshot = screenshotPath && readScreenshot(screenshotPath);
+  .split(',')
+  .map(Number);
 
 const context = await createContext();
-const { pages, documentFor, combined, size } = editorialPreview(context, {
-  noLogo: args.includes('--no-logo'),
-  screenshot,
-});
+context.screenshots = verifyScreenshots(context.brand);
+const { kit, pages } = bookPages(context);
+const css = editorialCss({ kit, fontFaces: packageFontFaces(context.brand) });
+const documentFor = (html) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${css}html,body{background:none}</style></head><body>${html}</body></html>`;
+
 mkdirSync(outDir, { recursive: true });
 if (!only) {
-  // A full run owns the directory: remove PNG and PDF files left from earlier page sets.
-  for (const file of readdirSync(outDir).filter((name) => /\.(png|pdf)$/.test(name))) {
+  for (const file of readdirSync(outDir).filter((name) => name.endsWith('.png'))) {
     rmSync(path.join(outDir, file));
   }
 }
 
 const renderer = await openRenderer();
 try {
-  for (const entry of pages) {
-    if (only && !only.some((name) => entry.name.includes(name))) {
+  for (const [index, entry] of pages.entries()) {
+    const number = index + 1;
+    if (only && !only.includes(number)) {
       continue;
     }
 
-    const png = await renderer.html(documentFor(entry), { ...size, scale: 2 });
-    writeFileSync(path.join(outDir, `${entry.name}.png`), png);
-    console.log(`wrote ${entry.name}.png`);
-  }
-
-  if (!only) {
-    writeFileSync(path.join(outDir, 'preview.pdf'), await renderer.pdf(combined, size));
-    console.log('wrote preview.pdf');
+    const png = await renderer.html(documentFor(entry.html), {
+      width: page.width,
+      height: page.height,
+      scale: 2,
+    });
+    const name = `page-${String(number).padStart(2, '0')}.png`;
+    writeFileSync(path.join(outDir, name), png);
+    console.log(`wrote ${name}`);
   }
 } finally {
   await renderer.close();
-}
-
-/** A PNG captured at device scale 2, as a data URI with its size in CSS px. */
-function readScreenshot(file) {
-  const png = readFileSync(path.resolve(file));
-
-  return {
-    uri: `data:image/png;base64,${png.toString('base64')}`,
-    width: png.readUInt32BE(16) / 2,
-    height: png.readUInt32BE(20) / 2,
-  };
 }

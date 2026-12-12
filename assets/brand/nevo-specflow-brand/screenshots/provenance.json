@@ -1,0 +1,87 @@
+{
+  "$comment": "Written by tools/brand/capture-screenshots.mjs — do not edit. Provenance of every screenshot in this folder.",
+  "captured": "2026-12-12",
+  "app": "Nevo SpecFlow UI (nevo-specflow start --demo, demo data)",
+  "appVersion": "0.0.0",
+  "sourceCommit": "a2b27f423776a94eb3f0265b32125a1dfd2954aa",
+  "sourceCommitSubject": "feat(ui): specification and task overview redesign (#357)",
+  "sourceCommitDate": "2026-12-11",
+  "deviceScaleFactor": 2,
+  "files": {
+    "specifications-light.png": {
+      "route": "/?collection=current",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "light",
+      "sha256": "3e92ae80185f379a1e1b9303402c24a2c01e3c98e2023997c34a58d10fe8ac31"
+    },
+    "specifications-dark.png": {
+      "route": "/?collection=current",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "dark",
+      "sha256": "c1975d5190336743d9f20122db1e3c7b5e0361b8cf10de0cfb62e1004f868337"
+    },
+    "overview-light.png": {
+      "route": "/specs/packaging?collection=current",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "light",
+      "sha256": "9159cc83b75001d2238ab1c438290d534b109ff2c847c0cb098369dc00e328bc"
+    },
+    "overview-dark.png": {
+      "route": "/specs/packaging?collection=current",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "dark",
+      "sha256": "1ec12da416c6c5efca71c0acf18f43b76f664a3b0290d791706868f58a185fe1"
+    },
+    "overview-now-light.png": {
+      "route": "/specs/packaging?collection=current",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "light",
+      "crop": {
+        "selector": "[data-workflow-now]"
+      },
+      "sha256": "a9dcda4170ee12199904391ff3391442e3fd0684cb06adaca6ffab1df4ecaba7"
+    },
+    "specifications-list.png": {
+      "route": "/",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "dark",
+      "sha256": "c1975d5190336743d9f20122db1e3c7b5e0361b8cf10de0cfb62e1004f868337"
+    },
+    "specification-overview-ui-1234.png": {
+      "route": "/specs/admission",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "dark",
+      "sha256": "bed95f44e2425340c2c79606ac2f5a75b39575198dd807ca7de979f18fc0a6dd"
+    },
+    "task-review-ready.png": {
+      "route": "/specs/admission/tasks/return-context",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "dark",
+      "sha256": "7ec673765d57f84c0d8ff3bc48c722ce3178a65f0212d97c45782213a94c5be4"
+    }
+  }
+}

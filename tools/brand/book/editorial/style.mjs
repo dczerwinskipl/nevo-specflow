@@ -15,6 +15,9 @@ body{font-family:Inter,sans-serif;color:var(--ink);-webkit-font-smoothing:antial
 .pg{width:${page.width}px;height:${page.height}px;position:relative;overflow:hidden;background:var(--paper);flex:none}
 .pg.night{background:var(--night);color:var(--snow)}
 .pg.mist{background:var(--mist)}
+.pgx{width:${page.width}px;height:${page.height}px;position:relative;overflow:hidden;background:var(--paper)}
+.pgx.night{background:var(--night);color:var(--snow)}
+.pgx.mist{background:var(--mist)}
 .abs{position:absolute}
 .logo,.icon{display:block;flex:none}
 p{margin:0}
@@ -39,6 +42,7 @@ h1,h2,h3{margin:0;font-weight:600}
 .list{list-style:none;margin:0;padding:0}
 .list li{font-size:14px;line-height:21px;color:var(--slate);padding:10px 0 11px;border-top:1px solid var(--line)}
 .list li b{color:var(--ink);font-weight:600}
+.terms .list li{font-size:13px;line-height:19px;padding:8px 0 9px}
 .night .list li{border-color:var(--line-dark);color:var(--fog)}.night .list li b{color:var(--snow)}
 @media print{
   html,body{background:none}

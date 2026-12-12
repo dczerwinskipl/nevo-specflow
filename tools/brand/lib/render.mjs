@@ -20,7 +20,7 @@ function resolvePlaywright() {
   throw new Error('brand: Playwright is not installed in this checkout (pnpm install first)');
 }
 
-function fallbackExecutable() {
+export function fallbackExecutable() {
   if (process.env.NEVO_BRAND_CHROMIUM) {
     return process.env.NEVO_BRAND_CHROMIUM;
   }

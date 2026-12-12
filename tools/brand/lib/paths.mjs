@@ -22,4 +22,10 @@ export const productSources = {
   readmeLogoDark: 'assets/brand/nevo-specflow-repository-dark.svg',
   heroLight: 'assets/readme/specflow-hero.webp',
   heroDark: 'assets/readme/specflow-hero-dark.webp',
+  /** The standard workflows the product ships (installed into a repository under .nevo/definitions/). */
+  workflows: {
+    specification: 'packages/specflow-engine/definitions/workflow/specification-standard.yaml',
+    task: 'packages/specflow-engine/definitions/workflow/task-standard.yaml',
+    taskUi: 'packages/specflow-engine/definitions/workflow/task-ui.yaml',
+  },
 };

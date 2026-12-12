@@ -227,7 +227,8 @@ export function readDesignSystemCss() {
 
 /**
  * A workflow definition (YAML), parsed with the engine's own `yaml` package. Only the fields the
- * diagrams draw are kept: steps (id, title, kind, executors) and their transitions.
+ * diagrams and the product context use are kept: steps (id, title, kind, executors, purpose,
+ * archetype, produces) and their transitions, and the declared returns.
  */
 export function readWorkflow(relative) {
   const { parse } = createRequire(fromRepo('packages/specflow-engine/package.json'))('yaml');
@@ -247,6 +248,9 @@ export function readWorkflow(relative) {
       kind: step.kind,
       title: step.title,
       executors: step.executors ?? [],
+      purpose: step.purpose,
+      archetype: step.archetype,
+      produces: step.produces,
       transitions: (step.transitions ?? []).map((transition) => ({
         id: transition.id,
         label: transition.label,
@@ -258,8 +262,10 @@ export function readWorkflow(relative) {
         feedback: transition.feedback,
         continuation: transition.continuation,
         escalate: transition.escalate ?? false,
+        effects: transition.effects ?? [],
       })),
     })),
+    returns: (workflow.returns ?? []).map((entry) => ({ step: entry.step, label: entry.label })),
   };
 }
 
@@ -286,16 +292,13 @@ export function readLucideIcon(dir, name) {
 /** Everything product-owned the generator needs, read once. */
 export async function readProduct(brand) {
   const seed = await readDefaultBrandSeed();
-  const applications = Object.fromEntries(brand.applications.items.map((item) => [item.id, item]));
-  const presentation = applications.presentation.slides.find((slide) => slide.workflow);
   const icons = brand.iconography.examples;
+  const workflows = Object.fromEntries(
+    Object.entries(productSources.workflows).map(([key, file]) => [key, readWorkflow(file)]),
+  );
 
   return {
-    workflows: {
-      specification: readWorkflow(applications['process-diagram'].readFrom.specification),
-      task: readWorkflow(applications['process-diagram'].readFrom.task),
-      presentation: readWorkflow(presentation.workflow),
-    },
+    workflows,
     lucide: icons.names.map((name) => readLucideIcon(icons.readFrom.path, name)),
     mark: readMark(),
     logoSizes: readLogoSizes(),

@@ -6,63 +6,63 @@
       "name": "Nevo Blue",
       "hex": "#2b6bff",
       "oklch": "oklch(57.9% 0.230 263.3)",
-      "status": "existing"
+      "status": "observed"
     },
     {
       "id": "azure",
       "name": "Azure",
       "hex": "#00aff1",
       "oklch": "oklch(71.1% 0.150 234.6)",
-      "status": "existing"
+      "status": "observed"
     },
     {
       "id": "cyan",
       "name": "Cyan",
       "hex": "#21d7e8",
       "oklch": "oklch(80.4% 0.133 205.3)",
-      "status": "existing"
+      "status": "observed"
     },
     {
       "id": "deep-blue",
       "name": "Deep Blue",
       "hex": "#2548ac",
       "oklch": "oklch(44.0% 0.165 265.3)",
-      "status": "existing"
+      "status": "observed"
     },
     {
       "id": "steel-teal",
       "name": "Steel Teal",
       "hex": "#277aa5",
       "oklch": "oklch(55.0% 0.102 236.0)",
-      "status": "existing"
+      "status": "observed"
     },
     {
       "id": "teal",
       "name": "Teal",
       "hex": "#39a8b3",
       "oklch": "oklch(67.4% 0.099 204.6)",
-      "status": "existing"
+      "status": "observed"
     },
     {
       "id": "ink",
       "name": "Ink",
       "hex": "#071827",
       "oklch": "oklch(20.3% 0.038 247.1)",
-      "status": "existing"
+      "status": "observed"
     },
     {
       "id": "night",
       "name": "Night",
       "hex": "#011322",
       "oklch": "oklch(18.0% 0.041 243.3)",
-      "status": "existing"
+      "status": "observed"
     },
     {
       "id": "snow",
       "name": "Snow",
       "hex": "#f7fafc",
       "oklch": "oklch(98.3% 0.004 236.5)",
-      "status": "existing"
+      "status": "observed"
     }
   ],
   "product": [
@@ -71,16 +71,8 @@
       "name": "SpecFlow Azure",
       "hex": "#00aff1",
       "oklch": "oklch(71.1% 0.150 234.6)",
-      "status": "existing",
+      "status": "observed",
       "ref": "azure"
-    },
-    {
-      "id": "azure-on-light-large-alternative",
-      "name": "Azure on light (large)",
-      "hex": "#0491c8",
-      "oklch": "oklch(61.9% 0.130 234.5)",
-      "status": "proposal",
-      "unused": true
     }
   ],
   "communication": [
@@ -89,7 +81,7 @@
       "name": "Paper",
       "hex": "#ffffff",
       "oklch": "oklch(100.0% 0.000 0.0)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "ground",
       "theme": "light"
     },
@@ -98,7 +90,7 @@
       "name": "Mist",
       "hex": "#f0f1f3",
       "oklch": "oklch(95.8% 0.003 264.5)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "ground",
       "theme": "light"
     },
@@ -107,7 +99,7 @@
       "name": "Night",
       "hex": "#011322",
       "oklch": "oklch(18.0% 0.041 243.3)",
-      "status": "proposal",
+      "status": "recommendation",
       "ref": "night",
       "group": "ground",
       "theme": "dark"
@@ -117,7 +109,7 @@
       "name": "Ink",
       "hex": "#071827",
       "oklch": "oklch(20.3% 0.038 247.1)",
-      "status": "proposal",
+      "status": "recommendation",
       "ref": "ink",
       "group": "ground",
       "theme": "dark"
@@ -127,7 +119,7 @@
       "name": "Night Surface",
       "hex": "#0e2434",
       "oklch": "oklch(25.1% 0.041 242.4)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "ground",
       "theme": "dark"
     },
@@ -136,7 +128,7 @@
       "name": "Ink text",
       "hex": "#071827",
       "oklch": "oklch(20.3% 0.038 247.1)",
-      "status": "proposal",
+      "status": "recommendation",
       "ref": "ink",
       "group": "text",
       "theme": "light"
@@ -146,7 +138,7 @@
       "name": "Slate text",
       "hex": "#555a63",
       "oklch": "oklch(46.6% 0.016 262.3)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "text",
       "theme": "light"
     },
@@ -155,7 +147,7 @@
       "name": "Snow text",
       "hex": "#f7fafc",
       "oklch": "oklch(98.3% 0.004 236.5)",
-      "status": "proposal",
+      "status": "recommendation",
       "ref": "snow",
       "group": "text",
       "theme": "dark"
@@ -165,7 +157,7 @@
       "name": "Fog text",
       "hex": "#b3b5bb",
       "oklch": "oklch(77.3% 0.009 271.3)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "text",
       "theme": "dark"
     },
@@ -174,7 +166,7 @@
       "name": "Line",
       "hex": "#d7dadc",
       "oklch": "oklch(88.7% 0.004 236.5)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "line",
       "theme": "light"
     },
@@ -183,7 +175,7 @@
       "name": "Line strong",
       "hex": "#838c93",
       "oklch": "oklch(63.5% 0.015 241.1)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "line",
       "theme": "light"
     },
@@ -192,7 +184,7 @@
       "name": "Line (dark)",
       "hex": "#283845",
       "oklch": "oklch(33.2% 0.031 243.4)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "line",
       "theme": "dark"
     },
@@ -201,7 +193,7 @@
       "name": "Line strong (dark)",
       "hex": "#636f79",
       "oklch": "oklch(53.5% 0.021 243.2)",
-      "status": "proposal",
+      "status": "recommendation",
       "group": "line",
       "theme": "dark"
     },
@@ -210,7 +202,7 @@
       "name": "Highlight",
       "hex": "#2b6bff",
       "oklch": "oklch(57.9% 0.230 263.3)",
-      "status": "proposal",
+      "status": "recommendation",
       "ref": "nevo-blue",
       "group": "highlight",
       "theme": "both"
@@ -220,7 +212,7 @@
       "name": "Highlight text (dark)",
       "hex": "#00aff1",
       "oklch": "oklch(71.1% 0.150 234.6)",
-      "status": "proposal",
+      "status": "recommendation",
       "ref": "azure",
       "group": "highlight",
       "theme": "dark"
@@ -231,8 +223,8 @@
     "name": "Azure on light (AA)",
     "hex": "#017eaf",
     "oklch": "oklch(56.0% 0.118 234.7)",
-    "status": "owner-decision",
-    "note": "owner decision 2026-12-11 (accessible Azure on light grounds)"
+    "status": "recommendation",
+    "note": "recommended variant of the \"SpecFlow\" word on light grounds only; not a palette colour"
   },
   "states": {
     "light": {
@@ -279,6 +271,15 @@
     "family": "Inter",
     "fallback": "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
     "communicationScale": [
+      {
+        "id": "statement",
+        "size": 144,
+        "lineHeight": 148,
+        "weight": 600,
+        "tracking": "-0.04em",
+        "status": "recommendation",
+        "note": "For a few words on a statement slide or cover. Does not replace Display."
+      },
       {
         "id": "display",
         "size": 64,

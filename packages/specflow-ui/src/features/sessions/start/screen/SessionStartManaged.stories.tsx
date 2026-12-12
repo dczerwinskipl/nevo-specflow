@@ -634,7 +634,7 @@ const longName =
 
 /**
  * English, with the longest statuses ("Incompatible version", "Check didn't finish") and a long
- * own name: cards share the responsive header composition and equal heights; names stay readable.
+ * own name: providers stay in one column, with settings only inside the selected card.
  */
 export const ManagedLongNameAndStatusEn: Story = {
   decorators: [withLocale('en')],
@@ -661,17 +661,22 @@ export const ManagedLongNameAndStatusEn: Story = {
     await expect(canvas.getByText('Unavailable: Codex and Antigravity')).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: /Session name/ })).toHaveValue(longName);
     await expect(canvas.queryByText(/without a message/)).toBeNull();
-    // Inline and stacked headers can differ in height; peers keep equal cards and touch targets.
-    await waitFor(
-      async () => {
-        const heights = within(canvas.getByRole('radiogroup', { name: 'Agent' }))
-          .getAllByRole('radio')
-          .map((card) => Math.round(card.closest('label')?.getBoundingClientRect().height ?? 0));
-        await expect(new Set(heights).size).toBe(1);
-        await expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
-      },
-      { timeout: 5000 },
-    );
+    const cards = within(canvas.getByRole('radiogroup', { name: 'Agent' }))
+      .getAllByRole('radio')
+      .map((radio) => radio.closest<HTMLElement>('[data-choice-card]')!);
+    for (let index = 0; index < cards.length; index += 1) {
+      const rect = cards[index]!.getBoundingClientRect();
+      await expect(rect.height).toBeGreaterThanOrEqual(44);
+      if (index > 0) {
+        await expect(rect.top).toBeGreaterThanOrEqual(
+          cards[index - 1]!.getBoundingClientRect().bottom,
+        );
+      }
+    }
+
+    await expect(within(cards[0]!).getByRole('button', { name: /^Model:/ })).toBeVisible();
+    await expect(within(cards[1]!).queryByRole('button')).toBeNull();
+    await expect(within(cards[2]!).queryByRole('button')).toBeNull();
 
     await expectNoHorizontalScroll();
   },
@@ -682,8 +687,8 @@ const limitsLoaded = (canvas: Canvas) => canvas.findAllByText('5 h');
 
 /**
  * Typical usage: each tile shows its account's limits as two bars, one per window length ("5 h",
- * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Below the
- * group's multi-column width, the same aligned quota rows occupy each full-width card.
+ * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Providers
+ * always occupy full-width rows, with the same quota composition across all cards.
  */
 export const LimitsTypical: Story = {
   args: { limits: providerLimitsScenario('typical') },

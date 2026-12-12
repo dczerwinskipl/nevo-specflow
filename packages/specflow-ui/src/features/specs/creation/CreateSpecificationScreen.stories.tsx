@@ -500,16 +500,22 @@ const providerCards = (canvas: Canvas) =>
   canvas
     .queryAllByRole('radio')
     .filter((element: HTMLElement) => element.getAttribute('name') === 'provider')
-    .map((element: HTMLElement) => element.closest('label')!);
-async function expectEqualRows(canvas: Canvas) {
-  const rows = new Map<number, number[]>();
-  for (const card of providerCards(canvas)) {
-    const rect = card.getBoundingClientRect();
-    rows.set(Math.round(rect.top), [...(rows.get(Math.round(rect.top)) ?? []), rect.height]);
-  }
+    .map((element: HTMLElement) => element.closest<HTMLElement>('[data-choice-card]')!);
+async function expectProviderRows(canvas: Canvas) {
+  const cards = providerCards(canvas);
+  for (let index = 0; index < cards.length; index += 1) {
+    const rect = cards[index]!.getBoundingClientRect();
+    await expect(rect.height).toBeGreaterThanOrEqual(44);
+    if (index > 0) {
+      await expect(rect.top).toBeGreaterThanOrEqual(
+        cards[index - 1]!.getBoundingClientRect().bottom,
+      );
+    }
 
-  for (const heights of rows.values()) {
-    await expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+    const selected = cards[index]!.querySelector<HTMLInputElement>('input')?.checked;
+    await expect(
+      within(cards[index]!).queryByRole('button', { name: /^Wybrany model:/ }) !== null,
+    ).toBe(selected);
   }
 }
 
@@ -548,7 +554,7 @@ export const TwoProviders: Story = {
       card.getBoundingClientRect(),
     );
     await expect(Math.abs(first!.top - second!.top)).toBeLessThan(1);
-    await expectEqualRows(canvas);
+    await expectProviderRows(canvas);
     await settle(390);
     const stacked = providerCards(canvas).map((card: HTMLElement) => card.getBoundingClientRect());
     await expect(stacked[1]!.top).toBeGreaterThan(stacked[0]!.bottom - 1);
@@ -568,7 +574,7 @@ export const ThreeProvidersNoOrphan: Story = {
     // No orphan: the capped cards are one full row of three or a stack, never two plus one.
     await expect([1, 3]).toContain(tops.size);
     await expect(canvas.getByText('Adapter nie jest skonfigurowany.')).toBeVisible();
-    await expectEqualRows(canvas);
+    await expectProviderRows(canvas);
     await expectNoOverflow(390);
   },
 };
@@ -578,7 +584,7 @@ export const FiveProvidersLongNames: Story = {
     await openAgentForm(canvas, userEvent);
     for (const width of [320, 390, 768, 1440]) {
       await expectNoOverflow(width);
-      await expectEqualRows(canvas);
+      await expectProviderRows(canvas);
     }
 
     await userEvent.click(canvas.getByRole('radio', { name: /Zewnętrzny wykonawca/ }));

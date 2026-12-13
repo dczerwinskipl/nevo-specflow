@@ -95,10 +95,16 @@ describe('form-local provider drafts', () => {
   });
 
   it('keeps choices of an unavailable provider, distinguishes no model choice, and applies New Session mode rules', () => {
-    expect(restoreProviderDraft(initial, { ...provider, available: false }, undefined)).toEqual(
-      initial,
-    );
-    expect(restoreProviderDraft(initial, { ...provider, models: [] }, undefined)).toEqual({
+    expect(
+      restoreProviderDraft<ProviderModelChoice>(
+        initial,
+        { ...provider, available: false },
+        undefined,
+      ),
+    ).toEqual(initial);
+    expect(
+      restoreProviderDraft<ProviderModelChoice>(initial, { ...provider, models: [] }, undefined),
+    ).toEqual({
       providerId: 'a',
       modelId: '',
       effort: undefined,

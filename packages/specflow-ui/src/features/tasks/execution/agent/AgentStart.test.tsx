@@ -292,8 +292,8 @@ describe('Run with agent dialog', () => {
     const segments = within(sessionChoice).getAllByRole('radio');
     fireEvent.click(segments[0]!);
     await within(dialog).findByRole('button', { name: 'Effort: high' });
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Antigravity', exact: true }));
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Claude', exact: true }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Antigravity' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Claude' }));
     expect(
       await within(dialog).findByRole('button', { name: 'Model: Claude Sonnet' }),
     ).toBeDefined();
@@ -301,12 +301,12 @@ describe('Run with agent dialog', () => {
     fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Effort: high' }), {
       key: 'Enter',
     });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'medium', exact: true }));
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Antigravity', exact: true }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'medium' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Antigravity' }));
     fireEvent.click(segments[2]!);
     expect(within(dialog).queryByRole('button', { name: /^Model:/ })).toBeNull();
     fireEvent.click(segments[0]!);
-    fireEvent.click(await within(dialog).findByRole('radio', { name: 'Claude', exact: true }));
+    fireEvent.click(await within(dialog).findByRole('radio', { name: 'Claude' }));
     expect(await within(dialog).findByRole('button', { name: 'Effort: medium' })).toBeDefined();
     expect(JSON.stringify(option)).toBe(unchanged);
     fireEvent.click(footerOf(dialog)[1]!);

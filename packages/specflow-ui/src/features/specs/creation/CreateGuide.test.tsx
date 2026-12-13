@@ -166,15 +166,15 @@ it('keeps Demo provider drafts through method Back and revalidates a model remov
   fireEvent.change(nameField(), { target: { value: 'Provider memory' } });
   fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
-  fireEvent.click(screen.getByRole('radio', { name: 'Claude', exact: true }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
   fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'claude model B' }));
   fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
   fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
   expect(await screen.findByRole('button', { name: 'Model: claude model B' })).toBeDefined();
-  fireEvent.click(screen.getByRole('radio', { name: 'Codex', exact: true }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
   expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
-  fireEvent.click(screen.getByRole('radio', { name: 'Claude', exact: true }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
   const codex = catalogue.providers[0]!;
   await refreshCatalogue({
     ...catalogue,
@@ -183,7 +183,7 @@ it('keeps Demo provider drafts through method Back and revalidates a model remov
       ...catalogue.providers.slice(1),
     ],
   });
-  fireEvent.click(screen.getByRole('radio', { name: 'Codex', exact: true }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
   const model = screen.getByRole('button', { name: /^Model:/ });
   expect(model.textContent).not.toContain('codex model B');
   const submit = createButton('Create and open session');
@@ -216,21 +216,21 @@ it('carries Project provider history through method Back and the manual form wit
   );
   fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
   await formReady();
-  fireEvent.click(await screen.findByRole('radio', { name: 'Antigravity', exact: true }));
+  fireEvent.click(await screen.findByRole('radio', { name: 'Antigravity' }));
   fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
   fireEvent.click(await screen.findByRole('button', { name: /Manually/ }));
-  expect(screen.queryByRole('heading', { name: 'Agent', exact: true })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Agent' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
   fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
   expect(await screen.findByRole('button', { name: 'Model: Gemini 1 Pro' })).toBeDefined();
-  fireEvent.click(screen.getByRole('radio', { name: 'Claude', exact: true }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
   expect(screen.getByRole('button', { name: 'Model: Claude Sonnet' })).toBeDefined();
   fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
-  fireEvent.click(screen.getByRole('radio', { name: 'Antigravity', exact: true }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Antigravity' }));
   fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
   fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
-  fireEvent.click(await screen.findByRole('radio', { name: 'Claude', exact: true }));
+  fireEvent.click(await screen.findByRole('radio', { name: 'Claude' }));
   expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
 });
 afterEach(() => {

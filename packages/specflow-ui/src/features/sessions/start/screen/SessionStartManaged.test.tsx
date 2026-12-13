@@ -184,18 +184,18 @@ it('remembers each provider draft while keeping first visits empty and compatibl
   await screen.findByText('Choose a model.');
   const pickModel = async (name: string) => {
     fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name, exact: true }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name }));
   };
 
   await pickModel('Model one');
   fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high', exact: true }));
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
   await pickModel('Model two');
   expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
-  fireEvent.click(screen.getByRole('radio', { name: 'Codex', exact: true }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
   expect(screen.getByText('Choose a model.')).toBeDefined();
   await pickModel('Model three');
-  fireEvent.click(screen.getByRole('radio', { name: 'Claude', exact: true }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
   expect(screen.getByRole('button', { name: 'Model: Model two' })).toBeDefined();
   expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
   await pickModel('Model three');

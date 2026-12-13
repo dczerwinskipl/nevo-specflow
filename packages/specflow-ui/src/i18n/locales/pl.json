@@ -547,9 +547,6 @@
     "heading": {
       "specification": "Nowa specyfikacja"
     },
-    "subheading": {
-      "withArchetype": "Nazwij pracę, wybierz pasujący do niej archetyp i miejsce, w którym powstanie."
-    },
     "agent": {
       "initialTitle": "Początkowa sesja agenta",
       "introInitial": "Wybierz wykonawcę pierwszej sesji Spec Writera. Kolejne sesje mogą korzystać z innych agentów.",
@@ -615,9 +612,7 @@
       "refresh": "Odśwież konfigurację"
     },
     "footer": {
-      "operationKept": "Operacja jest zachowana pod tym samym identyfikatorem.",
-      "aiNote": "Wiadomość napiszesz w otwartej sesji. Agent nie uruchomi się automatycznie.",
-      "manualNote": "Po utworzeniu otworzymy dokumenty do edycji."
+      "operationKept": "Operacja jest zachowana pod tym samym identyfikatorem."
     },
     "submit": {
       "checking": "Sprawdzanie…",
@@ -757,7 +752,6 @@
     "workspace": {
       "heading": "Miejsce pracy",
       "enableGit": "Nowe środowisko pracy wymaga Gita. Opiekun projektu może ustawić git.enabled: true w pliku .nevo/config.yaml katalogu głównego projektu (Project Home), zapisać konfigurację w commicie i odświeżyć opcje.",
-      "intro": "Wybierz, gdzie powstanie specyfikacja i jej zmiany.",
       "refreshOptions": "Odśwież opcje środowiska pracy",
       "refreshOptionsAction": "Odśwież opcje",
       "refreshing": "Odświeżamy opcje…",
@@ -854,7 +848,6 @@
         "commit": "Commit"
       },
       "main": {
-        "onBranch": "Specyfikacja powstanie na gałęzi <branch/>. Nie tworzymy nowej gałęzi ani worktree i nie przełączamy aktualnej gałęzi.",
         "noBranch": "Specyfikacja powstanie w bieżącym katalogu, bez nowej gałęzi, worktree ani przełączania gałęzi."
       },
       "inherited": {
@@ -869,8 +862,6 @@
         "placeholder": "Wybierz środowisko pracy",
         "unmanaged": "Nie zarządza nim Nevo",
         "outside": "Poza Nevo",
-        "joins": "Specyfikacja dołączy do <branch/>.",
-        "joinsNoBranch": "Specyfikacja dołączy do tego środowiska pracy.",
         "unmanagedNote": "To środowisko pracy zostało dodane poza Nevo i nie jest przez nie zarządzane."
       },
       "errors": {
@@ -965,9 +956,6 @@
         "noteNoTarget": "Nie skonfigurowano celu projektu, więc zamknięcie pracy będzie go wymagać. Tworzenie nie jest blokowane."
       },
       "folderWillBeCreated": "Zostanie utworzony razem ze środowiskiem.",
-      "commit": {
-        "willCommit": "Pliki specyfikacji zostaną zapisane w commicie na gałęzi <branch/>."
-      },
       "protectedSuggestion": {
         "text": "Chronione gałęzie nie dotyczą nowego środowiska pracy.",
         "action": "Użyj nowego środowiska pracy"
@@ -1011,7 +999,6 @@
     "project": {
       "goalLabel": "Cel (opcjonalnie)",
       "goalPlaceholder": "Co ma osiągnąć ta specyfikacja?",
-      "footNote": "Po utworzeniu otworzymy specyfikację.",
       "goalHelp": "Zapisujemy w przeglądzie specyfikacji; na stronie postępu pokazujemy go w skróconej formie."
     },
     "monitoring": {
@@ -1176,7 +1163,6 @@
       "noWorkflow": "Ten archetyp nie uruchamia workflow, więc agent nie ma kroku do rozpoczęcia.",
       "useManual": "Wybierz Ręcznie",
       "goalHelp": "Zapisany w przeglądzie specyfikacji. Agent czyta go najpierw.",
-      "footNote": "Otworzy sesję agenta, gdy ten wystartuje.",
       "submit": "Utwórz i uruchom z agentem",
       "admissionFailed": "Nie udało się sprawdzić limitu agentów działających naraz w projekcie. Tworzenie nie jest zablokowane: start sprawdzi go ponownie, a strona po utworzeniu powie, jeśli agent nie wystartował.",
       "prerequisite": {

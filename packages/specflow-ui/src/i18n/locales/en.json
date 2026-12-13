@@ -547,9 +547,6 @@
     "heading": {
       "specification": "New specification"
     },
-    "subheading": {
-      "withArchetype": "Name the work, choose the archetype that matches it and where it lives."
-    },
     "agent": {
       "initialTitle": "Initial agent session",
       "introInitial": "Choose the executor of the first Spec Writer session. Later sessions can use other agents.",
@@ -615,9 +612,7 @@
       "refresh": "Refresh configuration"
     },
     "footer": {
-      "operationKept": "The operation is kept under the same identifier.",
-      "aiNote": "You will write the message in the opened session. The agent does not start automatically.",
-      "manualNote": "After creation we will open the documents for editing."
+      "operationKept": "The operation is kept under the same identifier."
     },
     "submit": {
       "checking": "Checking…",
@@ -757,7 +752,6 @@
     "workspace": {
       "heading": "Workspace",
       "enableGit": "New workspace requires Git. A project maintainer can set git.enabled: true in the Project Home’s .nevo/config.yaml, commit the configuration, then refresh the options.",
-      "intro": "Choose where the specification and its changes will live.",
       "refreshOptions": "Refresh workspace options",
       "refreshOptionsAction": "Refresh options",
       "refreshing": "Refreshing options…",
@@ -854,7 +848,6 @@
         "commit": "Commit"
       },
       "main": {
-        "onBranch": "The specification will be created on branch <branch/>. We do not create a new branch or worktree and do not switch the current branch.",
         "noBranch": "The specification will be created in the current folder, without a new branch, worktree or branch switch."
       },
       "inherited": {
@@ -869,8 +862,6 @@
         "placeholder": "Choose a workspace",
         "unmanaged": "Not managed by Nevo",
         "outside": "Outside Nevo",
-        "joins": "The specification will join <branch/>.",
-        "joinsNoBranch": "The specification will join this workspace.",
         "unmanagedNote": "This workspace was added outside Nevo and is not managed by it."
       },
       "errors": {
@@ -965,9 +956,6 @@
         "noteNoTarget": "No project target is configured, so closing the work will need one. Creation is not blocked."
       },
       "folderWillBeCreated": "Created together with the workspace.",
-      "commit": {
-        "willCommit": "The specification files will be committed to branch <branch/>."
-      },
       "protectedSuggestion": {
         "text": "A new workspace is not affected by protected branches.",
         "action": "Use New workspace"
@@ -1011,7 +999,6 @@
     "project": {
       "goalLabel": "Goal (optional)",
       "goalPlaceholder": "What should this specification achieve?",
-      "footNote": "After creation we will open the specification.",
       "goalHelp": "Saved in the specification overview and shown shortened on the progress page."
     },
     "monitoring": {
@@ -1176,7 +1163,6 @@
       "noWorkflow": "This archetype starts no workflow, so an agent has no step to start.",
       "useManual": "Use Manually",
       "goalHelp": "Saved in the specification overview. The agent reads it first.",
-      "footNote": "Opens the agent’s session once it starts.",
       "submit": "Create and run with agent",
       "admissionFailed": "Could not check the project’s limit of agents at once. Create is not blocked: the start checks it again, and the page after Create says if the agent could not start.",
       "prerequisite": {

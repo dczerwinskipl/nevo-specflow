@@ -23,7 +23,12 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
-import { agentCanStart, startCatalogueFromProviders } from '../../../sessions';
+import {
+  agentCanStart,
+  restoreProviderDraft,
+  startCatalogueFromProviders,
+  useProviderDrafts,
+} from '../../../sessions';
 import { focusInitial } from '../focusInitial';
 import type { WorkflowSubjectRef } from '../api';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
@@ -287,6 +292,15 @@ export function AgentStartDialog({
           ...(launchEffort ? { effort: launchEffort } : {}),
         }
       : { providerId: '', modelId: '' });
+  const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
+    catalogue.status === 'ready'
+      ? restoreProviderDraft(
+          remembered,
+          catalogue.catalogue.providers.find((item) => item.id === remembered.providerId),
+          undefined,
+        )
+      : remembered,
+  );
   const chosenReady =
     catalogue.status !== 'ready' || agentCanStart(catalogue.catalogue, choice.providerId);
   // A new Session's model the chosen provider does not offer (the role's settings name an id the
@@ -325,7 +339,7 @@ export function AgentStartDialog({
   const choose = (next: FreshChoice) => {
     // A refusal was for the earlier choice: another one is checked again by its own start.
     start.reset();
-    setChosen(next);
+    setChosen(providerDrafts.select(pickerChoice, next));
   };
 
   // The Session the owner chose cannot be continued now (said in the Session section, with why):

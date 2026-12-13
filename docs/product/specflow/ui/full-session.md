@@ -428,17 +428,25 @@ context: it never offers provider selection.
 Each start retains its own policy:
 
 - **New Session:** first available provider, model deliberately unselected and provider-default
-  effort. Changing provider clears the model and resets effort and work mode through the existing
-  catalogue rule. Changing model resets effort to Default, keeps the work mode only when supported,
+  effort. A provider's first visit clears the model and resets effort and work mode through the existing
+  catalogue rule. Changing model keeps an offered explicit effort, otherwise uses Default, and keeps the work mode only when supported,
   otherwise uses the provider's selectable default or first selectable mode.
 - **Create with an agent:** first startable provider and its first listed model, with effort omitted
-  for the provider's default. Changing provider uses that provider's first model and omits effort;
+  for the provider's default. A provider's first visit uses its first model and omits effort;
   changing model retains an explicit effort only when the new model offers it.
 - **Run with agent:** the role's launch settings and eligible carried effort for the same
-  subject/provider/model remain authoritative. A new provider uses its first model and omitted
+  subject/provider/model remain authoritative. An unvisited provider uses its first model and omitted
   effort; a new model retains only an offered explicit effort. A continued Session stays read-only.
 
-Changing an unrelated field or refreshing a catalogue does not reset a still-valid choice. This
+Returning to a visited provider restores its form-local Model/Effort (and New Session work mode),
+including an initially displayed role/default choice left before any edit. Restoration uses the
+current catalogue: a removed model remains unchosen rather than silently selecting another; an
+unsupported effort uses Default, and New Session applies its existing selectable-mode rule.
+Temporary provider unavailability does not erase the draft. History belongs to the current form,
+survives Create's method Back and Run's fresh/reuse/fresh choice, and never writes global settings
+or changes a continued Session. It does not carry into unrelated forms or submitted requests.
+
+Changing an unrelated field or refreshing a catalogue does not reset a still-valid active choice. This
 presentation change does not add provider discovery, telemetry fetching, admission rules or a new
 loading/skeleton mechanism. Full Create composition is a separate #228 acceptance boundary; earlier
 full-form alternatives A/B were rejected and are not an implementation target.

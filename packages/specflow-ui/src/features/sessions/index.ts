@@ -12,10 +12,13 @@ export { SessionNamingStatus } from './managed/naming/SessionNamingStatus';
 export { startCatalogueFromDemo } from './start/catalogue/fromDemoCatalogue';
 export {
   initialAgentChoice,
+  restoreAgentChoice,
   providerDefaultEffort,
   selectProvider,
   type AgentChoice,
 } from './start/choice/agentChoice';
+export { offeredEffort, restoreProviderDraft } from './start/choice/providerDraft';
+export { useProviderDrafts } from './start/choice/useProviderDrafts';
 export { useAuthOwner } from './managed/useAuthOwner';
 export { forgetStartedSessions } from './start/handoff/startedSession';
 export { chosenSessionName, type SessionNameChoice } from './start/choice/sessionName';

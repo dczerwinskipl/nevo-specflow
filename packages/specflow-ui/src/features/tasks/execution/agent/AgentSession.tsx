@@ -6,6 +6,7 @@ import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { AgentLaunch, SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import {
   AgentConfiguration,
+  offeredEffort,
   SessionProviderIcon,
   type ProviderLimitsSource,
   type StartCatalogue,
@@ -266,10 +267,7 @@ export function AgentSession({
                           const offered =
                             provider.models.find((model) => model.modelId === modelId)?.efforts ??
                             [];
-                          const kept =
-                            choice.effort !== undefined && offered.includes(choice.effort)
-                              ? choice.effort
-                              : undefined;
+                          const kept = offeredEffort(choice.effort, offered);
                           onChoice({
                             providerId: choice.providerId,
                             modelId,

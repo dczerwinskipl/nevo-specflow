@@ -59,7 +59,12 @@ import { activeTile } from '../workspace/model/workspaceTiles';
 import { useWorkspacePlace } from '../workspace/useWorkspacePlace';
 import type { FreshChoice } from '../../../tasks';
 import { useCreateAgents } from '../start/useCreateAgents';
-import { agentCanStart, startableAgents } from '../../../sessions';
+import {
+  agentCanStart,
+  restoreProviderDraft,
+  startableAgents,
+  useProviderDrafts,
+} from '../../../sessions';
 import { CreateFirstStepNotice } from './CreateFirstStepNotice';
 import { CreateAgentStepSection } from './CreateAgentStepSection';
 
@@ -196,6 +201,17 @@ export function CreateProjectForm({
       readyAgents?.providers.find((provider) => provider.providerId === defaultAgent?.id)?.models[0]
         ?.modelId ?? '',
   };
+  const providerDrafts = useProviderDrafts<FreshChoice>(
+    (remembered) =>
+      readyAgents
+        ? restoreProviderDraft(
+            remembered,
+            readyAgents.catalogue.providers.find((item) => item.id === remembered.providerId),
+            undefined,
+          )
+        : remembered,
+    draft?.providerDrafts,
+  );
   const chosenProvider = readyAgents?.providers.find(
     (item) => item.providerId === agent.providerId,
   );
@@ -349,7 +365,8 @@ export function CreateProjectForm({
     goal,
     choice: place.choice,
     archetype: archetypeChoice,
-    ...(agentChoice ? { agent: agentChoice } : draft?.agent ? { agent: draft.agent } : {}),
+    ...(agentPath || agentChoice || draft?.agent ? { agent } : {}),
+    providerDrafts: providerDrafts.drafts,
   });
 
   /** The agent as the progress page names it: the agent and model the form showed, and the step. */
@@ -584,7 +601,7 @@ export function CreateProjectForm({
                   refreshing={createAgents.refreshing}
                   onRefresh={createAgents.refresh}
                   choice={agent}
-                  onChoice={setAgentChoice}
+                  onChoice={(next) => setAgentChoice(providerDrafts.select(agent, next))}
                   providersRef={providersRef}
                   modelTriggerRef={modelTriggerRef}
                   effortTriggerRef={effortTriggerRef}

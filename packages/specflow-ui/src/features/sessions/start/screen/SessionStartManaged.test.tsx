@@ -162,6 +162,51 @@ it('shows the shell at once and the catalogue as a skeleton until it is read', a
   expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
 });
 
+it('remembers each provider draft while keeping first visits empty and compatible effort on model edit', async () => {
+  const f = fixture();
+  f.create.mockReset().mockResolvedValue({ sessionId: 'created' });
+  const base = (await f.providers({})).items[0]!;
+  const provider = {
+    ...base,
+    models: [
+      { modelId: 'm1', title: 'Model one', efforts: ['low', 'high'] },
+      { modelId: 'm2', title: 'Model two', efforts: ['high'] },
+      { modelId: 'm3', title: 'Model three', efforts: [] },
+    ],
+    modes: ['read-only', 'workspace-write'] as ProviderDescriptor['modes'],
+    defaultModeId: 'agent',
+    providerModes: [writer, plan],
+  };
+  f.providers.mockResolvedValue({
+    items: [provider, { ...provider, providerId: 'codex', title: 'Codex' }],
+  });
+  view(f.api);
+  await screen.findByText('Choose a model.');
+  const pickModel = async (name: string) => {
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name, exact: true }));
+  };
+
+  await pickModel('Model one');
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high', exact: true }));
+  await pickModel('Model two');
+  expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex', exact: true }));
+  expect(screen.getByText('Choose a model.')).toBeDefined();
+  await pickModel('Model three');
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude', exact: true }));
+  expect(screen.getByRole('button', { name: 'Model: Model two' })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
+  await pickModel('Model three');
+  await pickModel('Model one');
+  expect(screen.getByRole('button', { name: /^Effort:/ }).textContent).not.toContain('high');
+  await clickStart();
+  await waitFor(() => expect(f.create).toHaveBeenCalled());
+  expect(f.create.mock.calls[0]?.[0]).toMatchObject({ providerId: 'claude', modelId: 'm1' });
+  expect(f.create.mock.calls[0]?.[0]).not.toHaveProperty('effort');
+});
+
 it('reads the catalogue for the pinned Specification, which a Specification starter may read', async () => {
   const f = fixture();
   view(f.api);

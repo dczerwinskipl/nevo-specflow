@@ -18,6 +18,7 @@ import {
   type OptionsVariant,
 } from './options/creationOptions.stories-support';
 import { catalogue } from './options/creationCatalogue.stories-support';
+import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { createSessionOperationStorage } from './operation/createOperationStorage';
 
 /**
@@ -156,6 +157,81 @@ beforeEach(() => {
     onchange: null,
   }));
   Element.prototype.scrollIntoView = () => undefined;
+});
+
+it('keeps Demo provider drafts through method Back and revalidates a model removed while away', async () => {
+  const { create, refreshCatalogue } = renderDemo();
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  await formReady();
+  fireEvent.change(nameField(), { target: { value: 'Provider memory' } });
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude', exact: true }));
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'claude model B' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  expect(await screen.findByRole('button', { name: 'Model: claude model B' })).toBeDefined();
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex', exact: true }));
+  expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude', exact: true }));
+  const codex = catalogue.providers[0]!;
+  await refreshCatalogue({
+    ...catalogue,
+    providers: [
+      { ...codex, models: codex.models.filter((model) => model.id !== 'model-a') },
+      ...catalogue.providers.slice(1),
+    ],
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex', exact: true }));
+  const model = screen.getByRole('button', { name: /^Model:/ });
+  expect(model.textContent).not.toContain('codex model B');
+  const submit = createButton('Create and open session');
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
+  fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(model));
+  expect(create).not.toHaveBeenCalled();
+});
+
+it('carries Project provider history through method Back and the manual form without changing the displayed initial draft', async () => {
+  const defaults = createSpecFlowAppServices();
+  mount(
+    createSpecFlowAppServices({
+      runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
+      projectCreationApi: {
+        ...defaults.projectCreationApi,
+        archetypes: () => Promise.resolve(catalogue),
+        createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
+        agentAdmission: () => Promise.resolve({}),
+      },
+      managedSessionsApi: {
+        ...defaults.managedSessionsApi,
+        providers: () => Promise.resolve({ items: managedProviders }),
+        providerLimits: () => Promise.resolve({ items: [] }),
+      },
+      workspaceApi: workspaceApiFixture(),
+      operationsApi: operations,
+    }),
+    vi.fn(),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  await formReady();
+  fireEvent.click(await screen.findByRole('radio', { name: 'Antigravity', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Manually/ }));
+  expect(screen.queryByRole('heading', { name: 'Agent', exact: true })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  expect(await screen.findByRole('button', { name: 'Model: Gemini 1 Pro' })).toBeDefined();
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude', exact: true }));
+  expect(screen.getByRole('button', { name: 'Model: Claude Sonnet' })).toBeDefined();
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Antigravity', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: 'Claude', exact: true }));
+  expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
 });
 afterEach(() => {
   cleanup();

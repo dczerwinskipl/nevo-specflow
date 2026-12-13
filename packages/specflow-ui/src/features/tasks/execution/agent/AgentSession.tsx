@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type Ref } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon, Typography, cn } from '@nevo/ui';
@@ -176,6 +176,8 @@ export function AgentSession({
   workMode,
   preselected = true,
   onChoice,
+  modelTriggerRef,
+  effortTriggerRef,
 }: {
   readonly mode: SessionMode;
   /** The section's name; "New session" by default (the dialog's Session choice names it). */
@@ -202,6 +204,9 @@ export function AgentSession({
    */
   readonly preselected?: boolean;
   readonly onChoice: (choice: FreshChoice) => void;
+  /** Optional targets for caller-owned validation guidance. */
+  readonly modelTriggerRef?: Ref<HTMLButtonElement>;
+  readonly effortTriggerRef?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useTranslation();
   const labelId = useId();
@@ -246,6 +251,8 @@ export function AgentSession({
                 settings={
                   provider
                     ? {
+                        modelTriggerRef,
+                        effortTriggerRef,
                         models:
                           ready.catalogue.providers.find((item) => item.id === choice.providerId)
                             ?.models ?? [],

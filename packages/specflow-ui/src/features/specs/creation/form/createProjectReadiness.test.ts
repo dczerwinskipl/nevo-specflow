@@ -179,7 +179,7 @@ describe('projectCreateReadiness', () => {
         'provider',
       ],
       ['a removed model', { modelValid: false }, 'create.prerequisite.model', 'model'],
-      ['a removed effort', { effortValid: false }, 'create.prerequisite.effort', 'model'],
+      ['a removed effort', { effortValid: false }, 'create.prerequisite.effort', 'effort'],
       [
         "the project's limit still being checked",
         { admission: 'loading' as const },

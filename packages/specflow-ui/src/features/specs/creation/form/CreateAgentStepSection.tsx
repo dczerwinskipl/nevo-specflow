@@ -1,4 +1,4 @@
-import { useId, useRef, type RefObject } from 'react';
+import { useId, useRef, type Ref, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InlineNote, Typography, cn } from '@nevo/ui';
 import type { ArchetypeFirstStep } from '@nevo/specflow-contracts/documents';
@@ -23,6 +23,8 @@ export function CreateAgentStepSection({
   choice,
   onChoice,
   providersRef,
+  modelTriggerRef,
+  effortTriggerRef,
   blocker,
   blockerCheckFailed = false,
   checkingBlocker = false,
@@ -37,6 +39,8 @@ export function CreateAgentStepSection({
   onChoice: (choice: FreshChoice) => void;
   /** The agent tiles, so a blocked Create can lead to them. */
   providersRef?: RefObject<HTMLDivElement | null>;
+  modelTriggerRef?: Ref<HTMLButtonElement>;
+  effortTriggerRef?: Ref<HTMLButtonElement>;
   /**
    * Why no agent can start in this project now (the project's limit of agents at once), explained
    * as Run with agent explains it, with Check again; absent when nothing project-wide blocks it.
@@ -93,6 +97,8 @@ export function CreateAgentStepSection({
               preselected={false}
               workMode={chosenCanStart ? workMode : undefined}
               onChoice={onChoice}
+              modelTriggerRef={modelTriggerRef}
+              effortTriggerRef={effortTriggerRef}
             />
           )}
         </div>

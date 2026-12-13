@@ -83,7 +83,7 @@ export function createReadiness(input: {
 export function agentProblem(
   catalogue: DemoCatalogue,
   agent: FreshChoice,
-): { message: Message; field: 'provider' | 'model' } | undefined {
+): { message: Message; field: 'provider' | 'model' | 'effort' } | undefined {
   const provider = catalogue.providers.find((p) => p.id === agent.providerId);
   const model = provider?.models.find((m) => m.id === agent.modelId);
   if (!provider || !agentCanStart(startCatalogueFromDemo(catalogue), agent.providerId)) {
@@ -96,7 +96,7 @@ export function agentProblem(
   }
 
   if (agent.effort !== undefined && !model?.efforts.includes(agent.effort)) {
-    return { message: message('create.prerequisite.effort'), field: 'model' };
+    return { message: message('create.prerequisite.effort'), field: 'effort' };
   }
 
   if (!demoWorkMode(catalogue, agent)) {

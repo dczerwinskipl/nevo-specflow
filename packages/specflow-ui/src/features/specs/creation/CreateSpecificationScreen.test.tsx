@@ -647,7 +647,11 @@ it('keeps independent agent and fields before archetype selection and across wor
   await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
   await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
   expect(footer.textContent).toMatch(/effort/i);
+  const effortTrigger = screen.getByRole('button', { name: /^Effort:/ });
+  fireEvent.click(within(footer).getByRole('button', { name: /effort/i }));
+  await waitFor(() => expect(document.activeElement).toBe(effortTrigger));
   fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(effortTrigger));
   expect(onStarted).not.toHaveBeenCalled();
   servedProviders = availableProviders;
   await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
@@ -659,7 +663,11 @@ it('keeps independent agent and fields before archetype selection and across wor
   await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
   await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
   expect(footer.textContent).toMatch(/model/i);
+  const modelTrigger = screen.getByRole('button', { name: /^Model:/ });
+  fireEvent.click(within(footer).getByRole('button', { name: /model/i }));
+  await waitFor(() => expect(document.activeElement).toBe(modelTrigger));
   fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(modelTrigger));
   expect(onStarted).not.toHaveBeenCalled();
   servedProviders = availableProviders;
   await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });

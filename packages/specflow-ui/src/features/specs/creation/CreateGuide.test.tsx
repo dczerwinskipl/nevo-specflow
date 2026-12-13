@@ -10,7 +10,7 @@ import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import type { OperationsApi } from '../../../shared/operations/operationsApi';
 import { createOperationEventsUrl, type ProjectCreationApi } from './api/api.project';
-import type { DemoCreationApi } from './api/api.demo';
+import { demoCreationKeys, type DemoCreationApi } from './api/api.demo';
 import { CreateSpecificationScreen } from './CreateSpecificationScreen';
 import {
   createOptionsWireFixture,
@@ -69,30 +69,39 @@ function chooseManually() {
 }
 
 function renderDemo() {
+  let servedCatalogue = catalogue;
   const defaults = createSpecFlowAppServices();
   const create = vi.fn<DemoCreationApi['create']>();
   const services = createSpecFlowAppServices({
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'demo' }) },
     demoCreationApi: {
       ...defaults.demoCreationApi,
-      catalogue: () => Promise.resolve(catalogue),
+      catalogue: () => Promise.resolve(servedCatalogue),
       createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
       create,
     },
     workspaceApi: workspaceApiFixture(),
     operationsApi: operations,
   });
-  mount(services, vi.fn());
+  const { client } = mount(services, vi.fn());
 
-  return { create };
+  return {
+    create,
+    refreshCatalogue: (next: typeof catalogue) => {
+      servedCatalogue = next;
+
+      return client.refetchQueries({ queryKey: demoCreationKeys.catalogue() });
+    },
+  };
 }
 
 function mount(
   services: ReturnType<typeof createSpecFlowAppServices>,
   onProjectStarted: () => void,
 ) {
+  const client = createSpecFlowQueryClient();
   render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <VisitStateProvider>
@@ -111,6 +120,8 @@ function mount(
       </TestServicesRouterContext>
     </QueryClientProvider>,
   );
+
+  return { client };
 }
 
 const createButton = (name = 'Create specification') => screen.getByRole('button', { name });
@@ -313,4 +324,43 @@ it('explains missing definitions only at Archetype and associates the unavailabl
   expect(create).not.toHaveBeenCalled();
   expect(onProjectStarted).not.toHaveBeenCalled();
   expect(screen.getByText(/A project maintainer can set git.enabled: true/)).toBeTruthy();
+});
+
+it('Demo guidance focuses the invalid effort after catalogue refresh and the model after model removal', async () => {
+  const { create, refreshCatalogue } = renderDemo();
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  await formReady();
+  fireEvent.change(nameField(), { target: { value: 'Demo focus' } });
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
+  const footer = screen.getByRole('group', { name: 'Specification creation' });
+  const submit = createButton('Create and open session');
+  const codex = catalogue.providers[0]!;
+  await refreshCatalogue({
+    ...catalogue,
+    providers: [
+      { ...codex, models: codex.models.map((model) => ({ ...model, efforts: ['low'] })) },
+      ...catalogue.providers.slice(1),
+    ],
+  });
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
+  const effort = screen.getByRole('button', { name: /^Effort:/ });
+  fireEvent.click(within(footer).getByRole('button', { name: /effort/i }));
+  await waitFor(() => expect(document.activeElement).toBe(effort));
+  fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(effort));
+  expect(create).not.toHaveBeenCalled();
+  await refreshCatalogue({
+    ...catalogue,
+    providers: [
+      { ...codex, models: codex.models.filter((model) => model.id !== 'model-a') },
+      ...catalogue.providers.slice(1),
+    ],
+  });
+  const model = await screen.findByRole('button', { name: /^Model:/ });
+  fireEvent.click(within(footer).getByRole('button', { name: /model/i }));
+  await waitFor(() => expect(document.activeElement).toBe(model));
+  fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(model));
+  expect(create).not.toHaveBeenCalled();
 });

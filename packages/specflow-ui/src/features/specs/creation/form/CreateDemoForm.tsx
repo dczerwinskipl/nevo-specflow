@@ -155,6 +155,8 @@ export function CreateDemoForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const archetypeRef = useRef<HTMLDivElement>(null);
   const providersRef = useRef<HTMLDivElement>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement>(null);
+  const effortTriggerRef = useRef<HTMLButtonElement>(null);
   const showPrerequisite = Boolean(prerequisite) && !uncertain && !recovery;
   const reason = showPrerequisite && prerequisite ? text(prerequisite) : undefined;
   const { tried, guide } = useCreateGuide({
@@ -169,9 +171,12 @@ export function CreateDemoForm({
       } else if (field === 'provider') {
         revealControl(firstChoiceControl(providersRef.current));
       } else if (field === 'model') {
-        // The picker's trigger (the model and its effort) follows the agent tiles.
+        revealControl(modelTriggerRef.current ?? firstChoiceControl(providersRef.current));
+      } else if (field === 'effort') {
+        const effort = effortTriggerRef.current;
         revealControl(
-          providersRef.current?.querySelector<HTMLElement>('button[aria-haspopup]') ?? null,
+          (effort && !effort.disabled ? effort : modelTriggerRef.current) ??
+            firstChoiceControl(providersRef.current),
         );
       } else {
         place.handleRef.current?.focusProblem(field);
@@ -320,6 +325,8 @@ export function CreateDemoForm({
             preselected={false}
             workMode={workMode?.title}
             onChoice={setAgent}
+            modelTriggerRef={modelTriggerRef}
+            effortTriggerRef={effortTriggerRef}
           />
         </div>
         {agentIssue && (

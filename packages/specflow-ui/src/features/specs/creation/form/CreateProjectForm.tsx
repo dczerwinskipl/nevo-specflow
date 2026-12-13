@@ -268,6 +268,8 @@ export function CreateProjectForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const archetypeRef = useRef<HTMLDivElement>(null);
   const providersRef = useRef<HTMLDivElement>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement>(null);
+  const effortTriggerRef = useRef<HTMLButtonElement>(null);
   const catalogueRefreshFocus = useRef<HTMLElement | null>(null);
 
   function refreshArchetypes() {
@@ -307,8 +309,12 @@ export function CreateProjectForm({
       } else if (field === 'provider') {
         revealControl(firstChoiceControl(providersRef.current));
       } else if (field === 'model') {
+        revealControl(modelTriggerRef.current ?? firstChoiceControl(providersRef.current));
+      } else if (field === 'effort') {
+        const effort = effortTriggerRef.current;
         revealControl(
-          providersRef.current?.querySelector<HTMLElement>('button[aria-haspopup]') ?? null,
+          (effort && !effort.disabled ? effort : modelTriggerRef.current) ??
+            firstChoiceControl(providersRef.current),
         );
       } else {
         place.handleRef.current?.focusProblem(field);
@@ -580,6 +586,8 @@ export function CreateProjectForm({
                   choice={agent}
                   onChoice={setAgentChoice}
                   providersRef={providersRef}
+                  modelTriggerRef={modelTriggerRef}
+                  effortTriggerRef={effortTriggerRef}
                   blocker={agentBlocker}
                   blockerCheckFailed={admission.isError}
                   checkingBlocker={admission.isFetching}

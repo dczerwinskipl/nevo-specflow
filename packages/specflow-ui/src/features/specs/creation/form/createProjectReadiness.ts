@@ -154,7 +154,7 @@ function agentPathProblem(
   }
 
   if (agent.effortValid === false) {
-    return { message: message('create.prerequisite.effort'), field: 'model' };
+    return { message: message('create.prerequisite.effort'), field: 'effort' };
   }
 
   if (agent.admission === 'loading') {

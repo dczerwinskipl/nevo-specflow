@@ -412,7 +412,14 @@ export const CompleteMenu: Story = {
         menu.querySelectorAll('[role="separator"]').length === 1,
       'Two groups are separated once.',
     );
-    assert(getComputedStyle(menu).overflowY === 'auto', 'Complete menu is vertically scrollable.');
+    assert(
+      getComputedStyle(menu).overflowY === 'hidden',
+      'Complete menu keeps its material surface fixed.',
+    );
+    assert(
+      getComputedStyle(menu.firstElementChild!).overflowY === 'auto',
+      'Complete menu options are vertically scrollable.',
+    );
     const displayGroup = menu.querySelector<HTMLElement>('[role="group"]');
     const displayLabel = displayGroup?.querySelector<HTMLElement>('[id]');
     assert(

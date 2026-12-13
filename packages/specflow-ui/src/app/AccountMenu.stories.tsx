@@ -43,9 +43,10 @@ export const HeaderSpacing: Story = {
     const separator = label.nextElementSibling!;
     await waitFor(async () => {
       await expect(
-        parseFloat(getComputedStyle(menu).paddingTop) +
-          parseFloat(getComputedStyle(label).paddingTop),
-      ).toBe(8);
+        name.getBoundingClientRect().top -
+          menu.getBoundingClientRect().top -
+          parseFloat(getComputedStyle(menu).borderTopWidth),
+      ).toBeCloseTo(8, 0);
       await expect(
         parseFloat(getComputedStyle(label).paddingBottom) +
           parseFloat(getComputedStyle(separator).marginTop),

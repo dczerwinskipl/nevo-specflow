@@ -37,7 +37,11 @@ export { TaskSessionsSection } from './list/TaskSessionsSection';
 // and the Composer's model picker, over the Runtime's provider catalogue.
 export { AgentPicker } from './start/fields/AgentPicker';
 export { AgentConfiguration } from './start/fields/AgentConfiguration';
-export type { ProviderLimitsSource } from './limits/useProviderLimits';
+export {
+  useProviderLimitsState,
+  type ProviderLimitsSource,
+  type ProviderLimitsState,
+} from './limits/useProviderLimits';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
 export {

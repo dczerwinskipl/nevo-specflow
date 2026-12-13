@@ -21,16 +21,24 @@ export interface ProviderLimitsSource {
  */
 export const providerLimitsRefetchMs = 60_000;
 
-/**
- * The providers' limit readings by provider id while the picker is mounted. A pending read leaves
- * the tiles without limits: they are information, never a reason to block a choice. When a later
- * read fails the last answer stays, and its readings turn stale by their own `staleAt`
- * (`selectLimitWindows`); when it is refused (no longer signed in or allowed), nothing read before
- * is shown again.
+/** Query lifecycle, separate from the freshness carried by each provider reading.
+ * Ready with an empty map means a successful read returned no provider readings, never 0% usage.
+ * Refused reads expose no retained values, including while another read is in flight.
  */
-export function useProviderLimits(
+export type ProviderLimitsState =
+  | {
+      readonly status: 'no-source' | 'pending' | 'initial-error' | 'denied';
+      readonly readings?: undefined;
+    }
+  | {
+      readonly status: 'ready' | 'refreshing' | 'refresh-error';
+      readonly readings: ReadonlyMap<string, LimitsReading>;
+    };
+
+/** The one query owner for both lifecycle-aware presentation and the legacy readings accessor. */
+export function useProviderLimitsState(
   source: ProviderLimitsSource | undefined,
-): ReadonlyMap<string, LimitsReading> | undefined {
+): ProviderLimitsState {
   const query = useQuery({
     queryKey: ['session-provider-limits', ...(source?.queryKey ?? [])],
     queryFn: ({ signal }) => source!.read(signal),
@@ -41,9 +49,36 @@ export function useProviderLimits(
     select: (data) => new Map(data.items.map((item) => [item.providerId, item.limits] as const)),
   });
 
+  if (!source) {
+    return { status: 'no-source' };
+  }
+
   const denied =
     isApiError(query.error) &&
     (query.error.kind === 'forbidden' || query.error.kind === 'unauthenticated');
+  if (denied) {
+    return { status: 'denied' };
+  }
 
-  return source && !denied ? query.data : undefined;
+  if (query.data !== undefined) {
+    return {
+      status: query.isFetching ? 'refreshing' : query.isError ? 'refresh-error' : 'ready',
+      readings: query.data,
+    };
+  }
+
+  return { status: query.isError ? 'initial-error' : 'pending' };
+}
+
+/**
+ * The providers' limit readings by provider id while the picker is mounted. A pending read leaves
+ * the tiles without limits: they are information, never a reason to block a choice. When a later
+ * read fails the last answer stays, and its readings turn stale by their own `staleAt`
+ * (`selectLimitWindows`); when it is refused (no longer signed in or allowed), nothing read before
+ * is shown again.
+ */
+export function useProviderLimits(
+  source: ProviderLimitsSource | undefined,
+): ReadonlyMap<string, LimitsReading> | undefined {
+  return useProviderLimitsState(source).readings;
 }

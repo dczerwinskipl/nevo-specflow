@@ -266,15 +266,9 @@ export function CreateDemoForm({
         : method === 'agent'
           ? t('create.submit.createAndOpen')
           : t('create.submit.create');
-  const note =
-    uncertain || recovery
-      ? t('create.footer.operationKept')
-      : method === 'agent'
-        ? t('create.footer.aiNote')
-        : t('create.footer.manualNote');
+  const note = uncertain || recovery ? t('create.footer.operationKept') : '';
 
-  // What is created (left), then who starts it and where (right). DOM order is the reading and
-  // Tab order; below the threshold the same sections stack in that order.
+  // DOM and Tab order follow basics, archetype/documents, workspace/settings, then Agent.
   const whatSections: ReactNode[] = [
     <CreateBasicsSection
       key="basics"
@@ -295,6 +289,17 @@ export function CreateDemoForm({
     </div>,
   ];
   const whoAndWhereSections: ReactNode[] = [
+    <CreateWorkspaceSection
+      key="git"
+      headingId={gitHeadingId}
+      createOptions={createOptions}
+      place={place}
+      locked={locked}
+      title={title}
+      onRefresh={refreshOptions}
+      onAnnounce={announce}
+      showRequired={tried}
+    />,
     method === 'agent' && (
       <fieldset key="agent" disabled={locked} className={cn('grid gap-4', createControlWidth)}>
         <div className="grid gap-1">
@@ -324,17 +329,6 @@ export function CreateDemoForm({
         )}
       </fieldset>
     ),
-    <CreateWorkspaceSection
-      key="git"
-      headingId={gitHeadingId}
-      createOptions={createOptions}
-      place={place}
-      locked={locked}
-      title={title}
-      onRefresh={refreshOptions}
-      onAnnounce={announce}
-      showRequired={tried}
-    />,
   ].filter(Boolean);
   const separated = (sections: ReactNode[], column: string) =>
     sections.flatMap((section, index) => [
@@ -424,7 +418,7 @@ export function CreateDemoForm({
         />
       }
     >
-      <div className={cn('grid gap-8', createFormWidth)}>
+      <div className={cn('grid gap-6', createFormWidth)}>
         <CreateFormHeader
           headingRef={headingRef}
           lead={
@@ -435,12 +429,10 @@ export function CreateDemoForm({
             />
           }
           heading={t('create.heading.specification')}
-          subheading={t('create.subheading.withArchetype')}
         />
         <div className={createFormColumns}>
           <div className={createFormColumn}>{separated(whatSections, 'what')}</div>
-          {/* Between the stacked columns only: side by side, the gap separates them. */}
-          <Separator className="@min-[62rem]:hidden" />
+          <Separator />
           <div className={createFormColumn}>{separated(whoAndWhereSections, 'who')}</div>
         </div>
         {failureRegion}

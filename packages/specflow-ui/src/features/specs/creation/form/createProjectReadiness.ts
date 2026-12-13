@@ -33,6 +33,8 @@ export interface AgentPathReadiness {
   readonly anyAvailable: boolean;
   /** The chosen agent can start. */
   readonly chosenAvailable: boolean;
+  readonly modelValid?: boolean;
+  readonly effortValid?: boolean;
   /**
    * Whether the project lets a new agent start now (`GET /api/agent-execution/check`): `loading`
    * until it answered, `blocked` while its limit of agents at once is reached. A check that failed
@@ -107,14 +109,14 @@ export function projectCreateReadiness(input: {
     return blocked(message('create.prerequisite.archetype'), 'archetype');
   }
 
-  const agentProblem = input.agent && agentPathProblem(input.agent);
-  if (agentProblem) {
-    return blocked(agentProblem.message, agentProblem.field);
-  }
-
   const [workspaceProblem] = workspaceProblems(choice, workspaceState.options, title);
   if (workspaceProblem) {
     return blocked(workspaceProblem.message, workspaceProblem.field);
+  }
+
+  const agentProblem = input.agent && agentPathProblem(input.agent);
+  if (agentProblem) {
+    return blocked(agentProblem.message, agentProblem.field);
   }
 
   return { prerequisite: undefined, canSubmit: !tooLong };
@@ -145,6 +147,14 @@ function agentPathProblem(
 
   if (!agent.chosenAvailable) {
     return { message: message('create.prerequisite.provider'), field: 'provider' };
+  }
+
+  if (agent.modelValid === false) {
+    return { message: message('create.prerequisite.model'), field: 'model' };
+  }
+
+  if (agent.effortValid === false) {
+    return { message: message('create.prerequisite.effort'), field: 'model' };
   }
 
   if (agent.admission === 'loading') {

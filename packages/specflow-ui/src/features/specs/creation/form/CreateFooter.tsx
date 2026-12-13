@@ -10,7 +10,7 @@ import { Button, InlineNote } from '@nevo/ui';
  *
  * A Create blocked by the form's own values (`submitBlocked`) stays a focusable submit button marked
  * `aria-disabled`: activating it submits the form, whose owner then leads to the field instead of
- * sending anything. `onGuide` adds the same lead as a quiet action after the reason. Only an
+ * sending anything. `onGuide` makes that reason the quiet action, without repeating a second instruction. Only an
  * operation in progress or a locked form disables the button (`submitDisabled`).
  */
 export function CreateFooter({
@@ -53,16 +53,21 @@ export function CreateFooter({
     >
       <div className="flex min-w-0 flex-1 basis-28 @max-[22rem]/app-content:basis-full flex-wrap items-center gap-x-2 gap-y-1">
         {prerequisite ? (
-          <>
+          onGuide ? (
+            <Button
+              id={prerequisiteId}
+              variant="ghost"
+              size="sm"
+              title={guideLabel ?? t('create.guide.goToField')}
+              onClick={onGuide}
+            >
+              {prerequisite}
+            </Button>
+          ) : (
             <InlineNote id={prerequisiteId} className="min-w-0">
               {prerequisite}
             </InlineNote>
-            {onGuide ? (
-              <Button variant="ghost" size="sm" onClick={onGuide}>
-                {guideLabel ?? t('create.guide.goToField')}
-              </Button>
-            ) : null}
-          </>
+          )
         ) : note ? (
           <InlineNote icon={null}>{note}</InlineNote>
         ) : null}

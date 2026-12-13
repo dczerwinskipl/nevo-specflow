@@ -66,7 +66,7 @@ export function createReadiness(input: {
             ? catalogue.archetypes.length === 0
               ? { message: message('create.prerequisite.noArchetypes') }
               : { message: message('create.prerequisite.archetype'), field: 'archetype' }
-            : (agentIssue ?? workspaceProblem);
+            : (workspaceProblem ?? agentIssue);
 
   return {
     prerequisite: problem?.message,

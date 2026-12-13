@@ -356,93 +356,95 @@ export function WorkspacePlaceSection({
     const available = tileAvailability(ready);
 
     return (
-      <>
-        <ChoiceTileGroup aria-labelledby={headingId} columns="@2xl:grid-cols-3">
-          {tiles.map((tile) => {
-            const tileState = available[tile.id];
-            const blocked = !tileState.ok;
+      <div className="grid min-w-0 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+        <div className="grid min-w-0 gap-3">
+          <ChoiceTileGroup aria-labelledby={headingId} columns="grid-cols-1">
+            {tiles.map((tile) => {
+              const tileState = available[tile.id];
+              const blocked = !tileState.ok;
 
-            return (
-              <ChoiceTile
-                key={tile.id}
-                name={groupName}
-                value={tile.id}
-                checked={active === tile.id}
-                blocked={blocked}
-                onSelect={() => select(tile.id)}
-                iconClassName="text-content-secondary"
-                icon={<Icon name={tile.icon} />}
-                title={text(tile.title)}
-                description={
-                  blocked && tileState.reason ? text(tileState.reason) : text(tile.description)
-                }
-                meta={blocked ? undefined : meta(tile.id)}
-              />
-            );
-          })}
-        </ChoiceTileGroup>
-        {ready.newWorktree.status === 'disabled' && ready.newWorktree.reason === 'git-disabled' && (
-          <InlineNote className="max-w-content-narrow">
-            {t('create.workspace.enableGit')}
-          </InlineNote>
-        )}
-        {available.new.ok &&
-          active !== 'new' &&
-          (available.main.protected === true || available.existing.protected === true) && (
-            <InlineNote className="max-w-content-narrow">
-              {t('create.workspace.protectedSuggestion.text')}{' '}
+              return (
+                <ChoiceTile
+                  key={tile.id}
+                  name={groupName}
+                  value={tile.id}
+                  checked={active === tile.id}
+                  blocked={blocked}
+                  onSelect={() => select(tile.id)}
+                  iconClassName="text-content-secondary"
+                  icon={<Icon name={tile.icon} />}
+                  title={text(tile.title)}
+                  description={
+                    blocked && tileState.reason ? text(tileState.reason) : text(tile.description)
+                  }
+                  meta={blocked ? undefined : meta(tile.id)}
+                />
+              );
+            })}
+          </ChoiceTileGroup>
+          {ready.newWorktree.status === 'disabled' &&
+            ready.newWorktree.reason === 'git-disabled' && (
+              <InlineNote className="max-w-content-narrow">
+                {t('create.workspace.enableGit')}
+              </InlineNote>
+            )}
+          {available.new.ok &&
+            active !== 'new' &&
+            (available.main.protected === true || available.existing.protected === true) && (
+              <InlineNote className="max-w-content-narrow">
+                {t('create.workspace.protectedSuggestion.text')}{' '}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="ml-1 align-middle"
+                  onClick={() => select('new')}
+                >
+                  {t('create.workspace.protectedSuggestion.action')}
+                </Button>
+              </InlineNote>
+            )}
+          {nothing && (
+            <Alert
+              role="alert"
+              tone="attention"
+              title={t('create.workspace.nothing.title')}
+              className="max-w-content-narrow"
+            >
+              <p>{t('create.workspace.nothing.body')}</p>
               <Button
+                className="mt-3"
                 size="sm"
                 variant="secondary"
-                className="ml-1 align-middle"
-                onClick={() => select('new')}
+                leadingIcon="refresh"
+                onClick={onRefresh}
               >
-                {t('create.workspace.protectedSuggestion.action')}
+                {t('create.workspace.refreshOptionsAction')}
               </Button>
-            </InlineNote>
+            </Alert>
           )}
-        {nothing && (
-          <Alert
-            role="alert"
-            tone="attention"
-            title={t('create.workspace.nothing.title')}
-            className="max-w-content-narrow"
-          >
-            <p>{t('create.workspace.nothing.body')}</p>
-            <Button
-              className="mt-3"
-              size="sm"
-              variant="secondary"
-              leadingIcon="refresh"
-              onClick={onRefresh}
+        </div>
+        <div className="grid min-w-0 gap-3">
+          {active === 'new' && available.new.ok ? (
+            // The new workspace's decision rows sit in the section like the rest of the form.
+            <NewSummary
+              options={ready}
+              choice={choice}
+              update={update}
+              errors={errors}
+              title={title}
+              conflicts={conflicts}
+              onAnnounce={onAnnounce}
+              controls={controls}
+              onRequestFocus={(field) => requestFocus({ field })}
+            />
+          ) : active ? (
+            <div
+              role="group"
+              aria-label={t('create.workspace.summaryLabel')}
+              className="grid min-w-0 gap-2"
             >
-              {t('create.workspace.refreshOptionsAction')}
-            </Button>
-          </Alert>
-        )}
-        {active === 'new' && available.new.ok ? (
-          // The new workspace's decision rows sit in the section like the rest of the form.
-          <NewSummary
-            options={ready}
-            choice={choice}
-            update={update}
-            errors={errors}
-            title={title}
-            conflicts={conflicts}
-            onAnnounce={onAnnounce}
-            controls={controls}
-            onRequestFocus={(field) => requestFocus({ field })}
-          />
-        ) : active ? (
-          <AccentBlock role="group" aria-label={t('create.workspace.summaryLabel')}>
-            <div className="grid max-w-content-narrow grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
               {!available[active].ok ? (
-                <>
-                  <Icon name="triangle-alert" className="text-status-attention" />
-                  <Typography as="p" variant="body-md" className="min-w-0 text-content-primary">
-                    {text(staleMessages.tile)}
-                  </Typography>
-                </>
+                <InlineNote tone="attention">{text(staleMessages.tile)}</InlineNote>
               ) : active === 'main' ? (
                 <MainSummary options={ready} />
               ) : (
@@ -455,9 +457,9 @@ export function WorkspacePlaceSection({
                 />
               )}
             </div>
-          </AccentBlock>
-        ) : null}
-      </>
+          ) : null}
+        </div>
+      </div>
     );
   })();
 
@@ -467,9 +469,6 @@ export function WorkspacePlaceSection({
         <div className="grid gap-1">
           <Typography as="h2" variant="title-md" id={headingId}>
             {t('create.workspace.heading')}
-          </Typography>
-          <Typography as="p" variant="body-md" className="text-content-secondary">
-            {t('create.workspace.intro')}
           </Typography>
         </div>
         <TooltipProvider>

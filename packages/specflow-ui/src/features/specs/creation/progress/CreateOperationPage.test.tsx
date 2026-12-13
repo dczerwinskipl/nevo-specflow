@@ -537,6 +537,27 @@ describe('CreateOperationPage', () => {
     expect(onOpen).toHaveBeenCalledWith(uncommitted);
   });
 
+  it('opens the started agent Session automatically after successful Create', async () => {
+    store({ target: { kind: 'new-worktree' } });
+    const started: CreatedSpec = {
+      ...created,
+      firstStep: {
+        status: 'started',
+        step: { id: 'gather', title: 'Gather requirements' },
+        sessionId: 'session-started',
+        attemptId: 'attempt-1',
+      },
+    };
+    const { onOpen, onOpenSession } = renderPage({
+      post: vi.fn().mockResolvedValue(started),
+      get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+    });
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledWith('session-started'), {
+      timeout: openAfterCreatedMs + 1500,
+    });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it('created but not committed while the agent started: stays, and offers its Session beside the specification', async () => {
     store({ target: { kind: 'existing', workspaceId: created.workspaceId } });
     const startedUncommitted: CreatedSpec = {

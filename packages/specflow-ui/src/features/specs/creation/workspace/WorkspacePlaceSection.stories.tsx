@@ -261,7 +261,7 @@ export const MainWorkspace: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('radio', { name: 'Bieżący katalog' }));
     await expect(summary(canvas)).toHaveTextContent(
-      'Specyfikacja powstanie na gałęzi develop. Nie tworzymy nowej gałęzi ani worktree i nie przełączamy aktualnej gałęzi.',
+      'Specyfikacja powstanie w bieżącym katalogu, bez nowej gałęzi, worktree ani przełączania gałęzi.',
     );
     await expect(canvas.queryByRole('group', { name: 'Zacznij od' })).not.toBeInTheDocument();
     await expect(request(canvas)).toBe('null');
@@ -323,7 +323,7 @@ export const ExistingWorkspaceSelection: Story = {
     await userEvent.click(detached!);
     await expect(canvas.getByLabelText('Żądanie')).toHaveTextContent('null');
     await userEvent.click(platform);
-    await expect(summary(canvas)).toHaveTextContent('Specyfikacja dołączy do feature/platform.');
+    await expect(summary(canvas)).not.toHaveTextContent('Specyfikacja dołączy do');
     await expect(summary(canvas)).toHaveTextContent(
       '2 istniejące specyfikacje używają już tego środowiska pracy. Zmiany i historia Git będą wspólne.',
     );
@@ -1334,13 +1334,13 @@ export const CommitNoteOfTheCurrentFolderAndAnExistingWorkspace: Story = {
   tags: ['contract'],
   play: async ({ canvas, userEvent }) => {
     await expect(summary(canvas)).toHaveTextContent(
-      'Pliki specyfikacji zostaną zapisane w commicie na gałęzi develop.',
+      'Pliki specyfikacji trafią w commicie na tę gałąź.',
     );
     await userEvent.click(label(tiles(canvas)[2]));
     await userEvent.click(canvas.getByRole('combobox', { name: 'Środowisko pracy' }));
     await userEvent.click(await within(document.body).findByRole('option', { name: /platform/ }));
     await expect(summary(canvas)).toHaveTextContent(
-      'Pliki specyfikacji zostaną zapisane w commicie na gałęzi feature/platform.',
+      'Pliki specyfikacji trafią w commicie na tę gałąź.',
     );
   },
 };

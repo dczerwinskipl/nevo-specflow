@@ -157,14 +157,14 @@ export const AgentForm: Story = {
     const section = within(
       (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
     );
-    await expect(section.getByText('Zbieranie wymagań')).toBeVisible();
+    const archetype = canvas.getByRole('heading', { name: 'Archetyp' }).closest('section')!;
+    await expect(within(archetype).getByText('Zbieranie wymagań')).toBeVisible();
+    await expect(section.queryByText('Zbieranie wymagań')).toBeNull();
     await expect(await section.findByText('Nowa sesja')).toBeVisible();
     await expect(section.queryByText(/Wstępnie wybrane/)).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' })).toBeVisible();
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
-    await expect(
-      await canvas.findByText('Otworzy sesję agenta, gdy ten wystartuje.'),
-    ).toBeVisible();
+    await expect(canvas.queryByText('Otworzy sesję agenta, gdy ten wystartuje.')).toBeNull();
   },
 };
 
@@ -334,7 +334,7 @@ export const AgentFormOwnerFirstStep: Story = {
     });
     await userEvent.click(minimal);
     await expect(await canvas.findByText('Pierwszy krok należy do Ciebie.')).toBeVisible();
-    await expect(canvas.queryByText('Nowa sesja')).toBeNull();
+    await expect(canvas.getByText('Nowa sesja')).toBeInTheDocument();
     await expect(
       canvas.getByText('Pierwszy krok należy do Ciebie. Wybierz Ręcznie.'),
     ).toBeInTheDocument();
@@ -353,11 +353,21 @@ export const AgentFormOwnerFirstStep: Story = {
 export const BackKeepsTheDraft: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    const title = await canvas.findByRole('heading', { level: 1, name: 'Nowa specyfikacja' });
+    await expect(canvas.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    await waitFor(() => expect(title).toHaveFocus());
+    await userEvent.tab();
+    await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveFocus();
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Limity płatności',
     );
     await userEvent.click(canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }));
+    const choiceHeading = await canvas.findByRole('heading', {
+      level: 1,
+      name: 'Jak chcesz zacząć?',
+    });
+    await waitFor(() => expect(choiceHeading).toHaveFocus());
     await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
     await expect(await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Limity płatności',

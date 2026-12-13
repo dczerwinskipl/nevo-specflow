@@ -383,3 +383,10 @@ export const ScreenNoAgent: Story = {
   tags: ['!contract'],
   args: { providers: unavailableProviders },
 };
+
+/** Same production entry and quota data, without automatic interactions, for responsive review. */
+export const ScreenWithLimits: Story = { tags: ['!contract'], args: AgentFormLimits.args };
+export const ScreenWithLimitsEnglish: Story = {
+  ...ScreenWithLimits,
+  decorators: [withLocale('en')],
+};

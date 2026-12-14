@@ -371,7 +371,7 @@ export const QuotaDeliveryKeepsActiveControls: Story = {
     await within(document.body).findByRole('menu', {}, wait);
     const before = [trigger, dialog, footer].map((element) => element.getBoundingClientRect());
     window.dispatchEvent(new Event('nevo-probe-resolve-limits'));
-    await within(card).findByText('Gemini Models · 5 h', {}, wait);
+    await within(card).findByText('45%', {}, wait);
     await waitFor(async () => {
       for (const [index, element] of [trigger, dialog, footer].entries()) {
         const after = element.getBoundingClientRect();

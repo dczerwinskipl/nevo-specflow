@@ -24,6 +24,8 @@ import {
   specification,
   specificationWithTasks,
   startSpecification,
+  task,
+  work,
   type Dependencies,
 } from './operations.test-support';
 import { reevaluateWait } from './reevaluate-wait';
@@ -34,6 +36,8 @@ import { ExecutionWorkingSet } from './working-set';
 let catalogue: ExecutionCatalogue;
 /** The seed, with the wait for Tasks ending the run `completed` (no Acceptance step after it). */
 let waitCompletes: ExecutionCatalogue;
+/** The seed without its wait: the reviewed breakdown goes straight to Acceptance (Tasks open). */
+let withoutWait: ExecutionCatalogue;
 
 beforeAll(async () => {
   catalogue = await seedExecutionCatalogue();
@@ -44,6 +48,14 @@ beforeAll(async () => {
   );
   waitCompletes = resolveExecutionCatalogue(
     await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+  );
+  const skipped = await seedDefinitionFiles();
+  skipped[SEED_BREAKDOWN_WORKFLOW] = (skipped[SEED_BREAKDOWN_WORKFLOW] ?? '').replace(
+    'to: { step: implementation }',
+    'to: { step: acceptance }',
+  );
+  withoutWait = resolveExecutionCatalogue(
+    await loadDefinitions(new MemoryDefinitionSource(skipped), createDefaultDefinitionRegistry()),
   );
 });
 
@@ -174,6 +186,61 @@ describe('the completion guard of decision requests (#328 S2)', () => {
       state: 'terminal',
       outcome: 'completed',
     });
+  });
+
+  it('lets a Task step finish close the last Task and keeps the wait that would complete', async () => {
+    const dependencies = memoryDependencies(waitCompletes);
+    await specificationWithTasks(dependencies);
+    await raise(dependencies);
+    await cancel(dependencies, 'screen');
+    await work(dependencies, task('api'));
+    await work(dependencies, task('api'), { result: 'pass' });
+
+    expect(await positionOf(dependencies, task('api'))).toMatchObject({ state: 'terminal' });
+    expect(await positionOf(dependencies, specification)).toEqual({
+      state: 'active',
+      step: 'implementation',
+      attempt: 1,
+    });
+  });
+
+  it('judges the Tasks as a completing finish leaves them: its own cancel reopens a request', async () => {
+    const dependencies = memoryDependencies(withoutWait);
+    await specificationWithTasks(dependencies);
+    await raise(dependencies);
+    await settle(dependencies, id(1), {
+      kind: 'decide',
+      instruction: 'Add the export to the API Task.',
+      route: { kind: 'in-place' },
+    });
+    await settle(dependencies, id(2), {
+      kind: 'resolve',
+      resolution: 'task-updated',
+      taskId: 'api',
+      reason: 'The API Task covers the export.',
+      decision: id(1),
+    });
+    await startSpecification(dependencies, owner);
+    const accept = (taskDecisions: { taskId: string; status: 'cancelled' }[]) =>
+      finishStep(dependencies, {
+        subject: specification,
+        step: 'acceptance',
+        attempt: 1,
+        input: { taskDecisions },
+        actor: owner,
+      });
+
+    // Cancelling the Task the decision was carried out as reads the request open again.
+    await expect(
+      accept([
+        { taskId: 'api', status: 'cancelled' },
+        { taskId: 'screen', status: 'cancelled' },
+      ]),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_DECISIONS_OPEN',
+      openDecisions: [{ noteId: NOTE, phase: 'awaiting-execution' }],
+    });
+    expect(await positionOf(dependencies, specification)).toMatchObject({ step: 'acceptance' });
   });
 
   it('never holds a Return or an abandonment', async () => {

@@ -1,6 +1,8 @@
 import type { AgentNoteChange, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { memoryAgentDependencies } from '../agent/memory.test-support';
+import { startAgentAttempt } from '../agent/start';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { countsForNotesGates } from '../gates/notes';
 import { inspectActions } from '../operations/actions';
@@ -16,6 +18,7 @@ import {
   specification,
   specificationWithTasks,
   startSpecification,
+  task,
 } from '../operations/operations.test-support';
 import { setTaskStatus } from '../operations/task-status';
 import type { AgentActor } from '../state/model';
@@ -483,6 +486,75 @@ describe('decision requests (#328 S2)', () => {
       expect((await readAgentNote(workflow, SPEC, NOTE)).events).toHaveLength(1);
       expect(await positionOf(workflow, specification)).toMatchObject({ step: 'requirements' });
     });
+  });
+
+  it('lets an attempt escalate only the notes in its scope, and a Task attempt never settle a request', async () => {
+    const ATTEMPT = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
+    const turn = { invocationId: '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03', turnId: 'turn-1' };
+    const workspaceId = '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01';
+    const escalate: AgentNoteChange = { kind: 'escalate', reason: 'Is the export in scope?' };
+    const OTHER = '1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
+
+    // A Specification attempt escalates a note about the Specification.
+    const spec = memoryAgentDependencies(catalogue, ATTEMPT);
+    await startAgentAttempt(spec.dependencies, {
+      subject: specification,
+      archetype: 'feature',
+      actor: writer,
+      expected: { step: 'requirements' },
+      workspaceId,
+      turn,
+    });
+    await spec.workflow.store.apply(SPEC, { notes: [agentNote(NOTE, '2026-12-10T08:00:00.000Z')] });
+    const bySpecAttempt: AgentNoteChanger = {
+      attemptId: ATTEMPT,
+      subject: specification,
+      sessionId: 's-1',
+      actor: writer,
+    };
+    await change(spec.workflow, id(1), escalate, bySpecAttempt);
+    expect((await readAgentNote(spec.workflow, SPEC, NOTE)).state.decision?.phase).toBe(
+      'awaiting-owner',
+    );
+
+    // A Task attempt escalates its own Task's note, never another Task's.
+    const { dependencies, workflow } = memoryAgentDependencies(catalogue, ATTEMPT);
+    await specificationWithTasks(workflow);
+    const entry = catalogue.workflow(catalogue.taskType('implementation')!.workflow)!.entryStep;
+    await startAgentAttempt(dependencies, {
+      subject: task('api'),
+      archetype: 'feature',
+      actor: writer,
+      expected: { step: entry },
+      workspaceId,
+      turn,
+    });
+    const about = (noteId: string, taskId: string) => ({
+      ...agentNote(noteId, '2026-12-10T08:00:00.000Z'),
+      target: { taskId },
+    });
+    await workflow.store.apply(SPEC, { notes: [about(NOTE, 'api'), about(OTHER, 'screen')] });
+    const byTaskAttempt: AgentNoteChanger = {
+      attemptId: ATTEMPT,
+      subject: task('api'),
+      sessionId: 's-1',
+      actor: writer,
+    };
+    await expect(change(workflow, id(1), escalate, byTaskAttempt, OTHER)).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_OUT_OF_SCOPE',
+    });
+    await change(workflow, id(2), escalate, byTaskAttempt);
+
+    // Now about the whole Specification: decided, it is out of the Task attempt's reach.
+    await change(workflow, id(3), decideInPlace);
+    await expect(
+      change(
+        workflow,
+        id(4),
+        { kind: 'resolve', resolution: 'implemented', reason: 'Done.', decision: id(3) },
+        byTaskAttempt,
+      ),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_OUT_OF_SCOPE' });
   });
 
   it('projects the checkpoints and who carries out a decision', async () => {

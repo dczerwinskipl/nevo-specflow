@@ -33,6 +33,7 @@ import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish } from '../proposal/propose';
 import { startAgentAttempt } from '../start';
 import { readWorkflowHistory } from '../history/workflow';
+import { addAgentNote } from '../../notes/add';
 import { confirmAgentResult, rejectAgentResult } from './confirmation';
 
 let catalogue: ExecutionCatalogue;
@@ -744,5 +745,43 @@ describe('the attention of a Task whose agent result waits for the owner', () =>
         confirmationAttempt: { step: 'implement', attempt: 1 },
       }),
     ]);
+  });
+});
+
+describe('the completion guard of decision requests at the owner’s Confirm (#328 S2)', () => {
+  it('judges the decision requests again at Confirm: a wait that would complete is kept', async () => {
+    const files = await seedDefinitionFiles();
+    files['workflow/specification-standard.yaml'] = (
+      files['workflow/specification-standard.yaml'] ?? ''
+    ).replace('        to: { step: acceptance }', '        to: { terminal: completed }');
+    const waitCompletes = resolveExecutionCatalogue(
+      await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+    );
+    // The review cancels both drafts: approved, the wait has nothing left and would complete.
+    const fixture = await reviewAwaitingOwner(
+      {
+        result: 'pass',
+        feedback: 'Neither Task is needed.',
+        taskDecisions: [
+          { taskId: 'api', status: 'cancelled', reason: 'Not needed.' },
+          { taskId: 'screen', status: 'cancelled', reason: 'Not needed.' },
+        ],
+      },
+      waitCompletes,
+    );
+    expect(fixture.finalized).toMatchObject({ kind: 'awaiting-confirmation' });
+    // Raised after the proposal was judged.
+    await addAgentNote(fixture.workflow, {
+      turn: { kind: 'owner', specId: SPEC, actor: owner },
+      noteId: '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d',
+      input: { kind: 'issue', title: 'Scope', body: 'Is the export in scope?', decision: {} },
+    });
+
+    await confirmAgentResult(fixture.dependencies, await confirmShown(fixture));
+    expect(await positionOf(fixture.workflow, specification)).toEqual({
+      state: 'active',
+      step: 'implementation',
+      attempt: 1,
+    });
   });
 });

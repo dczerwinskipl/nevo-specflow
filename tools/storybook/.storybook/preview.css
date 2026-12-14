@@ -6,7 +6,7 @@
 @source '../../../examples';
 
 /* Storybook-only scene experiment. One ambient image, a tinted workspace over it.
-   The current mode and light theme are unchanged. Keep existing overlay materials and the rim.
+   Current mode is unchanged. Keep existing overlay materials and the rim.
    No backdrop-filter on the workspace host: it would create a containing block for fixed
    descendants and a backdrop root. The scene itself has deliberately soft forms. */
 html[data-nevo-theme='dark'][data-nevo-ambient] {
@@ -81,4 +81,41 @@ html[data-nevo-theme='dark'][data-nevo-ambient='svg-topography'] .bg-app-base {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+}
+
+/* Owner-provided ribbon mesh: use the original WebP images without an extra wash. */
+html[data-nevo-theme='dark'][data-nevo-ambient='ribbon-mesh'] {
+  --color-canvas: #061827;
+  --background-image-app-base: url('./ambient-ribbon-dark.webp');
+}
+
+html[data-nevo-theme='light'][data-nevo-ambient='ribbon-mesh'] {
+  --color-canvas: #f0f1f3;
+  --background-image-app-base: url('./ambient-ribbon-light.webp');
+  --background-image-workspace: none;
+  --color-workspace-material: rgba(251, 251, 252, 0.55);
+}
+
+html[data-nevo-ambient='ribbon-mesh'] .bg-app-base {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+html[data-nevo-theme='light'][data-nevo-ambient='ribbon-mesh'][data-nevo-workspace='clear'] {
+  --color-workspace-material: rgba(251, 251, 252, 0.3);
+}
+
+html[data-nevo-theme='light'][data-nevo-ambient='ribbon-mesh'][data-nevo-workspace='dense'] {
+  --color-workspace-material: rgba(251, 251, 252, 0.75);
+}
+
+html[data-nevo-theme='light'][data-nevo-ambient='ribbon-mesh'][data-nevo-workspace='solid'] {
+  --color-workspace-material: #fbfbfc;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-nevo-theme='light'][data-nevo-ambient='ribbon-mesh'][data-nevo-workspace] {
+    --color-workspace-material: #fbfbfc;
+  }
 }

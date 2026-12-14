@@ -61,7 +61,7 @@ const preview: Preview = {
       },
     },
     ambient: {
-      description: 'Experimental background (dark theme only)',
+      description: 'Experimental background (Ribbon mesh supports both themes)',
       toolbar: {
         title: 'Ambient',
         items: [
@@ -70,12 +70,13 @@ const preview: Preview = {
           { value: 'carbon-relief', title: 'Carbon relief' },
           { value: 'satin-fold', title: 'Satin fold' },
           { value: 'svg-topography', title: 'SVG · Topography' },
+          { value: 'ribbon-mesh', title: 'Ribbon mesh' },
         ],
         dynamicTitle: true,
       },
     },
     workspace: {
-      description: 'Experimental workspace tint (with non-current dark ambient)',
+      description: 'Experimental workspace tint (dark ambients or Ribbon mesh)',
       toolbar: {
         title: 'Workspace',
         items: [

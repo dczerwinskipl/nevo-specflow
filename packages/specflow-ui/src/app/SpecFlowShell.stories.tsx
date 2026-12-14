@@ -461,10 +461,23 @@ export const Specs: Story = {
   tags: ['visual'],
   parameters: { chromatic: { disableSnapshot: false } },
 };
-// Compare identical routed product fixtures, not a mock of the shell. Only these two stories
+// Compare identical routed product fixtures, not a mock of the shell. Only these ambient stories
 // multiply the ambient modes; the rest of the catalog retains its existing snapshot policy.
 const ambientModes = (viewport: { width: number; height: number }) => ({
   'ambient-current': { theme: 'dark', ambient: 'current', workspace: 'balanced', viewport },
+  'ambient-current-light': { theme: 'light', ambient: 'current', workspace: 'balanced', viewport },
+  'ambient-ribbon-dark': {
+    theme: 'dark',
+    ambient: 'ribbon-mesh',
+    workspace: 'balanced',
+    viewport,
+  },
+  'ambient-ribbon-light': {
+    theme: 'light',
+    ambient: 'ribbon-mesh',
+    workspace: 'balanced',
+    viewport,
+  },
   'ambient-deep-graphite': {
     theme: 'dark',
     ambient: 'deep-graphite',
@@ -495,6 +508,18 @@ export const AmbientOverview: Story = {
       cropToViewport: true,
       modes: {
         ...ambientModes({ width: 1440, height: 900 }),
+        'ribbon-dark-clear': {
+          theme: 'dark',
+          ambient: 'ribbon-mesh',
+          workspace: 'clear',
+          viewport: { width: 1440, height: 900 },
+        },
+        'ribbon-light-clear': {
+          theme: 'light',
+          ambient: 'ribbon-mesh',
+          workspace: 'clear',
+          viewport: { width: 1440, height: 900 },
+        },
         'svg-topography-clear': {
           theme: 'dark',
           ambient: 'svg-topography',

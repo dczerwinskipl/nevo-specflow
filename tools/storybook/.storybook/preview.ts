@@ -74,6 +74,7 @@ const preview: Preview = {
           { value: 'ribbon-mesh-soft', title: 'Ribbon mesh · Soft' },
           { value: 'ribbon-mesh-frosted', title: 'Ribbon mesh · Frosted' },
           { value: 'ribbon-mesh-frosted-plain', title: 'Frosted · No sidebar glass' },
+          { value: 'ribbon-mesh-smoked', title: 'Ribbon mesh · Smoked' },
         ],
         dynamicTitle: true,
       },

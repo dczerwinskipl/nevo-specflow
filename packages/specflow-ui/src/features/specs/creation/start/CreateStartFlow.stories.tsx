@@ -376,6 +376,38 @@ export const BackKeepsTheDraft: Story = {
   },
 };
 
+/** Real Project owner: provider settings remain local through menu edits and method Back. */
+export const ProviderDraftsSurviveBack: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.type(
+      await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
+      'Limity płatności',
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Effort: Domyślny' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitemradio', { name: 'high' }),
+    );
+    await userEvent.click(canvas.getByRole('radio', { name: 'Antigravity' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await expect(canvas.queryByRole('heading', { name: 'Agent' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Claude' }));
+    const model = canvas.getByRole('button', { name: 'Wybrany model: Claude Sonnet' });
+    await expect(canvas.getByRole('button', { name: 'Effort: high' })).toBeVisible();
+    await userEvent.click(model);
+    await waitFor(() => expect(within(document.body).getByRole('menu')).toBeVisible());
+    await userEvent.keyboard('{Escape}');
+    await expect(model).toHaveFocus();
+    await expect(canvas.getByRole('radio', { name: 'Claude' })).toBeChecked();
+    await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
+      'Limity płatności',
+    );
+  },
+};
+
 /** For review and screenshots: the start screen with every agent available, nothing played. */
 export const Screen: Story = { tags: ['!contract'] };
 /** For review and screenshots: the start screen when no agent can start. */

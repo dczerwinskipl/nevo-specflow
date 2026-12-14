@@ -59,6 +59,15 @@ describe('agentChoice', () => {
     expect(selectModel(base, undefined, 'x').mode).toBe('');
   });
 
+  it('keeps an explicit compatible effort on model edit and otherwise returns to provider Default', () => {
+    const choice = { providerId: 'p1', modelId: 'before', effort: 'low', mode: 'ask' };
+    expect(selectModel(choice, provider, 'm-edit').effort).toBe('low');
+    expect(selectModel(choice, provider, 'm-agent').effort).toBe('provider-default');
+    expect(selectModel({ ...choice, effort: 'provider-default' }, provider, 'm-edit').effort).toBe(
+      'provider-default',
+    );
+  });
+
   it('never picks an unavailable mode: the default is skipped for the first available one', () => {
     const locked = {
       ...provider,

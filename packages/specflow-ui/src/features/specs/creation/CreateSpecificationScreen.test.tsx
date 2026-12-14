@@ -612,6 +612,14 @@ it('keeps independent agent and fields before archetype selection and across wor
   await waitFor(() => expect(checkoutOnly.getAttribute('aria-disabled')).not.toBe('true'));
   fireEvent.click(checkoutOnly);
 
+  // Each provider keeps its own form draft; the untouched initial provider is remembered too.
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude Code' }));
+  expect(screen.getByRole('button', { name: 'Effort: Default' })).toBeDefined();
+  fireEvent.click(checkoutOnly);
+  expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
+
   expect(screen.getByRole<HTMLInputElement>('radio', { name: /Checkout Only/i }).checked).toBe(
     true,
   );

@@ -58,7 +58,10 @@ export interface CreateDraftAgent {
 export type CreateFormDraft = Pick<
   CreateDraft,
   'title' | 'goal' | 'choice' | 'archetype' | 'failure' | 'agent'
->;
+> & {
+  /** Visit-only provider choices carried through the method screen, never a submitted request. */
+  readonly providerDrafts?: readonly CreateDraftAgent[];
+};
 
 /**
  * The ledger of this tab, one entry (and one draft) per operation id: a second operation never

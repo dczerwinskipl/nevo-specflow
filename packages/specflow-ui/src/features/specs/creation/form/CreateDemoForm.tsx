@@ -8,6 +8,7 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
 import { AgentSession, type FreshChoice } from '../../../tasks';
+import { restoreProviderDraft, useProviderDrafts } from '../../../sessions';
 import { demoAgentCatalogue, demoWorkMode, initialDemoAgent } from '../start/demoAgents';
 import { demoEntryPoints, type CreateEntryPointId } from '../start/entryPoints';
 import { AgentEntryUnavailable, agentEntryUnavailable } from '../start/AgentEntryUnavailable';
@@ -99,6 +100,15 @@ export function CreateDemoForm({
     [agent, setAgent] = useState<FreshChoice>(() => initialDemoAgent(catalogue));
   // The same agent picker as Run with agent, over the demo catalogue.
   const agentCatalogue = useMemo(() => demoAgentCatalogue(catalogue), [catalogue]);
+  const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
+    agentCatalogue.status === 'ready'
+      ? restoreProviderDraft(
+          remembered,
+          agentCatalogue.catalogue.providers.find((item) => item.id === remembered.providerId),
+          undefined,
+        )
+      : remembered,
+  );
   const workMode = demoWorkMode(catalogue, agent);
 
   const archetype = selectedArchetype(catalogue, archetypeChoice);
@@ -324,7 +334,7 @@ export function CreateDemoForm({
             choice={agent}
             preselected={false}
             workMode={workMode?.title}
-            onChoice={setAgent}
+            onChoice={(next) => setAgent(providerDrafts.select(agent, next))}
             modelTriggerRef={modelTriggerRef}
             effortTriggerRef={effortTriggerRef}
           />

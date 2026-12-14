@@ -278,7 +278,8 @@ const wait = { timeout: 10_000 };
 export const NeedsYou: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
-    const row = await within(canvasElement).findByText(awaiting.note.title, {}, wait);
+    // The title shows in the Needs you row and again in the notes list; the Needs you row comes first.
+    const [row] = await within(canvasElement).findAllByText(awaiting.note.title, {}, wait);
     await expect(row).toBeVisible();
   },
 };

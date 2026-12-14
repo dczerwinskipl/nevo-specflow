@@ -72,18 +72,20 @@ const preview: Preview = {
           { value: 'svg-topography', title: 'SVG · Topography' },
           { value: 'ribbon-mesh', title: 'Ribbon mesh' },
           { value: 'ribbon-mesh-soft', title: 'Ribbon mesh · Soft' },
+          { value: 'ribbon-mesh-frosted', title: 'Ribbon mesh · Frosted' },
+          { value: 'ribbon-mesh-frosted-plain', title: 'Frosted · No sidebar glass' },
         ],
         dynamicTitle: true,
       },
     },
     workspace: {
-      description: 'Experimental workspace tint (dark ambients or Ribbon mesh)',
+      description: 'Experimental workspace tint (Balanced and Dense depend on ambient and layout)',
       toolbar: {
         title: 'Workspace',
         items: [
-          { value: 'balanced', title: 'Balanced · 55% (Soft: 65–78%)' },
+          { value: 'balanced', title: 'Balanced · adaptive' },
           { value: 'clear', title: 'Clear · 30%' },
-          { value: 'dense', title: 'Dense · 75% (Soft mobile: 88%)' },
+          { value: 'dense', title: 'Dense · adaptive' },
           { value: 'solid', title: 'Solid · 100%' },
         ],
         dynamicTitle: true,

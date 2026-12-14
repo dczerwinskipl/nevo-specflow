@@ -490,6 +490,18 @@ const ambientModes = (viewport: { width: number; height: number }) => ({
     workspace: 'balanced',
     viewport,
   },
+  'ambient-ribbon-frosted-dark': {
+    theme: 'dark',
+    ambient: 'ribbon-mesh-frosted',
+    workspace: 'balanced',
+    viewport,
+  },
+  'ambient-ribbon-frosted-light': {
+    theme: 'light',
+    ambient: 'ribbon-mesh-frosted',
+    workspace: 'balanced',
+    viewport,
+  },
   'ambient-deep-graphite': {
     theme: 'dark',
     ambient: 'deep-graphite',
@@ -520,6 +532,18 @@ export const AmbientOverview: Story = {
       cropToViewport: true,
       modes: {
         ...ambientModes({ width: 1440, height: 900 }),
+        'ribbon-frosted-dark-no-sidebar-glass': {
+          theme: 'dark',
+          ambient: 'ribbon-mesh-frosted-plain',
+          workspace: 'balanced',
+          viewport: { width: 1440, height: 900 },
+        },
+        'ribbon-frosted-light-no-sidebar-glass': {
+          theme: 'light',
+          ambient: 'ribbon-mesh-frosted-plain',
+          workspace: 'balanced',
+          viewport: { width: 1440, height: 900 },
+        },
         'ribbon-dark-clear': {
           theme: 'dark',
           ambient: 'ribbon-mesh',

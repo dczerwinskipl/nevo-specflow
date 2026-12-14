@@ -3,7 +3,10 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  DocumentGateStatus,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
@@ -1126,7 +1129,7 @@ describe('manual workflow execution', () => {
 
   describe("the breakdown's drafts gate", () => {
     const i18n = createSpecFlowI18n('en');
-    const renderDrafts = (failing: number, gateOf?: (failing: number) => GateStatus) => {
+    const renderDrafts = (failing: number, gateOf?: (failing: number) => DocumentGateStatus) => {
       const onOpen = vi.fn();
       const onNewTask = vi.fn();
       renderWith(

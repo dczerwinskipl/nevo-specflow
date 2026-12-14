@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../i18n';
 import { translateMessage } from '../../../i18n/message';
-import { testPlanDraftsGate } from '../../tasks/execution/projections.stories-support';
+import {
+  specificationNotesGate,
+  testPlanDraftsGate,
+} from '../../tasks/execution/projections.stories-support';
 import { draftsGateNeed, gateLine } from './gateLabel';
 
 const i18n = createSpecFlowI18n('en');
@@ -25,6 +28,19 @@ const unmet = (missingSections: string[]) =>
   ({ status: 'unsatisfied', reason: 'sections-missing', missingSections }) as const;
 
 describe('gateLine', () => {
+  it('words a notes gate by its note scope and counts the open notes', () => {
+    const unmetNotes = gateLine(specificationNotesGate(2));
+    expect(text(unmetNotes.label)).toBe('No agent note about the whole specification is open');
+    expect(text(unmetNotes.detail!)).toBe('not yet · 2 notes are open:');
+    expect(unmetNotes.open).toBe(true);
+    const all = gateLine({ ...specificationNotesGate(0), noteScope: 'all' });
+    expect(text(all.label)).toBe('No agent note of the specification is open');
+    expect(all.detail).toBeUndefined();
+    expect(
+      gateLine({ ...specificationNotesGate(1), label: 'Notes handled', labelDeclared: true }).label,
+    ).toBe('Notes handled');
+  });
+
   it('says a derived gate with the file name, never the type id, and "not yet" once', () => {
     const line = gateLine(
       { ...derived('behaviour', ['Acceptance']), ...unmet(['Acceptance']) },

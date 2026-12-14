@@ -291,6 +291,33 @@ export const reopenedNote: AgentNoteEntry = {
   },
 };
 
+const logoutRedirect = note({
+  id: '4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a',
+  kind: 'issue',
+  title: 'Logout does not end the identity provider session',
+  body: 'Signing out clears our cookie only. With single sign-on the next sign-in goes straight through, so a shared computer stays signed in.',
+  source: attempt('Implementation', 1, 'T-01'),
+  target: { taskId: 'T-01' },
+  createdAt: '2026-12-09T11:15:00.000Z',
+});
+
+/**
+ * Open, recorded about a Task that has finished since (T-01 is completed): no agent of that Task
+ * will handle it, so it is about the whole Specification now (the stored target stays T-01).
+ */
+export const fallbackNote: AgentNoteEntry = {
+  ...openEntryOf(logoutRedirect),
+  state: {
+    ...openEntryOf(logoutRedirect).state,
+    target: {},
+    fallback: {
+      reason: 'task-finished',
+      taskId: 'T-01',
+      taskTitle: 'Evaluate identity provider SDKs',
+    },
+  },
+};
+
 /** Changed in two places (P5): done in one, rejected in the other; open until a change joins them. */
 export const conflictNote: AgentNoteEntry = {
   note: auditLog,

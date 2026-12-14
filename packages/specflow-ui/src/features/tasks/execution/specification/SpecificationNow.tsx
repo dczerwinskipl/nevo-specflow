@@ -14,7 +14,7 @@ import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/Tas
 import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
 import type { FeedbackRef } from '../feedback/feedbackRef';
-import { documentGateFix, draftsGateFix } from '../presentation';
+import { documentGateFix, draftsGateFix, notesGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
 import { NowLastCompleted } from '../now/NowLastCompleted';
 import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
@@ -67,6 +67,8 @@ export interface SpecificationNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
   readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
+  /** Opens the Notes page on the open notes (an unmet `notes` gate's fix). */
+  readonly onOpenNotes?: () => void;
 }
 
 /**
@@ -148,6 +150,7 @@ function SpecificationNowBlock({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onOpenNotes,
   documentName,
   projection,
 }: SpecificationNowProps & { readonly projection: WorkflowActionProjection }) {
@@ -282,7 +285,13 @@ function SpecificationNowBlock({
       };
     }
 
-    if (gate.scope.kind !== 'specification' || !gate.documentId) {
+    // Open notes: the Notes page, where each is resolved, rejected or moved to a Task.
+    const notes = notesGateFix(t, gate);
+    if (notes) {
+      return onOpenNotes ? { ...notes, onSelect: onOpenNotes } : undefined;
+    }
+
+    if (gate.type !== 'document' || gate.scope.kind !== 'specification' || !gate.documentId) {
       return undefined;
     }
 
@@ -333,7 +342,7 @@ function SpecificationNowBlock({
       gateAction={gateAction}
       gateTask={{ href: fullTaskHref, onOpen: (taskId) => onOpenTask(taskId) }}
       gateDocument={(gate) =>
-        gate.scope.kind === 'specification' && gate.documentId
+        gate.type === 'document' && gate.scope.kind === 'specification' && gate.documentId
           ? documentName(gate.documentId)
           : undefined
       }

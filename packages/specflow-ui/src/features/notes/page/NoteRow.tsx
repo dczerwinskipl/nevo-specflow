@@ -66,7 +66,7 @@ export function NoteRow({
       selected={selected}
       factsLayout="inline"
       compactFacts={changed === undefined ? [text.status(entry)] : [text.status(entry), changed]}
-      supporting={showsTarget ? text.target(state.target.taskId) : undefined}
+      supporting={showsTarget ? text.about(state) : undefined}
       dataAttributes={{ 'data-agent-note': note.id, 'aria-current': selected ? 'true' : undefined }}
     />
   );

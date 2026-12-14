@@ -6,7 +6,7 @@ import { useTaskDocumentOperations } from '../authoring/useTaskDocumentOperation
 import { RefusalAlert } from '../authoring/RefusalAlert';
 import type { GateAction } from './GateList';
 import { goToHeading } from './goToHeading';
-import { documentGateFix } from './presentation';
+import { documentGateFix, notesGateFix } from './presentation';
 import { taskStepPositionOf, useTaskStepTitles } from '../read-model';
 import { WorkflowNow } from './WorkflowNow';
 import type { FeedbackRef } from './feedback/feedbackRef';
@@ -44,6 +44,8 @@ export interface TaskNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
+  /** Opens the Specification's Notes page on its open notes (an unmet `notes` gate's fix). */
+  readonly onOpenNotes?: () => void;
 }
 
 /** The step id a position stands on or starts next (none once the run ended). */
@@ -85,6 +87,7 @@ export function TaskNow({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onOpenNotes,
 }: TaskNowProps) {
   const { t } = useTranslation();
   const documents = useTaskDocumentOperations(specId, taskId);
@@ -119,7 +122,12 @@ export function TaskNow({
     resource.documents.find((document) => document.id === documentId)?.path;
 
   const gateAction = (gate: GateStatus): GateAction | undefined => {
-    if (gate.scope.kind !== 'task' || gate.scope.taskId !== taskId) {
+    const notes = notesGateFix(t, gate);
+    if (notes) {
+      return onOpenNotes ? { ...notes, onSelect: onOpenNotes } : undefined;
+    }
+
+    if (gate.type !== 'document' || gate.scope.kind !== 'task' || gate.scope.taskId !== taskId) {
       return undefined;
     }
 
@@ -194,7 +202,10 @@ export function TaskNow({
           }))}
           gateAction={gateAction}
           gateDocument={(gate) =>
-            gate.scope.kind === 'task' && gate.scope.taskId === taskId && gate.documentId
+            gate.type === 'document' &&
+            gate.scope.kind === 'task' &&
+            gate.scope.taskId === taskId &&
+            gate.documentId
               ? documentPath(gate.documentId)
               : undefined
           }

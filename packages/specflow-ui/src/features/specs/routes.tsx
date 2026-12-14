@@ -311,6 +311,9 @@ function SpecificationRouteScreen() {
           search: { collection },
         })
       }
+      onOpenNotes={() =>
+        void navigate({ to: '/specs/$specId/notes', params: { specId }, search: { collection } })
+      }
       onOpenSession={
         // Full Session is canonical at the top-level `/sessions/:sessionId` route (real feed/API,
         // ManagedSession) regardless of Runtime mode; the nested `/specs/:specId/sessions/:sessionId`

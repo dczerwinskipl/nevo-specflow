@@ -58,9 +58,15 @@ export const attemptKeyOf = (finish: Pick<Finish, 'step' | 'attempt'>) =>
 /**
  * A gate as a finish that cancels `droppedDrafts` leaves it: an unmet `drafts` gate without those
  * drafts (the Engine judges only the drafts the finish keeps), met once none is left. A `drafts`
- * gate is unmet only through its failing drafts; any other gate is returned as it is.
+ * gate is unmet only through its failing drafts; any other gate is returned as it is (a `notes`
+ * gate included: the Engine judges it on the notes as the finish leaves them, and refuses the
+ * finish when a cancelled draft leaves an open note about the whole Specification).
  */
 export function gateAfterFinish(gate: GateStatus, droppedDrafts: readonly string[]): GateStatus {
+  if (gate.type !== 'document') {
+    return gate;
+  }
+
   const failing = gate.drafts ?? [];
   if (gate.status !== 'unsatisfied' || gate.scope.kind !== 'drafts' || failing.length === 0) {
     return gate;

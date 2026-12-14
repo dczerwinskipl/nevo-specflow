@@ -2920,6 +2920,9 @@
       "tasksOpen": "To finish with {{result}}, every task must be done or cancelled. Open: {{tasks}}.",
       "tasksOpenDrafts": "To finish with {{result}}, leave out the open drafts of this step: untick {{tasks}} when you finish.",
       "openDocument": "Open {{name}}",
+      "openNotes": "Open notes",
+      "notesToFinishSpecification": "To finish, resolve or reject each open note, or move it to a task that will handle it.",
+      "notesToFinishAll": "To finish, resolve or reject each open note.",
       "runWithAgent": "Run with agent",
       "handToAgent": "Hand to agent",
       "readFailed": "SpecFlow could not read what can be done in this step now.",
@@ -3039,7 +3042,13 @@
       "draftsNotMet_few": "not yet · {{count}} tasks do not meet it:",
       "draftsNotMet_many": "not yet · {{count}} tasks do not meet it:",
       "draftsShowMore_few": "Show {{count}} more",
-      "draftsShowMore_many": "Show {{count}} more"
+      "draftsShowMore_many": "Show {{count}} more",
+      "notesSpecification": "No agent note about the whole specification is open",
+      "notesAll": "No agent note of the specification is open",
+      "notesOpen_one": "not yet · {{count}} note is open:",
+      "notesOpen_few": "not yet · {{count}} notes are open:",
+      "notesOpen_many": "not yet · {{count}} notes are open:",
+      "notesOpen_other": "not yet · {{count}} notes are open:"
     },
     "finish": {
       "blocked": {
@@ -4297,6 +4306,7 @@
       "noNoteHelp": "Choose a note in the list to see it here.",
       "observation": "Observation",
       "relatedTo": "Related to",
+      "fallbackTarget": "Specification (recorded about {{task}})",
       "source": "Source",
       "recorded": "Recorded",
       "resolution": "Resolution",
@@ -4314,6 +4324,13 @@
       "cancelled": "Task “{{task}}” was cancelled, so the resolution that relied on it no longer holds.",
       "removed": "Task {{task}} was removed, so the resolution that relied on it no longer holds.",
       "was": "Earlier: {{resolution}} by {{by}}."
+    },
+    "fallback": {
+      "title": "About the whole specification now",
+      "removed": "It was recorded about task {{task}}, which was removed, so no agent of that task will handle it.",
+      "cancelled": "It was recorded about task “{{task}}”, which was cancelled, so no agent of that task will handle it.",
+      "finished": "It was recorded about task “{{task}}”, which has finished, so no agent of that task will handle it.",
+      "next": "Resolve or reject it, or change its target to a task that will handle it."
     },
     "conflict": {
       "title": "Changed in two places",

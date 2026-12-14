@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../i18n';
 import { draftsGate, testPlanDraftsGate } from './projections.stories-support';
 import type {
+  DocumentGateStatus,
   GateStatus,
   WorkflowActionProjection,
   WorkflowOutline,
@@ -262,7 +263,7 @@ describe('Now: Done when', () => {
     attempt: { number: 1, startedAt: '2026-11-13T10:24:00Z', actor },
     exits: [...exits],
   });
-  const gate = (id: string, met = false): GateStatus => ({
+  const gate = (id: string, met = false): DocumentGateStatus => ({
     id,
     type: 'document',
     label: `${id}.md is written`,
@@ -378,7 +379,7 @@ describe('Now: Done when', () => {
   it('opens the first failing draft of a drafts gate, never a step, and says how to finish', () => {
     const echo = ((key: string, values?: Record<string, unknown>) =>
       [key, JSON.stringify(values)].join(' ')) as unknown as TFunction;
-    const drafts: GateStatus = {
+    const drafts: DocumentGateStatus = {
       ...gate('task'),
       scope: { kind: 'drafts', specId: 'sso' },
       content: 'non-baseline',

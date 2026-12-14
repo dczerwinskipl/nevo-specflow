@@ -73,6 +73,8 @@ export interface SpecificationWorkspaceProps {
   readonly collection?: 'current' | 'archive';
   readonly data: SpecificationWorkspaceData;
   readonly onOpenDocuments?: () => void;
+  /** Opens the Notes page on the open notes (an unmet `notes` gate's fix in NOW). */
+  readonly onOpenNotes?: () => void;
   readonly onOpenSessions?: () => void;
   readonly onOpenRepository?: () => void;
   readonly onOpenChanges?: (source?: 'base' | 'uncommitted' | 'mr') => void;
@@ -107,6 +109,7 @@ function SpecificationWorkspaceInner({
   data,
   collection = 'current',
   onOpenDocuments,
+  onOpenNotes,
   onOpenSessions,
   onOpenRepository,
   onOpenChanges,
@@ -237,6 +240,7 @@ function SpecificationWorkspaceInner({
       openSessionsView: () => onOpenSessions?.(),
       openDoc: (docId, origin = 'work') => handleOpenDoc(docId, origin),
       openDocumentsView: () => onOpenDocuments?.(),
+      ...(onOpenNotes ? { openNotes: onOpenNotes } : {}),
       openRepository: () => onOpenRepository?.(),
       openChanges: (source) => onOpenChanges?.(source),
       openHistory: handleOpenHistory,
@@ -256,6 +260,7 @@ function SpecificationWorkspaceInner({
       handleOpenFullTask,
       onOpenSession,
       onOpenDocuments,
+      onOpenNotes,
       onOpenSessions,
       onOpenRepository,
       onOpenChanges,

@@ -63,6 +63,18 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     taskId ? taskName(taskId) : t('agentNotes.page.specification');
 
   /**
+   * What a note is about now, for its row: its Task, the Specification, or the Specification with
+   * the Task it was recorded about when it fell back to it (that Task was removed, cancelled or
+   * finished while the note is open).
+   */
+  const about = (state: AgentNoteEntry['state']) =>
+    state.fallback
+      ? t('agentNotes.page.fallbackTarget', {
+          task: taskName(state.fallback.taskId, state.fallback.taskTitle),
+        })
+      : target(state.target.taskId);
+
+  /**
    * Where the note was recorded, for the details: the Session (with its title while the
    * Specification lists it, so the details can open it) and what in it recorded the note: the step
    * and attempt (with the attempt's Task unless it is the note's own target), or an agent
@@ -119,6 +131,7 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     kind,
     status,
     target,
+    about,
     taskName,
     sourceDetail,
     author,

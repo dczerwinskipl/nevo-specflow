@@ -5,7 +5,12 @@ import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { createSpecFlowRouter } from '../../../app/router';
 import { appI18n } from '../../../i18n';
 import { NoteDetails } from './NoteDetails';
-import { cookieNote, outboxNote, retryHeaderNote } from './noteEntries.stories-support';
+import {
+  cookieNote,
+  fallbackNote,
+  outboxNote,
+  retryHeaderNote,
+} from './noteEntries.stories-support';
 import { useNoteText, type NoteNames } from './useNoteText';
 
 const taskTitles = new Map([
@@ -67,5 +72,15 @@ describe('NoteDetails', () => {
     expect(own).not.toContain('session cookie · Review');
     // An ad-hoc conversation.
     expect(details(retryHeaderNote)).toContain('Agent conversation');
+  });
+
+  it('says an open note about a finished Task is about the whole Specification now, and why', () => {
+    const shown = details(fallbackNote);
+    expect(shown).toContain('About the whole specification now');
+    expect(shown).toContain(
+      'It was recorded about task “Evaluate identity provider SDKs”, which has finished, so no agent of that task will handle it.',
+    );
+    expect(shown).toContain('change its target to a task that will handle it');
+    expect(shown).not.toContain('Needs handling again');
   });
 });

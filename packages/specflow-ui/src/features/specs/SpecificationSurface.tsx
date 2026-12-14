@@ -30,6 +30,8 @@ export interface SpecificationSurfaceProps {
   readonly specId: string;
   readonly collection?: 'current' | 'archive';
   readonly onOpenDocuments?: () => void;
+  /** Opens the Notes page on the open notes. */
+  readonly onOpenNotes?: () => void;
   readonly onOpenSessions?: () => void;
   readonly onOpenRepository?: () => void;
   readonly onOpenChanges?: (source?: 'base' | 'uncommitted' | 'mr') => void;
@@ -60,6 +62,7 @@ function SpecificationSurfaceConnected({
   specId,
   collection,
   onOpenDocuments,
+  onOpenNotes,
   onOpenSessions,
   onOpenRepository,
   onOpenChanges,
@@ -211,6 +214,7 @@ function SpecificationSurfaceConnected({
       collection={collection}
       data={data}
       onOpenDocuments={onOpenDocuments}
+      {...(onOpenNotes ? { onOpenNotes } : {})}
       onOpenSessions={onOpenSessions}
       onOpenRepository={onOpenRepository}
       onOpenChanges={onOpenChanges}

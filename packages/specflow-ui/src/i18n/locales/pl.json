@@ -2919,6 +2919,9 @@
       "tasksOpen": "Aby zakończyć z wynikiem {{result}}, każde zadanie musi być ukończone lub anulowane. Otwarte: {{tasks}}.",
       "tasksOpenDrafts": "Aby zakończyć z wynikiem {{result}}, pomiń otwarte szkice tego kroku: odznacz {{tasks}} przy kończeniu.",
       "openDocument": "Otwórz {{name}}",
+      "openNotes": "Otwórz notatki",
+      "notesToFinishSpecification": "Aby zakończyć, rozwiąż lub odrzuć każdą otwartą notatkę albo przenieś ją do zadania, które się nią zajmie.",
+      "notesToFinishAll": "Aby zakończyć, rozwiąż lub odrzuć każdą otwartą notatkę.",
       "runWithAgent": "Uruchom z agentem",
       "handToAgent": "Przekaż agentowi",
       "readFailed": "SpecFlow nie mógł odczytać, co można teraz zrobić w tym kroku.",
@@ -3037,6 +3040,12 @@
       "draftsShowMore_one": "Pokaż jeszcze {{count}}",
       "draftsShowMore_few": "Pokaż jeszcze {{count}}",
       "draftsShowMore_many": "Pokaż jeszcze {{count}}",
+      "notesSpecification": "Żadna notatka agenta o całej specyfikacji nie jest otwarta",
+      "notesAll": "Żadna notatka agenta w specyfikacji nie jest otwarta",
+      "notesOpen_one": "jeszcze nie · {{count}} notatka jest otwarta:",
+      "notesOpen_few": "jeszcze nie · {{count}} notatki są otwarte:",
+      "notesOpen_many": "jeszcze nie · {{count}} notatek jest otwartych:",
+      "notesOpen_other": "jeszcze nie · {{count}} notatek jest otwartych:",
       "draftsShowMore_other": "Pokaż jeszcze {{count}}",
       "draftsShowLess": "Pokaż mniej"
     },
@@ -4296,6 +4305,7 @@
       "noNoteHelp": "Wybierz notatkę z listy, aby ją tu zobaczyć.",
       "observation": "Obserwacja",
       "relatedTo": "Dotyczy",
+      "fallbackTarget": "Specyfikacja (zapisana dla {{task}})",
       "source": "Źródło",
       "recorded": "Zapisana",
       "resolution": "Rozstrzygnięcie",
@@ -4313,6 +4323,13 @@
       "cancelled": "Zadanie „{{task}}” zostało anulowane, więc rozstrzygnięcie, które na nim polegało, już nie obowiązuje.",
       "removed": "Zadanie {{task}} zostało usunięte, więc rozstrzygnięcie, które na nim polegało, już nie obowiązuje.",
       "was": "Wcześniej: {{resolution}}, {{by}}."
+    },
+    "fallback": {
+      "title": "Teraz dotyczy całej specyfikacji",
+      "removed": "Zapisano ją dla zadania {{task}}, które zostało usunięte, więc żaden agent tego zadania się nią nie zajmie.",
+      "cancelled": "Zapisano ją dla zadania „{{task}}”, które zostało anulowane, więc żaden agent tego zadania się nią nie zajmie.",
+      "finished": "Zapisano ją dla zadania „{{task}}”, które zostało zakończone, więc żaden agent tego zadania się nią nie zajmie.",
+      "next": "Rozwiąż ją lub odrzuć albo zmień jej cel na zadanie, które się nią zajmie."
     },
     "conflict": {
       "title": "Zmieniona w dwóch miejscach",

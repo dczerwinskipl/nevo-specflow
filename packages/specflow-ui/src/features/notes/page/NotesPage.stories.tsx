@@ -11,6 +11,7 @@ import {
   conflictNote,
   cookieNote,
   createFixtureAgentNotesApi,
+  fallbackNote,
   type FixtureAgentNotesOptions,
   implementedNote,
   longNote,
@@ -39,6 +40,7 @@ const notesSets = {
   long: [longNote, ...allNoteEntries],
   realistic: realisticNoteEntries,
   many: manyNoteEntries,
+  fallback: [fallbackNote, ...allNoteEntries],
   none: [],
 } satisfies Record<string, readonly AgentNoteEntry[]>;
 
@@ -187,6 +189,24 @@ export const OpenAgain: Story = {
     const canvas = within(canvasElement);
     await canvas.findByText('Needs handling again');
     await expect(canvas.queryByText(/cancelled$/)).toBeNull();
+  },
+};
+
+/**
+ * About the whole Specification now (#374): recorded about a Task that has finished since, so no
+ * agent of that Task will handle it. The row says what it was about; the banner says why and what
+ * to do.
+ */
+export const AboutTheSpecificationNow: Story = {
+  tags: ['contract'],
+  args: { notes: 'fallback', path: notesPath(fallbackNote.note.id) },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, fallbackNote.note.title);
+    const canvas = within(canvasElement);
+    await canvas.findByText('About the whole specification now');
+    await canvas.findByText(
+      /It was recorded about task “Evaluate identity provider SDKs”, which has finished/,
+    );
   },
 };
 

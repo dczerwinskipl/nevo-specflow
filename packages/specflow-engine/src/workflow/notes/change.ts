@@ -476,6 +476,14 @@ async function recordChange(
         stateInvalid(`The agent note "${noteId}" is a decision request already.`);
       }
 
+      // As for the owner's own decision request (owner decision 2.4): no recommendation from the
+      // owner; the owner decides with a return instead.
+      if (owner && change.recommendedReturn !== undefined) {
+        invalid(
+          'The owner recommends no checkpoint for a decision request; decide on it with a return instead.',
+        );
+      }
+
       break;
     case 'decide':
       if (!owner) {

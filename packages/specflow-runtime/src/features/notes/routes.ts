@@ -187,7 +187,7 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
       body: EscalateAgentNoteBodySchema,
       summary: 'Turn an agent note into a decision request',
       description:
-        'Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided) and an optional recommendedReturn: a declared return of the Specification workflow its run reached (decisions.returns of the action projection; otherwise 409 WORKFLOW_RETURN_NOT_ALLOWED). The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already.',
+        'Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided). The owner recommends no checkpoint (an agent does, through its broker): a recommendedReturn is refused with 400 WORKFLOW_INPUT_INVALID; the owner decides with a return instead. The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already.',
     },
     {
       action: 'decide',

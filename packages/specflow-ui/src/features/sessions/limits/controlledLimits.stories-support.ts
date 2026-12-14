@@ -1,9 +1,10 @@
 import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
+import { ApiError } from '../../../api';
 import { providerLimitsScenario } from './providerLimits.stories-support';
 
 /** A typed service-port gate, exclusively for controlled first/refresh delivery in real hosts. */
 export function readControlledLimits(): Promise<ProviderLimits> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     window.addEventListener(
       'nevo-probe-resolve-limits',
       (event) => {
@@ -12,8 +13,29 @@ export function readControlledLimits(): Promise<ProviderLimits> {
             scenario?: Parameters<typeof providerLimitsScenario>[0];
             shape?: 'one' | 'three' | 'mixed';
             longGroup?: boolean;
+            empty?: boolean;
+            denied?: boolean;
           }>
         ).detail;
+        if (detail?.denied) {
+          reject(
+            new ApiError({
+              kind: 'forbidden',
+              operation: 'sessions',
+              outcome: 'not-applied',
+              retryable: false,
+            }),
+          );
+
+          return;
+        }
+
+        if (detail?.empty) {
+          resolve({ items: [] });
+
+          return;
+        }
+
         const limits = providerLimitsScenario(detail?.scenario ?? 'typical');
         resolve({
           items: limits.items.map((item, index) => {

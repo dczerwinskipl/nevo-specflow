@@ -211,11 +211,13 @@ export function usePickerLayoutAnchor(providerId: string) {
       }
 
       clear();
-      // Menu triggers may already be focused, so another click need not emit focusin.
+      // Already-focused triggers and provider labels need not emit another focusin.
       if (event.target instanceof Element) {
-        const button = event.target.closest<HTMLElement>('button');
-        if (button) {
-          begin(button);
+        const owner =
+          event.target.closest<HTMLElement>('button, input[name="provider"]') ??
+          event.target.closest('label')?.querySelector<HTMLElement>('input[name="provider"]');
+        if (owner) {
+          begin(owner);
         }
       }
     };

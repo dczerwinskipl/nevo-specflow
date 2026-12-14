@@ -179,3 +179,12 @@ it('accounts for mandatory range clamping without compensating it twice', () => 
   expect(fixture.viewport.scrollTop).toBe(424);
   expect(fixture.owner.getBoundingClientRect().top).toBe(100);
 });
+
+it('retains the focused readonly decision after clicking its selected provider label again', () => {
+  const fixture = prepare(true);
+  fireEvent.pointerDown(screen.getByText('A', { selector: 'span' }));
+  expect(document.activeElement).toBe(fixture.owner);
+  fixture.change(152);
+  expect(screen.getByTestId('configuration').getBoundingClientRect().top).toBe(100);
+  expect(fixture.viewport.scrollTop).toBe(152);
+});

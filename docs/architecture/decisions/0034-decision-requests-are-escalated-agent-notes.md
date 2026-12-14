@@ -54,7 +54,10 @@ the whole Specification: it has no Task target, never falls back, and cannot be 
 (the run stays where it is) or `return` to a checkpoint. A return is applied together with the
 decision in one Engine change, with the decision as the return's feedback, or not at all: it is
 refused while an agent's result waits for confirmation, while the active step's attempt is an
-agent's, and while an agent Turn holds the checkout (BUSY; there is no deferred queue). The owner may
+agent's, and while an agent Turn holds the checkout (BUSY; there is no deferred queue). The
+Specification's projection names the holder in `checkoutHold`, including a Session's own Turn on the
+Specification (`sessionTurn`), so Notes shows BUSY with a link to that Session before the owner
+submits anything, and creating a note waits for it as well. The owner may
 change the decision (a later `decide`); the last one in force is current. Two decisions on the heads
 of a forked history conflict: neither is in force and the request waits for the owner again. A
 `reject` clears the decision; a `reopen` keeps it.
@@ -68,7 +71,9 @@ scope only as far as the owner decided, within its own scope (`taskScope`, permi
 are unchanged). The owner may resolve or reject a decision request at any time.
 
 **The owner may create notes.** The owner creates ordinary notes and decision requests (source
-`owner`, no actor). An owner's decision request has no recommended checkpoint.
+`owner`, no actor). An owner's decision request has no recommended checkpoint, whether the owner
+adds it or escalates an open note; a recommendation from the owner is refused
+`WORKFLOW_INPUT_INVALID`.
 
 **Derived phase.** The fold derives four states from the history: an ordinary open note, a request
 waiting for the owner (`awaiting-owner`), decided and not carried out (`awaiting-execution`), and
@@ -107,6 +112,11 @@ refuses the file instead of reading a decision request as an ordinary note.
   operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them
   now; see [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).
 - An older binary cannot read a Specification's notes once it holds a decision request.
+- The completion guard, the projection's decision facts and attention read only decision requests:
+  the Store lists the notes folder, reads the event files and then only the notes that hold an
+  `escalate` event. Nothing is cached. The guard fails closed on an unreadable file; a read-only
+  projection treats an unreadable note as no decision item instead of failing the whole
+  Specification.
 
 ## Alternatives considered
 

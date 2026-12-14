@@ -585,7 +585,10 @@ Specification, or another Specification bound to the same checkout. An agent in 
 (another Specification's worktree) never holds it
 ([ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The Runtime derives it
 in `decorate` from the unsettled execution claims of the subject's checkout that carry an attempt
-and the attempt's journal, without Git.
+and the attempt's journal, without Git. A Session's own Turn has no attempt: when no attempt holds
+the checkout, the Specification's projection names that Turn instead (`sessionTurn: true`, the
+Specification as its subject, the claim's Session), even on the Specification's own projection, so
+owner writes that the Turn would block show BUSY before they are submitted.
 
 ## Provider permissions (D20)
 

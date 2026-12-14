@@ -5757,6 +5757,12 @@
                                   },
                                   "sessionId": {
                                     "type": "string"
+                                  },
+                                  "sessionTurn": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   }
                                 }
                               },
@@ -7022,6 +7028,12 @@
                                   },
                                   "sessionId": {
                                     "type": "string"
+                                  },
+                                  "sessionTurn": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   }
                                 }
                               },
@@ -10875,6 +10887,12 @@
                                   },
                                   "sessionId": {
                                     "type": "string"
+                                  },
+                                  "sessionTurn": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   }
                                 }
                               },
@@ -13266,6 +13284,12 @@
                               },
                               "sessionId": {
                                 "type": "string"
+                              },
+                              "sessionTurn": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               }
                             }
                           },
@@ -17590,6 +17614,12 @@
                           },
                           "sessionId": {
                             "type": "string"
+                          },
+                          "sessionTurn": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
                           }
                         }
                       },
@@ -18223,6 +18253,12 @@
               },
               "sessionId": {
                 "type": "string"
+              },
+              "sessionTurn": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
               }
             }
           },
@@ -18798,6 +18834,12 @@
                           },
                           "sessionId": {
                             "type": "string"
+                          },
+                          "sessionTurn": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
                           }
                         }
                       },
@@ -20968,6 +21010,12 @@
                           },
                           "sessionId": {
                             "type": "string"
+                          },
+                          "sessionTurn": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
                           }
                         }
                       },
@@ -22765,6 +22813,12 @@
                             },
                             "sessionId": {
                               "type": "string"
+                            },
+                            "sessionTurn": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             }
                           }
                         },
@@ -37005,6 +37059,12 @@
                                         },
                                         "sessionId": {
                                           "type": "string"
+                                        },
+                                        "sessionTurn": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
                                         }
                                       }
                                     },
@@ -39278,6 +39338,12 @@
                                             },
                                             "sessionId": {
                                               "type": "string"
+                                            },
+                                            "sessionTurn": {
+                                              "type": "boolean",
+                                              "enum": [
+                                                true
+                                              ]
                                             }
                                           }
                                         },
@@ -52884,7 +52950,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided) and an optional recommendedReturn: a declared return of the Specification workflow its run reached (decisions.returns of the action projection; otherwise 409 WORKFLOW_RETURN_NOT_ALLOWED). The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided). The owner recommends no checkpoint (an agent does, through its broker): a recommendedReturn is refused with 400 WORKFLOW_INPUT_INVALID; the owner decides with a return instead. The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -67543,6 +67609,12 @@
                                 },
                                 "sessionId": {
                                   "type": "string"
+                                },
+                                "sessionTurn": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 }
                               }
                             },
@@ -75649,6 +75721,12 @@
                                 },
                                 "sessionId": {
                                   "type": "string"
+                                },
+                                "sessionTurn": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 }
                               }
                             },

@@ -27,7 +27,7 @@ import {
   TASK_TYPE_KIND,
   WORKFLOW_KIND,
   type AgentArchetype,
-  type DocumentGate,
+  type EntryGate,
   type ExitGate,
   type TaskType,
   type WorkflowDefinition,
@@ -134,7 +134,16 @@ function parseStep(file: WorkflowDefinitionFile['steps'][number]): WorkflowStep 
 function parseGate(
   file: WorkflowEntryGateFile | WorkflowExitGateFile,
   defaultId: string,
-): DocumentGate {
+): EntryGate {
+  if (file.type === 'notes') {
+    return {
+      id: file.id ?? defaultId,
+      type: 'notes',
+      ...(file.label !== undefined ? { label: file.label } : {}),
+      scope: file.scope ?? 'specification',
+    };
+  }
+
   return {
     id: file.id ?? defaultId,
     type: file.type,
@@ -159,6 +168,7 @@ function gateDocumentTypeIssues(
 ): DefinitionIssue[] {
   return workflow.steps.flatMap((step, index) =>
     stepGates(step).flatMap(({ gate, location }) =>
+      gate.type === 'document' &&
       gate.documentType !== TASK_MAIN_DOCUMENT.type &&
       context.lookup(DOCUMENT_TYPE_KIND, gate.documentType).state === 'missing'
         ? [
@@ -235,7 +245,7 @@ export const workflowKind = defineDefinitionKind<WorkflowDefinitionFile, Workflo
       ...new Set(
         workflow.steps.flatMap((step) =>
           stepGates(step)
-            .map(({ gate }) => gate.documentType)
+            .flatMap(({ gate }) => (gate.type === 'document' ? [gate.documentType] : []))
             .filter((type) => type !== TASK_MAIN_DOCUMENT.type),
         ),
       ),

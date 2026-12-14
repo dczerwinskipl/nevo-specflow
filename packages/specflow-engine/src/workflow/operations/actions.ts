@@ -1,3 +1,4 @@
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import {
   activeAttempt,
   awaitingAttempt,
@@ -78,6 +79,7 @@ import {
 } from './task-authoring';
 import { entryGatesOf, exitGatesFor, type GateStatus } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
+import { gateNotesOf, type GateNotes } from '../gates/notes';
 import { evaluateGates, type GateDocuments, type GateDrafts } from '../gates/read';
 import type { StartBlocker } from './start-blockers';
 import {
@@ -1084,6 +1086,15 @@ interface GateReading {
    * drafts among them. Read on first use.
    */
   readonly tasks?: () => readonly ExecutionTask[];
+  /** The Specification's agent notes now, for a `notes` gate (read on first use). */
+  readonly notes: GateNotes;
+}
+
+/** The notes of `notes`, read once however many gates of the projection judge them. */
+function onceGateNotes(notes: GateNotes): GateNotes {
+  let read: Promise<readonly AgentNoteEntry[]> | undefined;
+
+  return { entries: () => (read ??= notes.entries()) };
 }
 
 /** The drafts a `drafts` gate of `step` judges now; none for a step that produces no Tasks. */
@@ -1109,7 +1120,12 @@ async function withEntryGates(
     return next;
   }
 
-  return { ...next, entryGates: await evaluateGates(gates.documents, gates.subject, declared) };
+  return {
+    ...next,
+    entryGates: await evaluateGates(gates.documents, gates.subject, declared, {
+      notes: gates.notes,
+    }),
+  };
 }
 
 /** The unsatisfied entry gates of the next step, as a start blocker. */
@@ -1249,7 +1265,7 @@ async function stepExits(
         input.gates.documents,
         input.gates.subject,
         step.annotations.exitGates ?? [],
-        gateDraftsFor(input.gates, step),
+        { drafts: gateDraftsFor(input.gates, step), notes: input.gates.notes },
       )
     ).map((status) => [status.id, status] as const),
   );
@@ -1637,6 +1653,7 @@ async function specificationPosition(
     subject,
     documents: dependencies.references,
     tasks: () => (tasks ??= executionTasks(catalogue, snapshot).tasks),
+    notes: onceGateNotes(gateNotesOf(dependencies.store, snapshot)),
   };
   const record = snapshot.specification?.value;
   if (!record) {
@@ -1729,6 +1746,8 @@ export interface TaskProjectionRead {
    * files). A read of many Tasks does no per-Task filesystem work.
    */
   readonly detail: boolean;
+  /** The Specification's agent notes for a `notes` gate, read once for every Task of the read. */
+  readonly notes: GateNotes;
 }
 
 export function taskProjectionRead(
@@ -1742,6 +1761,7 @@ export function taskProjectionRead(
     tasks: executionTasks(dependencies.catalogue, snapshot),
     allowedTypes: () => (allowedTypes ??= effectiveTaskTypesOf(dependencies, snapshot)),
     detail: options.detail === true,
+    notes: onceGateNotes(gateNotesOf(dependencies.store, snapshot)),
   };
 }
 
@@ -1794,7 +1814,7 @@ export async function taskProjection(
   const { lifecycle, pending } = await taskLifecycleOf(dependencies, snapshot, loaded, read.detail);
   const readinessBlockers = () => taskReadinessBlockers(task, tasks.tasks);
   const contextBlockers = () => contextBlockersOf(dependencies, task);
-  const gates: GateReading = { subject, documents: dependencies.references };
+  const gates: GateReading = { subject, documents: dependencies.references, notes: read.notes };
   const run = task.run;
   if (!run) {
     const { workflow, blockers: typeBlockers } = await taskWorkflowOf(catalogue, read, task);
@@ -1964,6 +1984,7 @@ export async function unstartedTaskStanding(
   const next = await firstStepOf(workflow, dependencies.catalogue, {
     subject,
     documents: dependencies.references,
+    notes: read.notes,
   });
   const blockers = [...known, ...entryGateBlockers(next)];
   const attention = startBlockerAttention(subject, blockers, next, broken);

@@ -91,6 +91,18 @@ function scopeLabel(gate: GateStatus): string {
 
 /** One gate with its status: `[x]` satisfied, `[ ]` not, and why. */
 export function gateLine(gate: GateStatus): string {
+  if (gate.type === 'notes') {
+    const count = gate.openCount ?? 0;
+    const names = (gate.notes ?? []).map((note) => note.noteId);
+    const more = count > names.length ? ` and ${String(count - names.length)} more` : '';
+    const why =
+      gate.status === 'satisfied'
+        ? ''
+        : ` (${String(count)} open: ${names.join(', ')}${more}; see notes list --status open${gate.noteScope === 'all' ? '' : ' --specification'})`;
+
+    return `[${gate.status === 'satisfied' ? 'x' : ' '}] gate ${gate.id}: ${gate.label}${why}`;
+  }
+
   const why =
     gate.status === 'satisfied'
       ? ` (document ${gate.documentId ?? '?'})`

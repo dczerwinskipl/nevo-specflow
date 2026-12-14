@@ -57,6 +57,28 @@ describe('note presentation', () => {
     expect(noteListLines([entry])[0]).toContain('open (it was resolved with Task api');
   });
 
+  it('says which Task an open note was about when it falls back to the Specification', () => {
+    const entry: AgentNoteEntry = {
+      note: { ...note, target: { taskId: 'api' } },
+      events: [],
+      state: {
+        status: 'open',
+        storedStatus: 'open',
+        target: {},
+        revision: note.id,
+        changedAt: note.createdAt,
+        fallback: { reason: 'task-finished', taskId: 'api', taskTitle: 'Login API' },
+      },
+    };
+
+    expect(noteLines(entry)).toContain(
+      'About: Specification (it was about Task api "Login API", which finished)',
+    );
+    expect(noteListLines([entry])[0]).toContain(
+      '(about Specification (it was about Task api "Login API", which finished); from',
+    );
+  });
+
   it('says a replayed change that is no longer the latest changed nothing, and how to make it now', () => {
     const state = {
       status: 'open',

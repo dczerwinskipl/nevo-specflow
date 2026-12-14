@@ -17,6 +17,9 @@ const noteOf = (n: number, taskId?: string) => ({
   ...(taskId !== undefined ? { target: { taskId } } : {}),
 });
 
+/** The Specification's Tasks with api ready to work on. */
+const LIVE_API = new Map([['api', { status: 'ready' as const, title: 'API', finished: false }]]);
+
 /** An agent attempt of this run: `step#attempt` at `sequence`, bound to `attempt-<step>-<n>`. */
 const attempt = (step: string, n: number, sequence: number, ended = true): AttemptRecord => ({
   step,
@@ -136,6 +139,46 @@ describe('selectStepNotes', () => {
     ]);
   });
 
+  it('shows a Specification review how the planner settled notes: rejects and moves to a Task', () => {
+    const moved = noteOf(1);
+    const rejected = noteOf(2);
+    const ownerMoved = noteOf(3);
+    const planner = { step: 'breakdown', attempt: 1 };
+    const toApi = {
+      kind: 'retarget',
+      targetTaskId: 'api',
+      reason: 'The API Task owns it.',
+    } as const;
+    const entries = [
+      foldAgentNote(moved, [by(1, moved.id, toApi, planner)], LIVE_API),
+      foldAgentNote(
+        rejected,
+        [by(2, rejected.id, { kind: 'reject', reason: 'Out of scope.' }, planner)],
+        LIVE_API,
+      ),
+      // The owner's move is not work under review.
+      foldAgentNote(ownerMoved, [by(3, ownerMoved.id, toApi)], LIVE_API),
+    ];
+    const run = runOf(attempt('breakdown', 1, 1), attempt('breakdown-review', 1, 2, false));
+
+    const notes = selectStepNotes({
+      entries,
+      subject: spec,
+      run,
+      step: 'breakdown-review',
+      attempt: 1,
+    });
+
+    expect(notes?.open).toEqual([]);
+    expect(
+      notes?.resolved.map((entry) => [entry.note.id, entry.status, entry.decision?.change.kind]),
+    ).toEqual([
+      [id(2), 'rejected', 'reject'],
+      [id(1), 'open', 'retarget'],
+    ]);
+    expect(notes?.resolved[1]?.target).toEqual({ taskId: 'api' });
+  });
+
   it('says why an open note needs handling again: reopened, Task removed, conflict', () => {
     const reopened = noteOf(1, 'api');
     const removed = noteOf(2, 'api');
@@ -156,7 +199,8 @@ describe('selectStepNotes', () => {
             taskTitle: 'Gone Task',
           }),
         ],
-        new Map(),
+        // Its own Task api is still there, so it stays about api.
+        LIVE_API,
       ),
       foldAgentNote(forked, [
         by(4, forked.id, implemented),
@@ -177,6 +221,139 @@ describe('selectStepNotes', () => {
       { kind: 'task-removed', taskId: 'gone', taskTitle: 'Gone Task' },
       { kind: 'conflict' },
     ]);
+  });
+
+  it('gives a Specification step the open notes of a finished, cancelled or removed Task, with the Task they were about', () => {
+    const finished = noteOf(1, 'api');
+    const cancelled = noteOf(2, 'cli');
+    const removed = noteOf(3, 'gone');
+    const tasks = new Map([
+      ['api', { status: 'ready' as const, title: 'API', finished: true }],
+      ['cli', { status: 'cancelled' as const, title: 'CLI', finished: false }],
+    ]);
+    const entries = [finished, cancelled, removed].map((note) => foldAgentNote(note, [], tasks));
+
+    const notes = selectStepNotes({
+      entries,
+      subject: spec,
+      run: runOf(attempt('breakdown', 1, 1, false)),
+      step: 'breakdown',
+      attempt: 1,
+    });
+
+    expect(notes?.open.map((entry) => [entry.note.id, entry.target, entry.fallback])).toEqual([
+      [id(1), {}, { reason: 'task-finished', taskId: 'api', taskTitle: 'API' }],
+      [id(2), {}, { reason: 'task-cancelled', taskId: 'cli', taskTitle: 'CLI' }],
+      [id(3), {}, { reason: 'task-removed', taskId: 'gone' }],
+    ]);
+    // The Task's own attempt (were it still running) no longer gets it as its work.
+    expect(
+      selectStepNotes({
+        entries,
+        subject: task,
+        run: runOf(attempt('implement', 1, 1, false)),
+        step: 'implement',
+        attempt: 1,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('gives a Task attempt the notes resolved by creating or updating its Task, as context, never as open work', () => {
+    const created = noteOf(1);
+    const updated = noteOf(2, 'web');
+    const other = noteOf(3);
+    const reopened = noteOf(4);
+    const planned = (
+      taskId: string,
+      resolution: 'task-created' | 'task-updated' = 'task-created',
+    ) => ({ kind: 'resolve', resolution, reason: `Covered by ${taskId}.`, taskId }) as const;
+    const tasks = new Map([
+      ['api', { status: 'ready' as const, title: 'API', finished: false }],
+      ['web', { status: 'ready' as const, title: 'Web', finished: false }],
+      ['old', { status: 'cancelled' as const, title: 'Old', finished: false }],
+    ]);
+    const entries = [
+      foldAgentNote(
+        created,
+        [by(1, created.id, planned('api'), { step: 'breakdown', attempt: 1 })],
+        tasks,
+      ),
+      foldAgentNote(updated, [by(2, updated.id, planned('api', 'task-updated'))], tasks),
+      foldAgentNote(other, [by(3, other.id, planned('web'))], tasks),
+      // Resolved with a Task that was cancelled since: open again, so not why api exists.
+      foldAgentNote(reopened, [by(4, reopened.id, planned('old'))], tasks),
+    ];
+
+    const notes = selectStepNotes({
+      entries,
+      subject: task,
+      run: runOf(attempt('implement', 1, 1, false)),
+      step: 'implement',
+      attempt: 1,
+    });
+
+    expect(notes?.open).toEqual([]);
+    expect(notes?.openTotal).toBe(0);
+    expect(notes?.origin).toEqual({
+      total: 2,
+      notes: [
+        {
+          note: created,
+          resolution: 'task-created',
+          reason: 'Covered by api.',
+          by: { kind: 'attempt', step: 'breakdown', stepTitle: 'Step breakdown', attempt: 1 },
+        },
+        {
+          note: updated,
+          resolution: 'task-updated',
+          reason: 'Covered by api.',
+          by: { kind: 'owner' },
+        },
+      ],
+    });
+    // A Specification step has no origin group.
+    expect(
+      selectStepNotes({
+        entries,
+        subject: spec,
+        run: runOf(attempt('breakdown', 1, 1, false)),
+        step: 'breakdown',
+        attempt: 1,
+      })?.origin,
+    ).toBeUndefined();
+  });
+
+  it('keeps the first origin notes and counts the rest', () => {
+    const tasks = new Map([['api', { status: 'ready' as const, title: 'API', finished: false }]]);
+    const entries = Array.from({ length: STEP_NOTES_BRIEF_LIMITS.origin + 2 }, (_, index) => {
+      const note = noteOf(index + 1);
+
+      return foldAgentNote(
+        note,
+        [
+          by(index + 1, note.id, {
+            kind: 'resolve',
+            resolution: 'task-created',
+            reason: 'Planned.',
+            taskId: 'api',
+          }),
+        ],
+        tasks,
+      );
+    });
+
+    const origin = selectStepNotes({
+      entries,
+      subject: task,
+      run: runOf(attempt('implement', 1, 1, false)),
+      step: 'implement',
+      attempt: 1,
+    })?.origin;
+
+    expect(origin?.total).toBe(STEP_NOTES_BRIEF_LIMITS.origin + 2);
+    expect(origin?.notes.map((entry) => entry.note.id)).toEqual(
+      entries.slice(0, STEP_NOTES_BRIEF_LIMITS.origin).map((entry) => entry.note.id),
+    );
   });
 
   it('shows a review the resolutions of every earlier attempt of the run, also after a review round', () => {

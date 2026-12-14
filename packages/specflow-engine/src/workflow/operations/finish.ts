@@ -3,6 +3,7 @@ import { activeAttempt, decide, findStep, type RunPosition } from '@nevo/workflo
 import { WorkflowError } from '../errors';
 import { exitGatesFor } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
+import { gateNotesOf } from '../gates/notes';
 import { assertGatesSatisfied, type DraftsAdvice } from '../gates/read';
 import {
   assertActorShape,
@@ -483,21 +484,29 @@ export async function completeFinish(
   // change above is only planned). A repeated finish never evaluates them again.
   // A `drafts` gate judges the drafts as this finish leaves them: its own new drafts (their
   // generated task.md only planned), revised ones (their task.md on disk), none it cancels.
+  // A `notes` gate judges the notes in the state this finish leaves: a draft it cancels reopens a
+  // note resolved with it, a Task whose run it ends lets its open notes fall back to the
+  // Specification (ADR 0032). A refusal writes nothing.
   await assertGatesSatisfied(
     dependencies.references,
     subject,
     'exit',
     step,
     exitGatesFor(step, transition.result),
-    step.annotations.produces === 'tasks'
-      ? gateDraftsOf({
-          documents: dependencies.references,
-          specId: subject.specId,
-          step: step.id,
-          tasks: drafted.filter((task) => context.set.task(task.taskId).status !== 'cancelled'),
-          planned: (taskId) => context.set.plannedTaskDocument(taskId),
-        })
-      : undefined,
+    {
+      ...(step.annotations.produces === 'tasks'
+        ? {
+            drafts: gateDraftsOf({
+              documents: dependencies.references,
+              specId: subject.specId,
+              step: step.id,
+              tasks: drafted.filter((task) => context.set.task(task.taskId).status !== 'cancelled'),
+              planned: (taskId) => context.set.plannedTaskDocument(taskId),
+            }),
+          }
+        : {}),
+      notes: gateNotesOf(dependencies.store, context.set.base(), context.set.tasks()),
+    },
     completion.advice,
   );
 

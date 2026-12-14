@@ -1,4 +1,4 @@
-import type { DocumentGate, ExitGate, WorkStep } from '../definitions/model';
+import type { DocumentGate, EntryGate, ExitGate, NotesGate, WorkStep } from '../definitions/model';
 import type { WorkflowSubject } from '../state/model';
 
 /**
@@ -52,8 +52,11 @@ export const GATE_UNSATISFIED_REASONS = [
 ] as const;
 export type GateUnsatisfiedReason = (typeof GATE_UNSATISFIED_REASONS)[number];
 
-/** A gate as an inspection or a refusal reports it. */
-export interface GateStatus {
+/** A gate as an inspection or a refusal reports it, by its type. */
+export type GateStatus = DocumentGateStatus | NotesGateStatus;
+
+/** A `document` gate as an inspection or a refusal reports it. */
+export interface DocumentGateStatus {
   readonly id: string;
   readonly type: 'document';
   /** Display text: the gate's `label`, else a description derived from it. */
@@ -81,6 +84,36 @@ export interface GateStatus {
   readonly drafts?: readonly GateDraftStatus[];
 }
 
+/** One open note an unsatisfied `notes` gate names. */
+export interface GateNote {
+  readonly noteId: string;
+  readonly kind: 'issue' | 'idea';
+  readonly title: string;
+  /** The effective target Task; absent: the whole Specification. */
+  readonly taskId?: string;
+  /** The note falls back to the Specification from its removed, cancelled or finished Task. */
+  readonly fallback?: {
+    readonly reason: 'task-removed' | 'task-cancelled' | 'task-finished';
+    readonly taskId: string;
+    readonly taskTitle?: string;
+  };
+}
+
+/** A `notes` gate as an inspection or a refusal reports it (`./notes.ts`). */
+export interface NotesGateStatus {
+  readonly id: string;
+  readonly type: 'notes';
+  readonly label: string;
+  readonly labelDeclared: boolean;
+  readonly noteScope: NotesGate['scope'];
+  readonly scope: { readonly kind: 'specification'; readonly specId: string };
+  readonly status: 'satisfied' | 'unsatisfied';
+  /** Unsatisfied: how many open notes are in its scope. */
+  readonly openCount?: number;
+  /** Unsatisfied: the oldest of them (`GATE_NOTES_LISTED` at most). */
+  readonly notes?: readonly GateNote[];
+}
+
 /** One draft Task an unsatisfied `drafts` gate refuses: the gate as judged on that Task alone. */
 export interface GateDraftStatus {
   readonly taskId: string;
@@ -102,9 +135,15 @@ export function gateScope(subject: WorkflowSubject, gate: DocumentGate): GateSco
 }
 
 /** A gate's display text: its declared `label`, else a description derived from it. */
-export function labelOf(gate: DocumentGate): string {
+export function labelOf(gate: EntryGate): string {
   if (gate.label !== undefined) {
     return gate.label;
+  }
+
+  if (gate.type === 'notes') {
+    return gate.scope === 'all'
+      ? 'No agent note of the Specification is open'
+      : 'No agent note about the whole Specification is open';
   }
 
   const sections =
@@ -219,7 +258,7 @@ export function evaluateDocumentGate(
   gate: DocumentGate,
   scope: GateScopeRef,
   documents: readonly GateDocument[],
-): GateStatus {
+): DocumentGateStatus {
   const base = statusBase(gate, scope);
   let initial: string | undefined;
   let closest: { readonly id: string; readonly missing: readonly string[] } | undefined;
@@ -292,7 +331,7 @@ export function evaluateDraftsGate(
   gate: DocumentGate,
   specId: string,
   drafts: readonly GateDraftDocuments[],
-): GateStatus {
+): DocumentGateStatus {
   const base = statusBase(gate, { kind: 'drafts', specId });
   const failing: GateDraftStatus[] = [];
   for (const draft of drafts) {
@@ -326,6 +365,6 @@ export function exitGatesFor(step: WorkStep, result: string | undefined): readon
   );
 }
 
-export function entryGatesOf(step: WorkStep): readonly DocumentGate[] {
+export function entryGatesOf(step: WorkStep): readonly EntryGate[] {
   return step.annotations.entryGates ?? [];
 }

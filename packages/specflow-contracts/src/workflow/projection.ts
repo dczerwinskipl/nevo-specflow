@@ -1,7 +1,14 @@
 import { Type, type Static, type TSchema } from 'typebox';
 
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
-import { TASK_CONTEXT_KINDS, TaskContextEntrySchema, type TaskStatus } from '../documents';
+import {
+  AGENT_NOTE_FALLBACK_REASONS,
+  AGENT_NOTE_KINDS,
+  TASK_CONTEXT_KINDS,
+  WORKFLOW_NOTES_GATE_SCOPES,
+  TaskContextEntrySchema,
+  type TaskStatus,
+} from '../documents';
 
 /**
  * The workflow action projection (`GET .../workflow/actions`): where a Specification or a Task
@@ -574,12 +581,12 @@ export const GateDraftSchema = Type.Object({
 });
 
 /**
- * A declared entry or exit gate of a step with its status now (a `document` gate: a registered
- * document of `documentType` with a file and the `requiredSections` headings). `label` is display
- * text: the definition's own when `labelDeclared`, else derived by the Engine (not to be parsed: the
- * structured facts are `documentType` and `requiredSections`).
+ * A declared `document` entry or exit gate of a step with its status now: a registered document of
+ * `documentType` with a file and the `requiredSections` headings. `label` is display text: the
+ * definition's own when `labelDeclared`, else derived by the Engine (not to be parsed: the structured
+ * facts are `documentType` and `requiredSections`).
  */
-export const GateStatusSchema = Type.Object({
+export const DocumentGateStatusSchema = Type.Object({
   id: Type.String(),
   type: Type.Literal('document'),
   label: Type.String(),
@@ -603,6 +610,49 @@ export const GateStatusSchema = Type.Object({
   /** A `drafts` gate that is unsatisfied: every draft Task that fails it, in Task id order. */
   drafts: Type.Optional(array(GateDraftSchema)),
 });
+export type DocumentGateStatus = Static<typeof DocumentGateStatusSchema>;
+
+/** One open agent note an unsatisfied `notes` gate names (oldest first). */
+export const GateNoteSchema = Type.Object({
+  noteId: Type.String(),
+  kind: literals(AGENT_NOTE_KINDS),
+  title: Type.String(),
+  /** The note's effective target Task; absent: the whole Specification. */
+  taskId: Type.Optional(TaskIdSchema),
+  /** The note is about a Task that was removed, cancelled or finished: it counts as Specification-level. */
+  fallback: Type.Optional(
+    Type.Object({
+      reason: literals(AGENT_NOTE_FALLBACK_REASONS),
+      taskId: TaskIdSchema,
+      taskTitle: Type.Optional(Type.String()),
+    }),
+  ),
+});
+export type GateNote = Static<typeof GateNoteSchema>;
+
+/**
+ * A declared `notes` gate with its status now: satisfied when the Specification has no effectively
+ * open agent note in `noteScope` (`specification`: about the whole Specification, a note that fell
+ * back from a removed, cancelled or finished Task included; `all`: any open note). Judged on every
+ * note. An unsatisfied one counts the open notes (`openCount`) and names the oldest of them (`notes`,
+ * at most 20); it is fixed by resolving, rejecting or retargeting them.
+ */
+export const NotesGateStatusSchema = Type.Object({
+  id: Type.String(),
+  type: Type.Literal('notes'),
+  label: Type.String(),
+  labelDeclared: Type.Boolean(),
+  noteScope: literals(WORKFLOW_NOTES_GATE_SCOPES),
+  /** Where it looked: always the Specification (its notes). */
+  scope: Type.Object({ kind: Type.Literal('specification'), specId: SpecIdSchema }),
+  status: Type.Union([Type.Literal('satisfied'), Type.Literal('unsatisfied')]),
+  openCount: Type.Optional(Type.Integer({ minimum: 0 })),
+  notes: Type.Optional(array(GateNoteSchema)),
+});
+export type NotesGateStatus = Static<typeof NotesGateStatusSchema>;
+
+/** A declared entry or exit gate of a step with its status now, by its `type`. */
+export const GateStatusSchema = Type.Union([DocumentGateStatusSchema, NotesGateStatusSchema]);
 export type GateStatus = Static<typeof GateStatusSchema>;
 
 /** A result of the active step with the exit gates it needs (absent when it needs none). */

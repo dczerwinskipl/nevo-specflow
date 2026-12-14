@@ -478,6 +478,18 @@ const ambientModes = (viewport: { width: number; height: number }) => ({
     workspace: 'balanced',
     viewport,
   },
+  'ambient-ribbon-soft-dark': {
+    theme: 'dark',
+    ambient: 'ribbon-mesh-soft',
+    workspace: 'balanced',
+    viewport,
+  },
+  'ambient-ribbon-soft-light': {
+    theme: 'light',
+    ambient: 'ribbon-mesh-soft',
+    workspace: 'balanced',
+    viewport,
+  },
   'ambient-deep-graphite': {
     theme: 'dark',
     ambient: 'deep-graphite',

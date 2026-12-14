@@ -71,6 +71,7 @@ const preview: Preview = {
           { value: 'satin-fold', title: 'Satin fold' },
           { value: 'svg-topography', title: 'SVG · Topography' },
           { value: 'ribbon-mesh', title: 'Ribbon mesh' },
+          { value: 'ribbon-mesh-soft', title: 'Ribbon mesh · Soft' },
         ],
         dynamicTitle: true,
       },
@@ -80,9 +81,9 @@ const preview: Preview = {
       toolbar: {
         title: 'Workspace',
         items: [
-          { value: 'balanced', title: 'Balanced · 55%' },
+          { value: 'balanced', title: 'Balanced · 55% (Soft: 65–78%)' },
           { value: 'clear', title: 'Clear · 30%' },
-          { value: 'dense', title: 'Dense · 75%' },
+          { value: 'dense', title: 'Dense · 75% (Soft mobile: 88%)' },
           { value: 'solid', title: 'Solid · 100%' },
         ],
         dynamicTitle: true,

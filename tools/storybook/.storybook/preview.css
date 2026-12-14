@@ -119,3 +119,70 @@ html[data-nevo-theme='light'][data-nevo-ambient='ribbon-mesh'][data-nevo-workspa
     --color-workspace-material: #fbfbfc;
   }
 }
+
+/* Ribbon mesh soft: filter the scene asset itself. Mobile owns its material on the panel,
+   whereas the desktop WorkspaceSurface already has a small backdrop blur. Do not add a
+   backdrop-filter to the mobile host: fixed descendants and nested glass must keep their
+   existing containing blocks and backdrop roots. */
+html[data-nevo-theme='dark'][data-nevo-ambient='ribbon-mesh-soft'] {
+  --color-canvas: #061827;
+  --background-image-app-base: url('./ambient-ribbon-dark-soft.svg');
+  --background-image-workspace: none;
+  --ribbon-workspace-rgb: 25 26 29;
+  --color-workspace-material: rgb(var(--ribbon-workspace-rgb) / 0.65);
+}
+
+html[data-nevo-theme='light'][data-nevo-ambient='ribbon-mesh-soft'] {
+  --color-canvas: #f0f1f3;
+  --background-image-app-base: url('./ambient-ribbon-light-soft.svg');
+  --background-image-workspace: none;
+  --ribbon-workspace-rgb: 251 251 252;
+  --color-workspace-material: rgb(var(--ribbon-workspace-rgb) / 0.65);
+}
+
+html[data-nevo-ambient='ribbon-mesh-soft'] .bg-app-base {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Follow actual shell ownership rather than guessing from viewport width. Balanced adapts
+   to narrow layouts; Dense stays denser than Balanced on either layout. */
+html[data-nevo-ambient='ribbon-mesh-soft'][data-nevo-workspace='balanced']
+  [data-app-shell-workspace-material-owner='panel'] {
+  --color-workspace-material: rgb(var(--ribbon-workspace-rgb) / 0.78);
+}
+
+html[data-nevo-theme][data-nevo-ambient='ribbon-mesh-soft'][data-nevo-workspace='clear'] {
+  --color-workspace-material: rgb(var(--ribbon-workspace-rgb) / 0.3);
+}
+
+html[data-nevo-theme][data-nevo-ambient='ribbon-mesh-soft'][data-nevo-workspace='dense'] {
+  --color-workspace-material: rgb(var(--ribbon-workspace-rgb) / 0.75);
+}
+
+html[data-nevo-theme][data-nevo-ambient='ribbon-mesh-soft'][data-nevo-workspace='solid'] {
+  --color-workspace-material: rgb(var(--ribbon-workspace-rgb));
+}
+
+html[data-nevo-ambient='ribbon-mesh-soft'][data-nevo-workspace='dense']
+  [data-app-shell-workspace-material-owner='panel'] {
+  --color-workspace-material: rgb(var(--ribbon-workspace-rgb) / 0.88);
+}
+
+/* Persistent desktop navigation needs a quiet surface too; the mobile Drawer is unchanged. */
+html[data-nevo-ambient='ribbon-mesh-soft'] [data-app-shell-region='navigation'] {
+  background-color: rgb(var(--ribbon-workspace-rgb) / 0.8);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-nevo-theme][data-nevo-ambient='ribbon-mesh-soft'][data-nevo-workspace],
+  html[data-nevo-ambient='ribbon-mesh-soft'][data-nevo-workspace]
+    [data-app-shell-workspace-material-owner='panel'] {
+    --color-workspace-material: rgb(var(--ribbon-workspace-rgb));
+  }
+
+  html[data-nevo-ambient='ribbon-mesh-soft'] [data-app-shell-region='navigation'] {
+    background-color: rgb(var(--ribbon-workspace-rgb));
+  }
+}

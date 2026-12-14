@@ -61,6 +61,7 @@ import type { JournalWrite } from './journal';
 import { serializeAgentNoteEvent } from './note-codec';
 import type { TaskRunRecord, WorkflowRun } from './model';
 import type { ExecutionChange, ExecutionFileWrite, ExecutionStateCommits } from './store';
+import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import {
   agentNote,
   agentNoteEvent,
@@ -682,6 +683,36 @@ describe('filesystem workflow store: identity of the stored records', () => {
     await store().apply(SPEC, {});
     expect(await exists(journalPath())).toBe(false);
     expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
+  });
+
+  it('reads only decision requests when asked, from the event files, and fails closed on one', async () => {
+    const target = await seedSpecification();
+    const plain = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
+    const request = agentNote('1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:30:00.000Z');
+    const resolve = agentNoteEvent(
+      '00000000-0000-4000-8000-000000000001',
+      plain.id,
+      '2026-12-10T09:00:00.000Z',
+    );
+    const escalate: AgentNoteEvent = {
+      ...agentNoteEvent('00000000-0000-4000-8000-000000000002', request.id, request.createdAt),
+      schemaVersion: 2,
+      change: { kind: 'escalate', reason: 'Keep SAML for two tenants?' },
+    };
+    await target.apply(SPEC, { notes: [plain] });
+    // No event file yet: nothing but the folder listing is read (a corrupt note goes unnoticed).
+    const notesFolder = join(executionDirectory(), 'notes');
+    await writeFile(join(notesFolder, `${plain.id}.yaml`), 'not: [a note');
+    expect(await store().readNotes(SPEC, 'decision-requests')).toEqual({ notes: [], events: [] });
+    await expect(store().readNotes(SPEC)).rejects.toMatchObject(corrupt);
+
+    await target.apply(SPEC, { notes: [request], noteEvents: [resolve, escalate] });
+    expect(await store().readNotes(SPEC, 'decision-requests')).toEqual({
+      notes: [request],
+      events: [escalate],
+    });
+    await writeFile(join(notesFolder, `${request.id}.yaml`), 'not: [a note');
+    await expect(store().readNotes(SPEC, 'decision-requests')).rejects.toMatchObject(corrupt);
   });
 
   it('refuses a journal that writes one Task twice', async () => {

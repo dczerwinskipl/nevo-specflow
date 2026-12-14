@@ -9,7 +9,7 @@ import { decisionEntriesOf } from '../state/decision-requests';
 import type { WorkflowRun } from '../state/model';
 import { noteTasksOf } from '../state/note-fold';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
-import { pinnedDefinitionIfUnchanged } from './loaded-execution';
+import { pinnedDefinitionIfUnchanged } from './pinned-definition';
 
 /**
  * The decision-request facts of a Specification (#328 S2), derived from its pinned workflow and
@@ -162,7 +162,12 @@ export function assertDecisionReturn(
 /**
  * The decision requests of `snapshot`'s Specification (`decisionEntriesOf`) for its attention, read
  * only while its run has not ended (an ended run has no decision item); `undefined` otherwise. Read
- * in the caller's `serialize` section, like the snapshot.
+ * in the caller's `serialize` section, like the snapshot, with the store's narrow read (the event
+ * files, then the escalated notes only; nothing more without an event file).
+ *
+ * Read-only projections only: a note that does not read back (`WORKFLOW_STATE_CORRUPT`) leaves the
+ * attention without its decision item rather than failing the Specification's rows and projections
+ * (the Notes page reports it). The completion guard reads them itself and fails closed.
  */
 export async function specificationDecisionEntries(
   store: Pick<WorkflowStore, 'readNotes'>,
@@ -173,5 +178,16 @@ export async function specificationDecisionEntries(
     return undefined;
   }
 
-  return decisionEntriesOf(await store.readNotes(snapshot.specId), noteTasksOf(snapshot));
+  try {
+    return decisionEntriesOf(
+      await store.readNotes(snapshot.specId, 'decision-requests'),
+      noteTasksOf(snapshot),
+    );
+  } catch (error) {
+    if (error instanceof WorkflowError && error.code === 'WORKFLOW_STATE_CORRUPT') {
+      return undefined;
+    }
+
+    throw error;
+  }
 }

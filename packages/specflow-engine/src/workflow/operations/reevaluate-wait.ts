@@ -3,19 +3,15 @@ import { findStep } from '@nevo/workflow';
 import { WorkflowError } from '../errors';
 import type { OwnerActor, WorkflowSubject } from '../state/model';
 import { assertOwner } from './actors';
+import { DecisionsOpenError } from '../state/decision-requests';
 import {
+  completes,
   completionDecisions,
   openDecisionsAtCompletion,
   settleWait,
   waitCompletionTransition,
   waitRecoveryBlockers,
 } from './advance';
-import { DecisionsOpenError } from '../state/decision-requests';
-
-const completesSpecification = (target: {
-  readonly kind: string;
-  readonly outcome?: string;
-}): boolean => target.kind === 'terminal' && target.outcome === 'completed';
 import { isoNow, loadSubject, type WorkflowDependencies } from './loaded-execution';
 import { ExecutionWorkingSet } from './working-set';
 
@@ -101,7 +97,7 @@ export function reevaluateWait(
     };
     // The owner asked to end the wait: open decision requests refuse it with their list (#328 S2),
     // where a Task's change leaves the wait unsettled without an error.
-    if (completesSpecification(transition.target)) {
+    if (completes(transition.target)) {
       const open = openDecisionsAtCompletion(context);
       if (open.length > 0) {
         throw new DecisionsOpenError(open);

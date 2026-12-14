@@ -55,7 +55,8 @@ export interface AdvanceContext {
   readonly decisions?: AgentNoteFiles;
 }
 
-const completes = (target: { readonly kind: string; readonly outcome?: string }): boolean =>
+/** Whether a transition's target ends the Specification's run `completed`. */
+export const completes = (target: { readonly kind: string; readonly outcome?: string }): boolean =>
   target.kind === 'terminal' && target.outcome === 'completed';
 
 /**
@@ -92,7 +93,9 @@ function mayComplete(
 /**
  * The Specification's notes for {@link AdvanceContext.decisions}: read (inside the caller's
  * `serialize` section) only when an operation on `snapshot` may end the Specification's run
- * `terminal completed` (`also`: a return's target step), so other operations never read them.
+ * `terminal completed` (`also`: a return's target step), so other operations never read them; and
+ * then only the decision requests (the store's narrow read). A note that does not read back fails
+ * the operation (`WORKFLOW_STATE_CORRUPT`): the guard never completes unchecked.
  */
 export async function completionDecisions(
   store: Pick<WorkflowStore, 'readNotes'>,
@@ -108,7 +111,7 @@ export async function completionDecisions(
   const definition = pinnedDefinitionIfUnchanged(catalogue, run);
 
   return definition !== undefined && mayComplete(definition, run, also)
-    ? store.readNotes(snapshot.specId)
+    ? store.readNotes(snapshot.specId, 'decision-requests')
     : undefined;
 }
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-import { type AgentNoteEvent, type AgentNote } from '@nevo/specflow-contracts/documents';
+import { type AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../hash';
 import {
@@ -199,6 +199,7 @@ const noteTarget = (noteId: string): JournalTarget => ({ target: 'note', noteId 
 const noteFileName = (noteId: string) => `${noteId}${RUN_FILE_SUFFIX}`;
 const isNoteFileName = (name: string) =>
   name.endsWith(RUN_FILE_SUFFIX) && isNoteId(name.slice(0, -RUN_FILE_SUFFIX.length));
+const noteIdOfFile = (name: string) => name.slice(0, -RUN_FILE_SUFFIX.length);
 const noteEventTarget = (event: AgentNoteEvent): JournalTarget => ({
   target: 'note-event',
   noteId: event.noteId,
@@ -745,7 +746,7 @@ function createStore(
       return apply(specId, change);
     },
 
-    async readNotes(specId): Promise<AgentNoteFiles> {
+    async readNotes(specId, only): Promise<AgentNoteFiles> {
       assertSpecId(specId);
       const folders = await foldersOf(specId);
       const journalText = await readJournalText(specId, folders);
@@ -765,27 +766,53 @@ function createStore(
         }
       }
 
-      const files = await readRecordFiles(
-        folders.notes,
-        names.filter((name) => !texts.has(name)),
-        RECORD_BYTES_MAX,
-      );
-      for (const [name, text] of files) {
-        texts.set(name, text);
-      }
-
-      const notes: AgentNote[] = [];
-      const events: AgentNoteEvent[] = [];
-      for (const [name, text] of texts) {
-        const event = noteEventIdsOf(name);
-        if (event === undefined) {
-          notes.push(parseAgentNote(text, name.slice(0, -RUN_FILE_SUFFIX.length)));
-        } else {
-          events.push(parseAgentNoteEvent(text, event.noteId, event.eventId));
+      const readAll = async (wanted: readonly string[]) => {
+        const files = await readRecordFiles(
+          folders.notes,
+          wanted.filter((name) => !texts.has(name)),
+          RECORD_BYTES_MAX,
+        );
+        for (const [name, text] of files) {
+          texts.set(name, text);
         }
+      };
+
+      const parsedEvents = (): AgentNoteEvent[] =>
+        [...texts].flatMap(([name, text]) => {
+          const ids = noteEventIdsOf(name);
+
+          return ids === undefined ? [] : [parseAgentNoteEvent(text, ids.noteId, ids.eventId)];
+        });
+
+      if (only === 'decision-requests') {
+        // A decision request has an `escalate` event: the event files first, then only the note files
+        // of the notes they escalate. Without an event file there is nothing more to read.
+        const eventNames = names.filter((name) => noteEventIdsOf(name) !== undefined);
+        await readAll(eventNames);
+        const escalated = new Set(
+          parsedEvents()
+            .filter((event) => event.change.kind === 'escalate')
+            .map((event) => event.noteId),
+        );
+        await readAll(
+          names.filter((name) => isNoteFileName(name) && escalated.has(noteIdOfFile(name))),
+        );
+        const notes = [...texts]
+          .filter(([name]) => isNoteFileName(name) && escalated.has(noteIdOfFile(name)))
+          .map(([name, text]) => parseAgentNote(text, noteIdOfFile(name)));
+
+        return {
+          notes: notes.sort(byCreation),
+          events: parsedEvents().filter((event) => escalated.has(event.noteId)),
+        };
       }
 
-      return { notes: notes.sort(byCreation), events };
+      await readAll(names);
+      const notes = [...texts]
+        .filter(([name]) => noteEventIdsOf(name) === undefined)
+        .map(([name, text]) => parseAgentNote(text, noteIdOfFile(name)));
+
+      return { notes: notes.sort(byCreation), events: parsedEvents() };
     },
 
     async taskFolderExists(specId, taskId): Promise<boolean> {

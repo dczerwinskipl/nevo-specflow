@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useKeyboardAvoidance } from '../../behaviors/useVisualViewportInset';
 import { useStableDialogSize } from './useStableDialogSize';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -87,4 +89,77 @@ describe('unmount', () => {
     view.unmount();
     expect(disconnect).toHaveBeenCalled();
   });
+});
+
+it('remeasures after committed keyboard constraints, including their removal', () => {
+  vi.useFakeTimers();
+  const viewport = new EventTarget() as EventTarget & {
+    height: number;
+    offsetTop: number;
+    scale: number;
+  };
+  viewport.height = window.innerHeight;
+  viewport.offsetTop = 0;
+  viewport.scale = 1;
+  vi.stubGlobal('visualViewport', viewport);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+    setTimeout(() => callback(performance.now()), 16),
+  );
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const height = Math.min(
+      Number.parseFloat(this.style.height) || 600,
+      Number.parseFloat(this.style.maxHeight) || Infinity,
+    );
+
+    return {
+      top: 0,
+      bottom: height,
+      left: 0,
+      right: 400,
+      x: 0,
+      y: 0,
+      width: 400,
+      height,
+      toJSON() {
+        return {};
+      },
+    };
+  });
+  function Frame() {
+    const stable = useStableDialogSize<HTMLDivElement>(null, true, 'same-context');
+    const keyboard = useKeyboardAvoidance(stable.ref, { mode: 'center' });
+
+    return (
+      <div data-testid="frame" ref={keyboard.ref} style={{ ...stable.style, ...keyboard.style }} />
+    );
+  }
+
+  render(<Frame />);
+  const frame = screen.getByTestId('frame');
+  expect(frame.getBoundingClientRect().height).toBe(600);
+  for (const available of [300, 400]) {
+    act(() => {
+      viewport.height = available;
+      viewport.dispatchEvent(new Event('resize'));
+      vi.advanceTimersByTime(20);
+    });
+    expect(frame.getBoundingClientRect().height).toBe(available - 32);
+    act(() => {
+      viewport.height = window.innerHeight;
+      viewport.dispatchEvent(new Event('resize'));
+      vi.advanceTimersByTime(20);
+    });
+    expect(frame.style.maxHeight).toBe('');
+    expect(frame.getBoundingClientRect().height).toBe(600);
+  }
 });

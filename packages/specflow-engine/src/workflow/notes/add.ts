@@ -22,6 +22,7 @@ import { isoNow, loadSubject, type WorkflowDependencies } from '../operations/lo
 import { agentAttemptBindingOf, type AgentActor, type WorkflowSubject } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
 import { noteTasksOf } from './read';
+import { notHandledBy } from './state';
 
 /**
  * The Turn that adds a note, from the trusted host's binding (never from the agent's input): a Turn
@@ -230,11 +231,12 @@ export function addAgentNote(
         : attemptSource(dependencies, snapshot, turn);
 
     if (input.targetTaskId !== undefined) {
-      const task = noteTasksOf(snapshot).get(input.targetTaskId);
-      if (task === undefined || task.status === 'cancelled') {
-        // As for a retarget: a cancelled Task takes no new work, so a note about it would reach nobody.
+      const why = notHandledBy(noteTasksOf(snapshot).get(input.targetTaskId));
+      if (why !== undefined) {
+        // As for a retarget: a cancelled or finished Task takes no new work, so a note about it
+        // would reach nobody (it would read as about the whole Specification at once).
         invalid(
-          `The Specification has no open Task "${input.targetTaskId}"; name one of its Tasks that is not cancelled, or none for the whole Specification.`,
+          `Task "${input.targetTaskId}" ${why}, so no agent of it will handle the note; name a Task that will still handle it, or none for the whole Specification.`,
         );
       }
     }

@@ -253,7 +253,9 @@ describe('addAgentNote', () => {
         }),
       ).rejects.toMatchObject({
         code: 'WORKFLOW_INPUT_INVALID',
-        message: expect.stringContaining('not cancelled') as unknown,
+        message: expect.stringContaining(
+          'was cancelled, so no agent of it will handle the note',
+        ) as unknown,
       });
     });
 

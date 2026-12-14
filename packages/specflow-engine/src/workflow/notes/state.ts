@@ -209,6 +209,27 @@ export function needsTaskStatuses(note: AgentNote, events: readonly AgentNoteEve
   );
 }
 
+/** A fallback reason as the rest of a sentence about its Task ("…, which was cancelled"). */
+export const FALLBACK_WORDS = {
+  'task-removed': 'was removed',
+  'task-cancelled': 'was cancelled',
+  'task-finished': 'has finished',
+} as const;
+
+/**
+ * Why a Task will not handle a note about it: not registered, cancelled, or its run finished
+ * (`undefined`: it still will). A note is never added or moved to such a Task (#374).
+ */
+export function notHandledBy(
+  task: (AgentNoteTasks extends ReadonlyMap<string, infer T> ? T : never) | undefined,
+): string | undefined {
+  if (task === undefined) {
+    return 'is not a Task of the Specification';
+  }
+
+  return task.status === 'cancelled' ? 'was cancelled' : task.finished ? 'has finished' : undefined;
+}
+
 /** Why an open note about `taskId` is effectively about the whole Specification, if it is. */
 function fallbackOf(taskId: string, tasks: AgentNoteTasks): AgentNoteState['fallback'] {
   const task = tasks.get(taskId);

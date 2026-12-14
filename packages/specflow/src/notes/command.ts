@@ -102,7 +102,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       .option('--stdin', 'The body (Markdown), read from standard input')
       .option(
         '--target-task <task-id>',
-        'The Task the note is about, not a cancelled one (default: the Specification)',
+        'The Task the note is about, one that will still handle it: not cancelled or finished (default: the Specification)',
       )
       .option(
         '--ref <path[:line[-endLine]]>',
@@ -325,9 +325,10 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       .argument('<spec-id>', 'Specification UUID')
       .argument('<note-id>', 'Note id')
       .addOption(
-        new Option('--target-task <task-id>', 'The Task it is about now').conflicts(
-          'specification',
-        ),
+        new Option(
+          '--target-task <task-id>',
+          'The Task it is about now, one that will still handle it: not cancelled or finished',
+        ).conflicts('specification'),
       )
       .option('--specification', 'It is about the whole Specification now')
       .option('--reason <text>', 'Why (optional)'),

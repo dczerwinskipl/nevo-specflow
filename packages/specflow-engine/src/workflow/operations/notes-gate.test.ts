@@ -9,14 +9,18 @@ import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitio
 import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
 import { inspectActions } from './actions';
 import { finishStep } from './finish';
+import { withoutWorkflowGates } from '../../definitions/testing-gates';
 import {
+  SEED_BREAKDOWN_WORKFLOW,
   SPEC,
   memoryDependencies,
   owner,
   positionOf,
   shippedSeedDefinitionFiles,
   specification,
+  specificationWithTasks,
   startSpecification,
+  task,
   work,
   type Dependencies,
 } from './operations.test-support';
@@ -227,6 +231,83 @@ describe('the notes gate of the breakdown (scope: specification)', () => {
     await finishBreakdown(dependencies, ['api', 'cli']);
     expect(await positionOf(dependencies, specification)).toMatchObject({
       step: 'breakdown-review',
+    });
+  });
+});
+
+describe('the notes gate of the acceptance (scope: all)', () => {
+  it('refuses the acceptance while a note about a finished Task is open, and passes once it is rejected', async () => {
+    // The seed without the breakdown's gates (the drafts and the notes gate): this case is about
+    // the acceptance's own gate.
+    const files = await shippedSeedDefinitionFiles();
+    files[SEED_BREAKDOWN_WORKFLOW] = withoutWorkflowGates(files[SEED_BREAKDOWN_WORKFLOW] ?? '', [
+      'draft-scopes',
+      'specification-notes',
+    ]);
+    const loaded = await loadDefinitions(
+      new MemoryDefinitionSource(files),
+      createDefaultDefinitionRegistry(),
+    );
+    const dependencies = memoryDependencies(resolveExecutionCatalogue(loaded));
+    await specificationWithTasks(dependencies);
+    for (const taskId of ['api', 'screen']) {
+      await work(dependencies, task(taskId));
+      await work(dependencies, task(taskId), { result: 'pass' });
+    }
+
+    await startSpecification(dependencies, owner);
+    // Recorded about api, whose work has finished since: about the whole Specification now.
+    await record(dependencies, [note(1, 'api')]);
+    const before = await stateOf(dependencies);
+
+    const accept = () =>
+      finishStep(dependencies, {
+        subject: specification,
+        step: 'acceptance',
+        attempt: 1,
+        input: {},
+        actor: owner,
+      });
+    const refusal = await refusalOf(accept());
+
+    expect(refusal.gates).toEqual([
+      expect.objectContaining({
+        id: 'all-notes',
+        noteScope: 'all',
+        status: 'unsatisfied',
+        openCount: 1,
+        notes: [
+          {
+            noteId: noteId(1),
+            kind: 'issue',
+            title: 'Note 1',
+            fallback: { reason: 'task-finished', taskId: 'api', taskTitle: 'API' },
+          },
+        ],
+      }),
+    ]);
+    expect(refusal.message).toContain(`${noteId(1)} "Note 1"; about Task api, which finished`);
+    expect(await stateOf(dependencies)).toEqual(before);
+    const projection = await inspectActions(dependencies, specification);
+    expect(projection.actions.finish?.transitions[0]).toMatchObject({
+      id: 'accepted',
+      unavailable: 'gate-unsatisfied',
+    });
+
+    await record(
+      dependencies,
+      [],
+      [
+        agentNoteEvent(eventId(1), noteId(1), '2026-11-05T11:00:00.000Z', {
+          kind: 'reject',
+          reason: 'Not worth doing.',
+        }),
+      ],
+    );
+    await accept();
+    expect(await positionOf(dependencies, specification)).toMatchObject({
+      state: 'terminal',
+      outcome: 'completed',
     });
   });
 });

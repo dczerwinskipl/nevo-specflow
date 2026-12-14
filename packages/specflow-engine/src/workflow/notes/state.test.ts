@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { TaskStatus } from '../../tasks/resource/model';
 import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
-import { foldAgentNote, needsTaskStatuses, noteHeads } from './state';
+import { foldAgentNote, needsTaskStatuses, noteHeads, notHandledBy } from './state';
 
 const note = { ...agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z') };
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -42,6 +42,16 @@ const tasksWith = (statuses: Record<string, TaskStatus | 'finished'>) =>
   );
 const reopen = { kind: 'reopen', reason: 'Not fixed.' } as const;
 const retarget = (taskId: string | null) => ({ kind: 'retarget', targetTaskId: taskId }) as const;
+
+describe('notHandledBy', () => {
+  it('says why a Task takes no note: not registered, cancelled, or finished', () => {
+    const tasks = tasksWith({ ready: 'ready', gone: 'cancelled', done: 'finished' });
+    expect(notHandledBy(tasks.get('ready'))).toBeUndefined();
+    expect(notHandledBy(tasks.get('gone'))).toBe('was cancelled');
+    expect(notHandledBy(tasks.get('done'))).toBe('has finished');
+    expect(notHandledBy(tasks.get('missing'))).toBe('is not a Task of the Specification');
+  });
+});
 
 describe('foldAgentNote', () => {
   it('reads a note without events as open about its own target', () => {

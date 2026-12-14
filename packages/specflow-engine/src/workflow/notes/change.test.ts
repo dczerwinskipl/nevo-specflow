@@ -291,10 +291,16 @@ describe('changeAgentNote', () => {
     ]);
     expect((await listAgentNotes(workflow, SPEC, { targetTaskId: 'api' })).notes).toEqual([]);
 
-    // The recorded target is api: moving it there again is refused, to the Specification is not.
+    // The recorded target is api: moving it back there is refused (no agent of api will handle
+    // it), to the Specification is not.
     await expect(
       change(workflow, id(1), { kind: 'retarget', targetTaskId: 'api' }),
-    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(
+        'was recorded about Task api, which was cancelled',
+      ) as unknown,
+    });
     const moved = await change(workflow, id(2), { kind: 'retarget', targetTaskId: null });
     expect(moved.entry.state.target).toEqual({});
     expect(moved.entry.state.fallback).toBeUndefined();

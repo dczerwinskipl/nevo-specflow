@@ -61,9 +61,16 @@ async function expectNoHorizontalScroll() {
 
 /** Picks an option of a picker field, whichever control (Select or Combobox) it is. */
 async function pick(canvas: Canvas, field: string, option: string | RegExp) {
-  await userEvent.click(await canvas.findByRole('combobox', { name: field }));
-  await userEvent.click(await body().findByRole('option', { name: option }));
-  await waitFor(() => expect(body().queryByRole('listbox')).toBeNull());
+  const paired = field === 'Model' || field === 'Effort';
+  await userEvent.click(
+    await canvas.findByRole(paired ? 'button' : 'combobox', {
+      name: paired ? new RegExp(`^${field === 'Model' ? 'Wybrany model' : field}:`) : field,
+    }),
+  );
+  await userEvent.click(
+    await body().findByRole(paired ? 'menuitemradio' : 'option', { name: option }),
+  );
+  await waitFor(() => expect(body().queryByRole(paired ? 'menu' : 'listbox')).toBeNull());
 }
 
 const agentLegend = (canvas: Canvas) => canvas.findByText('Agent', { selector: 'legend' });
@@ -88,8 +95,8 @@ export const ManagedInSpecification: Story = {
     await expect(canvas.getByRole('button', { name: /Środowisko/ })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: /Przekazania/ })).toBeNull();
     await expect(canvas.getByText('nie wybrano modelu')).toBeVisible();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toBeEnabled();
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: /^Effort:/ })).toBeDisabled();
     // The optional name: no switch, the placeholder says what it is called otherwise.
     await expect(canvas.queryByRole('switch')).toBeNull();
     await expect(canvas.getByRole('textbox', { name: /Nazwa sesji/ })).toHaveAttribute(
@@ -137,7 +144,7 @@ export const NativeModesWithUnavailableOne: Story = {
     await expect(canvas.getByRole('radio', { name: 'Plan' })).toBeEnabled();
     await expect(canvas.queryByRole('radio', { name: 'Auto' })).toBeNull();
     await expect(canvas.queryByText(/Wymaga zgody administratora/)).toBeNull();
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('high');
+    await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('high');
     await expect(startButton(canvas)).toBeEnabled();
   },
 };
@@ -152,8 +159,8 @@ export const ProviderWithoutModels: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByText('Domyślny dostawcy')).toBeVisible();
-    await expect(canvas.queryByRole('combobox', { name: 'Model' })).toBeNull();
-    await expect(canvas.queryByRole('combobox', { name: 'Effort' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /^Wybrany model:/ })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /^Effort:/ })).toBeNull();
     // Nothing to wait for: the work mode is decided and Start is possible.
     await expect(canvas.getByRole('radio', { name: 'Agent' })).toBeChecked();
     await expect(startButton(canvas)).toBeEnabled();
@@ -161,25 +168,25 @@ export const ProviderWithoutModels: Story = {
   },
 };
 
-/** Thirteen models: the Model field is the searchable Combobox, filtered by typing. */
+/** Thirteen models: the compact Menu scrolls and uses native keyboard typeahead without a search field. */
 export const ManagedAntigravityLongModelList: Story = {
   args: { providers: [antigravityDescriptor, codexDescriptor] },
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('radio', { name: /Antigravity/ })).toBeChecked();
-    const model = canvas.getByRole('combobox', { name: 'Model' });
-    await expect(model.tagName).toBe('INPUT');
+    const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
+    await expect(model.tagName).toBe('BUTTON');
     await userEvent.click(model);
-    await expect(await body().findAllByRole('option')).toHaveLength(13);
+    await expect(await body().findAllByRole('menuitemradio')).toHaveLength(13);
     // The repeated title is told apart by its id.
     await expect(body().getAllByText('agy-12')).toHaveLength(1);
     await expect(body().getAllByText('agy-13')).toHaveLength(1);
     await userEvent.click(
-      await within(await body().findByRole('listbox')).findByRole('option', {
+      await within(await body().findByRole('menu')).findByRole('menuitemradio', {
         name: /Gemini 2 Pro/,
       }),
     );
-    await waitFor(() => expect(body().queryByRole('listbox')).toBeNull());
+    await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
     await expect(canvas.getByRole('radio', { name: 'Planowanie' })).toBeChecked();
     await expect(startButton(canvas)).toBeEnabled();
   },
@@ -232,7 +239,7 @@ export const ManagedProviderCliNotFound: Story = {
     await expect(howToFix(canvas)).toBeVisible();
     // The rest of the form is unchanged: the agent chosen, its settings and the form's last row.
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeEnabled();
     await expect(startButton(canvas)).toBeDisabled();
   },
 };
@@ -472,7 +479,7 @@ export const ManagedStarting: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('button', { name: 'Rozpoczynanie…' })).toBeDisabled();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeDisabled();
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeDisabled();
   },
 };
@@ -497,7 +504,9 @@ export const ManagedStartFailed: Story = {
       'Nie udało się rozpocząć sesji',
     );
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Claude Haiku');
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
+      'Claude Haiku',
+    );
     await expect(startButton(canvas)).toBeEnabled();
   },
 };
@@ -625,7 +634,7 @@ const longName =
 
 /**
  * English, with the longest statuses ("Incompatible version", "Check didn't finish") and a long
- * own name: every card keeps one line and 72 px, the name wraps nowhere it should not.
+ * own name: providers stay in one column, with settings only inside the selected card.
  */
 export const ManagedLongNameAndStatusEn: Story = {
   decorators: [withLocale('en')],
@@ -652,12 +661,22 @@ export const ManagedLongNameAndStatusEn: Story = {
     await expect(canvas.getByText('Unavailable: Codex and Antigravity')).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: /Session name/ })).toHaveValue(longName);
     await expect(canvas.queryByText(/without a message/)).toBeNull();
-    for (const card of within(canvas.getByRole('radiogroup', { name: 'Agent' })).getAllByRole(
-      'radio',
-    )) {
-      const label = card.closest('label');
-      await expect(Math.round(label?.getBoundingClientRect().height ?? 0)).toBe(72);
+    const cards = within(canvas.getByRole('radiogroup', { name: 'Agent' }))
+      .getAllByRole('radio')
+      .map((radio) => radio.closest<HTMLElement>('[data-choice-card]')!);
+    for (let index = 0; index < cards.length; index += 1) {
+      const rect = cards[index]!.getBoundingClientRect();
+      await expect(rect.height).toBeGreaterThanOrEqual(44);
+      if (index > 0) {
+        await expect(rect.top).toBeGreaterThanOrEqual(
+          cards[index - 1]!.getBoundingClientRect().bottom,
+        );
+      }
     }
+
+    await expect(within(cards[0]!).getByRole('button', { name: /^Model:/ })).toBeVisible();
+    await expect(within(cards[1]!).queryByRole('button')).toBeNull();
+    await expect(within(cards[2]!).queryByRole('button')).toBeNull();
 
     await expectNoHorizontalScroll();
   },
@@ -668,8 +687,8 @@ const limitsLoaded = (canvas: Canvas) => canvas.findAllByText('5 h');
 
 /**
  * Typical usage: each tile shows its account's limits as two bars, one per window length ("5 h",
- * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Below the
- * group's multi-column width the tiles are rows with the bars side by side.
+ * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Providers
+ * always occupy full-width rows, with the same quota composition across all cards.
  */
 export const LimitsTypical: Story = {
   args: { limits: providerLimitsScenario('typical') },
@@ -681,8 +700,8 @@ export const LimitsTypical: Story = {
 };
 
 /**
- * Near and at the limit: the percent takes its bar's tier colour, from 90% with the reset time on
- * its line. An exhausted agent stays available and selectable.
+ * Near and at the limit: the bar carries its semantic tier while the percent stays neutral. From
+ * 90%, a known reset time joins the metadata. An exhausted agent stays available and selectable.
  */
 export const LimitsNearAndAtLimit: Story = {
   args: { limits: providerLimitsScenario('nearAndAtLimit') },
@@ -721,7 +740,7 @@ export const LimitsHidden: Story = {
   },
 };
 
-/** Narrow 375 px: rows with the two bars side by side. */
+/** Narrow 375 px: quota metadata adapts together across the vertically arranged cards. */
 export const NarrowLimitsNearAndAtLimit: Story = {
   ...LimitsNearAndAtLimit,
   globals: mobile,

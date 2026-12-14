@@ -101,15 +101,19 @@ describe('AgentPicker limits', () => {
     await renderScenario('nearAndAtLimit', { onSelect });
 
     const codexWindow = tile('Codex').querySelector('[data-limit-window="codex-5h"]')!;
-    expect(within(codexWindow as HTMLElement).getByText('100%').className).toContain(
-      'text-status-danger',
-    );
+    expect(
+      within(codexWindow as HTMLElement)
+        .getByText('100%')
+        .closest('.text-content-primary')?.className,
+    ).toContain('text-content-primary');
     // The reset time sits on the percent line.
     expect(codexWindow.textContent).toMatch(/\d{2}:\d{2}.*100%/);
     expect(tile('Codex').querySelector('[data-limit-window="codex-7d"]')?.textContent).not.toMatch(
       /\d{2}:\d{2}/,
     );
-    expect(within(tile('Codex')).getByText('71%').className).toContain('text-status-attention');
+    expect(
+      within(tile('Codex')).getByText('71%').closest('.text-content-primary')?.className,
+    ).toContain('text-content-primary');
 
     const codex = screen.getByRole('radio', { name: 'Codex' });
     expect((codex as HTMLInputElement).disabled).toBe(false);
@@ -170,19 +174,21 @@ describe('AgentPicker limits', () => {
     expect(tile('Codex').querySelector('[data-limit-window]')).toBeNull();
   });
 
-  it('keeps the header and the check in place with or without limits', async () => {
-    const parts = () =>
-      Array.from(tile('Claude').children)
-        .slice(0, 5)
-        .map((element) => `${element.tagName}.${element.className}`);
+  it('keeps the same named header while account limits arrive, without a trailing check slot', async () => {
     renderPicker(undefined);
-    const without = parts();
-    expect(tile('Claude').children).toHaveLength(5);
-
+    const header = tile('Claude')
+      .querySelector('[data-choice-header]')
+      ?.innerHTML.replace(/id="[^"]+"/g, '');
+    expect(header).toBeTruthy();
+    expect(tile('Claude').querySelector('label > span[aria-hidden=true]')).toBeNull();
     cleanup();
     await renderScenario('typical');
-    expect(parts()).toEqual(without);
-    expect(tile('Claude').children).toHaveLength(6);
+    expect(
+      tile('Claude')
+        .querySelector('[data-choice-header]')
+        ?.innerHTML.replace(/id="[^"]+"/g, ''),
+    ).toBe(header);
+    expect(tile('Claude').querySelector('[data-limit-window]')).toBeTruthy();
   });
 
   it('reads the limits again every minute while shown, and stops once unmounted', async () => {

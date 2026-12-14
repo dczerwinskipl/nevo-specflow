@@ -155,6 +155,8 @@ export function CreateDemoForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const archetypeRef = useRef<HTMLDivElement>(null);
   const providersRef = useRef<HTMLDivElement>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement>(null);
+  const effortTriggerRef = useRef<HTMLButtonElement>(null);
   const showPrerequisite = Boolean(prerequisite) && !uncertain && !recovery;
   const reason = showPrerequisite && prerequisite ? text(prerequisite) : undefined;
   const { tried, guide } = useCreateGuide({
@@ -169,9 +171,12 @@ export function CreateDemoForm({
       } else if (field === 'provider') {
         revealControl(firstChoiceControl(providersRef.current));
       } else if (field === 'model') {
-        // The picker's trigger (the model and its effort) follows the agent tiles.
+        revealControl(modelTriggerRef.current ?? firstChoiceControl(providersRef.current));
+      } else if (field === 'effort') {
+        const effort = effortTriggerRef.current;
         revealControl(
-          providersRef.current?.querySelector<HTMLElement>('button[aria-haspopup]') ?? null,
+          (effort && !effort.disabled ? effort : modelTriggerRef.current) ??
+            firstChoiceControl(providersRef.current),
         );
       } else {
         place.handleRef.current?.focusProblem(field);
@@ -266,15 +271,9 @@ export function CreateDemoForm({
         : method === 'agent'
           ? t('create.submit.createAndOpen')
           : t('create.submit.create');
-  const note =
-    uncertain || recovery
-      ? t('create.footer.operationKept')
-      : method === 'agent'
-        ? t('create.footer.aiNote')
-        : t('create.footer.manualNote');
+  const note = uncertain || recovery ? t('create.footer.operationKept') : '';
 
-  // What is created (left), then who starts it and where (right). DOM order is the reading and
-  // Tab order; below the threshold the same sections stack in that order.
+  // DOM and Tab order follow basics, archetype/documents, workspace/settings, then Agent.
   const whatSections: ReactNode[] = [
     <CreateBasicsSection
       key="basics"
@@ -295,6 +294,17 @@ export function CreateDemoForm({
     </div>,
   ];
   const whoAndWhereSections: ReactNode[] = [
+    <CreateWorkspaceSection
+      key="git"
+      headingId={gitHeadingId}
+      createOptions={createOptions}
+      place={place}
+      locked={locked}
+      title={title}
+      onRefresh={refreshOptions}
+      onAnnounce={announce}
+      showRequired={tried}
+    />,
     method === 'agent' && (
       <fieldset key="agent" disabled={locked} className={cn('grid gap-4', createControlWidth)}>
         <div className="grid gap-1">
@@ -315,6 +325,8 @@ export function CreateDemoForm({
             preselected={false}
             workMode={workMode?.title}
             onChoice={setAgent}
+            modelTriggerRef={modelTriggerRef}
+            effortTriggerRef={effortTriggerRef}
           />
         </div>
         {agentIssue && (
@@ -324,17 +336,6 @@ export function CreateDemoForm({
         )}
       </fieldset>
     ),
-    <CreateWorkspaceSection
-      key="git"
-      headingId={gitHeadingId}
-      createOptions={createOptions}
-      place={place}
-      locked={locked}
-      title={title}
-      onRefresh={refreshOptions}
-      onAnnounce={announce}
-      showRequired={tried}
-    />,
   ].filter(Boolean);
   const separated = (sections: ReactNode[], column: string) =>
     sections.flatMap((section, index) => [
@@ -424,7 +425,7 @@ export function CreateDemoForm({
         />
       }
     >
-      <div className={cn('grid gap-8', createFormWidth)}>
+      <div className={cn('grid gap-6', createFormWidth)}>
         <CreateFormHeader
           headingRef={headingRef}
           lead={
@@ -435,12 +436,10 @@ export function CreateDemoForm({
             />
           }
           heading={t('create.heading.specification')}
-          subheading={t('create.subheading.withArchetype')}
         />
         <div className={createFormColumns}>
           <div className={createFormColumn}>{separated(whatSections, 'what')}</div>
-          {/* Between the stacked columns only: side by side, the gap separates them. */}
-          <Separator className="@min-[62rem]:hidden" />
+          <Separator />
           <div className={createFormColumn}>{separated(whoAndWhereSections, 'who')}</div>
         </div>
         {failureRegion}

@@ -510,7 +510,7 @@ it('reports a failed archetype refresh with retained draft and a working Retry',
   expect(archetypes).toHaveBeenCalledTimes(3);
 });
 
-it('blocks Create for a checkout-bound provider on New workspace and restores it on Current folder', async () => {
+it('keeps independent agent and fields before archetype selection and across workspace changes', async () => {
   const provider = (
     providerId: string,
     title: string,
@@ -525,10 +525,10 @@ it('blocks Create for a checkout-bound provider on New workspace and restores it
       cancel: true,
       resume: true,
       modelOverride: true,
-      effortOverride: false,
+      effortOverride: true,
       sessionWorkspaces,
     },
-    models: [{ modelId: 'default', title: 'Default', efforts: [] }],
+    models: [{ modelId: 'default', title: 'Default', efforts: ['low', 'high'] }],
     modes: ['workspace-write'],
     defaultModeId: 'default',
     providerModes: [
@@ -544,6 +544,7 @@ it('blocks Create for a checkout-bound provider on New workspace and restores it
 
   const agentCatalogue: ArchetypeCatalogue = {
     ...catalogue,
+    defaultArchetypeId: undefined,
     archetypes: catalogue.archetypes.map((item, index) =>
       index === 0
         ? { ...item, firstStep: { id: 'gather', title: 'Gather requirements', agent: true } }
@@ -551,6 +552,12 @@ it('blocks Create for a checkout-bound provider on New workspace and restores it
     ),
   };
 
+  const client = createSpecFlowQueryClient();
+  const availableProviders = [
+    provider('claude', 'Claude Code', true),
+    provider('checkout-only', 'Checkout Only', false),
+  ];
+  let servedProviders = availableProviders;
   const onStarted = vi.fn();
   const services = createSpecFlowAppServices({
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
@@ -563,10 +570,7 @@ it('blocks Create for a checkout-bound provider on New workspace and restores it
     managedSessionsApi: {
       providers: () =>
         Promise.resolve({
-          items: [
-            provider('claude', 'Claude Code', true),
-            provider('checkout-only', 'Checkout Only', false),
-          ],
+          items: servedProviders,
         }),
       providerLimits: () => Promise.resolve({ items: [] }),
     } as Partial<ManagedSessionsApi> as ManagedSessionsApi,
@@ -575,7 +579,7 @@ it('blocks Create for a checkout-bound provider on New workspace and restores it
   });
 
   render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <VisitStateProvider>
@@ -598,6 +602,9 @@ it('blocks Create for a checkout-bound provider on New workspace and restores it
   const name = await screen.findByLabelText('Specification name');
   fireEvent.change(name, { target: { value: 'Worktree guard test' } });
 
+  const goal = screen.getByLabelText('Goal (optional)');
+  fireEvent.change(goal, { target: { value: 'Keep first line\nKeep second line' } });
+  expect(screen.queryByText('Gather requirements', { exact: true })).toBeNull();
   // Switch to Current folder so Checkout Only is selectable, then pick it.
   const currentFolder = await screen.findByRole('radio', { name: /Current folder/i });
   fireEvent.click(currentFolder);
@@ -605,6 +612,19 @@ it('blocks Create for a checkout-bound provider on New workspace and restores it
   await waitFor(() => expect(checkoutOnly.getAttribute('aria-disabled')).not.toBe('true'));
   fireEvent.click(checkoutOnly);
 
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: /Checkout Only/i }).checked).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByRole('radio', { name: /^Feature/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /^Minimal/ }));
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: /Checkout Only/i }).checked).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByRole('radio', { name: /^Feature/ }));
+  expect(name).toHaveProperty('value', 'Worktree guard test');
+  expect(goal).toHaveProperty('value', 'Keep first line\nKeep second line');
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
   const footer = screen.getByRole('group', { name: 'Specification creation' });
   const submit = within(footer).getByRole('button', { name: /Create/i });
   await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
@@ -618,4 +638,46 @@ it('blocks Create for a checkout-bound provider on New workspace and restores it
   // Switch back to Current folder: Checkout Only is usable again.
   fireEvent.click(screen.getByRole('radio', { name: /Current folder/i }));
   await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
+  // Refetch the actual catalogue: keep the owner's explicit draft, but never send removed choices.
+  const chosen = availableProviders[1]!;
+  servedProviders = [
+    availableProviders[0]!,
+    { ...chosen, models: [{ ...chosen.models[0]!, efforts: ['low'] }] },
+  ];
+  await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
+  expect(footer.textContent).toMatch(/effort/i);
+  const effortTrigger = screen.getByRole('button', { name: /^Effort:/ });
+  fireEvent.click(within(footer).getByRole('button', { name: /effort/i }));
+  await waitFor(() => expect(document.activeElement).toBe(effortTrigger));
+  fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(effortTrigger));
+  expect(onStarted).not.toHaveBeenCalled();
+  servedProviders = availableProviders;
+  await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
+  servedProviders = [
+    availableProviders[0]!,
+    { ...chosen, models: [{ modelId: 'other', title: 'Other', efforts: ['high'] }] },
+  ];
+  await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
+  expect(footer.textContent).toMatch(/model/i);
+  const modelTrigger = screen.getByRole('button', { name: /^Model:/ });
+  fireEvent.click(within(footer).getByRole('button', { name: /model/i }));
+  await waitFor(() => expect(document.activeElement).toBe(modelTrigger));
+  fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(modelTrigger));
+  expect(onStarted).not.toHaveBeenCalled();
+  servedProviders = availableProviders;
+  await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
+  fireEvent.click(submit);
+  expect(onStarted).toHaveBeenCalledTimes(1);
+  const saved = storage().load(onStarted.mock.calls[0]![0] as string);
+  expect(saved?.request).toMatchObject({
+    title: 'Worktree guard test',
+    goal: 'Keep first line\nKeep second line',
+    firstStep: { run: 'agent', provider: 'checkout-only', model: 'default', effort: 'high' },
+  });
 });

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown } from 'lucide-react';
 import {
@@ -19,6 +19,9 @@ export interface ModelEffortControlsProps {
   effort?: string;
   disabled?: boolean;
   placeholder?: string;
+  /** Optional focus targets for the owner's validation guidance. */
+  modelTriggerRef?: Ref<HTMLButtonElement>;
+  effortTriggerRef?: Ref<HTMLButtonElement>;
   /** Separate edit intents keep entry-specific reset/preservation policy with the owner. */
   onModelChange: (modelId: string) => void;
   onEffortChange: (effort: string | undefined) => void;
@@ -31,6 +34,8 @@ export function ModelEffortControls({
   effort,
   disabled = false,
   placeholder,
+  modelTriggerRef,
+  effortTriggerRef,
   onModelChange,
   onEffortChange,
 }: ModelEffortControlsProps) {
@@ -67,6 +72,7 @@ export function ModelEffortControls({
       <Menu>
         <MenuTrigger asChild>
           <Button
+            ref={modelTriggerRef}
             type="button"
             variant="ghost"
             size="sm"
@@ -117,6 +123,7 @@ export function ModelEffortControls({
         <Menu>
           <MenuTrigger asChild>
             <Button
+              ref={effortTriggerRef}
               type="button"
               variant="ghost"
               size="sm"

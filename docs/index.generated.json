@@ -3295,6 +3295,38 @@
       ]
     },
     {
+      "id": "adr.0034-decision-requests-are-escalated-agent-notes",
+      "type": "adr",
+      "title": "Decision requests are escalated agent notes",
+      "status": "current",
+      "file": "docs/architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md",
+      "read_when": [],
+      "summary": "When an agent meets something only the owner may decide, it records a decision request: an agent note with an `escalate` event, always about the whole Specification. The owner decides it with a `decide` event (an instruction, and either in place or a return to a checkpoint applied in the same change); a Specification step agent or a Specification Session carries the decision out and resolves the note naming that decision. While any decision request is open, no transition completes the Specification. The owner may also create notes and decision requests.",
+      "related": [
+        "adr.0031-agent-notes",
+        "adr.0032-agent-note-lifecycle",
+        "adr.0026-agent-step-execution",
+        "architecture.workflow.workflow-tasks",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "architecture.workflow.action-projections"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "agent-notes",
+        "decision-requests",
+        "escalation",
+        "completion-guard",
+        "attention",
+        "returns"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",
@@ -7097,12 +7129,13 @@
         "changing the Notes page of a Specification at /specs/:specId/notes",
         "changing its rows, filters, details, actions, dialogs or the Overview's Agent notes preview"
       ],
-      "summary": "The Notes page of one Specification: the agent notes from the list read with their effective status, the Open/Done/Rejected/All filter with counts, simplified rows, a note's details with its resolution, banners and history, the owner's Resolve, Reject, Reopen and Change target dialogs, and the Overview preview.",
+      "summary": "The Notes page of one Specification: the agent notes from the list read with their effective status, the Open/Done/Rejected/All filter with counts, simplified rows, a note's details with its resolution, banners and history, the owner's Resolve, Reject, Reopen and Change target dialogs, the owner's New note, and decision requests (Decide, Ask for my decision, Carry out in a session, Needs you and the blocked completion), and the Overview preview.",
       "related": [
         "product.specflow.ui.specification-overview",
         "product.specflow.ui.specification-sessions",
         "product.specflow.ui.documents-tree",
-        "adr.0032-agent-note-lifecycle"
+        "adr.0032-agent-note-lifecycle",
+        "adr.0034-decision-requests-are-escalated-agent-notes"
       ],
       "scope": "specflow",
       "areas": [
@@ -7116,7 +7149,8 @@
         "resolve",
         "reject",
         "reopen",
-        "retarget"
+        "retarget",
+        "decision-requests"
       ]
     },
     {

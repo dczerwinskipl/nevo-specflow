@@ -5,7 +5,7 @@ title: Specification Notes page
 status: current
 scope: specflow
 areas: [ui, ai]
-tags: [agent-notes, notes, lifecycle, resolve, reject, reopen, retarget]
+tags: [agent-notes, notes, lifecycle, resolve, reject, reopen, retarget, decision-requests]
 read_when:
   - changing the Notes page of a Specification at /specs/:specId/notes
   - changing its rows, filters, details, actions, dialogs or the Overview's Agent notes preview
@@ -13,12 +13,14 @@ summary: >
   The Notes page of one Specification: the agent notes from the list read with their effective
   status, the Open/Done/Rejected/All filter with counts, simplified rows, a note's details with its
   resolution, banners and history, the owner's Resolve, Reject, Reopen and Change target dialogs,
-  and the Overview preview.
+  the owner's New note, and decision requests (Decide, Ask for my decision, Carry out in a session,
+  Needs you and the blocked completion), and the Overview preview.
 related:
   - product.specflow.ui.specification-overview
   - product.specflow.ui.specification-sessions
   - product.specflow.ui.documents-tree
   - adr.0032-agent-note-lifecycle
+  - adr.0034-decision-requests-are-escalated-agent-notes
 ---
 
 # Specification Notes page
@@ -149,3 +151,60 @@ task that will handle it." No new surface is added.
 After a change the note stays shown with its new status, its address naming it (as an open document
 or Session stays open after its own action); the list and counts follow the filter, so a note
 resolved under Open leaves the list but not the details.
+
+## Decision requests
+
+A decision request ([ADR 0034](../../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md))
+is a note only the owner may decide. Its mark is the signpost (`productIcons.decisionRequest`). What
+the page shows comes from the list read (`state.decision`: phase, escalation, the decision in force,
+a conflict) and the Specification's projection (`decisions`: the checkpoints and who carries out a
+decision in place; what holds the checkout); the page never reads the workflow graph.
+
+- **List.** Open decision requests come first, waiting for the owner then decided and not carried
+  out, oldest first in each (the Overview preview uses the same order). The row keeps its shape: its
+  status is the phase (**Waits for your decision**, **Not carried out yet**, **Left open when
+  abandoned**), and its supporting line reads **Decision request · Specification** with the signpost,
+  in the attention tone while it waits for the owner.
+- **Details.** The kind is followed by **Decision request**; the status badge is the phase. A
+  **Decision** section before the observation: **To decide** (the escalation's reason), while it waits
+  **Recommended** (`Return to <step>`), once decided **Your decision**, **Route** (**In place** or
+  `Returned to <step>, <time>`) and, while not carried out, **Carried out by** (`The agent of <step>,
+or a specification session you start`). When no step will carry the decision out, a banner **No
+  step carries out your decision** names the human-only step before which none runs and offers
+  **Carry out in a session**. Two merged decisions show a **Changed in two places** banner listing
+  both: neither is in force. History has **Asked for your decision** (with the recommendation), each
+  decision (**Decided: in place**, **Decided: return to <step>**), a replaced one muted with **Replaced
+  by a later decision**, a conflicting one marked; a request the owner created has one entry,
+  **Recorded as a decision request**, Source **You**.
+- **Actions.** While it waits: **Decide** (primary), **Resolve**, **Reject**; once decided **Change
+  decision** instead of Decide. A decision request has no Change target (it is always about the
+  Specification). An open ordinary note offers **Ask for my decision** (what is to be decided,
+  required). Resolve and Reject say what they mean for a request (settling it yourself; no decision
+  needed, a decision given is cleared).
+- **Decide dialog.** Where the decision is carried out first, then **Your instruction** (required),
+  so the recommendation stays in view on a phone with the keyboard open. The agent's recommended
+  checkpoint leads the options and is chosen, with a **Recommended** badge; then **In place**, with
+  who carries it out (the only option whose effect differs), then the other checkpoints as plain
+  options. One line under them says what every return does: "Returning keeps existing Task statuses.
+  The next agent receives your instruction." While a result waits for confirmation or the active
+  step's attempt is an agent's, the returns are disabled and a note says why and what to do (In place
+  can still be decided). Changing a decision starts on In place with the instruction in force; a
+  return done already is a fact. The submit reads **Decide and return** for a return.
+- **New note.** The page header's **New note** (not on an ended Specification): kind, title,
+  observation (required), what it is about, and **Needs my decision**, which fixes the target to the
+  Specification and says why.
+- **Busy.** While an agent Turn holds the Specification's checkout (its own attempt's Turn or an
+  agent of one of its Tasks), the details say so with the work it does and a link to its Session, and
+  every action is disabled; a write refused `WORKFLOW_SPECIFICATION_BUSY` names the Session in the
+  dialog as well.
+- **Carry out in a session.** Opens the Specification's New session; the start form says what the
+  Session is for, and once started its Composer holds a prepared first message naming the request,
+  the decision id and the instruction (from Needs you: the request, read by the agent itself), which
+  the owner sends. The Session is an ordinary Specification Session with no other rights.
+
+**Needs you and completion.** The Overview's Needs you has at most one decision row per
+Specification: **Waits for your decision** (`· N more`) titled by the oldest request, with **Decide**
+(opens it; the row opens it too), else **No step carries out your decision** with **Carry out in a
+session**. The row does not hide Next. A result that would complete the Specification while requests
+are open is unavailable: Now lists the open requests as links with their phase, and the Finish menu
+says the result becomes available once every request is settled.

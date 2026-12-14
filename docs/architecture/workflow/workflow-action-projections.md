@@ -139,6 +139,27 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
 - **Retry commit** (`attempt-commit/retry`, `{step, attempt}`) answers `postActions` (`attempt-commit`: `completed` with `commit {sha?, paths}`, `skipped` with a reason, or `failed` with `ATTEMPT_COMMIT_MIXED_AUTHORS`, `ATTEMPT_COMMIT_UNATTRIBUTABLE`, `MANUAL_COMMIT_CONFLICT` or another commit code). It runs an attempt commit that failed, or that a crash left pending (while that commit runs in this process `WORKFLOW_SPECIFICATION_BUSY` `commit-in-progress`; while the last Turn is not finalized yet, `agent-turn`). For a confirmed attempt whose commit ran it runs the confirmation's owner commit again. Not a finished agent attempt: `WORKFLOW_ATTEMPT_MISMATCH`; its commit ran: `WORKFLOW_POSITION_INVALID`.
 - **History** (`GET .../history`) lists `attempt` and `return` items newest first (at most 200, `truncated?`); an agent attempt adds `agent` with its provider, Session, Turns, how it ended, proposal, return request, step `events` (`started`, `turn-started`, `turn-ended`, `proposal-refused`, `return-requested`, `returned`, `finished`, `committed`, `commit-failed`, `taken-over`, `abandoned`, `awaiting-confirmation`, `confirmed`, `rejected`) and `work`.
 
+### Decision requests (#328 S2)
+
+- **Facts.** Every subject's projection of a Specification whose run has not ended and whose pinned
+  workflow is unchanged carries `decisions` (`DecisionFacts`): `returns`, the declared returns the
+  run reached (`step`, `title`, `label?`; the checkpoints a decision may return to and an agent may
+  recommend), and `executor`, who carries out a decision in place: `{kind: step, step, title}` (the
+  Specification agent step the run is at, or reaches next without an owner step on the way, through a
+  wait's `tasks-finished`) or `{kind: none, until?}` (a human-only step `until` comes first, or the run
+  ends). Clients never derive either from the definition; the CLI prints them ("Decision
+  checkpoints", "Decisions carried out by").
+- **Completion.** A finish transition to `terminal completed` reads `unavailable: decisions-open`
+  with `openDecisions` (`noteId`, `title`, `phase`) while decision requests are open. Precedence:
+  `task-document-change`, then `tasks-open`, then `decisions-open`, then `gate-unsatisfied`. The
+  refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list.
+- **Decide** (`POST /api/specs/:specId/notes/:noteId/decide`, `{requestId, instruction, route}`) with
+  `route: {kind: return, step}` applies the return in the same change, with the decision as the
+  return's feedback (`Owner decision on note <id> "<title>": <instruction>`); refused
+  `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's,
+  `WORKFLOW_SPECIFICATION_BUSY` (with `sessionId`) while an agent Turn holds the checkout, and
+  `WORKFLOW_INPUT_INVALID` for a step that is not in `decisions.returns`.
+
 ### Wait, return and Abandon
 
 - `reevaluate-wait` carries the named `step/attempt` of a waiting

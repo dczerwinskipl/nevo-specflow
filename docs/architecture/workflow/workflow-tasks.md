@@ -363,3 +363,36 @@ A Specification cannot reach `terminal {completed}` with **any open Task**, rega
 - `resolvableByFinish:true` and `closableTasks [{taskId, by: left-out | decision}]` appear only if omitting owned drafts and permitted `taskDecisions` can close **all** remaining Tasks. `approve-draft-tasks` never closes Tasks.
 - Active/broken Tasks or pending document changes (`WORKFLOW_TASK_BUSY`) cannot be silently resolved; pending ones appear in `documentChangePending`. Mutation still performs authoritative checks, using the same rules as projection.
 - Normally open Tasks do **not** produce Specification attention: they are progress. Only a blocking on-hold Task produces `on-hold-blocking` with `blocks.finish`; see [Continuation and attention](workflow-continuation-and-attention.md) and [Now UI](../../product/specflow/ui/workflow-execution.md#dialogs).
+
+### Decision requests and the completion guard
+
+A decision request ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)) is
+an agent note an agent escalated, or the owner created, because only the owner may decide it (#328
+scenario 2: an implementing agent finds that the approved design cannot hold for two tenants). It is
+always about the whole Specification. While **any** decision request is open, waiting for the owner
+or decided and not carried out, no transition reaches `terminal {completed}`:
+
+- **Where it applies.** The owner's finish, an agent's proposal at submit and again at finalize, and
+  Confirm of an agent's result are refused `WORKFLOW_DECISIONS_OPEN` (`DecisionsOpenError`) with
+  `openDecisions: [{noteId, title, phase}]`, waiting for the owner first, oldest first. The check runs
+  after the open-Tasks check and before exit gates; it reads the decisions as the change would leave
+  them, and fails closed when they were not loaded.
+- **What it never blocks.** A Task's finish, an independent Task, Return, Abandon of the run (a
+  never-started Specification included) and a step that does not complete the Specification.
+- **A wait that would complete.** A wait step whose `tasks-finished` transition goes to
+  `terminal completed` stays in place while decision requests are open: the last Task's finish
+  succeeds, settling the wait answers `none: decisions-open`, `reevaluate-wait` is refused, and the
+  wait settles once the last request is settled. The wait's `wait-ready-to-settle` item is not raised
+  meanwhile.
+- **Projection.** A finish transition to `completed` reads `unavailable: decisions-open` with the
+  same `openDecisions`; `tasks-open` wins over it, and it wins over `gate-unsatisfied`.
+- **Settling.** An agent of a Specification step or of a Specification Session carries out the owner's
+  decision and resolves the note naming it; the owner may resolve or reject it at any time. Decision
+  requests are not counted by `notes` gates.
+
+**Scheduler requirement (future).** A decision with a return needs the Specification's checkout free
+of agent Turns: while a Turn runs, the owner's write is refused BUSY with the Session that holds it,
+and nothing is queued. A scheduler that starts Tasks continuously in the same checkout must leave room
+for the owner's Specification operations (decide with a return, Return, Confirm): it must not start
+the next Task Turn while an owner operation on the Specification waits, so that owner operations are
+never starved. There is no queue or scheduler now; this is a requirement on the one that comes.

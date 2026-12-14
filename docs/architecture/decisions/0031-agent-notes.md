@@ -32,7 +32,8 @@ related:
 
 Current, amended by [ADR 0032](0032-agent-note-lifecycle.md): a note now has a lifecycle (resolve,
 reject, reopen, retarget) recorded as append-only event files beside it; the note file itself stays
-immutable, as below. Owner decisions of the Agent QoL initiative, slice S5 (persistence model D+, 2026-12-09),
+immutable, as below. Amended by [ADR 0034](0034-decision-requests-are-escalated-agent-notes.md): the
+owner may also create notes, and a note may be a decision request. Owner decisions of the Agent QoL initiative, slice S5 (persistence model D+, 2026-12-09),
 extended to ad-hoc Specification Sessions (owner decision 2026-12-10, after dogfood: an agent that
 may edit the Specification's documents in a conversation may also record an observation). It
 **amends** ADR 0029's #259 rule for one kind of file (agent notes) and ADR 0026's attempt scope and

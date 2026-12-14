@@ -260,8 +260,11 @@ exitGates:
   reviews an earlier attempt of its run sees how that attempt settled each note in the brief's "work
   under review" group (reject reasons, resolutions with their Task, moves to a Task).
 - **Excluded notes.** `countsForNotesGates` (`workflow/gates/notes.ts`) is the single predicate that
-  decides whether an open note counts for any `notes` gate. Every agent note counts today; a later kind
-  of note a gate must not wait for (a decision request) is excluded there.
+  decides whether an open note counts for any `notes` gate. A decision request
+  ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)) never counts, whatever
+  its phase: the completion guard waits for it instead
+  ([workflow-tasks](workflow-tasks.md#decision-requests-and-the-completion-guard)), and a gate that
+  counted it would ask an agent to settle what only the owner may decide.
 
 The seeded `specification-standard` workflow declares a `notes` exit gate with `scope:
 specification` on `breakdown` (it applies to every breakdown result: its `proposed` transition has no

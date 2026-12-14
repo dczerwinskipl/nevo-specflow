@@ -431,6 +431,9 @@ and a readable pair of quota measures. Narrow hosts use the same cards with thei
 header. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
 loading or stale/reset metadata never selects another structural composition. Name and status
 have a predictable gap, without a trailing selection-check gutter.
+The identity rail budgets the finite localized availability vocabulary and its largest status
+glyph before a refresh; another provider's availability result cannot move the active configuration
+or flip the row/card composition at the same host width.
 
 Inside the limit region, the real captions and metadata decide whether windows fit in two columns
 or stack. Short periods and their percentages share a line; a reset can move to a local next line

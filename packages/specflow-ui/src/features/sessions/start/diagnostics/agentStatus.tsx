@@ -1,7 +1,21 @@
 import { Icon, StatusIndicator } from '@nevo/ui';
-import type { Message } from '../../../../i18n/message';
+import { message, type Message } from '../../../../i18n/message';
 import type { StartProvider } from '../catalogue/startCatalogue';
 import { providerStatus } from '../fields/providerStatus';
+import { providerAvailabilityStatuses } from '../catalogue/providerDiagnosis';
+
+/** Stable horizontal budget for every known availability state in this catalogue's context. */
+export function agentStatusLabels(
+  demo: boolean,
+  text: (value: Message | string) => string,
+): readonly string[] {
+  return [
+    message(demo ? 'create.provider.availableDemo' : 'create.provider.available'),
+    ...(demo
+      ? [message('create.provider.unavailable')]
+      : Object.values(providerAvailabilityStatuses)),
+  ].map(text);
+}
 
 /**
  * The agent's short status: the catalogue's own vocabulary, else (a catalogue without reason codes,

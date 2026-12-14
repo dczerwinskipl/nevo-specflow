@@ -73,18 +73,20 @@ function checkedSources(checked: readonly CheckedLocation[]): Message[] {
 const checkedPath = (location: CheckedLocation): string =>
   location.source === 'path' ? `PATH: ${location.path}` : location.path;
 
-/** The card's status vocabulary: short enough for one line at 375 px and in three columns. */
-type StatusName =
-  | 'signIn'
-  | 'notFound'
-  | 'setup'
-  | 'turnedOff'
-  | 'failsToStart'
-  | 'checkFailed'
-  | 'incompatible'
-  | 'checkUnfinished'
-  | 'worktree'
-  | 'unknown';
+/** The finite short status vocabulary, also measured before an availability refresh changes it. */
+export const providerAvailabilityStatuses = {
+  signIn: message('sessionStart.provider.status.signIn'),
+  notFound: message('sessionStart.provider.status.notFound'),
+  setup: message('sessionStart.provider.status.setup'),
+  turnedOff: message('sessionStart.provider.status.turnedOff'),
+  failsToStart: message('sessionStart.provider.status.failsToStart'),
+  checkFailed: message('sessionStart.provider.status.checkFailed'),
+  incompatible: message('sessionStart.provider.status.incompatible'),
+  checkUnfinished: message('sessionStart.provider.status.checkUnfinished'),
+  worktree: message('sessionStart.provider.status.worktree'),
+  unknown: message('sessionStart.provider.status.unknown'),
+} as const;
+type StatusName = keyof typeof providerAvailabilityStatuses;
 
 type DiagnosisText =
   | 'genericFix'
@@ -120,7 +122,7 @@ type DiagnosisText =
   | 'settlementUnverified'
   | 'settlementFix';
 
-const status = (name: StatusName) => message(`sessionStart.provider.status.${name}`);
+const status = (name: StatusName) => providerAvailabilityStatuses[name];
 const diagnosis = (name: DiagnosisText, values?: Parameters<typeof message>[1]) =>
   message(`sessionStart.diagnosis.${name}`, values);
 

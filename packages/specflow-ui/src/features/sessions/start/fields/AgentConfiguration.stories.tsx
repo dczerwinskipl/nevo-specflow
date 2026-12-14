@@ -15,6 +15,7 @@ import {
   providerLimitsSource,
 } from '../../limits/providerLimits.stories-support';
 import { AgentConfiguration } from './AgentConfiguration';
+import { Button } from '@nevo/ui';
 
 function Configuration({
   initialProvider,
@@ -138,6 +139,88 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Unavailable: Story = { args: { unavailable: true } };
 export const UnevenQuotaWindows: Story = { args: { uneven: true } };
+
+/** Controlled catalogue refresh; this test control is outside the product configuration. */
+function AvailabilityRefreshFixture(args: Parameters<typeof Configuration>[0]) {
+  const [unavailable, setUnavailable] = useState(false);
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        data-availability-refresh=""
+        onClick={() => setUnavailable((previous) => !previous)}
+      >
+        Refresh unselected provider
+      </Button>
+      <Configuration {...args} unavailable={unavailable} />
+    </>
+  );
+}
+
+export const AvailabilityRefreshKeepsDecision: Story = {
+  tags: ['contract'],
+  render: (args) => <AvailabilityRefreshFixture {...args} />,
+  play: async ({ canvas }) => {
+    const original = { width: window.innerWidth, height: window.innerHeight };
+    const refresh = canvas.getByRole('button', { name: 'Refresh unselected provider' });
+    const settle = async () => {
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+          .map((animation) => animation.finished.catch(() => undefined)),
+      );
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    };
+
+    try {
+      for (const width of [960, 620]) {
+        await settleViewport(width, 900);
+        await canvas.findByText('48%');
+        await document.fonts.ready;
+        const selected = canvas.getByRole('radio', { name: 'Claude' });
+        const other = canvas.getByRole('radio', { name: 'Antigravity' });
+        const model = within(selected.closest<HTMLElement>('[data-choice-card]')!).getAllByRole(
+          'button',
+        )[0]!;
+        await userEvent.click(model);
+        await waitFor(() => expect(within(document.body).getByRole('menu')).toBeVisible());
+        await settle();
+        const before = model.getBoundingClientRect();
+        const picker = selected.closest<HTMLElement>('[data-agent-picker-layout]')!;
+        const layout = picker.dataset.agentPickerLayout;
+        for (const unavailable of [true, false]) {
+          // A background catalogue result does not click outside/close the active model menu.
+          refresh.click();
+          await waitFor(() =>
+            unavailable ? expect(other).toBeDisabled() : expect(other).toBeEnabled(),
+          );
+          await settle();
+          await expect(model.isConnected).toBe(true);
+          await expect(model.getBoundingClientRect().x).toBe(before.x);
+          await expect(model.getBoundingClientRect().y).toBe(before.y);
+          await expect(picker.dataset.agentPickerLayout).toBe(layout);
+          await expect(selected).toBeChecked();
+          await expect(within(document.body).getByRole('menu')).toBeVisible();
+        }
+
+        await userEvent.keyboard('{Escape}');
+        await expect(model).toHaveFocus();
+      }
+    } finally {
+      await userEvent.keyboard('{Escape}');
+      await settleViewport(original.width, original.height);
+    }
+  },
+};
+export const AvailabilityRefreshEnglish: Story = {
+  ...AvailabilityRefreshKeepsDecision,
+  tags: ['contract'],
+  play: AvailabilityRefreshKeepsDecision.play,
+  decorators: [withLocale('en')],
+};
 export const ResponsiveRowsAndLocalQuota: Story = {
   tags: ['contract'],
   args: { uneven: true },

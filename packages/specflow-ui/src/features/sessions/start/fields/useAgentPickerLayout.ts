@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { textMeasurer } from '../../../../shared/text-measure/measureText';
-import { agentPickerFit, type AgentPickerLayout } from './agentPickerFit';
+import { useMessage } from '../../../../i18n/message';
+import { agentStatusLabels } from '../diagnostics/agentStatus';
+import { agentIdentityBudget, agentPickerFit, type AgentPickerLayout } from './agentPickerFit';
 export type { AgentPickerLayout } from './agentPickerFit';
 
 /** Local content fit: a dialog and a wide Create form use the same presentation owner. */
-export function useAgentPickerLayout(revision: unknown) {
+export function useAgentPickerLayout(revision: unknown, demo: boolean) {
+  const text = useMessage();
   const root = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<AgentPickerLayout>({
     row: false,
@@ -25,6 +28,7 @@ export function useAgentPickerLayout(revision: unknown) {
 
     let active = true;
     let frame = 0;
+    const statusLabels = agentStatusLabels(demo, text);
     const intrinsicText = (node: HTMLElement) => {
       return textMeasurer(node)?.(node.textContent ?? '') ?? 0;
     };
@@ -53,13 +57,26 @@ export function useAgentPickerLayout(revision: unknown) {
           ? Number.parseFloat(getComputedStyle(identity).columnGap) || 0
           : 0;
         const status = parts[1];
-        const glyphWidth = status
-          ? Math.max(0, status.getBoundingClientRect().width - intrinsicText(status))
-          : 0;
-        const textWidth = parts.reduce((total, part) => total + intrinsicText(part), 0);
+        // Consume each measurement immediately: the shared canvas also measures the larger name.
+        const statusLabelWidths = status
+          ? statusLabels.map((label) => textMeasurer(status)?.(label) ?? 0)
+          : [];
+        const glyphWidth =
+          element
+            .querySelector<HTMLElement>('[data-agent-status-glyph-measure]')
+            ?.getBoundingClientRect().width ?? 0;
+        const glyphGap = status ? Number.parseFloat(getComputedStyle(status).columnGap) || 0 : 0;
         identityWidth = Math.max(
           identityWidth,
-          icon + logoGap + textWidth + glyphWidth + (status ? statusGap : 0),
+          agentIdentityBudget({
+            logoWidth: icon,
+            logoGap,
+            nameWidth: parts[0] ? intrinsicText(parts[0]) : 0,
+            nameStatusGap: status ? statusGap : 0,
+            statusLabelWidths,
+            statusGlyphWidth: status ? glyphWidth : 0,
+            statusGlyphGap: glyphGap,
+          }),
         );
       }
 
@@ -145,7 +162,7 @@ export function useAgentPickerLayout(revision: unknown) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [revision]);
+  }, [revision, demo, text]);
 
   return { root, layout };
 }

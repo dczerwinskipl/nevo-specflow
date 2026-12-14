@@ -1,4 +1,5 @@
 import { useId, useMemo, type Ref, type ReactNode } from 'react';
+import { Icon } from '@nevo/ui';
 import { useMessage } from '../../../../i18n/message';
 import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
@@ -74,7 +75,7 @@ function AgentTiles({
   const now = useNow();
   const { providers } = catalogue;
   const revision = useMemo(() => ({ providers, readings, now }), [providers, readings, now]);
-  const { root, layout } = useAgentPickerLayout(revision);
+  const { root, layout } = useAgentPickerLayout(revision, catalogue.demo);
   const selections = providers.map((provider) => {
     const reading = readings?.get(provider.id);
 
@@ -89,9 +90,12 @@ function AgentTiles({
     <div ref={groupRef} className="contents">
       <div
         ref={root}
-        className="@container min-w-0"
+        className="@container relative min-w-0"
         data-agent-picker-layout={layout.row ? 'rows' : 'cards'}
       >
+        <span aria-hidden="true" inert className="pointer-events-none invisible absolute -z-10">
+          <Icon name="circle-alert" size="sm" data-agent-status-glyph-measure="" />
+        </span>
         <ChoiceTileGroup aria-labelledby={labelledBy} describedBy={describedBy}>
           {providers.map((provider, index) => (
             <AgentTile

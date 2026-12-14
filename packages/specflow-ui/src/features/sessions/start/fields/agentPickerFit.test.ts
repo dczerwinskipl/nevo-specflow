@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentPickerFit } from './agentPickerFit';
+import { agentIdentityBudget, agentPickerFit } from './agentPickerFit';
 const host = {
   available: 800,
   identityWidth: 210,
@@ -13,6 +13,27 @@ const host = {
 };
 
 describe('content-fit provider composition', () => {
+  it('budgets an unavailable status and the larger glyph before availability refresh can change them', () => {
+    const identityWidth = agentIdentityBudget({
+      logoWidth: 28,
+      logoGap: 10,
+      nameWidth: 90,
+      nameStatusGap: 12,
+      statusLabelWidths: [48, 64, 100],
+      statusGlyphWidth: 16,
+      statusGlyphGap: 6,
+    });
+    expect(identityWidth).toBe(262);
+    // Both sides of the former620px flip use one budget, not available48+dot6 vs unavailable64+icon16.
+    expect(agentPickerFit({ ...host, available: 590, identityWidth })).toMatchObject({
+      row: false,
+      identityWidth: 262,
+    });
+    expect(agentPickerFit({ ...host, available: 930, identityWidth })).toMatchObject({
+      row: true,
+      identityWidth: 262,
+    });
+  });
   it('keeps the known identity/settings track before limits, after arrival and after long stale/reset metadata', () => {
     const pending = agentPickerFit({
       ...host,

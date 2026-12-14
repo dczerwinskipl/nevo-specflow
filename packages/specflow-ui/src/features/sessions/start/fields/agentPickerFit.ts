@@ -5,6 +5,27 @@ export interface AgentPickerLayout {
   metadataBelow: boolean;
 }
 
+/** Use the complete known vocabulary/glyph measure, rather than the live availability state. */
+export function agentIdentityBudget(measure: {
+  logoWidth: number;
+  logoGap: number;
+  nameWidth: number;
+  nameStatusGap: number;
+  statusLabelWidths: readonly number[];
+  statusGlyphWidth: number;
+  statusGlyphGap: number;
+}): number {
+  return Math.ceil(
+    measure.logoWidth +
+      measure.logoGap +
+      measure.nameWidth +
+      measure.nameStatusGap +
+      Math.max(0, ...measure.statusLabelWidths) +
+      measure.statusGlyphWidth +
+      measure.statusGlyphGap,
+  );
+}
+
 /** Identity/settings tracks depend on the host and identity, never on a telemetry result. */
 export function agentPickerFit(measure: {
   available: number;

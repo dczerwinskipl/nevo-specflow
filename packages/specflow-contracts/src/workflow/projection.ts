@@ -273,6 +273,10 @@ export type SessionOptions = Static<typeof SessionOptionsSchema>;
  * saved in that checkout. Agents in other checkouts (another Specification's worktree) never hold
  * it. `subject` names what it works on (a Task with `taskId`) and its title; `sessionId` its
  * Session. Read from the execution claims and the attempt's journal, without Git.
+ *
+ * A Session's own Turn (no agent attempt, `sessionTurn`, #328 S2) holds the checkout the same way;
+ * it is named as the Specification read, held by that Session, also on that Specification's own
+ * projection.
  */
 export const CheckoutHoldSchema = Type.Object({
   kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
@@ -282,6 +286,8 @@ export const CheckoutHoldSchema = Type.Object({
     title: Type.String(),
   }),
   sessionId: Type.String(),
+  /** A Session's own Turn, not an agent attempt's (#328 S2). */
+  sessionTurn: Type.Optional(Type.Literal(true)),
 });
 export type CheckoutHold = Static<typeof CheckoutHoldSchema>;
 

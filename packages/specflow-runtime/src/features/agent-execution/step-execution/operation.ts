@@ -810,12 +810,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const workspaceId = await engine.workspaceIdOf(subject.specId);
     const [own, hold] = await Promise.all([
       decorateOwn(subject, projection),
-      workspaceId === undefined ? undefined : engine.checkoutHold(workspaceId),
+      workspaceId === undefined ? undefined : engine.checkoutHold(workspaceId, subject.specId),
     ]);
 
-    // The subject's own agent is its `agentAttempt`; the hold names only another subject's in the
-    // same checkout (another Task of it, or a Specification sharing the checkout).
-    return hold && !isSameSubject(hold.subject, subject) ? { ...own, checkoutHold: hold } : own;
+    // The subject's own agent is its `agentAttempt`; the hold names another subject's in the same
+    // checkout (another Task of it, or a Specification sharing the checkout), or a Session's own Turn
+    // (named as this Specification, and kept on its own projection too).
+    return hold && (hold.sessionTurn === true || !isSameSubject(hold.subject, subject))
+      ? { ...own, checkoutHold: hold }
+      : own;
   }
 
   /** The projection with the Runtime's agent reasons and the subject's own agent attempt. */

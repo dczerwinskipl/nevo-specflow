@@ -698,12 +698,14 @@ export interface SpecificationLevelActions {
 
 /**
  * The agent holding the checkout the subject works in, working on another subject
- * (`ActionProjection.checkoutHold`).
+ * (`ActionProjection.checkoutHold`). `sessionTurn` marks a Session's own Turn without an attempt,
+ * named on the Specification's projection, its own included.
  */
 export interface CheckoutHold {
   readonly kind: 'agent-working' | 'agent-outcome-unknown';
   readonly subject: { readonly specId: string; readonly taskId?: string; readonly title: string };
   readonly sessionId: string;
+  readonly sessionTurn?: true;
 }
 
 /**

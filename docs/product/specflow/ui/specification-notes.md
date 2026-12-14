@@ -65,9 +65,10 @@ details only.
 ### Task notes
 
 A Task screen's **Notes** section (Secondary, after Context) lists the notes whose target is that
-Task, from the same notes read: at most three on this row, open ones first, with the count, "Raised
+Task and the open ones recorded about it that are about the whole Specification now (the Task was
+cancelled or finished; their row says **Specification (recorded about <Task>)**), from the same notes read: at most three on this row, open ones first, with the count, "Raised
 while working on this task" and **All notes**. Its rows leave out what the note is about (the
-screen is that Task's). In one column it collapses like the Task's Documents and Context. Hidden
+screen is that Task's), except for a note that fell back, which says it. In one column it collapses like the Task's Documents and Context. Hidden
 while the Task has no note.
 
 ## Statuses
@@ -141,8 +142,8 @@ seeded Specification workflow has one on Breakdown for the notes about the whole
 one on Acceptance for every note). The Now block's **Done when**, the Finish step dialog and a start
 blocker show it with the other gates, in the same list: **No agent note about the whole
 specification is open** (or **No agent note of the specification is open**), `not yet · N notes
-are open:` and the titles of the notes it names, with **Open notes** (the Notes page on its Open
-filter) as its action and the hint "To finish, resolve or reject each open note, or move it to a
+are open:` and the notes it names, each a link to it on the Notes page (as a drafts gate links its
+draft Tasks), with **Open notes** (the Notes page on its Open filter) as its action and the hint "To finish, resolve or reject each open note, or move it to a
 task that will handle it." No new surface is added.
 
 After a change the note stays shown with its new status, its address naming it (as an open document

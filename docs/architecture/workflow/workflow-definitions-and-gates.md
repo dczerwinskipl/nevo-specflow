@@ -253,7 +253,8 @@ exitGates:
   effective `taskId`, and `fallback` with the Task it was recorded about). The refusal lists them and
   names the fixes: `notes resolve`, `notes reject` and, for `scope: specification`, `notes edit
 --target-task` (move it to a Task that will handle it), with the `notes list --status open` read.
-  The agent brief's "Finishing this step", the CLI and the UI word it from the same facts.
+  The agent brief's "Finishing this step" (which also says a Task must exist before a note is moved
+  to it), the CLI and the UI (each note a link to it on the Notes page) word it from the same facts.
 - **Settled, not judged.** The gate guarantees that every note in scope was settled (resolved,
   rejected or moved); whether the settling is right is for a review step: a Specification attempt that
   reviews an earlier attempt of its run sees how that attempt settled each note in the brief's "work

@@ -222,7 +222,9 @@ reaches it, and a workflow may require the notes to be settled before a step fin
    falls back as soon as it is open again (a derived reopen or a reopen event); an unresolved conflict
    is open, so it falls back too. A Task that is only planned or on hold does not cause a fallback. A
    move compares with the recorded target, so `notes edit --specification` on a fallen-back note is a
-   real change (it records the Specification as its target). HTTP, the CLI (`about` text) and the UI
+   real change (it records the Specification as its target); moving it back to its recorded Task is
+   refused with the reason. A Task subject's agent may not change a note that fell back from its
+   Task: the refusal says the note is about the whole Specification now and why. HTTP, the CLI (`about` text) and the UI
    (a banner on the note and the row's "Specification (recorded about …)") show the reason.
 2. **`notes` gate.** A gate type beside `document`: `scope: specification` (default) or `all`, as an
    entry or exit gate, with `when` for exit gates. It is judged on the full note state (every note,
@@ -238,14 +240,18 @@ reaches it, and a workflow may require the notes to be settled before a step fin
    its new target and reason (a move keeps the status, so before this it was missing), beside the
    reject reasons and the resolutions with their Task. A note already in the open group is not
    repeated. No new review process is added.
+   A Task's own Notes (UI) also list the open notes that fell back from it, their row saying so.
 4. **Task origin context.** A Task attempt's step context carries the notes whose deciding event
    resolved them `task-created` or `task-updated` naming its Task and that still hold (effective status
    `done`), by anyone, oldest first, at most 10 (counted beyond): `StepNotes.origin`. The brief shows
    them in their own section, `task-origin-notes` ("Why this Task exists", 4000 characters), with the
    resolution's reason and the observation, and says they are not open work and that `task.md` holds
    where they differ. It is an ordinary incremental section.
-5. **`notes add` refuses a cancelled target Task** (and one the Specification does not register), so a
-   new note never starts out falling back.
+5. **A note is never added or moved to a Task that will not handle it.** `notes add --target-task`
+   and `notes edit --target-task` refuse a Task the Specification does not register, a cancelled one
+   and one whose run finished (`notHandledBy`), so a note never starts out, or is moved into, a
+   fallback. A Task must exist before a note is moved to it or resolved `task-created` with it: a
+   draft that only a finish's Task list would create cannot be named, and the brief says so.
 
 ## Consequences
 

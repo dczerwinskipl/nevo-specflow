@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUSY_INDICATOR_DELAY_MS, useDelayedFlag } from './useDelayedFlag';
+import { BUSY_INDICATOR_DELAY_MS, useDelayedFlag } from '../../../shared/state/useDelayedFlag';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

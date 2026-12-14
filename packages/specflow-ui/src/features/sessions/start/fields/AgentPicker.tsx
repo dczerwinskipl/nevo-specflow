@@ -10,10 +10,12 @@ import {
   type LimitsReading,
   type LimitWindowSelection,
 } from '../../limits/limitWindows';
-import { useProviderLimits, type ProviderLimitsSource } from '../../limits/useProviderLimits';
+import { useProviderLimitsState, type ProviderLimitsSource } from '../../limits/useProviderLimits';
 import type { StartCatalogue, StartProvider } from '../catalogue/startCatalogue';
 import { useAgentPickerLayout, type AgentPickerLayout } from './useAgentPickerLayout';
 import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
+import { usePickerLayoutAnchor } from '../../limits/usePickerLayoutAnchor';
+import { PickerLimitsFeedback } from '../../limits/PickerLimitsFeedback';
 
 /**
  * Which agent runs the new Session: a radio group of compact cards (`ChoiceTile` `compact`: the
@@ -45,7 +47,15 @@ function AgentPickerWithLimits({
   limits,
   ...picker
 }: AgentTilesProps & { limits: ProviderLimitsSource }) {
-  return <AgentTiles {...picker} readings={useProviderLimits(limits)} />;
+  const root = usePickerLayoutAnchor(picker.providerId);
+  const state = useProviderLimitsState(limits);
+
+  return (
+    <div ref={root} className="contents">
+      <PickerLimitsFeedback state={state} />
+      <AgentTiles {...picker} readings={state.readings} />
+    </div>
+  );
 }
 
 interface AgentTilesProps {

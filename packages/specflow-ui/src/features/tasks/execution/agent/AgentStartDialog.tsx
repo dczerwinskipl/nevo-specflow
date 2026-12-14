@@ -488,7 +488,14 @@ export function AgentStartDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
+      <DialogContent
+        closeLabel={t('common.close')}
+        onOpenAutoFocus={focusInitial}
+        stabilizeSize={
+          Boolean(option) && !check.isPending && (!fresh || catalogue.status === 'ready')
+        }
+        sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}:${choice.modelId}:${choice.effort ?? ''}`}
+      >
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>{copy.description}</DialogDescription>

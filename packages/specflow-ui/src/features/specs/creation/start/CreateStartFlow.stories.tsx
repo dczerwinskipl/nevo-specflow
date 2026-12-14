@@ -19,6 +19,7 @@ import {
   unavailableProviders,
 } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
+import { readControlledLimits } from '../../../sessions/limits/controlledLimits.stories-support';
 import { CreateSpecificationScreen } from '../CreateSpecificationScreen';
 import { catalogue as storyCatalogue } from '../options/creationCatalogue.stories-support';
 import {
@@ -44,11 +45,13 @@ function Fixture({
   admission = {},
   admissionFails = false,
   limits = { items: [] },
+  readProviderLimits,
   onProjectStarted = () => undefined,
 }: {
   providers?: ProviderDescriptor[];
   /** The providers' account limits the agent tiles read (none by default). */
   limits?: ProviderLimits;
+  readProviderLimits?: () => Promise<ProviderLimits>;
   /** What the project says about starting a new agent now (its limit of agents at once). */
   admission?: AgentAdmissionCheck;
   /** The project's limit cannot be checked (the Runtime does not answer). */
@@ -73,10 +76,10 @@ function Fixture({
       managedSessionsApi: {
         ...defaults.managedSessionsApi,
         providers: () => Promise.resolve({ items: providers }),
-        providerLimits: () => Promise.resolve(limits),
+        providerLimits: readProviderLimits ?? (() => Promise.resolve(limits)),
       },
     });
-  }, [providers, admission, admissionFails, limits]);
+  }, [providers, admission, admissionFails, limits, readProviderLimits]);
 
   return (
     <QueryClientProvider client={client}>
@@ -421,4 +424,10 @@ export const ScreenWithLimits: Story = { tags: ['!contract'], args: AgentFormLim
 export const ScreenWithLimitsEnglish: Story = {
   ...ScreenWithLimits,
   decorators: [withLocale('en')],
+};
+
+/** Diagnostic fixture only: production Create host, quota response explicitly gated by browser test. */
+export const ColdLimitsHostProbe: Story = {
+  tags: ['!contract'],
+  args: { readProviderLimits: readControlledLimits },
 };

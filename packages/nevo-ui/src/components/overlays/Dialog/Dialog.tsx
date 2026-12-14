@@ -14,6 +14,7 @@ import { IconButton } from '../../actions/IconButton';
 import { useKeyboardAvoidance } from '../../behaviors/useVisualViewportInset';
 import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
+import { useStableDialogSize } from './useStableDialogSize';
 
 export const Dialog = withPortalOpenState(DialogPrimitive.Root);
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -32,6 +33,10 @@ export const DialogContent = forwardRef<
     labels?: Partial<DialogLabels>;
     closeLabel?: string;
     showClose?: boolean;
+    /** Keep the measured interactive frame while independent content arrives. */
+    stabilizeSize?: boolean;
+    /** An explicit new interaction context may establish a new natural frame. */
+    sizeRevision?: unknown;
   }
 >(function DialogContent(
   {
@@ -41,13 +46,16 @@ export const DialogContent = forwardRef<
     closeLabel,
     labels: labelsProp,
     showClose = true,
+    stabilizeSize = false,
+    sizeRevision,
     style,
     ...props
   },
   ref,
 ) {
   // Re-centres within the visible area while the on-screen keyboard is open (no-op otherwise).
-  const keyboard = useKeyboardAvoidance(ref, { mode: 'center' });
+  const stable = useStableDialogSize(ref, stabilizeSize, sizeRevision);
+  const keyboard = useKeyboardAvoidance(stable.ref, { mode: 'center' });
   const scope = usePortalScope(keyboard.ref, { forceMount: props.forceMount });
   const capture = useDesignMetadata('Dialog');
   const labels = { ...defaultDialogLabels, ...labelsProp };
@@ -69,7 +77,7 @@ export const DialogContent = forwardRef<
               'material-dense fixed left-1/2 top-1/2 z-50 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-hidden rounded-surface border border-border-default p-5 text-content-primary outline-none',
               className,
             )}
-            style={{ ...scope.style, ...style, ...keyboard.style }}
+            style={{ ...scope.style, ...stable.style, ...style, ...keyboard.style }}
             {...props}
             {...capture}
           >

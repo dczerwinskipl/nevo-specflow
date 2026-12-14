@@ -105,6 +105,8 @@ export interface AttentionItem {
   readonly brokenTaskIds?: readonly string[];
   readonly blocking?: WorkspaceAttention['blocking'];
   readonly blocks?: WorkspaceAttention['blocks'];
+  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first (#328 S2). */
+  readonly notes?: WorkspaceAttention['notes'];
 }
 
 /**

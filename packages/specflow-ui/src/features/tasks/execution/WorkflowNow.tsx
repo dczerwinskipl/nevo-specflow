@@ -30,7 +30,7 @@ import { useStartedSessionIntent } from './agent/startedSessionIntent';
 import { ReturnStepDialog } from './ReturnStepDialog';
 import { StartTaskDialog, type PinPreview } from './StartTaskDialog';
 import type { NowLinks } from './StartBlockerLines';
-import { nowActionPlan, personLabel } from './presentation';
+import { nowActionPlan, personLabel, transitionLabel } from './presentation';
 import { useWorkflowCommands } from './useWorkflowCommands';
 import { CommitResultNote } from './CommitResultNote';
 import { useLatestCommitResult } from './commitResult';
@@ -364,6 +364,12 @@ export function WorkflowNow({
     (finish?.transitions ?? []).some((transition) => transition.unavailable === reason);
   const gateBlocksFinish = blockedBy('gate-unsatisfied');
   const tasksBlockFinish = blockedBy('tasks-open');
+  // Judged per result, as `tasks-open`: only results that would complete the Specification.
+  const decisionsBlockFinish = finishBlocked
+    ? (finish?.transitions ?? []).filter(
+        (transition) => transition.unavailable === 'decisions-open',
+      )
+    : [];
   const mainGateAction =
     gateBlocksFinish && finish
       ? finish.transitions
@@ -557,6 +563,11 @@ export function WorkflowNow({
           ? [t('workflowExecution.now.finishAfterGate')]
           : []),
         ...(tasksBlockFinish ? [t('workflowExecution.now.finishAfterTasks')] : []),
+        ...decisionsBlockFinish.map((transition) =>
+          t('agentNotes.decision.now.finishAfterDecisions', {
+            result: transitionLabel(transition),
+          }),
+        ),
       ]}
     />
   );

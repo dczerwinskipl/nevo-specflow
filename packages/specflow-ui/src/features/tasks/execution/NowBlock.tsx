@@ -30,6 +30,7 @@ import { NowExecutor } from './NowExecutor';
 import { ReadinessLine } from './ReadinessLine';
 import { getTaskStatePresentation } from '../read-model';
 import { NowRow, nowToneText } from './now/NowRows';
+import { DecisionsOpenNote } from './now/DecisionsOpenNote';
 
 /**
  * The in-progress status mark of every surface (a Task "In progress" in a list or Depends on): the
@@ -572,6 +573,13 @@ export function NowBlock({
           (transition) => transition.unavailable === 'tasks-open',
         )
       : [];
+  // The results that would complete it while decision requests are open (#328 S2), naming them.
+  const decisionsOpen =
+    position.kind === 'active' && projection.subject.kind === 'specification'
+      ? (projection.actions.finish?.transitions ?? []).filter(
+          (transition) => transition.unavailable === 'decisions-open',
+        )
+      : [];
 
   const quietLine = (
     <Typography
@@ -698,6 +706,14 @@ export function NowBlock({
               </>
             ) : null}
           </InlineNote>
+        ))}
+        {decisionsOpen.map((transition) => (
+          <DecisionsOpenNote
+            key={transition.id}
+            specId={projection.subject.specId}
+            result={transitionLabel(transition)}
+            decisions={transition.openDecisions ?? []}
+          />
         ))}
         {lastHandoff ? (
           <LastHandoff

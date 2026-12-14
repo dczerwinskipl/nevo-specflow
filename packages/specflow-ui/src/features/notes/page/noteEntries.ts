@@ -4,6 +4,7 @@ import type {
   AgentNoteStatus,
   AgentNoteCounts,
 } from '@nevo/specflow-contracts/documents';
+import { decisionsFirst } from '../decisions/decisionRequests';
 
 /**
  * What the Notes page and the Overview preview derive from the list read (ADR 0032). Every status,
@@ -49,14 +50,15 @@ const newestFirst = (a: AgentNoteEntry, b: AgentNoteEntry) =>
   b.state.changedAt.localeCompare(a.state.changedAt);
 
 /**
- * Open notes first, then the done and rejected ones; the latest change first in each. The same
- * order everywhere (the list, the Overview preview).
+ * Open decision requests first (waiting for the owner, then decided and not carried out; oldest
+ * first in each, #328 S2), then the other open notes, then the done and rejected ones; the latest
+ * change first in each. The same order everywhere (the list, the Overview preview).
  */
 export function orderNotes(entries: readonly AgentNoteEntry[]): AgentNoteEntry[] {
   const open = entries.filter((entry) => entry.state.status === 'open').sort(newestFirst);
   const closed = entries.filter((entry) => entry.state.status !== 'open').sort(newestFirst);
 
-  return [...open, ...closed];
+  return [...decisionsFirst(open), ...closed];
 }
 
 export function filterNotes(

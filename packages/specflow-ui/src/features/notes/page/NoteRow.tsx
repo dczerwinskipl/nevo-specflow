@@ -1,7 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { Icon, Tooltip, TooltipContent, TooltipTrigger } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { OperationalRow } from '../../../shared/operational-list';
 import { productIcons } from '../../../shared/product-icons';
+import { decisionPhaseOf } from '../decisions/decisionRequests';
 import type { NoteText } from './useNoteText';
 
 /**
@@ -9,7 +11,9 @@ import type { NoteText } from './useNoteText';
  * (named by its tooltip and to assistive technology, no "Issue"/"Idea" text), its title (opens the
  * note), `status · when it last changed` (no date for a derived reopen), and what it is about (a
  * Task or the Specification). Where it came from is in the details only. No disclosure: the details
- * are the note's own pane. Inside a `TooltipProvider`.
+ * are the note's own pane. A decision request (#328 S2) keeps the shape: its status says its phase,
+ * and the line under it (always the Specification) carries its marker, in the attention tone while
+ * it waits for the owner. Inside a `TooltipProvider`.
  */
 export function NoteRow({
   entry,
@@ -17,6 +21,7 @@ export function NoteRow({
   selected = false,
   clampTitle = false,
   showsTarget = true,
+  specEnded = false,
   onOpen,
 }: {
   readonly entry: AgentNoteEntry;
@@ -26,11 +31,27 @@ export function NoteRow({
   readonly clampTitle?: boolean;
   /** The Task the note is about, under it; off where the screen is that Task's own. */
   readonly showsTarget?: boolean;
+  /** The Specification has ended: an open decision request was left open. */
+  readonly specEnded?: boolean;
   readonly onOpen: (noteId: string) => void;
 }) {
   const { note, state } = entry;
   const kind = text.kind(note);
   const changed = text.changed(entry);
+  const { t } = useTranslation();
+  const phase = decisionPhaseOf(entry, specEnded);
+  const status =
+    phase && phase !== 'settled' ? t(`agentNotes.decision.phase.${phase}`) : text.status(entry);
+  // A note about the whole Specification now names it even where rows leave the target out.
+  const supporting = phase
+    ? {
+        text: t('agentNotes.decision.rowSupporting', { target: text.target(undefined) }),
+        icon: productIcons.decisionRequest,
+        tone: phase === 'awaiting-owner' ? ('attention' as const) : ('neutral' as const),
+      }
+    : showsTarget || state.fallback
+      ? text.about(state)
+      : undefined;
 
   return (
     <OperationalRow
@@ -65,10 +86,13 @@ export function NoteRow({
       onPrimaryClick={() => onOpen(note.id)}
       selected={selected}
       factsLayout="inline"
-      compactFacts={changed === undefined ? [text.status(entry)] : [text.status(entry), changed]}
-      // A note about the whole Specification now names it even where rows leave the target out.
-      supporting={showsTarget || state.fallback ? text.about(state) : undefined}
-      dataAttributes={{ 'data-agent-note': note.id, 'aria-current': selected ? 'true' : undefined }}
+      compactFacts={changed === undefined ? [status] : [status, changed]}
+      supporting={supporting}
+      dataAttributes={{
+        'data-agent-note': note.id,
+        'aria-current': selected ? 'true' : undefined,
+        ...(phase ? { 'data-decision': phase } : {}),
+      }}
     />
   );
 }

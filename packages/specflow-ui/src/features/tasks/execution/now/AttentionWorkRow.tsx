@@ -33,6 +33,8 @@ export interface AttentionEntry {
   readonly reasonIcon?: IconGlyph;
   readonly action?: AttentionRowAction;
   readonly secondaryAction?: AttentionRowAction;
+  /** The row opens what it names (a decision request's note), as the other Now rows do. */
+  readonly open?: { readonly href: string; readonly onOpen: () => void };
   readonly renderKey: string;
 }
 
@@ -158,6 +160,7 @@ export function AttentionWorkRow({
         />
       }
       commands={commands}
+      {...(entry.open ? { open: entry.open } : {})}
     />
   );
 }

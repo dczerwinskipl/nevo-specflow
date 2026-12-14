@@ -296,6 +296,7 @@ function NotesWorkspace({
       <NewNoteDialog
         open={adding}
         tasks={tasks}
+        {...(busy ? { busy } : {})}
         pending={add.isPending}
         error={add.error}
         onSubmit={submitNew}

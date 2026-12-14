@@ -7,7 +7,6 @@ import {
   Button,
   DescriptionList,
   Icon,
-  InlineNote,
   MarkdownDocument,
   Timeline,
   Typography,
@@ -25,6 +24,7 @@ import { useApplicationCollection } from '../../../app/navigation/ApplicationLoc
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/workspace-section';
+import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
 import { closingEvent, isConflict } from './noteEntries';
 import { refText, type NoteText } from './useNoteText';
 import {
@@ -424,27 +424,7 @@ export function NoteDetails({
         ) : null}
 
         {/* The checkout is held by an agent Turn: why nothing below can be used, before it is. */}
-        {busy && !specEnded ? (
-          <InlineNote tone="attention" icon="circle-alert" data-notes-busy="">
-            <span className="grid gap-1">
-              <span>
-                {busy.work
-                  ? t('agentNotes.decision.busy', { work: busy.work })
-                  : t('agentNotes.decision.busyUnknown')}
-              </span>
-              {busy.sessionId ? (
-                <Link
-                  to="/sessions/$sessionId"
-                  params={{ sessionId: busy.sessionId }}
-                  search={{ collection }}
-                  className={cn(linkClassName, 'font-medium')}
-                >
-                  {t('agentNotes.decision.openSession')}
-                </Link>
-              ) : null}
-            </span>
-          </InlineNote>
-        ) : null}
+        {busy && !specEnded ? <CheckoutBusyNote busy={busy} /> : null}
 
         {specEnded ? (
           <Typography as="p" variant="body-sm" className="text-content-secondary">

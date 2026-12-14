@@ -32,6 +32,8 @@ import {
 import { productIcons } from '../../../shared/product-icons';
 import { focusInitial } from '../../tasks/execution/focusInitial';
 import { ChangeFailure, type NoteDialogTask } from './NoteActionDialog';
+import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
+import type { CheckoutBusy } from '../decisions/decisionRequests';
 import type { NoteAddInput } from './useNoteAdd';
 
 const SPECIFICATION = '-specification';
@@ -44,6 +46,8 @@ export interface NewNoteDialogProps {
   readonly error: Error | null;
   readonly onSubmit: (input: NoteAddInput) => void;
   readonly onOpenChange: (open: boolean) => void;
+  /** An agent Turn holds the checkout: said first, and Add waits (never a refusal after it). */
+  readonly busy?: CheckoutBusy;
 }
 
 /**
@@ -72,6 +76,7 @@ export function NewNoteDialog({ open, pending, onOpenChange, ...props }: NewNote
 
 function NewNoteBody({
   tasks,
+  busy,
   pending,
   error,
   onSubmit,
@@ -92,7 +97,7 @@ function NewNoteBody({
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (pending) {
+    if (pending || busy) {
       return;
     }
 
@@ -131,6 +136,7 @@ function NewNoteBody({
           className="grid gap-5"
           data-new-note-dialog=""
         >
+          {busy ? <CheckoutBusyNote busy={busy} /> : null}
           {error ? <ChangeFailure error={error} /> : null}
           <Field controlId={`${formId}-kind-group`}>
             <Typography as="p" variant="label-md" id={`${formId}-kind`}>
@@ -223,7 +229,12 @@ function NewNoteBody({
         <Button variant="secondary" disabled={pending} onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" form={formId} disabled={pending}>
+        <Button
+          type="submit"
+          form={formId}
+          variant={busy ? 'secondary' : 'primary'}
+          disabled={pending || busy !== undefined}
+        >
           {t('agentNotes.decision.newNote.submit')}
         </Button>
       </DialogFooter>

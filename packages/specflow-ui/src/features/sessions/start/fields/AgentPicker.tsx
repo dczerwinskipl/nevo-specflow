@@ -11,7 +11,7 @@ import {
 } from '../../limits/limitWindows';
 import { useProviderLimits, type ProviderLimitsSource } from '../../limits/useProviderLimits';
 import type { StartCatalogue, StartProvider } from '../catalogue/startCatalogue';
-import { useAgentLimitLayout, type AgentLimitLayout } from '../../limits/useAgentLimitLayout';
+import { useAgentPickerLayout, type AgentPickerLayout } from './useAgentPickerLayout';
 import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
 
 /**
@@ -22,8 +22,8 @@ import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
  *
  * With `limits` each available agent's tile also shows its account's limits (`AgentTileLimits`),
  * read while the picker is shown (`useProviderLimits`) and matched to the catalogue by provider id.
- * Quota rows share duration slots and caption heights across the collection. When the metadata
- * cannot fit beside a label, the entire collection moves it below the labels.
+ * Identity and quota facts share a compact row when their actual content fits the picker. Narrow
+ * hosts keep cards; each card's quota group chooses one or two columns from its available measure.
  */
 export function AgentPicker({
   limits,
@@ -74,19 +74,12 @@ function AgentTiles({
   const now = useNow();
   const { providers } = catalogue;
   const revision = useMemo(() => ({ providers, readings, now }), [providers, readings, now]);
-  const { root, layout } = useAgentLimitLayout(revision);
+  const { root, layout } = useAgentPickerLayout(revision);
   const selections = providers.map((provider) => {
     const reading = readings?.get(provider.id);
 
     return provider.available && reading ? selectLimitWindows(reading, now) : undefined;
   });
-  const windowSeconds = [
-    ...new Set(
-      selections.flatMap(
-        (selection) => selection?.shown.map((entry) => entry.window.windowSeconds) ?? [],
-      ),
-    ),
-  ].sort((a, b) => a - b);
   // No agent is listed: the availability note under the picker says why and offers a recheck.
   if (providers.length === 0) {
     return null;
@@ -94,7 +87,11 @@ function AgentTiles({
 
   return (
     <div ref={groupRef} className="contents">
-      <div ref={root} className="@container min-w-0">
+      <div
+        ref={root}
+        className="@container min-w-0"
+        data-agent-picker-layout={layout.row ? 'rows' : 'cards'}
+      >
         <ChoiceTileGroup aria-labelledby={labelledBy} describedBy={describedBy}>
           {providers.map((provider, index) => (
             <AgentTile
@@ -104,7 +101,6 @@ function AgentTiles({
               checked={providerId === provider.id}
               onSelect={() => onSelect(provider.id)}
               selection={selections[index]}
-              windowSeconds={windowSeconds}
               layout={layout}
               now={now}
               configuration={providerId === provider.id ? selectedConfiguration : undefined}
@@ -122,7 +118,6 @@ function AgentTile({
   checked,
   onSelect,
   selection,
-  windowSeconds,
   layout,
   now,
   configuration,
@@ -132,8 +127,7 @@ function AgentTile({
   checked: boolean;
   onSelect: () => void;
   selection: LimitWindowSelection | undefined;
-  windowSeconds: readonly number[];
-  layout: AgentLimitLayout;
+  layout: AgentPickerLayout;
   now: number;
   configuration?: ReactNode;
 }) {
@@ -158,12 +152,12 @@ function AgentTile({
         </>
       }
       configuration={configuration}
+      compactIdentityWidth={layout.row ? layout.identityWidth : undefined}
       limits={
         selection ? (
           <AgentTileLimits
             selection={selection}
             now={now}
-            windowSeconds={windowSeconds}
             layout={layout}
             descriptionId={limitsId}
           />

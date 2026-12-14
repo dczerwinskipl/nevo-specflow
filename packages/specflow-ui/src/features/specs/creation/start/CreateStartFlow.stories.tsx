@@ -185,7 +185,7 @@ export const AgentFormLimits: Story = {
     await openAgentForm(context);
     const codex = context.canvas.getByRole('radio', { name: 'Codex' });
     await expect(codex).toBeEnabled();
-    await expect(context.canvas.getAllByText('Gemini Models · 5 h')).toHaveLength(1);
+    await expect(context.canvas.getAllByText('Gemini Models')).toHaveLength(1);
   },
 };
 

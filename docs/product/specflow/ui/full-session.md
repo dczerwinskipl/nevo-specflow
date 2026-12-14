@@ -425,6 +425,21 @@ model-search field; the combined-panel alternative is not selected. This shares 
 initialization or launch policy. The Composer's existing compact picker above remains a separate
 context: it never offers provider selection.
 
+**Responsive provider composition (owner accepted, #288).** The shared picker uses compact
+identity/availability rows with limits to the right when its own width fits the known identity rail
+and a readable pair of quota measures. Narrow hosts use the same cards with their facts below the
+header. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
+loading or stale/reset metadata never selects another structural composition. Name and status
+have a predictable gap, without a trailing selection-check gutter.
+
+Inside the limit region, the real captions and metadata decide whether windows fit in two columns
+or stack. Short periods and their percentages share a line; a reset can move to a local next line
+when it cannot fit. A common model group is named once; mixed scopes keep their own group names.
+Every stale window is visibly marked and described to assistive technology. Missing readings are
+never 0% or invented windows. Different window counts, scopes and metadata grow naturally; no empty
+duration rows, reserved settings in unselected cards or artificial equal card heights are added.
+The materials, logos, usage thresholds and availability/admission meanings remain unchanged.
+
 Each start retains its own policy:
 
 - **New Session:** first available provider, model deliberately unselected and provider-default
@@ -463,8 +478,8 @@ full-form alternatives A/B were rejected and are not an implementation target.
   Keep the provider's actual logo, name and availability state. The header uses two icon/content
   tracks with no check glyph or empty trailing column; the selected fill and border identify the
   choice. The logo is centred against the whole header. The name is primary, with a quieter status
-  beside it and aligned to the content's right edge when there is room; the whole header uses two
-  rows when constrained. Providers always occupy separate full-width rows. Only the selected card
+  beside it with a consistent gap in compact rows, and at the header's right edge in narrow cards.
+  Providers always remain separate selectable items. Only the selected card
   owns the Model/Effort line; its additional height is intentional. The card frame stays stable
   across selection, with a native radio/label hit area and a sibling configuration region.
   Responsiveness follows the picker's available container, not the viewport alone. Do not reserve
@@ -475,32 +490,34 @@ full-form alternatives A/B were rejected and are not an implementation target.
   checked**. A check that gave no result (**Check didn't finish**, **Check failed**, **Not
   checked**) is undetermined, not an unavailability: it shows a neutral clock instead of the alert.
 - **Provider limits on the cards.** Each available agent's card shows its current account's limits
-  under the header (`GET /api/session-providers/limits` for the same start, read when the picker
+  beside or under the header (`GET /api/session-providers/limits` for the same start, read when the picker
   appears and again every minute while it is shown, which keeps the Runtime refreshing those
   accounts). The windows are chosen as in Context's Session details: for each window length the
-  most used window, shortest first. A model group's window always names its group ("Gemini Models ·
-  5 h"), so one exhausted group never reads as the whole agent's limit, and nothing ties it to the
+  most used window, shortest first. A model group's window always names its group, once above a
+  wholly shared group or with each mixed-scope window ("Gemini Models · 5 h"), so one exhausted
+  group never reads as the whole agent's limit, and nothing ties it to the
   model chosen below; a model window without a group name is not shown. Each window has its short
   label ("5 h", "7 d"), a neutral percentage and a compact bar. Normal usage uses a neutral bar;
   from 70% the bar uses attention and from 90% danger. These thresholds do not change. From 90% the
-  reset time and percentage form one non-wrapping cluster when the future reset is known
+  reset time joins the percentage when the future reset is known
   ("Sun 09:00 93%"; a reset six or more days ahead, or on today's weekday, also names the date).
-  The tier and reset time follow the shown whole percent. Corresponding slots align by window
-  duration across the cards, not by each provider's array index. If any caption and metadata do not
-  fit, the whole limit set places metadata on a second row; individual times or percentages never
-  wrap independently. An absent duration is not 0% and must not borrow another provider's model-group
-  name. Do not reserve an empty row for an unknown reset. A shown window is stale when the account reading is
+  The tier and reset time follow the shown whole percent. Quota columns align their bars within
+  each local group; extra windows follow in natural order without inventing matching durations on
+  other providers. Actual caption/reset metadata decides whether the whole quota group uses one
+  column or two. When even one column cannot fit the complete cluster, only the reset moves below:
+  the short period and its percent keep their line. A reset time never breaks apart. An absent
+  duration is not 0% and must not borrow another provider's model-group name. Do not reserve an
+  empty row for an unknown reset. A shown window is stale when the account reading is
   stale (the Runtime says so, or its stale time has passed, also while later reads fail and the last
   values stay) or its reset time has passed (it was not read again yet). A window without a stated
   length is not shown (its id is never a label). A refused read (signed out or no longer allowed)
-  removes every value read before. When every shown window is stale
-  the card carries one **Stale** mark, inline at the end of the first window's label (no row of its
-  own, so the bars stay aligned with the other cards); otherwise each stale window carries its own.
+  removes every value read before. Each stale window carries its own visible **Stale** mark beside
+  its label; real metadata can grow naturally without artificial card-height reserves.
   The marks have no tooltip on a card (a tap selects the card): the radio's description says it
   instead, one sentence per window ("Limit 7 days: 93% used, resets Sun 09:00, out of date."). Limits are information only: an exhausted limit never disables
   a card or changes its status. No permission (`NOT_AUTHORIZED`), no data, an unsupported provider,
-  an unavailable agent or a failed read without a retained reading supply no observed usage values;
-  an alignment placeholder must not imply measured zero. Retained readings after a temporary failed
+  an unavailable agent or a failed read without a retained reading supply no observed usage values.
+  No alignment placeholder implies measured zero. Retained readings after a temporary failed
   read follow the staleness rule above. Run with agent and Create with an agent show the same cards with the limits
   of their own start. Keep brand logos and status meaning; the quieter quota treatment does not
   retune the shared Glass material or palette.

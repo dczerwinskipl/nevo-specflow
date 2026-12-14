@@ -4,6 +4,7 @@ import {
   WorkflowExecutionFixture,
   findNowBlock,
 } from '../ProjectWorkflowExecution.stories-support';
+import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 
 /*
  * Run with agent on the routed Full Task page: the Now block's second action and its start dialog,
@@ -80,6 +81,11 @@ export const NewSession: Story = {
     ).toBeVisible();
     await expectFooter(dialog, true);
   },
+};
+
+/** Same routed entry and Runtime query composition, with real provider-limit fixture metadata. */
+export const ProviderLimits: Story = {
+  args: { readProviderLimits: () => Promise.resolve(providerLimitsScenario('nearAndAtLimit')) },
 };
 
 /** The workflow continues the Session that did the step before: read-only, no picker. */

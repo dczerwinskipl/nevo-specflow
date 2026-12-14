@@ -104,6 +104,7 @@ export {
   installDefinitionsForTesting,
   seedCatalogueForTesting,
 } from './definitions/testing-install';
+export { withoutWorkflowGates, withWorkflowGate, workflowGate } from './definitions/testing-gates';
 
 // Internal verification surface for planned lifecycle operations; no transport mutations yet.
 export { previewCloseOperation, type CloseRequest } from './specs/lifecycle';

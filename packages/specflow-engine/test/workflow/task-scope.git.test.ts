@@ -30,9 +30,10 @@ import {
   useAttemptProject,
 } from '../support/agent-attempt-project';
 import { commitStaged, git } from '../support/git-project';
+import { withWorkflowGate, workflowGate } from '../../src/definitions/testing-gates';
 import {
   SEED_BREAKDOWN_WORKFLOW,
-  SEED_DRAFTS_GATE,
+  shippedSeedDefinitionFiles,
 } from '../../src/workflow/operations/operations.test-support';
 
 useAttemptProject('specflow-task-scope-');
@@ -216,10 +217,13 @@ it("keeps a producing step's write of its own draft's task.md", async () => {
  */
 async function gateTheBreakdown(): Promise<void> {
   const definition = join(root, '.nevo', 'definitions', SEED_BREAKDOWN_WORKFLOW);
+  const seed = (await shippedSeedDefinitionFiles())[SEED_BREAKDOWN_WORKFLOW] ?? '';
   const text = await readFile(definition, 'utf8');
-  const produces = '    produces: tasks\n';
-  expect(text).toContain(produces);
-  await writeFile(definition, text.replace(produces, produces + SEED_DRAFTS_GATE));
+  expect(text).not.toContain('id: draft-scopes');
+  await writeFile(
+    definition,
+    withWorkflowGate(text, 'breakdown', workflowGate(seed, 'draft-scopes')),
+  );
   expect(await readFile(definition, 'utf8')).toContain('scope: drafts');
   git(root, 'add', '.nevo/definitions');
   commitStaged(root, 'breakdown drafts gate');

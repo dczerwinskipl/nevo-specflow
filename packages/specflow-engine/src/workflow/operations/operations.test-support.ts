@@ -5,6 +5,7 @@ import { loadDefinitions } from '../../specs/definitions/loader';
 import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
 import { locateSeedDirectory } from '../../definitions/seed';
 import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { withoutWorkflowGates } from '../../definitions/testing-gates';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import { createRecordingMemoryWorkflowStore } from '../state/memory-store.test-support';
 import type { OwnerActor, WorkflowActor, WorkflowSubject } from '../state/model';
@@ -56,34 +57,19 @@ export function restrictTaskTypes(catalogue: ExecutionCatalogue): ExecutionCatal
  */
 export async function seedDefinitionFiles(): Promise<Record<string, string>> {
   const files = await shippedSeedDefinitionFiles();
-  const workflow = files[SEED_BREAKDOWN_WORKFLOW] ?? '';
-  for (const gate of [SEED_DRAFTS_GATE, SEED_BREAKDOWN_NOTES_GATE, SEED_ACCEPTANCE_NOTES_GATE]) {
-    if (!workflow.includes(gate)) {
-      throw new Error(`The shipped Specification workflow no longer declares the gate:\n${gate}`);
-    }
-  }
-
-  files[SEED_BREAKDOWN_WORKFLOW] = workflow
-    .replace(SEED_DRAFTS_GATE + SEED_BREAKDOWN_NOTES_GATE, '')
-    .replace(SEED_ACCEPTANCE_NOTES_GATE, '');
+  files[SEED_BREAKDOWN_WORKFLOW] = withoutWorkflowGates(
+    files[SEED_BREAKDOWN_WORKFLOW] ?? '',
+    SEED_GATE_IDS,
+  );
 
   return files;
 }
 
-/** The seed's `notes` gates (#374): the Breakdown's (after its drafts gate) and the Acceptance's. */
-export const SEED_BREAKDOWN_NOTES_GATE = [
-  '      - id: specification-notes',
-  '        type: notes',
-  '        scope: specification',
-  '',
-].join('\n');
-export const SEED_ACCEPTANCE_NOTES_GATE = [
-  '    exitGates:',
-  '      - id: all-notes',
-  '        type: notes',
-  '        scope: all',
-  '',
-].join('\n');
+/**
+ * The ids of the shipped Specification workflow's gates that {@link seedDefinitionFiles} leaves out:
+ * the Breakdown's drafts gate (#361) and the `notes` gates of the Breakdown and Acceptance (#374).
+ */
+export const SEED_GATE_IDS = ['draft-scopes', 'specification-notes', 'all-notes'] as const;
 
 /** The seed's Specification workflow and its Breakdown's drafts gate (#361), as shipped. */
 export const SEED_BREAKDOWN_WORKFLOW = 'workflow/specification-standard.yaml';

@@ -204,6 +204,7 @@ describe('changeAgentNote', () => {
       open: 0,
       done: 1,
       rejected: 0,
+      decisions: { awaitingOwner: 0, awaitingExecution: 0 },
     });
 
     await setTaskStatus(workflow, {
@@ -214,7 +215,12 @@ describe('changeAgentNote', () => {
       actor: owner,
     });
     const listed = await listAgentNotes(workflow, SPEC, { status: 'open' });
-    expect(listed.counts).toEqual({ open: 1, done: 0, rejected: 0 });
+    expect(listed.counts).toEqual({
+      open: 1,
+      done: 0,
+      rejected: 0,
+      decisions: { awaitingOwner: 0, awaitingExecution: 0 },
+    });
     expect(listed.notes[0]?.state).toMatchObject({
       status: 'open',
       storedStatus: 'done',

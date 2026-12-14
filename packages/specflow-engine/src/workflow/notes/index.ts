@@ -2,10 +2,13 @@ export {
   addAgentNote,
   type AddAgentNoteRequest,
   type AddAgentNoteResult,
+  type AgentNoteOwner,
   type AgentNoteTurn,
+  escalationEventId,
 } from './add';
 export {
   changeAgentNote,
+  decisionFeedback,
   type AgentNoteChanger,
   type ChangeAgentNoteRequest,
   type ChangeAgentNoteResult,

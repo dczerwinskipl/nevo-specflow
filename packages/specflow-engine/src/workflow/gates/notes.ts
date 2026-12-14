@@ -46,11 +46,13 @@ export function gateNotesOf(
 }
 
 /**
- * Whether an open note counts for `notes` gates at all. Every agent note does now; the one place a
- * later kind of note that a gate must not wait for (a decision request, #374 design B) is left out.
+ * Whether an open note counts for `notes` gates at all: every agent note except a decision request
+ * (#328 S2), in either phase. An agent may not resolve or reject a request that waits for the owner,
+ * so a gate waiting for it would hold the agent's step; the completion guard (`WORKFLOW_DECISIONS_OPEN`)
+ * and the Specification's attention cover decision requests instead.
  */
-export function countsForNotesGates(_entry: AgentNoteEntry): boolean {
-  return true;
+export function countsForNotesGates(entry: AgentNoteEntry): boolean {
+  return entry.state.decision === undefined;
 }
 
 /** Whether an open note is in a `notes` gate's scope: about the whole Specification, or any (`all`). */

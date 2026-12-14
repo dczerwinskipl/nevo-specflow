@@ -1,0 +1,237 @@
+import type { AgentNoteChange } from '@nevo/specflow-contracts/documents';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
+import { loadDefinitions } from '../../specs/definitions/loader';
+import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
+import { addAgentNote } from '../notes/add';
+import { changeAgentNote } from '../notes/change';
+import { abandonSpecification } from './abandon';
+import { inspectActions } from './actions';
+import { openDecisionsAtCompletion, type AdvanceContext } from './advance';
+import { finishStep } from './finish';
+import { inspectExecution } from './inspect';
+import {
+  SEED_BREAKDOWN_WORKFLOW,
+  SPEC,
+  claude,
+  memoryDependencies,
+  owner,
+  positionOf,
+  seedDefinitionFiles,
+  seedExecutionCatalogue,
+  specification,
+  specificationWithTasks,
+  startSpecification,
+  type Dependencies,
+} from './operations.test-support';
+import { reevaluateWait } from './reevaluate-wait';
+import { returnToStep } from './return';
+import { setTaskStatus } from './task-status';
+import { ExecutionWorkingSet } from './working-set';
+
+let catalogue: ExecutionCatalogue;
+/** The seed, with the wait for Tasks ending the run `completed` (no Acceptance step after it). */
+let waitCompletes: ExecutionCatalogue;
+
+beforeAll(async () => {
+  catalogue = await seedExecutionCatalogue();
+  const files = await seedDefinitionFiles();
+  files[SEED_BREAKDOWN_WORKFLOW] = (files[SEED_BREAKDOWN_WORKFLOW] ?? '').replace(
+    '        to: { step: acceptance }',
+    '        to: { terminal: completed }',
+  );
+  waitCompletes = resolveExecutionCatalogue(
+    await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+  );
+});
+
+const NOTE = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const byOwner = { kind: 'owner', specId: SPEC, actor: owner } as const;
+
+/** A decision request the owner raised about the Specification. */
+const raise = (dependencies: Dependencies) =>
+  addAgentNote(dependencies, {
+    turn: byOwner,
+    noteId: NOTE,
+    input: { kind: 'issue', title: 'Export scope', body: 'Is the export in scope?', decision: {} },
+  });
+
+const settle = (dependencies: Dependencies, eventId: string, given: AgentNoteChange) =>
+  changeAgentNote(dependencies, { by: byOwner, noteId: NOTE, eventId, change: given });
+
+const cancel = (dependencies: Dependencies, taskId: string) =>
+  setTaskStatus(dependencies, {
+    specId: SPEC,
+    taskId,
+    status: 'cancelled',
+    reason: 'Not needed.',
+    actor: owner,
+  });
+
+describe('the completion guard of decision requests (#328 S2)', () => {
+  it('refuses the owner’s Acceptance while a request is open, in either phase, and passes once settled', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await specificationWithTasks(dependencies);
+    await raise(dependencies);
+    await cancel(dependencies, 'screen');
+    await cancel(dependencies, 'api');
+    expect(await positionOf(dependencies, specification)).toMatchObject({
+      state: 'ready',
+      step: 'acceptance',
+    });
+
+    await startSpecification(dependencies, owner);
+    const accept = () =>
+      finishStep(dependencies, {
+        subject: specification,
+        step: 'acceptance',
+        attempt: 1,
+        input: {},
+        actor: owner,
+      });
+    const finish = async () => (await inspectActions(dependencies, specification)).actions?.finish;
+
+    await expect(accept()).rejects.toMatchObject({
+      code: 'WORKFLOW_DECISIONS_OPEN',
+      openDecisions: [{ noteId: NOTE, title: 'Export scope', phase: 'awaiting-owner' }],
+    });
+    expect((await finish())?.transitions[0]).toMatchObject({
+      unavailable: 'decisions-open',
+      openDecisions: [{ noteId: NOTE, phase: 'awaiting-owner' }],
+    });
+
+    await settle(dependencies, id(1), {
+      kind: 'decide',
+      instruction: 'Keep it out.',
+      route: { kind: 'in-place' },
+    });
+    await expect(accept()).rejects.toMatchObject({
+      code: 'WORKFLOW_DECISIONS_OPEN',
+      openDecisions: [{ phase: 'awaiting-execution' }],
+    });
+
+    await settle(dependencies, id(2), {
+      kind: 'resolve',
+      resolution: 'already-addressed',
+      reason: 'Nothing to change: the export stays out.',
+      decision: id(1),
+    });
+    expect((await finish())?.transitions[0]?.unavailable).toBeUndefined();
+    expect((await accept()).position).toEqual({ state: 'terminal', outcome: 'completed' });
+  });
+
+  it('keeps a wait that would complete in place, lets the Task operation succeed, and settles it once decided', async () => {
+    const dependencies = memoryDependencies(waitCompletes);
+    await specificationWithTasks(dependencies);
+    await raise(dependencies);
+    await cancel(dependencies, 'screen');
+    // The last Task's change succeeds; the Specification stays on its wait.
+    await cancel(dependencies, 'api');
+    const position = await positionOf(dependencies, specification);
+    expect(position).toEqual({ state: 'active', step: 'implementation', attempt: 1 });
+
+    const attention = (await inspectExecution(dependencies, SPEC)).attention;
+    expect(attention.map((item) => item.reason)).toEqual(['decision-required']);
+    expect(attention[0]).toMatchObject({
+      subject: specification,
+      action: 'open-decision',
+      secondaryAction: 'return-to-step',
+      notes: [{ noteId: NOTE, title: 'Export scope' }],
+    });
+
+    const reevaluate = () =>
+      reevaluateWait(dependencies, {
+        specId: SPEC,
+        step: 'implementation',
+        attempt: 1,
+        actor: owner,
+      });
+    await expect(reevaluate()).rejects.toMatchObject({ code: 'WORKFLOW_DECISIONS_OPEN' });
+
+    // Decided in place: nothing in the workflow comes to carry it out (the run would end).
+    await settle(dependencies, id(1), {
+      kind: 'decide',
+      instruction: 'Drop it.',
+      route: { kind: 'in-place' },
+    });
+    expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([
+      expect.objectContaining({ reason: 'decision-unexecuted', action: 'carry-out-decision' }),
+    ]);
+    expect((await inspectActions(dependencies, specification)).decisions?.executor).toEqual({
+      kind: 'none',
+    });
+
+    await settle(dependencies, id(2), {
+      kind: 'resolve',
+      resolution: 'implemented',
+      reason: 'Dropped, as decided.',
+    });
+    expect(await reevaluate()).toMatchObject({ status: 'settled' });
+    expect(await positionOf(dependencies, specification)).toEqual({
+      state: 'terminal',
+      outcome: 'completed',
+    });
+  });
+
+  it('never holds a Return or an abandonment', async () => {
+    const dependencies = memoryDependencies(waitCompletes);
+    await specificationWithTasks(dependencies);
+    await raise(dependencies);
+    await returnToStep(dependencies, {
+      subject: specification,
+      step: 'breakdown',
+      feedback: 'Rework.',
+      actor: owner,
+    });
+    expect(await positionOf(dependencies, specification)).toMatchObject({ step: 'breakdown' });
+
+    // The decision item stays beside the workflow item of a ready step.
+    expect(
+      (await inspectExecution(dependencies, SPEC)).attention.map((item) => item.reason),
+    ).toEqual(['owner-action', 'decision-required']);
+    // The Specification projection carries its workflow item only.
+    expect((await inspectActions(dependencies, specification)).attention?.reason).toBe(
+      'owner-action',
+    );
+
+    await abandonSpecification(dependencies, { specId: SPEC, reason: 'Stopped.', actor: owner });
+    expect(await positionOf(dependencies, specification)).toEqual({
+      state: 'terminal',
+      outcome: 'abandoned',
+    });
+    expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([]);
+  });
+
+  it('gives no decision item when a Specification agent step will carry the decision out', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await startSpecification(dependencies, claude);
+    await raise(dependencies);
+    await settle(dependencies, id(1), {
+      kind: 'decide',
+      instruction: 'Narrow the scope.',
+      route: { kind: 'in-place' },
+    });
+    expect(
+      (await inspectExecution(dependencies, SPEC)).attention.filter((item) =>
+        item.reason.startsWith('decision'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('fails closed when a completion was planned without reading the decision requests', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await startSpecification(dependencies, claude);
+    const context: AdvanceContext = {
+      set: new ExecutionWorkingSet(await dependencies.store.read(SPEC), catalogue),
+      catalogue,
+      at: '2026-12-14T10:00:00.000Z',
+    };
+
+    expect(() => openDecisionsAtCompletion(context)).toThrow(
+      expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error,
+    );
+  });
+});

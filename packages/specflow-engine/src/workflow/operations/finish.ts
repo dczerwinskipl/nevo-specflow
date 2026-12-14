@@ -35,7 +35,9 @@ import { assertAgentAuthority, assertSameSession, finishDigest } from './actors'
 import {
   advance,
   applyEffects,
+  assertNoOpenDecisionsAtCompletion,
   assertNoOpenTasksAtCompletion,
+  completionDecisions,
   continuationOf,
   settleWait,
   waitDecision,
@@ -264,10 +266,12 @@ export async function planFinish(
     assertNotBoundAttempt(loaded.run, request, options);
   }
 
+  const decisions = await completionDecisions(dependencies.store, dependencies.catalogue, snapshot);
   const context: AdvanceContext = {
     set: new ExecutionWorkingSet(snapshot, dependencies.catalogue),
     catalogue: dependencies.catalogue,
     at: isoNow(dependencies),
+    ...(decisions !== undefined ? { decisions } : {}),
   };
   const decision = decide(loaded.definition, loaded.run, finishCommand(request, context.at));
   if (decision.replayed) {
@@ -477,8 +481,11 @@ export async function completeFinish(
   }
 
   // Open Tasks refuse a completion first (no gate would help), judged on the planned Tasks: the
-  // finish's own drafts, decisions and effects count. `advance` asks the same rule again.
+  // finish's own drafts, decisions and effects count. `advance` asks the same rule again. Open
+  // decision requests next (#328 S2), on the same planned Tasks (a cancelled Task reopens a request
+  // carried out as that Task).
   assertNoOpenTasksAtCompletion(context, subject, transition.target);
+  assertNoOpenDecisionsAtCompletion(context, subject, transition.target);
 
   // The authoritative check of the exit gates, after every input rule, on nothing written yet (the
   // change above is only planned). A repeated finish never evaluates them again.

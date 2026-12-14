@@ -1,0 +1,513 @@
+import type { AgentNoteChange, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import type { ExecutionCatalogue } from '../definitions/catalogue';
+import { countsForNotesGates } from '../gates/notes';
+import { inspectActions } from '../operations/actions';
+import type { OwnerChangeEvent } from '../operations/post-actions';
+import {
+  SPEC,
+  claude,
+  memoryDependencies,
+  owner,
+  positionOf,
+  runToBreakdown,
+  seedExecutionCatalogue,
+  specification,
+  specificationWithTasks,
+  startSpecification,
+} from '../operations/operations.test-support';
+import { setTaskStatus } from '../operations/task-status';
+import type { AgentActor } from '../state/model';
+import type { ExecutionChange } from '../state/store';
+import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
+import { addAgentNote, escalationEventId, type AgentNoteOwner } from './add';
+import { changeAgentNote, type AgentNoteChanger } from './change';
+import { listAgentNotes, readAgentNote } from './read';
+
+let catalogue: ExecutionCatalogue;
+
+beforeAll(async () => {
+  catalogue = await seedExecutionCatalogue();
+});
+
+const NOTE = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const writer: AgentActor = {
+  class: 'agent',
+  details: { archetype: 'spec-writer', provider: 'claude', model: 'opus', sessionId: 's-chat' },
+};
+const bySession: AgentNoteChanger = {
+  kind: 'session',
+  specId: SPEC,
+  sessionId: 's-chat',
+  actor: writer,
+};
+const byOwner: AgentNoteOwner = { kind: 'owner', specId: SPEC, actor: owner };
+const question = {
+  kind: 'issue' as const,
+  title: 'Scope of the export',
+  body: 'The export needs a new Task the approved breakdown does not have.',
+};
+
+/** A memory workflow whose owner changes are recorded, with the Specification at `at`. */
+async function workflowAt(at: 'requirements' | 'breakdown' | 'implementation' = 'requirements') {
+  const workflow = memoryDependencies(catalogue);
+  const ownerChanges: OwnerChangeEvent[] = [];
+  const dependencies = {
+    ...workflow,
+    postActions: {
+      afterStepFinished: () => Promise.resolve([]),
+      afterOwnerChange: (event: OwnerChangeEvent) => {
+        ownerChanges.push(event);
+
+        return Promise.resolve([]);
+      },
+    },
+  };
+  if (at === 'requirements') {
+    await startSpecification(workflow, claude);
+  } else if (at === 'breakdown') {
+    await runToBreakdown(workflow);
+  } else {
+    await specificationWithTasks(workflow);
+  }
+
+  return { workflow: dependencies, ownerChanges };
+}
+
+const change = (
+  workflow: Parameters<typeof changeAgentNote>[0],
+  eventId: string,
+  given: AgentNoteChange,
+  by: AgentNoteChanger = byOwner,
+  noteId = NOTE,
+) => changeAgentNote(workflow, { by, noteId, eventId, change: given });
+
+const decideInPlace: AgentNoteChange = {
+  kind: 'decide',
+  instruction: '  Add a Task for the export.  ',
+  route: { kind: 'in-place' },
+};
+
+/** A decision request raised by a Session (`notes add --decision`). */
+async function raised(workflow: Parameters<typeof addAgentNote>[0], recommendedReturn?: string) {
+  return addAgentNote(workflow, {
+    turn: bySession,
+    noteId: NOTE,
+    input: {
+      ...question,
+      decision: recommendedReturn !== undefined ? { recommendedReturn } : {},
+    },
+  });
+}
+
+describe('decision requests (#328 S2)', () => {
+  it('raises a decision request with its escalation in one change, always about the Specification', async () => {
+    const { workflow } = await workflowAt('breakdown');
+    const applied: ExecutionChange[] = [];
+    const spied = {
+      ...workflow,
+      store: {
+        ...workflow.store,
+        apply: (specId: string, given: ExecutionChange) => {
+          applied.push(given);
+
+          return workflow.store.apply(specId, given);
+        },
+      },
+    };
+
+    const added = await raised(spied, 'solution');
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({
+      operationId: NOTE,
+      notes: [{ id: NOTE, schemaVersion: 1 }],
+      noteEvents: [
+        {
+          id: escalationEventId(NOTE),
+          schemaVersion: 2,
+          author: { kind: 'session', sessionId: 's-chat' },
+          change: {
+            kind: 'escalate',
+            reason: question.body,
+            recommendedReturn: 'solution',
+            stepTitle: 'Design the solution',
+          },
+        },
+      ],
+    });
+    expect(added.escalation?.id).toBe(escalationEventId(NOTE));
+
+    const entry = await readAgentNote(workflow, SPEC, NOTE);
+    expect(entry.state).toMatchObject({
+      status: 'open',
+      target: {},
+      decision: {
+        phase: 'awaiting-owner',
+        escalation: { recommendedReturn: { step: 'solution', title: 'Design the solution' } },
+      },
+    });
+    expect(countsForNotesGates(entry)).toBe(false);
+    expect(
+      (await listAgentNotes(workflow, SPEC, { decision: 'awaiting-owner' })).notes,
+    ).toHaveLength(1);
+    expect((await listAgentNotes(workflow, SPEC)).counts.decisions).toEqual({
+      awaitingOwner: 1,
+      awaitingExecution: 0,
+    });
+
+    // The same request again is the same note; with another recommendation it is another one.
+    expect((await raised(workflow, 'solution')).kind).toBe('replayed');
+    await expect(raised(workflow, 'requirements')).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_EXISTS',
+    });
+  });
+
+  it('refuses a Task target, and a checkpoint the run has not reached or does not declare', async () => {
+    const { workflow } = await workflowAt('requirements');
+    const add = (input: Parameters<typeof addAgentNote>[1]['input']) =>
+      addAgentNote(workflow, { turn: bySession, noteId: NOTE, input });
+
+    await expect(add({ ...question, targetTaskId: 'api', decision: {} })).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+    });
+    await expect(
+      add({ ...question, decision: { recommendedReturn: 'breakdown' } }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_RETURN_NOT_ALLOWED',
+      message: expect.stringContaining('requirements') as unknown,
+    });
+    await expect(
+      add({ ...question, decision: { recommendedReturn: 'acceptance' } }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_RETURN_NOT_ALLOWED' });
+    expect((await listAgentNotes(workflow, SPEC)).notes).toEqual([]);
+  });
+
+  it('lets the owner add an ordinary note or a decision request, without a recommendation', async () => {
+    const { workflow, ownerChanges } = await workflowAt('breakdown');
+    const ordinary = await addAgentNote(workflow, {
+      turn: byOwner,
+      noteId: id(1),
+      input: question,
+    });
+    expect(ordinary.note).toMatchObject({
+      schemaVersion: 2,
+      source: { kind: 'owner', actorId: 'owner', trust: 'local' },
+    });
+    expect(ordinary.note.actor).toBeUndefined();
+    expect(ordinary.escalation).toBeUndefined();
+
+    const request = await addAgentNote(workflow, {
+      turn: byOwner,
+      noteId: id(2),
+      input: { ...question, decision: {} },
+    });
+    expect(request.escalation?.author).toEqual({ kind: 'owner', actorId: 'owner', trust: 'local' });
+    expect(ownerChanges.map((event) => [event.phrase, event.operationIds])).toEqual([
+      ['add a note', [id(1)]],
+      ['add a decision request', [id(2)]],
+    ]);
+    expect(
+      (
+        await addAgentNote(workflow, {
+          turn: byOwner,
+          noteId: id(2),
+          input: { ...question, decision: {} },
+        })
+      ).kind,
+    ).toBe('replayed');
+    expect(ownerChanges).toHaveLength(2);
+    await expect(
+      addAgentNote(workflow, {
+        turn: byOwner,
+        noteId: id(3),
+        input: { ...question, decision: { recommendedReturn: 'solution' } },
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+  });
+
+  it('escalates an existing open note once, never a closed one, and never moves a decision request', async () => {
+    const { workflow } = await workflowAt('breakdown');
+    await workflow.store.apply(SPEC, { notes: [agentNote(NOTE, '2026-12-10T08:00:00.000Z')] });
+
+    const escalated = await change(
+      workflow,
+      id(1),
+      { kind: 'escalate', reason: ' Needs a scope change. ', recommendedReturn: 'breakdown' },
+      bySession,
+    );
+    expect(escalated.event).toMatchObject({
+      schemaVersion: 2,
+      change: {
+        kind: 'escalate',
+        reason: 'Needs a scope change.',
+        stepTitle: 'Break the solution down',
+      },
+    });
+    expect(escalated.entry.state.decision?.phase).toBe('awaiting-owner');
+    await expect(
+      change(workflow, id(2), { kind: 'escalate', reason: 'Again.' }, bySession),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
+    await expect(
+      change(workflow, id(2), { kind: 'retarget', targetTaskId: null }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
+
+    const other = '1c0b9d8e-7f6a-4b5c-8d3e-2f1a0b9c8d7e';
+    await workflow.store.apply(SPEC, { notes: [agentNote(other, '2026-12-10T08:00:00.000Z')] });
+    await change(workflow, id(3), { kind: 'reject', reason: 'Duplicate.' }, byOwner, other);
+    await expect(
+      change(workflow, id(4), { kind: 'escalate', reason: 'Now.' }, bySession, other),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
+  });
+
+  it('keeps every decision with the owner: an agent never decides, rejects or resolves one that waits', async () => {
+    const { workflow } = await workflowAt('breakdown');
+    await raised(workflow);
+    const resolve: AgentNoteChange = {
+      kind: 'resolve',
+      resolution: 'implemented',
+      reason: 'Done.',
+    };
+
+    for (const given of [
+      decideInPlace,
+      resolve,
+      { kind: 'reject', reason: 'Not needed.' } as const,
+    ]) {
+      await expect(change(workflow, id(1), given, bySession)).rejects.toMatchObject({
+        code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+      });
+    }
+
+    // The owner may settle it in one step, naming no decision.
+    const settled = await change(workflow, id(1), { ...resolve, reason: 'Decided and done.' });
+    expect(settled.entry.state.status).toBe('done');
+    expect(settled.entry.state.decision?.phase).toBeUndefined();
+  });
+
+  it('lets an agent carry out the current decision only, and the owner change it', async () => {
+    const { workflow, ownerChanges } = await workflowAt('breakdown');
+    await raised(workflow);
+    const decided = await change(workflow, id(1), decideInPlace);
+    expect(decided.event).toMatchObject({
+      schemaVersion: 2,
+      change: { instruction: 'Add a Task for the export.', route: { kind: 'in-place' } },
+    });
+    expect(decided.entry.state.decision).toMatchObject({
+      phase: 'awaiting-execution',
+      current: { eventId: id(1), instruction: 'Add a Task for the export.' },
+    });
+    expect(ownerChanges.at(-1)?.phrase).toBe('decide on an agent note');
+
+    // The owner changes the decision: the first one is replaced.
+    await change(workflow, id(2), { ...decideInPlace, instruction: 'Extend the API Task.' });
+    const resolve = (decision?: string): AgentNoteChange => ({
+      kind: 'resolve',
+      resolution: 'implemented',
+      reason: 'Extended the breakdown.',
+      ...(decision !== undefined ? { decision } : {}),
+    });
+    await expect(change(workflow, id(3), resolve(), bySession)).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(id(2)) as unknown,
+    });
+    await expect(change(workflow, id(3), resolve(id(1)), bySession)).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_STATE_INVALID',
+      message: expect.stringContaining('replaced') as unknown,
+    });
+
+    const carried = await change(workflow, id(3), resolve(id(2)), bySession);
+    expect(carried.event.schemaVersion).toBe(2);
+    expect(carried.entry.state).toMatchObject({
+      status: 'done',
+      decision: { current: { eventId: id(2) } },
+    });
+
+    // Carried out insufficiently: an agent reopens it, and it waits for execution again.
+    const reopened = await change(
+      workflow,
+      id(4),
+      { kind: 'reopen', reason: 'The Task misses the CSV case.' },
+      bySession,
+    );
+    expect(reopened.entry.state.decision?.phase).toBe('awaiting-execution');
+
+    // The owner declines it: the decision is gone, and an agent may not reopen it.
+    await change(workflow, id(5), { kind: 'reject', reason: 'Out of scope after all.' });
+    await expect(
+      change(workflow, id(6), { kind: 'reopen', reason: 'Still needed.' }, bySession),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
+    const reopenedByOwner = await change(workflow, id(6), { kind: 'reopen', reason: 'Needed.' });
+    expect(reopenedByOwner.entry.state.decision?.phase).toBe('awaiting-owner');
+  });
+
+  it('waits for the owner again when parallel histories hold different decisions', async () => {
+    const { workflow } = await workflowAt('breakdown');
+    await raised(workflow);
+    const escalation = escalationEventId(NOTE);
+    const decide = (eventId: string, at: string, instruction: string): AgentNoteEvent => ({
+      ...agentNoteEvent(
+        eventId,
+        NOTE,
+        at,
+        { kind: 'decide', instruction, route: { kind: 'in-place' } },
+        escalation,
+      ),
+      schemaVersion: 2,
+    });
+    // Two checkouts each recorded a decision on the same head; a merge brings both.
+    await workflow.store.apply(SPEC, {
+      noteEvents: [
+        decide(id(1), '2026-12-10T09:00:00.000Z', 'Add a Task.'),
+        decide(id(2), '2026-12-10T09:05:00.000Z', 'Drop the export.'),
+      ],
+    });
+
+    const entry = await readAgentNote(workflow, SPEC, NOTE);
+    expect(entry.state.decision).toMatchObject({
+      phase: 'awaiting-owner',
+      conflict: { decisions: [id(1), id(2)] },
+    });
+    expect(entry.state.decision?.current).toBeUndefined();
+    // Never decided by time: neither one is carried out.
+    for (const decision of [id(1), id(2)]) {
+      await expect(
+        change(
+          workflow,
+          id(3),
+          { kind: 'resolve', resolution: 'implemented', reason: 'Done.', decision },
+          bySession,
+        ),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
+    }
+
+    // The owner's next decision joins the history and is current.
+    const joined = await change(workflow, id(3), decideInPlace);
+    expect(joined.event.supersedes).toEqual([id(1)]);
+    expect(joined.entry.state.decision).toMatchObject({
+      phase: 'awaiting-execution',
+      current: { eventId: id(3) },
+    });
+    expect(joined.entry.state.decision?.conflict).toBeUndefined();
+  });
+
+  it('reads a decision carried out as a Task open again once that Task is cancelled', async () => {
+    const { workflow } = await workflowAt('implementation');
+    await raised(workflow);
+    await change(workflow, id(1), decideInPlace);
+    const carried = await change(
+      workflow,
+      id(2),
+      {
+        kind: 'resolve',
+        resolution: 'task-updated',
+        taskId: 'api',
+        reason: 'The API Task covers the export.',
+        decision: id(1),
+      },
+      bySession,
+    );
+    expect(carried.entry.state.status).toBe('done');
+
+    await setTaskStatus(workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      status: 'cancelled',
+      reason: 'Not needed.',
+      actor: owner,
+    });
+    const entry = await readAgentNote(workflow, SPEC, NOTE);
+    expect(entry.state).toMatchObject({
+      status: 'open',
+      target: {},
+      decision: { phase: 'awaiting-execution', current: { eventId: id(1) } },
+    });
+    expect(entry.state.fallback).toBeUndefined();
+  });
+
+  describe('decide with a return', () => {
+    const toSolution: AgentNoteChange = {
+      kind: 'decide',
+      instruction: 'Design the export as a separate service.',
+      route: { kind: 'return', step: 'solution' },
+    };
+
+    it('records the decision and the return in one change, with the instruction as feedback', async () => {
+      const { workflow, ownerChanges } = await workflowAt('breakdown');
+      await raised(workflow, 'solution');
+      const applied: ExecutionChange[] = [];
+      const spied = {
+        ...workflow,
+        store: {
+          ...workflow.store,
+          apply: (specId: string, given: ExecutionChange) => {
+            applied.push(given);
+
+            return workflow.store.apply(specId, given);
+          },
+        },
+      };
+
+      const decided = await change(spied, id(1), toSolution);
+      expect(applied).toHaveLength(1);
+      expect(applied[0]?.noteEvents).toEqual([decided.event]);
+      expect(applied[0]?.specification).toBeDefined();
+      expect(applied[0]?.operationId).toBe(id(1));
+      expect(decided.event.change).toMatchObject({ stepTitle: 'Design the solution' });
+      expect(decided.entry.state.decision).toMatchObject({
+        phase: 'awaiting-execution',
+        current: { route: { kind: 'return', step: 'solution', title: 'Design the solution' } },
+      });
+      expect(await positionOf(workflow, specification)).toMatchObject({
+        state: 'ready',
+        step: 'solution',
+      });
+      const projection = await inspectActions(workflow, specification);
+      expect(projection.handoff?.feedback).toBe(
+        `Owner decision on note ${NOTE} "${question.title}": Design the export as a separate service.`,
+      );
+      expect(ownerChanges.at(-1)).toMatchObject({
+        operationIds: [id(1)],
+        phrase: 'decide on an agent note and return to step solution',
+      });
+      expect((await change(workflow, id(1), toSolution)).kind).toBe('replayed');
+    });
+
+    it('writes nothing for a checkpoint the run cannot return to', async () => {
+      const { workflow } = await workflowAt('requirements');
+      await raised(workflow);
+      await expect(change(workflow, id(1), toSolution)).rejects.toMatchObject({
+        code: 'WORKFLOW_RETURN_NOT_ALLOWED',
+      });
+      expect((await readAgentNote(workflow, SPEC, NOTE)).events).toHaveLength(1);
+      expect(await positionOf(workflow, specification)).toMatchObject({ step: 'requirements' });
+    });
+  });
+
+  it('projects the checkpoints and who carries out a decision', async () => {
+    const { workflow } = await workflowAt('implementation');
+    const projection = await inspectActions(workflow, specification);
+    expect(projection.decisions).toEqual({
+      returns: [
+        { step: 'requirements', title: 'Gather requirements', label: 'Back to requirements' },
+        {
+          step: 'specification',
+          title: 'Write the Specification',
+          label: 'Back to the Specification',
+        },
+        { step: 'solution', title: 'Design the solution', label: 'Back to the solution' },
+        { step: 'breakdown', title: 'Break the solution down', label: 'Add or change Tasks' },
+      ],
+      // The wait leads to Acceptance, which only a person does.
+      executor: { kind: 'none', until: { step: 'acceptance', title: 'Acceptance' } },
+    });
+
+    const { workflow: early } = await workflowAt('breakdown');
+    expect((await inspectActions(early, specification)).decisions?.executor).toEqual({
+      kind: 'step',
+      step: 'breakdown',
+      title: 'Break the solution down',
+    });
+  });
+});

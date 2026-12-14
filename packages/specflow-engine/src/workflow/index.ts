@@ -333,13 +333,23 @@ export {
   readAgentNote,
   type AddAgentNoteRequest,
   type AddAgentNoteResult,
+  decisionFeedback,
+  escalationEventId,
   type AgentNoteChanger,
   type AgentNoteFilter,
   type AgentNoteList,
+  type AgentNoteOwner,
   type AgentNoteTurn,
   type ChangeAgentNoteRequest,
   type ChangeAgentNoteResult,
 } from './notes';
+export { DecisionsOpenError, openDecisionsOf, type OpenDecision } from './state/decision-requests';
+export {
+  decisionFactsOf,
+  type DecisionExecutor,
+  type DecisionFacts,
+  type DecisionReturn,
+} from './operations/decision-facts';
 export {
   assertAgentDraftTask,
   createTask,

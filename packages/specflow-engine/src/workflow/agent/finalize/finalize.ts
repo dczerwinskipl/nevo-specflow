@@ -14,7 +14,7 @@ import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { planFinish, type FinishStepResult } from '../../operations/finish';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import type { PostActionResult } from '../../operations/post-actions';
-import { planReturn } from '../../operations/return';
+import { planReturn, returnDecisions } from '../../operations/return';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { ExecutionSnapshot, WorkflowStore } from '../../state/store';
 import {
@@ -524,12 +524,18 @@ async function publishReturn(
       mismatch(`The attempt ${journal.step}#${String(journal.attempt)} has ended already.`);
     }
 
-    const plan = planReturn(workflow, snapshot, {
+    const returning = {
       subject: journal.subject,
       step: request.step,
       ...(request.feedback !== undefined ? { feedback: request.feedback } : {}),
       actor: request.actor,
-    });
+    };
+    const plan = planReturn(
+      workflow,
+      snapshot,
+      returning,
+      await returnDecisions(workflow, snapshot, returning),
+    );
     await store.apply(journal.subject.specId, plan.change);
     await dependencies.finalize.faults?.('step-published');
 

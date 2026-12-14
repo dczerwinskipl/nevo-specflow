@@ -2,7 +2,7 @@ import { activeAttempt } from '@nevo/workflow';
 
 import { WorkflowError } from '../../errors';
 import { loadSubject } from '../../operations/loaded-execution';
-import { planReturn } from '../../operations/return';
+import { planReturn, returnDecisions } from '../../operations/return';
 import type { ExecutionSnapshot } from '../../state/store';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
@@ -69,12 +69,18 @@ export async function settleOwnerOutcome(
 
   // The claim settled, and no finalize applied the request (it was abandoned before dispatch).
   try {
-    const plan = planReturn(workflow, snapshot, {
+    const returning = {
       subject: journal.subject,
       step: request.step,
       ...(request.feedback !== undefined ? { feedback: request.feedback } : {}),
       actor: request.actor,
-    });
+    };
+    const plan = planReturn(
+      workflow,
+      snapshot,
+      returning,
+      await returnDecisions(workflow, snapshot, returning),
+    );
     await workflow.store.apply(journal.subject.specId, plan.change);
 
     return await publish(dependencies, {

@@ -1,12 +1,15 @@
 import { Type, type Static } from 'typebox';
 
 import {
+  AddAgentNoteInputSchema,
   AgentNoteCountsSchema,
   AgentNoteEntrySchema,
   AgentNoteEventIdSchema,
   AgentNoteIdSchema,
   AgentNoteStateSchema,
   AGENT_NOTES_LIST_MAX,
+  DecideAgentNoteInputSchema,
+  EscalateAgentNoteInputSchema,
   RejectAgentNoteInputSchema,
   ReopenAgentNoteInputSchema,
   ResolveAgentNoteInputSchema,
@@ -67,6 +70,17 @@ export const AgentNoteListQuerySchema = Type.Object(
     ),
     targetTaskId: Type.Optional(TaskIdSchema),
     scope: Type.Optional(Type.Literal('specification')),
+    /**
+     * Only decision requests (#328 S2): open ones waiting for the owner (`awaiting-owner`), open ones
+     * decided and not carried out yet (`awaiting-execution`), or every decision request (`any`).
+     */
+    decision: Type.Optional(
+      Type.Union([
+        Type.Literal('awaiting-owner'),
+        Type.Literal('awaiting-execution'),
+        Type.Literal('any'),
+      ]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -145,3 +159,49 @@ export const RetargetAgentNoteBodySchema = Type.Object(
   { additionalProperties: false },
 );
 export type RetargetAgentNoteBody = Static<typeof RetargetAgentNoteBodySchema>;
+export const EscalateAgentNoteBodySchema = Type.Object(
+  { requestId: RequestIdSchema, ...EscalateAgentNoteInputSchema.properties },
+  { additionalProperties: false },
+);
+export type EscalateAgentNoteBody = Static<typeof EscalateAgentNoteBodySchema>;
+export const DecideAgentNoteBodySchema = Type.Object(
+  { requestId: RequestIdSchema, ...DecideAgentNoteInputSchema.properties },
+  { additionalProperties: false },
+);
+export type DecideAgentNoteBody = Static<typeof DecideAgentNoteBodySchema>;
+
+/**
+ * The owner's new note (#328 S2): an ordinary note, or with `decision` a decision request about the
+ * whole Specification (no `targetTaskId`, no recommended checkpoint: the owner decides it). The note
+ * id is derived from the Specification and `requestId`, so the same request again is the same note.
+ */
+export const AddOwnerAgentNoteBodySchema = Type.Object(
+  {
+    requestId: RequestIdSchema,
+    kind: AddAgentNoteInputSchema.properties.kind,
+    title: AddAgentNoteInputSchema.properties.title,
+    body: AddAgentNoteInputSchema.properties.body,
+    targetTaskId: AddAgentNoteInputSchema.properties.targetTaskId,
+    refs: AddAgentNoteInputSchema.properties.refs,
+    decision: Type.Optional(Type.Object({}, { additionalProperties: false })),
+  },
+  { additionalProperties: false },
+);
+export type AddOwnerAgentNoteBody = Static<typeof AddOwnerAgentNoteBodySchema>;
+
+/**
+ * The owner's new note: `recorded` or `replayed` (the same request again), with the note and its
+ * state, the commit state of its document operation where recorded, and the owner's commit
+ * (`postActions`) with automatic commits off.
+ */
+export const AddOwnerAgentNoteResultSchema = Type.Object(
+  {
+    noteId: AgentNoteIdSchema,
+    kind: Type.Union([Type.Literal('recorded'), Type.Literal('replayed')]),
+    note: AgentNoteEntrySchema,
+    commit: Type.Optional(CommitInfoSchema),
+    postActions: Type.Optional(Type.Array(PostActionResultSchema)),
+  },
+  { $id: 'AddOwnerAgentNoteResult', additionalProperties: false },
+);
+export type AddOwnerAgentNoteResult = Static<typeof AddOwnerAgentNoteResultSchema>;

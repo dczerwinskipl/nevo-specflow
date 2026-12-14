@@ -3,9 +3,14 @@ import { decide, type RunPosition } from '@nevo/workflow';
 import { WorkflowError } from '../errors';
 import { assertFeedback } from '../input-schema';
 import type { OwnerActor, WorkflowSubject } from '../state/model';
-import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../state/store';
+import {
+  ownOperationIds,
+  type AgentNoteFiles,
+  type ExecutionChange,
+  type ExecutionSnapshot,
+} from '../state/store';
 import { assertOwner } from './actors';
-import { advance, applyEffects, type AdvanceContext } from './advance';
+import { advance, applyEffects, completionDecisions, type AdvanceContext } from './advance';
 import {
   isoNow,
   loadSubject,
@@ -79,10 +84,12 @@ export function returnToStep(
   return operation(async () => {
     const { result, operationIds } = await dependencies.serialize(async () => {
       assertOwner(request.actor, 'returns a run to an earlier step');
+      const snapshot = await dependencies.store.read(request.subject.specId);
       const plan = planReturn(
         dependencies,
-        await dependencies.store.read(request.subject.specId),
+        snapshot,
         request,
+        await returnDecisions(dependencies, snapshot, request),
       );
       const applied = await dependencies.store.apply(request.subject.specId, plan.change);
 
@@ -91,6 +98,20 @@ export function returnToStep(
 
     return withReturnCommitted(dependencies, request, result, operationIds);
   });
+}
+
+/**
+ * The notes a return's plan needs (`planReturn`): read only when its target may complete the
+ * Specification (a wait step that settles at once), inside the caller's `serialize` section.
+ */
+export function returnDecisions(
+  dependencies: Pick<WorkflowDependencies, 'store' | 'catalogue'>,
+  snapshot: ExecutionSnapshot,
+  request: Pick<ReturnToStepInput, 'subject' | 'step'>,
+): Promise<AgentNoteFiles | undefined> {
+  return request.subject.kind === 'specification'
+    ? completionDecisions(dependencies.store, dependencies.catalogue, snapshot, [request.step])
+    : Promise.resolve(undefined);
 }
 
 /** A return planned on a snapshot, nothing written: the one change that records it, and its result. */
@@ -108,6 +129,8 @@ export function planReturn(
   dependencies: WorkflowDependencies,
   snapshot: ExecutionSnapshot,
   request: ReturnToStepInput,
+  /** {@link returnDecisions}: a return to a wait step may settle it to `completed`. */
+  decisions?: AgentNoteFiles,
 ): ReturnPlan {
   assertOwner(request.actor, 'returns a run to an earlier step');
   const { subject } = request;
@@ -128,6 +151,7 @@ export function planReturn(
     set: new ExecutionWorkingSet(snapshot, dependencies.catalogue),
     catalogue: dependencies.catalogue,
     at: isoNow(dependencies),
+    ...(decisions !== undefined ? { decisions } : {}),
   };
   const decision = decide(loaded.definition, loaded.run, {
     kind: 'return',

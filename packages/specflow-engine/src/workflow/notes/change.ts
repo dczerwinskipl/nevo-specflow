@@ -1,14 +1,20 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import { activeAttempt } from '@nevo/workflow';
+
 import {
+  AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_EVENTS_PER_NOTE_MAX,
   AGENT_NOTE_TASK_RESOLUTIONS,
   AgentNoteChangeSchema,
   isAgentNoteRefPath,
+  isDecisionEventChange,
   type AgentNoteChange,
   type AgentNoteEvent,
+  type AgentNoteEventChange,
   type AgentNoteEventAuthor,
+  type AgentNoteDecisionState,
   type AgentNoteRef,
 } from '@nevo/specflow-contracts/documents';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
@@ -17,9 +23,11 @@ import { Value } from 'typebox/value';
 import { WorkflowError } from '../errors';
 import { isoNow, type WorkflowDependencies } from '../operations/loaded-execution';
 import type { PostActionResult } from '../operations/post-actions';
-import type { OwnerActor } from '../state/model';
-import { ownOperationIds } from '../state/store';
-import { attemptSource, type AgentNoteTurn } from './add';
+import { assertDecisionReturn } from '../operations/decision-facts';
+import { planReturn, returnDecisions } from '../operations/return';
+import { agentAttemptBindingOf, type OwnerActor } from '../state/model';
+import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../state/store';
+import { attemptSource, type AgentNoteOwner, type AgentNoteTurn } from './add';
 import {
   eventsByNote,
   FALLBACK_WORDS,
@@ -34,8 +42,7 @@ import {
  * host's binding, as for `notes add`), or the owner in person (the Runtime's authenticated subject,
  * the CLI's local OS user).
  */
-export type AgentNoteChanger =
-  AgentNoteTurn | { readonly kind: 'owner'; readonly specId: string; readonly actor: OwnerActor };
+export type AgentNoteChanger = AgentNoteTurn | AgentNoteOwner;
 
 export interface ChangeAgentNoteRequest {
   readonly by: AgentNoteChanger;
@@ -131,6 +138,7 @@ function normalizedChange(change: AgentNoteChange): AgentNoteChange {
         reason: requiredReason(change.reason),
         ...(change.taskId !== undefined ? { taskId: change.taskId } : {}),
         ...(refs !== undefined ? { refs } : {}),
+        ...(change.decision !== undefined ? { decision: change.decision } : {}),
       };
     }
 
@@ -155,6 +163,53 @@ function normalizedChange(change: AgentNoteChange): AgentNoteChange {
         ...(reason !== undefined && reason.length > 0 ? { reason } : {}),
       };
     }
+
+    case 'escalate':
+      return {
+        kind: 'escalate',
+        reason: requiredReason(change.reason),
+        ...(change.recommendedReturn !== undefined
+          ? { recommendedReturn: change.recommendedReturn }
+          : {}),
+      };
+    case 'decide': {
+      const instruction = change.instruction.trim();
+      if (instruction.length === 0) {
+        invalid(
+          'Give the instruction of the decision: what the agent that carries it out is to do.',
+        );
+      }
+
+      return {
+        kind: 'decide',
+        instruction,
+        route:
+          change.route.kind === 'return'
+            ? { kind: 'return', step: change.route.step }
+            : { kind: 'in-place' },
+      };
+    }
+  }
+}
+
+/** The change as requested: a stored change without the Engine's title snapshots. */
+export function requestedChange(change: AgentNoteEventChange): AgentNoteChange {
+  switch (change.kind) {
+    case 'resolve': {
+      const { taskTitle: _title, ...given } = change;
+
+      return given;
+    }
+
+    case 'escalate':
+    case 'decide': {
+      const { stepTitle: _title, ...given } = change;
+
+      return given;
+    }
+
+    default:
+      return change;
   }
 }
 
@@ -171,13 +226,8 @@ function sameChange(event: AgentNoteEvent, by: AgentNoteChanger, change: AgentNo
           author.attemptId === by.attemptId &&
           author.sessionId === by.sessionId;
 
-  // The Task title a resolution stored is the Engine's snapshot, not part of the request.
-  const stored: AgentNoteChange =
-    event.change.kind === 'resolve'
-      ? (({ taskTitle: _title, ...given }) => given)(event.change)
-      : event.change;
-
-  return sameAuthor && isDeepStrictEqual(stored, change);
+  // The Task and step titles a change stored are the Engine's snapshots, not part of the request.
+  return sameAuthor && isDeepStrictEqual(requestedChange(event.change), change);
 }
 
 const SUMMARIES: Readonly<Record<AgentNoteChange['kind'], string>> = {
@@ -185,7 +235,16 @@ const SUMMARIES: Readonly<Record<AgentNoteChange['kind'], string>> = {
   reject: 'reject an agent note',
   reopen: 'reopen an agent note',
   retarget: 'change the target of an agent note',
+  escalate: 'escalate an agent note to the owner',
+  decide: 'decide on an agent note',
 };
+
+/** The commit subject of an owner's change (a decision with a return names the step). */
+function ownerPhrase(change: AgentNoteChange): string {
+  return change.kind === 'decide' && change.route.kind === 'return'
+    ? `decide on an agent note and return to step ${change.route.step}`
+    : SUMMARIES[change.kind];
+}
 
 const statusWords = { open: 'open', done: 'resolved', rejected: 'rejected' } as const;
 
@@ -226,7 +285,7 @@ export function changeAgentNote(
       const postActions = await dependencies.postActions?.afterOwnerChange?.({
         subject: { kind: 'specification', specId: request.by.specId },
         operationIds: result.operationIds,
-        phrase: SUMMARIES[request.change.kind],
+        phrase: ownerPhrase(request.change),
       });
 
       return {
@@ -331,6 +390,15 @@ async function recordChange(
     }
   };
 
+  const decision = state.decision;
+  const owner = by.kind === 'owner';
+  const ownerOnly = (what: string): never => {
+    throw new WorkflowError(
+      'WORKFLOW_OWNER_DECISION_REQUIRED',
+      `The agent note "${noteId}" is a decision request; only the owner ${what}. Leave it as it is and finish your step normally.`,
+    );
+  };
+
   switch (change.kind) {
     case 'resolve':
     case 'reject':
@@ -340,8 +408,16 @@ async function recordChange(
         );
       }
 
-      if (change.kind === 'resolve' && change.taskId !== undefined) {
-        registered(change.taskId, 'name the Task that addresses the note');
+      if (change.kind === 'reject' && decision !== undefined && !owner) {
+        ownerOnly('rejects it (declines the request)');
+      }
+
+      if (change.kind === 'resolve') {
+        if (change.taskId !== undefined) {
+          registered(change.taskId, 'name the Task that addresses the note');
+        }
+
+        assertDecisionResolution(noteId, decision, change.decision, owner);
       }
 
       break;
@@ -350,8 +426,19 @@ async function recordChange(
         stateInvalid(`The agent note "${noteId}" is open already.`);
       }
 
+      // An agent reopens a decision request only to say its decision was not carried out enough.
+      if (decision !== undefined && decision.current === undefined && !owner) {
+        ownerOnly('reopens it');
+      }
+
       break;
     case 'retarget':
+      if (decision !== undefined) {
+        stateInvalid(
+          `The agent note "${noteId}" is a decision request: it is always about the whole Specification and is never moved to a Task.`,
+        );
+      }
+
       // Against the recorded target: a note that fell back to the Specification from its Task may
       // be moved to the Specification explicitly, or to another Task, never back to that Task.
       if (state.fallback?.taskId === change.targetTaskId && state.fallback) {
@@ -378,6 +465,33 @@ async function recordChange(
       }
 
       break;
+    case 'escalate':
+      if (state.status !== 'open') {
+        stateInvalid(
+          `The agent note "${noteId}" is ${statusWords[state.status]}; only an open note becomes a decision request.`,
+        );
+      }
+
+      if (decision !== undefined) {
+        stateInvalid(`The agent note "${noteId}" is a decision request already.`);
+      }
+
+      break;
+    case 'decide':
+      if (!owner) {
+        throw new WorkflowError(
+          'WORKFLOW_OWNER_DECISION_REQUIRED',
+          `Only the owner decides on the agent note "${noteId}".`,
+        );
+      }
+
+      if (state.status !== 'open') {
+        stateInvalid(
+          `The agent note "${noteId}" is ${statusWords[state.status]}; reopen it first to decide on it again.`,
+        );
+      }
+
+      break;
   }
 
   if (own.length >= AGENT_NOTE_EVENTS_PER_NOTE_MAX) {
@@ -400,7 +514,9 @@ async function recordChange(
           ...(by.actor.details.model !== undefined ? { model: by.actor.details.model } : {}),
         };
   const event: AgentNoteEvent = {
-    schemaVersion: AGENT_NOTE_EVENT_SCHEMA_VERSION,
+    schemaVersion: isDecisionEventChange(change)
+      ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
+      : AGENT_NOTE_EVENT_SCHEMA_VERSION,
     id: eventId,
     noteId,
     previous,
@@ -408,19 +524,28 @@ async function recordChange(
     at: isoNow(dependencies),
     author,
     ...(actor !== undefined ? { actor } : {}),
-    change:
-      change.kind === 'resolve' && change.taskId !== undefined
-        ? { ...change, taskTitle: tasks.get(change.taskId)!.title }
-        : change,
+    change: storedChange(dependencies, snapshot, change, tasks),
   };
+  const summary =
+    author.kind === 'attempt'
+      ? `${SUMMARIES[change.kind]} from ${author.step} (attempt ${String(author.attempt)})`
+      : author.kind === 'session'
+        ? `${SUMMARIES[change.kind]} from a Session`
+        : ownerPhrase(change);
+  const storeChange: ExecutionChange =
+    change.kind === 'decide' && change.route.kind === 'return' && by.kind === 'owner'
+      ? await decisionReturnChange(dependencies, snapshot, {
+          specId,
+          note: { id: noteId, title: note.title },
+          event,
+          step: change.route.step,
+          instruction: change.instruction,
+          actor: by.actor,
+        })
+      : { noteEvents: [event] };
   const applied = await dependencies.store.apply(specId, {
-    summary:
-      author.kind === 'attempt'
-        ? `${SUMMARIES[change.kind]} from ${author.step} (attempt ${String(author.attempt)})`
-        : author.kind === 'session'
-          ? `${SUMMARIES[change.kind]} from a Session`
-          : SUMMARIES[change.kind],
-    noteEvents: [event],
+    ...storeChange,
+    summary,
     operationId: eventId,
   });
 
@@ -430,4 +555,167 @@ async function recordChange(
     entry: foldAgentNote(note, [...own, event], tasks),
     operationIds: ownOperationIds(applied),
   };
+}
+
+/**
+ * A resolution of a decision request names the decision it carried out (#328 S2): an agent's must
+ * name the current one (never a replaced or conflicting one; a request still waiting for the owner is
+ * the owner's), the owner's may, and is checked the same way. An ordinary note names none.
+ */
+function assertDecisionResolution(
+  noteId: string,
+  decision: AgentNoteDecisionState | undefined,
+  named: string | undefined,
+  owner: boolean,
+): void {
+  if (decision === undefined) {
+    if (named !== undefined) {
+      invalid(`The agent note "${noteId}" is not a decision request; name no decision.`);
+    }
+
+    return;
+  }
+
+  const current = decision.current;
+  if (current === undefined) {
+    if (!owner) {
+      throw new WorkflowError(
+        'WORKFLOW_OWNER_DECISION_REQUIRED',
+        decision.conflict !== undefined
+          ? `The agent note "${noteId}" holds conflicting decisions (${decision.conflict.decisions.join(', ')}); it waits for the owner to decide again. Do not carry out either one.`
+          : `The agent note "${noteId}" is a decision request that waits for the owner; only the owner resolves it now. Leave it open and finish your step normally.`,
+      );
+    }
+
+    if (named !== undefined) {
+      stateInvalid(
+        `The decision "${named}" is not the current decision of the agent note "${noteId}": it has none now.`,
+      );
+    }
+
+    return;
+  }
+
+  if (named === undefined) {
+    if (!owner) {
+      invalid(
+        `Name the decision you carried out (--decision ${current.eventId}): the agent note "${noteId}" is a decision request.`,
+      );
+    }
+
+    return;
+  }
+
+  if (named !== current.eventId) {
+    stateInvalid(
+      `The decision "${named}" is not the current decision of the agent note "${noteId}" (the current one is "${current.eventId}"): it was replaced. Carry out the current decision, then resolve the note naming it.`,
+    );
+  }
+}
+
+/** The change as stored: with the Engine's Task and step title snapshots. */
+function storedChange(
+  dependencies: WorkflowDependencies,
+  snapshot: ExecutionSnapshot,
+  change: AgentNoteChange,
+  tasks: ReturnType<typeof noteTasksOf>,
+): AgentNoteEventChange {
+  switch (change.kind) {
+    case 'resolve':
+      return change.taskId !== undefined
+        ? { ...change, taskTitle: tasks.get(change.taskId)!.title }
+        : change;
+    case 'escalate':
+      return change.recommendedReturn !== undefined
+        ? {
+            ...change,
+            stepTitle: assertDecisionReturn(
+              dependencies.catalogue,
+              snapshot,
+              change.recommendedReturn,
+            ).slice(0, 200),
+          }
+        : change;
+    case 'decide':
+      return change.route.kind === 'return'
+        ? {
+            ...change,
+            stepTitle: assertDecisionReturn(
+              dependencies.catalogue,
+              snapshot,
+              change.route.step,
+            ).slice(0, 200),
+          }
+        : change;
+    default:
+      return change;
+  }
+}
+
+/** The return feedback of a decision: the next agent of the step receives the instruction. */
+export function decisionFeedback(
+  note: { readonly id: string; readonly title: string },
+  instruction: string,
+): string {
+  return `Owner decision on note ${note.id} "${note.title}": ${instruction}`;
+}
+
+/**
+ * The owner's decision with a return (#328 S2): the planned return (every rule of `planReturn`) and
+ * the `decide` event, in one change, so both apply or neither does. Refused while a result waits for
+ * confirmation (`WORKFLOW_POSITION_INVALID`: Confirm or reject it first) and while an agent attempt
+ * is active on the Specification: a Turn still running refuses the write (`WORKFLOW_SPECIFICATION_BUSY`,
+ * naming its Session); without one, the owner takes the attempt over or returns it first, so its
+ * journal records the return (`WORKFLOW_POSITION_INVALID`). Nothing is deferred.
+ */
+async function decisionReturnChange(
+  dependencies: WorkflowDependencies,
+  snapshot: ExecutionSnapshot,
+  request: {
+    readonly specId: string;
+    readonly note: { readonly id: string; readonly title: string };
+    readonly event: AgentNoteEvent;
+    readonly step: string;
+    readonly instruction: string;
+    readonly actor: OwnerActor;
+  },
+): Promise<ExecutionChange> {
+  const run = snapshot.specification?.value.run;
+  if (run?.position.state === 'awaiting-confirmation') {
+    throw new WorkflowError(
+      'WORKFLOW_POSITION_INVALID',
+      `A result of step "${run.position.step}" waits for confirmation; confirm or reject it first, then decide with a return.`,
+    );
+  }
+
+  const binding = agentAttemptBindingOf(run !== undefined ? activeAttempt(run) : undefined);
+  if (binding !== undefined) {
+    // A Turn still running holds the checkout: the store's claim admission names its Session.
+    await dependencies.store.apply(request.specId, {});
+
+    throw new WorkflowError(
+      'WORKFLOW_POSITION_INVALID',
+      `An agent attempt is active on step "${run?.position.state === 'active' ? run.position.step : ''}"; take it over or return it first, then decide with a return (or decide in place).`,
+    );
+  }
+
+  const subject = { kind: 'specification', specId: request.specId } as const;
+  const returnRequest = {
+    subject,
+    step: request.step,
+    feedback: decisionFeedback(request.note, request.instruction),
+    actor: request.actor,
+  };
+  const files = await returnDecisions(dependencies, snapshot, returnRequest);
+  const plan = planReturn(
+    dependencies,
+    snapshot,
+    returnRequest,
+    // The decision is part of the change: the return judges completion with it in place.
+    files !== undefined
+      ? { notes: files.notes, events: [...files.events, request.event] }
+      : undefined,
+  );
+
+  return { ...plan.change, noteEvents: [request.event] };
 }

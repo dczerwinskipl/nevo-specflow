@@ -45,6 +45,11 @@ import {
 } from '../tasks/tasks';
 import { waitDecision } from './advance';
 import { confirmsDigestOf, resultConfirmsOf } from './confirms';
+import {
+  decisionFactsOf,
+  specificationDecisionEntries,
+  type DecisionFacts,
+} from './decision-facts';
 import { deriveAttention, startBlockerAttention } from './attention';
 import type { AttentionItem } from '../attention/model';
 import type { BlockingTask } from '../tasks/tasks';
@@ -80,6 +85,7 @@ import {
 import { entryGatesOf, exitGatesFor, type GateStatus } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
 import { gateNotesOf, type GateNotes } from '../gates/notes';
+import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import { evaluateGates, type GateDocuments, type GateDrafts } from '../gates/read';
 import type { StartBlocker } from './start-blockers';
 import {
@@ -567,12 +573,20 @@ export interface WorkflowActions {
       /**
        * Taking it now is refused: an escalating Task transition writes the Task's `task.yaml`
        * while one of its documents has a pending change (`WORKFLOW_TASK_BUSY`), a Specification
-       * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`),
-       * or one of its exit gates does not hold (`WORKFLOW_GATE_UNSATISFIED`).
+       * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
+       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), or one of
+       * its exit gates does not hold (`WORKFLOW_GATE_UNSATISFIED`). In that order of precedence.
        */
-      readonly unavailable?: 'task-document-change' | 'tasks-open' | 'gate-unsatisfied';
+      readonly unavailable?:
+        'task-document-change' | 'tasks-open' | 'decisions-open' | 'gate-unsatisfied';
       /** For `tasks-open`: every open Task and why it is open, in id order. */
       readonly openTasks?: readonly OpenTask[];
+      /**
+       * A Specification transition to `terminal completed` while decision requests are open: every
+       * one of them, waiting for the owner first (`openDecisionsOf`). With `decisions-open`, or with
+       * `tasks-open`, which wins.
+       */
+      readonly openDecisions?: readonly OpenDecision[];
       /**
        * For `tasks-open`: the finish's own input can close every open Task (it judges the state
        * after its Task list, `taskDecisions` and effects, `finishClosingOpenTasks`), so it may
@@ -720,6 +734,12 @@ export interface ActionProjection {
    */
   readonly outline?: WorkflowOutline;
   /**
+   * The Specification's decision-request facts (#328 S2, `decisionFactsOf`) for any subject of it,
+   * while its run has not ended and its pinned workflow is unchanged: the checkpoints a decision may
+   * return to (also what an agent may recommend) and who carries out a decision decided in place.
+   */
+  readonly decisions?: DecisionFacts;
+  /**
    * The documents the gates of the active and the next step name, one relation each
    * (`documentRelationsOf`). On the Specification projection and on one Task's own projection
    * (`inspectActions`) whenever the subject's workflow resolves and is unchanged; empty once the run
@@ -865,7 +885,11 @@ export function inspectActions(
     // One read: every reference lookup is asked once (`readScopedReferences`).
     const dependencies = forOneRead(outer);
     const snapshot = await dependencies.store.read(subject.specId);
-    const derived = deriveAttention(dependencies.catalogue, snapshot);
+    const derived = deriveAttention(
+      dependencies.catalogue,
+      snapshot,
+      await specificationDecisionEntries(dependencies.store, snapshot),
+    );
 
     const wait = await outer.holds?.attemptCommit?.(subject.specId);
     if (subject.kind === 'specification') {
@@ -1311,9 +1335,19 @@ async function finishTransitions(
     }
   }
 
+  // The open decision requests a Specification completion waits for, read once when one may complete.
+  const completing = (target: StepExit['target']) =>
+    input.gates.subject.kind === 'specification' &&
+    target.kind === 'terminal' &&
+    target.outcome === 'completed';
+  const decisions = exits.some((transition) => completing(transition.target))
+    ? openDecisionsOf(await input.gates.notes.entries())
+    : [];
+
   return exits.map((transition, index) => {
     const declared = step.transitions[index];
     const gates = transition.gates ?? [];
+    const openDecisions = completing(transition.target) ? decisions : [];
     // The finish asks the same rule (`advance`) on the state after its own input, so a finish
     // whose own Task list, decisions or effects can close every open Task may still complete.
     const open = tasksOpenAtCompletion(
@@ -1341,14 +1375,17 @@ async function finishTransitions(
         ? ('task-document-change' as const)
         : open.length > 0
           ? ('tasks-open' as const)
-          : gates.some((gate) => gate.status === 'unsatisfied')
-            ? ('gate-unsatisfied' as const)
-            : undefined;
+          : openDecisions.length > 0
+            ? ('decisions-open' as const)
+            : gates.some((gate) => gate.status === 'unsatisfied')
+              ? ('gate-unsatisfied' as const)
+              : undefined;
 
     return {
       ...transition,
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
+      ...(openDecisions.length > 0 ? { openDecisions } : {}),
       ...(closable ? { resolvableByFinish: true as const, closableTasks: closable } : {}),
       ...(pendingOpen.length > 0 ? { documentChangePending: pendingOpen } : {}),
     };
@@ -1609,15 +1646,34 @@ function taskTypeOptions(catalogue: ExecutionCatalogue, allowedTypes: TaskTypes)
   });
 }
 
+const DECISION_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
+  'decision-required',
+  'decision-unexecuted',
+]);
+
+/** A projection with the Specification's decision facts (`decisions`), where they resolve. */
+function withDecisionFacts(
+  projection: ActionProjection,
+  catalogue: ExecutionCatalogue,
+  snapshot: ExecutionSnapshot,
+): ActionProjection {
+  const decisions = decisionFactsOf(catalogue, snapshot);
+
+  return decisions !== undefined ? { ...projection, decisions } : projection;
+}
+
 /** The item `deriveAttention` derived for the subject, as the projection carries it. */
 function ownAttention(
   derived: readonly AttentionItem[],
   subject: WorkflowSubject,
 ): Pick<ActionProjection, 'attention'> {
-  const own = derived.find((item) =>
-    subject.kind === 'specification'
-      ? item.subject.kind === 'specification'
-      : item.subject.kind === 'task' && item.subject.taskId === subject.taskId,
+  // The Specification's decision item (#328 S2) is not its workflow item: the workspace reads it.
+  const own = derived.find(
+    (item) =>
+      !DECISION_REASONS.has(item.reason) &&
+      (subject.kind === 'specification'
+        ? item.subject.kind === 'specification'
+        : item.subject.kind === 'task' && item.subject.taskId === subject.taskId),
   );
 
   return own ? { attention: own } : {};
@@ -1629,10 +1685,14 @@ async function specificationProjection(
   subject: Extract<WorkflowSubject, { kind: 'specification' }>,
   derived: readonly AttentionItem[],
 ): Promise<ActionProjection> {
-  return {
-    ...(await specificationPosition(dependencies, snapshot, subject)),
-    ...ownAttention(derived, subject),
-  };
+  return withDecisionFacts(
+    {
+      ...(await specificationPosition(dependencies, snapshot, subject)),
+      ...ownAttention(derived, subject),
+    },
+    dependencies.catalogue,
+    snapshot,
+  );
 }
 
 async function specificationPosition(
@@ -1777,6 +1837,20 @@ export async function taskProjection(
   subject: Extract<WorkflowSubject, { kind: 'task' }>,
   derived: readonly AttentionItem[],
   read: TaskProjectionRead = taskProjectionRead(dependencies, snapshot),
+): Promise<ActionProjection> {
+  return withDecisionFacts(
+    await taskProjectionOf(dependencies, snapshot, subject, derived, read),
+    dependencies.catalogue,
+    snapshot,
+  );
+}
+
+async function taskProjectionOf(
+  dependencies: ActionDependencies,
+  snapshot: ExecutionSnapshot,
+  subject: Extract<WorkflowSubject, { kind: 'task' }>,
+  derived: readonly AttentionItem[],
+  read: TaskProjectionRead,
 ): Promise<ActionProjection> {
   const { catalogue } = dependencies;
   const { tasks } = read;

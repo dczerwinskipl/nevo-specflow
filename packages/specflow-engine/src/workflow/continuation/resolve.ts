@@ -160,7 +160,13 @@ export type ContinuationDecision =
    */
   | {
       readonly kind: 'none';
-      readonly reason: 'terminal' | 'waiting-for-tasks' | 'on-hold' | 'awaiting-confirmation';
+      readonly reason:
+        | 'terminal'
+        | 'waiting-for-tasks'
+        | 'on-hold'
+        | 'awaiting-confirmation'
+        /** A wait step that would complete the Specification while decision requests are open. */
+        | 'decisions-open';
     }
   | { readonly kind: 'continue'; readonly step: string; readonly launch: ContinuationLaunch }
   | {

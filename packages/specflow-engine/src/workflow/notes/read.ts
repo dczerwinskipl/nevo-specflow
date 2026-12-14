@@ -3,9 +3,8 @@ import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/d
 
 import { WorkflowError } from '../errors';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
-import { taskPosition, type ExecutionTask } from '../state/model';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
-import { eventsByNote, foldAgentNote, needsTaskStatuses, type AgentNoteTasks } from './state';
+import { eventsByNote, foldAgentNote, needsTaskStatuses, noteTasksOf } from '../state/note-fold';
 
 /**
  * Which notes a list returns: by effective status (default all), and about one Task
@@ -23,46 +22,6 @@ export interface AgentNoteFilter {
 export interface AgentNoteList {
   readonly notes: readonly AgentNoteEntry[];
   readonly counts: AgentNoteCounts;
-}
-
-/**
- * The registered Tasks of a snapshot with their status, title and whether their run ended. `planned`
- * replaces them with the Tasks as a planned change leaves them (a finish's cancelled drafts, its
- * own Task's ended run), so a check judges the notes in the state after the change.
- */
-export function noteTasksOf(
-  snapshot: ExecutionSnapshot,
-  planned: readonly ExecutionTask[] = [],
-): AgentNoteTasks {
-  const manifests = new Map(snapshot.manifests.map((entry) => [entry.value.id, entry.value]));
-  const ended = new Set(
-    snapshot.runs
-      .filter((entry) => entry.value.run.position.state === 'terminal')
-      .map((entry) => entry.value.taskId),
-  );
-  const tasks = new Map(
-    (snapshot.index?.value.tasks ?? []).flatMap(({ id }) => {
-      const manifest = manifests.get(id);
-
-      return manifest === undefined
-        ? []
-        : [
-            [
-              id,
-              { status: manifest.status, title: manifest.title, finished: ended.has(id) },
-            ] as const,
-          ];
-    }),
-  );
-  for (const task of planned) {
-    tasks.set(task.taskId, {
-      status: task.status,
-      title: task.title,
-      finished: taskPosition(task).state === 'terminal',
-    });
-  }
-
-  return tasks;
 }
 
 /**

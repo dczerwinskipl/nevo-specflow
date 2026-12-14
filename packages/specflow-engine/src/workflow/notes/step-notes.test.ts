@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AttemptRecord, WorkflowRun, WorkflowSubject } from '../state/model';
 import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
-import { foldAgentNote } from './state';
+import { foldAgentNote } from '../state/note-fold';
 import { selectStepNotes, STEP_NOTES_BRIEF_LIMITS } from './step-notes';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

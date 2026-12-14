@@ -20,8 +20,14 @@ import type { PostActionResult } from '../operations/post-actions';
 import type { OwnerActor } from '../state/model';
 import { ownOperationIds } from '../state/store';
 import { attemptSource, type AgentNoteTurn } from './add';
-import { noteTasksOf } from './read';
-import { eventsByNote, FALLBACK_WORDS, foldAgentNote, noteHeads, notHandledBy } from './state';
+import {
+  eventsByNote,
+  FALLBACK_WORDS,
+  foldAgentNote,
+  noteHeads,
+  noteTasksOf,
+  notHandledBy,
+} from '../state/note-fold';
 
 /**
  * Who changes a note: an agent Turn (an attempt's, or a Session's ad-hoc Turn, from the trusted

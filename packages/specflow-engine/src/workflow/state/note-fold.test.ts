@@ -2,8 +2,8 @@ import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
 
 import type { TaskStatus } from '../../tasks/resource/model';
-import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
-import { foldAgentNote, needsTaskStatuses, noteHeads, notHandledBy } from './state';
+import { agentNote, agentNoteEvent } from './store-contract.test-support';
+import { foldAgentNote, needsTaskStatuses, noteHeads, notHandledBy } from './note-fold';
 
 const note = { ...agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z') };
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

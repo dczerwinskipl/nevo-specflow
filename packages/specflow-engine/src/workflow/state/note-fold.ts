@@ -8,6 +8,8 @@ import type { AgentNoteEntry, AgentNoteState } from '@nevo/specflow-contracts/do
 
 import type { TaskStatus } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
+import { taskPosition, type ExecutionTask } from './model';
+import type { ExecutionSnapshot } from './store';
 
 /**
  * The read model of a note's lifecycle (ADR 0032): a pure fold of its create-only events into its
@@ -321,4 +323,44 @@ export function foldAgentNote(
   };
 
   return { note, state, events: own };
+}
+
+/**
+ * The registered Tasks of a snapshot with their status, title and whether their run ended. `planned`
+ * replaces them with the Tasks as a planned change leaves them (a finish's cancelled drafts, its
+ * own Task's ended run), so a check judges the notes in the state after the change.
+ */
+export function noteTasksOf(
+  snapshot: ExecutionSnapshot,
+  planned: readonly ExecutionTask[] = [],
+): AgentNoteTasks {
+  const manifests = new Map(snapshot.manifests.map((entry) => [entry.value.id, entry.value]));
+  const ended = new Set(
+    snapshot.runs
+      .filter((entry) => entry.value.run.position.state === 'terminal')
+      .map((entry) => entry.value.taskId),
+  );
+  const tasks = new Map(
+    (snapshot.index?.value.tasks ?? []).flatMap(({ id }) => {
+      const manifest = manifests.get(id);
+
+      return manifest === undefined
+        ? []
+        : [
+            [
+              id,
+              { status: manifest.status, title: manifest.title, finished: ended.has(id) },
+            ] as const,
+          ];
+    }),
+  );
+  for (const task of planned) {
+    tasks.set(task.taskId, {
+      status: task.status,
+      title: task.title,
+      finished: taskPosition(task).state === 'terminal',
+    });
+  }
+
+  return tasks;
 }

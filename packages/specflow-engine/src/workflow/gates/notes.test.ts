@@ -6,7 +6,7 @@ import { loadDefinitions } from '../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { resolveExecutionCatalogue } from '../definitions/catalogue';
 import type { NotesGate } from '../definitions/model';
-import { foldAgentNote, type AgentNoteTasks } from '../notes/state';
+import { foldAgentNote, type AgentNoteTasks } from '../state/note-fold';
 import { seedDefinitionFiles } from '../operations/operations.test-support';
 import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
 import { evaluateNotesGate, GATE_NOTES_LISTED } from './notes';

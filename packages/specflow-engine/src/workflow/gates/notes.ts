@@ -1,9 +1,8 @@
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 
 import type { NotesGate } from '../definitions/model';
-import { noteTasksOf } from '../notes/read';
-import { eventsByNote, foldAgentNote } from '../notes/state';
 import type { ExecutionTask } from '../state/model';
+import { eventsByNote, foldAgentNote, noteTasksOf } from '../state/note-fold';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
 import { labelOf, type GateNote, type NotesGateStatus } from './evaluate';
 

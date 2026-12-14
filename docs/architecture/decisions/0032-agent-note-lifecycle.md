@@ -69,7 +69,7 @@ tell open observations from handled ones.
    file is never rewritten, so every stored note reads unchanged, with no migration: a note without
    events is open about its own target. A note takes at most 50 events.
 
-2. **Stored and effective status (P2).** A pure fold (`workflow/notes/state.ts`) gives a note's
+2. **Stored and effective status (P2).** A pure fold (`workflow/state/note-fold.ts`) gives a note's
    state: the target (the latest retarget, else the note's), the **stored** status (`resolve` →
    `done`, `reject` → `rejected`, `reopen` → `open`; a retarget keeps it) and the **effective**
    status. A note whose stored resolution is `task-created`/`task-updated` reads `open` while its

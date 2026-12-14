@@ -21,8 +21,7 @@ import { AGENT_NOTES_PER_SPECIFICATION_MAX } from '../limits';
 import { isoNow, loadSubject, type WorkflowDependencies } from '../operations/loaded-execution';
 import { agentAttemptBindingOf, type AgentActor, type WorkflowSubject } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
-import { noteTasksOf } from './read';
-import { notHandledBy } from './state';
+import { noteTasksOf, notHandledBy } from '../state/note-fold';
 
 /**
  * The Turn that adds a note, from the trusted host's binding (never from the agent's input): a Turn

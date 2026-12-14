@@ -1,6 +1,8 @@
 import type {
   AgentNote,
   AgentNoteEvent,
+  AgentNoteFallbackReason,
+  AgentNoteRef,
   AgentNoteStatus,
 } from '@nevo/specflow-contracts/documents';
 
@@ -23,14 +25,27 @@ export type StepNoteOpenAgain =
   /** Changed in two places that disagree (merged checkouts); decided by nobody yet. */
   | { readonly kind: 'conflict' };
 
-/** How a note in the resolved group was decided, and by which attempt of this run. */
+/**
+ * How a note in the resolved group was settled, and by which attempt of this run: resolved,
+ * rejected, or moved to another target (`retarget`: its status did not change, #374).
+ */
 export interface StepNoteDecision {
-  readonly change: Extract<AgentNoteEvent['change'], { kind: 'resolve' | 'reject' }>;
+  readonly change: Extract<AgentNoteEvent['change'], { kind: 'resolve' | 'reject' | 'retarget' }>;
   readonly step: string;
   readonly stepTitle?: string;
   readonly attempt: number;
   /** The deciding attempt ended without its attempt commit: how (ADR 0032 P3). */
   readonly endedWithoutCommit?: 'taken-over' | 'returned' | 'abandoned';
+}
+
+/**
+ * An open note recorded about a Task that was removed, cancelled or finished: it is about the whole
+ * Specification now (derived, ADR 0032), and this names the Task it was about.
+ */
+export interface StepNoteFallback {
+  readonly reason: AgentNoteFallbackReason;
+  readonly taskId: string;
+  readonly taskTitle?: string;
 }
 
 export interface StepNote {
@@ -40,8 +55,30 @@ export interface StepNote {
   readonly target: { readonly taskId?: string };
   /** Open notes only: why it needs handling again, when it was handled before. */
   readonly openAgain?: StepNoteOpenAgain;
+  /** Open notes only: the Task it was recorded about, when it falls back to the Specification. */
+  readonly fallback?: StepNoteFallback;
   /** Resolved group only. */
   readonly decision?: StepNoteDecision;
+}
+
+/**
+ * A note resolved `task-created`/`task-updated` naming the attempt's Task: why the Task exists or
+ * what it was changed to cover. Context only, never open work; `task.md` stays the Task's scope.
+ */
+export interface StepNoteOrigin {
+  readonly note: AgentNote;
+  readonly resolution: 'task-created' | 'task-updated';
+  readonly reason: string;
+  readonly refs?: readonly AgentNoteRef[];
+  /** Who recorded the resolution: an agent attempt (its step), the owner, or a Session's Turn. */
+  readonly by:
+    | {
+        readonly kind: 'attempt';
+        readonly step: string;
+        readonly stepTitle?: string;
+        readonly attempt: number;
+      }
+    | { readonly kind: 'owner' | 'session' };
 }
 
 export interface StepNotes {
@@ -51,4 +88,6 @@ export interface StepNotes {
   readonly resolvedTotal: number;
   /** The ids of the resolved notes past the cap, in the group's order. */
   readonly resolvedOmitted: readonly string[];
+  /** A Task attempt: the notes resolved by creating or updating its Task, when there are any. */
+  readonly origin?: { readonly notes: readonly StepNoteOrigin[]; readonly total: number };
 }

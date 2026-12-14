@@ -108,8 +108,11 @@ const stepCommon = () => ({
   transitions: Type.Array(WorkflowTransitionFileSchema, { minItems: 1, maxItems: 16 }),
 });
 
-/** The gate types a step may declare. Closed today; a new type is a variant here and an Engine evaluator. */
-export const WORKFLOW_GATE_TYPES = ['document'] as const;
+/**
+ * The gate types a step may declare: `document` (a registered document with declared conditions) and
+ * `notes` (no open agent note in a scope). Closed; a new type is a variant here and an Engine evaluator.
+ */
+export const WORKFLOW_GATE_TYPES = ['document', 'notes'] as const;
 export type WorkflowGateType = (typeof WORKFLOW_GATE_TYPES)[number];
 
 /**
@@ -157,21 +160,44 @@ const documentGateFields = () => ({
   ),
 });
 
-/** Checked before the step starts (a resume is not a start). */
-export const WorkflowEntryGateFileSchema = Type.Object(documentGateFields(), {
-  additionalProperties: false,
+/**
+ * Which open agent notes a `notes` gate looks at: those whose effective target is the whole
+ * Specification (`specification`, the default; a note about a Task that was removed, cancelled or
+ * finished counts, ADR 0032), or every open note of the Specification (`all`).
+ */
+export const WORKFLOW_NOTES_GATE_SCOPES = ['specification', 'all'] as const;
+export type WorkflowNotesGateScope = (typeof WORKFLOW_NOTES_GATE_SCOPES)[number];
+
+/**
+ * A `notes` gate: satisfied when the Specification has no effectively open agent note in its scope,
+ * judged on every note (never on a brief's shortened list). It is fixed by resolving, rejecting
+ * (with a reason) or retargeting the notes it names; a workflow that declares none is never held by
+ * notes.
+ */
+const notesGateFields = () => ({
+  id: Type.Optional(localId()),
+  label: Type.Optional(title()),
+  type: Type.Literal('notes'),
+  /** Default `specification`. */
+  scope: Type.Optional(Type.Union(WORKFLOW_NOTES_GATE_SCOPES.map((scope) => Type.Literal(scope)))),
 });
+
+/** Only for the transitions of these results (declared on the step, checked by the Engine). */
+const gateWhen = () =>
+  Type.Optional(Type.Array(localId(), { minItems: 1, maxItems: 16, uniqueItems: true }));
+
+/** Checked before the step starts (a resume is not a start). */
+export const WorkflowEntryGateFileSchema = Type.Union([
+  Type.Object(documentGateFields(), { additionalProperties: false }),
+  Type.Object(notesGateFields(), { additionalProperties: false }),
+]);
 export type WorkflowEntryGateFile = Static<typeof WorkflowEntryGateFileSchema>;
 
 /** Checked before a finish is recorded. */
-export const WorkflowExitGateFileSchema = Type.Object(
-  {
-    ...documentGateFields(),
-    /** Only for the transitions of these results (declared on the step, checked by the Engine). */
-    when: Type.Optional(Type.Array(localId(), { minItems: 1, maxItems: 16, uniqueItems: true })),
-  },
-  { additionalProperties: false },
-);
+export const WorkflowExitGateFileSchema = Type.Union([
+  Type.Object({ ...documentGateFields(), when: gateWhen() }, { additionalProperties: false }),
+  Type.Object({ ...notesGateFields(), when: gateWhen() }, { additionalProperties: false }),
+]);
 export type WorkflowExitGateFile = Static<typeof WorkflowExitGateFileSchema>;
 
 /** Work done by an agent (through an agent archetype), by a person, or by either. */

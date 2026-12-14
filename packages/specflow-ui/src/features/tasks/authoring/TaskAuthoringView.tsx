@@ -239,6 +239,13 @@ export function TaskAuthoringView({
           {...(onOpenHistory ? { onOpenHistory } : {})}
           {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
           {...(onOpenFeedback ? { onOpenFeedback } : {})}
+          onOpenNotes={() =>
+            void navigate({
+              to: '/specs/$specId/notes',
+              params: { specId },
+              search: { collection },
+            })
+          }
         />
       </div>
     ) : null;

@@ -267,6 +267,45 @@ describe('changeAgentNote', () => {
     ).toThrow(expect.objectContaining({ code: 'WORKFLOW_INPUT_INVALID' }) as Error);
   });
 
+  it('reads an open note about a cancelled Task as about the Specification, and moves it explicitly', async () => {
+    const { workflow } = await withNote({ tasks: true, target: 'api' });
+    await setTaskStatus(workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      status: 'cancelled',
+      reason: 'Not needed.',
+      actor: owner,
+    });
+
+    const listed = await listAgentNotes(workflow, SPEC, { scope: 'specification' });
+    expect(listed.notes.map((entry) => entry.state)).toEqual([
+      expect.objectContaining({
+        status: 'open',
+        target: {},
+        fallback: {
+          reason: 'task-cancelled',
+          taskId: 'api',
+          taskTitle: expect.any(String) as unknown,
+        },
+      }),
+    ]);
+    expect((await listAgentNotes(workflow, SPEC, { targetTaskId: 'api' })).notes).toEqual([]);
+
+    // The recorded target is api: moving it back there is refused (no agent of api will handle
+    // it), to the Specification is not.
+    await expect(
+      change(workflow, id(1), { kind: 'retarget', targetTaskId: 'api' }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(
+        'was recorded about Task api, which was cancelled',
+      ) as unknown,
+    });
+    const moved = await change(workflow, id(2), { kind: 'retarget', targetTaskId: null });
+    expect(moved.entry.state.target).toEqual({});
+    expect(moved.entry.state.fallback).toBeUndefined();
+  });
+
   it('joins a forked history with the next change', async () => {
     const { workflow } = await withNote();
     await workflow.store.apply(SPEC, {

@@ -20,8 +20,14 @@ import type { PostActionResult } from '../operations/post-actions';
 import type { OwnerActor } from '../state/model';
 import { ownOperationIds } from '../state/store';
 import { attemptSource, type AgentNoteTurn } from './add';
-import { noteTasksOf } from './read';
-import { eventsByNote, foldAgentNote, noteHeads } from './state';
+import {
+  eventsByNote,
+  FALLBACK_WORDS,
+  foldAgentNote,
+  noteHeads,
+  noteTasksOf,
+  notHandledBy,
+} from '../state/note-fold';
 
 /**
  * Who changes a note: an agent Turn (an attempt's, or a Session's ad-hoc Turn, from the trusted
@@ -196,13 +202,14 @@ const statusWords = { open: 'open', done: 'resolved', rejected: 'rejected' } as 
  *   `WORKFLOW_NOTE_EXISTS`.
  * - Judged on the EFFECTIVE status (derived reopen included, ADR 0032): resolve and reject only an
  *   open note (one reopened because its Task is gone is resolved again directly), reopen only a
- *   resolved or rejected one, retarget any note to another registered Task that is not cancelled or
+ *   resolved or rejected one, retarget any note to another registered Task that will still handle it (not cancelled, run not finished) or
  *   the whole Specification (it keeps its status); `WORKFLOW_NOTE_STATE_INVALID` otherwise.
  * - `task-created`/`task-updated` name a registered Task that is not cancelled (a draft counts, also
  *   one this attempt drafted).
  * - An attempt's Turn only while its attempt is active (`WORKFLOW_ATTEMPT_MISMATCH`); a Task subject
  *   only notes whose effective target is its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`; it may retarget
- *   them away). Never for a Specification whose workflow ended (`WORKFLOW_SPECIFICATION_ENDED`).
+ *   them away). A note that fell back to the Specification from a removed, cancelled or finished
+ *   Task is a Specification-level note here too. Never for a Specification whose workflow ended (`WORKFLOW_SPECIFICATION_ENDED`).
  * - A note takes at most `AGENT_NOTE_EVENTS_PER_NOTE_MAX` events (`WORKFLOW_INPUT_INVALID`).
  * - The author (and an agent's actor) come from the changer, never from the input. A change grants
  *   nothing else: no Task status, approval or document changes with it.
@@ -308,9 +315,11 @@ async function recordChange(
     throw new WorkflowError(
       'WORKFLOW_NOTE_OUT_OF_SCOPE',
       `This Turn works on Task ${by.subject.taskId}; the agent note "${noteId}" is about ${
-        state.target.taskId === undefined
-          ? 'the whole Specification'
-          : `Task ${state.target.taskId}`
+        state.target.taskId !== undefined
+          ? `Task ${state.target.taskId}`
+          : state.fallback !== undefined
+            ? `the whole Specification now (it was recorded about Task ${state.fallback.taskId}, which ${FALLBACK_WORDS[state.fallback.reason]})`
+            : 'the whole Specification'
       }, so its agents or the owner handle it.`,
     );
   }
@@ -343,7 +352,15 @@ async function recordChange(
 
       break;
     case 'retarget':
-      if ((change.targetTaskId ?? undefined) === state.target.taskId) {
+      // Against the recorded target: a note that fell back to the Specification from its Task may
+      // be moved to the Specification explicitly, or to another Task, never back to that Task.
+      if (state.fallback?.taskId === change.targetTaskId && state.fallback) {
+        invalid(
+          `The agent note "${noteId}" was recorded about Task ${state.fallback.taskId}, which ${FALLBACK_WORDS[state.fallback.reason]}, so no agent of it will handle the note; move it to a Task that will still handle it or to the whole Specification, or resolve or reject it.`,
+        );
+      }
+
+      if ((change.targetTaskId ?? undefined) === (state.fallback?.taskId ?? state.target.taskId)) {
         stateInvalid(
           `The agent note "${noteId}" is about ${
             change.targetTaskId === null ? 'the whole Specification' : `Task ${change.targetTaskId}`
@@ -352,10 +369,12 @@ async function recordChange(
       }
 
       if (change.targetTaskId !== null) {
-        registered(
-          change.targetTaskId,
-          'name one of its Tasks that is not cancelled, or the whole Specification',
-        );
+        const why = notHandledBy(tasks.get(change.targetTaskId));
+        if (why !== undefined) {
+          invalid(
+            `Task "${change.targetTaskId}" ${why}, so no agent of it will handle the note; name a Task that will still handle it, or the whole Specification.`,
+          );
+        }
       }
 
       break;

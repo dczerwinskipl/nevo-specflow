@@ -197,7 +197,7 @@ export interface WorkflowStore {
 /** What {@link WorkflowStore.readNotes} reads: the notes, oldest first, and every event of them. */
 export interface AgentNoteFiles {
   readonly notes: readonly AgentNote[];
-  /** In no particular order; the fold (`workflow/notes/state.ts`) orders them. */
+  /** In no particular order; the fold (`workflow/state/note-fold.ts`) orders them. */
   readonly events: readonly AgentNoteEvent[];
 }
 

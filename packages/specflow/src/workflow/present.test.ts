@@ -146,6 +146,20 @@ describe('actionLines', () => {
                   documentId: 'notes',
                   missingSections: ['Findings'],
                 },
+                {
+                  id: 'notes',
+                  type: 'notes',
+                  label: 'No agent note about the whole Specification is open',
+                  labelDeclared: false,
+                  noteScope: 'specification',
+                  scope: { kind: 'specification', specId: 'spec' },
+                  status: 'unsatisfied',
+                  openCount: 3,
+                  notes: [
+                    { noteId: 'n-1', kind: 'issue', title: 'One' },
+                    { noteId: 'n-2', kind: 'idea', title: 'Two' },
+                  ],
+                },
               ],
             },
           ],
@@ -153,9 +167,10 @@ describe('actionLines', () => {
       },
     } as unknown as ActionProjection;
 
-    expect(actionLines(projection).slice(-2)).toEqual([
+    expect(actionLines(projection).slice(-3)).toEqual([
       'Action: finish "implement" attempt 1 (implemented, unavailable: gate-unsatisfied)',
       '  [ ] gate findings: Findings written, research in Task build (document notes lacks: Findings)',
+      '  [ ] gate notes: No agent note about the whole Specification is open (3 open: n-1, n-2 and 1 more; see notes list --status open --specification)',
     ]);
   });
 

@@ -11,4 +11,4 @@ export {
   type ChangeAgentNoteResult,
 } from './change';
 export { listAgentNotes, readAgentNote, type AgentNoteFilter, type AgentNoteList } from './read';
-export { foldAgentNote } from './state';
+export { foldAgentNote } from '../state/note-fold';

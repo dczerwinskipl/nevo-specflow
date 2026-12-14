@@ -274,13 +274,13 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--target-task <task-id>",
         "long": "--target-task",
         "required": false,
-        "description": "Only the notes about this Task"
+        "description": "Only the notes about this Task (an open note of a removed, cancelled or finished Task is about the Specification)"
       },
       {
         "flags": "--specification",
         "long": "--specification",
         "required": false,
-        "description": "Only the notes about the whole Specification"
+        "description": "Only the notes about the whole Specification, including open notes of a removed, cancelled or finished Task"
       },
       {
         "flags": "--project-root <path>",
@@ -1036,7 +1036,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--target-task <task-id>",
         "long": "--target-task",
         "required": false,
-        "description": "The Task the note is about (default: the Specification)"
+        "description": "The Task the note is about, one that will still handle it: not cancelled or finished (default: the Specification)"
       },
       {
         "flags": "--ref <path[:line[-endLine]]>",
@@ -1228,7 +1228,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--target-task <task-id>",
         "long": "--target-task",
         "required": false,
-        "description": "The Task it is about now"
+        "description": "The Task it is about now, one that will still handle it: not cancelled or finished"
       },
       {
         "flags": "--specification",

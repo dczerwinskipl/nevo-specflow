@@ -3,6 +3,7 @@ import type {
   WorkflowEffect,
   WorkflowGateContent,
   WorkflowGateScope,
+  WorkflowNotesGateScope,
 } from '@nevo/specflow-contracts/documents';
 
 import type * as core from '@nevo/workflow';
@@ -28,7 +29,7 @@ export type WorkflowSubjectKind = 'specification' | 'task';
 
 /**
  * A condition the Engine checks before a step starts (entry) or finishes (exit); `../gates`
- * evaluates it. The only type today is `document`: the scope registers a document of
+ * evaluates it. A `document` gate (below) or a `notes` gate ({@link NotesGate}). `document`: the scope registers a document of
  * `documentType` whose file exists and has a heading for each of `requiredSections` and, with
  * `content: non-baseline`, no document of the type still holds only its initial content. A `drafts`
  * scope (an exit gate of a step that produces Tasks) asks all of it of each draft Task the step owns
@@ -56,12 +57,23 @@ export interface DocumentGate {
   readonly content?: WorkflowGateContent;
 }
 
-export type EntryGate = DocumentGate;
-
-export interface ExitGate extends DocumentGate {
-  /** Only for the transitions of these results; absent: every transition of the step. */
-  readonly when?: readonly string[];
+/**
+ * A `notes` gate: no effectively open agent note of the Specification in `scope` (`specification`:
+ * notes whose effective target is the whole Specification, a note that fell back from a removed,
+ * cancelled or finished Task included; `all`: every open note), judged on every note in the state the
+ * check is about (`../gates/notes.ts`).
+ */
+export interface NotesGate {
+  readonly id: string;
+  readonly type: 'notes';
+  readonly label?: string;
+  readonly scope: WorkflowNotesGateScope;
 }
+
+export type EntryGate = DocumentGate | NotesGate;
+
+/** Only for the transitions of these results; absent: every transition of the step. */
+export type ExitGate = EntryGate & { readonly when?: readonly string[] };
 
 /** What SpecFlow declares on a workflow, beyond the neutral definition. */
 export interface SpecFlowAnnotations extends core.HostAnnotations {

@@ -327,6 +327,18 @@ export function WorkflowNow({
           setKept(true);
           gateTask.onOpen(taskId);
         },
+        ...(gateTask.note
+          ? {
+              note: {
+                href: gateTask.note.href,
+                onOpen: (noteId: string) => {
+                  setDialog(undefined);
+                  setKept(true);
+                  gateTask.note?.onOpen(noteId);
+                },
+              },
+            }
+          : {}),
       }
     : undefined;
 

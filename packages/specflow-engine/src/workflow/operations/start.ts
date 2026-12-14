@@ -5,6 +5,7 @@ import { resolveSpecificationExecution } from '../definitions/catalogue';
 import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { WorkflowError } from '../errors';
 import { entryGatesOf } from '../gates/evaluate';
+import { gateNotesOf } from '../gates/notes';
 import { assertGatesSatisfied } from '../gates/read';
 import { resolveTaskType, taskReadiness, unsatisfiableDependencies } from '../tasks/tasks';
 import type {
@@ -158,7 +159,16 @@ async function startSubject(
 
   // The declared entry gates of the step, after the Task's own checks (a resume is not a start).
   if (!intent.resumed) {
-    await assertGatesSatisfied(dependencies.references, subject, 'entry', step, entryGatesOf(step));
+    await assertGatesSatisfied(
+      dependencies.references,
+      subject,
+      'entry',
+      step,
+      entryGatesOf(step),
+      {
+        notes: gateNotesOf(dependencies.store, snapshot),
+      },
+    );
   }
 
   const attemptData = (

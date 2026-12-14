@@ -148,18 +148,48 @@ export function draftGateLines(
   ];
 }
 
+/** A `notes` exit gate of a step, as the executor reads it before working. */
+export interface NotesGateDescription {
+  /** Display text: the declared label, else derived (`labelOf`). */
+  readonly label: string;
+  readonly scope: 'specification' | 'all';
+  /** Only for the finishes with these results; absent: every finish. */
+  readonly when?: readonly string[];
+}
+
+/** The `notes` exit gates of a step, in declared order. */
+function notesGatesOf(step: WorkflowStep): NotesGateDescription[] {
+  return step.kind === 'work'
+    ? (step.annotations.exitGates ?? []).flatMap((gate) =>
+        gate.type === 'notes'
+          ? [
+              {
+                label: labelOf(gate),
+                scope: gate.scope,
+                ...(gate.when !== undefined ? { when: [...gate.when] } : {}),
+              },
+            ]
+          : [],
+      )
+    : [];
+}
+
 /** The `drafts` exit gates of a step, in declared order. */
 function draftGatesOf(step: WorkflowStep): DraftGateDescription[] {
   return step.kind === 'work'
-    ? (step.annotations.exitGates ?? [])
-        .filter((gate) => gate.scope === 'drafts')
-        .map((gate) => ({
-          label: labelOf(gate),
-          documentType: gate.documentType,
-          requiredSections: [...gate.requiredSections],
-          ...(gate.content !== undefined ? { content: gate.content } : {}),
-          ...(gate.when !== undefined ? { when: [...gate.when] } : {}),
-        }))
+    ? (step.annotations.exitGates ?? []).flatMap((gate) =>
+        gate.type === 'document' && gate.scope === 'drafts'
+          ? [
+              {
+                label: labelOf(gate),
+                documentType: gate.documentType,
+                requiredSections: [...gate.requiredSections],
+                ...(gate.content !== undefined ? { content: gate.content } : {}),
+                ...(gate.when !== undefined ? { when: [...gate.when] } : {}),
+              },
+            ]
+          : [],
+      )
     : [];
 }
 
@@ -195,6 +225,11 @@ export interface StepContext extends PriorWork {
        */
       readonly draftGates?: readonly DraftGateDescription[];
     };
+    /**
+     * The step's `notes` exit gates, as declared: the open agent notes the finish requires to be
+     * handled (the finish is refused otherwise). Absent when the step declares none.
+     */
+    readonly notesGates?: readonly NotesGateDescription[];
   };
   readonly handoff?: Handoff;
   /**
@@ -308,6 +343,7 @@ export function compileStepContext(input: StepContextInput): StepContext {
             },
           }
         : {}),
+      ...(notesGatesOf(step).length > 0 ? { notesGates: notesGatesOf(step) } : {}),
     },
     ...(handoff ? { handoff } : {}),
     ...(handoffStep

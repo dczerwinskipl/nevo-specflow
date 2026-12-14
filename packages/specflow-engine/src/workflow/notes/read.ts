@@ -4,12 +4,13 @@ import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/d
 import { WorkflowError } from '../errors';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
-import { eventsByNote, foldAgentNote, needsTaskStatuses, type AgentNoteTasks } from './state';
+import { eventsByNote, foldAgentNote, needsTaskStatuses, noteTasksOf } from '../state/note-fold';
 
 /**
  * Which notes a list returns: by effective status (default all), and about one Task
  * (`targetTaskId`) or about the whole Specification only (`scope: 'specification'`), never both.
- * The target is the note's effective one (its latest retarget, else its own).
+ * The target is the note's effective one (its latest retarget, else its own; the whole
+ * Specification for an open note whose Task was removed, cancelled or finished, ADR 0032).
  */
 export interface AgentNoteFilter {
   readonly status?: AgentNoteStatus | 'all';
@@ -23,26 +24,11 @@ export interface AgentNoteList {
   readonly counts: AgentNoteCounts;
 }
 
-/** The registered Tasks of a snapshot with their status and title. */
-export function noteTasksOf(snapshot: ExecutionSnapshot): AgentNoteTasks {
-  const manifests = new Map(snapshot.manifests.map((entry) => [entry.value.id, entry.value]));
-
-  return new Map(
-    (snapshot.index?.value.tasks ?? []).flatMap(({ id }) => {
-      const manifest = manifests.get(id);
-
-      return manifest === undefined
-        ? []
-        : [[id, { status: manifest.status, title: manifest.title }] as const];
-    }),
-  );
-}
-
 /**
  * Every note of a Specification with its state and history, oldest first. The execution snapshot is
- * read (for the Task statuses a derived reopen needs) only when a note has a resolution naming a
- * Task, so the common read stays apart from the workflow state (#333). `snapshot` reuses one the
- * caller read already.
+ * read (for the Tasks a derived reopen or a target fallback needs) only when a note has a resolution
+ * naming a Task or is about a Task, so a read of Specification-level notes stays apart from the
+ * workflow state (#333). `snapshot` reuses one the caller read already.
  */
 export async function readAgentNoteEntries(
   store: Pick<WorkflowStore, 'read' | 'readNotes'>,
@@ -51,7 +37,7 @@ export async function readAgentNoteEntries(
 ): Promise<readonly AgentNoteEntry[]> {
   const { notes, events } = await store.readNotes(specId);
   const grouped = eventsByNote(events);
-  const tasks = notes.some((note) => needsTaskStatuses(grouped.get(note.id) ?? []))
+  const tasks = notes.some((note) => needsTaskStatuses(note, grouped.get(note.id) ?? []))
     ? noteTasksOf(snapshot ?? (await store.read(specId)))
     : undefined;
 

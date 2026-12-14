@@ -8,6 +8,8 @@ import type { AgentNoteEntry, AgentNoteState } from '@nevo/specflow-contracts/do
 
 import type { TaskStatus } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
+import { taskPosition, type ExecutionTask } from './model';
+import type { ExecutionSnapshot } from './store';
 
 /**
  * The read model of a note's lifecycle (ADR 0032): a pure fold of its create-only events into its
@@ -26,6 +28,10 @@ import { WorkflowError } from '../errors';
  *   else the whole Specification; `diverged` names the heads while they are not joined.
  * - Effective status: a `done` note resolved `task-created`/`task-updated` reads `open` again while
  *   that Task is not registered or is cancelled (`reopened`), derived at read and never written.
+ * - Effective target: an effectively open note (a derived reopen included) whose target Task is not
+ *   registered, is cancelled or whose run ended is about the whole Specification (`fallback`, the
+ *   recorded target kept there), derived at read and never written, so it reaches Specification
+ *   steps and `notes` gates instead of nobody.
  */
 
 /**
@@ -34,7 +40,12 @@ import { WorkflowError } from '../errors';
  */
 export type AgentNoteTasks = ReadonlyMap<
   string,
-  { readonly status: TaskStatus; readonly title: string }
+  {
+    readonly status: TaskStatus;
+    readonly title: string;
+    /** The Task's run ended (`terminal`): it takes no more work. */
+    readonly finished: boolean;
+  }
 >;
 
 interface RecordedState {
@@ -184,19 +195,65 @@ function recordedStates(
   return stateOf;
 }
 
-/** Whether a note's effective status depends on Task statuses (it has a resolution naming a Task). */
-export function needsTaskStatuses(events: readonly AgentNoteEvent[]): boolean {
-  return events.some(
-    (event) =>
-      event.change.kind === 'resolve' &&
-      AGENT_NOTE_TASK_RESOLUTIONS.includes(event.change.resolution),
+/**
+ * Whether a note's effective state depends on its Specification's Tasks: it has a resolution naming
+ * a Task (derived reopen) or it is, or was, about a Task (effective target fallback).
+ */
+export function needsTaskStatuses(note: AgentNote, events: readonly AgentNoteEvent[]): boolean {
+  return (
+    note.target.taskId !== undefined ||
+    events.some(
+      (event) =>
+        (event.change.kind === 'resolve' &&
+          AGENT_NOTE_TASK_RESOLUTIONS.includes(event.change.resolution)) ||
+        (event.change.kind === 'retarget' && event.change.targetTaskId !== null),
+    )
   );
+}
+
+/** A fallback reason as the rest of a sentence about its Task ("…, which was cancelled"). */
+export const FALLBACK_WORDS = {
+  'task-removed': 'was removed',
+  'task-cancelled': 'was cancelled',
+  'task-finished': 'has finished',
+} as const;
+
+/**
+ * Why a Task will not handle a note about it: not registered, cancelled, or its run finished
+ * (`undefined`: it still will). A note is never added or moved to such a Task (#374).
+ */
+export function notHandledBy(
+  task: (AgentNoteTasks extends ReadonlyMap<string, infer T> ? T : never) | undefined,
+): string | undefined {
+  if (task === undefined) {
+    return 'is not a Task of the Specification';
+  }
+
+  return task.status === 'cancelled' ? 'was cancelled' : task.finished ? 'has finished' : undefined;
+}
+
+/** Why an open note about `taskId` is effectively about the whole Specification, if it is. */
+function fallbackOf(taskId: string, tasks: AgentNoteTasks): AgentNoteState['fallback'] {
+  const task = tasks.get(taskId);
+  if (task === undefined) {
+    return { reason: 'task-removed', taskId };
+  }
+
+  if (task.status === 'cancelled' || task.finished) {
+    return {
+      reason: task.status === 'cancelled' ? 'task-cancelled' : 'task-finished',
+      taskId,
+      taskTitle: task.title,
+    };
+  }
+
+  return undefined;
 }
 
 /**
  * A note with its state and history. `events` are the note's own events (others are ignored);
- * `tasks` the Specification's Task statuses, needed only when {@link needsTaskStatuses} says so
- * (without them no derived reopen is possible, so the caller passes them then).
+ * `tasks` the Specification's Tasks, needed only when {@link needsTaskStatuses} says so (without
+ * them neither a derived reopen nor a target fallback is possible, so the caller passes them then).
  */
 export function foldAgentNote(
   note: AgentNote,
@@ -238,14 +295,20 @@ export function foldAgentNote(
     }
   }
 
+  // Only open work falls back: a handled note keeps the target it was handled about.
+  const fallback =
+    status === 'open' && tasks !== undefined && recorded.target.taskId !== undefined
+      ? fallbackOf(recorded.target.taskId, tasks)
+      : undefined;
   const state: AgentNoteState = {
     status,
     storedStatus: recorded.status,
-    target: recorded.target,
+    target: fallback !== undefined ? {} : recorded.target,
     revision: heads.at(-1)?.id ?? note.id,
     changedAt: last?.at ?? note.createdAt,
     ...(recorded.statusEventId !== undefined ? { statusEventId: recorded.statusEventId } : {}),
     ...(reopened !== undefined ? { reopened } : {}),
+    ...(fallback !== undefined ? { fallback } : {}),
     ...(heads.length > 1
       ? {
           diverged: {
@@ -260,4 +323,44 @@ export function foldAgentNote(
   };
 
   return { note, state, events: own };
+}
+
+/**
+ * The registered Tasks of a snapshot with their status, title and whether their run ended. `planned`
+ * replaces them with the Tasks as a planned change leaves them (a finish's cancelled drafts, its
+ * own Task's ended run), so a check judges the notes in the state after the change.
+ */
+export function noteTasksOf(
+  snapshot: ExecutionSnapshot,
+  planned: readonly ExecutionTask[] = [],
+): AgentNoteTasks {
+  const manifests = new Map(snapshot.manifests.map((entry) => [entry.value.id, entry.value]));
+  const ended = new Set(
+    snapshot.runs
+      .filter((entry) => entry.value.run.position.state === 'terminal')
+      .map((entry) => entry.value.taskId),
+  );
+  const tasks = new Map(
+    (snapshot.index?.value.tasks ?? []).flatMap(({ id }) => {
+      const manifest = manifests.get(id);
+
+      return manifest === undefined
+        ? []
+        : [
+            [
+              id,
+              { status: manifest.status, title: manifest.title, finished: ended.has(id) },
+            ] as const,
+          ];
+    }),
+  );
+  for (const task of planned) {
+    tasks.set(task.taskId, {
+      status: task.status,
+      title: task.title,
+      finished: taskPosition(task).state === 'terminal',
+    });
+  }
+
+  return tasks;
 }

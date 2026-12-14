@@ -9,6 +9,30 @@ import type { AgentNoteEntry, AgentNoteState } from '@nevo/specflow-contracts/no
 const targetText = (target: { readonly taskId?: string }): string =>
   target.taskId === undefined ? 'Specification' : `Task ${target.taskId}`;
 
+const FALLBACK_WORDS = {
+  'task-removed': 'is no longer registered',
+  'task-cancelled': 'is cancelled',
+  'task-finished': 'finished',
+} as const;
+
+/**
+ * What an open note is about: its effective target, and for a note that fell back to the
+ * Specification the Task it was recorded about and why (ADR 0032).
+ */
+function aboutText(state: AgentNoteState): string {
+  const fallback = state.fallback;
+  if (fallback === undefined) {
+    return targetText(state.target);
+  }
+
+  const task =
+    fallback.taskTitle !== undefined
+      ? `Task ${fallback.taskId} "${fallback.taskTitle}"`
+      : `Task ${fallback.taskId}`;
+
+  return `Specification (it was about ${task}, which ${FALLBACK_WORDS[fallback.reason]})`;
+}
+
 const sourceOf = ({ source }: AgentNote): string =>
   isSessionNoteSource(source)
     ? `Session ${source.sessionId} (a conversation outside a workflow step)`
@@ -85,7 +109,7 @@ export function noteListLines(entries: readonly AgentNoteEntry[]): string[] {
     ? ['No agent notes.']
     : entries.map(
         ({ note, state }) =>
-          `${note.id}  ${statusText(state)}  ${note.kind}  ${note.title}  (about ${targetText(state.target)}; from ${sourceOf(note)}; ${note.createdAt}${state.diverged !== undefined ? '; changed in two places, see notes read' : ''})`,
+          `${note.id}  ${statusText(state)}  ${note.kind}  ${note.title}  (about ${aboutText(state)}; from ${sourceOf(note)}; ${note.createdAt}${state.diverged !== undefined ? '; changed in two places, see notes read' : ''})`,
       );
 }
 
@@ -101,7 +125,7 @@ export function noteLines({ note, state, events }: AgentNoteEntry): string[] {
     ...(decided !== undefined && state.storedStatus !== 'open'
       ? [eventLine(decided).replace(/^- /u, 'Handled: ')]
       : []),
-    `About: ${targetText(state.target)}`,
+    `About: ${aboutText(state)}`,
     `From: ${sourceOf(note)}`,
     `Created: ${note.createdAt}`,
     ...note.refs.map((ref) => `Ref: ${refText(ref)}`),

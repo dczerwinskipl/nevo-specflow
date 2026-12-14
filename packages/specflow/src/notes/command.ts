@@ -100,7 +100,10 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       .requiredOption('--title <title>', 'A short title')
       .option('--content-file <path>', 'The body (Markdown), read from this file')
       .option('--stdin', 'The body (Markdown), read from standard input')
-      .option('--target-task <task-id>', 'The Task the note is about (default: the Specification)')
+      .option(
+        '--target-task <task-id>',
+        'The Task the note is about, one that will still handle it: not cancelled or finished (default: the Specification)',
+      )
       .option(
         '--ref <path[:line[-endLine]]>',
         'A checkout-relative file it points at (repeatable)',
@@ -172,11 +175,15 @@ export function createNotesCommand(context: NotesCommandContext): Command {
           .default('all'),
       )
       .addOption(
-        new Option('--target-task <task-id>', 'Only the notes about this Task').conflicts(
-          'specification',
-        ),
+        new Option(
+          '--target-task <task-id>',
+          'Only the notes about this Task (an open note of a removed, cancelled or finished Task is about the Specification)',
+        ).conflicts('specification'),
       )
-      .option('--specification', 'Only the notes about the whole Specification'),
+      .option(
+        '--specification',
+        'Only the notes about the whole Specification, including open notes of a removed, cancelled or finished Task',
+      ),
   ).action(
     async (
       specId: string,
@@ -318,9 +325,10 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       .argument('<spec-id>', 'Specification UUID')
       .argument('<note-id>', 'Note id')
       .addOption(
-        new Option('--target-task <task-id>', 'The Task it is about now').conflicts(
-          'specification',
-        ),
+        new Option(
+          '--target-task <task-id>',
+          'The Task it is about now, one that will still handle it: not cancelled or finished',
+        ).conflicts('specification'),
       )
       .option('--specification', 'It is about the whole Specification now')
       .option('--reason <text>', 'Why (optional)'),

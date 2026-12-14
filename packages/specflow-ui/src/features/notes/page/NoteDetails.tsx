@@ -33,6 +33,13 @@ type SectionTag = Exclude<HeadingTag, 'h1'>;
 
 const below = (tag: HeadingTag): SectionTag => (tag === 'h1' ? 'h2' : tag === 'h2' ? 'h3' : 'h4');
 
+/** The words of a fallback reason (`agentNotes.fallback.*`). */
+const fallbackKey = {
+  'task-removed': 'removed',
+  'task-cancelled': 'cancelled',
+  'task-finished': 'finished',
+} as const satisfies Record<NonNullable<AgentNoteEntry['state']['fallback']>['reason'], string>;
+
 function statusTone(entry: AgentNoteEntry): StatusTone {
   if (isConflict(entry) || entry.state.reopened) {
     return 'attention';
@@ -268,6 +275,21 @@ export function NoteDetails({
                 })}
               </Typography>
             ) : null}
+          </Alert>
+        ) : null}
+
+        {state.fallback ? (
+          <Alert role="status" tone="info" title={t('agentNotes.fallback.title')}>
+            <Typography as="p" variant="body-sm">
+              {t(`agentNotes.fallback.${fallbackKey[state.fallback.reason]}`, {
+                task: text.taskName(state.fallback.taskId, state.fallback.taskTitle),
+              })}
+            </Typography>
+            {specEnded ? null : (
+              <Typography as="p" variant="body-sm" className="text-content-secondary">
+                {t('agentNotes.fallback.next')}
+              </Typography>
+            )}
           </Alert>
         ) : null}
 

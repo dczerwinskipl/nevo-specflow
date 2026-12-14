@@ -9,6 +9,7 @@ import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { memoryAgentDependencies } from '../agent/memory.test-support';
 import { startAgentAttempt } from '../agent/start';
 import { abandonSpecification } from '../operations/abandon';
+import { setTaskStatus } from '../operations/task-status';
 import {
   SPEC,
   memoryDependencies,
@@ -235,6 +236,27 @@ describe('addAgentNote', () => {
           input: { ...input, targetTaskId: 'nope' },
         }),
       ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+
+      // A cancelled Task takes no note, as no retarget or resolution names it (#374).
+      await setTaskStatus(workflow, {
+        specId: SPEC,
+        taskId: 'api',
+        status: 'cancelled',
+        reason: 'Not needed.',
+        actor: owner,
+      });
+      await expect(
+        addAgentNote(workflow, {
+          turn: sessionTurn,
+          noteId: '2d9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d',
+          input: { ...input, targetTaskId: 'api' },
+        }),
+      ).rejects.toMatchObject({
+        code: 'WORKFLOW_INPUT_INVALID',
+        message: expect.stringContaining(
+          'was cancelled, so no agent of it will handle the note',
+        ) as unknown,
+      });
     });
 
     it('refuses a Specification whose workflow ended', async () => {

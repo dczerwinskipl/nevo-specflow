@@ -151,7 +151,9 @@ function draftsGateIssues(step: WorkStep, at: string): DefinitionIssue[] {
   const producing = step.annotations.produces === 'tasks';
 
   return stepGates(step).flatMap(({ gate, location }) =>
-    gate.scope === 'drafts' && (!producing || location.startsWith('/entryGates/'))
+    gate.type === 'document' &&
+    gate.scope === 'drafts' &&
+    (!producing || location.startsWith('/entryGates/'))
       ? [
           invalid(
             `${at}${location}/scope`,

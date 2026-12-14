@@ -7,7 +7,7 @@ scope: specflow
 areas: [workflow, runtime]
 read_when:
   - editing workflow YAML, task types or agent archetypes
-  - modifying entry/exit gates or actor attribution
+  - modifying entry/exit gates (document, drafts, notes) or actor attribution
   - investigating Task completion blockers, exit-gate refusal or finish retries
 summary: >-
   Task completion blockers from exit gates and executor admission, authoritative finish checks and
@@ -150,8 +150,8 @@ finish does not evaluate gates again.
 
 A work step may declare **entry gates** (checked before it starts) and **exit gates** (checked before it
 finishes). They are user-definable conditions of the definition, so a project adds process checks
-without code; nothing about a particular process is built in. The only gate type today is `document`
-(`command` and `human` gates are planned on the same model, F03):
+without code; nothing about a particular process is built in. The gate types are `document` and
+`notes` (`command` and `human` gates are planned on the same model, F03):
 
 ```yaml
 steps:
@@ -225,6 +225,48 @@ steps:
   same way. The Engine's own `task` document type needs no definition for this gate. The finish's
   `--tasks-file` is not restricted: it is the gate that decides.
 
+### Notes gates
+
+A `notes` gate (issue 374, ADR 0032) holds when no **effectively open** agent note of the
+Specification is in its scope:
+
+```yaml
+exitGates:
+  - id: specification-notes # optional, as for every gate
+    type: notes
+    scope: specification # default: notes about the whole Specification; or all: every note
+    when: [proposed] # exit gates only, as for every gate (a result must declare `result`)
+    label: Notes are settled # optional display text
+```
+
+- **Scope.** `specification` counts the open notes about the whole Specification, including a note
+  whose Task fell back to the Specification (removed, cancelled, or its run finished; ADR 0032
+  amendment); `all` counts every open note, whatever it is about. Valid as an entry or an exit gate,
+  in Specification and Task workflows; it always reads the notes of the subject's Specification.
+- **Full note state.** The gate folds every note of the Specification, never a brief's shortened
+  list: effective status (a derived reopen and an unresolved conflict count as open) and the effective
+  target. A finish of a `produces: tasks` step judges the notes in the state the planned change leaves
+  (the drafts it cancels and the Tasks it creates decide a derived reopen or a fallback), and refuses
+  atomically like any other gate.
+- **Status and refusal.** Unsatisfied, its `GateStatus` (`type: notes`, `noteScope`) counts the open
+  notes in scope (`openCount`) and names the oldest 20 (`notes[]`: `noteId`, `kind`, `title`, the
+  effective `taskId`, and `fallback` with the Task it was recorded about). The refusal lists them and
+  names the fixes: `notes resolve`, `notes reject` and, for `scope: specification`, `notes edit
+--target-task` (move it to a Task that will handle it), with the `notes list --status open` read.
+  The agent brief's "Finishing this step" (which also says a Task must exist before a note is moved
+  to it), the CLI and the UI (each note a link to it on the Notes page) word it from the same facts.
+- **Settled, not judged.** The gate guarantees that every note in scope was settled (resolved,
+  rejected or moved); whether the settling is right is for a review step: a Specification attempt that
+  reviews an earlier attempt of its run sees how that attempt settled each note in the brief's "work
+  under review" group (reject reasons, resolutions with their Task, moves to a Task).
+- **Excluded notes.** `countsForNotesGates` (`workflow/gates/notes.ts`) is the single predicate that
+  decides whether an open note counts for any `notes` gate. Every agent note counts today; a later kind
+  of note a gate must not wait for (a decision request) is excluded there.
+
+The seeded `specification-standard` workflow declares a `notes` exit gate with `scope:
+specification` on `breakdown` (it applies to every breakdown result: its `proposed` transition has no
+`result`, so it cannot name it in `when`) and one with `scope: all` on `acceptance`.
+
 ### Gate projection and evaluation
 
 - **Neutral core.** Gates are SpecFlow annotations of a work step (`SpecFlowAnnotations.work`); the
@@ -249,4 +291,5 @@ steps:
   nothing of itself, so no Task is created, revised or cancelled, no `task.md` is written, the run,
   its journal and transitions are unchanged and no attempt commit is made. A `drafts` gate is judged
   on the change's own working set (`ExecutionWorkingSet`), so it sees the state that change would
-  write, not the state before it.
+  write, not the state before it; a `notes` gate folds the notes with that working set's Tasks
+  (`gateNotesOf(store, base, planned)`).

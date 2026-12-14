@@ -13,8 +13,9 @@ import { useAgentNotes } from '../../read-model';
  * Agent notes on the Specification Overview (#350 S2): the counts and at most three notes (open ones
  * first, latest change first; with none open, the latest closed ones), each opening its note on the
  * Notes page; All notes opens the page (on Open when a note is open, else on All). No disclosure and
- * no actions here: notes ask for nothing (no attention, no gate). Without notes (or while they
- * cannot be read) the section renders nothing, so it leaves no band.
+ * no actions here: notes ask for nothing here (no attention item; a workflow `notes` gate is shown
+ * in NOW). Without notes (or while they cannot be read) the section renders nothing, so it leaves no
+ * band.
  */
 export function AgentNotesPreview({
   specId,

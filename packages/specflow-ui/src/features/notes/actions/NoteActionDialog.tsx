@@ -228,7 +228,9 @@ function ActionBody({
   const formRef = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<AgentNoteResolution | ''>('');
   const [taskId, setTaskId] = useState('');
-  const currentTarget = entry.state.target.taskId ?? SPECIFICATION;
+  // The recorded target: a note that fell back to the Specification (its Task was removed,
+  // cancelled or finished) may be moved to the Specification explicitly, as the Engine compares.
+  const currentTarget = entry.state.fallback?.taskId ?? entry.state.target.taskId ?? SPECIFICATION;
   const [target, setTarget] = useState(currentTarget);
   const [reason, setReason] = useState('');
   const [submitted, setSubmitted] = useState(false);

@@ -346,12 +346,29 @@ export const AgentNoteEventSchema = Type.Object(
 export type AgentNoteEvent = Static<typeof AgentNoteEventSchema>;
 
 /**
+ * Why an open note about a Task is effectively about the whole Specification (`AgentNoteState.fallback`):
+ * its target Task is no longer registered (`task-removed`), is cancelled (`task-cancelled`), or its
+ * run ended (`task-finished`); checked in that order.
+ */
+export const AGENT_NOTE_FALLBACK_REASONS = [
+  'task-removed',
+  'task-cancelled',
+  'task-finished',
+] as const;
+export type AgentNoteFallbackReason = (typeof AGENT_NOTE_FALLBACK_REASONS)[number];
+
+/**
  * A note's state, folded from its events (ADR 0032).
  *
  * - `status` is the EFFECTIVE status every filter, count and validation uses; `storedStatus` the one
  *   its events record. They differ when a `task-created`/`task-updated` resolution's Task is no longer
  *   registered or is cancelled: the note reads `open` again with the reason in `reopened` (derived at
  *   read time, never written; a Task restored from Git restores `done`).
+ * - `target` is the EFFECTIVE target every filter, count, brief, gate and scope rule uses. An open
+ *   note whose recorded target is a Task that is no longer registered, is cancelled or whose run
+ *   ended (`terminal`) is about the whole Specification, with the reason in `fallback` (derived at
+ *   read time, never written; the recorded target is `fallback.taskId`, and the history keeps it).
+ *   Only an open note falls back: a handled note keeps its target.
  * - `diverged`: the history forked (changes made in two checkouts and merged): its heads, each with
  *   the status and target its branch records. Never decided by timestamp: when the heads disagree on
  *   the status, the note is `open` (and `storedStatus` `open`) until a change joins them; when they
@@ -378,6 +395,22 @@ export const AgentNoteStateSchema = Type.Object(
            * The Task's title: its current one while it is registered (cancelled), else the one the
            * resolution stored; absent when neither is known (a resolution stored before titles).
            */
+          taskTitle: Type.Optional(TaskTitleSnapshotSchema),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    fallback: Type.Optional(
+      Type.Object(
+        {
+          reason: Type.Union([
+            Type.Literal('task-removed'),
+            Type.Literal('task-cancelled'),
+            Type.Literal('task-finished'),
+          ]),
+          /** The recorded target Task the note is no longer delivered to. */
+          taskId: TaskIdSchema,
+          /** The Task's current title while it is registered; absent once it is removed. */
           taskTitle: Type.Optional(TaskTitleSnapshotSchema),
         },
         { additionalProperties: false },

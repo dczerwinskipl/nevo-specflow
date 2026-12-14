@@ -57,16 +57,18 @@ that fails keeps the notes shown; only a first read that fails shows the error.
 
 The same row on the page, in the Overview preview and in a Task's Notes: the kind's mark (issue or idea, named by its
 tooltip and to assistive technology), the title, `status · relative date of the latest change` and
-what the note is about (a Task's title or **Specification**). An **Open again** row has no date: its
+what the note is about (a Task's title or **Specification**; an open note whose Task was removed,
+cancelled or finished reads **Specification (recorded about <Task>)**). An **Open again** row has no date: its
 reopen is derived (no stored change), and the stored date is the earlier resolution's. Where the note came from is in the
 details only.
 
 ### Task notes
 
 A Task screen's **Notes** section (Secondary, after Context) lists the notes whose target is that
-Task, from the same notes read: at most three on this row, open ones first, with the count, "Raised
+Task and the open ones recorded about it that are about the whole Specification now (the Task was
+cancelled or finished; their row says **Specification (recorded about <Task>)**), from the same notes read: at most three on this row, open ones first, with the count, "Raised
 while working on this task" and **All notes**. Its rows leave out what the note is about (the
-screen is that Task's). In one column it collapses like the Task's Documents and Context. Hidden
+screen is that Task's), except for a note that fell back, which says it. In one column it collapses like the Task's Documents and Context. Hidden
 while the Task has no note.
 
 ## Statuses
@@ -74,6 +76,11 @@ while the Task has no note.
 Every filter, count and status is the effective status: **Open again** (a Task-created or
 Task-updated resolution whose Task was removed or cancelled) and **Conflict** (changed in two places
 with outcomes that disagree) count as Open. A fork whose outcomes agree keeps that outcome.
+
+What a note is about is its effective target too: an open note recorded about a Task that was
+removed, cancelled or whose work finished is about the whole Specification, because no agent of
+that Task will handle it (ADR 0032, amendment of 2026-12-14). It is listed, counted and judged by a
+`notes` gate as a Specification note; its recorded Task stays stored and is named.
 
 ## Details
 
@@ -85,9 +92,12 @@ Read top to bottom as an item the owner manages, not as a document:
    it (`step · attempt N`, with the attempt's Task when that is not the note's own Task, or **Agent
    conversation** for an ad-hoc Turn); **Recorded**. A Session the Specification does not list (so
    no title to name it by) is not linked: Source then says only what recorded it.
-3. The **Needs handling again** banner (the Task and the earlier resolution) or the **Changed in
-   two places** banner (both changes, made independently and later merged), so the reason to act
-   is read before the actions.
+3. The **Needs handling again** banner (the Task and the earlier resolution), the **About the whole
+   specification now** banner (an information banner: the Task it was recorded about, that it was
+   removed, cancelled or finished, and what to do: resolve, reject, or change its target to a Task
+   that will handle it) or the **Changed in two places** banner (both changes, made independently
+   and later merged), so the reason to act is read before the actions. Related to then reads
+   **Specification**.
 4. The actions.
 5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when, its source
    files) before **Observation**, otherwise Observation first. The observation is never shortened.
@@ -106,7 +116,8 @@ told only in the banner and the status, never as a dated history entry. No commi
 
 Open note: **Resolve**, **Reject**, **Change target**; done or rejected note: **Reopen**, **Change
 target** (`spec.manage`). Each opens a dialog: a reason is required for Resolve, Reject and Reopen,
-optional for Change target. Resolve asks how the note was handled; Task created and Task updated ask
+optional for Change target. Change target starts from the recorded Task of a note that is about the
+Specification now, so choosing **Specification** records it there. Resolve asks how the note was handled; Task created and Task updated ask
 for the Task, never a cancelled one (the field says so), and are unavailable, with the reason, when
 the Specification has no Task that is not cancelled. Change target never changes the status. A
 refused change is explained in the dialog by its reason (the note changed, the Task is no longer
@@ -123,6 +134,17 @@ no retry for it, so the note names the CLI retry of that operation, whose id is 
 with `--resume`, `--adopt` or `--abandon` instead. A document operation commit still pending is not
 mentioned: the Engine settles it in the background, as after a document's Save. On an ended Specification the
 actions are replaced by one line saying why.
+
+## Workflow `notes` gate
+
+A step may require the notes to be settled before it finishes or starts (a `notes` gate; the
+seeded Specification workflow has one on Breakdown for the notes about the whole Specification and
+one on Acceptance for every note). The Now block's **Done when**, the Finish step dialog and a start
+blocker show it with the other gates, in the same list: **No agent note about the whole
+specification is open** (or **No agent note of the specification is open**), `not yet · N notes
+are open:` and the notes it names, each a link to it on the Notes page (as a drafts gate links its
+draft Tasks), with **Open notes** (the Notes page on its Open filter) as its action and the hint "To finish, resolve or reject each open note, or move it to a
+task that will handle it." No new surface is added.
 
 After a change the note stays shown with its new status, its address naming it (as an open document
 or Session stays open after its own action); the list and counts follow the filter, so a note

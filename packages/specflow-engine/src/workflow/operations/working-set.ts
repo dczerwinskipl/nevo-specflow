@@ -44,6 +44,11 @@ export class ExecutionWorkingSet {
     this.broken = new Set(broken);
   }
 
+  /** The snapshot the set was read from (nothing planned in it). */
+  base(): ExecutionSnapshot {
+    return this.snapshot;
+  }
+
   specification(): SpecificationExecutionRecord {
     if (!this.specificationRecord) {
       throw new WorkflowError('WORKFLOW_SPECIFICATION_NOT_STARTED', 'No Specification run.');

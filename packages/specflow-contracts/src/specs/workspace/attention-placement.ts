@@ -5,7 +5,11 @@ import { LAUNCH_BLOCKERS } from '../../workflow/projection';
  * the lead item of a Specifications list row):
  *
  * - `needs-you`: it blocks every way forward for its subject until a person acts (agent and manual
- *   start alike), so it is its own Needs you row;
+ *   start alike), so it is its own Needs you row. The exception is a decision item
+ *   (`decision-required`, `decision-unexecuted`, #328 S2, {@link isDecisionAttentionCode}): the owner
+ *   acts on it, but it blocks only the Specification's completion, so its row sits beside the
+ *   subject's workflow row and never hides the Next row, and a list row leads with a blocking item
+ *   first;
  * - `next-row`: the step is ready and a Next row already offers its command (Run with agent, Start
  *   myself); a second row would duplicate it;
  * - `launch-dialog`: a configuration item that blocks only the agent launch; the agent start
@@ -18,6 +22,14 @@ export type AttentionPlacement = (typeof ATTENTION_PLACEMENTS)[number];
 const NEXT_ROW_CODES: ReadonlySet<string> = new Set(['owner-action', 'human-step']);
 /** The agent launch configuration reasons the start dialog resolves. */
 const LAUNCH_DIALOG_CODES: ReadonlySet<string> = new Set(LAUNCH_BLOCKERS);
+
+/** The decision items of a Specification (#328 S2): Needs you, but non-blocking. */
+const DECISION_CODES: ReadonlySet<string> = new Set(['decision-required', 'decision-unexecuted']);
+
+/** Whether an attention code is a Specification's decision item (#328 S2). */
+export function isDecisionAttentionCode(code: string | undefined): boolean {
+  return code !== undefined && DECISION_CODES.has(code);
+}
 
 /**
  * The one placement rule for workspace attention items, by their reason code. Every other code,

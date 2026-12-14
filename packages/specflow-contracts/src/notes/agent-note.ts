@@ -202,6 +202,6 @@ export const AddOwnerAgentNoteResultSchema = Type.Object(
     commit: Type.Optional(CommitInfoSchema),
     postActions: Type.Optional(Type.Array(PostActionResultSchema)),
   },
-  { $id: 'AddOwnerAgentNoteResult', additionalProperties: false },
+  { additionalProperties: false },
 );
 export type AddOwnerAgentNoteResult = Static<typeof AddOwnerAgentNoteResultSchema>;

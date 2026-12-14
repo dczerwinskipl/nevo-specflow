@@ -335,6 +335,8 @@ export {
   type AddAgentNoteResult,
   decisionFeedback,
   escalationEventId,
+  ownerNoteEventId,
+  ownerNoteId,
   type AgentNoteChanger,
   type AgentNoteFilter,
   type AgentNoteList,

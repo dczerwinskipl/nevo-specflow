@@ -150,6 +150,7 @@ describe('agent broker dispatch', () => {
             'notes.reject',
             'notes.reopen',
             'notes.retarget',
+            'notes.escalate',
           ],
         },
       },

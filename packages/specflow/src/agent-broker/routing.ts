@@ -37,6 +37,8 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'docs semantic index',
   'docs semantic status',
   'init',
+  // The owner's decision on a decision request (#328 S2): never an agent's.
+  'notes decide',
   'project bootstrap',
   'specs abandon',
   'specs close',

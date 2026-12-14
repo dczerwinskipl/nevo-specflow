@@ -124,4 +124,51 @@ describe('note presentation', () => {
     );
     expect(lines.at(-1)).toContain('resolved as task-created (Task api "Login API")');
   });
+
+  it('shows a decision request’s phase, recommendation, decision and instruction (#328 S2)', () => {
+    const decide: AgentNoteEvent = {
+      schemaVersion: 2,
+      id: '00000000-0000-4000-8000-000000000002',
+      noteId: note.id,
+      previous: null,
+      at: '2026-12-11T09:00:00.000Z',
+      author: { kind: 'owner', actorId: 'local:ann', trust: 'local' },
+      change: {
+        kind: 'decide',
+        instruction: 'Add a Task for the export.',
+        route: { kind: 'return', step: 'breakdown' },
+        stepTitle: 'Break the solution down',
+      },
+    };
+    const entry: AgentNoteEntry = {
+      note,
+      events: [decide],
+      state: {
+        status: 'open',
+        storedStatus: 'open',
+        target: {},
+        revision: decide.id,
+        changedAt: decide.at,
+        decision: {
+          phase: 'awaiting-execution',
+          current: {
+            eventId: decide.id,
+            at: decide.at,
+            instruction: 'Add a Task for the export.',
+            route: { kind: 'return', step: 'breakdown', title: 'Break the solution down' },
+          },
+        },
+      },
+    };
+
+    const lines = noteLines(entry);
+    expect(lines).toContain('Status: open (decision request, decided, not carried out yet)');
+    expect(lines).toContain(
+      `Decision: ${decide.id} (2026-12-11T09:00:00.000Z), returned to breakdown "Break the solution down"`,
+    );
+    expect(lines).toContain('Instruction: Add a Task for the export.');
+    expect(lines.at(-1)).toBe(
+      `- 2026-12-11T09:00:00.000Z ${decide.id} decided with a return to breakdown by the owner (local:ann): Add a Task for the export.`,
+    );
+  });
 });

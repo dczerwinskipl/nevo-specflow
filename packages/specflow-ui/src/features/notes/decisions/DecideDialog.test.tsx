@@ -19,6 +19,7 @@ afterEach(() => {
 const facts: DecisionFacts = {
   returns: [
     { step: 'spec', title: 'Specification' },
+    { step: 'solution', title: 'Solution' },
     { step: 'design', title: 'Design' },
   ],
   executor: { kind: 'step', step: 'review', title: 'Review' },
@@ -48,7 +49,7 @@ function renderDialog(entry: AgentNoteEntry, returnBlock?: ReturnBlock) {
 describe('DecideDialog', () => {
   it('offers the recommendation first and chosen, and says what every return does once', () => {
     const onSubmit = renderDialog(awaitingDecisionNote);
-    const recommended = screen.getByRole('radio', { name: /Return to Design.*Recommended/ });
+    const recommended = screen.getByRole('radio', { name: /Return to Solution.*Recommended/ });
 
     expect(screen.getAllByRole('radio')[0]).toBe(recommended);
     expect(recommended).toHaveProperty('ariaChecked', 'true');
@@ -65,7 +66,7 @@ describe('DecideDialog', () => {
     expect(onSubmit).toHaveBeenCalledWith({
       noteId: awaitingDecisionNote.note.id,
       action: 'decide',
-      fields: { instruction: 'Drop SAML for them.', route: { kind: 'return', step: 'design' } },
+      fields: { instruction: 'Drop SAML for them.', route: { kind: 'return', step: 'solution' } },
     });
   });
 
@@ -76,7 +77,7 @@ describe('DecideDialog', () => {
     });
 
     expect(screen.getByText(/Returns are not possible while the result of Implement/)).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /Return to Design/ })).toHaveProperty(
+    expect(screen.getByRole('radio', { name: /Return to Solution/ })).toHaveProperty(
       'ariaChecked',
       'false',
     );

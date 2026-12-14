@@ -1,0 +1,315 @@
+import { useMemo } from 'react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, within } from 'storybook/test';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
+import type { DecisionFacts, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { AppLocale } from '../../../i18n';
+import { confirmationWithCommit } from '../../tasks/execution/agent/agentAttempt.stories-support';
+import { RoutedSpecificationApp } from '../../tasks/overview/ControlCenterApp.stories-support';
+import {
+  controlCenterHistory,
+  controlCenterProjection,
+  controlCenterTaskList,
+  controlCenterWorkspace,
+} from '../../tasks/overview/controlCenter.stories-support';
+import {
+  awaitingDecisionNote,
+  createFixtureAgentNotesApi,
+  decidedDecisionNote,
+  openNote,
+  ownerDecisionNote,
+  replacedDecisionNote,
+  settledDecisionNote,
+} from '../page/noteEntries.stories-support';
+
+/*
+ * Decision requests (#328 S2) in the routed application of the control center's "Single sign-on"
+ * Specification: Needs you, Now at a finish that waits for them, and the Notes page with its
+ * dialogs. Only the Runtime is a fake: the notes read and changes, the workspace's attention and
+ * the Specification's projection (its decision facts) answer from fixtures.
+ */
+
+type Situation =
+  'awaiting' | 'decided' | 'no-executor' | 'acceptance' | 'busy' | 'confirmation' | 'settled';
+
+interface DecisionStoryArgs {
+  readonly situation: Situation;
+  /** The note shown on the Notes page (empty: the list alone); absent: the Overview. */
+  readonly noteId?: string;
+  readonly status?: 'done' | 'all';
+  readonly locale?: AppLocale;
+}
+
+const stepTitles = {
+  requirements: 'Requirements',
+  solution: 'Solution',
+  breakdown: 'Break the solution down',
+};
+
+const facts = (executor: DecisionFacts['executor']): DecisionFacts => ({
+  returns: [
+    { step: 'requirements', title: 'Requirements' },
+    { step: 'solution', title: 'Solution', label: 'Rework the solution' },
+    { step: 'breakdown', title: 'Break the solution down' },
+  ],
+  executor,
+});
+const closeStep = { kind: 'step', step: 'close', title: 'Close' } as const;
+
+const awaiting = awaitingDecisionNote;
+
+const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
+  awaiting: [awaiting, ownerDecisionNote, openNote],
+  settled: [settledDecisionNote, ownerDecisionNote, openNote],
+  decided: [replacedDecisionNote, ownerDecisionNote, openNote],
+  'no-executor': [decidedDecisionNote, openNote],
+  acceptance: [ownerDecisionNote, decidedDecisionNote],
+  busy: [awaiting, openNote],
+  confirmation: [awaiting, openNote],
+};
+
+const SESSION = 'session-tidy-copy';
+
+function projectionOf(situation: Situation): WorkflowActionProjection {
+  const base = controlCenterProjection('waiting');
+  switch (situation) {
+    case 'no-executor':
+      return {
+        ...base,
+        decisions: facts({ kind: 'none', until: { step: 'close', title: 'Close' } }),
+      };
+    case 'acceptance':
+      return acceptanceProjection(base);
+    case 'busy':
+      return {
+        ...base,
+        decisions: facts(closeStep),
+        checkoutHold: {
+          kind: 'agent-working',
+          subject: { specId: 'sso', taskId: 'T-05', title: 'Tidy the sign-in error copy' },
+          sessionId: SESSION,
+        },
+      };
+    case 'confirmation':
+      return { ...confirmationWithCommit('committed'), decisions: facts(closeStep) };
+    default:
+      return { ...base, decisions: facts(closeStep) };
+  }
+}
+
+/** At Close, a person's step: "Specification accepted" waits for the open decision requests. */
+function acceptanceProjection(base: WorkflowActionProjection): WorkflowActionProjection {
+  const completed = { kind: 'terminal', outcome: 'completed' } as const;
+
+  return {
+    ...base,
+    decisions: facts({ kind: 'none' }),
+    ...(base.outline
+      ? {
+          outline: {
+            stepCount: base.outline.stepCount,
+            steps: base.outline.steps,
+            current: { step: 'close', title: 'Close', position: 7 },
+          },
+        }
+      : {}),
+    position: {
+      kind: 'active',
+      step: {
+        id: 'close',
+        title: 'Close',
+        kind: 'work',
+        purpose: 'Confirmation that the delivered work does what the owner asked for.',
+        executors: ['human'],
+      },
+      attempt: {
+        number: 1,
+        startedAt: '2026-12-14T09:00:00Z',
+        actor: { class: 'human', details: { actorId: 'runtime:trusted-local', trust: 'local' } },
+      },
+      exits: [
+        {
+          id: 'accepted',
+          label: 'Specification accepted',
+          target: completed,
+          feedback: 'optional',
+        },
+      ],
+    },
+    actions: {
+      finish: {
+        step: 'close',
+        attempt: 1,
+        transitions: [
+          {
+            id: 'accepted',
+            label: 'Specification accepted',
+            target: completed,
+            feedback: 'optional',
+            unavailable: 'decisions-open',
+            openDecisions: [
+              {
+                noteId: ownerDecisionNote.note.id,
+                title: ownerDecisionNote.note.title,
+                phase: 'awaiting-owner',
+              },
+              {
+                noteId: decidedDecisionNote.note.id,
+                title: decidedDecisionNote.note.title,
+                phase: 'awaiting-execution',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+}
+
+/** The workspace's decision row (one per Specification), as the Runtime maps the Engine's item. */
+async function workspaceOf(situation: Situation): Promise<SpecificationWorkspaceResponse> {
+  const base = await controlCenterWorkspace('waiting');
+  const open = notesOf[situation].filter((entry) => entry.state.status === 'open');
+  const waiting = open.filter((entry) => entry.state.decision?.phase === 'awaiting-owner');
+  const unexecuted =
+    situation === 'no-executor' ? open.filter((entry) => entry.state.decision) : [];
+  const item =
+    waiting.length > 0
+      ? {
+          code: 'decision-required',
+          action: 'open-decision' as const,
+          secondaryAction: 'return-to-step' as const,
+          notes: waiting,
+          reason: 'An agent asks for your decision.',
+        }
+      : unexecuted.length > 0
+        ? {
+            code: 'decision-unexecuted',
+            action: 'carry-out-decision' as const,
+            notes: unexecuted,
+            reason: 'No step carries out your decision.',
+          }
+        : undefined;
+  const tasks = base.sections.tasks;
+  if (!item || tasks.state !== 'available') {
+    return base;
+  }
+
+  return {
+    ...base,
+    sections: {
+      ...base.sections,
+      tasks: {
+        ...tasks,
+        data: {
+          ...tasks.data,
+          attention: [
+            {
+              id: 'specification-decision',
+              kind: 'specification',
+              title: item.notes[0]!.note.title,
+              priority: 'normal',
+              reason: item.reason,
+              code: item.code,
+              actor: 'owner',
+              action: item.action,
+              ...('secondaryAction' in item ? { secondaryAction: item.secondaryAction } : {}),
+              notes: item.notes.map((entry) => ({
+                noteId: entry.note.id,
+                title: entry.note.title,
+              })),
+            },
+            ...tasks.data.attention,
+          ],
+        },
+      },
+    },
+  };
+}
+
+function DecisionStory({ situation, noteId, status, locale }: DecisionStoryArgs) {
+  const source = useMemo(
+    () => ({
+      workspace: () => workspaceOf(situation),
+      projection: () => projectionOf(situation),
+      taskList: (query: Parameters<typeof controlCenterTaskList>[1]) =>
+        controlCenterTaskList('waiting', query),
+      history: () => controlCenterHistory('waiting'),
+      notes: createFixtureAgentNotesApi(notesOf[situation], { stepTitles }),
+    }),
+    [situation],
+  );
+  const path =
+    noteId !== undefined
+      ? `/specs/sso/notes${noteId ? `/${noteId}` : ''}?collection=current${status ? `&status=${status}` : ''}`
+      : undefined;
+
+  return <RoutedSpecificationApp source={source} path={path} locale={locale} />;
+}
+
+const meta = {
+  title: 'SpecFlow/Screens/Decision requests',
+  component: DecisionStory,
+  parameters: { layout: 'fullscreen' },
+  args: { situation: 'awaiting' },
+  argTypes: {
+    situation: {
+      control: 'select',
+      options: [
+        'awaiting',
+        'decided',
+        'no-executor',
+        'acceptance',
+        'busy',
+        'confirmation',
+        'settled',
+      ],
+    },
+    locale: { control: 'inline-radio', options: ['en', 'pl'] },
+  },
+} satisfies Meta<typeof DecisionStory>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const wait = { timeout: 10_000 };
+
+/** Needs you: one decision row for the Specification, the oldest request named. */
+export const NeedsYou: Story = {
+  tags: ['contract'],
+  play: async ({ canvasElement }) => {
+    const row = await within(canvasElement).findByText(awaiting.note.title, {}, wait);
+    await expect(row).toBeVisible();
+  },
+};
+/** Nothing waits for the owner; a decision in place has no step to carry it out. */
+export const NoExecutor: Story = { args: { situation: 'no-executor' } };
+/** "Specification accepted" waits for the open decision requests. */
+export const AcceptanceBlocked: Story = { args: { situation: 'acceptance' } };
+
+/** The Notes page: the request waiting for the owner, decision requests first. */
+export const NoteAwaiting: Story = { args: { noteId: awaiting.note.id } };
+/** A decision with a return replaced the first decision (muted in History). */
+export const NoteDecided: Story = {
+  args: { situation: 'decided', noteId: replacedDecisionNote.note.id },
+};
+/** Decided in place with no step to carry it out: the cause and Carry out in a session. */
+export const NoteNoExecutor: Story = {
+  args: { situation: 'no-executor', noteId: decidedDecisionNote.note.id },
+};
+/** Carried out and resolved by the Solution agent: listed under Done. */
+export const NoteSettled: Story = {
+  args: { situation: 'settled', noteId: settledDecisionNote.note.id, status: 'done' },
+};
+/** Created by the owner with "Needs my decision": one History entry. */
+export const NoteOwnerCreated: Story = { args: { noteId: ownerDecisionNote.note.id } };
+/** An agent Turn holds the checkout: every action waits; the Session is linked. */
+export const NoteBusy: Story = { args: { situation: 'busy', noteId: awaiting.note.id } };
+/** A result waits for confirmation: the Decide dialog says returns wait for it. */
+export const NoteAwaitingConfirmation: Story = {
+  args: { situation: 'confirmation', noteId: awaiting.note.id },
+};
+/** An ordinary open note: Ask for my decision. */
+export const NoteOrdinary: Story = { args: { noteId: openNote.note.id } };
+/** The list alone (a phone opens the list first): decision requests first, New note. */
+export const NotesList: Story = { args: { noteId: '' } };

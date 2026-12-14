@@ -55,10 +55,14 @@ export interface DecideDialogProps extends ChangeDialogState {
   readonly text: NoteText;
 }
 
+/** Hidden on a short viewport (a phone with the keyboard open). */
+const SHORT_VIEWPORT_HIDDEN = '[@media(max-height:560px)]:hidden';
+
 /**
  * Decide, or Change decision (#328 S2): where the decision is carried out, then the instruction
  * (required). The checkpoints are the run's legal returns as plain options, the agent's
- * recommendation first and preselected (so it stays in view on a phone with the keyboard open);
+ * recommendation first and preselected, right under the instruction (so it stays in view on a
+ * phone while the instruction is typed);
  * what every return does is said once under them, and only In place, whose effect differs, says who
  * carries it out. A return that cannot be taken now (a result waits for confirmation, an agent's
  * attempt is open) is said where the returns are, before anything is sent. A return done already is
@@ -178,7 +182,10 @@ function DecideBody({
             ? t('agentNotes.decision.changeDecision')
             : t('agentNotes.decision.dialog.title')}
         </InitialFocusTitle>
-        <DialogDescription>
+        {/* A short viewport (a phone with the keyboard open) keeps the instruction and the
+            recommended checkpoint in view together: the description and the note's title, both
+            behind the dialog already, step aside. */}
+        <DialogDescription className={SHORT_VIEWPORT_HIDDEN}>
           {current
             ? t('agentNotes.decision.dialog.changeDescription')
             : t('agentNotes.decision.dialog.description')}
@@ -193,11 +200,28 @@ function DecideBody({
           className="grid gap-5"
           data-decide-dialog=""
         >
-          <Typography variant="body-sm" className="text-content-secondary [overflow-wrap:anywhere]">
+          <Typography
+            variant="body-sm"
+            className={`text-content-secondary [overflow-wrap:anywhere] ${SHORT_VIEWPORT_HIDDEN}`}
+          >
             {t('agentNotes.dialog.note', { title: entry.note.title })}
           </Typography>
 
           {error ? <ChangeFailure error={error} /> : null}
+
+          <Field invalid={Boolean(shown(errors.instruction))}>
+            <Field.Label>{t('agentNotes.decision.dialog.instruction')}</Field.Label>
+            <TextArea
+              data-decide-field="instruction"
+              rows={3}
+              value={instruction}
+              aria-required
+              maxLength={AGENT_NOTE_REASON_MAX_LENGTH}
+              onChange={(event) => setInstruction(event.target.value)}
+            />
+            <Field.Description>{t('agentNotes.decision.dialog.instructionHint')}</Field.Description>
+            {shown(errors.instruction) ? <Field.Error>{errors.instruction}</Field.Error> : null}
+          </Field>
 
           <Field invalid={Boolean(shown(errors.route))} controlId={`${formId}-route-group`}>
             <Typography as="p" variant="label-md" id={`${formId}-route`}>
@@ -242,20 +266,6 @@ function DecideBody({
               <Field.Description>{t('agentNotes.decision.dialog.returnsCommon')}</Field.Description>
             ) : null}
             {shown(errors.route) ? <Field.Error>{errors.route}</Field.Error> : null}
-          </Field>
-
-          <Field invalid={Boolean(shown(errors.instruction))}>
-            <Field.Label>{t('agentNotes.decision.dialog.instruction')}</Field.Label>
-            <TextArea
-              data-decide-field="instruction"
-              rows={3}
-              value={instruction}
-              aria-required
-              maxLength={AGENT_NOTE_REASON_MAX_LENGTH}
-              onChange={(event) => setInstruction(event.target.value)}
-            />
-            <Field.Description>{t('agentNotes.decision.dialog.instructionHint')}</Field.Description>
-            {shown(errors.instruction) ? <Field.Error>{errors.instruction}</Field.Error> : null}
           </Field>
         </form>
       </DialogBody>

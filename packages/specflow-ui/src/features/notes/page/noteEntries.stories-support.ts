@@ -539,8 +539,8 @@ const scopeEscalate = decisionEvent(
   {
     kind: 'escalate',
     reason: 'Keep SAML with unsigned assertions for two tenants, or drop SAML for them?',
-    recommendedReturn: 'design',
-    stepTitle: 'Design',
+    recommendedReturn: 'solution',
+    stepTitle: 'Solution',
   },
 );
 
@@ -548,7 +548,7 @@ const escalation = {
   eventId: scopeEscalate.id,
   at: scopeEscalate.at,
   reason: 'Keep SAML with unsigned assertions for two tenants, or drop SAML for them?',
-  recommendedReturn: { step: 'design', title: 'Design' },
+  recommendedReturn: { step: 'solution', title: 'Solution' },
 };
 
 /** An agent asked for the owner's decision, recommending a return to Design. */
@@ -636,6 +636,39 @@ export const replacedDecisionNote: AgentNoteEntry = {
     },
   },
   events: [scopeEscalate, scopeDecideFirst, scopeDecideReturn],
+};
+
+const scopeSettle = decisionEvent(
+  'd1000000-0000-4000-8000-000000000014',
+  scopeChange,
+  '2026-12-11T14:10:00.000Z',
+  { kind: 'attempt', ...attempt('Design', 2) },
+  {
+    kind: 'resolve',
+    resolution: 'implemented',
+    reason:
+      'The design drops SAML for the two tenants and adds their move to OIDC as a prerequisite section.',
+    decision: scopeDecideReturn.id,
+  },
+  scopeDecideReturn.id,
+);
+
+/** The decision with a return carried out by the Design agent: settled, listed under Done. */
+export const settledDecisionNote: AgentNoteEntry = {
+  note: scopeChange,
+  state: {
+    status: 'done',
+    storedStatus: 'done',
+    target: {},
+    revision: scopeSettle.id,
+    changedAt: scopeSettle.at,
+    statusEventId: scopeSettle.id,
+    decision: {
+      escalation,
+      current: replacedDecisionNote.state.decision!.current!,
+    },
+  },
+  events: [scopeEscalate, scopeDecideFirst, scopeDecideReturn, scopeSettle],
 };
 
 const ownerQuestion = {

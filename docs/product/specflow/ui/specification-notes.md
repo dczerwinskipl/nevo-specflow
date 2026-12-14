@@ -181,8 +181,10 @@ or a specification session you start`). When no step will carry the decision out
   Specification). An open ordinary note offers **Ask for my decision** (what is to be decided,
   required). Resolve and Reject say what they mean for a request (settling it yourself; no decision
   needed, a decision given is cleared).
-- **Decide dialog.** Where the decision is carried out first, then **Your instruction** (required),
-  so the recommendation stays in view on a phone with the keyboard open. The agent's recommended
+- **Decide dialog.** **Your instruction** (required) first, then where the decision is carried out,
+  with the recommended checkpoint as the first option right under the instruction. On a short
+  viewport (a phone with the keyboard open) the dialog's description and the note's title step aside,
+  so the recommendation stays in view while the instruction is typed. The agent's recommended
   checkpoint leads the options and is chosen, with a **Recommended** badge; then **In place**, with
   who carries it out (the only option whose effect differs), then the other checkpoints as plain
   options. One line under them says what every return does: "Returning keeps existing Task statuses.

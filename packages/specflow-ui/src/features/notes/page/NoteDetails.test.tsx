@@ -66,7 +66,10 @@ function details(entry: AgentNoteEntry, names: NoteNames = listed, decision: Dec
 }
 
 const toReview: DecisionFacts = {
-  returns: [{ step: 'design', title: 'Design' }],
+  returns: [
+    { step: 'solution', title: 'Solution' },
+    { step: 'design', title: 'Design' },
+  ],
   executor: { kind: 'step', step: 'review', title: 'Review' },
 };
 
@@ -121,7 +124,7 @@ describe('NoteDetails', () => {
       expect(shown).toContain('>Decision request<');
       expect(shown).toContain('>Decide<');
       expect(shown).toContain('Keep SAML with unsigned assertions');
-      expect(shown).toContain('Return to Design');
+      expect(shown).toContain('Return to Solution');
       expect(shown).toContain('Asked for your decision');
       expect(shown).not.toContain('Change target');
       expect(shown).not.toContain('Ask for my decision');

@@ -4305,7 +4305,7 @@
       "noNoteHelp": "Wybierz notatkę z listy, aby ją tu zobaczyć.",
       "observation": "Obserwacja",
       "relatedTo": "Dotyczy",
-      "fallbackTarget": "Specyfikacja (zapisana dla {{task}})",
+      "fallbackTarget": "Specyfikacja (notatka dotyczyła zadania {{task}})",
       "source": "Źródło",
       "recorded": "Zapisana",
       "resolution": "Rozstrzygnięcie",

@@ -311,8 +311,14 @@ function SpecificationRouteScreen() {
           search: { collection },
         })
       }
-      onOpenNotes={() =>
-        void navigate({ to: '/specs/$specId/notes', params: { specId }, search: { collection } })
+      onOpenNotes={(noteId) =>
+        void (noteId !== undefined
+          ? navigate({
+              to: '/specs/$specId/notes/$noteId',
+              params: { specId, noteId },
+              search: { collection },
+            })
+          : navigate({ to: '/specs/$specId/notes', params: { specId }, search: { collection } }))
       }
       onOpenSession={
         // Full Session is canonical at the top-level `/sessions/:sessionId` route (real feed/API,

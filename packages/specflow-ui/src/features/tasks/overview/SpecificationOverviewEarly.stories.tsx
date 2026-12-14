@@ -555,7 +555,7 @@ export const DraftsGatePolish: Story = {
 /**
  * The breakdown's `notes` gate is unmet (#374): every draft has its scope, but agent notes about the
  * whole Specification are open (the first was about a Task that was cancelled). "Done when" names
- * them; Open notes (the Notes page, where each is resolved, rejected or moved to a Task) is the
+ * them, each a link to its note; Open notes (the Notes page, where each is resolved, rejected or moved to a Task) is the
  * main action.
  */
 export const NotesGate: Story = {
@@ -568,7 +568,14 @@ export const NotesGate: Story = {
     await expect(notes.closest('li')).toHaveTextContent(
       'No agent note about the whole specification is open · not yet · 2 notes are open:',
     );
-    await expect(notes).toHaveTextContent('SAML metadata is fetched over plain HTTP');
+    await expect(
+      within(notes)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual([
+      'SAML metadata is fetched over plain HTTP',
+      'Show the identity provider’s name on the sign-in button',
+    ]);
   },
 };
 

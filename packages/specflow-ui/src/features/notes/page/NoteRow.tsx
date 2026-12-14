@@ -66,7 +66,8 @@ export function NoteRow({
       selected={selected}
       factsLayout="inline"
       compactFacts={changed === undefined ? [text.status(entry)] : [text.status(entry), changed]}
-      supporting={showsTarget ? text.about(state) : undefined}
+      // A note about the whole Specification now names it even where rows leave the target out.
+      supporting={showsTarget || state.fallback ? text.about(state) : undefined}
       dataAttributes={{ 'data-agent-note': note.id, 'aria-current': selected ? 'true' : undefined }}
     />
   );

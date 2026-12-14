@@ -54,6 +54,12 @@ function fullTaskHref(specId: string, taskId: string, collection: 'current' | 'a
   return `/specs/${encodeURIComponent(specId)}/tasks/${encodeURIComponent(taskId)}${search}`;
 }
 
+function noteHref(specId: string, noteId: string, collection: 'current' | 'archive'): string {
+  const search = collection === 'archive' ? '?collection=archive' : '';
+
+  return `/specs/${encodeURIComponent(specId)}/notes/${encodeURIComponent(noteId)}${search}`;
+}
+
 function tasksHref(
   specId: string,
   collection: 'current' | 'archive',
@@ -73,8 +79,8 @@ export interface SpecificationWorkspaceProps {
   readonly collection?: 'current' | 'archive';
   readonly data: SpecificationWorkspaceData;
   readonly onOpenDocuments?: () => void;
-  /** Opens the Notes page on the open notes (an unmet `notes` gate's fix in NOW). */
-  readonly onOpenNotes?: () => void;
+  /** Opens the Notes page on the open notes, or on one note (an unmet `notes` gate in NOW). */
+  readonly onOpenNotes?: (noteId?: string) => void;
   readonly onOpenSessions?: () => void;
   readonly onOpenRepository?: () => void;
   readonly onOpenChanges?: (source?: 'base' | 'uncommitted' | 'mr') => void;
@@ -240,7 +246,12 @@ function SpecificationWorkspaceInner({
       openSessionsView: () => onOpenSessions?.(),
       openDoc: (docId, origin = 'work') => handleOpenDoc(docId, origin),
       openDocumentsView: () => onOpenDocuments?.(),
-      ...(onOpenNotes ? { openNotes: onOpenNotes } : {}),
+      ...(onOpenNotes
+        ? {
+            openNotes: onOpenNotes,
+            noteHref: (noteId: string) => noteHref(specId, noteId, collection),
+          }
+        : {}),
       openRepository: () => onOpenRepository?.(),
       openChanges: (source) => onOpenChanges?.(source),
       openHistory: handleOpenHistory,

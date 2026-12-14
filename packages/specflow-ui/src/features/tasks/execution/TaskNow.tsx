@@ -124,7 +124,7 @@ export function TaskNow({
   const gateAction = (gate: GateStatus): GateAction | undefined => {
     const notes = notesGateFix(t, gate);
     if (notes) {
-      return onOpenNotes ? { ...notes, onSelect: onOpenNotes } : undefined;
+      return onOpenNotes ? { ...notes, onSelect: () => onOpenNotes() } : undefined;
     }
 
     if (gate.type !== 'document' || gate.scope.kind !== 'task' || gate.scope.taskId !== taskId) {

@@ -14,10 +14,18 @@ export interface GateAction {
   readonly hint?: string;
 }
 
-/** Opens a Task from a gate's list of draft Tasks (its Task screen). */
-export interface GateTaskLink {
-  readonly href: (taskId: string) => string;
-  readonly onOpen: (taskId: string) => void;
+/** Opens one item a gate lists by its id: a draft Task (its Task screen) or a note. */
+export interface GateItemLink {
+  readonly href: (id: string) => string;
+  readonly onOpen: (id: string) => void;
+}
+
+/**
+ * Opens a Task from a gate's list of draft Tasks (its Task screen) and, with `note`, a note from a
+ * `notes` gate's list (its page on Notes).
+ */
+export interface GateTaskLink extends GateItemLink {
+  readonly note?: GateItemLink;
 }
 
 /** One item an unmet gate lists under its line: a draft Task or an open agent note. */
@@ -47,8 +55,8 @@ function gateItemsOf(gate: GateStatus): readonly GateItem[] {
 /**
  * What an unmet gate waits for, under its line: the draft Tasks of a `drafts` gate, each a link to
  * its Task screen on its own line (there the Task scope row says why and offers Edit and Use as
- * scope), or the open notes of a `notes` gate (their titles; the gate's action opens the Notes
- * page, where each is resolved, rejected or moved). The first {@link GATE_DRAFTS_SHOWN} and
+ * scope), or the open notes of a `notes` gate, each a link to its note (where it is resolved,
+ * rejected or moved; the gate's action opens the Notes page on the open ones). The first {@link GATE_DRAFTS_SHOWN} and
  * "Show N more" for the rest. Without `link` the titles are text.
  */
 function GateItems({
@@ -56,7 +64,7 @@ function GateItems({
   link,
 }: {
   readonly items: readonly GateItem[];
-  readonly link: GateTaskLink | undefined;
+  readonly link: GateItemLink | undefined;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -200,7 +208,7 @@ export function GateList({
                 </>
               ) : null}
               {items.length > 0 ? (
-                <GateItems items={items} link={notes ? undefined : taskLink} />
+                <GateItems items={items} link={notes ? taskLink?.note : taskLink} />
               ) : null}
             </div>
           </li>

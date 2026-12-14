@@ -30,8 +30,8 @@ export interface SpecificationSurfaceProps {
   readonly specId: string;
   readonly collection?: 'current' | 'archive';
   readonly onOpenDocuments?: () => void;
-  /** Opens the Notes page on the open notes. */
-  readonly onOpenNotes?: () => void;
+  /** Opens the Notes page on the open notes, or on the note `noteId`. */
+  readonly onOpenNotes?: (noteId?: string) => void;
   readonly onOpenSessions?: () => void;
   readonly onOpenRepository?: () => void;
   readonly onOpenChanges?: (source?: 'base' | 'uncommitted' | 'mr') => void;

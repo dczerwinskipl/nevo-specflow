@@ -22,8 +22,10 @@ export interface WorkspaceRuntime {
   readonly openSessionsView: () => void;
   readonly openDoc: (docId: string, origin?: 'work' | 'documents') => void;
   readonly openDocumentsView: () => void;
-  /** Opens the Specification's Notes page on the open notes, where the host offers it. */
-  readonly openNotes?: () => void;
+  /** Opens the Specification's Notes page on the open notes (or on `noteId`), where offered. */
+  readonly openNotes?: (noteId?: string) => void;
+  /** A note's address on the Notes page (a real link; activation goes through `openNotes`). */
+  readonly noteHref?: (noteId: string) => string;
   readonly openRepository: () => void;
   readonly openChanges: (source?: 'base' | 'uncommitted' | 'mr') => void;
   readonly openHistory: () => void;

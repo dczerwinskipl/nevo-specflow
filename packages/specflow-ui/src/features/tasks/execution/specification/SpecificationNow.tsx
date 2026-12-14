@@ -67,8 +67,10 @@ export interface SpecificationNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
   readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
-  /** Opens the Notes page on the open notes (an unmet `notes` gate's fix). */
-  readonly onOpenNotes?: () => void;
+  /** Opens the Notes page on the open notes (an unmet `notes` gate's fix), or on one of them. */
+  readonly onOpenNotes?: (noteId?: string) => void;
+  /** A note's address, so an unmet `notes` gate links each note it names. */
+  readonly noteHref?: (noteId: string) => string;
 }
 
 /**
@@ -151,6 +153,7 @@ function SpecificationNowBlock({
   onOpenWorkflow,
   onOpenFeedback,
   onOpenNotes,
+  noteHref,
   documentName,
   projection,
 }: SpecificationNowProps & { readonly projection: WorkflowActionProjection }) {
@@ -288,7 +291,7 @@ function SpecificationNowBlock({
     // Open notes: the Notes page, where each is resolved, rejected or moved to a Task.
     const notes = notesGateFix(t, gate);
     if (notes) {
-      return onOpenNotes ? { ...notes, onSelect: onOpenNotes } : undefined;
+      return onOpenNotes ? { ...notes, onSelect: () => onOpenNotes() } : undefined;
     }
 
     if (gate.type !== 'document' || gate.scope.kind !== 'specification' || !gate.documentId) {
@@ -340,7 +343,13 @@ function SpecificationNowBlock({
       }
       artifactOptions={documents}
       gateAction={gateAction}
-      gateTask={{ href: fullTaskHref, onOpen: (taskId) => onOpenTask(taskId) }}
+      gateTask={{
+        href: fullTaskHref,
+        onOpen: (taskId) => onOpenTask(taskId),
+        ...(onOpenNotes && noteHref
+          ? { note: { href: noteHref, onOpen: (noteId: string) => onOpenNotes(noteId) } }
+          : {}),
+      }}
       gateDocument={(gate) =>
         gate.type === 'document' && gate.scope.kind === 'specification' && gate.documentId
           ? documentName(gate.documentId)

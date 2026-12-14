@@ -202,7 +202,8 @@ const statusWords = { open: 'open', done: 'resolved', rejected: 'rejected' } as 
  *   one this attempt drafted).
  * - An attempt's Turn only while its attempt is active (`WORKFLOW_ATTEMPT_MISMATCH`); a Task subject
  *   only notes whose effective target is its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`; it may retarget
- *   them away). Never for a Specification whose workflow ended (`WORKFLOW_SPECIFICATION_ENDED`).
+ *   them away). A note that fell back to the Specification from a removed, cancelled or finished
+ *   Task is a Specification-level note here too. Never for a Specification whose workflow ended (`WORKFLOW_SPECIFICATION_ENDED`).
  * - A note takes at most `AGENT_NOTE_EVENTS_PER_NOTE_MAX` events (`WORKFLOW_INPUT_INVALID`).
  * - The author (and an agent's actor) come from the changer, never from the input. A change grants
  *   nothing else: no Task status, approval or document changes with it.
@@ -343,7 +344,9 @@ async function recordChange(
 
       break;
     case 'retarget':
-      if ((change.targetTaskId ?? undefined) === state.target.taskId) {
+      // Against the recorded target: a note that fell back to the Specification from its Task may
+      // be moved to the Specification explicitly, or to another Task.
+      if ((change.targetTaskId ?? undefined) === (state.fallback?.taskId ?? state.target.taskId)) {
         stateInvalid(
           `The agent note "${noteId}" is about ${
             change.targetTaskId === null ? 'the whole Specification' : `Task ${change.targetTaskId}`

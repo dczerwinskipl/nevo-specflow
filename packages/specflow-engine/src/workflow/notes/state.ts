@@ -26,6 +26,10 @@ import { WorkflowError } from '../errors';
  *   else the whole Specification; `diverged` names the heads while they are not joined.
  * - Effective status: a `done` note resolved `task-created`/`task-updated` reads `open` again while
  *   that Task is not registered or is cancelled (`reopened`), derived at read and never written.
+ * - Effective target: an effectively open note (a derived reopen included) whose target Task is not
+ *   registered, is cancelled or whose run ended is about the whole Specification (`fallback`, the
+ *   recorded target kept there), derived at read and never written, so it reaches Specification
+ *   steps and `notes` gates instead of nobody.
  */
 
 /**
@@ -34,7 +38,12 @@ import { WorkflowError } from '../errors';
  */
 export type AgentNoteTasks = ReadonlyMap<
   string,
-  { readonly status: TaskStatus; readonly title: string }
+  {
+    readonly status: TaskStatus;
+    readonly title: string;
+    /** The Task's run ended (`terminal`): it takes no more work. */
+    readonly finished: boolean;
+  }
 >;
 
 interface RecordedState {
@@ -184,19 +193,44 @@ function recordedStates(
   return stateOf;
 }
 
-/** Whether a note's effective status depends on Task statuses (it has a resolution naming a Task). */
-export function needsTaskStatuses(events: readonly AgentNoteEvent[]): boolean {
-  return events.some(
-    (event) =>
-      event.change.kind === 'resolve' &&
-      AGENT_NOTE_TASK_RESOLUTIONS.includes(event.change.resolution),
+/**
+ * Whether a note's effective state depends on its Specification's Tasks: it has a resolution naming
+ * a Task (derived reopen) or it is, or was, about a Task (effective target fallback).
+ */
+export function needsTaskStatuses(note: AgentNote, events: readonly AgentNoteEvent[]): boolean {
+  return (
+    note.target.taskId !== undefined ||
+    events.some(
+      (event) =>
+        (event.change.kind === 'resolve' &&
+          AGENT_NOTE_TASK_RESOLUTIONS.includes(event.change.resolution)) ||
+        (event.change.kind === 'retarget' && event.change.targetTaskId !== null),
+    )
   );
+}
+
+/** Why an open note about `taskId` is effectively about the whole Specification, if it is. */
+function fallbackOf(taskId: string, tasks: AgentNoteTasks): AgentNoteState['fallback'] {
+  const task = tasks.get(taskId);
+  if (task === undefined) {
+    return { reason: 'task-removed', taskId };
+  }
+
+  if (task.status === 'cancelled' || task.finished) {
+    return {
+      reason: task.status === 'cancelled' ? 'task-cancelled' : 'task-finished',
+      taskId,
+      taskTitle: task.title,
+    };
+  }
+
+  return undefined;
 }
 
 /**
  * A note with its state and history. `events` are the note's own events (others are ignored);
- * `tasks` the Specification's Task statuses, needed only when {@link needsTaskStatuses} says so
- * (without them no derived reopen is possible, so the caller passes them then).
+ * `tasks` the Specification's Tasks, needed only when {@link needsTaskStatuses} says so (without
+ * them neither a derived reopen nor a target fallback is possible, so the caller passes them then).
  */
 export function foldAgentNote(
   note: AgentNote,
@@ -238,14 +272,20 @@ export function foldAgentNote(
     }
   }
 
+  // Only open work falls back: a handled note keeps the target it was handled about.
+  const fallback =
+    status === 'open' && tasks !== undefined && recorded.target.taskId !== undefined
+      ? fallbackOf(recorded.target.taskId, tasks)
+      : undefined;
   const state: AgentNoteState = {
     status,
     storedStatus: recorded.status,
-    target: recorded.target,
+    target: fallback !== undefined ? {} : recorded.target,
     revision: heads.at(-1)?.id ?? note.id,
     changedAt: last?.at ?? note.createdAt,
     ...(recorded.statusEventId !== undefined ? { statusEventId: recorded.statusEventId } : {}),
     ...(reopened !== undefined ? { reopened } : {}),
+    ...(fallback !== undefined ? { fallback } : {}),
     ...(heads.length > 1
       ? {
           diverged: {

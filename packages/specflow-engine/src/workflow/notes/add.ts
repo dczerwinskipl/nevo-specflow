@@ -21,6 +21,7 @@ import { AGENT_NOTES_PER_SPECIFICATION_MAX } from '../limits';
 import { isoNow, loadSubject, type WorkflowDependencies } from '../operations/loaded-execution';
 import { agentAttemptBindingOf, type AgentActor, type WorkflowSubject } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
+import { noteTasksOf } from './read';
 
 /**
  * The Turn that adds a note, from the trusted host's binding (never from the agent's input): a Turn
@@ -174,7 +175,7 @@ export function attemptSource(
  * - An attempt's note only from the attempt's agent, while its attempt is active
  *   (`WORKFLOW_ATTEMPT_MISMATCH`); never for a Specification whose workflow ended
  *   (`WORKFLOW_SPECIFICATION_ENDED`).
- * - `targetTaskId` must name a registered Task; the input is bounded (title, body, refs) and a
+ * - `targetTaskId` must name a registered Task that is not cancelled; the input is bounded (title, body, refs) and a
  *   Specification holds at most `AGENT_NOTES_PER_SPECIFICATION_MAX` notes (`WORKFLOW_INPUT_INVALID`).
  * - `source` (step, attempt, attempt id, Session, Task subject; a Session's note: the Session) and
  *   `actor` come from the attempt and the trusted Turn, never from the input.
@@ -228,13 +229,14 @@ export function addAgentNote(
         ? { kind: 'session', sessionId: turn.sessionId }
         : attemptSource(dependencies, snapshot, turn);
 
-    if (
-      input.targetTaskId !== undefined &&
-      !(snapshot.index?.value.tasks ?? []).some((task) => task.id === input.targetTaskId)
-    ) {
-      invalid(
-        `The Specification has no Task "${input.targetTaskId}"; name one of its Tasks, or none for the whole Specification.`,
-      );
+    if (input.targetTaskId !== undefined) {
+      const task = noteTasksOf(snapshot).get(input.targetTaskId);
+      if (task === undefined || task.status === 'cancelled') {
+        // As for a retarget: a cancelled Task takes no new work, so a note about it would reach nobody.
+        invalid(
+          `The Specification has no open Task "${input.targetTaskId}"; name one of its Tasks that is not cancelled, or none for the whole Specification.`,
+        );
+      }
     }
 
     if (notes.length >= AGENT_NOTES_PER_SPECIFICATION_MAX) {

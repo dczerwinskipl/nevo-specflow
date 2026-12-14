@@ -90,14 +90,12 @@ export function readScreen(file) {
 }
 
 /**
- * The product screens the pieces crop, by name. All three come from the demo app
- * (`nevo-specflow start --demo`), 1440 × 900 at device scale 2, dark theme.
+ * The product screens the pieces crop, by name. Both come from the demo app
+ * (`nevo-specflow start --demo`), device scale 2, dark theme.
  */
 export const screenFiles = {
-  /** The Specifications list (/). */
-  list: 'specifications-list.png',
-  /** The Overview of the UI-1234 Specification (/specs/admission). */
-  overview: 'specification-overview-ui-1234.png',
+  /** The work groups (Needs you, In progress, Next) of the UI-1234 Specification overview. */
+  overview: 'specification-work-dark.png',
   /** The "Return to the Specification context" Task of UI-1234, in Review. */
   task: 'task-review-ready.png',
 };

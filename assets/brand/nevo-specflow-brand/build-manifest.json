@@ -1,8 +1,8 @@
 {
   "$comment": "Generated from brand.json by tools/brand/build.mjs — do not edit. Input hash of every binary output.",
   "binaries": {
-    "book/nevo-specflow-brand-book.pdf": "34644d933c8d27bec0446062a9913ad71e58f1d7c171dbf897704999971be100",
-    "examples/announcement-overview-social.png": "8b83b09b40029f821eebadb6c72b743264a900460e03b5cc3349fd7983f59386",
+    "book/nevo-specflow-brand-book.pdf": "68f8f6caf312a9657b659f435ebb54712953cfe459e308c6bfa2bf029ce830aa",
+    "examples/announcement-overview-social.png": "42a84f625a831d3b2728c799aff7e17c651fde40c646d58d0a5aafd28d480b5d",
     "examples/announcement-run-with-agent-square.png": "f2331629033ddf1e72d03a2fb764030d8db9e9ec2010316599650d1c6abbf260",
     "examples/diagram-architecture-dark.png": "b55343d4feda183b6cb5ac1942c90475d2f6a6f781d0ccaed5511e147867518a",
     "examples/diagram-architecture-light.png": "e42e74367a87e7bb028b3ea9cac94bba3aa921e6a1dd6d9f2faf843c51cd77fd",

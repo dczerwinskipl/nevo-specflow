@@ -1,6 +1,6 @@
 {
   "$comment": "Written by tools/brand/capture-screenshots.mjs — do not edit. Provenance of every screenshot in this folder.",
-  "captured": "2026-12-12",
+  "captured": "2026-12-14",
   "app": "Nevo SpecFlow UI (nevo-specflow start --demo, demo data)",
   "appVersion": "0.0.0",
   "sourceCommit": "a2b27f423776a94eb3f0265b32125a1dfd2954aa",
@@ -56,24 +56,6 @@
       },
       "sha256": "a9dcda4170ee12199904391ff3391442e3fd0684cb06adaca6ffab1df4ecaba7"
     },
-    "specifications-list.png": {
-      "route": "/",
-      "viewport": [
-        1440,
-        900
-      ],
-      "theme": "dark",
-      "sha256": "c1975d5190336743d9f20122db1e3c7b5e0361b8cf10de0cfb62e1004f868337"
-    },
-    "specification-overview-ui-1234.png": {
-      "route": "/specs/admission",
-      "viewport": [
-        1440,
-        900
-      ],
-      "theme": "dark",
-      "sha256": "bed95f44e2425340c2c79606ac2f5a75b39575198dd807ca7de979f18fc0a6dd"
-    },
     "task-review-ready.png": {
       "route": "/specs/admission/tasks/return-context",
       "viewport": [
@@ -82,6 +64,20 @@
       ],
       "theme": "dark",
       "sha256": "7ec673765d57f84c0d8ff3bc48c722ce3178a65f0212d97c45782213a94c5be4"
+    },
+    "specification-work-dark.png": {
+      "route": "/specs/admission",
+      "viewport": [
+        1440,
+        900
+      ],
+      "theme": "dark",
+      "crop": {
+        "selector": "[data-workflow-now]",
+        "fromText": "Needs you",
+        "toText": "Last completed"
+      },
+      "sha256": "004bc303814ebfb5ffa73f008404d9766027fd19eeed1f2a509eb7181df07705"
     }
   }
 }

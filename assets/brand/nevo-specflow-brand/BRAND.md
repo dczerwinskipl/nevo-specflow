@@ -262,7 +262,7 @@ Don't `approved: owner decision`:
 - Use Inter also for documentation graphics and all communication: slides, diagrams, announcements and this book. `approved: owner decision` (2026-12-12)
 - In the app lockup, "SpecFlow" is set in Segoe UI Variable Display today (Aptos Display, then Inter as fallbacks). The brand wordmark sets it in Inter 500 (owner decision 2026-12-11); this package does not change the app. `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:168`
 - UI mono stack (code samples): `'SFMono-Regular', Consolas, 'Liberation Mono', monospace`.
-- There is no monospace brand face. Code samples use the UI mono stack. `recommendation`
+- There is no monospace brand face. Code samples use the product's mono stack, --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace. Where those fonts are missing, the output falls back to the system monospace font. Do not add a font file. `recommendation`
 - Headings and titles in sentence case, left-aligned. `approved: observed` — `docs/design-system/principles/information-hierarchy.md:80`
 
 ### Communication scale `recommendation`
@@ -292,9 +292,10 @@ The base scale is for documents; other formats scale it to their viewing distanc
 | Cover title | 96–136 |
 | Slide title | 56–72 |
 | Running text and lists | 32–42 |
+| Dense slides (tables, layers): running text | 24–28 |
 | Labels, captions, sources | 24–28 |
 
-Slides shown on a large screen need running text of about 32–42 px. Smaller text is for labels and sources.
+Slides shown on a large screen need running text of about 32–42 px. Dense slides, such as tables or security layers, may use 24–28 px for body text. No projected text is smaller than 22 px. Smaller text is for labels and sources.
 
 **Social cards, 1200 × 675 and 1080 × 1080** (px)
 
@@ -410,7 +411,7 @@ Avoid `recommendation`:
 
 Real product imagery. The screenshots are captured from the real app with demo data; screenshots/provenance.json records the capture date, the app version and the source commit.
 
-Captured 2026-12-12 from Nevo SpecFlow UI (nevo-specflow start --demo, demo data), app version 0.0.0, source commit `a2b27f423` (2026-12-11, "feat(ui): specification and task overview redesign (#357)"). Captured from the real app (nevo-specflow start --demo) at device scale 2 by tools/brand/capture-screenshots.mjs. Replace them by capturing again, never by editing.
+Captured 2026-12-14 from Nevo SpecFlow UI (nevo-specflow start --demo, demo data), app version 0.0.0, source commit `a2b27f423` (2026-12-11, "feat(ui): specification and task overview redesign (#357)"). Captured from the real app (nevo-specflow start --demo) at device scale 2 by tools/brand/capture-screenshots.mjs. Replace them by capturing again, never by editing.
 
 | File | Shows | Theme | Size |
 | --- | --- | --- | --- |
@@ -419,8 +420,7 @@ Captured 2026-12-12 from Nevo SpecFlow UI (nevo-specflow start --demo, demo data
 | `screenshots/overview-light.png` | The Specification overview of a demo Specification waiting for its Tasks: the current step, Task progress, the Tasks ready to run with agent, and its documents. | light | 1440 × 900 at 2x |
 | `screenshots/overview-dark.png` | The same screen in the dark theme. | dark | 1440 × 900 at 2x |
 | `screenshots/overview-now-light.png` | Only the block with the current step: Waiting for Tasks, Task progress, the next Tasks with Run with agent, and the last completed result. | light | cropped |
-| `screenshots/specifications-list.png` | The Specifications screen in the dark theme, as the examples crop it. | dark | 1440 × 900 at 2x |
-| `screenshots/specification-overview-ui-1234.png` | The overview of a demo Specification with items that require attention, in the dark theme. | dark | 1440 × 900 at 2x |
+| `screenshots/specification-work-dark.png` | Only the work groups of a demo Specification with items that require attention: Needs you, In progress and Next. | dark | cropped |
 | `screenshots/task-review-ready.png` | The Return to the Specification context Task of UI-1234, ready for Review, in the dark theme. | dark | 1440 × 900 at 2x |
 
 ### Using and cropping screenshots `recommendation`
@@ -483,6 +483,7 @@ Reference examples in examples/ show the identity applied to real material. They
 - Communication material uses the brand identity and does not imitate app chrome, sidebars or dashboards. Show the product with real screenshots.
 - Every claim must be true. Draw workflow and architecture diagrams from the repository, not from memory; product-context.md holds the facts.
 - Every slide or card must make a point. Do not make a piece only to show a colour, a type size or a plane.
+- Mark a feature that is planned, in progress or not verified with a status tag: an outline tag with an uppercase small label, coloured by function. Planned is neutral (Slate text on light grounds, Fog text on dark). In progress uses Nevo Blue on light grounds and Azure on dark. Not verified uses the attention state colour of the matching theme (light #946018, dark #e0b775). All of these pass 4.5:1 on Paper, Mist, Night and Ink. A tag never replaces honest wording: say in the text what is planned or unverified.
 
 - **Presentations.** Use a different kind of slide for each job: a cover, a statement slide for one short message, content slides with real material (a screenshot, a list, a comparison) and diagram slides. Slides do not need to share one layout or have numbers.
 - **Feature announcements.** Announce one specific feature. Depending on the topic, use a real screenshot or a crop of it, a diagram of what changed, or a type-only layout with the brand's planes and colours. Do not fill space with unrelated workflow steps or icons.

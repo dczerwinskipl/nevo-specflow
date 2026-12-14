@@ -12,7 +12,7 @@ export function announceOverview(kit, screens) {
   const W = 1200;
   const H = 675;
   const m = 60;
-  const shot = { x: 296, y: 343, w: 762, h: 240 };
+  const shot = { x: 8, y: 9, w: 762, h: 240 };
   const scale = (W - 2 * m) / shot.w;
   const shotTop = 236;
   const foot = 690;

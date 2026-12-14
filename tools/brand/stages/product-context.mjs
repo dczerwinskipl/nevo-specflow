@@ -343,9 +343,8 @@ function mdTable(head, rows) {
 export function productContext(context) {
   const { product } = context;
   const readmeLines = read(sources.readme).split('\n');
-  const tagline = plain(
-    readmeLines.find((line) => line.includes('<strong>')).replace(/<[^>]+>/g, ''),
-  );
+  // The brand tagline (brand.json); the README line is only its quoted source.
+  const tagline = context.brand.identity.tagline.value;
   const description = plain(readmeLines.find((line) => line.startsWith('**Nevo SpecFlow** runs')));
   const workflowFiles = productSources.workflows;
   const specification = product.workflows.specification;

@@ -8,7 +8,7 @@ Sources: `README.md`, `docs/product/specflow/overview.md`, `docs/product/shared/
 
 ## The product
 
-**Nevo SpecFlow.** Spec-driven development with workflows you define.
+**Nevo SpecFlow.** Spec-driven development with configurable workflows.
 
 **Nevo SpecFlow** runs development workflows defined in your Git repository. Its Engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and CLI.
 

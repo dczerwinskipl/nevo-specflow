@@ -6,7 +6,8 @@
 //   2. In a scratch Git repository: .nevo/config.yaml from nevo-specflow.example.yaml (auth mode
 //      none) and .nevo/local/config.yaml with runtime.authentication.localUserId: demo-user, then
 //      node <repo>/packages/specflow/dist/bin.js start --demo
-//   3. node tools/brand/capture-screenshots.mjs [--base http://127.0.0.1:4318]
+//   3. node tools/brand/capture-screenshots.mjs [--base http://127.0.0.1:4318] [--only file.png]
+//      (--only recaptures one file and keeps the other provenance entries)
 //   4. pnpm brand:build (the build checks every screenshot against its recorded hash)
 //
 // provenance.json records the capture date, the app version and the last commit that changed
@@ -18,6 +19,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { loadBrand } from './lib/brand.mjs';
 import { fallbackExecutable } from './lib/render.mjs';
+import { readProvenance } from './stages/screenshots.mjs';
 import { fromPackage, fromRepo, repoRoot } from './lib/paths.mjs';
 
 const THEME_STORAGE_KEY = 'nevo-specflow.theme';
@@ -101,10 +103,11 @@ async function main() {
     readFileSync(fromRepo('packages/specflow/package.json'), 'utf8'),
   ).version;
   const browser = await openBrowser();
-  const files = {};
+  const only = argument('--only', '');
+  const files = only ? readProvenance(brand).files : {};
   mkdirSync(fromPackage(screenshots.dir), { recursive: true });
   try {
-    for (const item of screenshots.items) {
+    for (const item of screenshots.items.filter((entry) => !only || entry.file === only)) {
       const [width, height] = item.viewport;
       const page = await browser.newPage({
         viewport: { width, height },

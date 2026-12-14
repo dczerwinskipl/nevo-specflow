@@ -14,7 +14,7 @@
   ],
   "product": {
     "name": "Nevo SpecFlow",
-    "tagline": "Spec-driven development with workflows you define.",
+    "tagline": "Spec-driven development with configurable workflows.",
     "description": "**Nevo SpecFlow** runs development workflows defined in your Git repository. Its Engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and CLI.",
     "whatItIs": [
       "**Nevo SpecFlow** is a framework and toolset for **spec-driven, AI-assisted development**:",

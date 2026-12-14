@@ -343,7 +343,11 @@ run. Every command accepts `--project-root <path>` and `--json`.
 - **Gates.** `workflow actions` prints the gates of each finish transition and the entry gates of the next step
   as `[x]`/`[ ] gate <id>: <label>, <document type> in <Task|Specification> (<why>)`. A start or finish that a
   gate refuses (`WORKFLOW_GATE_UNSATISFIED`) prints the unsatisfied gates the same way; `--json` adds
-  `error.gate {phase, step, gates}`.
+  `error.gate {phase, step, gates}`. A `notes` gate prints as `[ ] gate <id>: <label> (<n> open: <note ids>; see
+notes list --status open [--specification])`, and its refusal names the notes with the `notes resolve`,
+  `notes reject` and (scope `specification`) `notes edit --target-task` commands that settle them. `notes list` and
+  `notes read` show a note whose Task was removed, cancelled or finished as about the Specification, naming the
+  Task it was recorded about; `notes add --target-task` refuses a cancelled Task.
 - **Open Tasks.** A Specification finish into `terminal completed` while Tasks are open is refused
   (`WORKFLOW_TASKS_OPEN`) and prints `open task <id>: <cause>` for each, with a hint to finish or cancel
   them (or abandon); `--json` adds `error.openTasks [{taskId, cause}]`. `workflow actions` shows such a

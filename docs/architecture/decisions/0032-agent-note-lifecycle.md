@@ -37,7 +37,10 @@ Current. Owner decisions of the agent notes management initiative (#350), slice 
 only, no status"; the note file itself stays immutable and readable unchanged, and its lifecycle is
 recorded beside it. It also amends ADR 0026's attempt scope and D11b ad-hoc scope (four more
 operations each). How the owner handles notes in the UI (S2) is not part of this decision; how
-notes reach agents (S3, same day) is recorded under "Delivery to agents" below.
+notes reach agents (S3, same day) is recorded under "Delivery to agents" below. The amendment of
+2026-12-14 (issue 374, S1) adds the effective target fallback, the `notes` gate, the Task origin
+context and the planner's moves in the work under review; it is recorded under "Amendment: notes
+accountability" below.
 
 ## Context
 
@@ -160,7 +163,8 @@ existing commit paths:
 ## Delivery to agents (S3)
 
 Owner decisions D5 and P4 of #350 (2026-12-10). Notes reach an agent as data the Engine compiles,
-never through archetype prompts, and notes stay non-blocking: no gate, no attention item.
+never through archetype prompts, and notes stay non-blocking: no gate, no attention item (until the
+2026-12-14 amendment below: a workflow may now declare a `notes` gate; still no attention item).
 
 1. **Step context.** `StepContext.notes` (the contract in `workflow/operations/step-notes.ts`,
    selected by `selectStepNotes` in `workflow/notes/step-notes.ts`) is compiled with the step context
@@ -203,6 +207,46 @@ never through archetype prompts, and notes stay non-blocking: no gate, no attent
    observation is a note, not a document, and `notes list <spec> --status open` lists the open ones.
    No new delivery mechanism is added for them.
 
+## Amendment: notes accountability (2026-12-14)
+
+Owner decisions D1–D5 of issue 374, slice S1. A note must not be left unhandled because nobody
+reaches it, and a workflow may require the notes to be settled before a step finishes.
+
+1. **Effective target fallback.** An _open_ note whose target Task was removed, was cancelled, or has
+   a finished run (run position `terminal`) is about the whole Specification for every reader: the
+   step context, the brief, the list filters and counts, the `notes` gate and the change-scope rules.
+   The stored target is unchanged (the fold derives it, nothing is written): the state's `target` is
+   the effective one (`{}`), and `fallback` (`reason`: `task-removed`, `task-cancelled`,
+   `task-finished`; `taskId`; `taskTitle` when known) names the Task it was recorded about. Removed
+   wins over cancelled over finished. Only an open note falls back: a closed one keeps its target, and
+   falls back as soon as it is open again (a derived reopen or a reopen event); an unresolved conflict
+   is open, so it falls back too. A Task that is only planned or on hold does not cause a fallback. A
+   move compares with the recorded target, so `notes edit --specification` on a fallen-back note is a
+   real change (it records the Specification as its target). HTTP, the CLI (`about` text) and the UI
+   (a banner on the note and the row's "Specification (recorded about …)") show the reason.
+2. **`notes` gate.** A gate type beside `document`: `scope: specification` (default) or `all`, as an
+   entry or exit gate, with `when` for exit gates. It is judged on the full note state (every note,
+   folded), and on a `produces: tasks` finish on the state the planned change leaves, refused
+   atomically (`docs/architecture/workflow/workflow-definitions-and-gates.md`, "Notes gates"). The
+   refusal lists the open notes and names the fixes (resolve, reject, and move to a Task for
+   `specification`). `specification-standard` declares one on `breakdown` (`specification`) and one on
+   `acceptance` (`all`). One predicate (`countsForNotesGates`) decides whether an open note counts, so
+   a later kind of note the gate must not wait for can be excluded there.
+3. **The gate guarantees settlement, not its quality.** A Specification attempt that reviews an earlier
+   attempt of its run (the breakdown review) sees how that attempt settled each note: the _work under
+   review_ group also holds a note whose latest change is a move (`retarget`) by such an attempt, with
+   its new target and reason (a move keeps the status, so before this it was missing), beside the
+   reject reasons and the resolutions with their Task. A note already in the open group is not
+   repeated. No new review process is added.
+4. **Task origin context.** A Task attempt's step context carries the notes whose deciding event
+   resolved them `task-created` or `task-updated` naming its Task and that still hold (effective status
+   `done`), by anyone, oldest first, at most 10 (counted beyond): `StepNotes.origin`. The brief shows
+   them in their own section, `task-origin-notes` ("Why this Task exists", 4000 characters), with the
+   resolution's reason and the observation, and says they are not open work and that `task.md` holds
+   where they differ. It is an ordinary incremental section.
+5. **`notes add` refuses a cancelled target Task** (and one the Specification does not register), so a
+   new note never starts out falling back.
+
 ## Consequences
 
 - Stored notes read unchanged; a list read costs one file per note and per event. Measured on a
@@ -212,5 +256,5 @@ never through archetype prompts, and notes stay non-blocking: no gate, no attent
 - An identical change repeated by the CLI in the same agent Turn (the same content, so the same
   request id) replays the earlier event; after a reopen, the reason must differ to resolve again.
 - Delivery to agents (S3) is built on this state; the owner's handling in the UI (S2) too.
-- A Turn reads the notes once per brief (one file per note and event); `workflow finish` never checks
-  them.
+- A Turn reads the notes once per brief (one file per note and event); `workflow finish` checks them
+  only through a declared `notes` gate (one read of every note, at most once per check).

@@ -1844,7 +1844,7 @@
       "file": "docs/architecture/workflow/workflow-definitions-and-gates.md",
       "read_when": [
         "editing workflow YAML, task types or agent archetypes",
-        "modifying entry/exit gates or actor attribution",
+        "modifying entry/exit gates (document, drafts, notes) or actor attribution",
         "investigating Task completion blockers, exit-gate refusal or finish retries"
       ],
       "summary": "Task completion blockers from exit gates and executor admission, authoritative finish checks and idempotent retries; versioned project workflow definitions and entry-gate refusal semantics.",

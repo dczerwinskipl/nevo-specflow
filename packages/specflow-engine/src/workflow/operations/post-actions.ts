@@ -59,7 +59,7 @@ export interface StepFinishedEvent {
  * `attempt-commit` after an agent attempt's (D15: its one commit, which holds its execution state
  * too, so the two never compete for one path).
  */
-export type PostActionName = 'commit-execution-state' | 'attempt-commit';
+export type PostActionName = 'commit-execution-state' | 'attempt-commit' | 'work-snapshot';
 
 /** What a commit post action left uncommitted (`PostActionResult` `held`). */
 export interface HeldPostActionPaths {
@@ -86,6 +86,11 @@ export type PostActionResult =
        * (`shared`), with everything that travels with them; absent when nothing was held.
        */
       readonly held?: HeldPostActionPaths;
+      /**
+       * `work-snapshot` (ADR 0037): the commit that secures the agent's files (`sha`, on top of
+       * `base`) and how many files it holds; absent when none of them differed from HEAD.
+       */
+      readonly snapshot?: { readonly sha: string; readonly base: string; readonly files: number };
     }
   | {
       readonly action: PostActionName;

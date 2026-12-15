@@ -18,7 +18,7 @@ import { TestServicesRouterContext } from '../../../../../test-support/app/TestS
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { pushedLocations } from '../../../../../test-support/app/pushedLocations';
 import { fakeTaskAuthoringApi } from '../../authoring/authoring.test-support';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { DiscardedWork, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
@@ -97,6 +97,10 @@ function renderNow(
       takeOverAgentExecution: vi.fn(never),
       checkAgentInterrupt: vi.fn(never),
       interruptAgentExecution: vi.fn(never),
+      checkHeldSuspensionDiscard: vi.fn(never),
+      listDiscardedWork: vi.fn(() => Promise.resolve({ items: [] })),
+      restoreDiscardedWork: vi.fn(never),
+      dropDiscardedWork: vi.fn(never),
       history: vi.fn(() =>
         Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
       ),
@@ -732,6 +736,145 @@ describe('a suspension that waits for the owner', () => {
       'The agent cannot resume: 1 file changed since it stopped.',
     );
     expect(screen.getByText('src/auth/refresh.ts')).toBeTruthy();
+  });
+
+  it('discards the held work from the row’s ⋯ after the owner confirms it, or says why it cannot', async () => {
+    const confirmResult = vi.fn(() => Promise.resolve(settled as never));
+    const held = agentAttemptProjection('suspension-held');
+    renderNow('suspension-held', {
+      confirmResult,
+      checkHeldSuspensionDiscard: vi.fn(() =>
+        Promise.resolve({ kind: 'available' as const, count: 2 }),
+      ),
+    });
+
+    await screen.findByRole('button', { name: 'Confirm and suspend' });
+    fireEvent.pointerDown(
+      document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
+      { button: 0, pointerType: 'mouse' },
+    );
+    const item = await screen.findByRole('menuitem', { name: 'Discard work and suspend…' });
+    await waitFor(() => expect(item.getAttribute('data-disabled')).toBeNull());
+    fireEvent.click(item);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('2 changed files are set back to the last commit');
+    expect(dialog.textContent).toContain('Recoverable');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard and suspend' }));
+
+    await waitFor(() =>
+      expect(confirmResult).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        {
+          requestId: expect.any(String) as string,
+          step: held.heldSuspension!.step,
+          attempt: held.heldSuspension!.attempt,
+          confirmsDigest: held.heldSuspension!.confirmsDigest,
+          work: 'discard',
+          confirmDestructive: true,
+        },
+      ),
+    );
+  });
+
+  it('keeps Discard work and suspend… disabled with why when the files cannot be secured', async () => {
+    renderNow('suspension-held', {
+      checkHeldSuspensionDiscard: vi.fn(() =>
+        Promise.resolve({
+          kind: 'unavailable' as const,
+          code: 'WORKFLOW_WORK_UNSUPPORTED',
+          message: 'display only',
+          paths: ['assets/big.bin'],
+        }),
+      ),
+    });
+
+    await screen.findByRole('button', { name: 'Confirm and suspend' });
+    fireEvent.pointerDown(
+      document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
+      { button: 0, pointerType: 'mouse' },
+    );
+    const item = await screen.findByRole('menuitem', { name: /Discard work and suspend/ });
+    await waitFor(() => expect(item.textContent).toContain('Git cannot keep these files exactly'));
+    expect(item.getAttribute('data-disabled')).not.toBeNull();
+  });
+});
+
+describe('discarded work', () => {
+  const item = (restore: DiscardedWork['restore']): DiscardedWork => ({
+    attemptId: ATTEMPT_ID,
+    subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
+    step: 'implement',
+    stepTitle: 'Implementation',
+    attempt: 2,
+    ended: 'interrupted' as const,
+    at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    sha: 'a'.repeat(40),
+    base: 'b'.repeat(40),
+    paths: ['src/auth/refresh.ts', 'src/auth/state.ts'],
+    count: 2,
+    restore,
+  });
+
+  it('restores it at the next start of its step, and says when it comes back', async () => {
+    const restoreDiscardedWork = vi.fn(() =>
+      Promise.resolve({ attemptId: ATTEMPT_ID, step: 'implement', tier: 'B' as const }),
+    );
+    renderNow('stopped', {
+      listDiscardedWork: vi.fn(() =>
+        Promise.resolve({ items: [item({ kind: 'available', tier: 'B' })] }),
+      ),
+      restoreDiscardedWork,
+    });
+
+    const section = await screen.findByRole('region', { name: 'Discarded work' });
+    expect(section.textContent).toContain('Implementation · attempt 2 · 2 files');
+    expect(section.textContent).toContain('src/auth/refresh.ts, src/auth/state.ts');
+    fireEvent.click(within(section).getByRole('button', { name: 'Restore' }));
+    await waitFor(() =>
+      expect(restoreDiscardedWork).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        { attemptId: ATTEMPT_ID },
+      ),
+    );
+  });
+
+  it('says why Restore cannot apply, naming the files, and keeps Drop… behind a confirmation', async () => {
+    const dropDiscardedWork = vi.fn(() =>
+      Promise.resolve({ attemptId: ATTEMPT_ID, sha: 'a'.repeat(40) }),
+    );
+    renderNow('stopped', {
+      listDiscardedWork: vi.fn(() =>
+        Promise.resolve({
+          items: [
+            item({
+              kind: 'unavailable',
+              code: 'WORKFLOW_WORK_RESTORE_REFUSED',
+              message: 'display only',
+              paths: ['src/auth/state.ts'],
+            }),
+          ],
+        }),
+      ),
+      dropDiscardedWork,
+    });
+
+    const section = await screen.findByRole('region', { name: 'Discarded work' });
+    expect(section.textContent).toContain('Cannot restore: src/auth/state.ts changed since');
+    expect(within(section).queryByRole('button', { name: 'Restore' })).toBeNull();
+    fireEvent.pointerDown(section.querySelector('[data-now-row-menu] button')!, {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Drop…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('deleted for good');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Drop' }));
+    await waitFor(() =>
+      expect(dropDiscardedWork).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        { attemptId: ATTEMPT_ID, confirmDestructive: true },
+      ),
+    );
   });
 });
 

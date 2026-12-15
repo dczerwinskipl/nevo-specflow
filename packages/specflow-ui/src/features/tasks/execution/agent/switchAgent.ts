@@ -66,6 +66,11 @@ export interface SwitchFrom {
   readonly limit?: 'usage' | 'rate' | 'budget' | 'unspecified' | undefined;
   /** A's provider cannot run now (its limit is still exhausted): another agent is preselected. */
   readonly providerBlocked?: boolean | undefined;
+  /**
+   * Switch agent, discard work… (ADR 0037): A's files are discarded (secured on a private ref and
+   * set back), not committed; Restore brings them back until the Specification closes.
+   */
+  readonly discard?: boolean | undefined;
 }
 
 /** Which of Resume agent and Switch agent… is a stopped attempt's one button. */
@@ -209,12 +214,15 @@ export type InterruptCommit =
  */
 export function interruptCommitOf(
   result: Pick<InterruptAgentStepExecutionResult, 'postActions'>,
-  work: 'none' | 'commit',
+  work: 'none' | 'commit' | 'discard',
 ): InterruptCommit {
-  const commit = result.postActions.find((action) => action.action === 'attempt-commit');
-  if (commit?.status === 'failed') {
-    return { state: 'failed', code: commit.code };
+  // A discard secures the files first (`work-snapshot`), then commits SpecFlow's records.
+  const failed = result.postActions.find((action) => action.status === 'failed');
+  if (failed?.status === 'failed') {
+    return { state: 'failed', code: failed.code };
   }
 
-  return commit === undefined && work === 'commit' ? { state: 'pending' } : { state: 'secured' };
+  const commit = result.postActions.find((action) => action.action === 'attempt-commit');
+
+  return commit === undefined && work !== 'none' ? { state: 'pending' } : { state: 'secured' };
 }

@@ -235,7 +235,10 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
           ? { kind: 'unavailable', reason: 'outcome-unknown' }
           : c === 'resume-refused-no-switch'
             ? { kind: 'unavailable', reason: 'facts-unreadable' }
-            : { kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) },
+            : c === 'stopped-limit'
+              ? // Stopped at the limit with five changed files (the Switch agent… stories' check).
+                { kind: 'available', work: 'commit', count: 5, digest: 'f'.repeat(64) }
+              : { kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) },
     ...(c === 'return-requested' || c === 'return-stop-failed' || c === 'return-next-action'
       ? {
           returnRequest: {

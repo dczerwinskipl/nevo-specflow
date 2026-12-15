@@ -82,6 +82,8 @@ type AttributionCode = Extract<
   | 'WORKFLOW_OWNER_WORK_UNCOMMITTED'
   | 'WORKFLOW_OWNER_STATE_UNCOMMITTED'
   | 'WORKFLOW_INTERRUPT_WORK_CHANGED'
+  | 'WORKFLOW_WORK_UNSUPPORTED'
+  | 'WORKFLOW_WORK_RESTORE_REFUSED'
 >;
 
 /** An attribution refusal: what it refuses is in `code`, the paths in `attribution`. */
@@ -132,7 +134,10 @@ const CANNOT_READ =
  * path the Engine cannot attribute to its own uncommitted writes, naming them, so whatever is dirty at
  * the attempt's end came from the attempt (the Engine's own writes aside).
  */
-export function assertCleanBaseline(facts: AttributionFacts): void {
+export function assertCleanBaseline(
+  facts: AttributionFacts,
+  inherited: readonly { readonly path: string; readonly sha256: string | null }[] = [],
+): void {
   if (facts.incomplete) {
     throw new AttributionRefusalError(
       'WORKFLOW_DIRTY_BASELINE',
@@ -141,7 +146,19 @@ export function assertCleanBaseline(facts: AttributionFacts): void {
     );
   }
 
-  const foreign = facts.paths.filter((fact) => !isEngineAttributed(fact)).map((fact) => fact.path);
+  // Discarded work the attempt's start restored (ADR 0037) is its baseline while it is as restored.
+  const restored = new Map(inherited.map((entry) => [entry.path, entry.sha256]));
+  const foreign = facts.paths
+    .filter(
+      (fact) =>
+        !isEngineAttributed(fact) &&
+        !(
+          fact.oversize !== true &&
+          restored.has(fact.path) &&
+          restored.get(fact.path) === fact.sha256
+        ),
+    )
+    .map((fact) => fact.path);
   if (foreign.length > 0) {
     throw new AttributionRefusalError(
       'WORKFLOW_DIRTY_BASELINE',

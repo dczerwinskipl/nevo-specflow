@@ -5,8 +5,10 @@
  * carries `Nevo-Outcome: suspended` (with `Nevo-Work: commit` when it holds the agent's work, and
  * `Nevo-Delegated: definition` when the workflow definition, not the owner, decided to commit it), so
  * it never reads as a finished step; an interrupted attempt's commit (ADR 0036) says `work in
- * progress, interrupted` with `Nevo-Outcome: interrupted`, the same way. `Nevo-Action:
- * attempt-commit` stays for every reader. Pure.
+ * progress, interrupted` with `Nevo-Outcome: interrupted`, the same way. When the owner discarded
+ * the agent's work (ADR 0037) the commit holds only SpecFlow's records and documents and says
+ * `<outcome>, work discarded`, with `Nevo-Work: discard` and `Nevo-Snapshot` naming the commit that
+ * secured the discarded files. `Nevo-Action: attempt-commit` stays for every reader. Pure.
  */
 import { COMMIT_SUBJECT_MAX } from '../../../../version-control/commits/commit-message';
 import type { StoredMessage } from '../../../../specs/manual-commit';
@@ -15,8 +17,10 @@ import type { AgentAttemptJournal } from '../../journal/model';
 /** A commit of work in progress: how the attempt ended, and how its commit came to be. */
 export interface WorkInProgressCommit {
   readonly outcome: 'suspended' | 'interrupted';
-  readonly work?: 'commit';
+  readonly work?: 'commit' | 'discard';
   readonly by?: 'owner' | 'definition';
+  /** `work: discard`: the commit that secured the discarded files (absent: none differed). */
+  readonly snapshot?: string;
 }
 
 const codePoints = (text: string): number => Array.from(text).length;
@@ -38,7 +42,12 @@ export function attemptCommitMessage(
   const scope = `spec(${scopeOf(journal)}): `;
   const title = oneLine(stepTitle) || journal.step;
   const n = String(journal.attempt);
-  const label = wip !== undefined ? ` work in progress, ${wip.outcome}` : '';
+  const label =
+    wip === undefined
+      ? ''
+      : wip.work === 'discard'
+        ? ` ${wip.outcome}, work discarded`
+        : ` work in progress, ${wip.outcome}`;
   const candidates = [
     {
       subject: `${scope}${title}${label} (attempt ${n}) by agent in ${slug}`,
@@ -79,6 +88,7 @@ export function attemptCommitMessage(
       ...(journal.subject.kind === 'task' ? { 'Nevo-Task': journal.subject.taskId } : {}),
       ...(wip !== undefined ? { 'Nevo-Outcome': wip.outcome } : {}),
       ...(wip?.work !== undefined ? { 'Nevo-Work': wip.work } : {}),
+      ...(wip?.snapshot !== undefined ? { 'Nevo-Snapshot': wip.snapshot } : {}),
       ...(wip?.by === 'definition' ? { 'Nevo-Delegated': 'definition' } : {}),
     },
   };

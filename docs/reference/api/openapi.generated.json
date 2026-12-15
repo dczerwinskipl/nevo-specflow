@@ -750,6 +750,12 @@
                           "enum": [
                             "attempt-commit"
                           ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "work-snapshot"
+                          ]
                         }
                       ]
                     },
@@ -808,6 +814,26 @@
                           }
                         }
                       }
+                    },
+                    "snapshot": {
+                      "type": "object",
+                      "required": [
+                        "sha",
+                        "base",
+                        "files"
+                      ],
+                      "properties": {
+                        "sha": {
+                          "type": "string"
+                        },
+                        "base": {
+                          "type": "string"
+                        },
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
                     }
                   }
                 },
@@ -831,6 +857,12 @@
                           "type": "string",
                           "enum": [
                             "attempt-commit"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "work-snapshot"
                           ]
                         }
                       ]
@@ -867,6 +899,12 @@
                           "type": "string",
                           "enum": [
                             "attempt-commit"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "work-snapshot"
                           ]
                         }
                       ]
@@ -18815,9 +18853,19 @@
                         "type": "object",
                         "properties": {
                           "work": {
-                            "type": "string",
-                            "enum": [
-                              "commit"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "commit"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "discard"
+                                ]
+                              }
                             ]
                           },
                           "by": {
@@ -18842,9 +18890,19 @@
                         "type": "object",
                         "properties": {
                           "work": {
-                            "type": "string",
-                            "enum": [
-                              "commit"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "commit"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "discard"
+                                ]
+                              }
                             ]
                           }
                         }
@@ -19649,6 +19707,12 @@
                     "type": "string",
                     "enum": [
                       "commit"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "discard"
                     ]
                   }
                 ]
@@ -20771,6 +20835,24 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_WORK_UNSUPPORTED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_WORK_RESTORE_REFUSED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_WORK_NOT_FOUND"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_DIRTY_BASELINE"
                 ]
               },
@@ -21088,6 +21170,24 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_INTERRUPT_WORK_CHANGED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_WORK_UNSUPPORTED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_WORK_RESTORE_REFUSED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_WORK_NOT_FOUND"
                 ]
               },
               {
@@ -23527,6 +23627,12 @@
                                   "enum": [
                                     "commit"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "discard"
+                                  ]
                                 }
                               ]
                             },
@@ -23962,9 +24068,19 @@
                                   "type": "object",
                                   "properties": {
                                     "work": {
-                                      "type": "string",
-                                      "enum": [
-                                        "commit"
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "commit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "discard"
+                                          ]
+                                        }
                                       ]
                                     },
                                     "by": {
@@ -23989,9 +24105,19 @@
                                   "type": "object",
                                   "properties": {
                                     "work": {
-                                      "type": "string",
-                                      "enum": [
-                                        "commit"
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "commit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "discard"
+                                          ]
+                                        }
                                       ]
                                     }
                                   }
@@ -53499,6 +53625,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -53557,6 +53689,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -53580,6 +53732,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -53616,6 +53774,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -70368,6 +70532,972 @@
         }
       }
     },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/discard/check": {
+      "get": {
+        "operationId": "getSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionDiscardCheck",
+        "summary": "Check whether the Confirm of a Task's held suspension can discard its work now",
+        "tags": [
+          "Workflow"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "step",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "in": "query",
+            "name": "attempt",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "count"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "available"
+                          ]
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "unavailable"
+                          ]
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/discarded-work": {
+      "get": {
+        "operationId": "getSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionDiscardedWork",
+        "summary": "List the agents' discarded work of a Task",
+        "tags": [
+          "Workflow"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "attemptId",
+                          "subject",
+                          "step",
+                          "stepTitle",
+                          "attempt",
+                          "ended",
+                          "at",
+                          "sha",
+                          "base",
+                          "paths",
+                          "count",
+                          "restore"
+                        ],
+                        "properties": {
+                          "attemptId": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "specId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "specification"
+                                    ]
+                                  },
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "specId",
+                                  "taskId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "task"
+                                    ]
+                                  },
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "stepTitle": {
+                            "type": "string"
+                          },
+                          "attempt": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "ended": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "suspended"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "interrupted"
+                                ]
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "sha": {
+                            "type": "string"
+                          },
+                          "base": {
+                            "type": "string"
+                          },
+                          "paths": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 50
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "restore": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "tier"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "available"
+                                    ]
+                                  },
+                                  "tier": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "A"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "B"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "requested"
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "code",
+                                  "message"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "unavailable"
+                                    ]
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/discarded-work/drop": {
+      "post": {
+        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionDiscardedWorkDrop",
+        "summary": "Drop an agent's discarded work of a Task",
+        "tags": [
+          "Workflow"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId",
+                  "confirmDestructive"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "confirmDestructive": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "sha"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/discarded-work/restore": {
+      "post": {
+        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionDiscardedWorkRestore",
+        "summary": "Restore an agent's discarded work of a Task at the next start of its step",
+        "tags": [
+          "Workflow"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "step",
+                    "tier"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "tier": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "A"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "B"
+                          ]
+                        }
+                      ]
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/interrupt": {
       "post": {
         "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionInterrupt",
@@ -70415,7 +71545,19 @@
                         "enum": [
                           "commit"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "discard"
+                        ]
                       }
+                    ]
+                  },
+                  "confirmDestructive": {
+                    "type": "boolean",
+                    "enum": [
+                      true
                     ]
                   },
                   "interruptsDigest": {
@@ -70674,6 +71816,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -70732,6 +71880,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -70755,6 +71923,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -70791,6 +71965,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -71073,6 +72253,58 @@
                             "digest": {
                               "type": "string",
                               "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "discard": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "count"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "unavailable"
+                                      ]
+                                    },
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "paths": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "maxItems": 50
+                                    }
+                                  }
+                                }
+                              ]
                             }
                           }
                         },
@@ -73491,6 +74723,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -73549,6 +74787,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -73572,6 +74830,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -73608,6 +74872,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -73812,6 +75082,28 @@
                   "confirmsDigest": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "work": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "commit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "discard"
+                        ]
+                      }
+                    ]
+                  },
+                  "confirmDestructive": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -74765,6 +76057,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -74823,6 +76121,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -74846,6 +76164,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -74882,6 +76206,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -75701,6 +77031,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -75759,6 +77095,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -75782,6 +77138,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -75818,6 +77180,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -77073,6 +78441,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -77131,6 +78505,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -77154,6 +78548,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -77190,6 +78590,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -78130,6 +79536,12 @@
                                         "enum": [
                                           "attempt-commit"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "work-snapshot"
+                                        ]
                                       }
                                     ]
                                   },
@@ -78188,6 +79600,26 @@
                                         }
                                       }
                                     }
+                                  },
+                                  "snapshot": {
+                                    "type": "object",
+                                    "required": [
+                                      "sha",
+                                      "base",
+                                      "files"
+                                    ],
+                                    "properties": {
+                                      "sha": {
+                                        "type": "string"
+                                      },
+                                      "base": {
+                                        "type": "string"
+                                      },
+                                      "files": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    }
                                   }
                                 }
                               },
@@ -78211,6 +79643,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "work-snapshot"
                                         ]
                                       }
                                     ]
@@ -78247,6 +79685,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "work-snapshot"
                                         ]
                                       }
                                     ]
@@ -81018,6 +82462,940 @@
         }
       }
     },
+    "/api/specs/{specId}/workflow/agent-execution/discard/check": {
+      "get": {
+        "operationId": "getSpecsBySpecIdWorkflowAgentExecutionDiscardCheck",
+        "summary": "Check whether the Confirm of a Specification's held suspension can discard its work now",
+        "tags": [
+          "Workflow"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "step",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "in": "query",
+            "name": "attempt",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "count"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "available"
+                          ]
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "unavailable"
+                          ]
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/workflow/agent-execution/discarded-work": {
+      "get": {
+        "operationId": "getSpecsBySpecIdWorkflowAgentExecutionDiscardedWork",
+        "summary": "List the agents' discarded work of a Specification",
+        "tags": [
+          "Workflow"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "attemptId",
+                          "subject",
+                          "step",
+                          "stepTitle",
+                          "attempt",
+                          "ended",
+                          "at",
+                          "sha",
+                          "base",
+                          "paths",
+                          "count",
+                          "restore"
+                        ],
+                        "properties": {
+                          "attemptId": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "specId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "specification"
+                                    ]
+                                  },
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "specId",
+                                  "taskId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "task"
+                                    ]
+                                  },
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "stepTitle": {
+                            "type": "string"
+                          },
+                          "attempt": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "ended": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "suspended"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "interrupted"
+                                ]
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "sha": {
+                            "type": "string"
+                          },
+                          "base": {
+                            "type": "string"
+                          },
+                          "paths": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 50
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "restore": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "tier"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "available"
+                                    ]
+                                  },
+                                  "tier": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "A"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "B"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "requested"
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "code",
+                                  "message"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "unavailable"
+                                    ]
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/workflow/agent-execution/discarded-work/drop": {
+      "post": {
+        "operationId": "postSpecsBySpecIdWorkflowAgentExecutionDiscardedWorkDrop",
+        "summary": "Drop an agent's discarded work of a Specification",
+        "tags": [
+          "Workflow"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId",
+                  "confirmDestructive"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "confirmDestructive": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "sha"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/workflow/agent-execution/discarded-work/restore": {
+      "post": {
+        "operationId": "postSpecsBySpecIdWorkflowAgentExecutionDiscardedWorkRestore",
+        "summary": "Restore an agent's discarded work of a Specification at the next start of its step",
+        "tags": [
+          "Workflow"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "step",
+                    "tier"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "tier": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "A"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "B"
+                          ]
+                        }
+                      ]
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/workflow/agent-execution/interrupt": {
       "post": {
         "operationId": "postSpecsBySpecIdWorkflowAgentExecutionInterrupt",
@@ -81065,7 +83443,19 @@
                         "enum": [
                           "commit"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "discard"
+                        ]
                       }
+                    ]
+                  },
+                  "confirmDestructive": {
+                    "type": "boolean",
+                    "enum": [
+                      true
                     ]
                   },
                   "interruptsDigest": {
@@ -81316,6 +83706,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -81374,6 +83770,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -81397,6 +83813,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -81433,6 +83855,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -81707,6 +84135,58 @@
                             "digest": {
                               "type": "string",
                               "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "discard": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "count"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "code",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "unavailable"
+                                      ]
+                                    },
+                                    "code": {
+                                      "type": "string"
+                                    },
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "paths": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "maxItems": 50
+                                    }
+                                  }
+                                }
+                              ]
                             }
                           }
                         },
@@ -84101,6 +86581,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -84159,6 +86645,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -84182,6 +86688,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -84218,6 +86730,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -84422,6 +86940,28 @@
                   "confirmsDigest": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "work": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "commit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "discard"
+                        ]
+                      }
+                    ]
+                  },
+                  "confirmDestructive": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -85367,6 +87907,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -85425,6 +87971,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -85448,6 +88014,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -85484,6 +88056,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -86295,6 +88873,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -86353,6 +88937,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -86376,6 +88980,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -86412,6 +89022,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -87659,6 +90275,12 @@
                                     "enum": [
                                       "attempt-commit"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
                                   }
                                 ]
                               },
@@ -87717,6 +90339,26 @@
                                     }
                                   }
                                 }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
                               }
                             }
                           },
@@ -87740,6 +90382,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -87776,6 +90424,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
                                     ]
                                   }
                                 ]
@@ -88901,6 +91555,12 @@
                                         "enum": [
                                           "attempt-commit"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "work-snapshot"
+                                        ]
                                       }
                                     ]
                                   },
@@ -88959,6 +91619,26 @@
                                         }
                                       }
                                     }
+                                  },
+                                  "snapshot": {
+                                    "type": "object",
+                                    "required": [
+                                      "sha",
+                                      "base",
+                                      "files"
+                                    ],
+                                    "properties": {
+                                      "sha": {
+                                        "type": "string"
+                                      },
+                                      "base": {
+                                        "type": "string"
+                                      },
+                                      "files": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    }
                                   }
                                 }
                               },
@@ -88982,6 +91662,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "work-snapshot"
                                         ]
                                       }
                                     ]
@@ -89018,6 +91704,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "work-snapshot"
                                         ]
                                       }
                                     ]

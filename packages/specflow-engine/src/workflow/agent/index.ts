@@ -33,6 +33,21 @@ export {
   type AgentInterruptSuccessor,
 } from './interruption/read';
 export {
+  checkHeldSuspensionDiscard,
+  type HeldSuspensionDiscardCheckInput,
+  type WorkDiscardOption,
+} from './work-snapshot/decide';
+export {
+  dropDiscardedWork,
+  listDiscardedWork,
+  restoreDiscardedWork,
+  type DiscardedWork,
+  type DiscardedWorkInput,
+  type DiscardedWorkRestore,
+  type DropDiscardedWorkInput,
+  type RestoreDiscardedWorkResult,
+} from './work-snapshot/operations';
+export {
   openAgentAttempts,
   type AgentAttemptDependencies,
   type AgentFinalizeDependencies,

@@ -335,12 +335,15 @@ export interface AgentAttemptWork {
      * never a finished step. `by`: who chose to commit it (the owner's Confirm of a held suspension,
      * or the definition's `work.delegated`); absent when the attempt left no work to commit.
      */
-    readonly suspended?: { readonly work?: 'commit'; readonly by?: 'owner' | 'definition' };
+    readonly suspended?: {
+      readonly work?: 'commit' | 'discard';
+      readonly by?: 'owner' | 'definition';
+    };
     /**
      * The owner interrupted the attempt (ADR 0036): its commit holds work in progress, unfinished
      * and unverified; `work: commit` when it holds the agent's work (absent: only SpecFlow's records).
      */
-    readonly interrupted?: { readonly work?: 'commit' };
+    readonly interrupted?: { readonly work?: 'commit' | 'discard' };
   };
   readonly changes?: AgentAttemptChanges;
 }
@@ -510,7 +513,7 @@ export interface InterruptedAttempt {
   readonly provider: string;
   readonly model?: string;
   readonly at: string;
-  readonly work: 'none' | 'commit';
+  readonly work: 'none' | 'commit' | 'discard';
   readonly commit: {
     readonly state: 'none' | 'pending' | 'committed' | 'failed';
     readonly sha?: string;

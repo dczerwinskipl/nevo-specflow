@@ -22,6 +22,16 @@ import {
   takeOverAgentAttempt,
   checkAgentInterrupt,
   interruptAgentAttempt,
+  checkHeldSuspensionDiscard,
+  dropDiscardedWork,
+  listDiscardedWork,
+  restoreDiscardedWork,
+  type DiscardedWork,
+  type DiscardedWorkInput,
+  type DropDiscardedWorkInput,
+  type HeldSuspensionDiscardCheckInput,
+  type RestoreDiscardedWorkResult,
+  type WorkDiscardOption,
   interruptedAttemptOf,
   interruptOptionOf,
   WorkflowError,
@@ -177,6 +187,16 @@ export interface AgentStepEngine {
   interruptOption(journal: AgentAttemptJournal): Promise<AgentInterruptOption>;
   /** The attempt the owner interrupted, while the run rests ready at its step. */
   interruptedAttempt(subject: WorkflowSubject): Promise<InterruptedAttempt | undefined>;
+  /** Whether the Confirm of a held suspension can discard its work now (ADR 0037). */
+  discardCheck(input: HeldSuspensionDiscardCheckInput): Promise<WorkDiscardOption>;
+  /** The subject's discarded work (ADR 0037), newest first. */
+  discardedWork(subject: WorkflowSubject): Promise<readonly DiscardedWork[]>;
+  /** Restore: the discarded work comes back at the next start of its step. */
+  restoreDiscardedWork(input: DiscardedWorkInput): Promise<RestoreDiscardedWorkResult>;
+  /** Drop: the discarded work is deleted. */
+  dropDiscardedWork(
+    input: DropDiscardedWorkInput,
+  ): Promise<{ readonly attemptId: string; readonly sha: string }>;
   /**
    * The brief of a bound Turn whose dispatch is completed later (a retry): rendered from the context
    * now, refused (`WORKFLOW_STATE_CONFLICT`) unless it is the context the Turn was bound with.
@@ -568,6 +588,21 @@ export function createAgentStepEngine(dependencies: {
     },
     takeOver: async (input) => takeOverAgentAttempt(await dependencies.openAttempts(), input),
     interrupt: async (input) => interruptAgentAttempt(await dependencies.openAttempts(), input),
+    discardCheck: async (input) =>
+      checkHeldSuspensionDiscard(await dependencies.openAttempts(), input),
+    async discardedWork(subject) {
+      const all = await listDiscardedWork(await dependencies.openAttempts(), subject.specId);
+
+      return all.filter(
+        (entry) =>
+          entry.subject.kind === subject.kind &&
+          (subject.kind !== 'task' ||
+            (entry.subject.kind === 'task' && entry.subject.taskId === subject.taskId)),
+      );
+    },
+    restoreDiscardedWork: async (input) =>
+      restoreDiscardedWork(await dependencies.openAttempts(), input),
+    dropDiscardedWork: async (input) => dropDiscardedWork(await dependencies.openAttempts(), input),
     interruptCheck: async (input) => checkAgentInterrupt(await dependencies.openAttempts(), input),
     interruptOption: async (journal) =>
       interruptOptionOf(await dependencies.openAttempts(), journal),

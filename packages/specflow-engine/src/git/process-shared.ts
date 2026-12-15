@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
+import type { Readable, Writable } from 'node:stream';
 import { channel } from 'node:diagnostics_channel';
 import type { EventEmitter } from 'node:events';
 
@@ -21,8 +22,32 @@ function currentGitExecutable(): string {
   return resolvedExecutable;
 }
 
+/**
+ * The only Git environment variables an Engine command may set itself: a temporary index (never the
+ * user's), and the fixed identity and dates of an Engine-made object, so a repeated step writes the
+ * same object. Every other `GIT_*` variable is removed.
+ */
+export type GitProcessEnvName =
+  | 'GIT_INDEX_FILE'
+  | 'GIT_AUTHOR_NAME'
+  | 'GIT_AUTHOR_EMAIL'
+  | 'GIT_AUTHOR_DATE'
+  | 'GIT_COMMITTER_NAME'
+  | 'GIT_COMMITTER_EMAIL'
+  | 'GIT_COMMITTER_DATE';
+
+export interface GitProcessInput {
+  readonly env?: Partial<Readonly<Record<GitProcessEnvName, string>>>;
+  /** Written to the process's stdin, then closed (absent: no stdin). */
+  readonly stdin?: string;
+}
+
 /** Sanitizes Git discovery/config overrides for every Engine process. */
-export function spawnLocalGit(cwd: string, args: readonly string[]) {
+export function spawnLocalGit(
+  cwd: string,
+  args: readonly string[],
+  input: GitProcessInput = {},
+): ChildProcessByStdio<Writable | null, Readable, Readable> {
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (name.toUpperCase().startsWith('GIT_')) {
@@ -30,6 +55,7 @@ export function spawnLocalGit(cwd: string, args: readonly string[]) {
     }
   }
 
+  Object.assign(env, input.env ?? {});
   const child = spawn(currentGitExecutable(), [...args], {
     cwd,
     env,
@@ -38,8 +64,14 @@ export function spawnLocalGit(cwd: string, args: readonly string[]) {
     // Own process group on POSIX so a hung clean-filter grandchild dies with git (see
     // `terminateGitProcessTree`); Windows has no process groups and uses a tree kill instead.
     detached: process.platform !== 'win32',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+    stdio: [input.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+  }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
+  if (input.stdin !== undefined && child.stdin) {
+    // A process that exits before reading all of it closes the pipe; its exit code tells.
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(input.stdin);
+  }
+
   if (gitProcessChannel.hasSubscribers) {
     try {
       gitProcessChannel.publish({ cwd, args: [...args], pid: child.pid });

@@ -370,6 +370,45 @@ the step allows, in a new Session) continues its work
   `interruptedAttemptOf` (the interrupted attempt while the run rests ready at its step) and
   `agentInterruptFactsOf` (`workflow actions`).
 
+### Discarded work
+
+The owner's Confirm of a held suspension and the interrupt may discard the agent's work instead of
+committing it ([ADR 0037](../decisions/0037-discarded-work-snapshot.md), `agent/work-snapshot/`):
+
+- **Input.** Confirm `work: commit | discard` (default `commit`), interrupt `work: none | commit |
+discard`; `discard` needs `confirmDestructive` (CLI `--yes`), else `WORKFLOW_INPUT_INVALID`. Only
+  the agent's declared files are discarded; SpecFlow's records and documents are always committed.
+  `assertWorkDiscardable` refuses before anything is recorded: Git off, no agent file, or a file Git
+  cannot secure exactly (`WORKFLOW_WORK_UNSUPPORTED`, naming the paths: oversize, symlink,
+  submodule, unmerged, partially staged, filtered, changed since judged). `workDiscardOptionOf`
+  gives the same answer before the click (`checkAgentInterrupt`'s `discard`,
+  `checkHeldSuspensionDiscard`).
+- **Post actions.** `discardPostActions` records `[work-snapshot, attempt-commit]`.
+  `currentPostActionOf` is the first action not done; `runSelectedNow` runs it, records it, and
+  stops at the first failure. Holds, waits, recovery and Retry commit read the current action, so
+  the commit never runs before the snapshot.
+- **Snapshot** (`runWorkSnapshot`, under the checkout lease). Preflight, build S (parents HEAD and a
+  commit of the files' index entries; tree HEAD plus the raw bytes; manifest and trailers in the
+  message; fixed identity and date), create the ref
+  `refs/nevo/discarded/<specId>/<task/<id>|specification>/<attemptId>` create-only, then
+  `cleanWorkPaths`: refused `base-changed` when HEAD's entries moved, each file must hold its
+  secured bytes or be clean already, index from HEAD, tracked files checked out, new files removed,
+  the result verified. An existing ref goes straight to the cleanup (a retry). The attempt commit
+  then commits the records only: label ` <outcome>, work discarded`, `Nevo-Work: discard`,
+  `Nevo-Snapshot`.
+- **Restore** (`restoreDiscardedWork`) moves the ref to `refs/nevo/restore-requested/...` (one
+  `update-ref --stdin` transaction); refused when the run is not ready at the step
+  (`WORKFLOW_POSITION_INVALID`), another Restore of the subject waits, or the plan fails. The next
+  fresh agent start of that step (not a hand-over) applies it inside the start section, before the
+  agent: `planRestore` (tier A: HEAD is the base; tier B: HEAD moved but none of the files did; both
+  restore the files and their staged state; else `WORKFLOW_WORK_RESTORE_REFUSED` with the paths,
+  ref kept, nothing written), `applyRestore`, the new journal's `inherited` (accepted by the
+  clean-baseline check, owned by the new attempt at finish), then the ref is deleted.
+- **Drop** (`dropDiscardedWork`, `confirmDestructive`) deletes the ref; a successful Specification
+  Close deletes the Specification's discarded refs (`deleteDiscardedWorkRefs`). Listing
+  (`listDiscardedWork`) reads the refs and each snapshot's message. SpecFlow never pushes them; a
+  `--mirror` push would carry `refs/nevo/*`.
+
 ### Stop, Return and Take over
 
 - **Stop** is the Runtime's cancel of the Turn; nothing changes in the run. Once the process is

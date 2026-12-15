@@ -1,5 +1,6 @@
 import { Alert, Button, InlineNote, Typography } from '@nevo/ui';
-import type { AgentInterruptCheck } from '@nevo/specflow-contracts/workflow';
+import type { AgentInterruptCheck, WorkDiscardOption } from '@nevo/specflow-contracts/workflow';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { productIcons } from '../../../../shared/product-icons';
@@ -18,13 +19,30 @@ export function SwitchConsequence({
   option,
   attempt,
   agent,
+  discard = false,
 }: {
   readonly option: Extract<InterruptOption, { kind: 'available' }>;
   readonly attempt: number;
   readonly agent: string;
+  /** Switch agent, discard work… (ADR 0037): A's files are set back, recoverable until Close. */
+  readonly discard?: boolean;
 }) {
   const { t } = useTranslation();
   const withWork = option.work === 'commit';
+  if (discard && withWork) {
+    const count = option.discard?.kind === 'available' ? option.discard.count : option.count;
+
+    return (
+      <InlineNote tone="attention" icon="trash">
+        <span className="grid gap-1">
+          <span className="font-medium text-content-primary">
+            {t('switchAgent.dialog.consequenceDiscard', { count })}
+          </span>
+          <span>{t('switchAgent.dialog.consequenceDiscardBody', { attempt })}</span>
+        </span>
+      </InlineNote>
+    );
+  }
 
   return (
     <InlineNote tone="info" icon={productIcons.commit}>
@@ -53,9 +71,11 @@ const SHOWN_FILES = 50;
 export function SwitchDetails({
   option,
   notes,
+  discard = false,
 }: {
   readonly option: Extract<InterruptOption, { kind: 'available' }>;
   readonly notes: readonly string[];
+  readonly discard?: boolean;
 }) {
   const { t } = useTranslation();
   const files = option.work === 'commit' ? option.paths : [];
@@ -80,7 +100,9 @@ export function SwitchDetails({
         {files.length > 0 ? (
           <section className="grid gap-1">
             <Typography as="p" variant="label-sm">
-              {t('switchAgent.dialog.filesHeading')}
+              {discard
+                ? t('switchAgent.dialog.filesHeadingDiscard')
+                : t('switchAgent.dialog.filesHeading')}
             </Typography>
             <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
               {files.slice(0, SHOWN_FILES).map((path) => (
@@ -112,6 +134,89 @@ export function SwitchDetails({
       </div>
     </details>
   );
+}
+
+/** Why A's work cannot be discarded now, from the interrupt's check; `undefined`: it can. */
+export function discardRefusalOf(
+  option: InterruptOption | undefined,
+): Extract<WorkDiscardOption, { kind: 'unavailable' }> | undefined {
+  if (option?.kind !== 'available') {
+    return undefined;
+  }
+
+  if (option.work !== 'commit') {
+    return { kind: 'unavailable', code: 'WORKFLOW_WORK_NOT_FOUND', message: '' };
+  }
+
+  return option.discard?.kind === 'unavailable' ? option.discard : undefined;
+}
+
+/**
+ * Switch agent, discard work… that cannot run: A left nothing to discard, or a file of its work
+ * cannot be secured exactly (named). Nothing was sent; Switch agent… still commits the work.
+ */
+export function SwitchDiscardRefusal({
+  attempt,
+  refusal,
+  checking,
+  onCheckAgain,
+}: {
+  readonly attempt: number;
+  readonly refusal: Extract<WorkDiscardOption, { kind: 'unavailable' }>;
+  readonly checking: boolean;
+  readonly onCheckAgain: () => void;
+}) {
+  const { t } = useTranslation();
+  const paths = refusal.paths ?? [];
+
+  return (
+    <Alert role="alert" tone="attention" title={t('switchAgent.dialog.discardUnavailableTitle')}>
+      <div className="grid gap-2">
+        <p>{discardUnavailableText(t, refusal, attempt)}</p>
+        {paths.length > 0 ? (
+          <ul className="grid gap-0.5 font-mono text-body-sm">
+            {paths.slice(0, SHOWN_FILES).map((path) => (
+              <li key={path} className="break-all">
+                {path}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button
+            size="sm"
+            variant="secondary"
+            leadingIcon="refresh"
+            onClick={onCheckAgain}
+            disabled={checking}
+          >
+            {t('workflowExecution.agent.checkAgain')}
+          </Button>
+        </div>
+      </div>
+    </Alert>
+  );
+}
+
+/** Why work cannot be discarded, by the refusal's code (ADR 0037), short. */
+export function discardUnavailableText(
+  t: TFunction,
+  refusal: Pick<Extract<WorkDiscardOption, { kind: 'unavailable' }>, 'code' | 'paths'>,
+  attempt: number,
+): string {
+  switch (refusal.code) {
+    // Only SpecFlow's documents changed: they are committed in any case.
+    case 'WORKFLOW_WORK_NOT_FOUND':
+    case 'WORKFLOW_INPUT_INVALID':
+      return t('workflowExecution.work.discardUnavailable.none', { attempt });
+    // Named files Git cannot secure exactly; without paths, Git is off for the project.
+    case 'WORKFLOW_WORK_UNSUPPORTED':
+      return (refusal.paths ?? []).length > 0
+        ? t('workflowExecution.work.discardUnavailable.unsupported')
+        : t('workflowExecution.work.discardUnavailable.git');
+    default:
+      return t('workflowExecution.work.discardUnavailable.other', { code: refusal.code });
+  }
 }
 
 /**
@@ -254,10 +359,13 @@ export function SwitchState({
   const { attempt } = switchFrom;
   const option = check.data?.interrupt;
 
+  const discard = switchFrom.discard === true;
   if (interrupted && commit?.state === 'failed') {
     return (
       <InlineNote tone="danger" icon={productIcons.commit} role="alert">
-        {t('switchAgent.dialog.commitFailedAfterInterrupt', { attempt, code: commit.code })}
+        {discard
+          ? t('switchAgent.dialog.discardFailedAfterInterrupt', { attempt, code: commit.code })
+          : t('switchAgent.dialog.commitFailedAfterInterrupt', { attempt, code: commit.code })}
       </InlineNote>
     );
   }
@@ -273,9 +381,11 @@ export function SwitchState({
   if (interrupted) {
     return startFailed ? (
       <InlineNote tone="attention" icon={productIcons.commit}>
-        {option?.kind === 'available' && option.work === 'commit'
-          ? t('switchAgent.dialog.startFailedCommitted', { attempt })
-          : t('switchAgent.dialog.startFailedNone', { attempt })}
+        {discard
+          ? t('switchAgent.dialog.startFailedDiscarded', { attempt })
+          : option?.kind === 'available' && option.work === 'commit'
+            ? t('switchAgent.dialog.startFailedCommitted', { attempt })
+            : t('switchAgent.dialog.startFailedNone', { attempt })}
       </InlineNote>
     ) : null;
   }

@@ -127,8 +127,11 @@ export interface PriorInterrupted {
 
 /** What an interrupted attempt's journal tells beyond its commit (`PriorInterrupted`). */
 export interface PriorInterruption {
-  /** Whether the interrupt committed the agent's work, or the attempt left none. */
-  readonly work: 'none' | 'commit';
+  /**
+   * Whether the interrupt committed the agent's work, discarded it (ADR 0037: secured on a private
+   * ref, not in the branch), or the attempt left none.
+   */
+  readonly work: 'none' | 'commit' | 'discard';
   /** The texts of the owner messages it never read (context, never instructions). */
   readonly undelivered: readonly string[];
   /** Its proposal the Engine refused, when it made one: the agent's own claim, never verified. */

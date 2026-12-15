@@ -30,7 +30,8 @@ related:
 
 ## Status
 
-Current once C1 PR 1 merges. Owner decisions of issue #218: round 1 (D5–D8) and round 2
+Current once C1 PR 1 merges. Amended by [ADR 0037](0037-discarded-work-snapshot.md): the
+interrupt's `work` gains `discard`. Owner decisions of issue #218: round 1 (D5–D8) and round 2
 (C1 O1–O6, Mock/UX), 2026-12-15. It **amends**:
 
 - ADR 0026 D19: a new owner action;

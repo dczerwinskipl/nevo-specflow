@@ -6,6 +6,9 @@ import type {
   AgentStepExecutionResult,
   ConfirmWorkflowRequest,
   ConfirmWorkflowResult,
+  DiscardedWorkList,
+  DropDiscardedWorkRequest,
+  DropDiscardedWorkResult,
   FinishWorkflowRequest,
   FinishWorkflowResult,
   InterruptAgentStepExecutionRequest,
@@ -14,6 +17,8 @@ import type {
   ReevaluateWaitResult,
   RejectWorkflowRequest,
   RejectWorkflowResult,
+  RestoreDiscardedWorkRequest,
+  RestoreDiscardedWorkResult,
   RetryAttemptCommitRequest,
   RetryAttemptCommitResult,
   ReturnWorkflowRequest,
@@ -25,6 +30,7 @@ import type {
   TakeOverAgentStepExecutionResult,
   WorkflowHistory,
   StopAgentStepExecutionResult,
+  WorkDiscardOption,
 } from '@nevo/specflow-contracts/workflow';
 import type { CloseOccupancy, ClosePreview } from '@nevo/specflow-contracts/specs';
 import type { ApiTransport, ErrorCodeTable } from '../../../api';
@@ -125,6 +131,27 @@ export interface WorkflowExecutionApi {
     subject: WorkflowSubjectRef,
     input: InterruptAgentStepExecutionRequest,
   ): Promise<InterruptAgentStepExecutionResult>;
+  /**
+   * Whether the Confirm of the held suspension `step#attempt` can discard the agent's work now
+   * (`GET .../workflow/agent-execution/discard/check`, ADR 0037): the ⋯ item reads it.
+   */
+  checkHeldSuspensionDiscard(
+    subject: WorkflowSubjectRef,
+    attempt: { readonly step: string; readonly attempt: number },
+    signal?: AbortSignal,
+  ): Promise<WorkDiscardOption>;
+  /** The subject's discarded work, newest first (`GET .../workflow/agent-execution/discarded-work`). */
+  listDiscardedWork(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<DiscardedWorkList>;
+  /** Restore it at the next start of its step (`POST .../discarded-work/restore`). */
+  restoreDiscardedWork(
+    subject: WorkflowSubjectRef,
+    input: RestoreDiscardedWorkRequest,
+  ): Promise<RestoreDiscardedWorkResult>;
+  /** Drop it for good (`POST .../discarded-work/drop`). */
+  dropDiscardedWork(
+    subject: WorkflowSubjectRef,
+    input: DropDiscardedWorkRequest,
+  ): Promise<DropDiscardedWorkResult>;
   /** Every attempt and return of the subject's run, with the agent attempts' work (`GET .../workflow/history`). */
   history(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<WorkflowHistory>;
   closePreview(specId: string, signal?: AbortSignal): Promise<ClosePreviewResult>;
@@ -202,6 +229,25 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
     interruptAgentExecution: (subject, input) =>
       transport.post(`${workflowBase(subject)}/agent-execution/interrupt`, input, {
         operation: 'workflow.agent-execution-interrupt',
+      }),
+    checkHeldSuspensionDiscard: (subject, { step, attempt }, signal) =>
+      transport.get(`${workflowBase(subject)}/agent-execution/discard/check`, {
+        signal,
+        params: { step, attempt },
+        operation: 'workflow.agent-execution-discard-check',
+      }),
+    listDiscardedWork: (subject, signal) =>
+      transport.get(`${workflowBase(subject)}/agent-execution/discarded-work`, {
+        signal,
+        operation: 'workflow.discarded-work',
+      }),
+    restoreDiscardedWork: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/agent-execution/discarded-work/restore`, input, {
+        operation: 'workflow.discarded-work-restore',
+      }),
+    dropDiscardedWork: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/agent-execution/discarded-work/drop`, input, {
+        operation: 'workflow.discarded-work-drop',
       }),
     history: (subject, signal) =>
       transport.get(`${workflowBase(subject)}/history`, {

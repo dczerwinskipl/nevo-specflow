@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { deleteDiscardedWorkRefs } from './discarded-work';
 
 import type { SpecFlowEngine } from '../../../application';
 import { publishCloseCheckpoint } from './checkpoint';
@@ -217,6 +218,12 @@ export async function closeSpecification(
       }
     }
   }
+
+  // The agents' discarded work of the Specification goes only once its Close succeeded (ADR 0037).
+  await deleteDiscardedWorkRefs(
+    journal.plan.target?.root ?? journal.plan.source.root,
+    request.specId,
+  );
 
   return { status: 'completed', journal: final };
 }

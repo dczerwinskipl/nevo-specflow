@@ -496,7 +496,7 @@ export const AgentAttemptWorkSchema = Type.Object({
      */
     suspended: Type.Optional(
       Type.Object({
-        work: Type.Optional(Type.Literal('commit')),
+        work: Type.Optional(literals(['commit', 'discard'] as const)),
         by: Type.Optional(literals(['owner', 'definition'] as const)),
       }),
     ),
@@ -504,7 +504,9 @@ export const AgentAttemptWorkSchema = Type.Object({
      * The owner interrupted the attempt (ADR 0036): its commit is work in progress, unfinished and
      * not verified; `work: commit` when it holds the agent's work (absent: only SpecFlow's records).
      */
-    interrupted: Type.Optional(Type.Object({ work: Type.Optional(Type.Literal('commit')) })),
+    interrupted: Type.Optional(
+      Type.Object({ work: Type.Optional(literals(['commit', 'discard'] as const)) }),
+    ),
   }),
   changes: Type.Optional(AgentAttemptChangesSchema),
 });
@@ -1714,7 +1716,7 @@ export const InterruptedAttemptSchema = Type.Object(
     provider: Type.String(),
     model: Type.Optional(Type.String()),
     at: Type.String(),
-    work: literals(['none', 'commit'] as const),
+    work: literals(['none', 'commit', 'discard'] as const),
     commit: Type.Object({
       state: literals(['none', 'pending', 'committed', 'failed'] as const),
       sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),

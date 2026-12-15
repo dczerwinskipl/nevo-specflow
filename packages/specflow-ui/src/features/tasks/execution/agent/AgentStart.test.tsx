@@ -79,6 +79,10 @@ function renderNow(
       takeOverAgentExecution: vi.fn(never),
       checkAgentInterrupt: vi.fn(never),
       interruptAgentExecution: vi.fn(never),
+      checkHeldSuspensionDiscard: vi.fn(never),
+      listDiscardedWork: vi.fn(() => Promise.resolve({ items: [] })),
+      restoreDiscardedWork: vi.fn(never),
+      dropDiscardedWork: vi.fn(never),
       history: vi.fn(never),
       rejectResult: vi.fn(never),
       closePreview: vi.fn(never),
@@ -1207,6 +1211,7 @@ function renderSwitchDialog(
     WorkflowExecutionApi,
     'checkAgentInterrupt' | 'interruptAgentExecution' | 'startAgentExecution'
   >,
+  discard = false,
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -1241,6 +1246,7 @@ function renderSwitchDialog(
               attemptId: 'a2',
               agent: 'Codex',
               provider: 'codex',
+              ...(discard ? { discard: true } : {}),
             }}
           />
         </LocalizationProvider>
@@ -1290,6 +1296,78 @@ const switchButton = async (dialog: HTMLElement) => {
 };
 
 describe('Switch agent…', () => {
+  it('discards the work it read instead of committing it, confirmed by the dialog', async () => {
+    const check = vi.fn<WorkflowExecutionApi['checkAgentInterrupt']>(async () => {
+      const read = await interruptCheck()({ specId: SPEC }, { step: 'implement', attempt: 2 });
+
+      return {
+        ...read,
+        interrupt: { ...read.interrupt, discard: { kind: 'available', count: 2 } },
+      } as never;
+    });
+    const interrupt = interrupted([
+      { action: 'work-snapshot', status: 'completed' },
+      { action: 'attempt-commit', status: 'completed' },
+    ]);
+    const start = vi.fn<WorkflowExecutionApi['startAgentExecution']>(never);
+    renderSwitchDialog(
+      {
+        checkAgentInterrupt: check,
+        interruptAgentExecution: interrupt,
+        startAgentExecution: start,
+      },
+      true,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    expect(await within(dialog).findByText('Discard 2 changed files.')).toBeTruthy();
+    fireEvent.click(await switchButton(dialog));
+
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(interrupt).toHaveBeenCalledWith(
+      { specId: SPEC, taskId: TASK },
+      expect.objectContaining({ work: 'discard', confirmDestructive: true }),
+    );
+  });
+
+  it('says why the work cannot be discarded and sends nothing', async () => {
+    const check = vi.fn<WorkflowExecutionApi['checkAgentInterrupt']>(async () => {
+      const read = await interruptCheck()({ specId: SPEC }, { step: 'implement', attempt: 2 });
+
+      return {
+        ...read,
+        interrupt: {
+          ...read.interrupt,
+          discard: {
+            kind: 'unavailable',
+            code: 'WORKFLOW_WORK_UNSUPPORTED',
+            message: 'display only',
+            paths: ['assets/big.bin'],
+          },
+        },
+      } as never;
+    });
+    const interrupt = interrupted();
+    renderSwitchDialog(
+      {
+        checkAgentInterrupt: check,
+        interruptAgentExecution: interrupt,
+        startAgentExecution: never,
+      },
+      true,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('The work cannot be discarded now.');
+    expect(alert.textContent).toContain('assets/big.bin');
+    const button = await within(dialog).findByRole<HTMLButtonElement>('button', {
+      name: /^Switch to /,
+    });
+    expect(button.disabled).toBe(true);
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+
   it('interrupts the attempt it read, then starts the next one in a new Session', async () => {
     const check = interruptCheck();
     const interrupt = interrupted();

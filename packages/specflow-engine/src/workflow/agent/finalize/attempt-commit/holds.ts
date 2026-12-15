@@ -10,6 +10,7 @@ import {
 import { readProjectGitPolicy } from '../../../../version-control/worktrees/config';
 import {
   attemptCommitWaitOf,
+  currentPostActionOf,
   isAttemptResolved,
   type AgentAttemptJournal,
 } from '../../journal/model';
@@ -107,16 +108,21 @@ function holdOf(
     .flatMap((record) => record.entries);
   const selected = selectAttemptLedgerEntries(entries, invocations);
   const ledger = [...new Set([...selected.paths, ...selected.mixed])].sort();
-  const action = journal.postActions?.find((entry) => entry.kind === 'attempt-commit');
   // A held suspension holds the work its proposal was judged on (what Confirm commits); an
-  // interrupt being applied, the work it was judged on (what its commit takes).
+  // interrupt being applied, the work it was judged on (what its commit takes); post actions, the
+  // files of every one not done yet (a discard's snapshot holds the agent's files until they are
+  // secured and cleaned, ADR 0037).
   const interrupting =
     journal.interruption?.state === 'interrupting' ? journal.interruption : undefined;
+  const waiting = (journal.postActions ?? []).filter((entry) => entry.state !== 'done');
   const declared = [
     ...new Set(
-      (action?.declared ?? interrupting?.judged.declared ?? heldDeclaredOf(journal)).map(
-        (entry) => entry.path,
-      ),
+      (interrupting !== undefined
+        ? interrupting.judged.declared
+        : journal.postActions !== undefined
+          ? waiting.flatMap((entry) => entry.declared ?? [])
+          : heldDeclaredOf(journal)
+      ).map((entry) => entry.path),
     ),
   ].sort();
   const judgedLedger = interrupting?.judged.ledger ?? [];
@@ -166,7 +172,7 @@ function namedWaitOf(journal: AgentAttemptJournal): SpecificationAttemptCommitWa
   }
 
   const wait = attemptCommitWaitOf(journal);
-  const action = journal.postActions?.find((entry) => entry.kind === 'attempt-commit');
+  const action = currentPostActionOf(journal);
   if (wait === undefined || action === undefined) {
     return undefined;
   }

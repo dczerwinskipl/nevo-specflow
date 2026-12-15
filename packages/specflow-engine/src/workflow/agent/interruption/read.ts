@@ -15,7 +15,8 @@ import { agentAttemptBindingOf, type WorkflowSubject } from '../../state/model';
 import type { ExecutionSnapshot } from '../../state/store';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { AttributionRefusalError } from '../boundary/attribution';
-import type { AgentAttemptJournal } from '../journal/model';
+import { workDiscardOptionOf, type WorkDiscardOption } from '../work-snapshot/decide';
+import { currentPostActionOf, type AgentAttemptJournal } from '../journal/model';
 import { interruptJournalRefusal, readInterruptionWork } from './interrupt';
 import { verifyInterruptionWork } from './verify';
 import { hasInterruptionWork, interruptionPathsOf, interruptsDigestOf } from './work';
@@ -126,6 +127,8 @@ export interface AgentInterruptCheck {
         readonly paths: readonly string[];
         readonly count: number;
         readonly digest: string;
+        /** Whether the work can be discarded instead (ADR 0037); absent without work. */
+        readonly discard?: WorkDiscardOption;
       }
     | {
         readonly kind: 'unavailable';
@@ -313,13 +316,17 @@ export async function checkAgentInterrupt(
   }
 
   const paths = interruptionPathsOf({ documents: work.documents, declared });
+  const hasWork = hasInterruptionWork({ documents: work.documents, declared });
 
   return withSuccessor({
     kind: 'available',
-    work: hasInterruptionWork({ documents: work.documents, declared }) ? 'commit' : 'none',
+    work: hasWork ? 'commit' : 'none',
     paths: paths.slice(0, AGENT_INTERRUPT_PATHS_MAX),
     count: paths.length,
     digest,
+    ...(hasWork
+      ? { discard: await workDiscardOptionOf(dependencies, journal.workspaceId, declared) }
+      : {}),
   });
 }
 
@@ -352,7 +359,10 @@ export async function interruptedAttemptOf(
     return undefined;
   }
 
-  const action = journal.postActions?.find((entry) => entry.kind === 'attempt-commit');
+  // The action that waits (a discard's snapshot before the commit, ADR 0037), else the commit.
+  const action =
+    currentPostActionOf(journal) ??
+    journal.postActions?.find((entry) => entry.kind === 'attempt-commit');
   const made =
     action?.state === 'done' ? action.outcomes?.find((entry) => entry.commit) : undefined;
   const failed = action?.outcomes?.find((entry) => entry.status === 'failed');

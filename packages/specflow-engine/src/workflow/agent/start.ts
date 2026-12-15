@@ -38,8 +38,16 @@ import {
   AGENT_ATTEMPT_TURNS_MAX,
   pendingAgentOwnerMessages,
   type AgentAttemptJournal,
+  type AgentInheritedWork,
   type AgentTurnBinding,
 } from './journal/model';
+import {
+  applyPendingRestore,
+  pendingRestoreOf,
+  planPendingRestore,
+  settleRestore,
+  type PendingRestore,
+} from './work-snapshot/restore';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const SHA256 = /^[0-9a-f]{64}$/u;
@@ -293,10 +301,20 @@ async function startInOperation(
           // commit does not take (`WORKFLOW_OWNER_STATE_UNCOMMITTED`).
           admit: async (step, before) => {
             assertSessionAllowed(workflow.catalogue, step, before, input);
+            // Discarded work the owner asked to restore (ADR 0037) must restore cleanly, or the
+            // start is refused before the owner's commit, with the work still secured.
+            const pending = handOver
+              ? undefined
+              : await pendingRestoreOf(dependencies, input.workspaceId, subject, step.id);
+            if (pending && !(await inheritedBy(dependencies, before.run, pending.sha))) {
+              await planPendingRestore(pending);
+            }
+
             await admitAgentTurn(dependencies, {
               subject,
               workspaceId: input.workspaceId,
               expected: input.expected,
+              ...(pending ? { inherited: pending.manifest.paths } : {}),
             });
 
             // A profile the agent could not read refuses here, before the owner's commit.
@@ -332,6 +350,8 @@ async function startInOperation(
 
   return workflow.serialize(async () => {
     let agent: AgentStepContext | undefined;
+    let restored:
+      { readonly pending: PendingRestore; readonly inherited: AgentInheritedWork } | undefined;
     const started: StartResult = await runStart({
       // Once the start's own checks passed and before anything is written: the Turn must start from
       // a baseline the Engine can attribute (B3), with the owner's workflow state committed, and the
@@ -342,10 +362,27 @@ async function startInOperation(
           assertSessionAllowed(workflow.catalogue, step, before, input);
         }
 
+        // The discarded work the owner asked to restore comes back before the agent runs (ADR
+        // 0037); a start that recorded it already (a crash before its ref was deleted) only
+        // deletes the ref.
+        const pending =
+          fresh && !handOver
+            ? await pendingRestoreOf(dependencies, input.workspaceId, subject, step.id)
+            : undefined;
+        if (pending && (await inheritedBy(dependencies, before.run, pending.sha))) {
+          await settleRestore(pending);
+        } else if (pending) {
+          restored = {
+            pending,
+            inherited: await applyPendingRestore(dependencies, input.workspaceId, pending),
+          };
+        }
+
         const facts = await admitAgentTurn(dependencies, {
           subject,
           workspaceId: input.workspaceId,
           expected: input.expected,
+          ...(restored ? { inherited: restored.inherited.paths } : {}),
         });
         if (fresh) {
           assertOwnerStateCommitted(
@@ -380,7 +417,15 @@ async function startInOperation(
       throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'An agent start reached no attempt.');
     }
 
-    const binding = await bindTurn(dependencies, input, agent.taskContext?.digest);
+    const binding = await bindTurn(
+      dependencies,
+      input,
+      agent.taskContext?.digest,
+      restored?.inherited,
+    );
+    if (restored) {
+      await settleRestore(restored.pending);
+    }
 
     // The commits of the agent attempts its prior work names, from their local journals.
     const context = await withAttemptCommits(
@@ -393,11 +438,34 @@ async function startInOperation(
   });
 }
 
+/**
+ * Whether an attempt of the run inherited the snapshot `sha` already: its start restored it and a
+ * crash came before the ref was deleted.
+ */
+async function inheritedBy(
+  dependencies: AgentAttemptDependencies,
+  run: WorkflowRun,
+  sha: string,
+): Promise<boolean> {
+  for (const record of run.attempts) {
+    const attemptId = agentAttemptBindingOf(record)?.attemptId;
+    if (
+      attemptId !== undefined &&
+      (await dependencies.journal.read(attemptId))?.inherited?.snapshot === sha
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /** Record the Turn in the active attempt's journal (inside the start's section). */
 async function bindTurn(
   dependencies: AgentAttemptDependencies,
   input: StartAgentAttemptInput,
   contextDigest: string | undefined,
+  inherited?: AgentInheritedWork,
 ): Promise<AgentAttemptBinding> {
   const { workflow } = dependencies;
   // A resume writes nothing in the store, so the journal write is admitted on its own.
@@ -441,6 +509,7 @@ async function bindTurn(
       actor: active.actor as AgentActor,
       workspaceId: binding.workspaceId,
       turns: [turn],
+      ...(inherited !== undefined ? { inherited } : {}),
     });
 
     return binding;

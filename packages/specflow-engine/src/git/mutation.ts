@@ -1,6 +1,7 @@
 import { GitCapabilityError } from './errors';
 import {
   BoundedGitOutput,
+  type GitProcessInput,
   onGitProcessEnd,
   spawnLocalGit,
   terminateGitProcessTree,
@@ -20,7 +21,7 @@ export const MUTATION_TERMINATED = 'terminated';
 /** `GitCapabilityError.reason` when git did not exit after being killed. */
 export const MUTATION_NOT_TERMINATED = 'not-terminated';
 
-export interface GitMutationOptions {
+export interface GitMutationOptions extends GitProcessInput {
   /** Deadline of this one process (default 30 s). */
   readonly timeoutMs?: number;
   /** How long a terminated process may take to exit before the outcome is not-terminated (default 3 s). */
@@ -49,7 +50,7 @@ export async function executeGitMutation(
   const graceMs = options.terminationGraceMs ?? TERMINATION_GRACE_MS;
 
   return new Promise((resolve, reject) => {
-    const child = spawnLocalGit(cwd, args);
+    const child = spawnLocalGit(cwd, args, options);
     const output = new BoundedGitOutput(MAX_OUTPUT_BYTES);
     let uncertain = false;
     let settled = false;

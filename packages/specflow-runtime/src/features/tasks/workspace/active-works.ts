@@ -317,7 +317,8 @@ export function specificationAttemptAttentionOf(input: {
  * Turn. One entry per Task, in Task id order (the workspace composition orders them):
  *
  * - an attempt whose result waits for the owner is listed exactly when the attention projection has
- *   its Task's `awaiting-confirmation` item (the Engine lists none for a Task that is not open);
+ *   its Task's `awaiting-confirmation` item (the Engine lists none for a Task that is not open); an
+ *   active attempt with that item holds its suspension for the owner (#328) and is listed so too;
  * - an active attempt is `working`, `stopping`, `outcome-unknown` or `interrupted`
  *   ({@link activeStateOf}); each interrupted one adds its Task's `attempt-interrupted` item and
  *   each unknown one its `attempt-outcome-unknown` item, unless the Engine has an item on
@@ -358,6 +359,11 @@ export function activeWorksOf(input: {
 
       state = 'awaiting-confirmation';
       at = attempt.endedAt ?? attempt.startedAt;
+    } else if (confirming.has(attempt.taskId)) {
+      // An active attempt the Engine names for the owner's decision: its suspension is held (#328).
+      const turn = input.turns.get(attempt.taskId);
+      state = 'awaiting-confirmation';
+      at = turn?.endedAt ?? turn?.startedAt ?? attempt.startedAt;
     } else {
       ({ state, at } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
       // At most one item per Task: one the Engine already has (a hold) stands for it.

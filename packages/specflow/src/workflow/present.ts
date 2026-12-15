@@ -257,7 +257,23 @@ export function actionLines(projection: ActionProjection): string[] {
     );
   }
 
-  if (confirm && !confirm.unavailable) {
+  // A suspension the agent proposed with unfinished work waits for the owner (#328): what Confirm
+  // commits, with its digest; Reject refuses it and the same attempt continues.
+  const held = projection.heldSuspension;
+  if (held) {
+    const shown = held.paths.slice(0, 10);
+    const more = held.count - shown.length;
+    lines.push(
+      `The agent proposes to suspend "${held.stepTitle}" (${held.transition.label ?? held.transition.id}) with unfinished work in ${String(held.count)} file${held.count === 1 ? '' : 's'}; nothing starts in this checkout until you decide:`,
+      ...shown.map((path) => `  ${path}`),
+      ...(more > 0 ? [`  and ${String(more)} more`] : []),
+      ...(held.feedback !== undefined ? [`Reason: ${held.feedback}`] : []),
+      `Action: confirm "${held.step}" attempt ${String(held.attempt)} --confirms-digest ${held.confirmsDigest} (commits the work as work in progress and suspends the step)`,
+      `Action: reject "${held.step}" attempt ${String(held.attempt)} --feedback <text> (the same attempt continues with your reason)`,
+    );
+  }
+
+  if (confirm && !confirm.unavailable && !held) {
     // Confirm applies exactly what these lines show: the digest of it goes with the command.
     const digest =
       projection.position.kind === 'awaiting-confirmation'
@@ -266,7 +282,7 @@ export function actionLines(projection: ActionProjection): string[] {
     lines.push(`Action: confirm "${confirm.step}" attempt ${confirm.attempt}${digest}`);
   }
 
-  if (reject && !reject.unavailable) {
+  if (reject && !reject.unavailable && !held) {
     lines.push(`Action: reject "${reject.step}" attempt ${reject.attempt} --feedback <text>`);
   }
 
@@ -670,10 +686,18 @@ export function confirmLines(result: ConfirmAgentResultResult): string[] {
 
 /** `workflow reject`: back at the step, with the owner's feedback as its handoff. */
 export function rejectLines(result: RejectAgentResultResult): string[] {
+  // A rejected suspension (#328): nothing was committed and the same attempt continues.
+  if (result.continues) {
+    return [
+      `${result.replayed ? 'Already rejected' : 'Rejected'}: the agent's suspension of ${subjectLabel(result.subject)}; nothing was committed`,
+      `The agent's attempt ${result.continues.step}#${String(result.continues.attempt)} continues: your reason waits for its next Turn (Continue in the Runtime).`,
+    ];
+  }
+
   return [
     `${result.replayed ? 'Already rejected' : 'Rejected'}: ${subjectLabel(result.subject)}; the agent's work was committed with its attempt`,
     `Position: ${positionLine(result.position)}`,
-    `Next: ${continuationLine(result.continuation)}`,
+    ...(result.continuation ? [`Next: ${continuationLine(result.continuation)}`] : []),
     ...postActionLines(result.postActions),
   ];
 }

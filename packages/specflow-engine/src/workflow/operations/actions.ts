@@ -383,7 +383,7 @@ export interface AgentAttemptView {
   readonly turns: number;
   readonly proposal?: {
     readonly transition: string;
-    readonly state: 'pending' | 'refused' | 'finalized';
+    readonly state: 'pending' | 'held' | 'refused' | 'finalized';
     readonly submittedAt: string;
     readonly refusal?: {
       readonly code: string;

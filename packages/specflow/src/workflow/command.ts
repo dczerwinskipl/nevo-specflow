@@ -400,7 +400,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     workflow
       .command('confirm')
       .description(
-        "Confirm an agent's result that waits for you: its transition and effects apply as yours, then the owner's commit",
+        "Confirm an agent's result that waits for you: its transition and effects apply as yours, then the owner's commit; a held suspension commits the agent's work as work in progress and suspends the step",
       )
       .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
       .requiredOption('--attempt <number>', 'The attempt whose result waits', parsePositiveInt)
@@ -440,7 +440,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     workflow
       .command('reject')
       .description(
-        "Reject an agent's result that waits for you: the step is ready again with your feedback",
+        "Reject an agent's result that waits for you: the step is ready again with your feedback; a held suspension's attempt continues with it instead",
       )
       .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
       .requiredOption('--attempt <number>', 'The attempt whose result waits', parsePositiveInt)

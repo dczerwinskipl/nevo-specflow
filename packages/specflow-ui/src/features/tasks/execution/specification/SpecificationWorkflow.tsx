@@ -165,6 +165,13 @@ function ProjectSpecificationWorkflow({
               openTasks();
             }}
             onOpenTask={openTask}
+            onOpenDocuments={() =>
+              void navigate({
+                to: '/specs/$specId/documents',
+                params: { specId },
+                search: { collection },
+              })
+            }
             onOpenSpecification={(id) =>
               void navigate({
                 to: '/specs/$specId',

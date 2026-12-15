@@ -63,11 +63,25 @@ The exact HTTP response fields are in [OpenAPI](../../../reference/api/openapi.m
   The tree shows pending/failed/uncommitted commit state without
   polling Git; the operation list is a separate view of outstanding
   work.
-- A failed commit offers **Retry** and **Abandon** only when the
-  Engine says the operation is safely actionable. `content-changed`
-  means an external edit interrupted a pending commit and a fresh
-  save is needed; `recoveryRequired:true` shows the operator
-  procedure, with no unsafe Retry.
+- A failed commit is shown above the Documents tree, one attention
+  Alert per commit (see [Documents tree](documents-tree.md#failed-document-commits)).
+  It offers exactly the actions the operation status allows
+  (`actions` of `GET .../document-operations/{operationId}`, the
+  Engine's rules with the caller's permission folded in): **Retry
+  commit** and **Abandon commit…** for a failed commit, **Resume
+  commit**, **Adopt existing commit** and **Abandon commit…** through
+  `recover` for one with `recoveryRequired:true`, never Retry there.
+  `content-changed` means an external edit interrupted a pending
+  commit and a fresh save is needed.
+- Abandon asks first and says what it does: the files stay saved as
+  they are, every operation of the same commit is abandoned with it,
+  and Close is refused until a commit holds the files.
+- Without the UI the same actions are
+  `nevo-specflow specs documents status|retry|abandon <operationId>`
+  and
+  `nevo-specflow specs documents recover <operationId> --resume|--adopt|--abandon`;
+  only the command line takes `recover --confirmed-stopped` (a
+  stopped process's whole queue).
 - Commit changes opens a dialog with ledger entries, selected
   closed path subset and a bounded message. `MANUAL_COMMIT_STALE`
   reloads it, `MANUAL_COMMIT_CONFLICT` identifies externally changed
@@ -80,7 +94,9 @@ The exact HTTP response fields are in [OpenAPI](../../../reference/api/openapi.m
 
 - `DOCUMENT_COMMITS_PENDING` has distinct causes: for
   `commit-pending`, show a bounded wait followed by Check again;
-  for `commit-failed`, direct the user to the failed operation;
+  for `commit-failed`, name Retry commit (Resume commit when it needs
+  recovery) and lead to Documents with **Open Documents**, where the
+  failed commit is shown with its actions;
   for `commit-uncommitted`, identify each actual owner and paths
   from the Engine's safe ledger projection.
 - A ledger may include a Specification's document files, its

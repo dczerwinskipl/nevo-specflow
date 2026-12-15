@@ -25,7 +25,8 @@ related:
 Ordered questions and their answers:
 
 1. **Does something stop me from closing this specification?** Close-refusing issues (attention Alert),
-   only when `issues[]` has `path-case-collision` or `archive-limit`.
+   only when `issues[]` has `path-case-collision` or `archive-limit`; a failed document commit (one
+   attention Alert per commit, [below](#failed-document-commits)).
 2. **Can I change anything here?** The read-only reason line, only when the Specification-wide
    capabilities are all unavailable (existing behaviour, re-keyed reasons).
 3. **Does the archetype expect a type that is missing?** Expected documents, unmet requirements only.
@@ -247,6 +248,37 @@ distinct reasons of the ActionReason set.
   whether it refuses Close; until the contract settles it, it is not presented as a refusal. If it does refuse, the line moves into the Alert.
 - `truncated: true` adds a quiet note (`InlineNote`, info tone) after the last tree row: "Only the first
   entries are listed."
+
+#### Failed document commits
+
+A failed commit refuses Close (`DOCUMENT_COMMITS_PENDING`, cause `commit-failed`), so it is shown in
+the same region, after the Close-refusing issues Alert, and resolved here. The Close dialog's refusal
+names Retry commit and leads here with **Open Documents**.
+
+- Source: the tree's per-document commit markers with `state: failed`, grouped by `operationId`
+  (operations of one commit batch, `batchMembers` of the operation status, are one Alert). What can be
+  done is the operation status (`GET .../document-operations/{operationId}`, read again whenever the
+  tree revision changes): its `actions`, which the Runtime reports as unavailable with reason
+  `not-permitted` to a caller without Manage. The UI keeps no rule set of its own.
+- One attention Alert per commit: **A document commit failed** (or **… needs recovery** with
+  `recoveryRequired`), the saved documents it covers, the failure reason as a code, and what the
+  actions do. Its actions sit in the Alert's action slot:
+  - one leading button chosen by the state: **Retry commit** for a failed commit, **Resume commit**
+    (`recover` `resume`) for one that needs recovery; never Abandon, never an unavailable action;
+  - the state's other actions in the shared `⋯` menu, without a heading: icons on the left, a
+    separator before the destructive group, **Adopt existing commit** (`recover` `adopt`) in the first
+    group, **Abandon commit…** last and red (`abandon`, or `recover` `abandon` when it needs recovery);
+  - an action the caller may not run stays in the menu, disabled, with "Needs permission to manage
+    this specification" on its second line (`MenuItem` `description`); there is no button then.
+- **Abandon commit…** opens a destructive confirmation (AlertDialog) that states before anything runs:
+  the files stay saved exactly as they are and are no longer committed by SpecFlow (listed); how many
+  other changes share the commit and are abandoned with it; that they are recorded as uncommitted and
+  Close is refused until they are committed (Repository's Commit changes, or Git).
+- After an action the tree and the Specification's actions are read again; a refusal is shown under
+  the Alert by its code (`DOCUMENT_RECOVERY_REQUIRED` `recovery-unresolved`: the repository does not
+  show whether the commit was made; a moved operation; no permission; busy), never the server text.
+- Limitation: a failed commit whose documents are no longer in the tree (a deleted file) has no
+  marker and is not shown; `nevo-specflow specs documents list <spec-id>` names it.
 
 ### 3.6 New document, Assign type, Remove registration
 

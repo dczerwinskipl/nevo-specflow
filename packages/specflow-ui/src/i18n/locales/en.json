@@ -1487,7 +1487,8 @@
       "busy": "another change to this specification is in progress.",
       "notEditable": "this file type can be viewed but not edited here.",
       "dangling": "The file is missing; only its registration can be removed.",
-      "attemptCommit": "an agent's work here is not committed yet."
+      "attemptCommit": "an agent's work here is not committed yet.",
+      "notPermitted": "you may not manage this specification."
     },
     "remedy": {
       "branch": "To edit, open the specification in a workspace on an allowed branch.",
@@ -1541,6 +1542,44 @@
       "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
       "retryFailed": "The commit did not run; see why in the workflow of the specification.",
       "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step."
+    },
+    "commitRecovery": {
+      "title": "A document commit failed",
+      "titleRecovery": "A document commit needs recovery",
+      "lead_one": "{{count}} saved document is not committed:",
+      "lead_few": "{{count}} saved documents are not committed:",
+      "lead_many": "{{count}} saved documents are not committed:",
+      "lead_other": "{{count}} saved documents are not committed:",
+      "cause": "Git did not accept the commit (<code>{{reason}}</code>).",
+      "next": "Fix the cause, then Retry commit. Abandon commit keeps the files saved and stops committing them.",
+      "nextRecovery": "SpecFlow cannot tell whether this commit was made. Resume commit looks it up and finishes it, or commits again when nothing was committed. Adopt existing commit accepts a commit that already holds these files, for example one made by hand.",
+      "statusUnavailable": "What can be done with this commit cannot be read now.",
+      "readAgain": "Read again",
+      "more": "More actions for this commit",
+      "notPermitted": "Needs permission to manage this specification",
+      "action": {
+        "retry": "Retry commit",
+        "resume": "Resume commit",
+        "adopt": "Adopt existing commit",
+        "abandon": "Abandon commit…"
+      },
+      "abandon": {
+        "title": "Abandon this commit?",
+        "files": "The files stay saved exactly as they are, but SpecFlow stops committing them:",
+        "shared_one": "{{count}} other change shares this commit and is abandoned with it.",
+        "shared_few": "{{count}} other changes share this commit and are abandoned with it.",
+        "shared_many": "{{count}} other changes share this commit and are abandoned with it.",
+        "shared_other": "{{count}} other changes share this commit and are abandoned with it.",
+        "close": "They are recorded as uncommitted, and closing the specification is refused until they are committed: with Commit changes in the specification's Repository, or with Git.",
+        "confirm": "Abandon commit"
+      },
+      "error": {
+        "unresolved": "The repository does not show whether this commit was made. Adopt a commit that holds these files, or abandon the commit.",
+        "moved": "This commit is no longer in that state. The documents were read again.",
+        "forbidden": "You may not manage this specification.",
+        "busy": "Another change to this specification is in progress. Try again in a moment.",
+        "generic": "The action did not run (<code>{{code}}</code>). Try again, or check it from the command line: <code>nevo-specflow specs documents status {{operationId}}</code>."
+      }
     },
     "authoring": {
       "unspecified": "Not specified",
@@ -3240,7 +3279,7 @@
         "uncommittedGit": "Files SpecFlow wrote in this checkout are not committed. Commit them with Git, then check again.",
         "agentCommitFailed": "An agent finished its work, but its commit failed. Retry the commit below, then check again.",
         "agentAndOthers": "Some files in this checkout are not committed: an agent's work whose commit failed, and files of other specifications. Each group below says how to commit its files, then check again.",
-        "documentsFailed": "A document commit failed. Retry or resolve it in Documents, then check again."
+        "documentsFailed": "A document commit failed. Open Documents and use Retry commit there (or Resume commit when it needs recovery), then check again."
       },
       "repository": {
         "checkout": {
@@ -3347,7 +3386,8 @@
         "reason_many": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
         "reason_other": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
         "retryLabel": "Retry commit of {{step}}"
-      }
+      },
+      "openDocuments": "Open Documents"
     },
     "abandon": {
       "action": "Abandon specification",

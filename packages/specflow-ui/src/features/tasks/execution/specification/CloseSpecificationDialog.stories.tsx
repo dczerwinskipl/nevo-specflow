@@ -84,6 +84,18 @@ export const CheckFailed: Story = {
   },
 };
 
+/** A document commit failed: the refusal names Retry commit and leads to Documents, where it is. */
+export const DocumentCommitFailed: Story = {
+  args: { scenario: 'close-commit-failed' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(await dialog.findByRole('alert')).toHaveTextContent(
+      'Open Documents and use Retry commit there',
+    );
+    await expect(dialog.getByRole('button', { name: 'Open Documents' })).toBeVisible();
+  },
+};
+
 /**
  * Files SpecFlow wrote and did not commit hold the Close: a blocking state, not a failed check.
  * Which Specification (a link to its Overview), which files (eight named, the rest counted) and

@@ -310,6 +310,8 @@ export function reasonFragment(reason: ActionReason): Message {
       return message('documents.reason.dangling');
     case 'attempt-commit':
       return message('documents.reason.attemptCommit');
+    case 'not-permitted':
+      return message('documents.reason.notPermitted');
   }
 }
 

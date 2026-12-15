@@ -60,6 +60,7 @@ function renderDialog({
   getTaskList = never,
   documents,
   onOpenSpecification = vi.fn(),
+  onOpenDocuments,
   retryAttemptCommit = vi.fn(never),
 }: {
   readonly closePreview: WorkflowExecutionApi['closePreview'];
@@ -71,6 +72,7 @@ function renderDialog({
   readonly getTaskList?: () => Promise<never>;
   readonly documents?: CloseSpecificationDialogProps['documents'];
   readonly onOpenSpecification?: (specId: string) => void;
+  readonly onOpenDocuments?: () => void;
   readonly retryAttemptCommit?: WorkflowExecutionApi['retryAttemptCommit'];
 }) {
   stubLayoutApis();
@@ -119,6 +121,7 @@ function renderDialog({
             onSeeTasks={vi.fn()}
             onOpenTask={vi.fn()}
             onOpenSpecification={onOpenSpecification}
+            {...(onOpenDocuments ? { onOpenDocuments } : {})}
             onClosed={vi.fn()}
           />
         </LocalizationProvider>
@@ -197,6 +200,23 @@ describe('agent work whose commit failed', () => {
     );
     expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
     expect(closePreview).toHaveBeenCalledTimes(2);
+  });
+
+  it('names Retry commit for a failed document commit and leads to Documents', async () => {
+    const onOpenDocuments = vi.fn();
+    const failed = refusal('DOCUMENT_COMMITS_PENDING', 409, { cause: 'commit-failed' });
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.reject(failed)),
+      onOpenDocuments,
+    });
+
+    expect(
+      await within(dialog).findByText(
+        /A document commit failed\. Open Documents and use Retry commit/,
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open Documents' }));
+    expect(onOpenDocuments).toHaveBeenCalledTimes(1);
   });
 
   it('with another specification’s files too, summarises both and leads each group on its own', async () => {

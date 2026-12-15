@@ -85,6 +85,7 @@ import {
 export type CloseStoryScenario =
   | 'close-checking'
   | 'close-commit-pending'
+  | 'close-commit-failed'
   | 'close-check-failed'
   | 'close-engine-uncommitted'
   | 'close-repository'
@@ -152,6 +153,7 @@ export type WorkflowStoryScenario =
 const closeScenarios: readonly string[] = [
   'close-checking',
   'close-commit-pending',
+  'close-commit-failed',
   'close-check-failed',
   'close-engine-uncommitted',
   'close-repository',
@@ -335,6 +337,11 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
     case 'close-commit-pending':
       return Promise.reject(
         refusal('DOCUMENT_COMMITS_PENDING', { details: { cause: 'commit-pending' } }),
+      );
+    // A document commit failed: Documents retries or recovers it (#356).
+    case 'close-commit-failed':
+      return Promise.reject(
+        refusal('DOCUMENT_COMMITS_PENDING', { details: { cause: 'commit-failed' } }),
       );
     case 'close-check-failed':
       return Promise.reject(refusal('GIT_UNAVAILABLE'));

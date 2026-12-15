@@ -4,6 +4,7 @@ import {
   type CreateDocumentsInput,
   type DocumentOperationInput,
   type DocumentOperationResult,
+  type DocumentOperationStatus,
   type DocumentTree,
   type SaveInput,
   type SaveResult,
@@ -17,6 +18,9 @@ const isObject = (data: unknown): data is Record<string, unknown> =>
 
 /** A Specification, or a Task's documents (`taskDocumentScope`): the same routes below it. */
 const specPath = scopePath;
+
+const operationPath = (specId: string, operationId: string) =>
+  `${specPath(specId)}/document-operations/${encodeURIComponent(operationId)}`;
 
 /**
  * Project-runtime adapter of {@link DocumentsApi}, the only module that knows the project routes:
@@ -57,5 +61,17 @@ export function createProjectDocumentsApi(
       http.post<DocumentOperationResult>(`${specPath(specId)}/folders`, input),
     operateDocument: (specId, input: DocumentOperationInput) =>
       http.post<DocumentOperationResult>(`${specPath(specId)}/document-operations`, input),
+    commits: {
+      status: (specId, operationId, signal) =>
+        http.get<DocumentOperationStatus>(operationPath(specId, operationId), { signal }),
+      retry: (specId, operationId) =>
+        http.post<DocumentOperationStatus>(`${operationPath(specId, operationId)}/retry`, {}),
+      abandon: (specId, operationId) =>
+        http.post<DocumentOperationStatus>(`${operationPath(specId, operationId)}/abandon`, {}),
+      recover: (specId, operationId, mode) =>
+        http.post<DocumentOperationStatus>(`${operationPath(specId, operationId)}/recover`, {
+          mode,
+        }),
+    },
   };
 }

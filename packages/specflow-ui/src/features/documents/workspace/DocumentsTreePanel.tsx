@@ -41,6 +41,8 @@ import type { DocumentTreeController } from '../explorer/documentRootActions';
 import { documentRelations } from '../workflow/documentState';
 import { documentTreeKeys } from '../read-model/queries';
 import { CloseIssues } from './CloseIssues';
+import { FailedDocumentCommits } from '../commits/FailedDocumentCommits';
+import { failedCommitsOf } from '../commits/failedCommits';
 import { createDiscardConsent } from './discardConsent';
 import { ExpectedDocuments } from './ExpectedDocuments';
 import type { DocumentTreeOperations } from './useDocumentTreeOperations';
@@ -93,10 +95,12 @@ export function DocumentsTreePanel({
   const issues = data ? closeRefusingIssues(data) : [];
   const readOnly = data ? specificationReadOnlyReason(data) : undefined;
   const unmet = data ? unmetRequirements(data) : [];
+  // A failed document commit refuses Close too: it is resolved here (#356).
+  const failedCommits = data ? failedCommitsOf(data).length > 0 : false;
+  const attention = issues.length > 0 || failedCommits || unmet.length > 0;
 
   const preamble =
-    (sessionReturn && !supportsSplit) ||
-    (data && (issues.length > 0 || readOnly !== undefined || unmet.length > 0)) ? (
+    (sessionReturn && !supportsSplit) || (data && (attention || readOnly !== undefined)) ? (
       <div className={treePaneContentClassName}>
         {/* Stacked: the tree is the first view, so the way back to the Session sits above it (an open
             document shows its own link; on a split layout the document area carries it). */}
@@ -109,10 +113,15 @@ export function DocumentsTreePanel({
             />
           </div>
         )}
-        {data && (issues.length > 0 || readOnly !== undefined || unmet.length > 0) && (
+        {data && (attention || readOnly !== undefined) && (
           // Inside the tree's scroll area: it scrolls away with the tree and costs nothing when empty.
           <div className={cn('grid gap-4', treePaneBlockClassName)}>
             <CloseIssues issues={issues} />
+            <FailedDocumentCommits
+              specId={specId}
+              tree={data}
+              {...(documentsApi.commits ? { commitsApi: documentsApi.commits } : {})}
+            />
             {readOnly && (
               <InlineNote className="px-2">{text(readOnlyLine(readOnly, 'tree'))}</InlineNote>
             )}
@@ -123,7 +132,7 @@ export function DocumentsTreePanel({
               canAdd={data.capabilities.createFile.available}
               onAdd={(typeId) => controllerRef.current?.newDocument(typeId)}
             />
-            {(issues.length > 0 || unmet.length > 0) && <Separator />}
+            {attention && <Separator />}
           </div>
         )}
       </div>

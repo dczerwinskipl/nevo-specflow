@@ -2,6 +2,7 @@ import type {
   ArchetypeCatalogue,
   DocumentContent,
   DocumentOperationResult,
+  DocumentOperationStatus,
   DocumentTree,
 } from '@nevo/specflow-contracts/documents';
 import { HttpClientError } from '@nevo/http-client';
@@ -110,9 +111,63 @@ type Scenario =
   | 'long-tree'
   | 'long-document'
   | 'initial-content'
-  | 'authoring-recovery';
+  | 'authoring-recovery'
+  | CommitScenario;
+
+/**
+ * A failed document commit above the tree (project Runtime): one that retry or abandon resolve
+ * (`commit-failed`), one only recover resolves (`commit-recovery`), and the first as a viewer who
+ * may not manage the Specification (`commit-viewer`).
+ */
+type CommitScenario = 'commit-failed' | 'commit-recovery' | 'commit-viewer';
+const COMMIT_OPERATION = '5f0c7a8e-3b2d-4c1e-9a6f-2d8b7e4c1a90';
+const isCommitScenario = (scenario: Scenario): scenario is CommitScenario =>
+  scenario.startsWith('commit-');
+
+function commitStatus(scenario: CommitScenario): DocumentOperationStatus {
+  const recovery = scenario === 'commit-recovery';
+  const notPermitted = { available: false, reason: 'not-permitted' } as const;
+
+  return {
+    operationId: COMMIT_OPERATION,
+    specId: SPEC,
+    action: 'save-all',
+    documentIds: ['ux', 'ux-2'],
+    createdAt: '2026-12-15T09:12:00.000Z',
+    commit: recovery
+      ? { state: 'failed', reason: 'uncertain', recoveryRequired: true }
+      : { state: 'failed', reason: 'branch-changed' },
+    stage: recovery ? 'recovery-required' : 'commit-failed',
+    batchMembers: [COMMIT_OPERATION, '0b8c2d4e-6f1a-4b3c-8d5e-7f9a1b2c3d4e'],
+    actions:
+      scenario === 'commit-viewer'
+        ? { retry: notPermitted, abandon: notPermitted, recover: { available: false } }
+        : {
+            retry: { available: !recovery },
+            abandon: { available: !recovery },
+            recover: { available: recovery },
+          },
+  };
+}
 
 function treeFor(scenario: Scenario): DocumentTree {
+  if (isCommitScenario(scenario)) {
+    const tree = treeFor('plain');
+    const commit = {
+      state: 'failed' as const,
+      operationId: COMMIT_OPERATION,
+      reason: scenario === 'commit-recovery' ? 'uncertain' : 'branch-changed',
+      ...(scenario === 'commit-recovery' ? { recoveryRequired: true } : {}),
+    };
+
+    return {
+      ...tree,
+      documents: tree.documents.map((doc) =>
+        doc.id === 'ux' || doc.id === 'ux-2' ? { ...doc, commit } : doc,
+      ),
+    };
+  }
+
   if (scenario === 'authoring-recovery') {
     const tree = treeFor('plain');
 
@@ -274,7 +329,7 @@ const unreachable = (): Promise<never> =>
 
 /** Which service field serves the scenario's documents port (by Runtime mode). */
 function documentsPorts(scenario: Scenario, api: DocumentsApi) {
-  return scenario === 'project'
+  return scenario === 'project' || isCommitScenario(scenario)
     ? {
         projectDocumentsApi: { ...api, emulated: false },
         demoDocumentsApi: {
@@ -352,6 +407,13 @@ function Workspace({
       loginMethods: { password: { enabled: false }, oidc: [] },
     });
     const workspace = createWorkspaceIntegrationApi();
+    // Any action on the failed commit settles it here: the tree is read again without the markers.
+    const settleCommit = () => {
+      tree = treeFor('plain');
+
+      return Promise.resolve(commitStatus(scenario as CommitScenario));
+    };
+
     const services = createSpecFlowAppServices({
       authStore,
       specsOverviewApi: createFixtureSpecsOverviewApi(),
@@ -363,7 +425,10 @@ function Workspace({
         },
       },
       runtimeInfoApi: {
-        getInfo: () => Promise.resolve({ dataMode: scenario === 'project' ? 'project' : 'demo' }),
+        getInfo: () =>
+          Promise.resolve({
+            dataMode: scenario === 'project' || isCommitScenario(scenario) ? 'project' : 'demo',
+          }),
       },
       documentApi: {
         getDocument: (_spec, id) =>
@@ -391,6 +456,16 @@ function Workspace({
         ...defaults.demoDocumentsApi,
         catalogue: () => Promise.resolve(catalogue),
         documentTree: () => Promise.resolve(tree),
+        ...(isCommitScenario(scenario)
+          ? {
+              commits: {
+                status: () => Promise.resolve(commitStatus(scenario)),
+                retry: settleCommit,
+                abandon: settleCommit,
+                recover: settleCommit,
+              },
+            }
+          : {}),
         addDocuments: (_spec, input) => {
           calls.addDocuments(input);
           if (creates++ === 0) {
@@ -595,6 +670,9 @@ export const Default: Story = {
         'read-only',
         'conflict',
         'project',
+        'commit-failed',
+        'commit-recovery',
+        'commit-viewer',
       ],
     },
     path: {
@@ -916,6 +994,30 @@ export const ProjectRuntimeSavesThroughTheProjectAdapter: Story = {
 };
 
 /** A read-only Specification: the reason once above the tree, Expected documents without Add. */
+/**
+ * A failed document commit above the tree: the documents it covers, why, and Retry commit; the
+ * `⋯` holds Abandon commit (red), which asks before it abandons.
+ */
+export const FailedDocumentCommit: Story = {
+  args: { scenario: 'commit-failed' },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    await expect(
+      await screen.findByText('A document commit failed', {}, { timeout: 10000 }),
+    ).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Retry commit' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for this commit' }));
+    const abandon = await screen.findByRole('menuitem', { name: 'Abandon commit…' });
+    await expect(abandon).toHaveAttribute('data-tone', 'danger');
+    await userEvent.click(abandon);
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await expect(
+      dialog.getByText('1 other change shares this commit and is abandoned with it.'),
+    ).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+  },
+};
+
 export const ReadOnlyTree: Story = {
   args: { scenario: 'read-only' },
   play: async () => {

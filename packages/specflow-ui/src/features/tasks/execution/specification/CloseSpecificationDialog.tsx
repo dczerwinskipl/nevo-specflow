@@ -74,6 +74,11 @@ export interface CloseSpecificationDialogProps {
   readonly onSeeWorkflow: () => void;
   readonly onSeeTasks: () => void;
   readonly onOpenTask: (taskId: string) => void;
+  /**
+   * Opens the Specification's Documents, where a failed document commit that refuses the Close is
+   * retried or recovered. Omitted: the refusal only names it.
+   */
+  readonly onOpenDocuments?: () => void;
   /** Opens another Specification's Overview (an owner of files that hold the Close). */
   readonly onOpenSpecification?: (specId: string) => void;
   readonly onClosed: () => void;
@@ -110,6 +115,7 @@ function CloseContent({
   onSeeTasks,
   onOpenTask,
   onOpenSpecification,
+  onOpenDocuments,
   onClosed,
   documentCommitRecheck = DOCUMENT_COMMIT_RECHECK,
 }: CloseSpecificationDialogProps) {
@@ -363,6 +369,14 @@ function CloseContent({
               }
             >
               {t(outcome.reasonKey)}
+              {outcome.reasonKey === 'workflowExecution.close.refusal.documentsFailed' &&
+              onOpenDocuments ? (
+                <span className="mt-2 block">
+                  <TextAction onClick={go(onOpenDocuments)}>
+                    {t('workflowExecution.close.openDocuments')}
+                  </TextAction>
+                </span>
+              ) : null}
             </Alert>
           ),
           footer: (

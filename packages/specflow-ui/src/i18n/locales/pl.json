@@ -1487,7 +1487,8 @@
       "busy": "trwa inna zmiana tej specyfikacji.",
       "notEditable": "ten typ pliku można tu oglądać, ale nie edytować.",
       "dangling": "Brak pliku; można tylko usunąć jego rejestrację.",
-      "attemptCommit": "praca agenta tutaj nie jest jeszcze zatwierdzona."
+      "attemptCommit": "praca agenta tutaj nie jest jeszcze zatwierdzona.",
+      "notPermitted": "nie możesz zarządzać tą specyfikacją."
     },
     "remedy": {
       "branch": "Aby edytować, otwórz specyfikację w środowisku pracy na dozwolonej gałęzi.",
@@ -1541,6 +1542,44 @@
       "failed": "Jej commit się nie udał (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów commit”.",
       "retryFailed": "Commit się nie wykonał; przyczynę pokazuje przebieg pracy specyfikacji.",
       "heldSuspension": "Agent proponuje wstrzymanie kroku {{step}}, a ten dokument jest częścią jego niedokończonej pracy: nie można go edytować, dopóki nie potwierdzisz albo nie odrzucisz wstrzymania w tamtym kroku."
+    },
+    "commitRecovery": {
+      "title": "Commit dokumentu się nie powiódł",
+      "titleRecovery": "Commit dokumentu wymaga odzyskania",
+      "lead_one": "{{count}} zapisany dokument nie ma commitu:",
+      "lead_few": "{{count}} zapisane dokumenty nie mają commitu:",
+      "lead_many": "{{count}} zapisanych dokumentów nie ma commitu:",
+      "lead_other": "{{count}} zapisanego dokumentu nie ma commitu:",
+      "cause": "Git nie przyjął commita (<code>{{reason}}</code>).",
+      "next": "Usuń przyczynę, a potem użyj „Ponów commit”. „Porzuć commit” zostawia pliki zapisane i przestaje robić ich commit.",
+      "nextRecovery": "SpecFlow nie wie, czy ten commit powstał. „Wznów commit” sprawdza to i go kończy albo robi commit ponownie, gdy nic nie zostało zatwierdzone. „Przyjmij istniejący commit” przyjmuje commit, który już zawiera te pliki, na przykład zrobiony ręcznie.",
+      "statusUnavailable": "Nie można teraz odczytać, co da się zrobić z tym commitem.",
+      "readAgain": "Odczytaj ponownie",
+      "more": "Więcej działań dla tego commita",
+      "notPermitted": "Wymaga uprawnienia do zarządzania tą specyfikacją",
+      "action": {
+        "retry": "Ponów commit",
+        "resume": "Wznów commit",
+        "adopt": "Przyjmij istniejący commit",
+        "abandon": "Porzuć commit…"
+      },
+      "abandon": {
+        "title": "Porzucić ten commit?",
+        "files": "Pliki zostają zapisane dokładnie tak, jak są, ale SpecFlow przestaje robić ich commit:",
+        "shared_one": "{{count}} inna zmiana należy do tego commita i zostaje porzucona razem z nim.",
+        "shared_few": "{{count}} inne zmiany należą do tego commita i zostają porzucone razem z nim.",
+        "shared_many": "{{count}} innych zmian należy do tego commita i zostaje porzuconych razem z nim.",
+        "shared_other": "{{count}} innej zmiany należy do tego commita i zostaje porzucone razem z nim.",
+        "close": "Zostają zapisane jako pliki bez commitu, a zamknięcie specyfikacji jest odrzucane, dopóki nie dostaną commitu: przez „Zrób commit zmian” w Repozytorium specyfikacji albo w Git.",
+        "confirm": "Porzuć commit"
+      },
+      "error": {
+        "unresolved": "Repozytorium nie pokazuje, czy ten commit powstał. Przyjmij commit, który zawiera te pliki, albo porzuć commit.",
+        "moved": "Ten commit nie jest już w tym stanie. Dokumenty zostały odczytane ponownie.",
+        "forbidden": "Nie możesz zarządzać tą specyfikacją.",
+        "busy": "Trwa inna zmiana tej specyfikacji. Spróbuj ponownie za chwilę.",
+        "generic": "Działanie się nie wykonało (<code>{{code}}</code>). Spróbuj ponownie albo sprawdź je w wierszu poleceń: <code>nevo-specflow specs documents status {{operationId}}</code>."
+      }
     },
     "authoring": {
       "unspecified": "Nie określono",
@@ -3240,7 +3279,7 @@
         "uncommittedGit": "Pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
         "agentCommitFailed": "Agent skończył pracę, ale jej commit się nie udał. Ponów commit poniżej i sprawdź ponownie.",
         "agentAndOthers": "Część plików w tym katalogu roboczym nie ma commita: praca agenta, której commit się nie udał, i pliki innych specyfikacji. Każda grupa poniżej mówi, jak zrobić commit jej plików; potem sprawdź ponownie.",
-        "documentsFailed": "Commit dokumentu się nie powiódł. Ponów go lub rozwiąż w Dokumentach, a potem sprawdź ponownie."
+        "documentsFailed": "Commit dokumentu się nie powiódł. Otwórz Dokumenty i użyj tam „Ponów commit” (albo „Wznów commit”, gdy wymaga odzyskania), a potem sprawdź ponownie."
       },
       "repository": {
         "checkout": {
@@ -3347,7 +3386,8 @@
         "reason_many": "commit się nie udał: {{reason}} ({{code}}). {{count}} plików.",
         "reason_other": "commit się nie udał: {{reason}} ({{code}}). {{count}} pliku.",
         "retryLabel": "Ponów commit: {{step}}"
-      }
+      },
+      "openDocuments": "Otwórz Dokumenty"
     },
     "abandon": {
       "action": "Porzuć specyfikację",

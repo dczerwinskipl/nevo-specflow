@@ -4,6 +4,7 @@ import { outcomeCause } from '../outcomeReason';
 import { workStateTone } from '../workStatus';
 import type { TurnOutcomeItem } from './transcriptItems';
 import { productIcons } from '../../../../shared/product-icons';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
 
 /**
  * How a Turn that did not simply complete ended (full-session.md "Turn outcome"): ONE event at the
@@ -26,14 +27,18 @@ export function TurnOutcomeEvent({
   item,
   onReviewChanges,
   workspaceChanges,
+  provider,
 }: {
   item: TurnOutcomeItem;
   /** Opens the workspace changes; absent when there are none the app can show. */
   onReviewChanges?: () => void;
   /** Uncommitted files in the Specification's workspace now; absent when that is not known. */
   workspaceChanges?: number;
+  /** The Session's provider as the conversation names it ("Claude"); absent when not known. */
+  provider?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const now = useNow();
   const tone = workStateTone(item.outcome);
   const review = item.workspaceMayHaveChanged && onReviewChanges;
 
@@ -56,7 +61,11 @@ export function TurnOutcomeEvent({
         }
       >
         <p className="text-content-primary">
-          {outcomeCause(item.outcome, item.error, item.notices, t)}
+          {outcomeCause(item.outcome, item.error, item.notices, t, {
+            locale: i18n.language,
+            now,
+            ...(provider ? { provider } : {}),
+          })}
         </p>
         {item.workspaceMayHaveChanged && (
           <p

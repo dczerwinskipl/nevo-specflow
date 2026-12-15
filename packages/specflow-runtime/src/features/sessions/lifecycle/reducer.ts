@@ -1,4 +1,9 @@
-import type { TurnSummary, TurnOutcome, WorkSummary } from '@nevo/specflow-contracts/sessions';
+import type {
+  TurnError,
+  TurnSummary,
+  TurnOutcome,
+  WorkSummary,
+} from '@nevo/specflow-contracts/sessions';
 
 /** Terminal arbitration is pure and never turns a settled record back into live work. */
 export function terminalizeTurn(
@@ -6,7 +11,7 @@ export function terminalizeTurn(
   outcome: TurnOutcome,
   at: string,
   cancelRequested: boolean,
-  error?: { code: string; message: string },
+  error?: TurnError,
 ): TurnSummary {
   if (turn.state === 'terminal') {
     return turn;

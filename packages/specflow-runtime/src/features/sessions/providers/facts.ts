@@ -11,6 +11,7 @@ import {
   CommandPermissionActionSchema,
   ToolOperationSchema,
   NoticeSeveritySchema,
+  ProviderLimitSchema,
   ToolSubjectSchema,
 } from '@nevo/specflow-contracts/sessions';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
@@ -173,7 +174,12 @@ const schema = Type.Union([
       outcome: TurnOutcomeSchema,
       error: Type.Optional(
         Type.Object(
-          { code: text(64), message: text(2048), reason: Type.Optional(text(128)) },
+          {
+            code: text(64),
+            message: text(2048),
+            reason: Type.Optional(text(128)),
+            limit: Type.Optional(ProviderLimitSchema),
+          },
           closed,
         ),
       ),

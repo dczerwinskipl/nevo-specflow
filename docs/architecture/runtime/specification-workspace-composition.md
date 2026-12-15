@@ -91,7 +91,8 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   execution's reading of its current Turn (its journal, execution claim and Session; a proposed
   result being applied is still working; a process SpecFlow cannot tell has ended is
   `outcome-unknown`, never said to have stopped; ended without a result or never started is
-  interrupted), and each interrupted or unknown one adds its Task's `attempt-interrupted` or
+  interrupted; an interrupted one whose Turn ended carries `stop`, why it ended, as the attempt
+  view's `turn.end` says it), and each interrupted or unknown one adds its Task's `attempt-interrupted` or
   `attempt-outcome-unknown` attention item unless the Engine already has an item on that Task.
   An active attempt a person works on themself (started in person, or taken over from the agent)
   is `owner-working` since the attempt started, with the person's actor id instead of an agent and

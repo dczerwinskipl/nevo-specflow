@@ -3,6 +3,7 @@ import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { stoppedOutcome } from '../stop';
 import type { EmitFact, Invocation, ProviderOperation } from '../driver';
 import { ProviderTimeouts } from '../driver';
 import type { launchOwnedProcess } from '../process';
@@ -597,10 +598,7 @@ export function createClaudeOperation(
           error: { code: 'INTERRUPTED', message: refusal },
         };
       } else if (!unverified && signal.aborted) {
-        result = {
-          kind: 'outcome',
-          outcome: signal.reason === 'shutdown' ? 'interrupted' : 'cancelled',
-        };
+        result = { kind: 'outcome', ...stoppedOutcome(signal.reason) };
       } else if (!unverified && !dispatched) {
         const error = {
           code: 'PROVIDER_UNAVAILABLE',

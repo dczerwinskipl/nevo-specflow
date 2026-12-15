@@ -2179,7 +2179,8 @@
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
       "TURN_CONFLICT": "Inny agent lub zmiana specyfikacji wciąż zapisuje w tym checkoucie. Poczekaj, aż się zakończy, albo sprawdź wynik tury o nieznanym wyniku, a potem wyślij wiadomość ponownie.",
-      "PROCESS_STOPPED": "Proces agenta zatrzymał się, zanim SpecFlow zdążył zapisać, jak zakończyła się tura.",
+      "PROCESS_STOPPED": "Proces agenta nieoczekiwanie się zakończył.",
+      "RUNTIME_STOPPED": "Przerwano przy wyłączeniu SpecFlow.",
       "failed": "Agent nie zdołał dokończyć tej tury.",
       "cancelled": "Agent został zatrzymany, zanim skończył.",
       "interrupted": "Agent przerwał pracę, zanim skończył."
@@ -2259,6 +2260,24 @@
         "notDelivered": "Próba zakończyła się, zanim tę wiadomość udało się dostarczyć."
       },
       "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj."
+    },
+    "limitStop": {
+      "usage": "Osiągnięto limit użycia.",
+      "rate": "Osiągnięto limit częstotliwości żądań.",
+      "budget": "Osiągnięto limit wydatków.",
+      "unspecified": "Osiągnięto limit.",
+      "named": {
+        "usage": "Osiągnięto limit użycia {{provider}}.",
+        "rate": "Osiągnięto limit częstotliwości żądań {{provider}}.",
+        "budget": "Osiągnięto limit wydatków {{provider}}.",
+        "unspecified": "Osiągnięto limit {{provider}}."
+      }
+    },
+    "limitReset": {
+      "today": "Limit odnowi się o {{time}}.",
+      "tomorrow": "Limit odnowi się jutro o {{time}}.",
+      "weekday": "Limit odnowi się {{day}} o {{time}}.",
+      "date": "Limit odnowi się {{date}} o {{time}}."
     }
   },
   "sessionStart": {
@@ -3482,11 +3501,26 @@
         }
       }
     },
+    "stopCause": {
+      "owner-stopped": "Zatrzymano na Twoje żądanie.",
+      "runtime-interrupted": "Przerwano przy wyłączeniu SpecFlow.",
+      "process-stopped": "Proces agenta nieoczekiwanie się zakończył.",
+      "interrupted": "Przerwano.",
+      "provider-auth": "Dostawca wymagał ponownego zalogowania.",
+      "provider-error": "Dostawca zgłosił błąd.",
+      "failed": "Tura nie powiodła się.",
+      "no-result": "Zakończono bez wyniku.",
+      "named": {
+        "provider-auth": "{{provider}} wymagał ponownego zalogowania.",
+        "provider-error": "{{provider}} zgłosił błąd."
+      }
+    },
     "sessionNotice": {
       "state": {
         "stopped": "Próba {{attempt}} · Przerwana",
         "refused": "Próba {{attempt}} · Wynik nieprzyjęty",
-        "missing": "Próba {{attempt}} · Nie uruchomiła się"
+        "missing": "Próba {{attempt}} · Nie uruchomiła się",
+        "cause": "Próba {{attempt}} · {{cause}}"
       },
       "withMessage": "Możesz też wznowić wiadomością.",
       "blocked": {

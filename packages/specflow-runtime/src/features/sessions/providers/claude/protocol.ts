@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { PROVIDER_LIMIT_REASON, type ProviderLimit } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import { claudeReadTools } from './modes';
@@ -34,6 +35,29 @@ export function claudeLimitWindowId(windowType: 'five_hour' | 'seven_day'): stri
   return createHash('sha256')
     .update('claude:' + windowType)
     .digest('hex');
+}
+
+/**
+ * The limit a `rejected` `rate_limit_event` names, provider-neutral: Claude's plan windows
+ * (`five_hour`, `seven_day…`) are usage limits, `overage` a spending budget, any other type a limit
+ * Claude did not classify. `resetsAt` (Unix seconds) only when it is a valid time.
+ */
+export function claudeRejectedLimit(info: ObjectValue): ProviderLimit {
+  const type = typeof info.rateLimitType === 'string' ? info.rateLimitType : '';
+  const kind =
+    type === 'five_hour' || type.startsWith('seven_day')
+      ? 'usage'
+      : type === 'overage'
+        ? 'budget'
+        : 'unspecified';
+  const resetsAt = info.resetsAt;
+
+  return typeof resetsAt === 'number' &&
+    Number.isSafeInteger(resetsAt) &&
+    resetsAt >= 0 &&
+    resetsAt <= 253402300799
+    ? { kind, resetsAt: new Date(resetsAt * 1000).toISOString() }
+    : { kind };
 }
 
 export class ClaudeProtocolError extends Error {
@@ -218,6 +242,16 @@ export function createClaudeProtocol(
   let busy = false;
   let ordinal = 0;
   let limitOrdinal = 0;
+  /**
+   * The limit Claude reported this Turn's requests refused (`rate_limit_event` with status
+   * `rejected`): its kind and, when Claude said it, when it resets. Read only to explain a result
+   * that failed for a limit; never written to the account's limits.
+   */
+  let rejectedLimit: ProviderLimit | undefined;
+  /** Claude's assistant frame reported the structured error `rate_limit` in this Turn. */
+  let rateLimitError = false;
+  /** Claude's assistant frame reported the structured error `authentication_failed`. */
+  let authenticationError = false;
   let pending: { key: string; text: string; messageId: string } | undefined;
   async function text(
     key: string,
@@ -349,6 +383,10 @@ export function createClaudeProtocol(
       }
 
       const info = object(frame.rate_limit_info);
+      if (info.status === 'rejected') {
+        rejectedLimit = claudeRejectedLimit(info);
+      }
+
       const windowSeconds =
         info.rateLimitType === 'five_hour'
           ? 18000
@@ -418,6 +456,13 @@ export function createClaudeProtocol(
       // SDK error assistant prose can include private diagnostics. A structured result
       // below owns its public failure classification, never the arbitrary error text.
       if (frame.error !== undefined) {
+        // Only the structured error kind is read, never the text.
+        if (frame.error === 'rate_limit') {
+          rateLimitError = true;
+        } else if (frame.error === 'authentication_failed') {
+          authenticationError = true;
+        }
+
         return;
       }
 
@@ -742,17 +787,28 @@ export function createClaudeProtocol(
           : {
               kind: 'outcome',
               outcome: 'failed',
-              error: {
-                code: frame.api_error_status === 401 ? 'PROVIDER_AUTH_REQUIRED' : 'PROVIDER_FAILED',
-                message:
-                  frame.api_error_status === 429
-                    ? 'Claude quota or rate limit prevented the operation.'
-                    : frame.api_error_status === 401
-                      ? 'Claude authentication is required.'
-                      : 'Claude reported an unsuccessful result.',
-              },
+              error:
+                frame.api_error_status === 401 || authenticationError
+                  ? {
+                      code: 'PROVIDER_AUTH_REQUIRED',
+                      message: 'Claude authentication is required.',
+                    }
+                  : frame.api_error_status === 429 || rateLimitError
+                    ? {
+                        code: 'PROVIDER_FAILED',
+                        message: 'Claude quota or rate limit prevented the operation.',
+                        reason: PROVIDER_LIMIT_REASON,
+                        limit: rejectedLimit ?? { kind: 'unspecified' },
+                      }
+                    : {
+                        code: 'PROVIDER_FAILED',
+                        message: 'Claude reported an unsuccessful result.',
+                      },
             },
     );
+    rejectedLimit = undefined;
+    rateLimitError = false;
+    authenticationError = false;
     tools.clear();
     groups.clear();
     seen.clear();

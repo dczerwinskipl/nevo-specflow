@@ -574,7 +574,10 @@ call them (the CLI refuses them inside a Turn, and the broker has no such operat
 The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing`,
 proposal, `continue`, `returnRequest`, `takeOver`, `work`) and `GET .../workflow/history` (each agent
 attempt's step events and the work it left, partial work never rolled back) are what the UI shows.
-`session-missing` is an attempt whose fresh Session was never created; Continue creates it. Once the
+`session-missing` is an attempt whose fresh Session was never created; Continue creates it. An `ended`
+Turn carries `turn.end`, why it ended, read from the Session store's record of that Turn (outcome,
+error code and reason; never the Engine journal or error text); the Specification's `activeWorks`
+repeats it as `stop`. Once the
 attempt commit made a commit, `work.commit` names its `sha` and counts its paths (`documents`
 SpecFlow wrote, `files` the agent declared), from the post action's run record in the journal.
 

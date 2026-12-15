@@ -4,7 +4,7 @@ import {
   WorkflowExecutionFixture,
   findNowBlock,
 } from '../ProjectWorkflowExecution.stories-support';
-import { stoppedAttemptGit } from './agentAttempt.stories-support';
+import { pinStoryClock, stoppedAttemptGit } from './agentAttempt.stories-support';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
 /*
@@ -280,6 +280,23 @@ export const EndedWithoutResult: Story = {
       within(now).getByText('The agent stopped without proposing a result.'),
     ).toBeVisible();
     await expect(actionsOf(now)).toEqual(['Resume agent', 'Take over']);
+    await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
+  },
+};
+
+/**
+ * Stopped by the provider's usage limit (#249): the note says why, from the Session's record of the
+ * Turn, and when the limit resets; Resume agent stays as Continue's own check allows it.
+ */
+export const EndedAtProviderLimit: Story = {
+  args: { scenario: 'attempt-stopped-limit' },
+  beforeEach: pinStoryClock,
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(
+      await within(now).findByText(/^\S.* reached its usage limit\.$/, {}, wait),
+    ).toBeVisible();
+    await expect(now).toHaveTextContent(/Limit resets .*\d{1,2}:\d{2}/);
     await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
   },
 };

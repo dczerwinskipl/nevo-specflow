@@ -42,6 +42,65 @@ async function setup(
 }
 
 describe('Session coordinator', () => {
+  it('records a provider limit stop with its structured limit and reads it back as the Turn ending', async () => {
+    const limit = { kind: 'usage' as const, resetsAt: '2026-12-15T18:00:00.000Z' };
+    const { sessionId } = await setup(() =>
+      Promise.resolve({
+        kind: 'outcome' as const,
+        outcome: 'failed' as const,
+        error: { code: 'PROVIDER_FAILED', message: 'Limit.', reason: 'provider-limit', limit },
+      }),
+    );
+    const { turnId } = await runtime!.start('actor', sessionId, {
+      requestId: randomUUID(),
+      message: 'Start',
+    });
+    await waitFor(async () =>
+      expect(await runtime!.turnEnding(sessionId, turnId)).toEqual({
+        session: true,
+        ending: {
+          outcome: 'failed',
+          error: { code: 'PROVIDER_FAILED', message: 'Limit.', reason: 'provider-limit', limit },
+        },
+      }),
+    );
+    expect(
+      (await runtime!.snapshot(sessionId, 'actor')).entries.find((e) => e.kind === 'outcome')
+        ?.error,
+    ).toMatchObject({ reason: 'provider-limit', limit });
+    expect(await runtime!.turnEnding(sessionId, randomUUID())).toEqual({ session: true });
+    expect(await runtime!.turnEnding(randomUUID(), turnId)).toEqual({ session: false });
+  });
+  it('records a Turn the Runtime shutdown stopped as interrupted with its own code, not as a stop request', async () => {
+    const { sessionId } = await setup(async (_i, emit, _signal, question) => {
+      await emit({ kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+      const answer = question('q');
+      await emit({
+        kind: 'interaction',
+        key: 'q',
+        interaction: { kind: 'permission', prompt: 'Allow?', actionSummary: 'Synthetic action' },
+      });
+      await answer;
+    });
+    const { turnId } = await runtime!.start('actor', sessionId, {
+      requestId: randomUUID(),
+      message: 'Start',
+    });
+    await waitFor(async () =>
+      expect((await runtime!.snapshot(sessionId, 'actor')).interaction).toBeDefined(),
+    );
+    await runtime!.close();
+    runtime = undefined;
+    const store = await openSessionStore({ directory, projectId: 'project' });
+    try {
+      expect(await store.call({ op: 'turn-ending', sessionId, turnId })).toMatchObject({
+        session: true,
+        ending: { outcome: 'interrupted', error: { code: 'RUNTIME_STOPPED' } },
+      });
+    } finally {
+      await store.close();
+    }
+  });
   it.each(['before-commit', 'lost-acknowledgement'] as const)(
     'recovers a known terminal fact after transient storage pressure: %s',
     async (failure) => {
@@ -419,6 +478,10 @@ describe('Session coordinator', () => {
     expect((await runtime!.snapshot(sessionId, 'actor')).entries.at(-1)?.text.text).toBe(
       'cancelled',
     );
+    expect((await runtime!.turnEnding(sessionId, turnId)).ending).toEqual({
+      outcome: 'cancelled',
+      stopRequested: true,
+    });
     await runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Next' });
     await runtime!.cancel('actor', sessionId, turnId, key);
     expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn?.turnId).not.toBe(turnId);

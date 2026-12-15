@@ -26,6 +26,8 @@ import {
   agentActor,
   agentAttemptProjection,
   finishedAttemptProjection,
+  pinStoryClock,
+  storyUsageLimit,
   type AttemptCase,
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
@@ -62,7 +64,7 @@ import {
  * new Session only, or with this Session or an earlier one, and three choices (two in the notice,
  * all three in the dialog).
  */
-type Notice = 'stopped' | 'refused' | 'long' | 'elsewhere';
+type Notice = 'stopped' | 'limit' | 'refused' | 'long' | 'elsewhere';
 
 const TASK_TITLE = 'Token exchange endpoint and session cookie';
 
@@ -78,7 +80,9 @@ function projectionOf(notice: Notice): WorkflowActionProjection {
   const projection = agentAttemptProjection(
     (notice === 'refused' || notice === 'long'
       ? 'continue-refused'
-      : 'stopped') satisfies AttemptCase,
+      : notice === 'limit'
+        ? 'stopped-limit'
+        : 'stopped') satisfies AttemptCase,
   );
   const view = projection.agentAttempt!;
 
@@ -619,6 +623,34 @@ function stoppedSession(manage = true): SessionSnapshot {
   return stepSession(attemptStoppedSnapshot(), manage);
 }
 
+/**
+ * The stopped Session whose Turn the provider refused for its usage limit (#249): the transcript
+ * ends in that failed outcome, as the attempt's `turn.end` says.
+ */
+function limitStoppedSession(): SessionSnapshot {
+  const served = stoppedSession();
+
+  return {
+    ...served,
+    entries: served.entries
+      .filter((entry) => !(entry.kind === 'commentary' && entry.notice))
+      .map((entry) =>
+        entry.kind === 'outcome'
+          ? {
+              ...entry,
+              text: { text: 'failed', complete: true },
+              error: {
+                code: 'PROVIDER_FAILED',
+                message: "You've hit your usage limit.",
+                reason: 'provider-limit',
+                limit: storyUsageLimit,
+              },
+            }
+          : entry,
+      ),
+  };
+}
+
 /** The Session of the Task's Implementation once its agent finished: the attempt is closed. */
 function finishedSession(manage = true): SessionSnapshot {
   const served = normalRunSnapshot();
@@ -1030,7 +1062,10 @@ const meta = {
   ),
   parameters: { layout: 'fullscreen' },
   argTypes: {
-    notice: { control: 'inline-radio', options: ['stopped', 'refused', 'long', 'elsewhere'] },
+    notice: {
+      control: 'inline-radio',
+      options: ['stopped', 'limit', 'refused', 'long', 'elsewhere'],
+    },
   },
   decorators: [
     (Story, { args }) => (
@@ -1070,6 +1105,27 @@ export const Default: Story = {
     await expect(notice).toHaveTextContent('Możesz też wznowić wiadomością.');
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
     await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
+  },
+};
+
+/**
+ * Stopped by the provider's usage limit (#249): the state line says why in a few words, then when
+ * the limit resets; Resume agent stays (Continue's own check decides).
+ */
+export const StoppedAtProviderLimit: Story = {
+  args: {
+    notice: 'limit',
+    owner: 'workflow-step-story-limit',
+    api: transcriptApi(limitStoppedSession()),
+  },
+  beforeEach: pinStoryClock,
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Próba 2 · Osiągnięto limit użycia Claude');
+    await expect(notice).toHaveTextContent(/Limit odnowi się .*\d{1,2}:\d{2}\./);
+    await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
   },
 };
 

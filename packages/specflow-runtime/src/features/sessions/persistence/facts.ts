@@ -10,6 +10,7 @@ import type {
   SessionChange,
   LiveProjection,
   WorkDigest,
+  TurnError,
 } from '@nevo/specflow-contracts/sessions';
 import type { StoredSession, StoredTurn, StoreCommand, DriverFact } from './protocol';
 import type { StoreDatabase } from './database';
@@ -36,7 +37,7 @@ interface FactDependencies extends Pick<StoreDatabase, 'get' | 'all' | 'run'> {
     session: StoredSession,
     turn: StoredTurn,
     outcome: 'completed' | 'failed' | 'cancelled' | 'interrupted',
-    error?: { code: string; message: string },
+    error?: TurnError,
   ): void;
   saveTurn(this: void, sessionId: string, turn: StoredTurn): void;
   refreshAttention(this: void, session: StoredSession, turn: StoredTurn): void;

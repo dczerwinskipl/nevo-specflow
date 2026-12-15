@@ -131,7 +131,18 @@ transport/process failure, timeout, cancellation, interrupted, provider executio
 Canonical stored Turn error is {code, message}, message <=2 KiB, with code one of
 PROVIDER_UNAVAILABLE, PROVIDER_AUTH_REQUIRED, REQUEST_INVALID, CAPABILITY_UNSUPPORTED,
 TRANSPORT_FAILED, PROCESS_FAILED, PROVIDER_FAILED, TIMEOUT, INTERRUPTED, OPERATION_UNKNOWN.
+A Turn the Runtime itself stopped (the shutdown abort, the restart settle) is `interrupted` with
+RUNTIME_STOPPED; native-stop recovery settles `interrupted` with PROCESS_STOPPED. A provider's own
+interrupted status carries neither code.
 Cancellation normally uses its outcome without an error. Native diagnostics remain private.
+A failure the provider classified as a limit adds the provider-neutral reason `provider-limit` and
+`limit {kind: usage | rate | budget | unspecified, resetsAt?}` (code stays PROVIDER_FAILED); the
+adapter maps only the provider's structured classification (an HTTP status, an error kind, a
+rate-limit event of the same Turn), never error text. `resetsAt` only when the provider reported it
+for that stop, or from the window of the bucket the Turn's error names. A limit stop never writes
+the account's limits store. Codex: its limit error (`codexErrorInfo`) does not name the rate-limit
+bucket (`limitId`) it hit, so no window can be tied to the stop and a Codex limit stop has no
+`resetsAt`. Any other provider failure keeps no reason.
 Before admission map unavailable/auth/invalid/unsupported into the corresponding API error;
 after admission store the error with truthful Turn terminal/unknown state.
 Native structured codes/status are preferred; arbitrary stderr prose is diagnostic evidence.

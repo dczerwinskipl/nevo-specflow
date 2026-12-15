@@ -715,9 +715,22 @@ notice of its own for that reason, the [outcome event](#turn-outcome)'s cause wo
   Turn was started for was moved, removed or is no longer bound to the Specification): the agent
   did not start and nothing was written; the cause says so and to try again (after checking the
   workspace).
-- `PROCESS_STOPPED` (settled on native-stop evidence after a Runtime restart): the agent process
-  stopped before SpecFlow could record how the Turn ended. What it may have left is the event's
-  consequence line.
+- `PROCESS_STOPPED` (settled on native-stop evidence after a Runtime restart): "The agent's process
+  stopped unexpectedly." What it may have left is the event's consequence line.
+- `RUNTIME_STOPPED` (the Runtime's shutdown or restart stopped the Turn): "Stopped when SpecFlow
+  shut down."
+
+A Turn the provider stopped for a limit has reason `provider-limit` with `error.limit` (`kind`
+`usage`, `rate`, `budget` or `unspecified`, and `resetsAt` only when the provider reported it for
+that stop): the cause names the kind and the Session's provider ("Claude reached its usage limit.",
+"Osiągnięto limit użycia Claude."; "Usage limit reached." when the provider is not known) and adds
+when the limit resets only while that time is ahead: "Limit resets at 2:20 PM.", "… tomorrow at
+10:00 AM.", "… on Wednesday at 10:00 AM." within the week, else with its date ("Limit odnowi się o
+14:20.", "… jutro o 10:00.", "… w środę o 10:00."). It says what stopped the agent then, never that
+the provider is limited now. The Runtime sets it from the provider's structured report only
+(Claude's HTTP 429 or `rate_limit` error kind, with the type and reset of a `rejected` rate-limit
+event of the same Turn; Codex's `codexErrorInfo`, without a reset), never from error text, and
+never writes the account's limits from it. Any other provider failure stays a provider error.
 
 A provider failure's own notice is its cause and is said once, in the event.
 

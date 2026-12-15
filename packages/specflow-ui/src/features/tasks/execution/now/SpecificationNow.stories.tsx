@@ -6,6 +6,7 @@ import {
   type Scenario,
 } from './SpecificationNow.stories-support';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
+import { pinStoryClock } from '../agent/agentAttempt.stories-support';
 
 /*
  * The Specification Overview's NOW on the routed screen (`SpecificationNow.stories-support`): the
@@ -75,6 +76,22 @@ export const UnknownOutcome: Story = {
     const stopped = needsYou.querySelector<HTMLElement>('li[data-now-row="interrupted"]')!;
     await expect(within(stopped).getByRole('button', { name: 'Resume agent' })).toBeVisible();
     await expect(filled(canvasElement)).toEqual([]);
+  },
+};
+/**
+ * An interrupted row says why its agent stopped under its facts line (#249), from the attempt's
+ * structured stop only: a usage limit with when it resets, the owner's own Stop.
+ */
+export const StopCauses: Story = {
+  tags: ['capture'],
+  args: { scenario: 'stopCauses' },
+  beforeEach: pinStoryClock,
+  play: async ({ canvasElement }) => {
+    const needsYou = await findGroup(canvasElement, 'Needs you');
+    await expect(
+      within(needsYou).getByText(/^\S.* reached its usage limit\. Limit resets /),
+    ).toBeVisible();
+    await expect(within(needsYou).getByText('Stopped by you.')).toBeVisible();
   },
 };
 /**

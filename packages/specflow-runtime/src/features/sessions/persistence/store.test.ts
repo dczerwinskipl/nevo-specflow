@@ -1399,6 +1399,11 @@ describe('durable Session store', () => {
     store = await openSessionStore({ directory, projectId: 'project' });
     expect((await snap(sessionId)).activeTurn).toBeUndefined();
     expect((await snap(sessionId)).entries.at(-1)?.text.text).toBe('interrupted');
+    // The restart settle has its own code: the Turn reads as stopped by the Runtime.
+    expect(await store.call({ op: 'turn-ending', sessionId, turnId: start.turnId })).toMatchObject({
+      session: true,
+      ending: { outcome: 'interrupted', error: { code: 'RUNTIME_STOPPED' } },
+    });
     expect(
       await store.call({
         op: 'fact',

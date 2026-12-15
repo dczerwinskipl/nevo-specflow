@@ -96,6 +96,7 @@ import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
+import { agentNameParts } from '../../../shared/agents/agentDisplayName';
 import { sessionTitleOf } from '../shared/agentStepTitle';
 import type { SessionWorkflowNoticeContext } from '../extensions/sessionWorkflowNotices';
 import {
@@ -848,6 +849,12 @@ function ManagedSessionConversation({
                             item={item}
                             onReviewChanges={reviewChanges}
                             workspaceChanges={workspaceChanges}
+                            provider={
+                              agentNameParts({
+                                provider: snapshot.session.providerId,
+                                providerTitle: snapshot.session.providerTitle ?? provider?.title,
+                              }).provider
+                            }
                           />
                         );
                       default:

@@ -28,6 +28,30 @@ describe('outcome cause', () => {
     },
   );
 
+  it('words a provider limit by its kind and provider, with its reset only while it is ahead, never the notice', () => {
+    const t = createSpecFlowI18n('en').t;
+    const now = Date.parse('2026-12-15T10:00:00.000Z');
+    const error = (resetsAt?: string) => ({
+      code: 'PROVIDER_FAILED',
+      message: 'Claude quota or rate limit prevented the operation.',
+      reason: 'provider-limit',
+      limit: { kind: 'usage' as const, ...(resetsAt ? { resetsAt } : {}) },
+    });
+    const context = { locale: 'en', now, provider: 'Claude' };
+    expect(outcomeCause('failed', error(), ['Claude quota…'], t, context)).toBe(
+      'Claude reached its usage limit.',
+    );
+    expect(outcomeCause('failed', error(), [], t, { locale: 'en', now })).toBe(
+      'Usage limit reached.',
+    );
+    expect(outcomeCause('failed', error('2026-12-15T09:00:00.000Z'), [], t, context)).toBe(
+      'Claude reached its usage limit.',
+    );
+    expect(outcomeCause('failed', error('2026-12-15T12:30:00.000Z'), [], t, context)).toMatch(
+      /^Claude reached its usage limit\. Limit resets /,
+    );
+  });
+
   it("says SpecFlow's own notice of the Turn as the actual cause, before the error code", () => {
     const t = createSpecFlowI18n('en').t;
     const error = { code: 'PROCESS_STOPPED', message: 'The agent process stopped.' };
@@ -37,6 +61,15 @@ describe('outcome cause', () => {
     expect(outcomeCause('interrupted', error, [], t)).toBe(
       t('managedSession.outcomeReason.PROCESS_STOPPED'),
     );
+  });
+
+  it('words a Turn the Runtime stopped itself in the UI language, not with its message', () => {
+    const t = createSpecFlowI18n('pl').t;
+    const error = { code: 'RUNTIME_STOPPED', message: 'Interrupted by Runtime restart.' };
+    expect(outcomeCause('interrupted', error, [], t)).toBe(
+      t('managedSession.outcomeReason.RUNTIME_STOPPED'),
+    );
+    expect(outcomeCause('interrupted', error, [], t)).not.toBe(error.message);
   });
 
   it("falls back to the Runtime's message, then to the outcome in plain words", () => {

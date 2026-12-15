@@ -12,6 +12,7 @@ import type {
   ToolActionSummary,
   RefreshTelemetryReceipt,
   WorkDigest,
+  TurnError,
 } from '@nevo/specflow-contracts/sessions';
 import type { StoredSession, StoredTurn, StoreCommand, WorkerRequest } from './protocol';
 import { terminalizeTurn } from '../lifecycle/reducer';
@@ -35,6 +36,7 @@ import { createSessionTelemetry } from './telemetry';
 import { createSessionManagement } from './session-management';
 import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionCatalogue } from './catalogue';
+import { RUNTIME_STOPPED } from '@nevo/specflow-contracts/sessions';
 import { answeredQuestion } from './answered-question';
 import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './brief-deliveries';
 
@@ -397,7 +399,7 @@ export async function runSessionWorker(): Promise<void> {
     s: StoredSession,
     t: StoredTurn,
     outcome: 'completed' | 'failed' | 'cancelled' | 'interrupted',
-    error?: { code: string; message: string },
+    error?: TurnError,
   ): void {
     if (t.summary.state === 'terminal') {
       return;
@@ -579,7 +581,7 @@ export async function runSessionWorker(): Promise<void> {
       const undispatched = context && Number(context.dispatched) === 0;
       if (s.snapshot.session.providerId === 'mock' || (undispatched && !t.effectBinding)) {
         settle(s, t, 'interrupted', {
-          code: 'INTERRUPTED',
+          code: RUNTIME_STOPPED,
           message: undispatched
             ? 'Runtime stopped before native dispatch.'
             : 'Interrupted by Runtime restart.',
@@ -868,6 +870,27 @@ export async function runSessionWorker(): Promise<void> {
 
     if (c.op === 'has-turn') {
       return !!get('SELECT id FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
+    }
+
+    if (c.op === 'turn-ending') {
+      if (!get('SELECT id FROM sessions WHERE id=?', c.sessionId)) {
+        return { session: false };
+      }
+
+      const row = get('SELECT data FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
+      const stored = row ? decode<StoredTurn>(row) : undefined;
+      const summary = stored?.summary;
+
+      return summary?.state === 'terminal'
+        ? {
+            session: true,
+            ending: {
+              outcome: summary.outcome,
+              ...(summary.error ? { error: summary.error } : {}),
+              ...(stored!.cancelRequested ? { stopRequested: true } : {}),
+            },
+          }
+        : { session: true };
     }
 
     if (c.op === 'brief-deliveries') {

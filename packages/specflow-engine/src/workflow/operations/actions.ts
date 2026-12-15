@@ -378,6 +378,26 @@ export interface AgentAttemptView {
     readonly boundAt: string;
     readonly endedAt?: string;
     /**
+     * Why the ended Turn ended, as the Runtime reads it from the Session's record (never from the
+     * Engine journal); absent when the agent proposed a result in it or the Session recorded none.
+     */
+    readonly end?: {
+      readonly cause:
+        | 'owner-stopped'
+        | 'runtime-interrupted'
+        | 'process-stopped'
+        | 'interrupted'
+        | 'provider-limit'
+        | 'provider-auth'
+        | 'provider-error'
+        | 'failed'
+        | 'no-result';
+      readonly limit?: {
+        readonly kind: 'usage' | 'rate' | 'budget' | 'unspecified';
+        readonly resetsAt?: string;
+      };
+    };
+    /**
      * The working Turn waits for the owner: a question or a permission of its Session is pending
      * (the Session's `interaction`), so nothing moves until the owner answers it.
      */

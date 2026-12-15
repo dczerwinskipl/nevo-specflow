@@ -278,6 +278,28 @@ describe('workflow.previous', () => {
     expect((await previous.read(binding('inv-next'), {})).ok).toBe(true);
   });
 
+  it('counts no page that held none of the attempt’s entries, and still looks through a bounded number of store pages', async () => {
+    const sessions = {
+      'session-A2': [
+        entry('turn-A2', 'answer', 'own'),
+        ...Array.from({ length: 10 }, (_, index) =>
+          entry('turn-other', 'answer', `other ${String(index)}`),
+        ),
+      ],
+    };
+    const { previous, calls } = reader(sessions, chainOf('A2', 'A1'), 2);
+
+    const empty = await previous.read(binding(), {});
+    expect(empty.ok && empty.page).toMatchObject({ entries: [], page: 0, pagesLeft: 10 });
+    expect(calls).toHaveLength(4);
+
+    const before = empty.ok ? empty.page.before : undefined;
+    expect(before).toBeDefined();
+    const own = await previous.read(binding(), { before: before! });
+    expect(own.ok && own.page).toMatchObject({ page: 1, pagesLeft: 9 });
+    expect(own.ok && own.page.entries.map((item) => item.text)).toEqual(['own']);
+  });
+
   it('keeps a page within 40 entries and 32 KiB', async () => {
     const sessions = {
       'session-A2': Array.from({ length: 40 }, () => entry('turn-A2', 'answer', 'ż'.repeat(2000))),

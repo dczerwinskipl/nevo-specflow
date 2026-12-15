@@ -151,7 +151,10 @@ export function createBrokerPrevious(options: {
         throw error;
       }
 
-      pages.set(selected.agentAttemptId, read + 1);
+      // A page with none of the attempt's entries uses none of the budget; each read still looks
+      // through at most a bounded number of store pages.
+      const countedPages = found.entries.length > 0 ? read + 1 : read;
+      pages.set(selected.agentAttemptId, countedPages);
 
       return {
         ok: true,
@@ -161,8 +164,8 @@ export function createBrokerPrevious(options: {
           chainTotal: chain.total,
           entries: bounded(found.entries.map(entryOf)),
           ...(found.before !== undefined ? { before: found.before } : {}),
-          page: read + 1,
-          pagesLeft: AGENT_PREVIOUS_LIMITS.pagesPerAttempt - read - 1,
+          page: countedPages,
+          pagesLeft: AGENT_PREVIOUS_LIMITS.pagesPerAttempt - countedPages,
         },
       };
     },

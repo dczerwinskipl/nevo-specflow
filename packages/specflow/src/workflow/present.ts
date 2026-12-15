@@ -868,6 +868,12 @@ const PREVIOUS_LABELS: Readonly<Record<PreviousEntry['kind'], string>> = {
   outcome: 'Turn ended',
 };
 
+/**
+ * The previous agent's text with every further line indented, so no line of it can read as an
+ * entry header (`- <time> <label>:`).
+ */
+const continuationIndented = (text: string): string => text.replace(/\r\n|\r|\n/g, '\n    ');
+
 function previousEntryLine(entry: PreviousEntry): string {
   const label =
     entry.notice !== undefined ? `SpecFlow notice (${entry.notice})` : PREVIOUS_LABELS[entry.kind];
@@ -877,7 +883,7 @@ function previousEntryLine(entry: PreviousEntry): string {
         ? `this Turn so far: ${toolCounts(entry.tools)}`
         : 'started'
       : [
-          entry.text ?? '',
+          continuationIndented(entry.text ?? ''),
           entry.error
             ? `[${entry.error.code}${entry.error.reason !== undefined ? `: ${entry.error.reason}` : ''}]`
             : '',

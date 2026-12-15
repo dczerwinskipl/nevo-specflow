@@ -178,6 +178,19 @@ describe('agentPreviousChain', () => {
     expect(chain.admitted).toBe(true);
   });
 
+  it('refuses an archetype the catalogue no longer has (it is not trusted to continue other work)', async () => {
+    const deps = dependencies(run([interrupted, 'active']), {
+      A1: journal(1, ['t1']),
+      A2: journal(2, ['t2']),
+    });
+    findStep.mockReturnValue({ kind: 'work', id: 'implement', annotations: { archetype: 'gone' } });
+
+    expect(await agentPreviousChain(deps, 'A2')).toMatchObject({
+      admitted: false,
+      reason: 'independent',
+    });
+  });
+
   it('refuses a Turn whose attempt has no journal', async () => {
     const chain = await agentPreviousChain(dependencies(run(['active']), {}), 'A1');
 

@@ -476,8 +476,8 @@ export type AgentPreviousEntry = Static<typeof AgentPreviousEntrySchema>;
 /**
  * A page of `workflow.previous`: the attempt read, the chain it may select from (newest first),
  * its entries newest first, and the cursor of the next older page (`before`, absent at the start of
- * the attempt's conversation). `page` counts this Turn's reads of the attempt, at most
- * `AGENT_PREVIOUS_LIMITS.pagesPerAttempt`.
+ * the attempt's conversation). `page` counts this Turn's pages of the attempt that held any of its
+ * entries (an empty page counts none), at most `AGENT_PREVIOUS_LIMITS.pagesPerAttempt`.
  */
 export const AgentPreviousPageSchema = Type.Object(
   {
@@ -487,7 +487,7 @@ export const AgentPreviousPageSchema = Type.Object(
     chainTotal: Type.Integer({ minimum: 0 }),
     entries: Type.Array(AgentPreviousEntrySchema, { maxItems: AGENT_PREVIOUS_LIMITS.entries }),
     before: Type.Optional(Type.String({ minLength: 1 })),
-    page: Type.Integer({ minimum: 1 }),
+    page: Type.Integer({ minimum: 0 }),
     pagesLeft: Type.Integer({ minimum: 0 }),
   },
   { additionalProperties: false },

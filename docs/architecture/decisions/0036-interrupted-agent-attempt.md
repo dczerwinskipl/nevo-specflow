@@ -42,7 +42,7 @@ attempt.
 
 Delivered in steps. The first delivers decisions 1 to 8, 10 to 12 and the Engine, Runtime, CLI and
 HTTP surface of 9, the continuation brief with the end cause of the interrupted Turn included.
-A later step delivers `workflow previous` (9). The native-resume classification (13), the owner's
+The third step delivered `workflow previous` (9). The native-resume classification (13), the owner's
 UI and the renaming of the Specification NOW state follow in other steps of issue 218, as do: the successor check listing
 dirty paths of other subjects, `interrupt/check` reporting `checkout-busy` through the lock-free
 holder read, and the display variants of an interrupted attempt's notes.

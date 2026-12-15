@@ -303,7 +303,7 @@ export type TurnEndingReader = (
  * from its Session's structured record (`turnEndOf`, as the projection's `turn.end`): `undefined`
  * when there is none or its Session recorded no outcome.
  */
-async function interruptedTurnEnding(
+export async function interruptedTurnEnding(
   attempts: AgentAttemptDependencies,
   context: StepContext,
   turnEnding: TurnEndingReader,
@@ -321,7 +321,8 @@ async function interruptedTurnEnding(
     return undefined;
   }
 
-  const end = turnEndOf(ending, journal.proposal !== undefined);
+  // Only a proposal of that last Turn itself explains its end; an earlier Turn's refused one does not.
+  const end = turnEndOf(ending, journal.proposal?.invocationId === turn.invocationId);
 
   return end ? { end } : {};
 }

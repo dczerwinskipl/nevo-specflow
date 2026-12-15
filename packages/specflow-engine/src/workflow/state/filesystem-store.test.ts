@@ -1017,7 +1017,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
     await specificationWithTasks(dependencies);
     await rm(join(resourceDirectory(), 'screen'), { recursive: true });
 
-    await work(dependencies, operationTask('api'));
+    await work(dependencies, operationTask('api'), { result: 'done' });
     const last = await work(dependencies, operationTask('api'), { result: 'pass' });
 
     expect(last.position).toEqual({ state: 'terminal', outcome: 'completed' });
@@ -1089,7 +1089,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
     const finished = memoryDependencies(await seedExecutionCatalogue());
     await specificationWithTasks(finished);
     for (const id of ['api', 'screen']) {
-      await work(finished, operationTask(id));
+      await work(finished, operationTask(id), { result: 'done' });
       await work(finished, operationTask(id), { result: 'pass' });
     }
 
@@ -1102,7 +1102,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
 
     const dependencies = await operations();
     await specificationWithTasks(dependencies);
-    await work(dependencies, operationTask('api'));
+    await work(dependencies, operationTask('api'), { result: 'done' });
     await work(dependencies, operationTask('api'), { result: 'pass' });
     await writeTaskFile('screen.yaml', serializeTaskRunRecord(restored.value));
 
@@ -1190,7 +1190,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
     await specificationWithTasks(dependencies);
     await unjustifiedRun(dependencies, 'screen', 'task-ui');
 
-    await work(dependencies, operationTask('api'));
+    await work(dependencies, operationTask('api'), { result: 'done' });
     const last = await work(dependencies, operationTask('api'), { result: 'pass' });
 
     expect(last.specification).toEqual({
@@ -1283,7 +1283,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
     const dependencies = await operations();
     await specificationWithTasks(dependencies);
     for (const id of ['api', 'screen']) {
-      await work(dependencies, operationTask(id));
+      await work(dependencies, operationTask(id), { result: 'done' });
       await work(dependencies, operationTask(id), { result: 'pass' });
     }
 
@@ -1575,7 +1575,7 @@ describe('filesystem workflow store: the position follows from the history', () 
   it.each<[string, readonly FinishStepInput['input'][], (run: WorkflowRun) => WorkflowRun]>([
     [
       'a recorded result other than the transition declares',
-      [{}, { result: 'pass' }],
+      [{ result: 'done' }, { result: 'pass' }],
       (run) => ({
         ...run,
         attempts: run.attempts.map((attempt) =>
@@ -1587,7 +1587,7 @@ describe('filesystem workflow store: the position follows from the history', () 
     ],
     [
       'a transition without the feedback it requires',
-      [{}, { result: 'fail', feedback: 'Fix it.' }],
+      [{ result: 'done' }, { result: 'fail', feedback: 'Fix it.' }],
       (run) => ({
         ...run,
         attempts: run.attempts.map((attempt) => {

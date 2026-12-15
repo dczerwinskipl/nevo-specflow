@@ -29,6 +29,17 @@ export interface SecondaryScreenDefinition<TData, TParams extends object> {
   /** Product-only header content. The workspace renders declared actions automatically. */
   header?: ComponentType<SecondaryScreenProps<TData, TParams>>;
   /**
+   * Optional custom floating navigation row when the stacked mobile header scrolls out of view.
+   * When omitted, the workspace renders `leadingAction` and `CompactWorkspaceActions`.
+   */
+  compactNavigation?: ComponentType<
+    SecondaryScreenProps<TData, TParams> & {
+      leadingAction?: ReactNode;
+      navigationAction?: WorkspaceHeaderAction;
+      compactActions: ReactNode;
+    }
+  >;
+  /**
    * Opt-in: the screen's identity (title, status) for a split Secondary with root tabs. A tab deeper
    * than its root shows this component beside Back in the non-scrolling detail header row, instead
    * of the screen rendering it at the top of its scrolling content. Every other layout (stacked,

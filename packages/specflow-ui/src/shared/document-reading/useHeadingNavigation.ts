@@ -78,7 +78,8 @@ export function useHeadingNavigation(
       return headings.at(-1)?.line;
     }
 
-    const top = viewport.getBoundingClientRect().top + currentThreshold;
+    const scrollPad = Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0;
+    const top = viewport.getBoundingClientRect().top + Math.max(currentThreshold, scrollPad);
     let current: number | undefined;
     for (const heading of headings) {
       const element = headingElement(heading.line);
@@ -131,12 +132,14 @@ export function useHeadingNavigation(
       // A deliberate move: reading-position trackers follow it like a user scroll.
       viewport.dispatchEvent(new Event('wheel'));
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const scrollPad = Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0;
+      const topInset = Math.max(headingOffset, scrollPad);
       viewport.scrollTo({
         top:
           viewport.scrollTop +
           element.getBoundingClientRect().top -
           viewport.getBoundingClientRect().top -
-          headingOffset,
+          topInset,
         behavior: reduced || instant ? 'auto' : 'smooth',
       });
       viewport.dispatchEvent(new Event('scroll'));

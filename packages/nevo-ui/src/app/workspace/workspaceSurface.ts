@@ -18,6 +18,16 @@ export interface AppWorkspaceSurface {
     navigationAction?: WorkspaceHeaderAction;
     className?: string;
   }) => ReactNode;
+  /**
+   * Optional custom floating navigation row shown when the mobile header scrolls out of view.
+   * Receives `leadingAction` (Back / drawer trigger) so the screen can group it with custom
+   * floating surfaces while keeping workspace-owned navigation intact.
+   */
+  renderCompactNavigation?: (props: {
+    leadingAction?: ReactNode;
+    navigationAction?: WorkspaceHeaderAction;
+    compactActions: ReactNode;
+  }) => ReactNode;
   /** Internal lifecycle wrapper shared by header and content. */
   wrap?: (children: ReactNode) => ReactNode;
 }

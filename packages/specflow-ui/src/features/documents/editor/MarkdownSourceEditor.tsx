@@ -1,7 +1,7 @@
 ﻿import { useLayoutEffect, useRef, type MutableRefObject } from 'react';
 import { EditorView, keymap } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { cn } from '@nevo/ui';
+import { cn, useWorkspaceCapabilities } from '@nevo/ui';
 import { CodeView, codeSurfaceClassName, type CodeViewSetup } from '../../../shared/code-view';
 import type { ScrollAnchor } from './documentScrollAnchor';
 import { attachSourceScroll, sourceViewStateOf, type SourceViewState } from './sourceEditorScroll';
@@ -42,6 +42,8 @@ export function MarkdownSourceEditor({
   readerRef?: MutableRefObject<(() => ScrollAnchor | undefined) | null>;
   onViewStateChange?: (state: SourceViewState) => void;
 }) {
+  const { supportsSplit, measured } = useWorkspaceCapabilities();
+  const ownScroll = supportsSplit || !measured;
   const callbacks = useRef({ onSave, onViewStateChange, onAnchorChange, readerRef });
   useLayoutEffect(() => {
     callbacks.current = { onSave, onViewStateChange, onAnchorChange, readerRef };
@@ -94,9 +96,14 @@ export function MarkdownSourceEditor({
       language={plainText ? 'plain' : 'markdown'}
       label={label}
       readOnly={readOnly}
+      scrolling={ownScroll ? 'own' : 'container'}
       wrapLines={wrapLines}
       setup={setup}
-      className={cn('m-2 min-h-0 flex-1 overflow-hidden', codeSurfaceClassName)}
+      className={cn(
+        'm-2 min-w-0',
+        ownScroll ? 'min-h-0 flex-1 overflow-hidden' : 'overflow-x-auto overflow-y-hidden',
+        codeSurfaceClassName,
+      )}
       mountProps={{ 'data-document-source': '', tabIndex: -1 }}
     />
   );

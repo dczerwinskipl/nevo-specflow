@@ -108,6 +108,7 @@ type Scenario =
   | 'tree-notes'
   | 'plain'
   | 'long-tree'
+  | 'long-document'
   | 'initial-content'
   | 'authoring-recovery';
 
@@ -294,7 +295,7 @@ const calls = { addDocuments: fn(), operateDocument: fn(), save: fn() };
 /** Lets a story make a file disappear from the folder behind an open tab (it becomes dangling). */
 const control = { removeFile: (_id: string) => undefined as void };
 
-function record(tree: DocumentTree, id: string): DocumentContent {
+function record(tree: DocumentTree, id: string, scenario: Scenario): DocumentContent {
   const document = tree.documents.find((candidate) => candidate.id === id)!;
 
   return documentContentFixture({
@@ -313,7 +314,7 @@ function record(tree: DocumentTree, id: string): DocumentContent {
           content:
             // ux.md has sections, so its preview has a contents column beside the text.
             id === 'ux'
-              ? `# ${document.path}\n\nText of ${document.path}.\n\n## Goal\n\nWhat the screen is for.\n\n## Flow\n\nThe steps.\n`
+              ? `# ${document.path}\n\nText of ${document.path}.\n\n## Goal\n\nWhat the screen is for.\n\n## Flow\n\nThe steps.\n${scenario === 'long-document' ? '\nMore detail.\n'.repeat(100) : ''}`
               : // overview.md draws a diagram, as the documentation reader does (`Diagram` story).
                 id === 'overview'
                 ? `# ${document.path}\n\nText of ${document.path}.\n\n${diagramFixture}\n`
@@ -376,7 +377,7 @@ function Workspace({
                 }),
               )
             : tree.documents.some((document) => document.id === id)
-              ? Promise.resolve(record(tree, id))
+              ? Promise.resolve(record(tree, id, scenario))
               : Promise.reject(
                   new HttpClientError('Not found', {
                     kind: 'http',
@@ -740,7 +741,7 @@ export const TreeSearchWithoutMatches: Story = {
   },
 };
 
-/** Both trees use the same fixed search core; Documents adds no repeated visible root title. */
+/** The tree search is fixed above its list on desktop and follows the workspace scroll on mobile. */
 export const TreeSearchPinsWithFiles: Story = {
   args: { scenario: 'long-tree' },
   play: async ({ userEvent }) => {
@@ -755,7 +756,8 @@ export const TreeSearchPinsWithFiles: Story = {
       const bar = field.closest<HTMLElement>('[role="search"]')!;
       const pane = bar.closest('[data-tree-pane]')!;
       const scroller = pane.querySelector<HTMLElement>('.scroll-area-viewport')!;
-      await expect(bar.closest('.scroll-area-viewport')).toBeNull();
+      const workspaceScroller = bar.closest<HTMLElement>('.mobile-workspace-scroll');
+      await expect(bar.closest('.scroll-area-viewport')).toBe(workspaceScroller);
       await expect(pane.querySelectorAll('.scroll-area-viewport')).toHaveLength(1);
       await expect(getComputedStyle(bar).backgroundImage).toBe('none');
       await expect(getComputedStyle(bar).backgroundColor).toBe('rgba(0, 0, 0, 0)');
@@ -763,6 +765,15 @@ export const TreeSearchPinsWithFiles: Story = {
       const rootName = body().getByRole('heading', { name: 'Specification documents' });
       await expect(rootName.getBoundingClientRect().height).toBeLessThanOrEqual(1);
       await expect(body().getByRole('list', { name: 'Specification documents' })).toBeTruthy();
+      if (workspaceScroller) {
+        const top = bar.getBoundingClientRect().top;
+        workspaceScroller.scrollTop = workspaceScroller.scrollHeight;
+        await waitFor(() => expect(workspaceScroller.scrollTop).toBeGreaterThan(0));
+        await expect(bar.getBoundingClientRect().top).toBeLessThan(top);
+        workspaceScroller.scrollTop = 0;
+        continue;
+      }
+
       const top = bar.getBoundingClientRect().top - pane.getBoundingClientRect().top;
       scroller.scrollTop = scroller.scrollHeight;
       await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
@@ -1191,10 +1202,15 @@ export const GuidanceSheetBelowTheColumnThreshold: Story = {
 /** Guidance on a phone: the same sheet, inside the viewport. */
 export const GuidanceSheetNarrow: Story = {
   args: { path: `/specs/${SPEC}/documents/ux` },
-  play: async ({ userEvent }) => {
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 844);
+  },
+  play: async ({ userEvent, canvasElement }) => {
     await viewport(390, 844);
-    const screen = body();
-    await userEvent.click(await screen.findByRole('button', { name: 'Guidance' }));
+    const screen = within(canvasElement.ownerDocument.body);
+    await screen.findByText('Text of ux.md.');
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Guidance' }));
     const dialog = await screen.findByRole('dialog', { name: 'Guidance' });
     await expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(390);
     await expect(within(dialog).getByText('How to write UX.')).toBeVisible();
@@ -1436,6 +1452,62 @@ export const DanglingTabWithUnsavedChanges: Story = {
     );
     await expect(confirm.getByText('Your unsaved changes to ux.md will be lost.')).toBeTruthy();
     await expect(confirm.getByRole('button', { name: 'Remove and discard changes' })).toBeTruthy();
+  },
+};
+
+/**
+ * Stacked mobile Variant C: 3 independent floating groups on scroll, outline & edit transitions,
+ * and clean restoration when returning to desktop split width.
+ */
+export const MobileVariantCFloatingNavigation: Story = {
+  tags: ['contract'],
+  args: { scenario: 'long-document', path: `/specs/${SPEC}/documents/ux` },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 844);
+  },
+  play: async ({ userEvent, canvasElement }) => {
+    await viewport(390, 844);
+    const screen = within(canvasElement.ownerDocument.body);
+    await screen.findByText('Text of ux.md.');
+
+    // Scroll the mobile workspace surface until the floating header activates.
+    const scroller = await waitFor(() => {
+      const el = canvasElement.ownerDocument.querySelector<HTMLElement>(
+        '[data-workspace-active="true"][data-header-covered] .mobile-workspace-scroll',
+      );
+      if (!el || el.scrollHeight <= el.clientHeight) {
+        throw new Error('Mobile workspace scroller not ready');
+      }
+
+      return el;
+    });
+    scroller.scrollTop = 180;
+    scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+
+    await waitFor(async () => {
+      const covered = canvasElement.ownerDocument.querySelector<HTMLElement>(
+        '[data-workspace-active="true"][data-header-covered="true"]',
+      );
+      await expect(covered).toBeTruthy();
+      const groups = covered!.querySelectorAll('.mobile-floating-navigation__group');
+      await expect(groups.length).toBe(3);
+      for (const group of groups) {
+        await expect(Math.round(group.getBoundingClientRect().height)).toBe(36);
+      }
+    });
+
+    // Verify Edit mode mounts cleanly on mobile and can switch back to Preview.
+    const floatingNav = canvasElement.ownerDocument.querySelector<HTMLElement>(
+      '[data-workspace-active="true"][data-header-covered="true"] > .mobile-floating-navigation',
+    )!;
+    await userEvent.click(within(floatingNav).getByRole('button', { name: 'Edit document' }));
+    await screen.findByRole('textbox', { name: 'Content of ux.md' });
+    await userEvent.click(within(floatingNav).getByRole('button', { name: 'Show preview' }));
+    await screen.findByText('Text of ux.md.');
+
+    // Transition back to desktop split layout.
+    await wide();
+    await screen.findByRole('list', { name: 'Specification documents' });
   },
 };
 

@@ -8,7 +8,9 @@
  * progress, interrupted` with `Nevo-Outcome: interrupted`, the same way. When the owner discarded
  * the agent's work (ADR 0037) the commit holds only SpecFlow's records and documents and says
  * `<outcome>, work discarded`, with `Nevo-Work: discard` and `Nevo-Snapshot` naming the commit that
- * secured the discarded files. `Nevo-Action: attempt-commit` stays for every reader. Pure.
+ * secured the discarded files. An attempt whose start restored discarded work carries
+ * `Nevo-Inherited: <attempt id>`, the attempt whose work it was, so its commit never reads as
+ * the agent's own work alone. `Nevo-Action: attempt-commit` stays for every reader. Pure.
  */
 import { COMMIT_SUBJECT_MAX } from '../../../../version-control/commits/commit-message';
 import type { StoredMessage } from '../../../../specs/manual-commit';
@@ -90,6 +92,9 @@ export function attemptCommitMessage(
       ...(wip?.work !== undefined ? { 'Nevo-Work': wip.work } : {}),
       ...(wip?.snapshot !== undefined ? { 'Nevo-Snapshot': wip.snapshot } : {}),
       ...(wip?.by === 'definition' ? { 'Nevo-Delegated': 'definition' } : {}),
+      ...(journal.inherited !== undefined
+        ? { 'Nevo-Inherited': journal.inherited.fromAttemptId }
+        : {}),
     },
   };
 }

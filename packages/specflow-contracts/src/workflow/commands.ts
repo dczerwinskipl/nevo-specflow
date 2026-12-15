@@ -1031,7 +1031,12 @@ export const AGENT_INTERRUPT_PATHS_MAX = 50;
  * exactly (`paths`).
  */
 export const WorkDiscardOptionSchema = Type.Union([
-  Type.Object({ kind: Type.Literal('available'), count: Type.Integer({ minimum: 0 }) }),
+  Type.Object({
+    kind: Type.Literal('available'),
+    count: Type.Integer({ minimum: 0 }),
+    /** The first files (sorted) the discard sets back: the agent's declared work, never SpecFlow's documents. */
+    paths: Type.Array(Type.String(), { maxItems: AGENT_INTERRUPT_PATHS_MAX }),
+  }),
   Type.Object({
     kind: Type.Literal('unavailable'),
     code: Type.String(),
@@ -1068,6 +1073,7 @@ export const DiscardedWorkSchema = Type.Object(
       Type.Object({ kind: Type.Literal('requested') }),
       Type.Object({
         kind: Type.Literal('unavailable'),
+        reason: literals(['not-next-step', 'run-unreadable', 'restore-waiting', 'files'] as const),
         code: Type.String(),
         message: Type.String(),
         paths: Type.Optional(Type.Array(Type.String())),

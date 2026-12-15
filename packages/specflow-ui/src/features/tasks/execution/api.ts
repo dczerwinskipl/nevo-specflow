@@ -140,8 +140,15 @@ export interface WorkflowExecutionApi {
     attempt: { readonly step: string; readonly attempt: number },
     signal?: AbortSignal,
   ): Promise<WorkDiscardOption>;
-  /** The subject's discarded work, newest first (`GET .../workflow/agent-execution/discarded-work`). */
-  listDiscardedWork(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<DiscardedWorkList>;
+  /**
+   * The subject's discarded work, newest first (`GET .../workflow/agent-execution/discarded-work`);
+   * `all`: every subject's of the Specification (what its Close deletes).
+   */
+  listDiscardedWork(
+    subject: WorkflowSubjectRef,
+    signal?: AbortSignal,
+    options?: { readonly all?: boolean },
+  ): Promise<DiscardedWorkList>;
   /** Restore it at the next start of its step (`POST .../discarded-work/restore`). */
   restoreDiscardedWork(
     subject: WorkflowSubjectRef,
@@ -236,9 +243,10 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
         params: { step, attempt },
         operation: 'workflow.agent-execution-discard-check',
       }),
-    listDiscardedWork: (subject, signal) =>
+    listDiscardedWork: (subject, signal, options) =>
       transport.get(`${workflowBase(subject)}/agent-execution/discarded-work`, {
         signal,
+        ...(options?.all === true ? { params: { all: true } } : {}),
         operation: 'workflow.discarded-work',
       }),
     restoreDiscardedWork: (subject, input) =>

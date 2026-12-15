@@ -2043,7 +2043,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     // The agent's discarded work (ADR 0037): Engine operations, passed through.
     discardCheck: (input: Parameters<AgentStepEngine['discardCheck']>[0]) =>
       engine.discardCheck(input),
-    discardedWork: (subject: WorkflowSubject) => engine.discardedWork(subject),
+    discardedWork: (subject: WorkflowSubject, all?: boolean) => engine.discardedWork(subject, all),
     restoreDiscardedWork: (input: Parameters<AgentStepEngine['restoreDiscardedWork']>[0]) =>
       engine.restoreDiscardedWork(input),
     dropDiscardedWork: (input: Parameters<AgentStepEngine['dropDiscardedWork']>[0]) =>

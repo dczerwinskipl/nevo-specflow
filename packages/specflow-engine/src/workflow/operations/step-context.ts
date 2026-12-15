@@ -308,6 +308,29 @@ export interface StepContext extends PriorWork {
    * compiled without reading the notes (a person's start).
    */
   readonly notes?: StepNotes;
+  /**
+   * An agent attempt whose start restored discarded work (ADR 0037): the work it starts with. Set by
+   * the agent start, never by the compile.
+   */
+  readonly restoredWork?: RestoredWork;
+}
+
+/**
+ * Discarded work an agent attempt's start restored into the checkout (ADR 0037): the attempt that
+ * left it and how that attempt ended, the snapshot commit it came from, the tier (`A`: on the commit
+ * it was secured on; `B`: HEAD moved since, without touching its files) and its files (`removed`:
+ * the work removed it). Unfinished and unverified: nobody reviewed it.
+ */
+export interface RestoredWork {
+  readonly fromAttemptId: string;
+  readonly step?: string;
+  readonly attempt?: number;
+  readonly ended: 'suspended' | 'interrupted';
+  /** The agent that wrote it, as people name it (`Claude Code · Opus 5.5`), when known. */
+  readonly agent?: string;
+  readonly snapshot: string;
+  readonly tier: 'A' | 'B';
+  readonly files: readonly { readonly path: string; readonly removed?: true }[];
 }
 
 export interface StepContextInput {

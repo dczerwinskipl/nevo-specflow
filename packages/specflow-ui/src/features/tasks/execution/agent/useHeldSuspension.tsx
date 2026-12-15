@@ -121,9 +121,11 @@ export function useHeldSuspension({
       disabled: busy || discardOption?.kind !== 'available',
       ...(discardOption?.kind === 'unavailable'
         ? { hint: discardUnavailableText(t, discardOption, held.attempt) }
-        : discardOption === undefined
-          ? { hint: t('workflowExecution.work.discardChecking') }
-          : {}),
+        : discardCheck.isError
+          ? { hint: t('workflowExecution.work.discardCheckFailed') }
+          : discardOption === undefined
+            ? { hint: t('workflowExecution.work.discardChecking') }
+            : {}),
     },
     reject: (
       <Button
@@ -148,8 +150,8 @@ export function useHeldSuspension({
             step: held.stepTitle,
             result,
           })}
-          count={discardOption?.kind === 'available' ? discardOption.count : held.count}
-          paths={held.paths}
+          count={discardOption?.kind === 'available' ? discardOption.count : 0}
+          paths={discardOption?.kind === 'available' ? discardOption.paths : []}
           confirmLabel={t('workflowExecution.work.discardDialog.suspendConfirm')}
           pending={discardingNow}
           error={commands.confirm.isError ? commands.confirm.error : undefined}

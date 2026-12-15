@@ -955,3 +955,26 @@ export function discardedWorkLines(items: readonly DiscardedWork[]): string[] {
         : `  Restore: unavailable: ${item.restore.message}`,
   ]);
 }
+
+/**
+ * The agents' discarded work a Specification's Close deletes for good (ADR 0037), restore requested
+ * included: one line with the count and the first ones named; nothing when there is none.
+ */
+export function discardedWorkCloseLines(items: readonly DiscardedWork[]): string[] {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const named = items
+    .slice(0, 3)
+    .map(
+      (item) =>
+        `${item.subject.kind === 'task' ? item.subject.taskId : 'specification'}: ${item.step}#${String(item.attempt)} (${String(item.count)} files)`,
+    );
+  const more =
+    items.length > named.length ? [`and ${String(items.length - named.length)} more`] : [];
+
+  return [
+    `Close deletes the discarded work of ${String(items.length)} agent attempt${items.length === 1 ? '' : 's'} for good: ${[...named, ...more].join(', ')}.`,
+  ];
+}

@@ -17,7 +17,7 @@ import {
   Typography,
 } from '@nevo/ui';
 import type { CloseMerge } from '@nevo/specflow-contracts/specs';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { DiscardedWork, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { documentStateLabel } from '../../../documents';
 import { TextAction } from '../../../../shared/actions';
@@ -28,7 +28,7 @@ import {
 } from '../../../specs/read-model';
 import { progressText, terminalSummary } from '../../overview/progress';
 import { taskKeys } from '../../queries';
-import { invalidateAfterTaskChange } from '../../authoring/queries';
+import { invalidateAfterTaskChange, taskAuthoringKeys } from '../../authoring/queries';
 import { workflowRefusalOf } from '../refusal';
 import { focusInitial } from '../focusInitial';
 import {
@@ -150,6 +150,14 @@ function CloseContent({
         : false,
   });
 
+  // The agents' discarded work of the whole Specification, which a successful Close deletes (ADR
+  // 0037): named before the Close, never only after it.
+  const discarded = useQuery({
+    queryKey: [...taskAuthoringKeys.all(specId), 'discarded-work', 'all'],
+    queryFn: ({ signal }) =>
+      workflowExecutionApi.listDiscardedWork({ specId }, signal, { all: true }),
+    enabled: workflowBlockers === undefined,
+  });
   // A Close the workflow blocks is not planned; the running agent Turns that would hold its
   // checkout too are read on their own, so both are listed at once.
   const occupancy = useQuery({
@@ -440,6 +448,7 @@ function CloseContent({
                 onSeeTasks={go(onSeeTasks)}
               />
               <InlineNote>{t('workflowExecution.close.archiveNote')}</InlineNote>
+              <DiscardedWorkDeleted items={discarded.data?.items ?? []} />
             </>
           ),
           footer: (
@@ -681,5 +690,43 @@ function CloseFacts({
         </section>
       ) : null}
     </>
+  );
+}
+
+const DISCARDED_SHOWN = 3;
+
+/**
+ * The agents' discarded work a successful Close deletes for good (ADR 0037), restore requested
+ * included: one line, the first few named, the rest counted. Nothing when there is none.
+ */
+function DiscardedWorkDeleted({ items }: { readonly items: readonly DiscardedWork[] }) {
+  const { t } = useTranslation();
+  if (items.length === 0) {
+    return null;
+  }
+
+  const named = items.slice(0, DISCARDED_SHOWN).map((item) =>
+    t('workflowExecution.close.discardedWorkItem', {
+      subject:
+        item.subject.kind === 'task'
+          ? item.subject.taskId
+          : t('workflowExecution.close.discardedWorkSpecification'),
+      step: item.stepTitle,
+      attempt: item.attempt,
+      count: item.count,
+    }),
+  );
+  const more = items.length - named.length;
+
+  return (
+    <InlineNote tone="attention" icon="trash" data-close-discarded-work={items.length}>
+      {t('workflowExecution.close.discardedWork', {
+        count: items.length,
+        list: [
+          ...named,
+          ...(more > 0 ? [t('workflowExecution.work.more', { count: more })] : []),
+        ].join(', '),
+      })}
+    </InlineNote>
   );
 }

@@ -3,6 +3,7 @@ import { assertOwner } from '../../operations/actors';
 import { loadSubject, ofSubject } from '../../operations/loaded-execution';
 import type { OwnerActor, WorkflowSubject } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
+import { workSnapshotOf } from '../journal/model';
 import { listRefs, planRestore, readRef, updateRefs } from './git';
 import { workflowSubjectOf, type WorkSnapshotManifest } from './manifest';
 import { readOwnSnapshot } from './runner';
@@ -30,6 +31,13 @@ export type DiscardedWorkRestore =
   | { readonly kind: 'requested' }
   | {
       readonly kind: 'unavailable';
+      /**
+       * Why: the step is not the next one to start (`not-next-step`), the run cannot be read
+       * (`run-unreadable`), other discarded work of the subject is restored at the next start
+       * already (`restore-waiting`), or the files cannot come back without a merge (`files`,
+       * naming `paths`).
+       */
+      readonly reason: 'not-next-step' | 'run-unreadable' | 'restore-waiting' | 'files';
       readonly code: string;
       readonly message: string;
       readonly paths?: readonly string[];
@@ -73,12 +81,28 @@ async function rootOf(
   return workspaceId === undefined ? undefined : dependencies.work!.root(workspaceId);
 }
 
-async function listLocated(root: string, specId: string): Promise<readonly Located[]> {
+/**
+ * The refs of a Specification's discarded work whose discard finished: the discarding attempt's
+ * `work-snapshot` post action is `done` and names this snapshot. A ref published by a discard that
+ * has not cleaned its files yet (or whose clean failed and waits for a retry) is not discarded work
+ * yet: its files are still in the checkout and held, so it is neither listed nor restored nor
+ * dropped.
+ */
+async function listLocated(
+  dependencies: Pick<AgentAttemptDependencies, 'journal'>,
+  root: string,
+  specId: string,
+): Promise<readonly Located[]> {
   const located: Located[] = [];
   for (const state of ['discarded', 'restore-requested'] as const) {
     for (const row of await listRefs(root, `${WORK_REF_ROOT}/${state}/${specId}/`)) {
       const parsed = parseWorkRef(row.ref);
       if (parsed === undefined) {
+        continue;
+      }
+
+      const journal = await dependencies.journal.read(parsed.attemptId).catch(() => undefined);
+      if (journal === undefined || workSnapshotOf(journal)?.sha !== row.sha) {
         continue;
       }
 
@@ -124,6 +148,7 @@ async function restoreOptionOf(
   if (waiting !== undefined) {
     return {
       kind: 'unavailable',
+      reason: 'restore-waiting',
       code: 'WORKFLOW_WORK_RESTORE_REFUSED',
       message: `Other discarded work of${ofSubject(subject)} is restored at the next start already; drop it first.`,
     };
@@ -135,6 +160,7 @@ async function restoreOptionOf(
     if (position.state !== 'ready' || position.step !== entry.manifest.step) {
       return {
         kind: 'unavailable',
+        reason: 'not-next-step',
         code: 'WORKFLOW_POSITION_INVALID',
         message: `The work comes back at a start of "${entry.manifest.stepTitle}", which is not the next step to start${ofSubject(subject)}.`,
       };
@@ -142,6 +168,7 @@ async function restoreOptionOf(
   } catch {
     return {
       kind: 'unavailable',
+      reason: 'run-unreadable',
       code: 'WORKFLOW_POSITION_INVALID',
       message: `The run${ofSubject(subject)} cannot be read; the work stays discarded.`,
     };
@@ -163,6 +190,7 @@ async function restoreOptionOf(
 
     return {
       kind: 'unavailable',
+      reason: 'files',
       code: error.code,
       message: error.message,
       ...(paths !== undefined && paths.length > 0 ? { paths } : {}),
@@ -172,7 +200,7 @@ async function restoreOptionOf(
 
 /** The discarded work of a Specification, newest first; none with Git off. Lock-free. */
 export async function listDiscardedWork(
-  dependencies: Pick<AgentAttemptDependencies, 'work' | 'workflow'>,
+  dependencies: Pick<AgentAttemptDependencies, 'work' | 'workflow' | 'journal'>,
   specId: string,
 ): Promise<readonly DiscardedWork[]> {
   const root = await rootOf(dependencies, specId);
@@ -180,7 +208,7 @@ export async function listDiscardedWork(
     return [];
   }
 
-  const located = await listLocated(root, specId);
+  const located = await listLocated(dependencies, root, specId);
   const listed: DiscardedWork[] = [];
   for (const entry of located) {
     const paths = entry.manifest.paths.map((path) => path.path).sort();
@@ -209,10 +237,15 @@ export interface DiscardedWorkInput {
   readonly attemptId: string;
   /** Only the owner restores or drops discarded work. */
   readonly actor: OwnerActor;
+  /**
+   * The subject the request is made on (a Task's page): work of another subject is not found there.
+   * Absent: any subject of the Specification.
+   */
+  readonly subject?: WorkflowSubject;
 }
 
 async function locate(
-  dependencies: Pick<AgentAttemptDependencies, 'work'>,
+  dependencies: Pick<AgentAttemptDependencies, 'work' | 'journal'>,
   input: DiscardedWorkInput,
 ): Promise<{ readonly entry: Located | undefined; readonly all: readonly Located[] }> {
   if (!UUID.test(input.attemptId)) {
@@ -227,9 +260,19 @@ async function locate(
     );
   }
 
-  const all = await listLocated(root, input.specId);
+  const all = await listLocated(dependencies, root, input.specId);
 
-  return { entry: all.find((candidate) => candidate.manifest.attemptId === input.attemptId), all };
+  const entry = all.find((candidate) => candidate.manifest.attemptId === input.attemptId);
+  const subject = entry === undefined ? undefined : workflowSubjectOf(entry.manifest);
+  const elsewhere =
+    input.subject !== undefined &&
+    subject !== undefined &&
+    (input.subject.kind !== subject.kind ||
+      (input.subject.kind === 'task' &&
+        subject.kind === 'task' &&
+        input.subject.taskId !== subject.taskId));
+
+  return { entry: elsewhere ? undefined : entry, all };
 }
 
 function notFound(input: DiscardedWorkInput): never {
@@ -351,35 +394,4 @@ export async function dropDiscardedWork(
 
     return { attemptId: input.attemptId, sha: entry.sha };
   });
-}
-
-/**
- * Close of a Specification: its discarded work is deleted once the Close succeeded (ADR 0037).
- * Returns the snapshots deleted. Never throws: a ref left behind is listed and can be dropped.
- */
-export async function deleteDiscardedWorkOf(
-  dependencies: Pick<AgentAttemptDependencies, 'work'>,
-  specId: string,
-): Promise<readonly string[]> {
-  try {
-    const root = await rootOf(dependencies, specId);
-    if (root === undefined) {
-      return [];
-    }
-
-    const located = await listLocated(root, specId);
-    if (located.length === 0) {
-      return [];
-    }
-
-    await updateRefs(
-      root,
-      located.map((entry) => ({ kind: 'delete' as const, ref: entry.ref, sha: entry.sha })),
-      'nevo: specification closed',
-    );
-
-    return located.map((entry) => entry.sha);
-  } catch {
-    return [];
-  }
 }

@@ -47,6 +47,7 @@ export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
   handoff: 'Handoff from the previous step',
   'previous-attempt': "This step's previous attempt",
   continuation: 'Continuing interrupted work',
+  'restored-work': 'Restored work',
   'task-context': 'Task context',
   documents: 'Documents',
   'document-registration': 'Registering a document',

@@ -70,7 +70,7 @@ async function openRowMenu(canvasElement: HTMLElement) {
 async function findDiscarded(canvasElement: HTMLElement) {
   const now = await findNowBlock(canvasElement);
 
-  return within(now).findByRole('region', { name: /Discarded work|Odrzucona praca/ }, wait);
+  return within(now).findByRole('region', { name: /Discarded work|Porzucona praca/ }, wait);
 }
 
 /** A held suspension's `⋯`: Discard work and suspend…, available. */
@@ -119,7 +119,7 @@ export const HeldDiscardDialogPolish: Story = {
   args: { locale: 'pl' },
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    const item = await within(menu).findByRole('menuitem', { name: 'Odrzuć pracę i wstrzymaj…' });
+    const item = await within(menu).findByRole('menuitem', { name: 'Porzuć pracę i wstrzymaj…' });
     await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
     await userEvent.click(item);
     await within(document.body).findByRole('alertdialog', {}, wait);
@@ -151,14 +151,20 @@ export const SwitchDiscardMenu: Story = {
   },
 };
 
-/** Switch agent… in its discard mode: the five files are discarded, recoverable, not committed. */
+/**
+ * Switch agent… in its discard mode: the agent's three files are discarded, recoverable; SpecFlow's
+ * two documents are committed, so they are neither counted nor listed as discarded.
+ */
 export const SwitchDiscardDialog: Story = {
   args: stoppedAtLimit,
   play: async ({ canvasElement }) => {
     const dialog = await openSwitchDiscard(canvasElement);
     await expect(
-      await within(dialog).findByText('Discard 5 changed files.', {}, wait),
+      await within(dialog).findByText('Discard 3 changed files.', {}, wait),
     ).toBeVisible();
+    await userEvent.click(within(dialog).getByText(/^Details/));
+    await expect(within(dialog).getByText('src/auth/state.ts')).toBeVisible();
+    await expect(within(dialog).queryByText(/task\.md$/)).toBeNull();
   },
 };
 
@@ -216,6 +222,7 @@ export const RestoreRequested: Story = {
 
 const refused = discarded({
   kind: 'unavailable',
+  reason: 'files',
   code: 'WORKFLOW_WORK_RESTORE_REFUSED',
   message: 'display only',
   paths: ['src/auth/state.ts'],
@@ -235,6 +242,40 @@ export const RestoreRefused: Story = {
     await expect(within(menu).getByRole('menuitem', { name: /Restore/ })).toHaveAttribute(
       'data-disabled',
     );
+  },
+};
+
+/**
+ * Another discard of the same Task is restored at the next start already: Restore of this one says
+ * why it waits and what to do, without a code.
+ */
+export const RestoreWaiting: Story = {
+  args: {
+    scenario: 'interrupted-committed',
+    work: {
+      interruptedDiscard: true,
+      discarded: [
+        discarded({
+          kind: 'unavailable',
+          reason: 'restore-waiting',
+          code: 'WORKFLOW_WORK_RESTORE_REFUSED',
+          message: 'display only',
+        }),
+        {
+          ...discarded({ kind: 'requested' }),
+          attemptId: '5b0e7c1a-3d2f-4e8a-9b6c-1f2e3d4c5b6a',
+          attempt: 1,
+          at: '2026-12-15T10:05:00Z',
+          paths: ['src/auth/refresh.ts'],
+          count: 1,
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const section = await findDiscarded(canvasElement);
+    await expect(within(section).getByText(/only one can\. Drop that one/)).toBeVisible();
+    await expect(section).not.toHaveTextContent(/WORKFLOW_/);
   },
 };
 

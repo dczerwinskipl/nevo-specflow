@@ -129,7 +129,7 @@ function DiscardedWorkRow({
           busy: restoring,
           disabled: busy || restore.kind === 'unavailable',
           ...(restore.kind === 'unavailable'
-            ? { inMenu: true, hint: restoreUnavailableHint(t, restore.code) }
+            ? { inMenu: true, hint: restoreUnavailableHint(t, restore) }
             : {}),
         };
   const commands: RowCommand[] = [
@@ -174,7 +174,7 @@ function DiscardedWorkRow({
         {restore.kind === 'requested'
           ? t('workflowExecution.work.discarded.requested', { step: item.stepTitle })
           : restore.kind === 'unavailable'
-            ? restoreUnavailableText(t, restore)
+            ? restoreUnavailableText(t, restore, item.stepTitle)
             : t('workflowExecution.work.discarded.kept')}
       </Typography>
     </li>
@@ -185,23 +185,43 @@ type Unavailable = Extract<DiscardedWork['restore'], { kind: 'unavailable' }>;
 type T = TFunction;
 
 /** Why Restore cannot apply now, short, on the disabled `⋯` item's second line. */
-function restoreUnavailableHint(t: T, code: string): string {
-  return code === 'WORKFLOW_WORK_RESTORE_REFUSED'
-    ? t('workflowExecution.work.restoreHint.refused')
-    : t('workflowExecution.work.restoreHint.other');
+function restoreUnavailableHint(t: T, restore: Unavailable): string {
+  switch (restore.reason) {
+    case 'files':
+      return t('workflowExecution.work.restoreHint.files');
+    case 'not-next-step':
+      return t('workflowExecution.work.restoreHint.notNextStep');
+    case 'restore-waiting':
+      return t('workflowExecution.work.restoreHint.restoreWaiting');
+    case 'run-unreadable':
+      return t('workflowExecution.work.restoreHint.runUnreadable');
+  }
 }
 
-/** Why Restore cannot apply now, in the row, naming the files when the refusal does. */
-function restoreUnavailableText(t: T, restore: Unavailable): string {
-  const paths = restore.paths ?? [];
-  if (restore.code === 'WORKFLOW_WORK_RESTORE_REFUSED') {
-    return paths.length > 0
-      ? t('workflowExecution.work.restoreRefused.paths', {
-          paths: paths.slice(0, SHOWN).join(', '),
-          count: paths.length,
-        })
-      : t('workflowExecution.work.restoreRefused.body');
-  }
+/**
+ * Why Restore cannot apply now, in the row: what blocks it, why, and what to do, naming the files
+ * when the refusal does.
+ */
+function restoreUnavailableText(t: T, restore: Unavailable, step: string): string {
+  switch (restore.reason) {
+    case 'files': {
+      const paths = restore.paths ?? [];
 
-  return t('workflowExecution.work.restoreRefused.other', { code: restore.code });
+      return paths.length > 0
+        ? t('workflowExecution.work.restoreRefused.paths', {
+            paths: paths.slice(0, SHOWN).join(', '),
+            count: paths.length,
+          })
+        : restore.code === 'WORKFLOW_WORK_RESTORE_REFUSED'
+          ? t('workflowExecution.work.restoreRefused.body')
+          : t('workflowExecution.work.restoreRefused.engine', { message: restore.message });
+    }
+
+    case 'not-next-step':
+      return t('workflowExecution.work.restoreRefused.notNextStep', { step });
+    case 'restore-waiting':
+      return t('workflowExecution.work.restoreRefused.restoreWaiting');
+    case 'run-unreadable':
+      return t('workflowExecution.work.restoreRefused.runUnreadable');
+  }
 }

@@ -877,9 +877,11 @@ function services(
               paths: [...INTERRUPT_PATHS],
               count: INTERRUPT_PATHS.length,
               digest: 'a'.repeat(64),
+              // Only the agent's own files are discarded; SpecFlow's documents are committed.
               discard: work.switchDiscard ?? {
                 kind: 'available' as const,
-                count: INTERRUPT_PATHS.length,
+                count: AGENT_FILES.length,
+                paths: [...AGENT_FILES].sort(),
               },
             },
             successor: { step: 'implement', agent: agentOptions.fresh },
@@ -887,7 +889,13 @@ function services(
         : never(),
     interruptAgentExecution: never,
     checkHeldSuspensionDiscard: () =>
-      Promise.resolve(work.heldDiscard ?? { kind: 'available' as const, count: 2 }),
+      Promise.resolve(
+        work.heldDiscard ?? {
+          kind: 'available' as const,
+          count: AGENT_FILES.length,
+          paths: [...AGENT_FILES].sort(),
+        },
+      ),
     listDiscardedWork: () => Promise.resolve({ items: [...(work.discarded ?? [])] }),
     restoreDiscardedWork: never,
     dropDiscardedWork: never,

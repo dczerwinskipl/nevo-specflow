@@ -672,6 +672,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     await run(options, 'change', async ({ engine }) => {
       const result = await restoreDiscardedWork(await openAgentAttempts(engine), {
         specId,
+        ...subjectFilter(subjectOf(specId, options)),
         attemptId: options.attemptId,
         actor: owner(),
       });
@@ -695,6 +696,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       await run(options, 'change', async ({ engine }) => {
         const result = await dropDiscardedWork(await openAgentAttempts(engine), {
           specId,
+          ...subjectFilter(subjectOf(specId, options)),
           attemptId: options.attemptId,
           actor: owner(),
           ...(options.yes === true ? { confirmDestructive: true } : {}),
@@ -727,4 +729,9 @@ async function archetypeOf(
   }
 
   return found.specification.archetype.id;
+}
+
+/** `--task`: the work must be that Task's; without it, any subject of the Specification. */
+function subjectFilter(subject: WorkflowSubject): { readonly subject?: WorkflowSubject } {
+  return subject.kind === 'task' ? { subject } : {};
 }

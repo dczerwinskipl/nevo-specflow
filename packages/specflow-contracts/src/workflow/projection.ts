@@ -1705,7 +1705,8 @@ export type FirstStepNotStarted = Static<typeof FirstStepNotStartedSchema>;
  * The agent attempt the owner interrupted (ADR 0036), while the run rests ready at its step and the
  * next attempt of that step would continue it: who worked on it, when it was interrupted and where
  * the commit of its work stands (`none`: Git off; `pending`, `committed` with its `sha` and how many
- * of its `files` are the agent's, or `failed` with its `code`: Retry commit). `by: owner`: the owner
+ * of its `files` are the agent's, or `failed` with its `code`: Retry commit, or Retry discard while
+ * the `action` that waits is a discard's `work-snapshot`). `by: owner`: the owner
  * committed its work during recovery after its own commit failed (ADR 0029, never automatic).
  */
 export const InterruptedAttemptSchema = Type.Object(
@@ -1723,6 +1724,11 @@ export const InterruptedAttemptSchema = Type.Object(
       files: Type.Optional(Type.Integer({ minimum: 0 })),
       code: Type.Optional(Type.String()),
       by: Type.Optional(Type.Literal('owner')),
+      /**
+       * `pending` or `failed`: the post action that waits: a discard's `work-snapshot` (its retry
+       * discards again) before the `attempt-commit`.
+       */
+      action: Type.Optional(literals(['work-snapshot', 'attempt-commit'] as const)),
     }),
   },
   { additionalProperties: false },

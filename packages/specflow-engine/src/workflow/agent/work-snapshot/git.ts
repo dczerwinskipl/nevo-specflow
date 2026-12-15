@@ -45,6 +45,7 @@ const SNAPSHOT_IDENTITY = { name: 'Nevo SpecFlow', email: 'specflow@nevo.invalid
 
 export type WorkPathCause =
   | 'changed'
+  | 'not-a-file'
   | 'symbolic-link'
   | 'submodule'
   | 'filter'
@@ -57,6 +58,7 @@ export type WorkPathCause =
 
 const CAUSES: Readonly<Record<WorkPathCause, string>> = {
   changed: 'changed since the agent stopped',
+  'not-a-file': 'a directory or other entry that is not a file',
   'symbolic-link': 'a symbolic link',
   submodule: 'a submodule',
   filter: 'a file under a Git filter (for example LFS)',
@@ -266,7 +268,7 @@ export async function preflightWorkSnapshot(
     ) {
       causes.set(entry.path, 'submodule');
     } else if (stat !== undefined && !stat.isFile()) {
-      causes.set(entry.path, 'submodule');
+      causes.set(entry.path, 'not-a-file');
     } else if ((index.get(entry.path) ?? []).some((row) => row.stage !== 0)) {
       causes.set(entry.path, 'unmerged');
     } else if ((await fileSha256(absolute)) !== entry.sha256) {
@@ -394,6 +396,10 @@ export interface WrittenSnapshot {
  * Builds the snapshot commit S of `paths` (checked by {@link preflightWorkSnapshot}) on top of HEAD:
  * its first parent is the base B, its second a commit of the files' index entries (staged state),
  * its tree B with the files' raw bytes. Writes objects only; the same files and date give the same S.
+ *
+ * Each blob is written from the one buffer whose sha256 was checked against the judged hash, so S
+ * holds exactly the bytes its manifest names; a file written meanwhile refuses (`changed`) before
+ * any ref exists.
  */
 export async function buildWorkSnapshot(
   root: string,
@@ -405,27 +411,36 @@ export async function buildWorkSnapshot(
   const names = paths.map((entry) => entry.path);
   const head = await lsTree(root, base, names);
   const index = await lsFiles(root, names);
-  const present = paths.filter((entry) => entry.sha256 !== null).map((entry) => entry.path);
   const raw = new Map<string, string>();
-  for (const group of chunks(present)) {
-    const lines = (
-      await write(root, [
-        '-c',
-        'core.autocrlf=false',
-        '-c',
-        'core.safecrlf=false',
-        'hash-object',
-        '-w',
-        '--no-filters',
-        '--',
-        ...group,
-      ])
-    )
-      .trim()
-      .split('\n');
-    group.forEach((path, position) => raw.set(path, lines[position]!.trim()));
+  const changed = new Map<string, WorkPathCause>();
+  for (const entry of paths.filter((candidate) => candidate.sha256 !== null)) {
+    const bytes = await retryTransientFs(() => readFile(join(root, entry.path))).catch(
+      () => undefined,
+    );
+    if (bytes === undefined || createHash('sha256').update(bytes).digest('hex') !== entry.sha256) {
+      changed.set(entry.path, 'changed');
+      continue;
+    }
+
+    // `--stdin` with `--no-filters`: exactly these bytes, whatever the path's attributes.
+    const oid = await write(root, ['hash-object', '-w', '--no-filters', '--stdin'], {
+      stdin: bytes,
+    });
+    raw.set(entry.path, oid.trim());
   }
 
+  if (changed.size > 0) {
+    throw workPathsRefusal(
+      'WORKFLOW_WORK_UNSUPPORTED',
+      "SpecFlow cannot secure these files of the agent's work exactly",
+      changed,
+      'Nothing was secured or cleaned. Undo the change and try again, or commit the work instead.',
+    );
+  }
+
+  // The executable bit counts only where Git reads it (`core.fileMode`, never on Windows).
+  const fileMode = await executeGit(root, ['config', '--bool', 'core.filemode']);
+  const readsMode = process.platform !== 'win32' && fileMode.stdout.trim() !== 'false';
   const work = new Map<string, { mode: string; oid: string } | undefined>();
   const manifestPaths: WorkSnapshotPath[] = [];
   for (const entry of paths) {
@@ -437,8 +452,7 @@ export async function buildWorkSnapshot(
     }
 
     const known = index.get(entry.path)?.[0]?.mode ?? head.get(entry.path)?.mode;
-    const executable =
-      process.platform !== 'win32' && ((await lstat(join(root, entry.path))).mode & 0o111) !== 0;
+    const executable = readsMode && ((await lstat(join(root, entry.path))).mode & 0o111) !== 0;
     const mode = executable ? '100755' : known === '100755' ? '100755' : '100644';
     work.set(entry.path, { mode, oid });
     manifestPaths.push({ path: entry.path, sha256: entry.sha256, mode });

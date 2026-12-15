@@ -744,7 +744,11 @@ describe('a suspension that waits for the owner', () => {
     renderNow('suspension-held', {
       confirmResult,
       checkHeldSuspensionDiscard: vi.fn(() =>
-        Promise.resolve({ kind: 'available' as const, count: 2 }),
+        Promise.resolve({
+          kind: 'available' as const,
+          count: 2,
+          paths: ['src/auth/refresh.ts', 'src/auth/state.ts'],
+        }),
       ),
     });
 
@@ -758,6 +762,9 @@ describe('a suspension that waits for the owner', () => {
     fireEvent.click(item);
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toContain('2 changed files are set back to the last commit');
+    // Only the files the discard sets back: never SpecFlow's documents, which are committed.
+    expect(dialog.textContent).toContain('src/auth/state.ts');
+    expect(dialog.textContent).not.toContain('task.md');
     expect(dialog.textContent).toContain('Recoverable');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Discard and suspend' }));
 
@@ -848,6 +855,7 @@ describe('discarded work', () => {
           items: [
             item({
               kind: 'unavailable',
+              reason: 'files',
               code: 'WORKFLOW_WORK_RESTORE_REFUSED',
               message: 'display only',
               paths: ['src/auth/state.ts'],

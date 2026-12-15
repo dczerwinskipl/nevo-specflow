@@ -18,6 +18,8 @@ import {
   openSpecFlowEngine,
   resolveSpecification,
   withCheckoutQuiescence,
+  listDiscardedWork,
+  openAgentAttempts,
   type CreateSpecificationRequest,
   type DiscoveredSpecification,
   type SpecFlowEngine,
@@ -37,7 +39,7 @@ import {
 } from './close-preview';
 import { runExecution } from '../execution-session';
 import { localOwner } from '../local-actor';
-import { abandonLines } from '../workflow/present';
+import { abandonLines, discardedWorkCloseLines } from '../workflow/present';
 
 export interface SpecsCommandContext extends Partial<
   Omit<DocumentsCommandContext, 'cwd' | 'stdout'>
@@ -383,6 +385,13 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
               plan.merge.reason === 'git-off'
             ) {
               withoutGitLines(plan.merge.checkout).forEach(stderrOf(context));
+            }
+
+            // The agents' discarded work Close deletes for good (ADR 0037), named before it.
+            if (!options.json) {
+              discardedWorkCloseLines(
+                await listDiscardedWork(await openAgentAttempts(engine), specId).catch(() => []),
+              ).forEach(stderrOf(context));
             }
           },
           specId,

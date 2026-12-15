@@ -78,18 +78,28 @@ export function SwitchDetails({
   readonly discard?: boolean;
 }) {
   const { t } = useTranslation();
-  const files = option.work === 'commit' ? option.paths : [];
+  // A discard sets back only the agent's own files (the check lists them); SpecFlow's documents
+  // are committed in any case, so they are never listed as discarded.
+  const listed =
+    option.work !== 'commit'
+      ? undefined
+      : discard
+        ? option.discard?.kind === 'available'
+          ? { paths: option.discard.paths, count: option.discard.count }
+          : undefined
+        : { paths: option.paths, count: option.count };
+  const files = listed?.paths ?? [];
   if (files.length === 0 && notes.length === 0) {
     return null;
   }
 
   const parts = [
-    ...(option.work === 'commit'
-      ? [t('switchAgent.dialog.detailsFiles', { count: option.count })]
+    ...(listed !== undefined
+      ? [t('switchAgent.dialog.detailsFiles', { count: listed.count })]
       : []),
     ...(notes.length > 0 ? [t('switchAgent.dialog.detailsNotes', { count: notes.length })] : []),
   ].join(' · ');
-  const more = option.work === 'commit' ? option.count - Math.min(files.length, SHOWN_FILES) : 0;
+  const more = listed !== undefined ? listed.count - Math.min(files.length, SHOWN_FILES) : 0;
 
   return (
     <details className="group grid gap-2 text-body-sm">
@@ -363,9 +373,11 @@ export function SwitchState({
   if (interrupted && commit?.state === 'failed') {
     return (
       <InlineNote tone="danger" icon={productIcons.commit} role="alert">
-        {discard
+        {discard && commit.action === 'work-snapshot'
           ? t('switchAgent.dialog.discardFailedAfterInterrupt', { attempt, code: commit.code })
-          : t('switchAgent.dialog.commitFailedAfterInterrupt', { attempt, code: commit.code })}
+          : discard
+            ? t('switchAgent.dialog.recordsFailedAfterInterrupt', { attempt, code: commit.code })
+            : t('switchAgent.dialog.commitFailedAfterInterrupt', { attempt, code: commit.code })}
       </InlineNote>
     );
   }

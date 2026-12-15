@@ -78,14 +78,26 @@ undone.
    `refs/nevo/discarded/<specId>/<task/<taskId>|specification>/<attemptId>`. Only then are the
    files cleaned: each must still hold its secured bytes or already be clean, and HEAD's entries
    for them must still be B's (else the snapshot fails and nothing is touched). Index entries are
-   set from B, tracked files checked out, new files removed, and the result verified clean.
+   set from B, tracked files checked out, new files removed, and the result verified clean. Each
+   blob is written from the same bytes whose hash was checked against the judged content, so S
+   holds exactly what its manifest names. The executable bit is recorded only where Git reads it
+   (`core.fileMode`, never on Windows). Ignored files are neither secured nor cleaned: only the
+   agent's declared files are touched.
+   The work counts as discarded only once this action is `done`: a ref published by a snapshot
+   whose clean has not finished (a crash, or a failed clean waiting for Retry) is not listed, and
+   Restore and Drop do not act on it.
 7. **The commit that follows** is the attempt commit of the records only, labelled
    ` <outcome>, work discarded`, with `Nevo-Work: discard` and `Nevo-Snapshot: <S>`.
 8. **Restore.** The owner's Restore moves the ref to `refs/nevo/restore-requested/...`; nothing in
    the checkout changes then. The files come back at the next fresh agent start of that step,
    inside the start's lock and checkout lease, before the agent runs, and the new attempt journal
    records them as `inherited`, so the clean-baseline check accepts them and the new attempt owns
-   them at finish. Restore applies only when it needs no merge:
+   them at finish. Its attempt commit carries `Nevo-Inherited: <attempt id>`, and its brief names
+   the restored files and the tier and says they are unfinished and unverified (a prior attempt's
+   discarded work then reads as restored, never as simply discarded). Every refusal of the start
+   runs before the files are written: the restore plan, the baseline (judged with the files as
+   they come back), the owner's workflow state, the agent context and the store's write admission.
+   Restore applies only when it needs no merge:
    - tier A: HEAD is B;
    - tier B: HEAD moved, but no discarded file changed between B and HEAD.
 
@@ -94,9 +106,21 @@ undone.
    dirty or collides by case also refuses. A Restore is refused while the run is not ready at that
    step, or while another Restore of the subject waits.
 
-9. **Drop** deletes the ref (`--yes` / `confirmDestructive` required). **Close** deletes the
-   Specification's discarded refs after a successful Close only. Cancel and abandon have no Git
-   effect on them.
+   **Residual window.** The files are written last in the start, but before the start's own store
+   write and the new attempt's journal. A crash (or a store write that fails) in between leaves the
+   files restored while the ref still says `restore-requested`. Nothing is lost: the ref keeps the
+   snapshot, and a later fresh start of the step counts files that already hold their restored
+   bytes as clean. When the store write did happen, the attempt is active without `inherited`; its
+   start's Session continues it and the restored files are refused as an unattributed baseline
+   until the owner commits or reverts them. There is no hold or recovery command for this
+   applied-but-unbound restore (an accepted limitation of #328's first step). A crash after the
+   journal recorded the restore and before the ref was deleted is settled by the next fresh start,
+   which finds the attempt that inherited the snapshot and only deletes the ref.
+
+9. **Drop** deletes the ref (`--yes` / `confirmDestructive` required); asked on a Task, only that
+   Task's work is found. **Close** deletes the Specification's discarded refs (restore requested
+   included) after a successful Close only; its preview names them, with their count, before the
+   Close. Cancel and abandon have no Git effect on them.
 10. **Refs.** Every move and deletion is one `git update-ref --stdin` transaction with the expected
     old value. Objects reachable from the refs are never pruned. SpecFlow never pushes them; a
     `--mirror` push would carry `refs/nevo/*`.

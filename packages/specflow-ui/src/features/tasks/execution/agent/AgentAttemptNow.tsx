@@ -535,9 +535,11 @@ function useAgentAttemptNowParts({
       agentOf(interruptedAttempt.provider, '', interruptedAttempt.model),
     ).provider;
     const sha = commit.sha?.slice(0, 7) ?? '';
-    // A discard (ADR 0037): the agent's files are kept aside, SpecFlow's records committed.
+    // A discard (ADR 0037): the agent's files are discarded (recoverable), SpecFlow's records
+    // committed. Its snapshot runs first: while that waits, its retry discards again.
     const discarded = interruptedAttempt.work === 'discard';
-    const workLine = discarded ? (
+    const discardWaits = discarded && commit.action === 'work-snapshot';
+    const workLine = discardWaits ? (
       commit.state === 'pending' ? (
         t('switchAgent.ready.discardPending')
       ) : commit.state === 'failed' ? (
@@ -549,6 +551,16 @@ function useAgentAttemptNowParts({
       ) : (
         t('switchAgent.ready.discarded')
       )
+    ) : discarded && commit.state === 'committed' ? (
+      t('switchAgent.ready.discarded')
+    ) : discarded && commit.state === 'failed' ? (
+      <Trans
+        i18nKey="switchAgent.ready.recordsCommitFailed"
+        values={{ code: commit.code ?? '' }}
+        components={{ code: CODE }}
+      />
+    ) : discarded && commit.state === 'pending' ? (
+      t('switchAgent.ready.recordsPending')
     ) : commit.state === 'committed' && commit.by === 'owner' ? (
       <Trans
         i18nKey="switchAgent.ready.committedByOwner"
@@ -594,9 +606,11 @@ function useAgentAttemptNowParts({
             </span>{' '}
             {workLine}{' '}
             {commit.state === 'failed' || commit.state === 'pending'
-              ? discarded
+              ? discardWaits
                 ? t('switchAgent.ready.runWaitsDiscard', { attempt: interruptedAttempt.attempt })
-                : t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
+                : discarded
+                  ? t('switchAgent.ready.runWaitsRecords', { attempt: interruptedAttempt.attempt })
+                  : t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
               : t('switchAgent.ready.next')}
           </InlineNote>
           {/* Retry commit leads; the owner's own commit (ADR 0029's recovery) is in the ⋯. */}
@@ -606,7 +620,9 @@ function useAgentAttemptNowParts({
                 commands={[
                   {
                     id: 'retry-commit',
-                    label: t('switchAgent.ready.retryCommit'),
+                    label: discardWaits
+                      ? t('switchAgent.ready.retryDiscard')
+                      : t('switchAgent.ready.retryCommit'),
                     icon: productIcons.commit,
                     onPress: () =>
                       commands.retryCommit.mutate({

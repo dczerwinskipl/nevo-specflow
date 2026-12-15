@@ -3411,7 +3411,16 @@
         "copyCommand": "Copy command",
         "unnamedSpecification": "another specification ({{id}})"
       },
-      "refusedByCommits": "{{title}} cannot close yet"
+      "refusedByCommits": "{{title}} cannot close yet",
+      "discardedWork_one": "Close deletes the discarded work of {{count}} agent attempt for good: {{list}}.",
+      "discardedWork_few": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "discardedWork_many": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "discardedWork_other": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "discardedWorkItem_one": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} file)",
+      "discardedWorkItem_few": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "discardedWorkItem_many": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "discardedWorkItem_other": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "discardedWorkSpecification": "specification"
     },
     "abandon": {
       "action": "Abandon specification",
@@ -4031,8 +4040,10 @@
         "body_other": "Its {{count}} files are deleted for good and cannot be restored."
       },
       "restoreHint": {
-        "refused": "Files changed since",
-        "other": "Not available now"
+        "files": "Files changed since",
+        "notNextStep": "Not the step that starts next",
+        "restoreWaiting": "Another restore waits",
+        "runUnreadable": "The run cannot be read"
       },
       "restoreRefused": {
         "paths_one": "Cannot restore: {{paths}} changed since the discard, or has uncommitted changes. Restore never merges: undo those changes, or drop the work.",
@@ -4040,8 +4051,12 @@
         "paths_many": "Cannot restore: {{paths}} changed since the discard, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
         "paths_other": "Cannot restore: {{paths}} changed since the discard, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
         "body": "Cannot restore: its files changed since the discard. Restore never merges: undo those changes, or drop the work.",
-        "other": "Restore is not available now ({{code}})."
-      }
+        "engine": "Cannot restore now: {{message}}",
+        "notNextStep": "Cannot restore now: the work comes back when {{step}} starts, and {{step}} is not the step the run starts next. Restore it once the run is ready to start {{step}} again, or drop it.",
+        "restoreWaiting": "Cannot restore now: other discarded work here already comes back at the next start, and only one can. Drop that one (or let it come back first), then restore this.",
+        "runUnreadable": "Cannot restore now: SpecFlow cannot read this run, so it cannot tell when the work would come back. It stays discarded; repair the run record from Repository, then try again."
+      },
+      "discardCheckFailed": "Could not check the files: reopen the menu to check again."
     }
   },
   "taskOverview": {
@@ -4841,12 +4856,13 @@
       "consequenceDiscard_few": "Discard {{count}} changed files.",
       "consequenceDiscard_many": "Discard {{count}} changed files.",
       "consequenceDiscard_other": "Discard {{count}} changed files.",
-      "consequenceDiscardBody": "Attempt {{attempt}}’s files are set back to the last commit and kept aside: Restore brings them back when the step next starts, until you drop them or the Specification closes. SpecFlow’s documents are committed as usual.",
+      "consequenceDiscardBody": "Attempt {{attempt}}’s files are set back to the last commit and discarded; recoverable until the Specification closes: Restore brings them back when the step next starts, unless you drop them. SpecFlow’s documents are committed as usual.",
       "filesHeadingDiscard": "Files discarded (recoverable)",
       "discardWithoutStarting": "Discard without starting",
       "discardUnavailableTitle": "The work cannot be discarded now.",
       "startFailedDiscarded": "Attempt {{attempt}} ended and its work is discarded (recoverable with Restore), but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
-      "discardFailedAfterInterrupt": "Attempt {{attempt}} ended, but discarding its work failed ({{code}}): its files stay as they were, so no agent starts. Close this and use Retry commit on the step."
+      "discardFailedAfterInterrupt": "Attempt {{attempt}} ended, but discarding its work failed ({{code}}): its files stay as they were, so no agent starts. Close this and use Retry discard on the step.",
+      "recordsFailedAfterInterrupt": "Attempt {{attempt}} ended and its work is discarded, but committing SpecFlow’s records failed ({{code}}), so no agent starts. Close this and use Retry commit on the step."
     },
     "ready": {
       "title": "You interrupted attempt {{attempt}} by {{agent}}; it ended without a result.",
@@ -4863,10 +4879,14 @@
       "runWaits": "Run with agent waits until attempt {{attempt}}’s work is committed: Retry commit makes the commit again once you fix the cause; Commit as owner… commits the files yourself, as the recovery exception.",
       "retryCommit": "Retry commit",
       "commitAsOwner": "Commit as owner…",
-      "discarded": "Its work is discarded: kept aside, recoverable with Restore until the Specification closes.",
+      "discarded": "Its work is discarded; recoverable with Restore until the Specification closes.",
       "discardPending": "SpecFlow is discarding its work.",
       "discardFailed": "Discarding its work failed (<code>{{code}}</code>). Its files stay as they were, and no agent starts in this checkout until the discard is done.",
-      "runWaitsDiscard": "Run with agent waits until attempt {{attempt}}’s work is discarded: Retry commit runs the discard again once you fix the cause."
+      "runWaitsDiscard": "Run with agent waits until attempt {{attempt}}’s work is discarded: Retry discard runs the discard again once you fix the cause.",
+      "retryDiscard": "Retry discard",
+      "recordsPending": "Its work is discarded; SpecFlow is committing its records.",
+      "recordsCommitFailed": "Its work is discarded, but committing SpecFlow’s records failed (<code>{{code}}</code>).",
+      "runWaitsRecords": "Run with agent waits until attempt {{attempt}}’s records are committed: Retry commit makes the commit again once you fix the cause."
     },
     "history": {
       "continues": "Continues attempt {{attempt}}",
@@ -4879,7 +4899,7 @@
       "undelivered_few": "{{count}} messages of yours had not reached the agent",
       "undelivered_many": "{{count}} messages of yours had not reached the agent",
       "interrupted": "Interrupted by you",
-      "workDiscarded": "Work discarded: kept aside, recoverable"
+      "workDiscarded": "Work discarded; recoverable until the Specification closes"
     },
     "repository": {
       "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."

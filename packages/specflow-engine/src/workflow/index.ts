@@ -330,6 +330,7 @@ export {
 export type {
   DraftGateDescription,
   NotesGateDescription,
+  RestoredWork,
   StepContext,
   StepDescription,
   TransitionDescription,

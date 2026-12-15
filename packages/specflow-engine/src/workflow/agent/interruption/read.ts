@@ -392,6 +392,7 @@ export async function interruptedAttemptOf(
       ...(files !== undefined && sha !== undefined ? { files } : {}),
       ...(action?.state === 'failed' && failed?.code !== undefined ? { code: failed.code } : {}),
       ...(made?.by === 'owner' ? { by: 'owner' as const } : {}),
+      ...(action !== undefined && action.state !== 'done' ? { action: action.kind } : {}),
     },
   };
 }

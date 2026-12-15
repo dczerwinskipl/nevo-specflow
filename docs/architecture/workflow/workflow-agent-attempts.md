@@ -393,21 +393,29 @@ discard`; `discard` needs `confirmDestructive` (CLI `--yes`), else `WORKFLOW_INP
   `refs/nevo/discarded/<specId>/<task/<id>|specification>/<attemptId>` create-only, then
   `cleanWorkPaths`: refused `base-changed` when HEAD's entries moved, each file must hold its
   secured bytes or be clean already, index from HEAD, tracked files checked out, new files removed,
-  the result verified. An existing ref goes straight to the cleanup (a retry). The attempt commit
-  then commits the records only: label ` <outcome>, work discarded`, `Nevo-Work: discard`,
-  `Nevo-Snapshot`.
+  the result verified. Each blob comes from the buffer whose hash was checked; ignored files are
+  never secured or cleaned. An existing ref goes straight to the cleanup (a retry). The attempt
+  commit then commits the records only: label ` <outcome>, work discarded`, `Nevo-Work: discard`,
+  `Nevo-Snapshot`. The interrupted attempt's projection names the waiting action (`commit.action`),
+  so the UI offers Retry discard while the snapshot waits and Retry commit after it.
 - **Restore** (`restoreDiscardedWork`) moves the ref to `refs/nevo/restore-requested/...` (one
   `update-ref --stdin` transaction); refused when the run is not ready at the step
   (`WORKFLOW_POSITION_INVALID`), another Restore of the subject waits, or the plan fails. The next
   fresh agent start of that step (not a hand-over) applies it inside the start section, before the
   agent: `planRestore` (tier A: HEAD is the base; tier B: HEAD moved but none of the files did; both
   restore the files and their staged state; else `WORKFLOW_WORK_RESTORE_REFUSED` with the paths,
-  ref kept, nothing written), `applyRestore`, the new journal's `inherited` (accepted by the
-  clean-baseline check, owned by the new attempt at finish), then the ref is deleted.
+  ref kept, nothing written). Every other refusal of the start (baseline with the restored files,
+  owner state, agent context, write admission) runs first; `applyRestore` runs last, then the new
+  journal's `inherited` (accepted by the clean-baseline check, owned by the new attempt at finish,
+  `Nevo-Inherited` on its commit, the brief's "Restored work" section), then the ref is deleted.
+  ADR 0037 describes the residual window between the files and the journal.
 - **Drop** (`dropDiscardedWork`, `confirmDestructive`) deletes the ref; a successful Specification
-  Close deletes the Specification's discarded refs (`deleteDiscardedWorkRefs`). Listing
-  (`listDiscardedWork`) reads the refs and each snapshot's message. SpecFlow never pushes them; a
-  `--mirror` push would carry `refs/nevo/*`.
+  Close deletes the Specification's discarded refs (`deleteSpecificationWorkRefs`, the slice owns
+  the ref layout), and the Close preview names them. Listing (`listDiscardedWork`) reads the refs
+  and each snapshot's message, and only those whose discarding attempt's `work-snapshot` is done;
+  Restore and Drop act on no other. On a Task, Restore and Drop find only that Task's work. Why a
+  Restore is unavailable comes with a `reason` (`files`, `not-next-step`, `restore-waiting`,
+  `run-unreadable`). SpecFlow never pushes them; a `--mirror` push would carry `refs/nevo/*`.
 
 ### Stop, Return and Take over
 

@@ -205,7 +205,12 @@ export function useResumeBlockedByLimit(
 export type InterruptCommit =
   | { readonly state: 'secured' }
   | { readonly state: 'pending' }
-  | { readonly state: 'failed'; readonly code: string };
+  | {
+      readonly state: 'failed';
+      readonly code: string;
+      /** The post action that failed: a discard's `work-snapshot`, or the `attempt-commit`. */
+      readonly action: 'work-snapshot' | 'attempt-commit' | 'commit-execution-state';
+    };
 
 /**
  * Whether the interrupt secured attempt A's work (ADR 0036): the interrupt itself can succeed while
@@ -219,7 +224,7 @@ export function interruptCommitOf(
   // A discard secures the files first (`work-snapshot`), then commits SpecFlow's records.
   const failed = result.postActions.find((action) => action.status === 'failed');
   if (failed?.status === 'failed') {
-    return { state: 'failed', code: failed.code };
+    return { state: 'failed', code: failed.code, action: failed.action };
   }
 
   const commit = result.postActions.find((action) => action.action === 'attempt-commit');

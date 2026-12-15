@@ -459,13 +459,22 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           tags,
           summary: `List the agents' discarded work of a ${label}`,
           params,
+          querystring: Type.Object(
+            {
+              /** Every subject's of the Specification (what its Close deletes), not only this one's. */
+              all: Type.Optional(Type.Boolean()),
+            },
+            { additionalProperties: false },
+          ),
           response: { 200: DiscardedWorkListSchema, ...errors },
         },
       },
       refusing(async (request, reply) =>
-        reply
-          .code(200)
-          .send(toWire({ items: await execution().discardedWork(subjectOf(request)) })),
+        reply.code(200).send(
+          toWire({
+            items: await execution().discardedWork(subjectOf(request), request.query.all === true),
+          }),
+        ),
       ),
     );
 
@@ -487,6 +496,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           toWire(
             await execution().restoreDiscardedWork({
               specId: subjectOf(request).specId,
+              subject: subjectOf(request),
               attemptId: request.body.attemptId,
               actor: ownerActorOf(principal(request)),
             }),
@@ -513,6 +523,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           toWire(
             await execution().dropDiscardedWork({
               specId: subjectOf(request).specId,
+              subject: subjectOf(request),
               attemptId: request.body.attemptId,
               actor: ownerActorOf(principal(request)),
               confirmDestructive: request.body.confirmDestructive,

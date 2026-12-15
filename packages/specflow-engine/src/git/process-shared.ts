@@ -39,7 +39,7 @@ export type GitProcessEnvName =
 export interface GitProcessInput {
   readonly env?: Partial<Readonly<Record<GitProcessEnvName, string>>>;
   /** Written to the process's stdin, then closed (absent: no stdin). */
-  readonly stdin?: string;
+  readonly stdin?: string | Uint8Array;
 }
 
 /** Sanitizes Git discovery/config overrides for every Engine process. */

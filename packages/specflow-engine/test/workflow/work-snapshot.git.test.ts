@@ -6,7 +6,8 @@
 // keeping the work, when a file of it changed since. Drop deletes it. A snapshot that fails stops
 // the records commit until a retry secures the work.
 import { randomUUID } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
@@ -23,8 +24,20 @@ import {
   openAgentAttempts,
   restoreDiscardedWork,
   retryAgentAttemptCommit,
+  startAgentAttempt,
   type AgentAttemptDependencies,
 } from '../../src/testing';
+import { deleteSpecificationWorkRefs } from '../../src/workflow/agent/work-snapshot/close';
+import {
+  applyRestore,
+  buildWorkSnapshot,
+  cleanWorkPaths,
+  createRef,
+  fileSha256,
+  planRestore,
+  preflightWorkSnapshot,
+} from '../../src/workflow/agent/work-snapshot/git';
+import { discardedRefOf, readOwnSnapshot } from '../../src/workflow/agent/work-snapshot/runner';
 import {
   agentAttempt,
   attemptCommits,
@@ -288,8 +301,40 @@ it('runs nothing after a snapshot that failed: the records commit waits, and a r
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
   expect(refExists(refOf(spec, attempt.attemptId))).toBe(false);
 
-  // The owner undoes the edit; Retry secures the work, then commits the records.
+  // The owner undoes the edit. A crash after the ref was published, before its clean: the ref
+  // exists, the files are still dirty and the snapshot action is not done, so the work is not
+  // discarded yet: not listed, not restored, not dropped.
   await writeFile(join(root, 'src', 'app.ts'), HALF);
+  const journal = (await agent.journal.read(attempt.attemptId))!;
+  const declared = journal.postActions!.find((action) => action.kind === 'work-snapshot')!;
+  const built = await buildWorkSnapshot(
+    root,
+    {
+      version: 1,
+      disposition: 'discard',
+      specId: spec.specId,
+      subject: { kind: 'task', taskId: 'a' },
+      step: 'implement',
+      stepTitle: declared.stepTitle,
+      attempt: 1,
+      attemptId: attempt.attemptId,
+      ended: 'interrupted',
+      at: declared.snapshot!.at,
+    },
+    await preflightWorkSnapshot(root, declared.declared ?? []),
+  );
+  await createRef(root, discardedRefOf(journal), built.sha, 'test: published before the clean');
+  expect(git(root, 'status', '--porcelain')).not.toBe('');
+  expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
+  const input = { specId: spec.specId, attemptId: attempt.attemptId, actor: owner };
+  await expect(restoreDiscardedWork(agent, input)).rejects.toMatchObject({
+    code: 'WORKFLOW_WORK_NOT_FOUND',
+  });
+  await expect(
+    dropDiscardedWork(agent, { ...input, confirmDestructive: true }),
+  ).rejects.toMatchObject({ code: 'WORKFLOW_WORK_NOT_FOUND' });
+
+  // Retry finds the published ref, cleans the files, then commits the records.
   const retried = await retryAgentAttemptCommit(agent, {
     subject,
     step: 'implement',
@@ -300,9 +345,15 @@ it('runs nothing after a snapshot that failed: the records commit waits, and a r
     ['work-snapshot', 'completed'],
     ['attempt-commit', 'completed'],
   ]);
-  expect(refExists(refOf(spec, attempt.attemptId))).toBe(true);
+  expect(git(root, 'rev-parse', refOf(spec, attempt.attemptId))).toBe(built.sha);
   expect(attemptCommits(attempt.attemptId)).toHaveLength(1);
   expect(git(root, 'status', '--porcelain')).toBe('');
+  expect(await listDiscardedWork(agent, spec.specId)).toHaveLength(1);
+
+  // A successful Close deletes the Specification's discarded work (the slice's own deletion).
+  await expect(deleteSpecificationWorkRefs(root, spec.specId)).resolves.toBe(1);
+  expect(refExists(refOf(spec, attempt.attemptId))).toBe(false);
+  expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
 });
 
 it('discards the work of a held suspension on Confirm: secured, cleaned, the records committed', async () => {
@@ -324,7 +375,7 @@ it('discards the work of a held suspension on Confirm: secured, cleaned, the rec
   const held = (await inspectActions(await openWorkflow(engine), subject)).heldSuspension!;
   await expect(
     checkHeldSuspensionDiscard(agent, { subject, step: 'implement', attempt: 1 }),
-  ).resolves.toEqual({ kind: 'available', count: 1 });
+  ).resolves.toEqual({ kind: 'available', count: 1, paths: ['src/app.ts'] });
 
   const confirm = (confirmDestructive: boolean) =>
     confirmAgentResult(agent, {
@@ -354,4 +405,240 @@ it('discards the work of a held suspension on Confirm: secured, cleaned, the rec
     ended: 'suspended',
     paths: ['src/app.ts'],
   });
+});
+
+it('refuses a start whose restore would need a merge and keeps the work, then drops the requested restore', async () => {
+  const { spec, subject, attempt } = await stoppedAttempt('Restore refused at start');
+  const agent = await openAgentAttempts(engine);
+  await discard(agent, subject);
+  const sha = git(root, 'rev-parse', refOf(spec, attempt.attemptId));
+  const input = { specId: spec.specId, attemptId: attempt.attemptId, actor: owner };
+  await restoreDiscardedWork(agent, input);
+  const requested = refOf(spec, attempt.attemptId, 'restore-requested');
+
+  // The owner changes one of its files before the step starts again: the start refuses, naming
+  // it, before anything is written; the work stays requested and the file stays the owner's.
+  await put('src/app.ts', 'export const app = "owner";\n');
+  await expect(nextAttempt(spec, subject)).rejects.toMatchObject({
+    code: 'WORKFLOW_WORK_RESTORE_REFUSED',
+  });
+  expect(git(root, 'rev-parse', requested)).toBe(sha);
+  expect(await readFile(join(root, 'src', 'app.ts'), 'utf8')).toBe('export const app = "owner";\n');
+  expect(
+    await readFile(join(root, 'src', 'lib.ts'), 'utf8').catch(() => undefined),
+  ).toBeUndefined();
+  expect((await inspectActions(await openWorkflow(engine), subject)).position).toMatchObject({
+    kind: 'ready',
+  });
+
+  // Asked on another Task's page, it is not that Task's work: not found there.
+  git(root, 'checkout', '--', 'src/app.ts');
+  await expect(
+    dropDiscardedWork(agent, {
+      ...input,
+      confirmDestructive: true,
+      subject: { kind: 'task', specId: spec.specId, taskId: 'other' },
+    }),
+  ).rejects.toMatchObject({ code: 'WORKFLOW_WORK_NOT_FOUND' });
+
+  // Drop of a requested restore: confirmed, it is gone.
+  await expect(dropDiscardedWork(agent, { ...input, confirmDestructive: true })).resolves.toEqual({
+    attemptId: attempt.attemptId,
+    sha,
+  });
+  expect(refExists(requested)).toBe(false);
+  expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
+});
+
+it('keeps a restore a crash cut short before its attempt was recorded, and only settles one recorded already', async () => {
+  const { spec, subject, attempt } = await stoppedAttempt('Restore crash');
+  const agent = await openAgentAttempts(engine);
+  await discard(agent, subject);
+  const sha = git(root, 'rev-parse', refOf(spec, attempt.attemptId));
+  await restoreDiscardedWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+  });
+  const requested = refOf(spec, attempt.attemptId, 'restore-requested');
+
+  // A crash after the files came back, before the new attempt's journal recorded them: the files
+  // are restored and the work is still secured on its ref (ADR 0037's residual window).
+  const crashing: AgentAttemptDependencies = {
+    ...agent,
+    journal: {
+      ...agent.journal,
+      publish: (record) =>
+        record.inherited !== undefined
+          ? Promise.reject(new Error('crash before the binding'))
+          : agent.journal.publish(record),
+    },
+  };
+  const invocationId = randomUUID();
+  await expect(
+    startAgentAttempt(crashing, {
+      subject,
+      archetype: spec.archetype,
+      actor: {
+        class: 'agent',
+        details: { archetype: 'implementer', provider: 'claude', sessionId: `s-${invocationId}` },
+      },
+      expected: { step: 'implement' },
+      workspaceId: engine.workspace.workspaceId,
+      turn: { invocationId, turnId: 'turn-1' },
+    }),
+  ).rejects.toThrow('crash before the binding');
+  expect(await readFile(join(root, 'src', 'app.ts'), 'utf8')).toBe(HALF);
+  expect(git(root, 'rev-parse', requested)).toBe(sha);
+});
+
+it('settles a restore whose attempt recorded it already, without applying it again, and names it in that attempt commit', async () => {
+  const { spec, subject, attempt } = await stoppedAttempt('Restore settled');
+  const agent = await openAgentAttempts(engine);
+  await discard(agent, subject);
+  const sha = git(root, 'rev-parse', refOf(spec, attempt.attemptId));
+  await restoreDiscardedWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+  });
+  const second = await nextAttempt(spec, subject);
+  await second.finalize(second.agent);
+  expect((await agent.journal.read(second.attemptId))?.inherited?.snapshot).toBe(sha);
+
+  // Attempt 2 is interrupted with its work committed: the restored files are its work, and its
+  // commit names the attempt it inherited them from.
+  const check = await checkAgentInterrupt(agent, { subject, step: 'implement', attempt: 2 });
+  await interruptAgentAttempt(agent, {
+    subject,
+    step: 'implement',
+    attempt: 2,
+    actor: owner,
+    requestId: randomUUID(),
+    work: 'commit',
+    interruptsDigest: check.interrupt.kind === 'available' ? check.interrupt.digest : '',
+  });
+  const [commit] = attemptCommits(second.attemptId);
+  expect(git(root, 'log', '-1', '--format=%B', commit!)).toContain(
+    `Nevo-Inherited: ${attempt.attemptId}`,
+  );
+  expect(filesOf(commit!)).toContain('src/lib.ts');
+
+  // As if attempt 2's start crashed before deleting the ref: the next start finds the attempt
+  // that inherited it and only deletes the ref; nothing is written into the checkout.
+  const requested = refOf(spec, attempt.attemptId, 'restore-requested');
+  git(root, 'update-ref', requested, sha);
+  const third = await agentAttempt(spec, {
+    subject,
+    step: 'implement',
+    archetype: 'implementer',
+    attempt: 3,
+    propose: false,
+    work: () => Promise.resolve(),
+  });
+  expect(refExists(requested)).toBe(false);
+  expect((await agent.journal.read(third.attemptId))?.inherited).toBeUndefined();
+  expect(git(root, 'status', '--porcelain', '--', 'src')).toBe('');
+});
+
+it('works at the Git level: tier A with the staged state, a clean cut short, and the refusals', async () => {
+  const repo = await realpath(await mkdtemp(join(tmpdir(), 'nevo-work-git-')));
+  try {
+    git(repo, 'init', '-q');
+    git(repo, 'config', '--local', 'core.autocrlf', 'false');
+    git(repo, 'config', '--local', 'gc.auto', '0');
+    for (const name of ['a.txt', 'b.txt', 'p.txt']) {
+      await writeFile(join(repo, name), `${name} 0\n`);
+    }
+
+    git(repo, 'add', '-A');
+    commitStaged(repo, 'Base');
+    const base = git(repo, 'rev-parse', 'HEAD');
+    const judged = async (paths: readonly string[]) =>
+      Promise.all(
+        paths.map(async (path) => ({ path, sha256: (await fileSha256(join(repo, path)))! })),
+      );
+
+    // Partially staged (staged content that is neither HEAD nor the file) and a symbolic link
+    // refuse, naming each; nothing is written.
+    await writeFile(join(repo, 'p.txt'), 'p staged\n');
+    git(repo, 'add', 'p.txt');
+    await writeFile(join(repo, 'p.txt'), 'p in the file\n');
+    const linked = await symlink('a.txt', join(repo, 'link'))
+      .then(() => true)
+      .catch(() => false);
+    const refusing = [
+      ...(await judged(['p.txt'])),
+      ...(linked ? [{ path: 'link', sha256: 'f'.repeat(64) }] : []),
+    ];
+    const refusal = await preflightWorkSnapshot(repo, refusing).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ code: 'WORKFLOW_WORK_UNSUPPORTED' });
+    expect((refusal as Error).message).toContain('p.txt (partially staged');
+    if (linked) {
+      expect((refusal as Error).message).toContain('link (a symbolic link)');
+      await rm(join(repo, 'link'));
+    }
+
+    git(repo, 'reset', '-q', '--', 'p.txt');
+    git(repo, 'checkout', '--', 'p.txt');
+
+    // a.txt changed and staged, b.txt changed unstaged, c.txt new and staged.
+    await writeFile(join(repo, 'a.txt'), 'a staged\n');
+    git(repo, 'add', 'a.txt');
+    await writeFile(join(repo, 'b.txt'), 'b unstaged\n');
+    await writeFile(join(repo, 'c.txt'), 'c new\n');
+    git(repo, 'add', 'c.txt');
+    const kept = await preflightWorkSnapshot(repo, await judged(['a.txt', 'b.txt', 'c.txt']));
+    const attemptId = randomUUID();
+    const built = await buildWorkSnapshot(
+      repo,
+      {
+        version: 1,
+        disposition: 'discard',
+        specId: 's',
+        subject: { kind: 'task', taskId: 'a' },
+        step: 'implement',
+        stepTitle: 'Implementation',
+        attempt: 1,
+        attemptId,
+        ended: 'suspended',
+        at: '2026-12-15T10:00:00Z',
+      },
+      kept,
+    );
+    const ref = `refs/nevo/discarded/s/task/a/${attemptId}`;
+    await createRef(repo, ref, built.sha, 'test');
+
+    // A crash after the ref was published, before the clean: the clean runs again from the ref.
+    const own = await readOwnSnapshot(repo, built.sha, attemptId);
+    expect(own.base).toBe(base);
+    await cleanWorkPaths(repo, own.base, own.manifest.paths);
+    await cleanWorkPaths(repo, own.base, own.manifest.paths);
+    expect(git(repo, 'status', '--porcelain')).toBe('');
+
+    // Tier A (HEAD is still the base): the files and their staged state come back.
+    await expect(planRestore(repo, own.base, own.manifest)).resolves.toMatchObject({ tier: 'A' });
+    await applyRestore(repo, built.sha, own.index, own.manifest);
+    expect(await readFile(join(repo, 'b.txt'), 'utf8')).toBe('b unstaged\n');
+    expect(git(repo, 'diff', '--cached', '--name-only').split('\n').sort()).toEqual([
+      'a.txt',
+      'c.txt',
+    ]);
+    expect(git(repo, 'diff', '--name-only')).toBe('b.txt');
+
+    // The base changed during the clean (a commit of one of its files): the clean refuses and
+    // keeps the secured version.
+    git(repo, 'add', 'a.txt');
+    commitStaged(repo, 'The owner commits a.txt');
+    const unclean = await cleanWorkPaths(repo, own.base, own.manifest.paths).catch(
+      (error: unknown) => error as Error & { code?: string },
+    );
+    expect(unclean).toMatchObject({ code: 'WORKFLOW_WORK_UNSUPPORTED' });
+    expect((unclean as Error).message).toContain(
+      'a.txt (changed in the commits since the work was secured)',
+    );
+    expect(git(repo, 'rev-parse', ref)).toBe(built.sha);
+  } finally {
+    await rm(repo, { recursive: true, force: true }).catch(() => undefined);
+  }
 });

@@ -81,6 +81,12 @@ export type PriorAttemptCommit =
        * work in progress, never a finished step.
        */
       readonly interrupted?: true;
+      /**
+       * The owner discarded the attempt's work (ADR 0037): the commit holds only SpecFlow's records;
+       * the work is secured outside the branch, not part of the step's work (unless a later start
+       * restored it, `StepContext.restoredWork`).
+       */
+      readonly discarded?: true;
     }
   | { readonly state: 'none' | 'pending' | 'failed' | 'unknown' };
 

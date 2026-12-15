@@ -1,3 +1,4 @@
+import type { RestoredWork } from '../../operations/step-context';
 import type { WorkflowSubject } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
 import type { AgentInheritedWork } from '../journal/model';
@@ -97,4 +98,33 @@ export async function settleRestore(
     [{ kind: 'delete', ref: pending.ref, sha: pending.sha }],
     'nevo: work restored',
   );
+}
+
+/**
+ * What the brief of an attempt that inherited discarded work says about it (ADR 0037): the attempt
+ * that left it (its step, number, ending and agent from its journal, which a restore requires), the
+ * tier and the files.
+ */
+export async function restoredWorkOf(
+  dependencies: Pick<AgentAttemptDependencies, 'journal'>,
+  inherited: AgentInheritedWork,
+): Promise<RestoredWork> {
+  const source = await dependencies.journal.read(inherited.fromAttemptId).catch(() => undefined);
+  const actor = source?.proposal?.actor ?? source?.actor;
+  const model = actor?.details.modelTitle ?? actor?.details.model;
+  const agent = actor
+    ? [actor.details.providerTitle ?? actor.details.provider, model].filter(Boolean).join(' · ')
+    : undefined;
+
+  return {
+    fromAttemptId: inherited.fromAttemptId,
+    ...(source ? { step: source.step, attempt: source.attempt } : {}),
+    ended: source?.interruption !== undefined ? 'interrupted' : 'suspended',
+    ...(agent ? { agent } : {}),
+    snapshot: inherited.snapshot,
+    tier: inherited.tier,
+    files: inherited.paths.map((entry) =>
+      entry.sha256 === null ? { path: entry.path, removed: true as const } : { path: entry.path },
+    ),
+  };
 }

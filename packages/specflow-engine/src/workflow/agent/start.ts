@@ -45,6 +45,7 @@ import {
   applyPendingRestore,
   pendingRestoreOf,
   planPendingRestore,
+  restoredWorkOf,
   settleRestore,
   type PendingRestore,
 } from './work-snapshot/restore';
@@ -364,25 +365,26 @@ async function startInOperation(
 
         // The discarded work the owner asked to restore comes back before the agent runs (ADR
         // 0037); a start that recorded it already (a crash before its ref was deleted) only
-        // deletes the ref.
+        // deletes the ref. Every refusal of the start runs first, with the restore planned and
+        // nothing written (the baseline judged with the files as they come back, the owner's
+        // workflow state, the agent context, the write admission); the files are written last,
+        // so a refused start leaves the checkout as it was and the work still secured.
         const pending =
           fresh && !handOver
             ? await pendingRestoreOf(dependencies, input.workspaceId, subject, step.id)
             : undefined;
-        if (pending && (await inheritedBy(dependencies, before.run, pending.sha))) {
-          await settleRestore(pending);
-        } else if (pending) {
-          restored = {
-            pending,
-            inherited: await applyPendingRestore(dependencies, input.workspaceId, pending),
-          };
+        const settledAlready =
+          pending !== undefined && (await inheritedBy(dependencies, before.run, pending.sha));
+        const restoring = pending !== undefined && !settledAlready ? pending : undefined;
+        if (restoring) {
+          await planPendingRestore(restoring);
         }
 
         const facts = await admitAgentTurn(dependencies, {
           subject,
           workspaceId: input.workspaceId,
           expected: input.expected,
-          ...(restored ? { inherited: restored.inherited.paths } : {}),
+          ...(restoring ? { inherited: restoring.manifest.paths } : {}),
         });
         if (fresh) {
           assertOwnerStateCommitted(
@@ -392,6 +394,18 @@ async function startInOperation(
         }
 
         agent = await agentContextInSection(workflow, dependencies.context, subject, step);
+        if (pending && settledAlready) {
+          await settleRestore(pending);
+        } else if (restoring) {
+          // The store's own write admission, checked again by the write itself: a claim that
+          // would refuse it refuses before the files come back.
+          await dependencies.admission(undefined).admitWrite({ specId: subject.specId });
+          restored = {
+            pending: restoring,
+            inherited: await applyPendingRestore(dependencies, input.workspaceId, restoring),
+          };
+        }
+
         const contextDigest = agent.taskContext?.digest;
         const attemptData: AgentAttemptBinding = {
           kind: 'agent-attempt',
@@ -433,8 +447,18 @@ async function startInOperation(
       started.context,
       PRIOR_WORK_BRIEF_LIMITS,
     );
+    // The discarded work this attempt started with (ADR 0037), on every Turn of it: its brief names
+    // the files, the tier and that nobody verified them.
+    const inherited =
+      restored?.inherited ?? (await dependencies.journal.read(binding.attemptId))?.inherited;
+    const restoredWork = inherited ? await restoredWorkOf(dependencies, inherited) : undefined;
 
-    return { kind: started.kind, subject, context: { ...context, agent }, binding };
+    return {
+      kind: started.kind,
+      subject,
+      context: { ...context, agent, ...(restoredWork ? { restoredWork } : {}) },
+      binding,
+    };
   });
 }
 

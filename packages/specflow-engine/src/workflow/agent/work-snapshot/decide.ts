@@ -79,13 +79,20 @@ export function discardPostActions(
 
 /** Whether the work can be discarded now, as the interrupt check and the Confirm dialog show it. */
 export type WorkDiscardOption =
-  | { readonly kind: 'available'; readonly count: number }
+  | {
+      readonly kind: 'available';
+      readonly count: number;
+      /** The first files (sorted) the discard sets back, of `count`. */
+      readonly paths: readonly string[];
+    }
   | {
       readonly kind: 'unavailable';
       readonly code: string;
       readonly message: string;
       readonly paths?: readonly string[];
     };
+
+const DISCARD_PATHS_SHOWN = 50;
 
 /** {@link assertWorkDiscardable} as an option to show before the click (Git reads, no lock). */
 export async function workDiscardOptionOf(
@@ -96,7 +103,14 @@ export async function workDiscardOptionOf(
   try {
     const kept = await assertWorkDiscardable(dependencies, workspaceId, declared);
 
-    return { kind: 'available', count: kept.length };
+    return {
+      kind: 'available',
+      count: kept.length,
+      paths: kept
+        .map((entry) => entry.path)
+        .sort()
+        .slice(0, DISCARD_PATHS_SHOWN),
+    };
   } catch (error) {
     if (!(error instanceof WorkflowError)) {
       throw error;

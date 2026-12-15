@@ -19767,6 +19767,22 @@
                     "enum": [
                       "owner"
                     ]
+                  },
+                  "action": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "work-snapshot"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "attempt-commit"
+                        ]
+                      }
+                    ]
                   }
                 }
               }
@@ -70591,7 +70607,8 @@
                       "type": "object",
                       "required": [
                         "kind",
-                        "count"
+                        "count",
+                        "paths"
                       ],
                       "properties": {
                         "kind": {
@@ -70603,6 +70620,13 @@
                         "count": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
                         }
                       }
                     },
@@ -70757,6 +70781,14 @@
           "Workflow"
         ],
         "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "all",
+            "required": false
+          },
           {
             "schema": {
               "$ref": "#/components/schemas/SpecId"
@@ -70955,6 +70987,7 @@
                                 "type": "object",
                                 "required": [
                                   "kind",
+                                  "reason",
                                   "code",
                                   "message"
                                 ],
@@ -70963,6 +70996,34 @@
                                     "type": "string",
                                     "enum": [
                                       "unavailable"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-next-step"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "run-unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "restore-waiting"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "files"
+                                        ]
+                                      }
                                     ]
                                   },
                                   "code": {
@@ -72260,7 +72321,8 @@
                                   "type": "object",
                                   "required": [
                                     "kind",
-                                    "count"
+                                    "count",
+                                    "paths"
                                   ],
                                   "properties": {
                                     "kind": {
@@ -72272,6 +72334,13 @@
                                     "count": {
                                       "type": "integer",
                                       "minimum": 0
+                                    },
+                                    "paths": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "maxItems": 50
                                     }
                                   }
                                 },
@@ -82513,7 +82582,8 @@
                       "type": "object",
                       "required": [
                         "kind",
-                        "count"
+                        "count",
+                        "paths"
                       ],
                       "properties": {
                         "kind": {
@@ -82525,6 +82595,13 @@
                         "count": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
                         }
                       }
                     },
@@ -82679,6 +82756,14 @@
           "Workflow"
         ],
         "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "all",
+            "required": false
+          },
           {
             "schema": {
               "$ref": "#/components/schemas/SpecId"
@@ -82869,6 +82954,7 @@
                                 "type": "object",
                                 "required": [
                                   "kind",
+                                  "reason",
                                   "code",
                                   "message"
                                 ],
@@ -82877,6 +82963,34 @@
                                     "type": "string",
                                     "enum": [
                                       "unavailable"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-next-step"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "run-unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "restore-waiting"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "files"
+                                        ]
+                                      }
                                     ]
                                   },
                                   "code": {
@@ -84142,7 +84256,8 @@
                                   "type": "object",
                                   "required": [
                                     "kind",
-                                    "count"
+                                    "count",
+                                    "paths"
                                   ],
                                   "properties": {
                                     "kind": {
@@ -84154,6 +84269,13 @@
                                     "count": {
                                       "type": "integer",
                                       "minimum": 0
+                                    },
+                                    "paths": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "maxItems": 50
                                     }
                                   }
                                 },

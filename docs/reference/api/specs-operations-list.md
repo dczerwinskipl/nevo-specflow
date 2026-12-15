@@ -24,8 +24,10 @@ related:
 # Specification operation list API
 
 `GET /api/specs/operations` lists visible Specification Create operations. The
-`status` filter selects operation states and `limit` bounds the result. Authorization
-applies to each row before counts and result filtering.
+`status` filter selects operation states and `limit` bounds the result. Every
+operation list route also takes `specId`, which keeps the rows of one Specification
+(`subject.specId`), counts included. Authorization applies to each row before counts and
+result filtering.
 
 Responses include a weak ETag; `If-None-Match` can return `304` when the visible
 list is unchanged. Listing an operation never starts or retries it.

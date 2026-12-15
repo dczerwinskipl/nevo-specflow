@@ -187,13 +187,14 @@ export function registerDemoSpecRoutes<RawServer extends RawServerBase>(
         now: new Date(),
         // Same admission rule as the real route: a known spec needs View, one without needs Create.
         admit: (row) =>
-          row.subject?.specId
+          (query.specId === undefined || row.subject?.specId === query.specId) &&
+          (row.subject?.specId
             ? canViewSpec(authz, state.catalogue.project.id, row.subject.specId)
             : authz.can({
                 resource: SpecCapabilities,
                 capability: SpecCapabilities.capabilities.Create,
                 scope: { projectId: state.catalogue.project.id },
-              }),
+              })),
         ...(query.statuses ? { statuses: query.statuses } : {}),
         limit: query.limit,
       });

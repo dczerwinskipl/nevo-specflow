@@ -55,6 +55,41 @@ describe('registerOperationListRoute (reuse by another feature)', () => {
     });
   });
 
+  it('keeps the rows of one Specification with specId, counts included', async () => {
+    const app = routeTestApp();
+    apps.push(app);
+    const row = (id: string, specId: string) => ({
+      operationId: id,
+      state: 'failed' as const,
+      subject: { specId },
+      updatedAt: new Date().toISOString(),
+    });
+    registerOperationListRoute(app, {
+      path: '/x/operations',
+      summary: 'List operations',
+      sources: [
+        {
+          kind: 'k',
+          list: () =>
+            Promise.resolve([
+              row('3f0a6d4e-8f2a-4b6e-9d0a-1c2b3d4e5f61', 'other'),
+              row('3f0a6d4e-8f2a-4b6e-9d0a-1c2b3d4e5f62', 'mine'),
+            ]),
+        },
+      ],
+      registry,
+      authorize: () => undefined,
+      canView: () => true,
+    });
+    await app.ready();
+
+    const response = await app.inject('/x/operations?specId=mine&status=failed');
+    expect(response.statusCode, response.body).toBe(200);
+    const body = JSON.parse(response.body) as { items: { subject: { specId: string } }[] };
+    expect(body.items.map((item) => item.subject.specId)).toEqual(['mine']);
+    expect(body).toMatchObject({ counts: { failed: 1 }, truncated: false });
+  });
+
   it('lets the feature admission policy hide rows', async () => {
     const app = await fakeFeature({ allowed: false });
     const response = await app.inject('/api/widgets/operations');

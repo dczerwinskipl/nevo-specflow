@@ -85,6 +85,27 @@ export const CheckFailed: Story = {
 };
 
 /**
+ * Document commits of the checkout failed: each is led to where it is resolved (this
+ * Specification's Documents, another one's, or the CLI command of a manual commit).
+ */
+export const DocumentCommitFailed: Story = {
+  args: { scenario: 'close-commit-failed' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(await dialog.findByRole('alert')).toHaveTextContent(
+      'Single sign-on cannot close yet',
+    );
+    // This Specification's changes, another one's, and a manual commit with its CLI command.
+    const list = within(await dialog.findByRole('list', { name: 'Failed document commits' }));
+    await expect(list.getAllByRole('listitem')).toHaveLength(4);
+    await expect(list.getByText('and 2 more')).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Open Documents' })).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Open its Documents' })).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Copy command' })).toBeVisible();
+  },
+};
+
+/**
  * Files SpecFlow wrote and did not commit hold the Close: a blocking state, not a failed check.
  * Which Specification (a link to its Overview), which files (eight named, the rest counted) and
  * how to resolve it (commit with Git, or finish the step in progress); Check again is primary.

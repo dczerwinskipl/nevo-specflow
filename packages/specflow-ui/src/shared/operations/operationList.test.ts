@@ -30,6 +30,23 @@ describe('decodeOperationList', () => {
     expect(list?.truncated).toBe(true);
   });
 
+  it('keeps the document-change fields of a row', () => {
+    const list = decodeOperationList({
+      items: [
+        {
+          operationId: id,
+          kind: 'document-change',
+          status: 'failed',
+          subject: { specId: 'sso', slug: 'sso' },
+          action: 'delete',
+          documentCount: 2,
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+    expect(list?.items[0]).toMatchObject({ action: 'delete', documentCount: 2 });
+  });
+
   it('drops a row it cannot identify and keeps the rest', () => {
     const list = decodeOperationList({
       items: [

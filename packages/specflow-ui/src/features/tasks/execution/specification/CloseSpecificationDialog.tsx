@@ -45,6 +45,7 @@ import {
   waitsForDocumentCommits,
   type DocumentCommitRecheck,
 } from './closeDialogOutcome';
+import { FailedCommitHolds } from './FailedCommitHolds';
 import { RepositoryBlockers, UncommittedOwners } from './RepositoryBlockers';
 
 type Position = WorkflowActionProjection['position'];
@@ -74,6 +75,11 @@ export interface CloseSpecificationDialogProps {
   readonly onSeeWorkflow: () => void;
   readonly onSeeTasks: () => void;
   readonly onOpenTask: (taskId: string) => void;
+  /**
+   * Opens a Specification's Documents (this one or another in the same checkout), where a failed
+   * document commit that refuses the Close is retried or recovered. Omitted: the refusal only names it.
+   */
+  readonly onOpenDocuments?: (specId: string) => void;
   /** Opens another Specification's Overview (an owner of files that hold the Close). */
   readonly onOpenSpecification?: (specId: string) => void;
   readonly onClosed: () => void;
@@ -110,6 +116,7 @@ function CloseContent({
   onSeeTasks,
   onOpenTask,
   onOpenSpecification,
+  onOpenDocuments,
   onClosed,
   documentCommitRecheck = DOCUMENT_COMMIT_RECHECK,
 }: CloseSpecificationDialogProps) {
@@ -357,12 +364,25 @@ function CloseContent({
               role="alert"
               tone="danger"
               title={
-                outcome.kind === 'cannot-start'
-                  ? t('workflowExecution.close.checkFailed', { title: specTitle })
-                  : t('workflowExecution.close.failed')
+                // Failed document commits are a refusal the check made, not a check that failed.
+                outcome.reasonKey === 'workflowExecution.close.refusal.documentsFailed'
+                  ? t('workflowExecution.close.refusedByCommits', { title: specTitle })
+                  : outcome.kind === 'cannot-start'
+                    ? t('workflowExecution.close.checkFailed', { title: specTitle })
+                    : t('workflowExecution.close.failed')
               }
             >
               {t(outcome.reasonKey)}
+              {outcome.operations ? (
+                <FailedCommitHolds
+                  operations={outcome.operations}
+                  total={outcome.operationCount ?? outcome.operations.length}
+                  specId={specId}
+                  {...(onOpenDocuments
+                    ? { onOpenDocuments: (id: string) => go(() => onOpenDocuments(id))() }
+                    : {})}
+                />
+              ) : null}
             </Alert>
           ),
           footer: (

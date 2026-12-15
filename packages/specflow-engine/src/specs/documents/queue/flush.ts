@@ -4,10 +4,13 @@ import { documentChangeError } from '../changes/errors';
 import type { DocumentChangeJournal } from '../changes/journal/model';
 import type { DocumentChangeStage } from '../changes/journal/stages';
 import { listDocumentChangeJournals } from '../write/journal-store';
+import { resolveSpecificationForRead } from '../../discovery';
 import { listManualCommitJournals } from '../../manual-commit';
 import {
+  HOLD_OPERATIONS_MAX,
   UNCOMMITTED_ATTEMPTS_MAX,
   UNCOMMITTED_HOLD_OWNERS_MAX,
+  type HoldOperation,
   type UncommittedHoldDetails,
 } from '@nevo/specflow-contracts/documents';
 import {
@@ -44,6 +47,11 @@ export interface DocumentCommitHold {
   readonly workspaceId: string;
   readonly cause: DocumentCommitHoldCause;
   readonly operationIds: readonly string[];
+  /**
+   * `commit-pending` and `commit-failed`: the operations behind `operationIds`, with their kind and
+   * Specification, so a refusal can lead to where each one is resolved.
+   */
+  readonly operations?: readonly HoldOperation[];
   /** `commit-uncommitted`: whose paths the ledger holds and why they are uncommitted. */
   readonly uncommitted?: UncommittedHold;
 }
@@ -69,7 +77,11 @@ export async function readDocumentCommitHold(
   engine: SpecFlowEngine,
   workspaceId: string,
 ): Promise<DocumentCommitHold | undefined> {
-  const byCause = new Map<DocumentCommitHoldCause, string[]>();
+  const byCause = new Map<DocumentCommitHoldCause, HoldOperation[]>();
+  const hold = (cause: DocumentCommitHoldCause, operation: HoldOperation): void => {
+    byCause.set(cause, [...(byCause.get(cause) ?? []), operation]);
+  };
+
   for (const journal of await listDocumentChangeJournals(engine.context)) {
     if (journal.workspaceId !== workspaceId) {
       continue;
@@ -80,7 +92,11 @@ export async function readDocumentCommitHold(
       continue;
     }
 
-    byCause.set(cause, [...(byCause.get(cause) ?? []), journal.operationId]);
+    hold(cause, {
+      operationId: journal.operationId,
+      kind: 'document-change',
+      specId: journal.specId,
+    });
   }
 
   // A manual commit that has not ended holds the checkout as well: it is running (pending) or it
@@ -100,13 +116,22 @@ export async function readDocumentCommitHold(
       continue;
     }
 
-    byCause.set(cause, [...(byCause.get(cause) ?? []), journal.operationId]);
+    hold(cause, {
+      operationId: journal.operationId,
+      kind: 'manual-commit',
+      ...(journal.specId !== undefined ? { specId: journal.specId } : {}),
+    });
   }
 
   for (const cause of CAUSE_ORDER) {
-    const operationIds = byCause.get(cause);
-    if (operationIds !== undefined) {
-      return { workspaceId, cause, operationIds };
+    const operations = byCause.get(cause);
+    if (operations !== undefined) {
+      return {
+        workspaceId,
+        cause,
+        operationIds: operations.map((operation) => operation.operationId),
+        operations,
+      };
     }
   }
 
@@ -151,7 +176,10 @@ const uncommittedHoldOf = (ledger: UncommittedHold): DocumentCommitHold => ({
  * source, or an abandoned commit) and whose they are (workflow state or documents of which
  * Specification, definitions), so the refusal names the real cause.
  */
-export function documentCommitsPendingError(hold: DocumentCommitHold): Error {
+export function documentCommitsPendingError(
+  hold: DocumentCommitHold,
+  titles: ReadonlyMap<string, string> = new Map(),
+): Error {
   if (hold.cause === 'commit-uncommitted') {
     return documentChangeError(
       'close-commit-uncommitted',
@@ -163,7 +191,54 @@ export function documentCommitsPendingError(hold: DocumentCommitHold): Error {
   return documentChangeError(
     hold.cause === 'commit-pending' ? 'close-commit-pending' : 'close-commit-failed',
     'Document commits of this checkout are not finished; flush them, retry or resolve the failed ones.',
+    hold.operations !== undefined
+      ? {
+          operations: namedOperations(hold.operations).map((operation) => {
+            const title = operation.specId !== undefined ? titles.get(operation.specId) : undefined;
+
+            return title !== undefined ? { ...operation, title } : operation;
+          }),
+          operationCount: hold.operations.length,
+        }
+      : {},
   );
+}
+
+/**
+ * The operations a refusal names: manual commits first (only the CLI resolves them, and they are
+ * few), then the document changes, at most `HOLD_OPERATIONS_MAX`; `operationCount` says how many
+ * there are.
+ */
+function namedOperations(operations: readonly HoldOperation[]): readonly HoldOperation[] {
+  return [
+    ...operations.filter((operation) => operation.kind === 'manual-commit'),
+    ...operations.filter((operation) => operation.kind !== 'manual-commit'),
+  ].slice(0, HOLD_OPERATIONS_MAX);
+}
+
+/**
+ * The refusal of a hold, with the titles of the Specifications its operations belong to (read
+ * without Git; a title that cannot be read is left out), so the refusal names them.
+ */
+async function holdRefusal(engine: SpecFlowEngine, hold: DocumentCommitHold): Promise<Error> {
+  const titles = new Map<string, string>();
+  const specIds = new Set(
+    namedOperations(hold.operations ?? []).flatMap((operation) =>
+      operation.specId !== undefined ? [operation.specId] : [],
+    ),
+  );
+  for (const specId of specIds) {
+    try {
+      const found = await resolveSpecificationForRead(engine, specId);
+      if (found.status === 'available') {
+        titles.set(specId, found.specification.title);
+      }
+    } catch {
+      // Unreadable: the refusal names it by its id.
+    }
+  }
+
+  return documentCommitsPendingError(hold, titles);
 }
 
 function uncommittedDetails(hold: UncommittedHold): UncommittedHoldDetails {
@@ -336,12 +411,12 @@ export async function flushCheckoutsForClose(
   for (const checkout of distinct.values()) {
     const outcome = await flushDocumentCommits(engine, checkout, options);
     if (outcome.remaining !== undefined) {
-      throw documentCommitsPendingError(outcome.remaining);
+      throw await holdRefusal(engine, outcome.remaining);
     }
 
     const uncommitted = await readCloseHold(engine, checkout.workspaceId, allowance);
     if (uncommitted !== undefined) {
-      throw documentCommitsPendingError(uncommitted);
+      throw await holdRefusal(engine, uncommitted);
     }
   }
 }
@@ -440,7 +515,7 @@ export async function assertNoDocumentCommitsHold(
   for (const workspaceId of new Set(workspaceIds)) {
     const hold = await readCloseHold(engine, workspaceId, allowance);
     if (hold !== undefined) {
-      throw documentCommitsPendingError(hold);
+      throw await holdRefusal(engine, hold);
     }
   }
 }

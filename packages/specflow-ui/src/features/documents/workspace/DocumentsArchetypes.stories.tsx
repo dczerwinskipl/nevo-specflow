@@ -2,6 +2,7 @@ import type {
   ArchetypeCatalogue,
   DocumentContent,
   DocumentOperationResult,
+  DocumentOperationStatus,
   DocumentTree,
 } from '@nevo/specflow-contracts/documents';
 import { HttpClientError } from '@nevo/http-client';
@@ -22,6 +23,7 @@ import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModule
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import type { AppLocale } from '../../../i18n/i18n';
 import { createSpecFlowAppServices } from '../../../services';
+import type { OperationList } from '../../../shared/operations/operationList';
 import type { DocumentsApi } from '../api';
 import { createAuthStore } from '../../../auth/store';
 import { createWorkspaceIntegrationApi } from '../../../../test-support/specs/workspace/api';
@@ -110,9 +112,90 @@ type Scenario =
   | 'long-tree'
   | 'long-document'
   | 'initial-content'
-  | 'authoring-recovery';
+  | 'authoring-recovery'
+  | CommitScenario;
+
+/**
+ * A failed document commit above the tree (project Runtime): one that retry or abandon resolve
+ * (`commit-failed`), one only recover resolves (`commit-recovery`), and the first as a viewer who
+ * may not manage the Specification (`commit-viewer`).
+ */
+type CommitScenario = 'commit-failed' | 'commit-recovery' | 'commit-viewer';
+const COMMIT_OPERATION = '5f0c7a8e-3b2d-4c1e-9a6f-2d8b7e4c1a90';
+/** The other operation of the commit batch: it covers the same documents, the tree marks the first. */
+const COMMIT_MEMBER = '0b8c2d4e-6f1a-4b3c-8d5e-7f9a1b2c3d4e';
+
+/** This Specification's failed operations (the list filtered by `specId`): the batch's two. */
+function commitOperations(scenario: CommitScenario): OperationList {
+  const status = scenario === 'commit-recovery' ? 'recovery-required' : 'failed';
+  const row = (operationId: string) => ({
+    operationId,
+    kind: 'document-change',
+    status,
+    subject: { specId: SPEC, slug: SPEC },
+    action: 'save-all',
+    documentCount: 1,
+    updatedAt: '2026-12-15T09:12:00.000Z',
+  });
+  const items = [row(COMMIT_OPERATION), row(COMMIT_MEMBER)];
+
+  return {
+    items,
+    counts: { inProgress: 0, recoveryRequired: 0, failed: items.length, completed: 0 },
+    truncated: false,
+    generatedAt: '2026-12-15T09:13:00.000Z',
+  };
+}
+
+const isCommitScenario = (scenario: Scenario): scenario is CommitScenario =>
+  scenario.startsWith('commit-');
+
+function commitStatus(scenario: CommitScenario): DocumentOperationStatus {
+  const recovery = scenario === 'commit-recovery';
+  const notPermitted = { available: false, reason: 'not-permitted' } as const;
+
+  return {
+    operationId: COMMIT_OPERATION,
+    specId: SPEC,
+    action: 'save-all',
+    documentIds: ['ux', 'ux-2'],
+    createdAt: '2026-12-15T09:12:00.000Z',
+    commit: recovery
+      ? { state: 'failed', reason: 'uncertain', recoveryRequired: true }
+      : { state: 'failed', reason: 'branch-changed' },
+    stage: recovery ? 'recovery-required' : 'commit-failed',
+    batchMembers: [COMMIT_OPERATION, COMMIT_MEMBER],
+    actions:
+      scenario === 'commit-viewer'
+        ? { retry: notPermitted, abandon: notPermitted, recover: { available: false } }
+        : {
+            retry: { available: !recovery },
+            abandon: { available: !recovery },
+            recover: { available: recovery },
+          },
+  };
+}
 
 function treeFor(scenario: Scenario): DocumentTree {
+  if (isCommitScenario(scenario)) {
+    const tree = treeFor('plain');
+    const commit = {
+      state: 'failed' as const,
+      operationId: COMMIT_OPERATION,
+      reason: scenario === 'commit-recovery' ? 'uncertain' : 'branch-changed',
+      ...(scenario === 'commit-recovery' ? { recoveryRequired: true } : {}),
+    };
+
+    return {
+      ...tree,
+      // The tree counts the failed operations (the batch's two); the list names them.
+      commits: { pending: 0, failed: 2, recoveryRequired: scenario === 'commit-recovery' ? 2 : 0 },
+      documents: tree.documents.map((doc) =>
+        doc.id === 'ux' || doc.id === 'ux-2' ? { ...doc, commit } : doc,
+      ),
+    };
+  }
+
   if (scenario === 'authoring-recovery') {
     const tree = treeFor('plain');
 
@@ -274,7 +357,7 @@ const unreachable = (): Promise<never> =>
 
 /** Which service field serves the scenario's documents port (by Runtime mode). */
 function documentsPorts(scenario: Scenario, api: DocumentsApi) {
-  return scenario === 'project'
+  return scenario === 'project' || isCommitScenario(scenario)
     ? {
         projectDocumentsApi: { ...api, emulated: false },
         demoDocumentsApi: {
@@ -352,6 +435,13 @@ function Workspace({
       loginMethods: { password: { enabled: false }, oidc: [] },
     });
     const workspace = createWorkspaceIntegrationApi();
+    // Any action on the failed commit settles it here: the tree is read again without the markers.
+    const settleCommit = () => {
+      tree = treeFor('plain');
+
+      return Promise.resolve(commitStatus(scenario as CommitScenario));
+    };
+
     const services = createSpecFlowAppServices({
       authStore,
       specsOverviewApi: createFixtureSpecsOverviewApi(),
@@ -363,7 +453,10 @@ function Workspace({
         },
       },
       runtimeInfoApi: {
-        getInfo: () => Promise.resolve({ dataMode: scenario === 'project' ? 'project' : 'demo' }),
+        getInfo: () =>
+          Promise.resolve({
+            dataMode: scenario === 'project' || isCommitScenario(scenario) ? 'project' : 'demo',
+          }),
       },
       documentApi: {
         getDocument: (_spec, id) =>
@@ -391,6 +484,17 @@ function Workspace({
         ...defaults.demoDocumentsApi,
         catalogue: () => Promise.resolve(catalogue),
         documentTree: () => Promise.resolve(tree),
+        ...(isCommitScenario(scenario)
+          ? {
+              commits: {
+                failedOperations: () => Promise.resolve(commitOperations(scenario)),
+                status: () => Promise.resolve(commitStatus(scenario)),
+                retry: settleCommit,
+                abandon: settleCommit,
+                recover: settleCommit,
+              },
+            }
+          : {}),
         addDocuments: (_spec, input) => {
           calls.addDocuments(input);
           if (creates++ === 0) {
@@ -595,6 +699,9 @@ export const Default: Story = {
         'read-only',
         'conflict',
         'project',
+        'commit-failed',
+        'commit-recovery',
+        'commit-viewer',
       ],
     },
     path: {
@@ -916,6 +1023,104 @@ export const ProjectRuntimeSavesThroughTheProjectAdapter: Story = {
 };
 
 /** A read-only Specification: the reason once above the tree, Expected documents without Add. */
+/**
+ * A failed document commit above the tree: the documents it covers, why, and Retry commit; the
+ * `⋯` holds Abandon commit (red), which asks before it abandons.
+ */
+export const FailedDocumentCommit: Story = {
+  args: { scenario: 'commit-failed' },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    await expect(
+      await screen.findByText('A document commit failed', {}, { timeout: 10000 }),
+    ).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Retry commit' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for this commit' }));
+    const abandon = await screen.findByRole('menuitem', { name: 'Abandon commit…' });
+    await expect(abandon).toHaveAttribute('data-tone', 'danger');
+    await userEvent.click(abandon);
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await expect(
+      dialog.getByText('1 other change shares this commit and is abandoned with it.'),
+    ).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+  },
+};
+
+/** A commit whose outcome SpecFlow cannot tell: Resume commit leads, Adopt and Abandon wait in `⋯`. */
+export const FailedDocumentCommitNeedsRecovery: Story = {
+  args: { scenario: 'commit-recovery' },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    await expect(
+      await screen.findByText('A document commit needs recovery', {}, { timeout: 10000 }),
+    ).toBeVisible();
+    await expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+    await expect(await screen.findByRole('button', { name: 'Resume commit' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for this commit' }));
+    // The menu fades in from opacity 0 (`menu-content-in`, 120 ms): the item is in the DOM at once,
+    // visible once the menu has opened.
+    const adopt = await screen.findByRole('menuitem', { name: 'Adopt existing commit' });
+    await waitFor(() => expect(adopt).toBeVisible());
+  },
+};
+
+/** A viewer: no leading action; the `⋯` lists the actions disabled, each with why on its second line. */
+export const FailedDocumentCommitViewer: Story = {
+  args: { scenario: 'commit-viewer' },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    await expect(
+      await screen.findByText('A document commit failed', {}, { timeout: 10000 }),
+    ).toBeVisible();
+    await expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'More actions for this commit' }),
+    );
+    for (const name of [/Retry commit/, /Abandon commit/]) {
+      const item = await screen.findByRole('menuitem', { name });
+      await expect(item).toHaveAttribute('aria-disabled', 'true');
+      await expect(item).toHaveTextContent('Needs permission to manage this specification');
+    }
+  },
+};
+
+/** The destructive confirmation of Abandon commit, left open: what abandoning does before it runs. */
+export const FailedDocumentCommitAbandon: Story = {
+  args: { scenario: 'commit-failed' },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    await userEvent.click(
+      await screen.findByRole(
+        'button',
+        { name: 'More actions for this commit' },
+        { timeout: 10000 },
+      ),
+    );
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Abandon commit…' }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await expect(dialog.getByText('Abandon this commit?')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Abandon commit' })).toBeVisible();
+  },
+};
+
+/** At 375 px the Alert keeps its actions, and the reason code stays on one line. */
+export const FailedDocumentCommitNarrow: Story = {
+  args: { scenario: 'commit-failed' },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(375, 812);
+  },
+  play: async () => {
+    await settleViewport(375, 812);
+    const screen = body();
+    await expect(
+      await screen.findByText('A document commit failed', {}, { timeout: 10000 }),
+    ).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Retry commit' })).toBeVisible();
+    await expect(screen.getByText('branch-changed')).toBeVisible();
+  },
+};
+
 export const ReadOnlyTree: Story = {
   args: { scenario: 'read-only' },
   play: async () => {

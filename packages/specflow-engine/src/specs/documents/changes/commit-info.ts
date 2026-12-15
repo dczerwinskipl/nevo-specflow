@@ -28,7 +28,7 @@ export const COMMIT_STATE_OF_STAGE = {
 } as const satisfies Record<DocumentChangeStage, CommitState | 'by-outcome'>;
 
 /**
- * Whether only the operator (CLI) can resolve a failed commit for this reason. Exhaustive over the
+ * Whether only `recover` (the route or the CLI) can resolve a failed commit for this reason. Exhaustive over the
  * documented failure vocabulary.
  */
 export const RECOVERY_REQUIRED_BY_FAILURE_REASON = {

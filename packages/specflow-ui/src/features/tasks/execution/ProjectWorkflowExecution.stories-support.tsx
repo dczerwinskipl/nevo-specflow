@@ -85,6 +85,7 @@ import {
 export type CloseStoryScenario =
   | 'close-checking'
   | 'close-commit-pending'
+  | 'close-commit-failed'
   | 'close-check-failed'
   | 'close-engine-uncommitted'
   | 'close-repository'
@@ -152,6 +153,7 @@ export type WorkflowStoryScenario =
 const closeScenarios: readonly string[] = [
   'close-checking',
   'close-commit-pending',
+  'close-commit-failed',
   'close-check-failed',
   'close-engine-uncommitted',
   'close-repository',
@@ -335,6 +337,36 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
     case 'close-commit-pending':
       return Promise.reject(
         refusal('DOCUMENT_COMMITS_PENDING', { details: { cause: 'commit-pending' } }),
+      );
+    // Document commits of the checkout failed (#356): two of this Specification and one of another
+    // are resolved in their Documents, a manual commit with the CLI.
+    case 'close-commit-failed':
+      return Promise.reject(
+        refusal('DOCUMENT_COMMITS_PENDING', {
+          details: {
+            cause: 'commit-failed',
+            operations: [
+              { operationId: '3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f', kind: 'manual-commit' },
+              {
+                operationId: '0f9e8d7c-6b5a-4f3e-8d2c-1b0a9f8e7d6c',
+                kind: 'document-change',
+                specId: SPEC,
+              },
+              {
+                operationId: '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+                kind: 'document-change',
+                specId: SPEC,
+              },
+              {
+                operationId: '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e',
+                kind: 'document-change',
+                specId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+                title: 'Passkeys spike',
+              },
+            ],
+            operationCount: 6,
+          },
+        }),
       );
     case 'close-check-failed':
       return Promise.reject(refusal('GIT_UNAVAILABLE'));

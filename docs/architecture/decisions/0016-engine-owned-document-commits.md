@@ -189,6 +189,13 @@ and consolidation. 0013 receives a pointer to this relaxation.
       `queued`, attempt counter reset) and re-forms it. `abandon` -> `completed(uncommitted)` (decision 15).
       `recover <operation> --confirmed-stopped` offers `--resume` (look up by trailer, else re-queue when `HEAD` equals the
       parent), `--adopt` (accept a matching hand commit; `history-changed`) and `--abandon`.
+      Amended 2026-12-15 (#356): `recover` of a document change in `recovery-required` (commit phase) is also served
+      over HTTP (`POST .../document-operations/{operationId}/recover`, Manage on the Specification, the same three
+      modes, never the operator assertion), so Documents resolves it. Everything else stays the operator's CLI:
+      `--confirmed-stopped`, a manual commit (the route refuses it, `DOCUMENT_OPERATION_STATE_INVALID` with cause
+      `manual-commit`), and an interrupted write (`recovery-required` in the write phase, or a writer proven gone),
+      which the same save replays or the operator takeover resolves; its status reports `recover` unavailable with
+      reason `operator-takeover`.
 14. **Parent HEAD.** The batch records `parentHead` **at claim time**, before any Git effect. A normal `rebase`, `amend` or
     `reset` before the first attempt is harmless (`parentHead` is read again at claim).
 15. **Abandon is the uncommitted state (amended by [ADR 0018](0018-engine-commit-policy-and-manual-commit.md)).**

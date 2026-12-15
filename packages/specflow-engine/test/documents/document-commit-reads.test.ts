@@ -461,7 +461,8 @@ describe('a write whose process is gone', () => {
       stage: 'files-writing',
       executor: { state: 'dead' },
       commit: { state: 'failed', recoveryRequired: true },
-      actions: { recover: { available: true } },
+      // Not recovered per operation: the save replays it, or the operator takeover does.
+      actions: { recover: { available: false, reason: 'operator-takeover' } },
     });
   });
 });

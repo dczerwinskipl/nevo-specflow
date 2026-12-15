@@ -77,7 +77,7 @@ const claudeGpt = 'Claude and GPT Models';
 
 /** The scenarios the agent picker's stories and tests render. */
 export function providerLimitsScenario(
-  scenario: 'typical' | 'nearAndAtLimit' | 'staleAll' | 'stalePartial' | 'hidden',
+  scenario: 'typical' | 'nearAndAtLimit' | 'claudeAtLimit' | 'staleAll' | 'stalePartial' | 'hidden',
 ): ProviderLimits {
   const readings: Record<string, LimitsReading> = (() => {
     switch (scenario) {
@@ -114,6 +114,19 @@ export function providerLimitsScenario(
             group('claude-gpt-5h', claudeGpt, '20', 5 * hour, minutesAhead(75)),
             group('claude-gpt-7d', claudeGpt, '30', week, daysAheadAtNine(5)),
           ]),
+        };
+      // Claude Code's 5-hour window used up (Switch agent… leads a Claude attempt it stopped).
+      case 'claudeAtLimit':
+        return {
+          claude: available([
+            account('claude-5h', '100', 5 * hour, minutesAhead(140)),
+            account('claude-7d', '71', week, daysAheadAtNine(3)),
+          ]),
+          codex: available([
+            account('codex-5h', '22', 5 * hour, minutesAhead(200)),
+            account('codex-7d', '41', week, daysAheadAtNine(4)),
+          ]),
+          antigravity: unavailable('NOT_OBSERVED'),
         };
       case 'staleAll':
         return {

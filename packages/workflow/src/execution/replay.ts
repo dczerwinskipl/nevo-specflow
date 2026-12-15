@@ -81,6 +81,8 @@ function attemptFollows(
  *
  * - an attempt taken over (`take-over`) leads to a new attempt of the same step, which is the very
  *   next record (no return, abandonment or end of the history comes between them);
+ * - an attempt interrupted (`interrupt`) leads to its step, ready to start: the next record, if any,
+ *   is an attempt of that step, a return or the abandonment;
  *
  * - an abandonment (`abandonRun`) comes after every other record, from the position they led to,
  *   which was not terminal, and leads to terminal `abandoned`; an attempt active then ended with the
@@ -190,6 +192,15 @@ export function isPositionJustified<A extends HostAnnotations>(
       continue;
     }
 
+    if (outcome.kind === 'interrupted') {
+      if (step.kind === 'wait') {
+        return false;
+      }
+
+      expected = { state: 'ready', step: step.id };
+      continue;
+    }
+
     const transition = step.transitions.find((candidate) => candidate.id === outcome.transition);
     if (
       !transition ||
@@ -266,6 +277,11 @@ export type RunArrival<A extends HostAnnotations, TActor extends ActorRecord> =
   | { readonly kind: 'return'; readonly to: string }
   /** The last attempt ended with a transition that waits for a confirmation. */
   | { readonly kind: 'awaiting-confirmation' }
+  /**
+   * The owner interrupted the last attempt (`interrupt`): the run is ready at its step, and only the
+   * owner starts it again (never automatically).
+   */
+  | { readonly kind: 'interrupted'; readonly step: string }
   /** An attempt finished with this transition. */
   | {
       readonly kind: 'transition';
@@ -309,6 +325,10 @@ export function lastArrival<A extends HostAnnotations, TActor extends ActorRecor
   if (outcome.kind === 'taken-over') {
     // A taken-over attempt is always followed by the attempt that took it over.
     throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A taken-over attempt is the last record.');
+  }
+
+  if (outcome.kind === 'interrupted') {
+    return { kind: 'interrupted', step: last.step };
   }
 
   if (last.confirmation?.state === 'pending') {
@@ -355,7 +375,8 @@ export type Handoff =
 /**
  * The last event decides, by record sequence. A return record is only written while no attempt is
  * active, so every attempt with a lower sequence had already ended when the owner returned. An
- * attempt taken over hands nothing on: the attempt that took it over receives what it received. A
+ * attempt taken over or interrupted hands nothing on: the next attempt of its step receives what it
+ * received. A
  * transition that waits for a confirmation hands nothing on yet (the handoff is the one its step
  * received); a rejected one hands on the rejection's feedback, as a return to its step does.
  */
@@ -378,6 +399,7 @@ export function handoffRecordOf<TActor extends ActorRecord>(
         isReturnRecord(record) ||
         (record.outcome !== undefined &&
           record.outcome.kind !== 'taken-over' &&
+          record.outcome.kind !== 'interrupted' &&
           record.confirmation?.state !== 'pending'),
     )
     .at(-1);
@@ -396,7 +418,12 @@ function handoffOfRecord(last: AttemptRecord<ActorRecord> | ReturnRecord): Hando
   }
 
   const outcome = last.outcome;
-  if (!outcome || outcome.kind === 'abandoned' || outcome.kind === 'taken-over') {
+  if (
+    !outcome ||
+    outcome.kind === 'abandoned' ||
+    outcome.kind === 'taken-over' ||
+    outcome.kind === 'interrupted'
+  ) {
     // An abandoned run hands nothing on.
     return undefined;
   }

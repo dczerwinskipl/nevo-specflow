@@ -68,7 +68,7 @@ export type AgentTurnActivitySource = (
     | { readonly kind: 'specification'; readonly specId: string },
 ) => Promise<AgentTurnActivity | undefined>;
 
-/** The attention code of a Task whose agent attempt is interrupted (the owner decides). */
+/** The attention code of a Task whose agent attempt stopped (the owner decides). */
 export const ATTEMPT_INTERRUPTED = 'attempt-interrupted';
 /** The attention code of a Task whose agent's process may still run (the owner checks its outcome). */
 export const ATTEMPT_OUTCOME_UNKNOWN = 'attempt-outcome-unknown';
@@ -216,7 +216,7 @@ export interface SpecificationAttempt {
  * proposed result is applied (and when the Runtime cannot read the Turn: nothing says it stopped),
  * `stopping` once the owner stopped it, `outcome-unknown` when SpecFlow cannot tell whether its
  * process still runs (the owner checks the outcome; it is never said to have stopped), else
- * `interrupted`: the Turn ended without a result that moved the run, or it never got its Session
+ * `stopped`: the Turn ended without a result that moved the run, or it never got its Session
  * (the owner continues, takes over or returns). With the time that state began.
  */
 export function activeStateOf(
@@ -225,7 +225,7 @@ export function activeStateOf(
 ): {
   readonly state: ActiveWork['state'];
   readonly at: string;
-  /** `interrupted` after its Turn ended: why it stopped, when its Session recorded that. */
+  /** `stopped` after its Turn ended: why it stopped, when its Session recorded that. */
   readonly stop?: AgentTurnEnd;
 } {
   const current =
@@ -243,7 +243,7 @@ export function activeStateOf(
       return current.applying
         ? { state: 'working', at: current.endedAt ?? current.startedAt }
         : {
-            state: 'interrupted',
+            state: 'stopped',
             at: current.endedAt ?? current.startedAt,
             ...(current.end ? { stop: current.end } : {}),
           };
@@ -251,12 +251,12 @@ export function activeStateOf(
     case 'unknown':
       return { state: 'outcome-unknown', at: current.startedAt };
     case 'session-missing':
-      return { state: 'interrupted', at: current.startedAt };
+      return { state: 'stopped', at: current.startedAt };
   }
 }
 
 /**
- * The Requires attention item of an interrupted attempt, or one whose outcome is unknown, on what it
+ * The Requires attention item of a stopped attempt, or one whose outcome is unknown, on what it
  * works on: its Task, or the Specification itself (the Overview and the list row say the same).
  */
 export function attemptItem(
@@ -264,7 +264,7 @@ export function attemptItem(
     | { readonly kind: 'task'; readonly taskId: string; readonly title: string }
     | { readonly kind: 'specification'; readonly specId: string; readonly title: string },
   stepTitle: string,
-  state: 'interrupted' | 'outcome-unknown',
+  state: 'stopped' | 'outcome-unknown',
 ): WorkspaceAttention {
   const where = target.kind === 'task' ? ' on the Task' : '';
 
@@ -277,7 +277,7 @@ export function attemptItem(
     title: target.title,
     targetId: target.kind === 'task' ? target.taskId : target.specId,
     priority: 'normal',
-    ...(state === 'interrupted'
+    ...(state === 'stopped'
       ? {
           reason: `The agent stopped without a result: continue it, take it over or return the step${where}.`,
           code: ATTEMPT_INTERRUPTED,
@@ -292,7 +292,7 @@ export function attemptItem(
 }
 
 /**
- * The Requires attention item the Specification's own active agent attempt adds: interrupted or
+ * The Requires attention item the Specification's own active agent attempt adds: stopped or
  * outcome unknown by its Turn ({@link activeStateOf}, which reads only a Turn of the same step and
  * attempt), unless the Engine already has an item on the Specification for that step. Pure.
  */
@@ -312,7 +312,7 @@ export function specificationAttemptAttentionOf(input: {
   const named = input.attention.some(
     (item) => item.subject.kind === 'specification' && item.step === attempt.step.id,
   );
-  if ((state !== 'interrupted' && state !== 'outcome-unknown') || named) {
+  if ((state !== 'stopped' && state !== 'outcome-unknown') || named) {
     return undefined;
   }
 
@@ -331,8 +331,8 @@ export function specificationAttemptAttentionOf(input: {
  * - an attempt whose result waits for the owner is listed exactly when the attention projection has
  *   its Task's `awaiting-confirmation` item (the Engine lists none for a Task that is not open); an
  *   active attempt with that item holds its suspension for the owner (#328) and is listed so too;
- * - an active attempt is `working`, `stopping`, `outcome-unknown` or `interrupted`
- *   ({@link activeStateOf}); each interrupted one adds its Task's `attempt-interrupted` item and
+ * - an active attempt is `working`, `stopping`, `outcome-unknown` or `stopped`
+ *   ({@link activeStateOf}); each stopped one adds its Task's `attempt-interrupted` item and
  *   each unknown one its `attempt-outcome-unknown` item, unless the Engine has an item on
  *   that Task already (a hold): at most one item per Task, and the Task always has one.
  *
@@ -380,7 +380,7 @@ export function activeWorksOf(input: {
     } else {
       ({ state, at, stop } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
       // At most one item per Task: one the Engine already has (a hold) stands for it.
-      if ((state === 'interrupted' || state === 'outcome-unknown') && !named.has(attempt.taskId)) {
+      if ((state === 'stopped' || state === 'outcome-unknown') && !named.has(attempt.taskId)) {
         attention.push(
           attemptItem(
             { kind: 'task', taskId: attempt.taskId, title: attempt.taskTitle },
@@ -398,7 +398,7 @@ export function activeWorksOf(input: {
       attempt: attempt.attempt,
       state,
       needsOwner:
-        state === 'awaiting-confirmation' || state === 'interrupted' || state === 'outcome-unknown',
+        state === 'awaiting-confirmation' || state === 'stopped' || state === 'outcome-unknown',
       actor: { ...attempt.actor },
       activityAt: at,
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),

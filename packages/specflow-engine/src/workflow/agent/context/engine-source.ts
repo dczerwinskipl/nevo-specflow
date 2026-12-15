@@ -18,8 +18,8 @@ import { checkoutSpelling, fileFact, isEngineStatePath } from './file-fact';
 import type { AgentContextSource } from './gather';
 import { readJournal, readSettledJournal } from '../../../specs/durable';
 import { AGENT_ATTEMPT_JOURNAL_KIND } from '../journal/model';
-import type { PriorAttemptCommit } from '../../operations/prior-work';
-import { attemptCommitOf } from './attempt-commits';
+import type { PriorAttemptCommit, PriorInterruption } from '../../operations/prior-work';
+import { attemptCommitOf, priorInterruptionOf } from './attempt-commits';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 
 const GLOB_CHARACTERS = /[*?[\]{}]/u;
@@ -166,6 +166,20 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
       }
 
       return commits;
+    },
+    async interruptions(_specId, attemptIds) {
+      const found = new Map<string, PriorInterruption>();
+      for (const attemptId of attemptIds) {
+        const journal =
+          (await readSettledJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId)) ??
+          (await readJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId));
+        const interruption = journal ? priorInterruptionOf(journal) : undefined;
+        if (interruption) {
+          found.set(attemptId, interruption);
+        }
+      }
+
+      return found;
     },
     async singleFile(specId, path, budget) {
       const { workspaceRoot } = await specificationFolder(specId);

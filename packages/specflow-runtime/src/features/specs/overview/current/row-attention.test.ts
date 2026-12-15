@@ -98,7 +98,7 @@ describe('withRunningTasks: the running Tasks of a wait step, as the Overview co
       [
         work('T-1', 'working', 'S-1'),
         work('T-2', 'owner-working'),
-        work('T-3', 'interrupted', 'S-3'),
+        work('T-3', 'stopped', 'S-3'),
         work('T-4', 'awaiting-confirmation', 'S-4'),
         // Its Session waits for the owner's input: waiting for the owner, as on the Overview.
         work('T-5', 'working', 'S-5'),

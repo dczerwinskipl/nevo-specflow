@@ -996,7 +996,7 @@
       "status": "current",
       "file": "docs/architecture/runtime/agent-step-execution.md",
       "read_when": [
-        "changing how an agent runs a workflow step (Run with agent), Continue, Stop, Return or Take over",
+        "changing how an agent runs a workflow step (Run with agent), Continue, Stop, Return, Take over or Interrupt",
         "changing the agent broker, the invocation capability or what an agent Turn may write",
         "adding a product CLI command (it must be placed as a read, a brokered write or refused)",
         "changing the finalize, the attempt commit or the recovery of an agent attempt",
@@ -1795,7 +1795,7 @@
       "file": "docs/architecture/workflow/workflow-agent-attempts.md",
       "read_when": [
         "changing how an agent attempt starts, proposes, finalizes or commits (Run with agent)",
-        "implementing owner Confirm, Reject, Stop, Return or Take over of an agent attempt",
+        "implementing owner Confirm, Reject, Stop, Return, Take over or Interrupt of an agent attempt",
         "reviewing attempt attribution, the attempt journal or the workflow history"
       ],
       "summary": "Engine side of agent step execution: attempt binding and journal, the finish proposal, attribution checks, finalize after the agent's process stopped, owner confirmation of owner-only decisions, Stop/Return/Take over, the workflow history and the attempt commit.",
@@ -3355,6 +3355,39 @@
         "attempt-commit",
         "confirmation",
         "git"
+      ]
+    },
+    {
+      "id": "adr.0036-interrupted-agent-attempt",
+      "type": "adr",
+      "title": "An interrupted agent attempt ends without a result, and a new attempt continues the step",
+      "status": "current",
+      "file": "docs/architecture/decisions/0036-interrupted-agent-attempt.md",
+      "read_when": [],
+      "summary": "The owner may interrupt an open agent attempt once its Turn is proven settled. The attempt ends `interrupted`, with no transition and no result, and the run rests `ready` at the same step, with the handoff passed through. Its uncommitted work is committed as work in progress under the attempt's own attribution (`Nevo-Outcome: interrupted`, `Nevo-Work: commit`), after the owner confirmed a digest of it; an attempt with nothing of its own needs no disposition. A new attempt of the same step, in a new Session with any agent the step allows, continues with a deterministic continuation brief. The interrupt is refused while anything about the attempt is uncertain or waits for a decision. Actor epochs are rejected.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0029-owner-commit-of-checkout-files",
+        "adr.0030-session-policy-and-session-groups",
+        "adr.0032-agent-note-lifecycle",
+        "adr.0035-held-suspension-of-an-agent-attempt",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.runtime.agent-step-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "agent",
+        "interruption",
+        "attempt-commit",
+        "continuation",
+        "provider",
+        "session"
       ]
     },
     {

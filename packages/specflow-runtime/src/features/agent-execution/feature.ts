@@ -149,6 +149,8 @@ export function createAgentExecutionFeature(
       ...(options.agentInstructions !== undefined
         ? { agentInstructions: options.agentInstructions }
         : {}),
+      turnEnding: (sessionId, turnId) =>
+        options.coordinator?.()?.turnEnding(sessionId, turnId) ?? Promise.resolve(undefined),
     }),
     sessions: () => options.coordinator?.(),
     ...(options.maxConcurrentAgents !== undefined

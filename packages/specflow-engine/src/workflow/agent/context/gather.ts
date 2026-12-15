@@ -10,7 +10,7 @@ import { effectiveContextOf } from '../../operations/task-policy';
 import type { WorkflowDependencies } from '../../operations/loaded-execution';
 import type { TaskContextEntry } from '../../../tasks/resource/model';
 import { compileAgentContext } from './compile';
-import type { PriorAttemptCommit } from '../../operations/prior-work';
+import type { PriorAttemptCommit, PriorInterruption } from '../../operations/prior-work';
 import type {
   AgentStepContext,
   ContextArchetype,
@@ -75,6 +75,15 @@ export interface AgentContextSource {
     specId: string,
     attemptIds: readonly string[],
   ): Promise<ReadonlyMap<string, PriorAttemptCommit>>;
+  /**
+   * What the journals of the interrupted attempts among `attemptIds` tell beyond their commits
+   * (`priorInterruptionOf`), by attempt id; none for another attempt or one without a journal here.
+   * Absent: none is read.
+   */
+  interruptions?(
+    specId: string,
+    attemptIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PriorInterruption>>;
 }
 
 /** The agent profile a step's agent archetype names (`profile`, a repository-relative path). */

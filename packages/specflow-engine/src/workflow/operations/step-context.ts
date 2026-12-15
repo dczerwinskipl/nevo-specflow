@@ -1,5 +1,11 @@
 import type { ExecutionCatalogue } from '../definitions/catalogue';
-import type { TaskType, TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
+import {
+  sessionPolicyOf,
+  type TaskType,
+  type TaskTypes,
+  type WorkflowDefinition,
+  type WorkflowStep,
+} from '../definitions/model';
 import { transitionWithoutResult } from '../definitions/finish-result';
 import {
   handoffOf,
@@ -254,6 +260,11 @@ export interface StepContext extends PriorWork {
     readonly title: string;
     readonly profile?: string;
     readonly instructions?: string;
+    /**
+     * The role's Session policy when it is not `any` (ADR 0030): an `own` or `fresh` role judges
+     * independently, so a continuation brief leaves out the interrupted attempt's claims.
+     */
+    readonly sessionPolicy?: 'own' | 'fresh';
   };
   readonly task?: {
     readonly id: string;
@@ -374,6 +385,9 @@ export function compileStepContext(input: StepContextInput): StepContext {
             ...(archetype.profile !== undefined ? { profile: archetype.profile } : {}),
             ...(archetype.instructions !== undefined
               ? { instructions: archetype.instructions }
+              : {}),
+            ...(sessionPolicyOf(archetype) !== 'any'
+              ? { sessionPolicy: sessionPolicyOf(archetype) as 'own' | 'fresh' }
               : {}),
           },
         }

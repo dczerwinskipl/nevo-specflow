@@ -42,7 +42,9 @@ import { assertPinned } from '../definitions/revision';
  * - `event` completes the active wait step with the transition its trigger names;
  * - `return` moves the run back to a declared step it has already reached;
  * - `take-over` ends the active work attempt without a result and starts a new attempt of the same
- *   step for another actor, who goes on with the work as it stands.
+ *   step for another actor, who goes on with the work as it stands;
+ * - `interrupt` ends the active work attempt without a result and leaves the run ready at the same
+ *   step: the next attempt of that step, started by the owner, continues the work.
  */
 
 export type WorkflowCommand<TActor extends ActorRecord = ActorRecord> =
@@ -123,6 +125,18 @@ export type WorkflowCommand<TActor extends ActorRecord = ActorRecord> =
       readonly actor: TActor;
       /** Recorded with the new attempt. */
       readonly hostData?: unknown;
+    }
+  | {
+      /**
+       * End the active work attempt `step#attempt` without a result: the run is ready at `step`
+       * (continuation `owner-action`) and its handoff passes through to the next attempt. Who may
+       * interrupt is the host's rule.
+       */
+      readonly kind: 'interrupt';
+      readonly at: string;
+      /** The active attempt the caller interrupts; a stale caller never ends a newer attempt. */
+      readonly step: string;
+      readonly attempt: number;
     };
 
 /** What the host should do with the run after the decision. */
@@ -881,6 +895,50 @@ function decideTakeOver<A extends HostAnnotations, TActor extends ActorRecord>(
   };
 }
 
+function decideInterrupt<A extends HostAnnotations, TActor extends ActorRecord>(
+  definition: WorkflowDefinition<A>,
+  run: WorkflowRun<TActor>,
+  command: Extract<WorkflowCommand<TActor>, { kind: 'interrupt' }>,
+): WorkflowDecision<A, TActor> {
+  const position = run.position;
+  if (position.state !== 'active') {
+    throw new WorkflowError('WORKFLOW_POSITION_INVALID', 'No step is active.');
+  }
+
+  if (position.step !== command.step || position.attempt !== command.attempt) {
+    throw new WorkflowError(
+      'WORKFLOW_ATTEMPT_MISMATCH',
+      `The active attempt is ${position.step}#${String(position.attempt)}, not ${command.step}#${String(command.attempt)}.`,
+    );
+  }
+
+  const step = stepOf(definition, position.step);
+  if (step.kind === 'wait') {
+    throw new WorkflowError('WORKFLOW_POSITION_INVALID', 'Nobody works on a wait step.');
+  }
+
+  const current = activeAttempt(run);
+  if (!current) {
+    throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The active attempt has no history record.');
+  }
+
+  const nextRun: WorkflowRun<TActor> = {
+    ...run,
+    position: { state: 'ready', step: step.id },
+    attempts: run.attempts.map((record) =>
+      record === current
+        ? { ...record, endedAt: command.at, outcome: { kind: 'interrupted' } }
+        : record,
+    ),
+  };
+
+  return {
+    nextRun,
+    intent: { kind: 'ready', step: step.id, continuation: 'owner-action' },
+    declaredEffects: [],
+  };
+}
+
 /**
  * Decide one command on one run. The run must be pinned to `definition`
  * (`WORKFLOW_DEFINITION_CHANGED` otherwise) and its position must follow from its history
@@ -908,5 +966,7 @@ export function decide<A extends HostAnnotations, TActor extends ActorRecord>(
       return decideReturn(definition, run, command);
     case 'take-over':
       return decideTakeOver(definition, run, command);
+    case 'interrupt':
+      return decideInterrupt(definition, run, command);
   }
 }

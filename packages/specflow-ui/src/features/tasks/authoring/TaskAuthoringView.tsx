@@ -100,6 +100,14 @@ export function TaskAuthoringView({
   const navigate = useNavigate();
   const collection = useApplicationCollection();
   const lifecycle = projection?.task;
+  // O5 (ADR 0036): while an interrupted attempt's work in progress waits for its own commit, the
+  // Repository's Commit waits too, and says why. A failed one leaves it open: the owner's commit is
+  // the recovery (Commit as owner…, ADR 0029).
+  const interruptedCommit = projection?.interrupted;
+  const interruptedCommitHeld =
+    interruptedCommit?.commit.state === 'pending'
+      ? t('switchAgent.repository.pending', { attempt: interruptedCommit.attempt })
+      : undefined;
   const otherTasks: DependencyTask[] = (workspace?.taskGroups ?? []).flatMap((group) =>
     group.tasks.map((other) => ({
       id: other.id,
@@ -321,7 +329,11 @@ export function TaskAuthoringView({
       ))}
       {/* The Specification's checkout, where the Task's work is uncommitted (B2). */}
       <div className={cn(workspaceSectionDivider, 'empty:hidden')}>
-        <CheckoutRepository specId={specId} title={workspace?.title ?? specId} />
+        <CheckoutRepository
+          specId={specId}
+          title={workspace?.title ?? specId}
+          commitHeld={interruptedCommitHeld}
+        />
       </div>
     </div>
   ) : null;

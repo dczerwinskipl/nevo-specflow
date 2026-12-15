@@ -12,6 +12,7 @@ import { isAttemptJournalSettled, type AgentAttemptJournal } from '../journal/mo
 import { withHeldSuspensionTakenOver } from '../suspension/held';
 import { currentTurnClaim, isUnsettled } from './claim';
 import { settleOwnerOutcome } from './settle';
+import { assertNotInterrupted } from '../interruption/lock-out';
 
 export interface TakeOverAgentAttemptInput {
   readonly subject: WorkflowSubject;
@@ -85,6 +86,7 @@ export function takeOverAgentAttempt(
 
     const journal = await dependencies.journal.read(binding.attemptId);
     if (journal) {
+      assertNotInterrupted(journal);
       await assertTurnEnded(dependencies, journal);
       if (journal.suspension?.state === 'confirming') {
         throw new WorkflowError(

@@ -8,6 +8,7 @@ import type {
 import { usePolling } from '../../execution/agent/usePolling';
 import { AttemptHandoffEntry } from './AttemptHandoffEntry';
 import { StepContinueNotice } from './StepContinueNotice';
+import { useSwitchAgentDialog } from '../../execution/agent/SwitchAgentDialog';
 import { outcomePlacement, StepOutcomeNotice } from './StepOutcomeNotice';
 import { useNextStepStart } from './useNextStepStart';
 import {
@@ -194,9 +195,15 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
     refetch,
   });
 
+  // Switch agent… belongs here too: its interrupt ends the stopped state the Continue notice shows,
+  // and its start is still sent and followed after that.
+  const switching = useSwitchAgentDialog(
+    step.taskId === undefined ? { specId } : { specId, taskId: step.taskId },
+  );
+
   const notice = () => {
     if (state === 'continue') {
-      return <StepContinueNotice {...context} />;
+      return <StepContinueNotice {...context} openSwitch={switching.open} />;
     }
 
     if (!projection || state !== 'ended') {
@@ -210,6 +217,7 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
     <>
       {notice()}
       {start.dialog}
+      {switching.dialog}
     </>
   );
 }

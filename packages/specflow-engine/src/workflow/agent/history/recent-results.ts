@@ -81,7 +81,8 @@ export interface RecentResults {
  * The newest completed results across a set of runs (a Specification's own and its Tasks'), newest
  * first. Counted: an attempt of a work step (it has an actor) that ended with a transition whose
  * confirmation is absent, `confirmed` or `rejected`. Not counted: a result pending confirmation,
- * wait-step attempts, `returned`, `abandoned` and `taken-over` attempts, and owner returns.
+ * wait-step attempts, `returned`, `abandoned`, `taken-over` and `interrupted` attempts, and owner
+ * returns.
  *
  * Order: `at` descending; ties: the Specification before Tasks, then Task id ascending, then the
  * run's `sequence` descending (within one run `sequence` decides even when clocks repeat). Pure;

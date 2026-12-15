@@ -29,6 +29,7 @@ import {
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import type { WorkflowExecutionApi } from './api';
 import {
+  AGENT_FILES,
   ATTEMPT_ID,
   STORY_SHA,
   PLAN_SESSION_ID,
@@ -142,6 +143,9 @@ export type WorkflowStoryScenario =
   | AgentStoryScenario
   | 'start-drift'
   | 'spike-gate-round-trip'
+  /** The owner interrupted attempt 2 (Switch agent…, ADR 0036): its work in progress committed. */
+  | 'interrupted-committed'
+  | 'interrupted-commit-failed'
   | SpecificationWorkflowScenario
   | CloseStoryScenario;
 
@@ -638,18 +642,98 @@ function handoffHistory(projection: WorkflowActionProjection): WorkflowHistory {
 const projectedAgent = (agentCase: AgentCase) =>
   agentOptions[agentCase === 'dirty' || agentCase === 'dirty-taken-over' ? 'fresh' : agentCase];
 
+/** What a stopped attempt's Switch agent… commits as work in progress (the check's paths). */
+const INTERRUPT_PATHS = [
+  'specs/active/single-sign-on/tasks/t-04/screens.md',
+  'specs/active/single-sign-on/tasks/t-04/task.md',
+  ...AGENT_FILES,
+].sort();
+
+/** The Task ready to continue after the owner interrupted attempt 2 (ADR 0036). */
+function interruptedProjection(
+  projection: WorkflowActionProjection,
+  failed = false,
+): WorkflowActionProjection {
+  return {
+    ...projection,
+    // A failed commit of its work holds the workflow, as every attempt commit's (D15).
+    ...(failed
+      ? {
+          attemptCommit: {
+            reason: 'attempt-commit-failed' as const,
+            code: 'COMMIT_BLOCKED',
+            attemptId: ATTEMPT_ID,
+            subject: { specId: SPEC, taskId: TASK },
+            step: 'implement',
+            attempt: 2,
+            stepTitle: 'Implementation',
+          },
+        }
+      : {}),
+    interrupted: {
+      attemptId: ATTEMPT_ID,
+      step: 'implement',
+      attempt: 2,
+      provider: 'claude',
+      model: 'claude-sonnet',
+      at: '2026-12-15T11:40:00Z',
+      work: 'commit',
+      commit: failed
+        ? { state: 'failed', code: 'COMMIT_BLOCKED' }
+        : { state: 'committed', sha: STORY_SHA, files: INTERRUPT_PATHS.length },
+    },
+  };
+}
+
 /** The checkout's Git in a story: off unless the story gives one (`features/git` stories). */
 const GIT_OFF: CheckoutGitApi = {
   state: () => Promise.resolve({ git: 'off' }),
   commit: () => new Promise(() => undefined),
 };
 
+/**
+ * The checkout after an interrupted attempt's commit failed: its five files are still uncommitted
+ * and the attempt's (`commit-failed`), as Commit as owner… lists them.
+ */
+export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
+  state: () =>
+    Promise.resolve({
+      git: 'on',
+      branch: 'feature/nevo-3-single-sign-on',
+      base: 'main',
+      revision: 'revision-interrupted',
+      files: INTERRUPT_PATHS.map((path) => ({
+        path,
+        status: 'M' as const,
+        kind: 'attempt' as const,
+        attemptId: ATTEMPT_ID,
+      })),
+      incomplete: false,
+      attempts: [
+        {
+          attemptId: ATTEMPT_ID,
+          step: 'implement',
+          attempt: 2,
+          taskId: TASK,
+          state: 'commit-failed',
+          paths: [...INTERRUPT_PATHS],
+        },
+      ],
+      waits: { runWithAgent: true, close: true, confirm: false },
+    }),
+  commit: () => new Promise(() => undefined),
+};
+
 function services(
   scenario: WorkflowStoryScenario,
   confirmationCommit?: ConfirmationCommit,
-  git: CheckoutGitApi = GIT_OFF,
+  storyGit: CheckoutGitApi = GIT_OFF,
   readProviderLimits?: () => Promise<ProviderLimits>,
 ) {
+  const git =
+    scenario === 'interrupted-commit-failed' && storyGit === GIT_OFF
+      ? INTERRUPTED_FAILED_GIT
+      : storyGit;
   const state = { version: 4, findings: false };
   const agentCase = agentCaseOf(scenario);
   const handOver = scenario === 'hand-fresh' || scenario === 'hand-owner-work';
@@ -686,13 +770,21 @@ function services(
         )
       : attemptOf()
         ? agentAttemptProjection(attemptOf()!)
-        : scenario === 'history-taken-over'
-          ? ownerAttempt3(taskWorkflowProjection('rework'))
-          : taskWorkflowProjection(taskScenario(), {
-              version: state.version,
-              ...(agentCase ? { agent: projectedAgent(agentCase) } : {}),
-              ...(handOver ? { agent: agentOptions.fresh } : {}),
-            });
+        : scenario === 'interrupted-committed' || scenario === 'interrupted-commit-failed'
+          ? interruptedProjection(
+              taskWorkflowProjection('ready-agent', {
+                version: state.version,
+                agent: agentOptions.fresh,
+              }),
+              scenario === 'interrupted-commit-failed',
+            )
+          : scenario === 'history-taken-over'
+            ? ownerAttempt3(taskWorkflowProjection('rework'))
+            : taskWorkflowProjection(taskScenario(), {
+                version: state.version,
+                ...(agentCase ? { agent: projectedAgent(agentCase) } : {}),
+                ...(handOver ? { agent: agentOptions.fresh } : {}),
+              });
   const authoring = authoringApi('started');
   const workflowExecutionApi: WorkflowExecutionApi = {
     start: (_subject, input) => {
@@ -732,6 +824,22 @@ function services(
     retryAttemptCommit: never,
     confirmResult: never,
     takeOverAgentExecution: never,
+    // Switch agent… on a stopped attempt: its five files are committed as work in progress, and
+    // the next attempt would start a new Session with the role's agent.
+    checkAgentInterrupt: () =>
+      scenario.startsWith('attempt-')
+        ? Promise.resolve({
+            interrupt: {
+              kind: 'available' as const,
+              work: 'commit' as const,
+              paths: [...INTERRUPT_PATHS],
+              count: INTERRUPT_PATHS.length,
+              digest: 'a'.repeat(64),
+            },
+            successor: { step: 'implement', agent: agentOptions.fresh },
+          })
+        : never(),
+    interruptAgentExecution: never,
     history: (subject) =>
       scenario === 'attempt-confirmation'
         ? Promise.resolve(confirmationAttemptHistory(confirmationCommit ?? 'committed') as never)
@@ -782,8 +890,8 @@ function services(
       loginMethods: { password: { enabled: false }, oidc: [] },
     }),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
-    // The held suspension's Task page lists the Task's Sessions (none here) instead of a failed read.
-    ...(scenario === 'attempt-suspension-held'
+    // The agent attempts' Task pages list the Task's Sessions (none here) instead of a failed read.
+    ...(scenario.startsWith('attempt-') || scenario.startsWith('interrupted-')
       ? {
           sessionAssociationsApi: {
             ...defaults.sessionAssociationsApi,

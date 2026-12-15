@@ -103,6 +103,13 @@ Read top to bottom as an item the owner manages, not as a document:
 4. The actions.
 5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when, its source
    files) before **Observation**, otherwise Observation first. The observation is never shortened.
+   A note decided (done or rejected) by an agent attempt the owner later interrupted (Switch
+   agent…, ADR 0036) says what backs it, in the attention tone above its Resolution, from the
+   workflow history of that attempt: "…its fix is unfinished work in progress (`3f9a1c7`), not
+   verified", "…that left no work; nothing backs this resolution", "…you committed its work during
+   recovery", or, while its commit is pending or failed, "…whose work is not secured". Its status,
+   on the row and the details' badge, never says Done alone: "Done · not verified", or "Work not
+   secured" while the commit is pending or failed.
 6. **Source files**: the places the note names, as their own section.
 7. **History** (Recorded with its time, and every stored change with its author, time and reason),
    only once the note has a stored change: Recorded alone repeats the context above.

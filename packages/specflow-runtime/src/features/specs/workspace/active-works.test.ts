@@ -93,13 +93,13 @@ describe('composeActiveWorks', () => {
   it('never makes a stopped or interrupted attempt waiting', () => {
     const composed = composeActiveWorks(
       tasksSection([
-        work('a', { state: 'interrupted', needsOwner: true }),
+        work('a', { state: 'stopped', needsOwner: true }),
         work('b', { state: 'stopping' }),
       ]),
       sessionsSection([sessionInput('session-a'), sessionInput('session-b')]),
     );
 
-    expect(worksOf(composed).map((entry) => entry.state)).toEqual(['interrupted', 'stopping']);
+    expect(worksOf(composed).map((entry) => entry.state)).toEqual(['stopped', 'stopping']);
   });
 
   it('keeps the attempts working when the Sessions cannot be read', () => {
@@ -123,7 +123,7 @@ describe('orderActiveWorks', () => {
       }),
       work('new', { activityAt: '2026-12-01T11:00:00.000Z' }),
       work('stopped', {
-        state: 'interrupted',
+        state: 'stopped',
         needsOwner: true,
         activityAt: '2026-12-01T10:00:00.000Z',
       }),
@@ -210,7 +210,7 @@ describe('the active works and Requires attention', () => {
     expect(works.map((entry) => [entry.taskId, entry.state])).toEqual([
       ['confirm', 'awaiting-confirmation'],
       ['asking', 'waiting-for-owner'],
-      ['stopped', 'interrupted'],
+      ['stopped', 'stopped'],
       ['stopping', 'stopping'],
       ['working', 'working'],
     ]);

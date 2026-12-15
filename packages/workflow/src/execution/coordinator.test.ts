@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { decide, type WorkflowCommand } from './coordinator';
 import { checkDefinition, type WorkflowDefinition } from '../definitions/definition';
-import { handoffOf, isPositionJustified } from './replay';
+import { handoffOf, isPositionJustified, lastArrival } from './replay';
 import { abandonRun, newRun, type ActorRecord, type WorkflowRun } from './run';
 
 /**
@@ -602,6 +602,100 @@ describe('taking an attempt over', () => {
       ],
     };
     expect(isPositionJustified(returnedBetween, DEFINITION)).toBe(false);
+  });
+});
+
+describe('interrupting an attempt', () => {
+  const interrupt = (attempt = 1, step = 'draft'): WorkflowCommand => ({
+    kind: 'interrupt',
+    at: AT,
+    step,
+    attempt,
+  });
+
+  it('ends the attempt interrupted and rests ready at its step for the owner', () => {
+    const decision = decide(DEFINITION, run(start(agent)), interrupt());
+
+    expect(decision.intent).toEqual({ kind: 'ready', step: 'draft', continuation: 'owner-action' });
+    expect(decision.declaredEffects).toEqual([]);
+    expect(decision.nextRun.position).toEqual({ state: 'ready', step: 'draft' });
+    expect(decision.nextRun.attempts).toMatchObject([
+      { step: 'draft', attempt: 1, actor: agent, endedAt: AT, outcome: { kind: 'interrupted' } },
+    ]);
+    expect(isPositionJustified(decision.nextRun, DEFINITION)).toBe(true);
+    expect(lastArrival(decision.nextRun, DEFINITION)).toEqual({
+      kind: 'interrupted',
+      step: 'draft',
+    });
+  });
+
+  it('is followed by a new attempt of the step, a return or the abandonment', () => {
+    const interrupted = run(start(agent), interrupt());
+    const next = decide(DEFINITION, interrupted, start(person));
+    expect(next.intent).toEqual({ kind: 'execute', step: 'draft', attempt: 2, resumed: false });
+    expect(isPositionJustified(next.nextRun, DEFINITION)).toBe(true);
+    const again = run(start(agent), interrupt(), start(agent), interrupt(2), start(person));
+    expect(again.position).toEqual({ state: 'active', step: 'draft', attempt: 3 });
+    const returned = decide(DEFINITION, interrupted, {
+      kind: 'return',
+      at: AT,
+      step: 'draft',
+      feedback: 'Start over.',
+    });
+    expect(isPositionJustified(returned.nextRun, DEFINITION)).toBe(true);
+    const abandoned = abandonRun(interrupted, { at: AT, actor: person, reason: 'Not needed.' });
+    expect(isPositionJustified(abandoned, DEFINITION)).toBe(true);
+  });
+
+  it('passes the handoff the interrupted attempt received through to the next attempt', () => {
+    expect(handoffOf(run(start(agent), interrupt()))).toBeUndefined();
+    const returned = run(...inWait, {
+      kind: 'event',
+      at: AT,
+      name: 'item-stopped',
+      feedback: 'Item 3 is gone.',
+    });
+    const interrupted = run(
+      ...inWait,
+      { kind: 'event', at: AT, name: 'item-stopped', feedback: 'Item 3 is gone.' },
+      start(agent),
+      interrupt(2),
+    );
+    expect(handoffOf(interrupted)).toEqual(handoffOf(returned));
+  });
+
+  it.each<[string, WorkflowCommand[], WorkflowCommand, string]>([
+    ['without an active step', draftedByAgent, interrupt(), 'WORKFLOW_POSITION_INVALID'],
+    ['of another attempt', [start(agent)], interrupt(2), 'WORKFLOW_ATTEMPT_MISMATCH'],
+    ['of a wait step', inWait, interrupt(1, 'collect'), 'WORKFLOW_POSITION_INVALID'],
+  ])('refuses an interrupt %s', (_name, before, command, code) => {
+    expect(() => decide(DEFINITION, run(...before), command)).toThrow(
+      expect.objectContaining({ code }),
+    );
+  });
+
+  it('rejects an interrupted attempt followed by an attempt of another step', () => {
+    const interrupted = run(start(agent), interrupt());
+    const forged: WorkflowRun = {
+      ...interrupted,
+      position: { state: 'active', step: 'review', attempt: 1 },
+      attempts: [
+        ...interrupted.attempts,
+        { step: 'review', attempt: 1, sequence: 2, startedAt: AT, actor: person },
+      ],
+    };
+    expect(isPositionJustified(forged, DEFINITION)).toBe(false);
+    const wait = run(...inWait);
+    const waitInterrupted: WorkflowRun = {
+      ...wait,
+      position: { state: 'ready', step: 'collect' },
+      attempts: wait.attempts.map((record) =>
+        record.step === 'collect'
+          ? { ...record, endedAt: AT, outcome: { kind: 'interrupted' } }
+          : record,
+      ),
+    };
+    expect(isPositionJustified(waitInterrupted, DEFINITION)).toBe(false);
   });
 });
 

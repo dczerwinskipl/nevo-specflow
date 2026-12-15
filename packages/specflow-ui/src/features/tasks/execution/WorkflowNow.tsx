@@ -167,7 +167,16 @@ export function WorkflowNow({
   const viewer = useViewer();
   const commands = useWorkflowCommands(subject);
   const { actions, position } = projection;
-  const agentNow = useAgentAttemptNow({ subject, projection, links, headingId });
+  // The Commit panel over the page: Finish's "Commit first" (the Finish draft stays as it was) and
+  // an interrupted attempt's Commit as owner… (ADR 0029's recovery, after its own commit failed).
+  const [committing, setCommitting] = useState(false);
+  const agentNow = useAgentAttemptNow({
+    subject,
+    projection,
+    links,
+    headingId,
+    openCommit: () => setCommitting(true),
+  });
   // A start the owner sent opens the agent's Session; an earlier attempt it turned out to be (no
   // Session named) stays here, where the Now block shows that attempt and its Session. Closing the
   // dialog while it is sent, leaving or switching the subject withdraws it.
@@ -184,8 +193,6 @@ export function WorkflowNow({
   const finish = actions.finish;
   const attemptKey = finish ? attemptKeyOf(finish) : '';
   const [dialog, setDialog] = useState<'start' | 'finish' | 'return' | 'agent' | 'hand'>();
-  // Finish's "Commit first": the Commit panel over the page; the Finish draft stays as it was.
-  const [committing, setCommitting] = useState(false);
   const git = useCheckoutGitState(subject.specId);
   // The attempt the Finish dialog was opened for. When the projection moves on (the finish was
   // recorded although its answer was lost, or someone else finished it), the dialog closes and

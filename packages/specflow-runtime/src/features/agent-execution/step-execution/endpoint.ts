@@ -11,6 +11,9 @@ import {
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import {
   AgentAdmissionCheckSchema,
+  AgentInterruptCheckSchema,
+  InterruptAgentStepExecutionRequestSchema,
+  InterruptAgentStepExecutionResultSchema,
   AgentStepExecutionCheckSchema,
   AgentStepExecutionRequestSchema,
   AgentStepExecutionResultSchema,
@@ -133,7 +136,9 @@ function refusing<Request, Result>(
  * The agent step execution owner routes of a Specification and of a Task: start an agent attempt of the step
  * the owner was shown, continue the active one, or hand the owner's attempt to an agent
  * (`agent-execution`, `expected.handOver`), and stop its running agent
- * (`agent-execution/stop`), and take the stopped attempt over (`agent-execution/take-over`). They
+ * (`agent-execution/stop`), take the stopped attempt over (`agent-execution/take-over`), and
+ * interrupt it so that the step's next attempt continues its work (`agent-execution/interrupt`,
+ * with its read-only `interrupt/check`). They
  * drive a run, so they need `Manage`; the caller is the owner, the agent's actor comes only from the
  * Session the Runtime binds.
  */
@@ -345,6 +350,65 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           }),
         );
       }),
+    );
+
+    typed.post(
+      `${base}/agent-execution/interrupt`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Interrupt the stopped agent attempt of a ${label}'s step and commit its work in progress`,
+          params,
+          body: InterruptAgentStepExecutionRequestSchema,
+          response: { 200: InterruptAgentStepExecutionResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) => {
+        const result = await execution().interrupt({
+          subject: subjectOf(request),
+          step: request.body.step,
+          attempt: request.body.attempt,
+          actor: ownerActorOf(principal(request)),
+          requestId: request.body.requestId,
+          work: request.body.work,
+          interruptsDigest: request.body.interruptsDigest,
+        });
+
+        return reply.code(200).send(toWire(result));
+      }),
+    );
+
+    typed.get(
+      `${base}/agent-execution/interrupt/check`,
+      {
+        onRequest: view,
+        schema: {
+          tags,
+          summary: `Check whether the agent attempt of a ${label}'s step can be interrupted now`,
+          params,
+          querystring: Type.Object(
+            {
+              step: Type.String({ minLength: 1 }),
+              attempt: Type.Integer({ minimum: 1 }),
+            },
+            { additionalProperties: false },
+          ),
+          response: { 200: AgentInterruptCheckSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) =>
+        reply.code(200).send(
+          toWire(
+            await execution().interruptCheck({
+              subject: subjectOf(request),
+              step: request.query.step,
+              attempt: request.query.attempt,
+            }),
+          ),
+        ),
+      ),
     );
   }
 

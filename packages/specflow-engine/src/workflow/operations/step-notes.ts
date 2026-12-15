@@ -42,6 +42,11 @@ export interface StepNoteDecision {
    * committed is unfinished, unverified work in progress, not a finished step.
    */
   readonly suspended?: true;
+  /**
+   * The owner interrupted the deciding attempt (ADR 0036): what it committed is unfinished,
+   * unverified work in progress, which the step's next attempt continues.
+   */
+  readonly interrupted?: true;
 }
 
 /**

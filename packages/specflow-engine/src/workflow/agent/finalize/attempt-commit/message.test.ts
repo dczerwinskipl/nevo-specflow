@@ -35,7 +35,11 @@ describe('the attempt commit message', () => {
 
   it('labels a suspended attempt work in progress, with who decided to commit it (#328)', () => {
     expect(
-      attemptCommitMessage(journal('api'), 'Implement', 'my-spec', { work: 'commit', by: 'owner' }),
+      attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {
+        outcome: 'suspended',
+        work: 'commit',
+        by: 'owner',
+      }),
     ).toMatchObject({
       subject: 'spec(api): Implement work in progress, suspended (attempt 3) by agent in my-spec',
       trailers: {
@@ -45,14 +49,42 @@ describe('the attempt commit message', () => {
       },
     });
     const delegated = attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {
+      outcome: 'suspended',
       work: 'commit',
       by: 'definition',
     });
     expect(delegated.trailers).toMatchObject({ 'Nevo-Delegated': 'definition' });
     // Nothing to decide (no work): only the outcome.
-    const none = attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {});
+    const none = attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {
+      outcome: 'suspended',
+    });
     expect(none.trailers).toMatchObject({ 'Nevo-Outcome': 'suspended' });
     expect(none.trailers).not.toHaveProperty('Nevo-Work');
+  });
+
+  it('labels an interrupted attempt work in progress under its own attribution (ADR 0036)', () => {
+    const interrupted = attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {
+      outcome: 'interrupted',
+      work: 'commit',
+      by: 'owner',
+    });
+    expect(interrupted).toMatchObject({
+      subject: 'spec(api): Implement work in progress, interrupted (attempt 3) by agent in my-spec',
+      trailers: {
+        'Nevo-Action': 'attempt-commit',
+        'Nevo-Model': 'opus',
+        'Nevo-Outcome': 'interrupted',
+        'Nevo-Work': 'commit',
+      },
+    });
+    expect(interrupted.trailers).not.toHaveProperty('Nevo-Delegated');
+    // Only SpecFlow's records: no work trailer.
+    const records = attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {
+      outcome: 'interrupted',
+      by: 'owner',
+    });
+    expect(records.trailers).toMatchObject({ 'Nevo-Outcome': 'interrupted' });
+    expect(records.trailers).not.toHaveProperty('Nevo-Work');
   });
 
   it('names the tool and the model by their titles for people, and keeps the id in the trailer', () => {

@@ -89,6 +89,16 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_SUSPENDED_WORK_CHANGED',
   /**
+   * The owner interrupted the agent attempt (ADR 0036): its Turns, Continue, Take over, Return and
+   * owner messages are refused from the first record of the interrupt on.
+   */
+  'WORKFLOW_ATTEMPT_INTERRUPTED',
+  /**
+   * The interrupt of an agent attempt: its work cannot be attributed to it now; nothing was written.
+   * Thrown as an attribution refusal naming the paths.
+   */
+  'WORKFLOW_INTERRUPT_WORK_CHANGED',
+  /**
    * Agent step execution attribution (B3, B6), thrown as `AttributionRefusalError` naming the paths: the
    * checkout has changes the Engine cannot attribute at an agent attempt's start
    * (`WORKFLOW_DIRTY_BASELINE`), files changed since the attempt's last Turn ended at Continue

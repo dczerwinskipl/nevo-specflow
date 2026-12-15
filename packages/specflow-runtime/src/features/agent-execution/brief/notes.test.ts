@@ -107,6 +107,24 @@ const sectionOf = (sections: readonly BriefSection[], id: string): string | unde
   sections.find((section) => section.id === id)?.lines.join('\n');
 
 describe('agent brief: agent notes', () => {
+  it('warns of a resolution by an interrupted attempt without claiming it left work', () => {
+    const entry = resolvedBy('note-1', 1);
+    const text = sectionOf(
+      composeAgentBrief({
+        context: taskContext(
+          notesOf([], [{ ...entry, decision: { ...entry.decision!, interrupted: true } }]),
+        ),
+        scope: taskScope,
+      }),
+      'notes',
+    );
+
+    expect(text).toContain(
+      'the owner interrupted that attempt; anything it changed is unfinished and unverified',
+    );
+    expect(text).not.toContain('work in progress');
+  });
+
   it('gives a Task step its open notes, the owner instructions verbatim and a finishing reminder', () => {
     const sections = composeAgentBrief({
       context: taskContext(

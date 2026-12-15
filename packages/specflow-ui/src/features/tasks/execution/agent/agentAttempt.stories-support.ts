@@ -65,8 +65,11 @@ const ended = { state: 'ended' as const, endedAt: '2026-11-13T12:10:00Z' };
 /** The stories' clock: the stop-cause stories pin `Date.now` to it (`pinStoryClock`). */
 export const STORY_NOW = Date.parse('2026-12-15T12:00:00Z');
 
-/** The provider's usage limit of the stories (#249), resetting the next day: ahead of `STORY_NOW`. */
-export const storyUsageLimit = { kind: 'usage', resetsAt: '2026-12-16T09:00:00Z' } as const;
+/**
+ * The provider's usage limit of the stories (#249), 140 minutes ahead of `STORY_NOW`: the same
+ * reset the `claudeAtLimit` limits reading shows, so a screen never shows two reset times.
+ */
+export const storyUsageLimit = { kind: 'usage', resetsAt: '2026-12-15T14:20:00Z' } as const;
 
 /**
  * Pins `Date.now` to `STORY_NOW`, so a reset time reads the same in every run (a story's
@@ -210,6 +213,12 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
         : c === 'unknown'
           ? { kind: 'unavailable', reason: 'outcome-unknown' }
           : { kind: 'available' },
+    interrupt:
+      c === 'working' || c === 'stopping'
+        ? { kind: 'unavailable', reason: 'agent-working' }
+        : c === 'unknown'
+          ? { kind: 'unavailable', reason: 'outcome-unknown' }
+          : { kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) },
     ...(c === 'return-requested' || c === 'return-stop-failed' || c === 'return-next-action'
       ? {
           returnRequest: {

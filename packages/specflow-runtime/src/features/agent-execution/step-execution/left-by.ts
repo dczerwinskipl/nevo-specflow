@@ -81,12 +81,17 @@ export async function workLeftBy(
 }
 
 /**
- * How the attempt ended without a result: taken over, or stopped (open, its last Turn ended, no
+ * How the attempt ended without a result: taken over, interrupted, or stopped (open, its last Turn ended, no
  * result proposed). One whose proposal is pending or was refused is neither: not attributed.
  */
 function endedOf(journal: AgentAttemptJournal): AgentWorkLeftBy['ended'] | undefined {
   if (journal.takeOver !== undefined) {
     return 'taken-over';
+  }
+
+  // Interrupted by the owner (ADR 0036): its work is committed unless that commit waits or failed.
+  if (journal.interruption !== undefined) {
+    return 'interrupted';
   }
 
   return journal.proposal === undefined &&

@@ -20,6 +20,7 @@ import {
 } from '../journal/model';
 import { admitUnderOwnTurn, currentTurnClaim, isUnsettled } from './claim';
 import { settleOwnerOutcome } from './settle';
+import { assertNotInterrupted } from '../interruption/lock-out';
 
 /**
  * What the owner's Return did:
@@ -105,6 +106,7 @@ function returnInSection(
       }
     }
 
+    assertNotInterrupted(journal);
     // A suspension held for the owner is decided first (#328 S3a): a Return would end the attempt
     // and leave its work behind without the owner's disposition.
     if (journal?.proposal?.state === 'held') {

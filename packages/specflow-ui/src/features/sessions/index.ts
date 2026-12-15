@@ -55,6 +55,8 @@ export {
   type ProviderLimitsSource,
   type ProviderLimitsState,
 } from './limits/useProviderLimits';
+// Whether a provider's limit is used up now, by the picker's window rule (Switch agent's primary).
+export { selectLimitWindows, type LimitsReading } from './limits/limitWindows';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
 export {

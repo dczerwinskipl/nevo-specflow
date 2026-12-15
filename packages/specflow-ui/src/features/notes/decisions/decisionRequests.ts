@@ -1,8 +1,4 @@
-import {
-  isOwnerNoteSource,
-  type AgentNoteEntry,
-  type AgentNoteEvent,
-} from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { message } from '../../../i18n/message';
 import { prepareSessionMessage } from '../../sessions';
@@ -88,19 +84,6 @@ export function decisionEvents(
   }
 
   return result;
-}
-
-/**
- * The creation of a decision request by the owner: their note and its `escalate`, recorded in one
- * change, read as one History entry.
- */
-export function isOwnerCreation(entry: AgentNoteEntry, event: AgentNoteEvent): boolean {
-  return (
-    isOwnerNoteSource(entry.note.source) &&
-    event.change.kind === 'escalate' &&
-    event.previous === null &&
-    event.at === entry.note.createdAt
-  );
 }
 
 /**

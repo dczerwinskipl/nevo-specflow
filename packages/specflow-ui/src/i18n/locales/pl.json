@@ -4436,7 +4436,9 @@
       "noExecutor": {
         "title": "Żaden krok nie wykona twojej decyzji",
         "body": "Przed krokiem {{step}} nie działa żaden krok specyfikacji, więc żaden agent nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku.",
-        "bodyEnd": "Przed końcem przepływu pracy nie działa żaden krok specyfikacji, więc żaden agent nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku."
+        "bodyEnd": "Przed końcem przepływu pracy nie działa żaden krok specyfikacji, więc żaden agent nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku.",
+        "bodyAwaitingConfirmation": "Wynik kroku {{step}} czeka na twoje potwierdzenie, więc żaden agent nie pracuje teraz nad specyfikacją i żaden nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku.",
+        "bodyPersonWorking": "Nad krokiem {{step}} pracuje człowiek, więc żaden agent nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku."
       },
       "busy": "Notatek nie można teraz zmienić: w checkoucie tej specyfikacji trwa tura agenta ({{work}}). Poczekaj, aż się skończy, albo ją zatrzymaj.",
       "busyUnknown": "Notatek nie można teraz zmienić: w checkoucie tej specyfikacji trwa tura agenta. Poczekaj, aż się skończy, albo ją zatrzymaj.",
@@ -4451,7 +4453,7 @@
       "superseded": "Zastąpiona późniejszą decyzją",
       "history": {
         "escalated": "Prośba o twoją decyzję",
-        "created": "Zapisana jako prośba o decyzję",
+        "created": "Poproszono o decyzję",
         "recommended": "Rekomendacja: powrót do kroku {{step}}",
         "decidedInPlace": "Decyzja: na miejscu",
         "decidedReturn": "Decyzja: powrót do kroku {{step}}",
@@ -4487,6 +4489,8 @@
         "inPlaceStep": "Przepływ pracy zostaje tam, gdzie jest. Wykona ją agent kroku {{step}}.",
         "inPlaceNoStep": "Przed krokiem {{step}} nie działa żaden krok specyfikacji: po decyzji wykonaj ją w sesji.",
         "inPlaceNoStepEnd": "Przed końcem przepływu pracy nie działa żaden krok specyfikacji: po decyzji wykonaj ją w sesji.",
+        "inPlaceAwaitingConfirmation": "Wynik kroku {{step}} czeka na twoje potwierdzenie, więc żaden agent nie pracuje teraz nad specyfikacją: po decyzji wykonaj ją w sesji.",
+        "inPlacePersonWorking": "Nad krokiem {{step}} pracuje człowiek, a nie agent: po decyzji wykonaj ją w sesji.",
         "inPlaceChange": "Przepływ pracy zostaje tam, gdzie jest; zmienia się tylko polecenie.",
         "returnTo": "Powrót do kroku {{step}}",
         "returnsCommon": "Powrót zachowuje obecne statusy zadań. Następny agent dostaje twoje polecenie.",

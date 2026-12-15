@@ -8,13 +8,7 @@ import {
   ownerDecisionNote,
 } from '../page/noteEntries.stories-support';
 import { orderNotes } from '../page/noteEntries';
-import {
-  checkoutBusyOf,
-  decisionEvents,
-  decisionPhaseOf,
-  isOwnerCreation,
-  returnBlockOf,
-} from './decisionRequests';
+import { checkoutBusyOf, decisionEvents, decisionPhaseOf, returnBlockOf } from './decisionRequests';
 
 const step = { id: 'implement', title: 'Implement' };
 
@@ -37,10 +31,8 @@ describe('decision requests', () => {
     ]);
   });
 
-  it('marks the decision in force and reads the owner creation as one entry', () => {
+  it('marks the decision in force', () => {
     expect([...decisionEvents(decidedDecisionNote).values()]).toEqual(['current']);
-    expect(isOwnerCreation(ownerDecisionNote, ownerDecisionNote.events[0]!)).toBe(true);
-    expect(isOwnerCreation(awaitingDecisionNote, awaitingDecisionNote.events[0]!)).toBe(false);
   });
 
   it('takes BUSY and a refused return from the projection, never guessing', () => {

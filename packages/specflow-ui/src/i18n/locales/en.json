@@ -4437,7 +4437,9 @@
       "noExecutor": {
         "title": "No step carries out your decision",
         "body": "No specification step runs before {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
-        "bodyEnd": "No specification step runs before the workflow ends, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step."
+        "bodyEnd": "No specification step runs before the workflow ends, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now and none gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyPersonWorking": "A person works on {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step."
       },
       "busy": "Notes cannot change now: an agent turn is running in this specification’s checkout ({{work}}). Wait until it ends, or stop it.",
       "busyUnknown": "Notes cannot change now: an agent turn is running in this specification’s checkout. Wait until it ends, or stop it.",
@@ -4452,7 +4454,7 @@
       "superseded": "Replaced by a later decision",
       "history": {
         "escalated": "Asked for your decision",
-        "created": "Recorded as a decision request",
+        "created": "Decision requested",
         "recommended": "Recommended: return to {{step}}",
         "decidedInPlace": "Decided: in place",
         "decidedReturn": "Decided: return to {{step}}",
@@ -4488,6 +4490,8 @@
         "inPlaceStep": "The workflow stays where it is. The agent of {{step}} carries it out.",
         "inPlaceNoStep": "No specification step runs before {{step}}: after deciding, carry it out in a session.",
         "inPlaceNoStepEnd": "No specification step runs before the workflow ends: after deciding, carry it out in a session.",
+        "inPlaceAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now: after deciding, carry it out in a session.",
+        "inPlacePersonWorking": "A person works on {{step}}, so no agent does: after deciding, carry it out in a session.",
         "inPlaceChange": "The workflow stays where it is; only the instruction changes.",
         "returnTo": "Return to {{step}}",
         "returnsCommon": "Returning keeps existing Task statuses. The next agent receives your instruction.",

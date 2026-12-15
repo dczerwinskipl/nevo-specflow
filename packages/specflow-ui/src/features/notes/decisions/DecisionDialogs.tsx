@@ -57,6 +57,8 @@ export interface DecideDialogProps extends ChangeDialogState {
 
 /** Hidden on a short viewport (a phone with the keyboard open). */
 const SHORT_VIEWPORT_HIDDEN = '[@media(max-height:560px)]:hidden';
+/** One truncated line on a short viewport. */
+const SHORT_VIEWPORT_ONE_LINE = '[@media(max-height:560px)]:truncate';
 
 /**
  * Decide, or Change decision (#328 S2): where the decision is carried out, then the instruction
@@ -123,11 +125,18 @@ function DecideBody({
     ? t('agentNotes.decision.dialog.inPlaceChange')
     : executor?.kind === 'step'
       ? t('agentNotes.decision.dialog.inPlaceStep', { step: executor.title })
-      : executor?.until
-        ? t('agentNotes.decision.dialog.inPlaceNoStep', { step: executor.until.title })
-        : executor
-          ? t('agentNotes.decision.dialog.inPlaceNoStepEnd')
-          : undefined;
+      : executor?.held
+        ? t(
+            executor.held.reason === 'awaiting-confirmation'
+              ? 'agentNotes.decision.dialog.inPlaceAwaitingConfirmation'
+              : 'agentNotes.decision.dialog.inPlacePersonWorking',
+            { step: executor.held.title },
+          )
+        : executor?.until
+          ? t('agentNotes.decision.dialog.inPlaceNoStep', { step: executor.until.title })
+          : executor
+            ? t('agentNotes.decision.dialog.inPlaceNoStepEnd')
+            : undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -183,8 +192,8 @@ function DecideBody({
             : t('agentNotes.decision.dialog.title')}
         </InitialFocusTitle>
         {/* A short viewport (a phone with the keyboard open) keeps the instruction and the
-            recommended checkpoint in view together: the description and the note's title, both
-            behind the dialog already, step aside. */}
+            recommended checkpoint in view together: the description, behind the dialog already,
+            steps aside, and the note's title keeps one truncated line. */}
         <DialogDescription className={SHORT_VIEWPORT_HIDDEN}>
           {current
             ? t('agentNotes.decision.dialog.changeDescription')
@@ -202,7 +211,7 @@ function DecideBody({
         >
           <Typography
             variant="body-sm"
-            className={`text-content-secondary [overflow-wrap:anywhere] ${SHORT_VIEWPORT_HIDDEN}`}
+            className={`text-content-secondary [overflow-wrap:anywhere] ${SHORT_VIEWPORT_ONE_LINE}`}
           >
             {t('agentNotes.dialog.note', { title: entry.note.title })}
           </Typography>

@@ -125,7 +125,7 @@ describe('NoteDetails', () => {
       expect(shown).toContain('>Decide<');
       expect(shown).toContain('Keep SAML with unsigned assertions');
       expect(shown).toContain('Return to Solution');
-      expect(shown).toContain('Asked for your decision');
+      expect(shown).toContain('Decision requested');
       expect(shown).not.toContain('Change target');
       expect(shown).not.toContain('Ask for my decision');
     });
@@ -155,12 +155,30 @@ describe('NoteDetails', () => {
       expect(shown).toContain('Returned to Design');
     });
 
-    it('reads a request the owner created as one History entry from them', () => {
-      const shown = details(ownerDecisionNote);
+    it('reads a request created with its note as one History entry, the owner’s or an agent’s', () => {
+      for (const created of [ownerDecisionNote, awaitingDecisionNote]) {
+        const shown = details(created);
 
-      expect(shown).toContain('Recorded as a decision request');
-      // "Recorded" only as the context's term, never as a second History entry.
-      expect(shown.match(/>Recorded</g)).toHaveLength(1);
+        expect(shown).toContain('Decision requested');
+        expect(shown).not.toContain('Asked for your decision');
+        // "Recorded" only as the context's term, never as a second History entry.
+        expect(shown.match(/>Recorded</g)).toHaveLength(1);
+      }
+
+      // The agent's entry keeps its source and its recommendation.
+      const agent = details(awaitingDecisionNote);
+      expect(agent).toContain('Recommended: return to Solution');
+    });
+
+    it('keeps a later escalation of an ordinary note as its own History entry', () => {
+      const { raisedWith: _raisedWith, ...decision } = awaitingDecisionNote.state.decision!;
+      const shown = details({
+        ...awaitingDecisionNote,
+        state: { ...awaitingDecisionNote.state, decision },
+      });
+
+      expect(shown).toContain('Asked for your decision');
+      expect(shown).not.toContain('Decision requested');
     });
 
     it('says an agent turn holds the checkout, links its Session and disables every action', () => {

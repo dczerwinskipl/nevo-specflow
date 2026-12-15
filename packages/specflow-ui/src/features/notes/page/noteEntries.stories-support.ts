@@ -560,7 +560,7 @@ export const awaitingDecisionNote: AgentNoteEntry = {
     target: {},
     revision: scopeEscalate.id,
     changedAt: scopeEscalate.at,
-    decision: { phase: 'awaiting-owner', escalation },
+    decision: { phase: 'awaiting-owner', escalation, raisedWith: scopeEscalate.id },
   },
   events: [scopeEscalate],
 };
@@ -590,6 +590,7 @@ export const decidedDecisionNote: AgentNoteEntry = {
     decision: {
       phase: 'awaiting-execution',
       escalation,
+      raisedWith: scopeEscalate.id,
       current: {
         eventId: scopeDecideFirst.id,
         at: scopeDecideFirst.at,
@@ -627,6 +628,7 @@ export const replacedDecisionNote: AgentNoteEntry = {
     decision: {
       phase: 'awaiting-execution',
       escalation,
+      raisedWith: scopeEscalate.id,
       current: {
         eventId: scopeDecideReturn.id,
         at: scopeDecideReturn.at,
@@ -665,6 +667,7 @@ export const settledDecisionNote: AgentNoteEntry = {
     statusEventId: scopeSettle.id,
     decision: {
       escalation,
+      raisedWith: scopeEscalate.id,
       current: replacedDecisionNote.state.decision!.current!,
     },
   },
@@ -708,6 +711,7 @@ export const ownerDecisionNote: AgentNoteEntry = {
         at: ownerEscalate.at,
         reason: ownerQuestionNote.body,
       },
+      raisedWith: ownerEscalate.id,
     },
   },
   events: [ownerEscalate],
@@ -1018,6 +1022,7 @@ export function createFixtureAgentNotesApi(
                 decision: {
                   phase: 'awaiting-owner',
                   escalation: { eventId: escalation.id, at, reason: fields.body },
+                  raisedWith: escalation.id,
                 },
               }
             : {}),

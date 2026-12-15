@@ -31,7 +31,6 @@ import {
   decisionEvents,
   decisionPhaseOf,
   isOpenDecision,
-  isOwnerCreation,
   type CheckoutBusy,
   type DecisionPhase,
 } from '../decisions/decisionRequests';
@@ -181,6 +180,8 @@ export function NoteDetails({
   const { note, state, events } = entry;
   const sectionAs = below(titleAs);
   const closedBy = closingEvent(entry);
+  // The escalation recorded with the note (the Engine's link by id, never by time).
+  const raisedWith = state.decision?.raisedWith;
   const conflict = isConflict(entry);
   const conflictHeads = conflict
     ? (state.diverged?.heads ?? []).flatMap((head) =>
@@ -414,11 +415,18 @@ export function NoteDetails({
             }
           >
             <Typography as="p" variant="body-sm">
-              {decisions.executor.until
-                ? t('agentNotes.decision.noExecutor.body', {
-                    step: decisions.executor.until.title,
-                  })
-                : t('agentNotes.decision.noExecutor.bodyEnd')}
+              {decisions.executor.held
+                ? t(
+                    decisions.executor.held.reason === 'awaiting-confirmation'
+                      ? 'agentNotes.decision.noExecutor.bodyAwaitingConfirmation'
+                      : 'agentNotes.decision.noExecutor.bodyPersonWorking',
+                    { step: decisions.executor.held.title },
+                  )
+                : decisions.executor.until
+                  ? t('agentNotes.decision.noExecutor.body', {
+                      step: decisions.executor.until.title,
+                    })
+                  : t('agentNotes.decision.noExecutor.bodyEnd')}
             </Typography>
           </Alert>
         ) : null}
@@ -547,8 +555,8 @@ export function NoteDetails({
       {events.length > 0 ? (
         <Section title={t('agentNotes.page.history')} as={sectionAs} icon={productIcons.history}>
           <Timeline size="md">
-            {/* A decision request the owner created: one entry, its creation. */}
-            {events.some((event) => isOwnerCreation(entry, event)) ? null : (
+            {/* A note recorded as a decision request (agent or owner): one entry, its creation. */}
+            {raisedWith !== undefined ? null : (
               <Timeline.Item>
                 <Timeline.Marker tone="neutral" />
                 <Timeline.Content
@@ -558,7 +566,7 @@ export function NoteDetails({
               </Timeline.Item>
             )}
             {events.map((event) => {
-              const creation = isOwnerCreation(entry, event);
+              const creation = event.id === raisedWith;
               const decidedAs = decided.get(event.id);
               const muted = decidedAs === 'superseded' || decidedAs === 'conflicted';
 

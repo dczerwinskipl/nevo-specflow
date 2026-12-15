@@ -4279,7 +4279,8 @@
       "outside_one": "{{count}} zmieniony poza SpecFlow",
       "outside_few": "{{count}} zmienione poza SpecFlow",
       "outside_many": "{{count}} zmienionych poza SpecFlow",
-      "outside_other": "{{count}} zmienionego poza SpecFlow"
+      "outside_other": "{{count}} zmienionego poza SpecFlow",
+      "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego."
     },
     "commit": {
       "title": "Zapisz zmiany w commicie",
@@ -4706,7 +4707,9 @@
       "startFailedCommitted": "Próba {{attempt}} zakończyła się, a jej praca jest zacommitowana, ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
       "startFailedNone": "Próba {{attempt}} zakończyła się, ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
       "close": "Zamknij",
-      "successorGatesLead": "Nowy agent nie wystartuje:"
+      "successorGatesLead": "Nowy agent nie wystartuje:",
+      "commitFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, ale commit jej pracy w toku się nie udał ({{code}}): praca nie jest zabezpieczona, więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów commit” albo „Commit jako właściciel…” w kroku.",
+      "commitPendingAfterInterrupt": "Próba {{attempt}} zakończyła się; SpecFlow wciąż robi commit jej pracy w toku. Żaden agent nie wystartuje, dopóki commit się nie skończy: krok pokaże, kiedy to nastąpi."
     },
     "ready": {
       "title": "Przerwano próbę {{attempt}} ({{agent}}); zakończyła się bez wyniku.",

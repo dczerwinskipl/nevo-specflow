@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { productIcons } from '../../../../shared/product-icons';
 import { workflowRefusalOf } from '../refusal';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
-import { interruptUnavailableHint, type SwitchFrom } from './switchAgent';
+import { interruptUnavailableHint, type InterruptCommit, type SwitchFrom } from './switchAgent';
 
 type InterruptOption = AgentInterruptCheck['interrupt'];
 
@@ -232,6 +232,7 @@ export function SwitchState({
   interrupted,
   securing,
   startFailed,
+  commit,
   onCheckAgain,
 }: {
   readonly switchFrom: SwitchFrom;
@@ -245,11 +246,29 @@ export function SwitchState({
   readonly interrupted: boolean;
   readonly securing: boolean;
   readonly startFailed: boolean;
+  /** What became of the interrupt's commit of A's work; failed or pending: nothing starts. */
+  readonly commit?: InterruptCommit | undefined;
   readonly onCheckAgain: () => void;
 }) {
   const { t } = useTranslation();
   const { attempt } = switchFrom;
   const option = check.data?.interrupt;
+
+  if (interrupted && commit?.state === 'failed') {
+    return (
+      <InlineNote tone="danger" icon={productIcons.commit} role="alert">
+        {t('switchAgent.dialog.commitFailedAfterInterrupt', { attempt, code: commit.code })}
+      </InlineNote>
+    );
+  }
+
+  if (interrupted && commit?.state === 'pending') {
+    return (
+      <InlineNote tone="info" icon="loader" role="status">
+        {t('switchAgent.dialog.commitPendingAfterInterrupt', { attempt })}
+      </InlineNote>
+    );
+  }
 
   if (interrupted) {
     return startFailed ? (

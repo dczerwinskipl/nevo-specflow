@@ -4279,7 +4279,8 @@
       "outside_one": "{{count}} changed outside SpecFlow",
       "outside_few": "{{count}} changed outside SpecFlow",
       "outside_many": "{{count}} changed outside SpecFlow",
-      "outside_other": "{{count}} changed outside SpecFlow"
+      "outside_other": "{{count}} changed outside SpecFlow",
+      "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it."
     },
     "commit": {
       "title": "Commit changes",
@@ -4661,6 +4662,8 @@
       "unavailableTitle": "Attempt {{attempt}} cannot be switched now.",
       "consequenceWork_one": "Commit {{count}} changed file.",
       "consequenceWork_other": "Commit {{count}} changed files.",
+      "consequenceWork_few": "Commit {{count}} changed files.",
+      "consequenceWork_many": "Commit {{count}} changed files.",
       "consequenceWorkBody": "Unfinished, not verified. Original attribution preserved: {{agent}} stays the author.",
       "consequenceNone": "Attempt {{attempt}} left no changed files.",
       "consequenceNoneBody": "Nothing to commit: attempt {{next}} starts from the branch as it is.",
@@ -4672,11 +4675,17 @@
       "detailsSummary": "Details: {{parts}}",
       "detailsFiles_one": "{{count}} file",
       "detailsFiles_other": "{{count}} files",
+      "detailsFiles_few": "{{count}} files",
+      "detailsFiles_many": "{{count}} files",
       "detailsNotes_one": "{{count}} resolved note",
       "detailsNotes_other": "{{count}} resolved notes",
+      "detailsNotes_few": "{{count}} resolved notes",
+      "detailsNotes_many": "{{count}} resolved notes",
       "filesHeading": "Files committed as work in progress",
       "filesMore_one": "and {{count}} more file",
       "filesMore_other": "and {{count}} more files",
+      "filesMore_few": "and {{count}} more files",
+      "filesMore_many": "and {{count}} more files",
       "notesHeading": "Notes it resolved",
       "notesBody": "They stay resolved, marked “resolved by an interrupted attempt”: the fixes are unverified work in progress.",
       "submit": "Switch to {{agent}}",
@@ -4698,12 +4707,16 @@
       "startFailedCommitted": "Attempt {{attempt}} ended and its work is committed, but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
       "startFailedNone": "Attempt {{attempt}} ended, but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
       "close": "Close",
-      "successorGatesLead": "The new agent will not start:"
+      "successorGatesLead": "The new agent will not start:",
+      "commitFailedAfterInterrupt": "Attempt {{attempt}} ended, but committing its work in progress failed ({{code}}): its work is not secured, so no agent starts. Close this and use Retry commit, or Commit as owner…, on the step.",
+      "commitPendingAfterInterrupt": "Attempt {{attempt}} ended; SpecFlow is still committing its work in progress. No agent starts until that commit is done: the step shows when it is."
     },
     "ready": {
       "title": "You interrupted attempt {{attempt}} by {{agent}}; it ended without a result.",
       "committed_one": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} file): unfinished, not verified.",
       "committed_other": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} files): unfinished, not verified.",
+      "committed_few": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} files): unfinished, not verified.",
+      "committed_many": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} files): unfinished, not verified.",
       "committedNoCount": "Its work in progress is committed as <code>{{sha}}</code>: unfinished, not verified.",
       "committedByOwner": "You committed its work yourself as <code>{{sha}}</code>, after its own commit failed: unfinished, not verified.",
       "none": "It left no work to commit.",
@@ -4722,6 +4735,8 @@
       "noWork": "No work to commit",
       "undelivered_one": "{{count}} message of yours had not reached the agent",
       "undelivered_other": "{{count}} messages of yours had not reached the agent",
+      "undelivered_few": "{{count}} messages of yours had not reached the agent",
+      "undelivered_many": "{{count}} messages of yours had not reached the agent",
       "interrupted": "Interrupted by you"
     },
     "repository": {

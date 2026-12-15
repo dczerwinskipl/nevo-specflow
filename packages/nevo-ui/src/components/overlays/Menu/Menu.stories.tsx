@@ -478,13 +478,15 @@ export const DisabledWithReason: Story = {
   render: () => <DisabledReasonExample />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Attempt actions' }));
-    const item = await waitFor(
+    const found = await waitFor(
       () =>
         [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((candidate) =>
           candidate.textContent?.includes('Resume agent'),
         ),
       'The disabled item renders.',
     );
+    assert(found !== undefined, 'The disabled item renders.');
+    const item: HTMLElement = found;
     assert(item.getAttribute('aria-disabled') === 'true', 'The item is disabled.');
     assert(item.textContent?.includes('Usage limit · 14:20') === true, 'Its reason is shown.');
     assert(getComputedStyle(item).opacity === '1', 'A described item does not fade its reason.');

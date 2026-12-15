@@ -4,7 +4,6 @@ export {
   agentNotesReadOperation,
   type AgentNotesApi,
   useAgentNotes,
-  notesResolvedBy,
 } from './read-model';
 // Decision requests (#328 S2): "Carry out in a session" from Needs you.
 export { prepareDecisionSession } from './decisions/decisionRequests';

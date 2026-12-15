@@ -691,12 +691,49 @@ const GIT_OFF: CheckoutGitApi = {
   commit: () => new Promise(() => undefined),
 };
 
+/**
+ * The checkout after an interrupted attempt's commit failed: its five files are still uncommitted
+ * and the attempt's (`commit-failed`), as Commit as owner… lists them.
+ */
+export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
+  state: () =>
+    Promise.resolve({
+      git: 'on',
+      branch: 'feature/nevo-3-single-sign-on',
+      base: 'main',
+      revision: 'revision-interrupted',
+      files: INTERRUPT_PATHS.map((path) => ({
+        path,
+        status: 'M' as const,
+        kind: 'attempt' as const,
+        attemptId: ATTEMPT_ID,
+      })),
+      incomplete: false,
+      attempts: [
+        {
+          attemptId: ATTEMPT_ID,
+          step: 'implement',
+          attempt: 2,
+          taskId: TASK,
+          state: 'commit-failed',
+          paths: [...INTERRUPT_PATHS],
+        },
+      ],
+      waits: { runWithAgent: true, close: true, confirm: false },
+    }),
+  commit: () => new Promise(() => undefined),
+};
+
 function services(
   scenario: WorkflowStoryScenario,
   confirmationCommit?: ConfirmationCommit,
-  git: CheckoutGitApi = GIT_OFF,
+  storyGit: CheckoutGitApi = GIT_OFF,
   readProviderLimits?: () => Promise<ProviderLimits>,
 ) {
+  const git =
+    scenario === 'interrupted-commit-failed' && storyGit === GIT_OFF
+      ? INTERRUPTED_FAILED_GIT
+      : storyGit;
   const state = { version: 4, findings: false };
   const agentCase = agentCaseOf(scenario);
   const handOver = scenario === 'hand-fresh' || scenario === 'hand-owner-work';

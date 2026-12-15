@@ -24,10 +24,10 @@ import type {
 import { useAppServices } from '../../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { message } from '../../../../i18n/message';
-import { notesResolvedBy, useAgentNotes } from '../../../notes';
+import { notesResolvedBy, useAgentNotes } from '../../../notes/read-model';
 import { StartBlockerLines, type NowLinks } from '../StartBlockerLines';
 import { useRequestKey } from './useAgentAttemptCommands';
-import type { SwitchFrom } from './switchAgent';
+import { interruptCommitOf, type SwitchFrom } from './switchAgent';
 import { SwitchConsequence, SwitchDetails, SwitchState } from './SwitchAgentParts';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import {
@@ -240,6 +240,13 @@ export function AgentStartDialog({
     onSettled: (_result, error) => interruptKey.settled(error ?? undefined),
   });
   const interrupted = interrupt.isSuccess;
+  // The interrupt can succeed while its commit of A's work failed or still runs: then the work is
+  // not secured, and no agent starts (ADR 0036; its Retry commit and Commit as owner… are the step's).
+  const interruptCommit =
+    interrupt.data && interrupt.variables
+      ? interruptCommitOf(interrupt.data, interrupt.variables.work)
+      : undefined;
+  const unsecured = interruptCommit !== undefined && interruptCommit.state !== 'secured';
   const interruptCheck = useQuery({
     queryKey: [
       'workflow',
@@ -651,9 +658,12 @@ export function AgentStartDialog({
     }
 
     try {
-      await interrupt.mutateAsync({ work: interruptOption.work, digest: interruptOption.digest });
+      const result = await interrupt.mutateAsync({
+        work: interruptOption.work,
+        digest: interruptOption.digest,
+      });
 
-      return true;
+      return interruptCommitOf(result, interruptOption.work).state === 'secured';
     } catch {
       return false;
     } finally {
@@ -662,7 +672,7 @@ export function AgentStartDialog({
   };
 
   const submit = async () => {
-    if (switching && !interrupted && !(await secure())) {
+    if (switching && (unsecured || (!interrupted && !(await secure())))) {
       return;
     }
 
@@ -748,6 +758,7 @@ export function AgentStartDialog({
                 interrupted={interrupted}
                 securing={interrupt.isPending}
                 startFailed={interrupted && start.isError}
+                commit={interruptCommit}
                 onCheckAgain={checkInterruptAgain}
               />
             ) : null}
@@ -995,7 +1006,7 @@ export function AgentStartDialog({
             // Play: the agent starts (every agent start and resume has it).
             leadingIcon="circle-play"
             onClick={() => void submit()}
-            disabled={!canStart || !switchReady || busy || successorGates.length > 0}
+            disabled={!canStart || !switchReady || busy || successorGates.length > 0 || unsecured}
             aria-busy={busy}
           >
             {start.isPending ? copy.submitting : (switchCopy?.submit ?? copy.submit)}

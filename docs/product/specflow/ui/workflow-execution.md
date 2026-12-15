@@ -1359,7 +1359,10 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   continuation), with why it is preselected: while the stopped agent's provider cannot run, another
   agent that can start is preselected ("Codex is preselected: Claude reached its usage limit. Your
   choice applies to this attempt only.") and the stopped provider is listed as unavailable with
-  "Usage limit", never blocking the others; else the role's own agent; a line that the new Session
+  "Usage limit", never blocking the others; else the role's own agent. The other agent is the
+  first startable provider of the agent catalogue other than the stopped one, with its first model
+  and the effort carried from the role's earlier Sessions: the client does not read the role's
+  provider order or its remembered model per provider, so this is the fallback until it does; a line that the new Session
   gets a brief of attempt 2; then **Details** folded ("Details: 5 files · 2 resolved notes": the
   files committed as work in progress, at most 50 named, and the notes attempt 2 resolved, which
   stay resolved and are marked in Notes). The footer: Cancel, **Commit without starting** (**End
@@ -1370,7 +1373,10 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   starting stays available, and Check again reads the interrupt's check once more.
 - **Two operations.** The dialog interrupts attempt 2 (committing its work), then starts the next
   agent; the progress names both ("Ending attempt 2 and committing its work in progress", "Starting
-  ‹agent› in a new session"). Cancel waits while the interrupt runs and says why. A start that
+  ‹agent› in a new session"). Cancel waits while the interrupt runs and says why. The interrupt
+  succeeding is not the work being secured: when its commit of the work failed or still runs, no
+  agent starts and the dialog says so (failed: with its code, pointing to Retry commit and Commit as
+  owner… on the step). A start that
   fails afterwards leaves the work committed: the dialog says so ("Attempt 2 ended and its work is
   committed, but the next agent did not start…") with the start's refusal, and its button becomes
   **Run with agent**, the retry; closing it leaves the step ready to continue. A refused interrupt
@@ -1390,13 +1396,13 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   the owner's messages had not reached the agent, and "Continued in attempt 3"; attempt 3 reads
   "Continues attempt 2". A note the interrupted attempt decided is marked in Notes, on its row and
   in its details ([Notes](specification-notes.md)). While the work-in-progress commit is pending,
-  the Task page's Repository **Commit** is disabled with the reason above it (O5); once it failed,
+  the Repository **Commit** (Task page and Specification page) is disabled with the reason above it (O5); once it failed,
   Commit is open again, as the recovery.
 - **Known gaps.** The dialog does not list the owner messages the stopped agent had not read (the
   history does). The Specification's NOW does not see a Continue the start refused (it reads the
   run, not the Session's refusal), so its stopped row offers Resume agent until the Task's Now
-  shows the refusal. The Specification page's Repository does not wait for the work-in-progress
-  commit; the Task page's does. Notes previews on the Overview and the Task page show no mark;
+  shows the refusal; this belongs to the next pull request (C1 PR 2). The Specification page's
+  Repository waits while any agent attempt's own commit runs (the checkout's Git state names it). Notes previews on the Overview and the Task page show no mark;
   the Notes page does.
 
 ### Take over and the attempt's history

@@ -20,7 +20,8 @@ import { managedProviders } from '../../../sessions/start/catalogue/providerDesc
 import { fakeTaskAuthoringApi } from '../../authoring/authoring.test-support';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
-import { refusal } from '../ProjectWorkflowExecution.stories-support';
+import { INTERRUPTED_FAILED_GIT, refusal } from '../ProjectWorkflowExecution.stories-support';
+import type { CheckoutGitApi } from '../../../git/read-model';
 import { ApiError } from '../../../../api';
 import {
   SESSION_ID,
@@ -1262,13 +1263,20 @@ const interruptCheck = () =>
     }),
   );
 
-const interrupted = () =>
+type InterruptPostActions = Awaited<
+  ReturnType<WorkflowExecutionApi['interruptAgentExecution']>
+>['postActions'];
+
+/** An interrupt that went through, its commit of the work answered by `postActions`. */
+const interrupted = (
+  postActions: InterruptPostActions = [{ action: 'attempt-commit', status: 'completed' }],
+) =>
   vi.fn<WorkflowExecutionApi['interruptAgentExecution']>(() =>
     Promise.resolve({
       subject: { kind: 'task', specId: SPEC, taskId: TASK },
       interrupted: { attemptId: 'a2', step: 'implement', attempt: 2 },
       position: { kind: 'ready', next: { id: 'implement', title: 'Implementation' } },
-      postActions: [],
+      postActions,
     } as never),
   );
 
@@ -1335,6 +1343,37 @@ describe('Switch agent…', () => {
     expect(interrupt).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [
+      'failed',
+      [{ action: 'attempt-commit', status: 'failed', code: 'COMMIT_BLOCKED', message: 'No.' }],
+      /committing its work in progress failed \(COMMIT_BLOCKED\).*Commit as owner…/,
+    ],
+    ['pending', [], /still committing its work in progress/],
+  ] as const)(
+    'starts no agent when the interrupt went through but its commit %s',
+    async (_state, postActions, says) => {
+      const interrupt = interrupted([...postActions] as InterruptPostActions);
+      const start = vi.fn<WorkflowExecutionApi['startAgentExecution']>(never);
+      renderSwitchDialog({
+        checkAgentInterrupt: interruptCheck(),
+        interruptAgentExecution: interrupt,
+        startAgentExecution: start,
+      });
+
+      const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+      fireEvent.click(await switchButton(dialog));
+
+      expect(await within(dialog).findByText(says)).toBeTruthy();
+      expect(within(dialog).queryByText(/its work is committed/)).toBeNull();
+      expect(
+        within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Run with agent' }).disabled,
+      ).toBe(true);
+      expect(interrupt).toHaveBeenCalledTimes(1);
+      expect(start).not.toHaveBeenCalled();
+    },
+  );
+
   it('says which work changed when the interrupt is refused, and reads it again, never re-sends', async () => {
     const check = interruptCheck();
     const interrupt = vi
@@ -1358,5 +1397,80 @@ describe('Switch agent…', () => {
 
     await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
     expect(interrupt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Commit as owner…', () => {
+  it('commits the interrupted attempt’s files through the owner’s commit after its own commit failed', async () => {
+    stubLayoutApis();
+    const defaults = createSpecFlowAppServices();
+    const commit = vi.fn<CheckoutGitApi['commit']>(never);
+    const services = createSpecFlowAppServices({
+      taskAuthoringApi: fakeTaskAuthoringApi(),
+      checkoutGitApi: { ...INTERRUPTED_FAILED_GIT, commit },
+      workflowExecutionApi: { ...defaults.workflowExecutionApi, history: never },
+    });
+    const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.fresh });
+    const projection: WorkflowActionProjection = {
+      ...base,
+      attemptCommit: {
+        reason: 'attempt-commit-failed',
+        code: 'COMMIT_BLOCKED',
+        attemptId: 'a2',
+        subject: { specId: SPEC, taskId: TASK },
+        step: 'implement',
+        attempt: 2,
+        stepTitle: 'Implementation',
+      },
+      interrupted: {
+        attemptId: 'a2',
+        step: 'implement',
+        attempt: 2,
+        provider: 'claude',
+        at: '2026-12-15T11:40:00Z',
+        work: 'commit',
+        commit: { state: 'failed', code: 'COMMIT_BLOCKED' },
+      },
+    };
+    const { history } = pushedLocations();
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={services} history={history}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <WorkflowNow
+              subject={{ specId: SPEC, taskId: TASK }}
+              projection={projection}
+              headingId="now"
+              links={{}}
+              artifactOptions={[]}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+
+    const retry = await screen.findByRole('button', { name: 'Retry commit' });
+    const more = retry.parentElement!.querySelector<HTMLElement>('button[aria-haspopup="menu"]')!;
+    fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Commit as owner…' }));
+
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: /^Commit 5 files/,
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
+    // The owner's commit of checkout files: the Engine records it as the owner's commit of the
+    // failed attempt's work (ADR 0029) for every chosen path that attempt holds.
+    const sent = commit.mock.calls[0]![1];
+    expect(sent.revision).toBe('revision-interrupted');
+    expect([...sent.paths].sort()).toEqual([
+      'specs/active/single-sign-on/tasks/t-04/screens.md',
+      'specs/active/single-sign-on/tasks/t-04/task.md',
+      'src/auth/refresh.test.ts',
+      'src/auth/refresh.ts',
+      'src/auth/state.ts',
+    ]);
   });
 });

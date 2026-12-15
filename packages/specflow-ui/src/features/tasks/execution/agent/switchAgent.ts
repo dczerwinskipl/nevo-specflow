@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type {
   AgentAttemptView,
+  InterruptAgentStepExecutionResult,
   AgentInterruptOption,
   AgentInterruptUnavailableReason,
   AgentTurnEnd,
@@ -183,4 +184,27 @@ export function useResumeBlockedByLimit(
 
     return exhausted ? limitHint(t, work.stop, exhausted, locale, now) : undefined;
   };
+}
+
+/** What became of an interrupt's commit of the work in progress, by the post actions it answered. */
+export type InterruptCommit =
+  | { readonly state: 'secured' }
+  | { readonly state: 'pending' }
+  | { readonly state: 'failed'; readonly code: string };
+
+/**
+ * Whether the interrupt secured attempt A's work (ADR 0036): the interrupt itself can succeed while
+ * its `attempt-commit` failed, or has not run yet (no answer for it: still pending). Without work
+ * there is nothing to secure unless its commit reported a failure.
+ */
+export function interruptCommitOf(
+  result: Pick<InterruptAgentStepExecutionResult, 'postActions'>,
+  work: 'none' | 'commit',
+): InterruptCommit {
+  const commit = result.postActions.find((action) => action.action === 'attempt-commit');
+  if (commit?.status === 'failed') {
+    return { state: 'failed', code: commit.code };
+  }
+
+  return commit === undefined && work === 'commit' ? { state: 'pending' } : { state: 'secured' };
 }

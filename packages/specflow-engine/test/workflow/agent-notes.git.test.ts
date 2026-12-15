@@ -16,6 +16,7 @@ import {
   admitWorkspaceExecution,
   changeAgentNote,
   finishStep,
+  inspectExecution,
   markWorkspaceExecutionDispatched,
   openWorkflow,
   readDocumentOperationStatus,
@@ -35,6 +36,7 @@ import {
   newSpecification,
   owner,
   ownerStep,
+  subjectOf,
   put,
   root,
   type AgentTurnOptions,
@@ -319,4 +321,59 @@ it('records a Session’s ad-hoc note uncommitted when the Git preflight refuses
   expect(await notesOf(spec)).toEqual([`${noteId}.yaml`]);
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
   expect(dirty()).toContain(notePath);
+}, 600_000);
+
+it('writes the owner’s decision and its Return as one change in one owner commit, without foreign work, and replays it without a second Return (#328 S2)', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Decide with a return');
+  await ownerStep(spec);
+  const by = { kind: 'owner', specId: spec.specId, actor: owner } as const;
+  const noteId = randomUUID();
+  await addAgentNote(await openWorkflow(engine), {
+    turn: by,
+    noteId,
+    input: { kind: 'issue', title: 'Export scope', body: 'Is the export in scope?', decision: {} },
+  });
+  // Someone else's work in the checkout: never part of the owner's commit.
+  await put('src/foreign.ts', 'export const foreign = 1;\n');
+  const head = git(root, 'rev-parse', 'HEAD');
+  const eventId = randomUUID();
+  const decide = async () =>
+    changeAgentNote(await openWorkflow(engine), {
+      by,
+      noteId,
+      eventId,
+      change: {
+        kind: 'decide',
+        instruction: 'Leave the export out; agree the scope again.',
+        route: { kind: 'return', step: 'requirements' },
+      },
+    });
+  const record = `${spec.directory}/.execution/specification.yaml`;
+  const eventPath = `${spec.directory}/.execution/notes/${noteId}.${eventId}.yaml`;
+  const returnsOf = async () =>
+    (await inspectExecution(await openWorkflow(engine), spec.specId)).specification?.record.run;
+
+  const decided = await decide();
+  expect(decided.kind).toBe('recorded');
+  expect(decided.postActions).toMatchObject([
+    { action: 'commit-execution-state', status: 'completed' },
+  ]);
+  const [commit, ...others] = commitsSince(head);
+  expect(others).toEqual([]);
+  // The decision and its Return in one change, one commit, the owner's words.
+  expect(filesOf(commit!).sort()).toEqual([eventPath, record].sort());
+  expect(subjectOf(commit!)).toContain('decide on an agent note and return to step requirements');
+  expect(dirty()).toContain('src/foreign.ts');
+  expect(dirty()).not.toContain(eventPath);
+  const run = await returnsOf();
+  expect(run?.position).toEqual({ state: 'ready', step: 'requirements' });
+  expect(run?.returns).toHaveLength(1);
+  expect(run?.returns[0]?.to).toBe('requirements');
+  expect(run?.returns[0]?.feedback).toContain('Leave the export out; agree the scope again.');
+
+  // The same request again: the stored decision, no second Return and no second commit.
+  expect(await decide()).toMatchObject({ kind: 'replayed', event: { id: eventId } });
+  expect(commitsSince(head)).toEqual([commit]);
+  expect((await returnsOf())?.returns).toHaveLength(1);
 }, 600_000);

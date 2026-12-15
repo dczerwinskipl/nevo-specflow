@@ -418,7 +418,12 @@ export const AgentNoteEventChangeSchema = Type.Union([
 ]);
 export type AgentNoteEventChange = Static<typeof AgentNoteEventChangeSchema>;
 
-/** Whether a stored change uses the decision-request vocabulary (schema version 2). */
+/**
+ * Whether a stored change uses the decision-request vocabulary (schema version 2). The one
+ * definition of a decision request: a note is one when any event of its history is such a change.
+ * The fold, the Store's narrow read and the `notes` gate all use it, so a partial or inconsistent
+ * history (a `decide` or a resolution naming a decision without its `escalate`) still counts.
+ */
 export function isDecisionEventChange(change: AgentNoteEventChange | AgentNoteChange): boolean {
   return (
     change.kind === 'escalate' ||
@@ -522,18 +527,24 @@ const DecisionFactSchema = Type.Object(
 
 /**
  * The decision-request part of a note's state (#328 S2), present exactly when any event of its
- * history is an `escalate` or a `decide` (a union over the whole history, so a merged fork keeps it).
+ * history uses the decision vocabulary (`isDecisionEventChange`: an `escalate`, a `decide` or a
+ * resolution naming a decision; a union over the whole history, so a merged fork keeps it).
  * A decision request is always about the whole Specification.
  *
  * - `phase`: only while the note is effectively open: `awaiting-owner` when no decision is current,
  *   `awaiting-execution` when one is.
  * - `escalation`: the latest `escalate` (what is to be decided, and the recommended checkpoint);
- *   absent when the owner decided an ordinary note directly.
+ *   absent only for a partial or inconsistent history (the Engine refuses `decide` on a note that was
+ *   never escalated), which still counts as a decision request.
  * - `current`: the decision in force (the latest `decide` its history keeps): set by `decide`,
  *   kept by `resolve` and `reopen`, cleared by `reject`. Absent while the heads of a forked history
  *   hold different decisions (`conflict`): the request waits for the owner again, never decided by
  *   time.
  * - `conflict`: the decisions the heads of a forked history hold, when they differ.
+ * - `raisedWith`: the `escalate` recorded together with the note (an agent's `notes add --decision`
+ *   or the owner's own request), known by its id derived from the note id, never by time. A client
+ *   shows the note's creation and that escalation as one History entry; a later escalation of an
+ *   ordinary note has no `raisedWith` and stays its own entry. The stored events are unchanged.
  */
 export const AgentNoteDecisionStateSchema = Type.Object(
   {
@@ -563,6 +574,7 @@ export const AgentNoteDecisionStateSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    raisedWith: Type.Optional(AgentNoteEventIdSchema),
   },
   { additionalProperties: false },
 );

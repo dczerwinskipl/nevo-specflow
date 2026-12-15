@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto';
+
 import {
   AGENT_NOTE_TASK_RESOLUTIONS,
+  isDecisionEventChange,
   type AgentNote,
   type AgentNoteEvent,
   type AgentNoteStatus,
@@ -238,20 +241,37 @@ function recordedStates(
   return stateOf;
 }
 
-/** Whether a note's history makes it a decision request (any `escalate` or `decide`, #328 S2). */
-export function isDecisionRequest(events: readonly AgentNoteEvent[]): boolean {
-  return events.some((event) => event.change.kind === 'escalate' || event.change.kind === 'decide');
+/**
+ * The id of the `escalate` event a note added as a decision request is recorded with (`notes add
+ * --decision`, or the owner's own request): derived from the note id, so the note and its escalation
+ * are known to belong together without comparing times.
+ */
+export function escalationEventId(noteId: string): string {
+  const hex = createHash('sha256').update(`${noteId}:escalate`).digest('hex');
+
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 /**
- * The decision-request part of a note's state: the latest `escalate`, the decision in force and a
- * conflict of decisions; `phase` from the effective status.
+ * Whether a note's history makes it a decision request (#328 S2): any event in the decision
+ * vocabulary (`isDecisionEventChange`), the same definition the Store's narrow read selects by.
+ */
+export function isDecisionRequest(events: readonly AgentNoteEvent[]): boolean {
+  return events.some((event) => isDecisionEventChange(event.change));
+}
+
+/**
+ * The decision-request part of a note's state: the latest `escalate`, the decision in force, a
+ * conflict of decisions and the escalation recorded with the note (`raisedWith`); `phase` from the
+ * effective status.
  */
 function decisionStateOf(
+  noteId: string,
   own: readonly AgentNoteEvent[],
   recorded: RecordedState,
   status: AgentNoteStatus,
 ): AgentNoteDecisionState {
+  const raisedWith = escalationEventId(noteId);
   const escalation = own.filter((event) => event.change.kind === 'escalate').at(-1);
   const decided = own.find((event) => event.id === recorded.decision);
   const current =
@@ -298,6 +318,9 @@ function decisionStateOf(
       : {}),
     ...(current !== undefined ? { current } : {}),
     ...(recorded.conflict !== undefined ? { conflict: { decisions: [...recorded.conflict] } } : {}),
+    ...(own.some((event) => event.id === raisedWith && event.change.kind === 'escalate')
+      ? { raisedWith }
+      : {}),
   };
 }
 
@@ -431,7 +454,7 @@ export function foldAgentNote(
           },
         }
       : {}),
-    ...(decisionRequest ? { decision: decisionStateOf(own, recorded, status) } : {}),
+    ...(decisionRequest ? { decision: decisionStateOf(note.id, own, recorded, status) } : {}),
   };
 
   return { note, state, events: own };

@@ -29,6 +29,7 @@ import {
   memoryDependencies,
   owner,
   runToBreakdown,
+  seedDefinitionFiles,
   seedExecutionCatalogue,
   specification as operationSpecification,
   specificationWithTasks,
@@ -43,6 +44,10 @@ import { returnToStep } from '../operations/return';
 import { setTaskStatus } from '../operations/task-status';
 import { createTask } from '../operations/task-resource';
 
+import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
+import { loadDefinitions } from '../../specs/definitions/loader';
+import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { resolveExecutionCatalogue } from '../definitions/catalogue';
 import { TASKS_PER_SPECIFICATION_MAX } from '../limits';
 import { serializeTaskIndex, serializeTaskManifest } from '../../tasks/resource/codec';
 import type { TaskManifest } from '../../tasks/resource/model';
@@ -713,6 +718,51 @@ describe('filesystem workflow store: identity of the stored records', () => {
     });
     await writeFile(join(notesFolder, `${request.id}.yaml`), 'not: [a note');
     await expect(store().readNotes(SPEC, 'decision-requests')).rejects.toMatchObject(corrupt);
+  });
+
+  it('refuses completion while a note holds a decision without its escalate (#328 S2)', async () => {
+    // Requirements end the run `completed`: the completion guard reads decision requests narrowly.
+    const files = await seedDefinitionFiles();
+    files['workflow/specification-standard.yaml'] = (
+      files['workflow/specification-standard.yaml'] ?? ''
+    ).replace(
+      ['        to: { step: specification }', '        continuation: auto', ''].join('\n'),
+      ['        to: { terminal: completed }', ''].join('\n'),
+    );
+    const catalogue = resolveExecutionCatalogue(
+      await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+    );
+    const dependencies = { ...memoryDependencies(catalogue), store: store() };
+    const executor = agent('antigravity', 's');
+    await startSpecificationExecution(dependencies, {
+      specId: SPEC,
+      archetype: 'feature',
+      actor: executor,
+    });
+    // An inconsistent history (a fork or an older write): the owner's decision, no escalate.
+    const decided = agentNote('0c000000-0000-4000-8000-000000000001', '2026-12-10T08:00:00.000Z');
+    const decide: AgentNoteEvent = {
+      ...agentNoteEvent('0c000000-0000-4000-8000-000000000002', decided.id, decided.createdAt, {
+        kind: 'decide',
+        instruction: 'Drop SAML for the two tenants.',
+        route: { kind: 'in-place' },
+      }),
+      schemaVersion: 2,
+    };
+    await store().apply(SPEC, { notes: [decided], noteEvents: [decide] });
+
+    await expect(
+      finishStep(dependencies, {
+        subject: { kind: 'specification', specId: SPEC },
+        step: 'requirements',
+        attempt: 1,
+        input: { feedback: 'Scope agreed.' },
+        actor: executor,
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_DECISIONS_OPEN',
+      openDecisions: [{ noteId: decided.id, phase: 'awaiting-execution' }],
+    });
   });
 
   it('refuses a journal that writes one Task twice', async () => {

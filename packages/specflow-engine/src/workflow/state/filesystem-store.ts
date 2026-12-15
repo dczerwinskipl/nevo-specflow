@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-import { type AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import { isDecisionEventChange, type AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../hash';
 import {
@@ -785,13 +785,14 @@ function createStore(
         });
 
       if (only === 'decision-requests') {
-        // A decision request has an `escalate` event: the event files first, then only the note files
-        // of the notes they escalate. Without an event file there is nothing more to read.
+        // A decision request has an event in the decision vocabulary (`isDecisionEventChange`, the
+        // fold's definition too): the event files first, then only the note files of the notes such
+        // an event names. Without an event file there is nothing more to read.
         const eventNames = names.filter((name) => noteEventIdsOf(name) !== undefined);
         await readAll(eventNames);
         const escalated = new Set(
           parsedEvents()
-            .filter((event) => event.change.kind === 'escalate')
+            .filter((event) => isDecisionEventChange(event.change))
             .map((event) => event.noteId),
         );
         await readAll(

@@ -499,6 +499,13 @@ async function recordChange(
         );
       }
 
+      // A decision request is an escalated note (ADR 0034): the owner asks for a decision first.
+      if (!own.some((event) => event.change.kind === 'escalate')) {
+        stateInvalid(
+          `The agent note "${noteId}" is not a decision request; escalate it first, then decide on it.`,
+        );
+      }
+
       break;
   }
 

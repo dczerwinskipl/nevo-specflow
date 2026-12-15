@@ -6,6 +6,7 @@ import { startAgentAttempt } from '../agent/start';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { countsForNotesGates } from '../gates/notes';
 import { inspectActions } from '../operations/actions';
+import { inspectExecution } from '../operations/inspect';
 import type { OwnerChangeEvent } from '../operations/post-actions';
 import {
   SPEC,
@@ -19,6 +20,7 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  work,
 } from '../operations/operations.test-support';
 import { setTaskStatus } from '../operations/task-status';
 import type { AgentActor } from '../state/model';
@@ -106,6 +108,23 @@ async function raised(workflow: Parameters<typeof addAgentNote>[0], recommendedR
 }
 
 describe('decision requests (#328 S2)', () => {
+  it('refuses a decision on a note that was never escalated (ADR 0034)', async () => {
+    const { workflow } = await workflowAt('breakdown');
+    await addAgentNote(workflow, { turn: bySession, noteId: NOTE, input: question });
+
+    await expect(change(workflow, id(1), decideInPlace)).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_STATE_INVALID',
+    });
+    expect((await readAgentNote(workflow, SPEC, NOTE)).state.decision).toBeUndefined();
+    // An owner's own decision request carries its escalate, so the owner decides on it at once.
+    await addAgentNote(workflow, {
+      turn: byOwner,
+      noteId: id(2),
+      input: { ...question, decision: {} },
+    });
+    await expect(change(workflow, id(3), decideInPlace, byOwner, id(2))).resolves.toBeDefined();
+  });
+
   it('raises a decision request with its escalation in one change, always about the Specification', async () => {
     const { workflow } = await workflowAt('breakdown');
     const applied: ExecutionChange[] = [];
@@ -581,5 +600,32 @@ describe('decision requests (#328 S2)', () => {
       step: 'breakdown',
       title: 'Break the solution down',
     });
+  });
+
+  it('names no agent as the executor while a person works on the step an agent may do', async () => {
+    const { workflow } = await workflowAt('requirements');
+    // The owner works on Requirements themselves, though the step allows an agent.
+    await work(workflow, specification, {}, claude);
+    await startSpecification(workflow, owner);
+    await addAgentNote(workflow, {
+      turn: byOwner,
+      noteId: NOTE,
+      input: { ...question, decision: {} },
+    });
+    await change(workflow, id(1), decideInPlace);
+
+    expect((await inspectActions(workflow, specification)).decisions?.executor).toEqual({
+      kind: 'none',
+      held: {
+        reason: 'person-working',
+        step: 'specification',
+        title: 'Write the Specification',
+      },
+    });
+    expect((await inspectExecution(workflow, SPEC)).attention).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ reason: 'decision-unexecuted', action: 'carry-out-decision' }),
+      ]),
+    );
   });
 });

@@ -191,8 +191,9 @@ export interface WorkflowStore {
    * note or an event that does not read back fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is
    * read: the limits are refusals on write only, and merged checkouts may hold more.
    *
-   * With `only: 'decision-requests'` (#328 S2) the read may leave out every note without an
-   * `escalate` event, and their events: a store reads the event files first and the note files of
+   * With `only: 'decision-requests'` (#328 S2) the read may leave out every note that is not a
+   * decision request (no event in the decision vocabulary, `isDecisionEventChange`, the fold's
+   * definition too), and their events: a store reads the event files first and the note files of
    * decision requests only, nothing more when the folder holds no event file. Every decision request
    * (with all its events) is still read, from the files as they are now (no cache), and one that does
    * not read back fails closed the same way.

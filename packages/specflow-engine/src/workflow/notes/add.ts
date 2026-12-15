@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import { findStep } from '@nevo/workflow';
@@ -35,7 +34,9 @@ import {
   type WorkflowSubject,
 } from '../state/model';
 import { ownOperationIds, type ExecutionSnapshot } from '../state/store';
-import { noteTasksOf, notHandledBy } from '../state/note-fold';
+import { escalationEventId, noteTasksOf, notHandledBy } from '../state/note-fold';
+
+export { escalationEventId };
 
 /**
  * The Turn that adds a note, from the trusted host's binding (never from the agent's input): a Turn
@@ -87,13 +88,6 @@ export interface AddAgentNoteResult {
   readonly escalation?: AgentNoteEvent;
   /** The owner's commit of an owner's recorded note (`afterOwnerChange`), where the host runs it. */
   readonly postActions?: readonly PostActionResult[];
-}
-
-/** The id of the `escalate` event a note added as a decision request is recorded with. */
-export function escalationEventId(noteId: string): string {
-  const hex = createHash('sha256').update(`${noteId}:escalate`).digest('hex');
-
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 function invalid(message: string): never {

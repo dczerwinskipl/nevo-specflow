@@ -194,7 +194,7 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
       body: DecideAgentNoteBodySchema,
       summary: 'Decide on a decision request',
       description:
-        "The owner's decision on an open note (#328 S2; an ordinary note becomes a decision request): the instruction the agent that carries it out follows, and the route: in-place (the next Specification agent step or a Specification Session carries it out; decisions.executor of the action projection says which), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first).",
+        "The owner's decision on an open decision request (#328 S2; an escalated note): the instruction the agent that carries it out follows, and the route: in-place (the next Specification agent step or a Specification Session carries it out; decisions.executor of the action projection says which), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and escalated; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first).",
     },
   ] as const;
 

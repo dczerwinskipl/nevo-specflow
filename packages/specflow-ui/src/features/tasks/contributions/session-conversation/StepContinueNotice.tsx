@@ -224,6 +224,9 @@ export function StepContinueNotice({
       ? stopCauseText(t, view.turn.end, i18n.language, now, name.provider).text
       : undefined;
   const limitBlocks = !missing && exhausted !== undefined;
+  // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
+  // leads; Resume agent stays available in the ⋯ with why (owner, #218 PR 2 option a).
+  const nativeRefusal = !missing && view.turn.end?.cause === 'native-resume-refused';
   // Switch agent… opens the same dialog as on the Task, here, without leaving the Session; it is
   // always reachable (the one button while resuming is blocked, else in the notice's ⋯).
   const switchCommand = (lead: boolean): RowCommand[] =>
@@ -279,30 +282,8 @@ export function StepContinueNotice({
             <Button size="sm" variant="secondary" onClick={showStep}>
               {showStepLabel}
             </Button>
-            {/* Resuming is refused: Switch agent… is the notice's one primary. A refused resume
-                (ADR 0036) keeps Resume agent in the ⋯, disabled with why, as on the Task. */}
-            <RowCommands
-              commands={[
-                ...switchCommand(true),
-                ...(canManage && refusal.reason === 'native-resume-refused'
-                  ? [
-                      {
-                        id: 'resume',
-                        label: t('workflowExecution.agentAttempt.continue'),
-                        icon: 'circle-play' as const,
-                        onPress: () => undefined,
-                        act: true,
-                        disabled: true,
-                        hint: t('switchAgent.resumeRefusedHint'),
-                        inMenu: true,
-                      },
-                    ]
-                  : []),
-              ]}
-              primary
-              stale={false}
-              subject={stepTitle}
-            />
+            {/* Resuming is refused: Switch agent… is the notice's one primary. */}
+            <RowCommands commands={switchCommand(true)} primary stale={false} subject={stepTitle} />
           </>
         }
         details={{
@@ -358,7 +339,8 @@ export function StepContinueNotice({
             {showStepLabel}
           </TextAction>
           {/* View-only: the Session's own bar says so; nothing here acts on the attempt. One
-              button (Resume agent, or Switch agent… while the limit is still exhausted), the
+              button (Resume agent, or Switch agent… while the limit is still exhausted or the
+              provider refused to resume), the
               other in the notice's ⋯ with why it waits (owner round 4, as the Now row). */}
           {canManage ? (
             <RowCommands
@@ -382,9 +364,11 @@ export function StepContinueNotice({
                         hint: limitHint(t, view.turn.end, exhausted, i18n.language, now),
                         inMenu: true,
                       }
-                    : {}),
+                    : nativeRefusal
+                      ? { hint: t('switchAgent.resumeRefusedHint'), inMenu: true }
+                      : {}),
                 },
-                ...switchCommand(limitBlocks),
+                ...switchCommand(limitBlocks || nativeRefusal),
               ].sort((a, b) => Number(a.inMenu === true) - Number(b.inMenu === true))}
               // Waiting for the Composer's own send it is not the action to take: no strong fill.
               primary={!(composerBusy && !continuing)}

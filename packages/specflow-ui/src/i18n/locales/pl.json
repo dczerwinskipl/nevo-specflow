@@ -2178,7 +2178,7 @@
       "project-busy": "Agent nie wystartował: w tym momencie inna operacja SpecFlow zmieniała projekt. Nic nie zostało zapisane. Spróbuj ponownie.",
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
-      "native-resume-refused": "Dostawca nie wznowił tej rozmowy. Może ją wznowić później; do tego czasu zmień agenta albo przejmij krok.",
+      "native-resume-refused": "Dostawca odmówił wznowienia tej rozmowy: mogło jej już nie być albo nie da się jej teraz wznowić. Zmień agenta, wznów agenta ponownie albo przejmij krok.",
       "TURN_CONFLICT": "Inny agent lub zmiana specyfikacji wciąż zapisuje w tym checkoucie. Poczekaj, aż się zakończy, albo sprawdź wynik tury o nieznanym wyniku, a potem wyślij wiadomość ponownie.",
       "PROCESS_STOPPED": "Proces agenta nieoczekiwanie się zakończył.",
       "RUNTIME_STOPPED": "Przerwano przy wyłączeniu SpecFlow.",
@@ -2810,11 +2810,6 @@
           "title": "Wstrzymanie przez agenta czeka na Twoją decyzję",
           "body": "Agent zaproponował wstrzymanie swojego kroku z niedokończoną pracą w tym checkoucie. Dopóki go nie potwierdzisz albo nie odrzucisz, żaden agent tu nie wystartuje, a jego pliki zostają bez zmian.",
           "hint": "Potwierdź albo odrzuć wstrzymanie w tamtym kroku, potem sprawdź ponownie."
-        },
-        "resumeRefused": {
-          "title": "Agent nie wznowił swojej rozmowy",
-          "body": "Przy ostatniej próbie dostawca nie wznowił tej rozmowy. To nie znaczy, że rozmowy już nie ma: późniejsze wznowienie może się udać.",
-          "hint": "Zmień agenta, aby kontynuować krok w nowej sesji, przejmij go albo sprawdź ponownie."
         }
       },
       "session": {
@@ -3516,13 +3511,11 @@
       "provider-error": "Dostawca zgłosił błąd.",
       "failed": "Tura nie powiodła się.",
       "no-result": "Zakończono bez wyniku.",
-      "native-resume-refused": "Dostawca nie wznowił rozmowy.",
-      "native-session-unavailable": "Rozmowa dostawcy już nie istnieje.",
+      "native-resume-refused": "Dostawca odmówił wznowienia rozmowy.",
       "named": {
         "provider-auth": "{{provider}} wymagał ponownego zalogowania.",
         "provider-error": "{{provider}} zgłosił błąd.",
-        "native-resume-refused": "{{provider}} nie wznowił rozmowy.",
-        "native-session-unavailable": "Rozmowa {{provider}} już nie istnieje."
+        "native-resume-refused": "{{provider}} odmówił wznowienia rozmowy."
       }
     },
     "sessionNotice": {

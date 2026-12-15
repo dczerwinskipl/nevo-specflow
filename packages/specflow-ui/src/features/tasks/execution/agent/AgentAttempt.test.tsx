@@ -396,23 +396,21 @@ describe('an agent that stopped', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('leads with Switch agent… after a refused resume, Resume agent disabled with why in the ⋯', () => {
+  // ADR 0036, owner option (a): Switch agent… leads; Resume agent stays possible in the ⋯, its
+  // second line says why it is not the lead.
+  it('leads with Switch agent… after a refused resume, Resume agent available with why in the ⋯', () => {
     const start = vi.fn(never);
     const { container } = renderNow('resume-refused', { startAgentExecution: start });
 
-    // One explanation: the refusal, with what it does not mean (the conversation may still exist).
-    expect(container.textContent).toContain('The agent did not resume its conversation');
-    expect(container.textContent).toContain('a later resume may work');
+    expect(container.textContent).toContain('refused to resume the conversation');
     expect(actions(container)).toEqual(['Switch agent…']);
     expect(rowMenu(container)).toEqual([
       'Resume agentProvider refused to resume',
-      'Check again',
       'Take over…',
       'Open session',
     ]);
-    expect(
-      screen.getByRole('menuitem', { name: /Resume agent/ }).getAttribute('aria-disabled'),
-    ).toBe('true');
+    const item = screen.getByRole('menuitem', { name: /Resume agent/ });
+    expect(item.getAttribute('aria-disabled')).not.toBe('true');
     expect(start).not.toHaveBeenCalled();
   });
 

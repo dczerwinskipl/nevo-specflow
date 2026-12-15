@@ -81,7 +81,10 @@ export interface RowCommand {
   readonly inMenu?: boolean;
   /** Why a disabled command waits, when one shared line above the rows says it (its id). */
   readonly describedBy?: string;
-  /** Why a disabled `⋯` item cannot run now, short, on its second line ("Usage limit · 14:20"). */
+  /**
+   * A `⋯` item's short second line, muted: why a disabled item cannot run now ("Usage limit ·
+   * 14:20"), or why an available one is not the lead ("Provider refused to resume").
+   */
   readonly hint?: string;
   /**
    * Goes somewhere rather than acting on the attempt (Open session): in the `⋯` it is the last
@@ -166,9 +169,7 @@ export function RowCommands({
                     <MenuItem
                       key={command.id}
                       {...(command.icon ? { leadingIcon: command.icon } : {})}
-                      {...(command.hint && !available(command)
-                        ? { description: command.hint }
-                        : {})}
+                      {...(command.hint ? { description: command.hint } : {})}
                       disabled={!available(command) || command.busy === true}
                       onSelect={command.onPress}
                     >
@@ -215,6 +216,11 @@ export function taskWorkCommands(
      * short reason ("Usage limit · 14:20"); Switch agent… then leads (owner, round 4).
      */
     readonly resumeBlocked?: string | undefined;
+    /**
+     * The provider refused to resume the conversation (ADR 0036): its short reason ("Provider
+     * refused to resume"). Switch agent… leads; Resume agent stays available in the ⋯ with it.
+     */
+    readonly resumeRefused?: string | undefined;
   },
 ): readonly RowCommand[] {
   const session = (label: string): RowCommand[] =>
@@ -257,11 +263,17 @@ export function taskWorkCommands(
     case 'awaiting-confirmation':
       return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
     case 'stopped': {
-      const blocked = handlers.resumeBlocked !== undefined && handlers.switchAgent !== undefined;
+      const limited = handlers.resumeBlocked !== undefined && handlers.switchAgent !== undefined;
+      const refused = handlers.resumeRefused !== undefined && handlers.switchAgent !== undefined;
+      const blocked = limited || refused;
       const resume: RowCommand = {
         ...onTask('resume', t('workflowExecution.nowGrammar.resumeAgent')),
         icon: 'circle-play',
-        ...(blocked ? { disabled: true, hint: handlers.resumeBlocked, inMenu: true } : {}),
+        ...(limited
+          ? { disabled: true, hint: handlers.resumeBlocked, inMenu: true }
+          : refused
+            ? { hint: handlers.resumeRefused, inMenu: true }
+            : {}),
       };
       const switchAgent: RowCommand[] = handlers.switchAgent
         ? [

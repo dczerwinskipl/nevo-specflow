@@ -117,7 +117,7 @@ export const StoppedSwitchAgent: Story = {
 /**
  * A refused resume on the Specification NOW (ADR 0036, C1 PR 2): the row whose provider did not
  * resume its conversation leads with Switch agent… (as the one at the usage limit), its Resume
- * agent waits in the `⋯` disabled with why; the one the owner stopped leads with Resume agent.
+ * agent stays available in the `⋯` with why; the one the owner stopped leads with Resume agent.
  */
 export const StoppedResumeRefused: Story = {
   tags: ['capture'],
@@ -131,7 +131,7 @@ export const StoppedResumeRefused: Story = {
       { timeout: 10000 },
     );
     await expect(
-      within(needsYou).getByText('Antigravity did not resume the conversation.'),
+      within(needsYou).getByText('Antigravity refused to resume the conversation.'),
     ).toBeVisible();
     await expect(within(needsYou).getByRole('button', { name: 'Resume agent' })).toBeVisible();
   },

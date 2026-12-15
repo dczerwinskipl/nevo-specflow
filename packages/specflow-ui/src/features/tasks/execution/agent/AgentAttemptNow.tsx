@@ -890,11 +890,17 @@ function useAgentAttemptNowParts({
     // A provider the Runtime is still checking passes by itself: Resume agent keeps leading.
     const resumeRefused = shownRefusal !== undefined && !providerChecking(shownRefusal);
     const limitBlocks = !missing && exhausted !== undefined;
+    // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
+    // leads; Resume agent stays available in the ⋯ with why (owner, #218 PR 2 option a).
+    const nativeRefusal = !missing && view.turn.end?.cause === 'native-resume-refused';
     const lead = applying
       ? undefined
       : missing
         ? 'resume'
-        : stoppedLead({ resumeBlocked: resumeRefused || limitBlocks, interrupt: view.interrupt });
+        : stoppedLead({
+            resumeBlocked: resumeRefused || limitBlocks || nativeRefusal,
+            interrupt: view.interrupt,
+          });
     const agentName = agentNameParts(agentOf(view.provider, view.sessionId, view.model));
     const switchRequest: SwitchRequest = {
       step: view.step,
@@ -907,11 +913,8 @@ function useAgentAttemptNowParts({
       ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
       providerBlocked: limitBlocks,
     };
-    // A refused resume (ADR 0036) keeps Resume agent in the ⋯, disabled with why; any other
-    // refusal leaves it out: the note above says why and what to do.
-    const nativeRefusal = shownRefusal?.reason === 'native-resume-refused';
     const resumeCommand: RowCommand | undefined =
-      applying || (resumeRefused && lead !== 'resume' && !nativeRefusal)
+      applying || (resumeRefused && lead !== 'resume')
         ? undefined
         : {
             id: 'resume',
@@ -934,10 +937,10 @@ function useAgentAttemptNowParts({
             act: true,
             disabled: shownRefusal !== undefined || limitBlocks,
             busy: continuing,
-            ...(nativeRefusal
-              ? { hint: t('switchAgent.resumeRefusedHint') }
-              : limitBlocks
-                ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
+            ...(limitBlocks
+              ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
+              : nativeRefusal
+                ? { hint: t('switchAgent.resumeRefusedHint') }
                 : {}),
             ...(lead === 'resume' ? {} : { inMenu: true }),
           };

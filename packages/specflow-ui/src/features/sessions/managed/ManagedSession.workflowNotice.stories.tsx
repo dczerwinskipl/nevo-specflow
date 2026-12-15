@@ -1165,8 +1165,8 @@ export const ContinueRefused: Story = {
 };
 
 /**
- * The provider did not resume the conversation at the last Turn (ADR 0036, C1 PR 2): Switch
- * agent… is the one primary, Resume agent waits in the `⋯` disabled with why, Check again stays.
+ * The provider refused to resume the conversation at the last Turn (ADR 0036, C1 PR 2): Switch
+ * agent… is the one primary, Resume agent stays available in the `⋯` with why.
  */
 export const ResumeRefused: Story = {
   args: { notice: 'resume-refused', owner: 'workflow-step-story-resume-refused' },
@@ -1174,10 +1174,8 @@ export const ResumeRefused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Agent nie wznowił swojej rozmowy');
-    const lead = within(notice).getByRole('button', { name: 'Zmień agenta…' });
+    const lead = await within(notice).findByRole('button', { name: 'Zmień agenta…' });
     await expect(lead.className).toContain('bg-action-primary');
-    await expect(within(notice).getByRole('button', { name: 'Sprawdź ponownie' })).toBeVisible();
     await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
   },
 };

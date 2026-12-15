@@ -394,20 +394,16 @@ export const ContinueRefusedFilesChanged: Story = {
 };
 
 /**
- * The provider did not resume the conversation at the last Turn (ADR 0036, C1 PR 2): Switch
- * agent… leads; Resume agent waits in the `⋯`, disabled with why, beside Check again.
+ * The provider refused to resume the conversation at the last Turn (ADR 0036, C1 PR 2): Switch
+ * agent… leads; Resume agent stays available in the `⋯`, its second line says why.
  */
 export const ResumeRefused: Story = {
   args: { scenario: 'attempt-resume-refused' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await expect(
-      await within(now).findByText('The agent did not resume its conversation', {}, wait),
-    ).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Switch agent…']);
+    await waitFor(() => expect(actionsOf(now)).toEqual(['Switch agent…']), wait);
     await expect(await rowMenuOf(now)).toEqual([
       'Resume agentProvider refused to resume',
-      'Check again',
       'Take over…',
       'Open session',
     ]);

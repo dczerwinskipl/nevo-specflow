@@ -116,12 +116,14 @@ export function SpecificationWorkGroups({
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,
-          // A refused resume leaves the provider able to run: only its exhausted limit
-          // preselects another agent (round 2 Q14).
-          providerBlocked: !resumeRefused(work.stop) && rows.resumeBlockedOf(work) !== undefined,
+          providerBlocked: rows.resumeBlockedOf(work) !== undefined,
         }),
       switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
       resumeBlocked: rows.resumeBlockedOf(work),
+      // The provider refused to resume its conversation (ADR 0036): Switch agent… leads.
+      ...(work.state === 'stopped' && resumeRefused(work.stop)
+        ? { resumeRefused: t('switchAgent.resumeRefusedHint') }
+        : {}),
     });
   const nextCommands = (row: NextRow): readonly RowCommand[] => {
     const starting = rows.starting(row.taskId, readAt);

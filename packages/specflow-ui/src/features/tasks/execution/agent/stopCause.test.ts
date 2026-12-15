@@ -17,7 +17,6 @@ describe('stopCauseText', () => {
       'no-result',
       'provider-limit',
       'native-resume-refused',
-      'native-session-unavailable',
     ] as const;
     for (const language of ['en', 'pl'] as const) {
       const t = createSpecFlowI18n(language).t;
@@ -30,15 +29,15 @@ describe('stopCauseText', () => {
       }
     }
   });
-  it('says a refused resume as the provider not resuming, never as a lost conversation', () => {
+  it('says a refused resume as the provider refusing, never as a lost conversation', () => {
     const en = createSpecFlowI18n('en').t;
     const pl = createSpecFlowI18n('pl').t;
     const refused = { cause: 'native-resume-refused' } as const;
     expect(stopCauseText(en, refused, 'en', now, 'Antigravity').text).toBe(
-      'Antigravity did not resume the conversation.',
+      'Antigravity refused to resume the conversation.',
     );
     expect(stopCauseText(pl, refused, 'pl', now, 'Antigravity').text).toBe(
-      'Antigravity nie wznowił rozmowy.',
+      'Antigravity odmówił wznowienia rozmowy.',
     );
   });
   it('names the provider when it is known, the short form without it', () => {

@@ -2178,7 +2178,7 @@
       "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
       "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
-      "native-resume-refused": "The provider did not resume this conversation. It may resume it later; until then switch agent or take over the step.",
+      "native-resume-refused": "The provider refused to resume this conversation: it may be gone, or only not resumable now. Switch agent, resume the agent again or take over the step.",
       "TURN_CONFLICT": "Another agent or a specification change is still writing to this checkout. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
       "PROCESS_STOPPED": "The agent's process stopped unexpectedly.",
       "RUNTIME_STOPPED": "Stopped when SpecFlow shut down.",
@@ -2810,11 +2810,6 @@
           "title": "An agent’s suspension waits for your decision",
           "body": "An agent proposed to suspend its step with unfinished work in this checkout. Until you confirm or reject it, no agent starts here and its files stay as they are.",
           "hint": "Confirm or reject the suspension in that step, then check again."
-        },
-        "resumeRefused": {
-          "title": "The agent did not resume its conversation",
-          "body": "At the last attempt the provider did not resume this conversation. That does not mean the conversation is gone: a later resume may work.",
-          "hint": "Switch agent to continue the step in a new session, take it over, or check again."
         }
       },
       "session": {
@@ -3516,13 +3511,11 @@
       "provider-error": "The provider reported an error.",
       "failed": "The turn failed.",
       "no-result": "Finished without a result.",
-      "native-resume-refused": "The provider did not resume the conversation.",
-      "native-session-unavailable": "The provider's conversation no longer exists.",
+      "native-resume-refused": "The provider refused to resume the conversation.",
       "named": {
         "provider-auth": "{{provider}} required signing in again.",
         "provider-error": "{{provider}} reported an error.",
-        "native-resume-refused": "{{provider}} did not resume the conversation.",
-        "native-session-unavailable": "{{provider}}'s conversation no longer exists."
+        "native-resume-refused": "{{provider}} refused to resume the conversation."
       }
     },
     "sessionNotice": {

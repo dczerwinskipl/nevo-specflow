@@ -146,18 +146,18 @@ export function limitHint(
 }
 
 /**
- * The provider did not resume the attempt's conversation at its last Turn (ADR 0036): Resume agent
- * is refused while that Turn is the attempt's last, whatever the limits say.
+ * The provider refused to resume the attempt's conversation at its last Turn (ADR 0036): Switch
+ * agent… leads; Resume agent stays available in the ⋯ with the reason (owner, PR 2 option a).
  */
 export const resumeRefused = (end: AgentTurnEnd | undefined) =>
   end?.cause === 'native-resume-refused';
 
 /**
- * The Specification NOW's stopped rows: for each, the short reason Resume agent is blocked now (the
- * provider refused the resume at the last Turn, or its limit is still exhausted), from one limits
- * reading for the page, read only while a row stopped at a provider limit.
+ * The Specification NOW's stopped rows: for each, the short reason Resume agent is blocked now (its
+ * provider's limit is still exhausted), from one limits reading for the page, read only while a row
+ * stopped at a provider limit.
  */
-export function useResumeBlocked(
+export function useResumeBlockedByLimit(
   specId: string,
   works: readonly {
     readonly state: string;
@@ -183,15 +183,7 @@ export function useResumeBlocked(
 
   return (work) => {
     const provider = 'provider' in work.actor ? String(work.actor.provider) : undefined;
-    if (work.state !== 'stopped') {
-      return undefined;
-    }
-
-    if (resumeRefused(work.stop)) {
-      return t('switchAgent.resumeRefusedHint');
-    }
-
-    if (provider === undefined) {
+    if (work.state !== 'stopped' || provider === undefined) {
       return undefined;
     }
 

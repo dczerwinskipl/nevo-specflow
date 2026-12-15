@@ -169,6 +169,13 @@ the current archetypes, with the same functions the operations use for their res
   `wait-transition-missing` if the workflow has no `tasks-finished` transition;
 - a Task on hold that the user has to resume or cancel gets `task-escalated` or `on-hold-blocking`
   (see "Held Tasks");
+- a subject whose agent attempt holds a suspension for the owner (`held-suspension`, ADR 0035)
+  gets `awaiting-confirmation` with that attempt, its run still active. The hold is in the attempt
+  journals, not the runs: `inspectExecution` and `inspectActions` read the Specification's checkout
+  holds (`holds.heldSuspensions`). The Specifications list's own listing
+  (`readSpecificationListings`) reads no journal; the Runtime adds the item to the row from its
+  per-row reading of the open attempts (see
+  [workspace composition](../runtime/specification-workspace-composition.md));
 - a run that has not ended whose pinned workflow is missing or changed gets `definition-changed`
   (its inspection entry carries `definitionChanged: true`; re-pinning is F07);
 - nothing is derived for a subject that is active (being worked on), not started or terminal, or

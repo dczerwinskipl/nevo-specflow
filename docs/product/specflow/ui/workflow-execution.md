@@ -1298,9 +1298,10 @@ unfinished work it takes effect at once, as any finish.
 - The attempt history lists "Suspension proposed", "Suspension confirmed – work in progress
   committed" or "Suspension rejected – the attempt continues", and the commit row of a suspended
   attempt reads "Committed as work in progress (unfinished, not verified)".
-- Known limitation: the Specifications list row does not show **Needs you** for a held suspension
-  (it would need a journal read per Specification); the Task and the start blockers in its checkout
-  show it. Followed up in #378.
+- The Specifications list row of the Specification shows it as **Needs you**, the same item as a
+  result waiting for confirmation ("Review result · <Task>") (#378). Attempt items lead the row,
+  so a held suspension leads over an earlier Task's result waiting for confirmation; the Overview
+  orders both by Task.
 
 ### Feedback
 

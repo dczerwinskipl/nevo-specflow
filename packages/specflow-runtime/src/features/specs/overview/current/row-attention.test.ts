@@ -2,7 +2,7 @@ import type { ActiveWork, WorkspaceAttention } from '@nevo/specflow-contracts/sp
 import { describe, expect, it } from 'vitest';
 
 import type { CurrentSpecRecord } from '../repository/model';
-import { withRowAttention, withRunningTasks } from './row-attention';
+import { composeRowAttention, withRowAttention, withRunningTasks } from './row-attention';
 
 const item = (code: string, extra: Partial<WorkspaceAttention> = {}): WorkspaceAttention => ({
   id: `item.${code}`,
@@ -68,6 +68,44 @@ describe('withRowAttention: the lead item', () => {
     expect(withRowAttention(row(broken), { sessions: [], attempts: [unknown] }).attention).toEqual({
       first: unknown,
     });
+  });
+});
+
+describe('composeRowAttention: a suspension held for the owner (#378)', () => {
+  const held = item('awaiting-confirmation', { id: 'task-attention.api', targetId: 'api' });
+  const own = item('tasks-stuck', { kind: 'specification' });
+  const working = (id: string): CurrentSpecRecord => ({
+    ...row(own),
+    id,
+    workflow: {
+      kind: 'step',
+      state: 'waiting',
+      tasks: { open: 2, total: 2, inProgress: 1, readyToStart: 0 },
+    },
+  });
+
+  it('leads the row with it as the Overview does, and one unreadable row stays as it is, logged', async () => {
+    const errors: object[] = [];
+    const failure = new Error('An attempt record is unreadable.');
+    const [first, second] = await composeRowAttention(
+      [working('spec-1'), working('spec-2')],
+      {
+        attempts: (specId) =>
+          specId === 'spec-1'
+            ? Promise.resolve({ attention: [held], works: [] })
+            : Promise.reject(failure),
+      },
+      {
+        authorization: { can: () => true } as never,
+        log: { error: (details) => errors.push(details) },
+      },
+    );
+
+    // Needs you lists the attempt rows (the held suspension's) before the attention rows.
+    expect(first?.attention).toEqual({ first: held });
+    expect(first?.signals?.find((signal) => signal.id === 'workflow-attention')?.count).toBe(2);
+    expect(second).toEqual(working('spec-2'));
+    expect(errors).toEqual([{ specId: 'spec-2', err: failure }]);
   });
 });
 

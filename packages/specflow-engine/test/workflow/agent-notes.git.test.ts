@@ -336,6 +336,9 @@ it('writes the owner’s decision and its Return as one change in one owner comm
   });
   // Someone else's work in the checkout: never part of the owner's commit.
   await put('src/foreign.ts', 'export const foreign = 1;\n');
+  // The owner's identity authors the commit; the Engine commits it.
+  git(root, 'config', '--local', 'user.name', 'Ann Owner');
+  git(root, 'config', '--local', 'user.email', 'ann@example.invalid');
   const head = git(root, 'rev-parse', 'HEAD');
   const eventId = randomUUID();
   const decide = async () =>
@@ -364,6 +367,14 @@ it('writes the owner’s decision and its Return as one change in one owner comm
   // The decision and its Return in one change, one commit, the owner's words.
   expect(filesOf(commit!).sort()).toEqual([eventPath, record].sort());
   expect(subjectOf(commit!)).toContain('decide on an agent note and return to step requirements');
+  expect(git(root, 'log', '-1', '--format=%an <%ae>|%cn <%ce>', commit!)).toBe(
+    'Ann Owner <ann@example.invalid>|Nevo SpecFlow Engine <engine@nevo.invalid>',
+  );
+  const trailers = git(root, 'log', '-1', '--format=%(trailers:only,unfold)', commit!);
+  expect(trailers).toMatch(/^Nevo-Operation: [0-9a-f-]{36}$/mu);
+  expect(trailers).toMatch(/^Nevo-Action: manual-commit$/mu);
+  expect(trailers).toMatch(/^Nevo-Scope: specification$/mu);
+  expect(trailers).toContain(`Nevo-Spec: ${spec.specId}`);
   expect(dirty()).toContain('src/foreign.ts');
   expect(dirty()).not.toContain(eventPath);
   const run = await returnsOf();

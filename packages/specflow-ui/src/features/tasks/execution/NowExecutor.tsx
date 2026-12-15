@@ -70,6 +70,7 @@ export function NowExecutor({
             icon: productIcons.session.item,
             onPress: () => openSession(sessionId),
             act: false,
+            navigation: true,
             ...(sessionInMenu ? { inMenu: true } : {}),
           },
         ]

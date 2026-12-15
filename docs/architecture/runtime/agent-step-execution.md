@@ -587,8 +587,10 @@ Specification, or another Specification bound to the same checkout. An agent in 
 in `decorate` from the unsettled execution claims of the subject's checkout that carry an attempt
 and the attempt's journal, without Git. A Session's own Turn has no attempt: when no attempt holds
 the checkout, the Specification's projection names that Turn instead (`sessionTurn: true`, the
-Specification as its subject, the claim's Session), even on the Specification's own projection, so
-owner writes that the Turn would block show BUSY before they are submitted.
+claim's Session), even on the Specification's own projection, so owner writes that the Turn would
+block show BUSY before they are submitted. The claim names only the Session, not the Specification
+the Turn works on (a checkout may be shared), so `subject` is the Specification read and clients
+name only the Session, never that subject as the Turn's work.
 
 ## Provider permissions (D20)
 

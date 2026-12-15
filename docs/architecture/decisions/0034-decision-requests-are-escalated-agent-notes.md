@@ -59,7 +59,8 @@ refused while an agent's result waits for confirmation, while the active step's 
 agent's, and while an agent Turn holds the checkout (BUSY; there is no deferred queue). The
 Specification's projection names the holder in `checkoutHold`, including a Session's own Turn on the
 Specification (`sessionTurn`), so Notes shows BUSY with a link to that Session before the owner
-submits anything, and creating a note waits for it as well. The owner may
+submits anything, and creating a note waits for it as well. Such a claim names only its Session, so
+BUSY names the Session, not the Specification the Turn works on (a checkout may be shared). The owner may
 change the decision (a later `decide`); the last one in force is current. Two decisions on the heads
 of a forked history conflict: neither is in force and the request waits for the owner again. A
 `reject` clears the decision; a `reopen` keeps it.
@@ -81,7 +82,9 @@ adds it or escalates an open note; a recommendation from the owner is refused
 vocabulary (`escalate`, `decide`, a resolution naming a decision: `isDecisionEventChange`). The fold,
 the Store's narrow read, the completion guard, attention and the `notes` gate all use this one
 predicate, so a partial or inconsistent history (a `decide` without its `escalate`, from a fork or
-an older write) still counts as a request and blocks completion: fail closed.
+an older write) still counts as a request and blocks completion: fail closed. A decision event whose
+note file is missing cannot be folded: the completion guard refuses with `WORKFLOW_STATE_CORRUPT`
+(as for a note that does not read back), while read-only attention leaves it out.
 
 **Derived phase.** The fold derives four states from the history: an ordinary open note, a request
 waiting for the owner (`awaiting-owner`), decided and not carried out (`awaiting-execution`), and

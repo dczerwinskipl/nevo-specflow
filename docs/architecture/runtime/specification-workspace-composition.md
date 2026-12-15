@@ -102,10 +102,11 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   Specification item for that step; the Turn it reads must be of the same step and attempt. The
   Specifications list row reads these same items, so the row and the Overview agree: from the
   same per-row reading (`createEngineRowAttempts`, `rowAttemptAttentionOf`) it adds the items of
-  the Overview's attempt rows, in their order: the interrupted or unknown attempts and, for an
+  the Overview's attempt rows: the interrupted or unknown attempts and, for an
   active attempt whose suspension is held for the owner (ADR 0035, #378), the Engine's
   `awaiting-confirmation` item, which the list's own listing does not have (it reads no attempt
-  journal). A result waiting for confirmation is the listing's own item and is not added twice. A
+  journal). A result waiting for confirmation is the listing's own item and is not added twice; it follows
+  the attempt items, so the row's lead can differ from the Overview's Task order. A
   reading that fails other than for a busy or recovering control lock is logged and leaves that row
   with its workflow's facts. The workspace composition then makes a working attempt whose Session has the Sessions
   section's `session-input` item `waiting-for-owner`, and orders them: `needsOwner` first, then

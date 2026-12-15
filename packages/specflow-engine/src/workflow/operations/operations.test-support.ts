@@ -5,6 +5,7 @@ import { loadDefinitions } from '../../specs/definitions/loader';
 import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
 import { locateSeedDirectory } from '../../definitions/seed';
 import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { withoutWorkflowGates } from '../../definitions/testing-gates';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import { createRecordingMemoryWorkflowStore } from '../state/memory-store.test-support';
 import type { OwnerActor, WorkflowActor, WorkflowSubject } from '../state/model';
@@ -50,18 +51,25 @@ export function restrictTaskTypes(catalogue: ExecutionCatalogue): ExecutionCatal
   };
 }
 
-/** Every shipped seed file by its path relative to the definitions folder, to copy and edit. */
+/**
+ * Every shipped seed file by its path relative to the definitions folder, to copy and edit, without
+ * the gates of the Specification workflow (drafts #361, notes #374), which their own tests cover.
+ */
 export async function seedDefinitionFiles(): Promise<Record<string, string>> {
   const files = await shippedSeedDefinitionFiles();
-  const workflow = files[SEED_BREAKDOWN_WORKFLOW] ?? '';
-  if (!workflow.includes(SEED_DRAFTS_GATE)) {
-    throw new Error('The shipped Breakdown no longer declares the drafts gate these tests remove.');
-  }
-
-  files[SEED_BREAKDOWN_WORKFLOW] = workflow.replace(SEED_DRAFTS_GATE, '');
+  files[SEED_BREAKDOWN_WORKFLOW] = withoutWorkflowGates(
+    files[SEED_BREAKDOWN_WORKFLOW] ?? '',
+    SEED_GATE_IDS,
+  );
 
   return files;
 }
+
+/**
+ * The ids of the shipped Specification workflow's gates that {@link seedDefinitionFiles} leaves out:
+ * the Breakdown's drafts gate (#361) and the `notes` gates of the Breakdown and Acceptance (#374).
+ */
+export const SEED_GATE_IDS = ['draft-scopes', 'specification-notes', 'all-notes'] as const;
 
 /** The seed's Specification workflow and its Breakdown's drafts gate (#361), as shipped. */
 export const SEED_BREAKDOWN_WORKFLOW = 'workflow/specification-standard.yaml';

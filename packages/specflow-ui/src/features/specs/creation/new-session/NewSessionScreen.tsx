@@ -1,11 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Typography } from '@nevo/ui';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useRuntimeMode } from '../../../../app/useRuntimeMode';
+import { useMessage } from '../../../../i18n/message';
 import {
   SessionStartScreen,
+  seedSessionDraft,
   startRouteRefusal,
+  takePreparedSessionMessage,
   useAuthOwner,
   useManagedStartSource,
   type ContextFact,
@@ -206,15 +209,30 @@ function ProjectStartScreen({
     .data?.taskGroups.flatMap((group) => group.tasks)
     .find((task) => task.id === taskId)?.title;
   const forTaskTitle = taskId === undefined ? undefined : (taskTitle ?? taskId);
+  // A first message another screen prepared for this start (a decision to carry out), taken once.
+  const [prepared] = useState(() => takePreparedSessionMessage(specId));
+  const text = useMessage();
+  const purpose = prepared ? text(prepared.purpose) : undefined;
   const source = useMemo(
-    () => (forTaskTitle === undefined ? managed : { ...managed, forTask: { title: forTaskTitle } }),
-    [managed, forTaskTitle],
+    () => ({
+      ...managed,
+      ...(forTaskTitle === undefined ? {} : { forTask: { title: forTaskTitle } }),
+      ...(purpose === undefined ? {} : { purpose }),
+    }),
+    [managed, forTaskTitle, purpose],
   );
 
   return (
     <SessionStartScreen
       source={source}
-      onOpenSession={onOpenSession}
+      onOpenSession={(sessionId) => {
+        // The prepared message waits in the new Session's Composer: the owner reviews and sends it.
+        if (prepared) {
+          seedSessionDraft(sessionStorageOrUndefined(), owner, sessionId, text(prepared.message));
+        }
+
+        onOpenSession(sessionId);
+      }}
       onOpenSpecification={onOpenSpecification}
     />
   );
@@ -240,4 +258,12 @@ function DemoNewSession({
       onOpenSpecification={onOpenSpecification}
     />
   );
+}
+
+function sessionStorageOrUndefined(): Storage | undefined {
+  try {
+    return typeof window === 'undefined' ? undefined : window.sessionStorage;
+  } catch {
+    return undefined;
+  }
 }

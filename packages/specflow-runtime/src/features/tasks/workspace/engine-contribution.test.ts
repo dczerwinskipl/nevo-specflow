@@ -50,6 +50,33 @@ describe('workspaceAttentionOf', () => {
     });
     expect(Value.Check(WorkspaceAttentionSchema, record)).toBe(true);
   });
+
+  it('gives the Specification’s decision item its own row, titled by its first request (#328 S2)', () => {
+    const item: AttentionItem = {
+      subject: { kind: 'specification', specId: 'spec' },
+      reason: 'decision-required',
+      actor: 'owner',
+      action: 'open-decision',
+      secondaryAction: 'return-to-step',
+      notes: [
+        { noteId: 'n-1', title: 'Export scope' },
+        { noteId: 'n-2', title: 'Retry policy' },
+      ],
+      message: '2 decision requests wait for you: "Export scope", "Retry policy".',
+    };
+
+    const record = workspaceAttentionOf(item, new Map());
+
+    expect(record).toMatchObject({
+      id: 'specification-decision',
+      kind: 'specification',
+      title: 'Export scope',
+      code: 'decision-required',
+      action: 'open-decision',
+      notes: item.notes,
+    });
+    expect(Value.Check(WorkspaceAttentionSchema, record)).toBe(true);
+  });
 });
 
 describe('overviewWorkflowOf', () => {

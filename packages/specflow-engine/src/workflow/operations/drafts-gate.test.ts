@@ -423,6 +423,8 @@ describe('a drafts gate of the breakdown (content: non-baseline)', () => {
           status: 'unsatisfied',
           drafts: [{ taskId: 'cli', title: 'CLI', documentId: 'task', reason: 'content-baseline' }],
         },
+        // The seed's notes gate (#374): no note is open.
+        { id: 'specification-notes', type: 'notes', status: 'satisfied' },
       ],
     });
     expect(projection.documentRelations).toEqual(

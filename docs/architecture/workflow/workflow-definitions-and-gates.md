@@ -7,7 +7,7 @@ scope: specflow
 areas: [workflow, runtime]
 read_when:
   - editing workflow YAML, task types or agent archetypes
-  - modifying entry/exit gates or actor attribution
+  - modifying entry/exit gates (document, drafts, notes) or actor attribution
   - investigating Task completion blockers, exit-gate refusal or finish retries
 summary: >-
   Task completion blockers from exit gates and executor admission, authoritative finish checks and
@@ -30,7 +30,7 @@ in `packages/specflow-engine/definitions/`.
 
 | Kind                      | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate`, and on a wait step `on`.                                                                                                         |
+| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [commit] }`, ADR 0035), and on a wait step `on`.                                               |
 | `agent-archetype`         | Who works on a step: an optional agent `profile` (the repository-relative path of the profile's instructions file; refused at load when absolute, with a `..`, `.` or empty segment, a backslash, a `:` or glob characters, and resolved in the attempt's checkout at every agent start and Continue, where a missing file refuses the Turn), `instructions`, `sessionPolicy: any \| own \| fresh` (default `any`; ADR 0030), `preferredProvider`, and `providers[]` with an optional `model`, `effort` and `permissions.allow` (the provider allowlist of an agent step Turn, opaque to the Engine) each. An entry without a model means "known provider, model not chosen yet". |
 | `task-type`               | What a Task is (`description`, `useWhen`, `instructions`) and the Task `workflow` it runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `specification-archetype` | Gains an optional `execution: {workflow, taskTypes?}`. `taskTypes` defaults to `['*']`, meaning every task type is allowed. Resolved when execution starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -67,7 +67,7 @@ Validate each workflow at load. Reject the complete invalid workflow, not the re
 
 - **Graph:** unique IDs, all targets present; each step has one unconditional transition or distinct result labels.
 - **Executors:** agent-capable steps name an archetype; human-only steps do not. A `sessionGroup` is allowed on agent-capable steps only, never on a step whose archetype is `fresh`, and a group that holds a step of an `own` archetype holds no step of another archetype (ADR 0030). A transition naming `session` is invalid. `confirmation: owner` is allowed on work-step transitions only.
-- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target. Only a work step of a Task workflow may declare `taskScope`.
+- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target, and on a work step a `result` (a finish takes an escalation only when it names that result, see "Finish without a result"). Only an escalating transition of a work step may declare `work`: it lets the agent's suspension commit its unfinished work at once instead of waiting for the owner's Confirm. Only a work step of a Task workflow may declare `taskScope`.
 - **Wait steps:** entered only by Engine, never as an entry/return target. Transitions select Task events (`on: tasks-finished | task-escalated`), not results. Missing `on` means `tasks-finished` for legacy definitions. Require exactly one `tasks-finished` without required feedback; allow at most one `task-escalated`, with required feedback and a work-step target. No Session reuse, result or wait-to-wait transition.
 - **Titles:** nonblank single-line titles for workflows, steps, transitions and returns. Projection carries stable ID plus `title`, `firstStepTitle`, `targetTitle` or `stepTitle` as appropriate; Task reads also display titles.
 - **Gates:** only work steps have them. IDs unique per step; `when` exists only for exit gates and names a declared result. Only `document` gates are supported; referenced `documentType` must be defined. A missing type is `reference-missing`; an invalid type definition does not invalidate an otherwise valid workflow.
@@ -136,6 +136,31 @@ whether it may be continued. A person's attempt in between changes nothing: the 
 still read from the recorded agent attempts. A preferred Session that cannot be continued is said,
 and nothing falls back to a fresh Session on its own; the owner may still choose a new one.
 
+### Finish without a result
+
+A finish that names no result takes the step's one ordinary transition, the one transition that does
+not escalate, however many escalating transitions the step also has (owner decision, rule B). A step
+with two or more ordinary transitions, or with only escalating ones, needs the result named: a finish
+without one is `WORKFLOW_INPUT_INVALID` and lists the results. Escalation is read from the
+transition's `escalate`, never from a step, result or target name.
+
+- An escalation is never taken without its result, even when the ordinary transition cannot be taken
+  now: a finish without a result is then refused for the ordinary transition's reason (an unmet exit
+  gate is `WORKFLOW_GATE_UNSATISFIED`, open Tasks `WORKFLOW_TASKS_OPEN`).
+- A named result, escalating or not, goes through the same validation, authorization, gates and
+  owner confirmation as before.
+- A definition declares no default result, and nothing else is chosen on its own: this only decides
+  which transition a finish without a result takes.
+- One Engine function (`transitionWithoutResult`) decides it for every finish: the owner's, an agent's
+  proposal and a held finish's confirmation. The action projection and the agent's step context mark
+  that transition `withoutResult` and every escalating one `escalates`, so the CLI, the API, the
+  broker and the UI show the same rule; the agent brief says which result a bare finish takes and that
+  an escalation is taken only by naming it.
+
+For the shipped Task workflows this means `implement` finishes without `--result` as before (it
+takes `implemented`, result `done`), and its escalating `needs-spec-change` is taken only when named.
+`review` (`pass`, `fail` and the escalating `needs-spec-change`) still needs its result.
+
 ### Idempotent finish
 
 **Idempotent finish (F16).** A finish stores the digest of its request (step, attempt and the whole
@@ -150,8 +175,8 @@ finish does not evaluate gates again.
 
 A work step may declare **entry gates** (checked before it starts) and **exit gates** (checked before it
 finishes). They are user-definable conditions of the definition, so a project adds process checks
-without code; nothing about a particular process is built in. The only gate type today is `document`
-(`command` and `human` gates are planned on the same model, F03):
+without code; nothing about a particular process is built in. The gate types are `document` and
+`notes` (`command` and `human` gates are planned on the same model, F03):
 
 ```yaml
 steps:
@@ -225,6 +250,51 @@ steps:
   same way. The Engine's own `task` document type needs no definition for this gate. The finish's
   `--tasks-file` is not restricted: it is the gate that decides.
 
+### Notes gates
+
+A `notes` gate (issue 374, ADR 0032) holds when no **effectively open** agent note of the
+Specification is in its scope:
+
+```yaml
+exitGates:
+  - id: specification-notes # optional, as for every gate
+    type: notes
+    scope: specification # default: notes about the whole Specification; or all: every note
+    when: [proposed] # exit gates only, as for every gate (a result must declare `result`)
+    label: Notes are settled # optional display text
+```
+
+- **Scope.** `specification` counts the open notes about the whole Specification, including a note
+  whose Task fell back to the Specification (removed, cancelled, or its run finished; ADR 0032
+  amendment); `all` counts every open note, whatever it is about. Valid as an entry or an exit gate,
+  in Specification and Task workflows; it always reads the notes of the subject's Specification.
+- **Full note state.** The gate folds every note of the Specification, never a brief's shortened
+  list: effective status (a derived reopen and an unresolved conflict count as open) and the effective
+  target. A finish of a `produces: tasks` step judges the notes in the state the planned change leaves
+  (the drafts it cancels and the Tasks it creates decide a derived reopen or a fallback), and refuses
+  atomically like any other gate.
+- **Status and refusal.** Unsatisfied, its `GateStatus` (`type: notes`, `noteScope`) counts the open
+  notes in scope (`openCount`) and names the oldest 20 (`notes[]`: `noteId`, `kind`, `title`, the
+  effective `taskId`, and `fallback` with the Task it was recorded about). The refusal lists them and
+  names the fixes: `notes resolve`, `notes reject` and, for `scope: specification`, `notes edit
+--target-task` (move it to a Task that will handle it), with the `notes list --status open` read.
+  The agent brief's "Finishing this step" (which also says a Task must exist before a note is moved
+  to it), the CLI and the UI (each note a link to it on the Notes page) word it from the same facts.
+- **Settled, not judged.** The gate guarantees that every note in scope was settled (resolved,
+  rejected or moved); whether the settling is right is for a review step: a Specification attempt that
+  reviews an earlier attempt of its run sees how that attempt settled each note in the brief's "work
+  under review" group (reject reasons, resolutions with their Task, moves to a Task).
+- **Excluded notes.** `countsForNotesGates` (`workflow/gates/notes.ts`) is the single predicate that
+  decides whether an open note counts for any `notes` gate. A decision request
+  ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)) never counts, whatever
+  its phase: the completion guard waits for it instead
+  ([workflow-tasks](workflow-tasks.md#decision-requests-and-the-completion-guard)), and a gate that
+  counted it would ask an agent to settle what only the owner may decide.
+
+The seeded `specification-standard` workflow declares a `notes` exit gate with `scope:
+specification` on `breakdown` (it applies to every breakdown result: its `proposed` transition has no
+`result`, so it cannot name it in `when`) and one with `scope: all` on `acceptance`.
+
 ### Gate projection and evaluation
 
 - **Neutral core.** Gates are SpecFlow annotations of a work step (`SpecFlowAnnotations.work`); the
@@ -249,4 +319,5 @@ steps:
   nothing of itself, so no Task is created, revised or cancelled, no `task.md` is written, the run,
   its journal and transitions are unchanged and no attempt commit is made. A `drafts` gate is judged
   on the change's own working set (`ExecutionWorkingSet`), so it sees the state that change would
-  write, not the state before it.
+  write, not the state before it; a `notes` gate folds the notes with that working set's Tasks
+  (`gateNotesOf(store, base, planned)`).

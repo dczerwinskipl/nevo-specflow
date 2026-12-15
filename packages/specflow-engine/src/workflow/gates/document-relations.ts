@@ -1,4 +1,4 @@
-import type { DocumentGate, WorkStep, WorkflowStep } from '../definitions/model';
+import type { DocumentGate, EntryGate, WorkStep, WorkflowStep } from '../definitions/model';
 import type { WorkflowSubject } from '../state/model';
 import {
   entryGatesOf,
@@ -83,9 +83,10 @@ export async function documentRelationsOf(
   const read = async (
     step: WorkflowStep,
     phase: 'exit' | 'start-later' | 'start-now',
-    gates: readonly DocumentGate[],
+    gates: readonly EntryGate[],
   ) => {
-    for (const gate of gates) {
+    // Only `document` gates name documents; a `notes` gate relates none.
+    for (const gate of gates.filter((candidate) => candidate.type === 'document')) {
       const conditional =
         phase === 'exit' && step.kind === 'work' && !appliesToEveryFinish(step, gate);
       for (const { scope, found } of await readingsOf(step, gate)) {

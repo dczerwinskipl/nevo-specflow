@@ -24,7 +24,7 @@ import {
   type AttributionFacts,
   type DirtyPathFact,
 } from '../agent/boundary/attribution';
-import { specificationWaitOf } from '../attempt-commit-admission';
+import { heldSuspensionsOf, specificationWaitOf } from '../attempt-commit-admission';
 import { engineAttributionFacts } from '../agent/boundary/engine-facts';
 import type { AgentAttemptDependencies } from '../agent/dependencies';
 import { readAttemptCommitHolds } from '../agent/finalize/attempt-commit/holds';
@@ -75,11 +75,12 @@ export interface CheckoutAttempt {
   readonly attempt: number;
   readonly taskId?: string;
   /**
-   * `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` and `open` (no
-   * outcome yet, one of its Turns settled: stopped, its result waits, or its last Turn never
-   * started) hold nothing.
+   * `commit-failed` and `commit-pending` hold Confirm and Reject; `suspension-held` (its agent's
+   * suspension waits for the owner, #328) holds its files until the owner decided; `taken-over` and
+   * `open` (no outcome yet, one of its Turns settled: stopped, its result waits, or its last Turn
+   * never started) hold nothing.
    */
-  readonly state: 'commit-failed' | 'commit-pending' | 'taken-over' | 'open';
+  readonly state: 'commit-failed' | 'commit-pending' | 'suspension-held' | 'taken-over' | 'open';
   /** Its uncommitted files (checkout-relative, sorted). */
   readonly paths: readonly string[];
 }
@@ -272,7 +273,12 @@ export async function readCheckoutGitFacts(
       step: hold.wait.step,
       attempt: hold.wait.attempt,
       ...(hold.wait.subject.taskId !== undefined ? { taskId: hold.wait.subject.taskId } : {}),
-      state: hold.wait.reason === 'attempt-commit-failed' ? 'commit-failed' : 'commit-pending',
+      state:
+        hold.wait.reason === 'attempt-commit-failed'
+          ? 'commit-failed'
+          : hold.wait.reason === 'held-suspension'
+            ? 'suspension-held'
+            : 'commit-pending',
       paths,
     });
   }
@@ -404,10 +410,15 @@ function waitsOf(input: {
   readonly check: CleanTreeCheck;
 }): CheckoutWaits {
   let attemptWaits: boolean;
+  let held: boolean;
   try {
     attemptWaits = specificationWaitOf(input.holds, input.specId) !== undefined;
+    // A held suspension in the checkout waits for the owner's decision (#328): no agent runs and
+    // the checkout does not close; its own Confirm is what decides it.
+    held = heldSuspensionsOf(input.holds).length > 0;
   } catch {
     attemptWaits = true;
+    held = true;
   }
 
   let baselineRefused = false;
@@ -429,8 +440,8 @@ function waitsOf(input: {
     input.facts.paths.some((fact) => !isAcceptedDirtyPath(fact.path, input.check));
 
   return {
-    runWithAgent: baselineRefused || attemptWaits,
-    close: unaccepted || attemptWaits,
+    runWithAgent: baselineRefused || attemptWaits || held,
+    close: unaccepted || attemptWaits || held,
     confirm: attemptWaits,
   };
 }

@@ -12,7 +12,8 @@ import { OPEN_UP_TO, SupportSection, type TaskWorkSectionContext } from '../../.
 
 /**
  * The Task screen's Notes (spec §5.5): the agent notes about this Task (the Specification's notes
- * read, the notes whose target is the Task), at most three on the shared note row, open ones first,
+ * read, the notes whose target is the Task, and the open ones recorded about it that are about the
+ * whole Specification now because the Task was cancelled or finished; their row says so), at most three on the shared note row, open ones first,
  * each opening its note on the Notes page; All notes opens the page. Hidden while the Task has no
  * note, as the Overview preview.
  */
@@ -36,7 +37,9 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
   );
   const text = useNoteText(names);
   const { entries } = useAgentNotes(specId);
-  const own = entries.filter((entry) => entry.state.target.taskId === taskId);
+  const own = entries.filter(
+    (entry) => entry.state.target.taskId === taskId || entry.state.fallback?.taskId === taskId,
+  );
   if (own.length === 0) {
     return null;
   }

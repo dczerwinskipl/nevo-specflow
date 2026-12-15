@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Progress, cn } from '@nevo/ui';
@@ -6,24 +7,11 @@ import {
   LimitResetTime,
   formatResetTime,
   limitFillStyle,
-  limitValueClassName,
   limitWindowLength,
   limitWindowName,
 } from './limitPresentation';
 import type { LimitWindowSelection, ShownLimitWindow } from './limitWindows';
-
-/**
- * The tile's layout switch, by container width: from the agent group's multi-column breakpoint
- * (`@lg` or `@2xl`) a tile is a narrow column and its bars stack; below it (one tile per row, every
- * phone) the bars sit side by side. Static class strings for Tailwind.
- */
-export type AgentTileStackAt = 'lg' | '2xl';
-
-const barsGrid: Record<AgentTileStackAt | 'none', string> = {
-  none: 'grid-cols-2',
-  lg: 'grid-cols-2 @lg:grid-cols-1',
-  '2xl': 'grid-cols-2 @2xl:grid-cols-1',
-};
+import type { AgentPickerLayout } from '../start/fields/useAgentPickerLayout';
 
 /** The reset time an agent tile shows: from 90% used, when known and still ahead. */
 function tileResetTime(entry: ShownLimitWindow, locale: string, now: number) {
@@ -49,66 +37,114 @@ function spokenWindow(entry: ShownLimitWindow, reset: string | undefined, t: TFu
 }
 
 /**
- * A provider account's limits on its agent tile (full-session.md "Starting a Session"): the windows
- * `selectLimitWindows` chose (the Context panel's rule), each as a short label ("5 h", "Gemini
- * Models · 7 d"), the percent coloured by its tier and a bar; from 90% the reset time joins the
- * percent line when known. Information only: an exhausted limit never blocks the choice.
+ * A provider account's actual shown windows, in one or two local columns. A common model group is
+ * named once; mixed scopes keep their group on each window. No absent-duration placeholder reads
+ * as an account's missing limit. Information only: an exhausted limit never blocks the choice.
  *
  * The visible parts are hidden from screen readers; `descriptionId` is one sentence per window
  * saying the same (with the group, the reset time and staleness), which describes the tile's radio.
- * A stale value carries the plain stale mark: once for the tile when every shown window is stale
- * (inline on the first window's label row), else on each stale window.
+ * Each stale window has a visible plain mark. Reset metadata can move to a local second line,
+ * while a short period and its percent keep their shared line even in a narrow dialog.
  */
 export function AgentTileLimits({
   selection,
   now,
-  stackAt,
+  layout,
   descriptionId,
 }: {
   selection: LimitWindowSelection;
   /** The time the reset times and staleness are judged at. */
   now: number;
-  stackAt?: AgentTileStackAt;
+  layout: AgentPickerLayout;
   descriptionId: string;
 }) {
   const { t, i18n } = useTranslation();
   const { shown } = selection;
-  const allStale = shown.every((entry) => entry.stale);
+  const first = shown[0]?.window;
+  const group =
+    first?.scope === 'model' &&
+    shown.every(
+      (entry) => entry.window.scope === 'model' && entry.window.modelGroup === first.modelGroup,
+    )
+      ? first.modelGroup
+      : undefined;
 
   return (
-    <span className="grid min-w-0">
+    <span className="grid min-w-0 gap-2">
+      {group && (
+        <span
+          aria-hidden="true"
+          className="text-body-sm text-content-secondary wrap-anywhere"
+          data-agent-limit-group=""
+        >
+          {group}
+        </span>
+      )}
       <span
         aria-hidden="true"
-        className={cn('grid min-w-0 gap-x-4 gap-y-2.5', barsGrid[stackAt ?? 'none'])}
+        data-agent-limit-grid=""
+        data-agent-limit-count={shown.length}
+        data-agent-limit-columns={layout.columns}
+        className={cn(
+          'grid min-w-0 items-end gap-4',
+          layout.columns === 2 ? 'grid-cols-2' : 'grid-cols-1',
+        )}
       >
-        {shown.map((entry, index) => {
+        {shown.map((entry) => {
+          const seconds = entry.window.windowSeconds;
           const reset = tileResetTime(entry, i18n.language, now);
+          const name = group
+            ? limitWindowLength(entry.window, 'short', t)
+            : limitWindowName(entry.window, 'short', t);
 
           return (
             <span
               key={entry.window.windowId}
               data-limit-window={entry.window.windowId}
+              data-agent-limit-duration={seconds}
               className="grid min-w-0 content-start gap-1"
             >
-              <span className="flex min-h-5 min-w-0 flex-wrap items-center justify-between gap-x-2 text-body-sm">
-                <span className="flex min-w-0 items-center gap-1.5 text-content-secondary">
-                  <span className="min-w-0">{limitWindowName(entry.window, 'short', t)}</span>
-                  {/* All stale: one mark for the tile, inline on the first window's label row
-                      (no row of its own, so the bars stay aligned with the other tiles). */}
-                  {allStale && index === 0 && (
-                    <span data-stale-scope="tile" className="flex">
-                      <StaleMark plain />
-                    </span>
-                  )}
-                  {!allStale && entry.stale && (
-                    <span data-stale-scope="window" className="flex">
-                      <StaleMark plain />
-                    </span>
-                  )}
+              <span
+                className={cn(
+                  'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 text-body-sm',
+                  layout.metadataBelow && 'gap-y-1',
+                )}
+              >
+                <span className="flex min-w-0 items-end text-content-secondary">
+                  <span className="min-w-0 wrap-anywhere" data-agent-limit-caption={seconds}>
+                    <span data-agent-limit-name="">{name}</span>
+                    {entry.stale && (
+                      <span
+                        data-stale-scope="window"
+                        data-agent-limit-stale=""
+                        className="inline-flex ml-1.5"
+                      >
+                        <StaleMark plain />
+                      </span>
+                    )}
+                  </span>
                 </span>
-                <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2">
-                  {reset && <LimitResetTime time={reset} />}
-                  <span className={cn('tabular-nums', limitValueClassName[entry.tone])}>
+                <span
+                  className={cn(
+                    'min-h-5 items-center justify-end whitespace-nowrap tabular-nums text-content-primary',
+                    layout.metadataBelow ? 'contents' : 'inline-flex gap-2',
+                  )}
+                >
+                  {reset && (
+                    <span
+                      data-agent-limit-reset=""
+                      className={cn(
+                        'inline-flex w-fit justify-self-end',
+                        layout.metadataBelow && 'col-span-2 col-start-1 row-start-2 justify-end',
+                      )}
+                    >
+                      <LimitResetTime time={reset} />
+                    </span>
+                  )}
+                  <span
+                    data-agent-limit-percent=""
+                    className="col-start-2 row-start-1 text-right text-content-primary"
+                  >
                     {t('sessions.limits.percent', { value: entry.percentage })}
                   </span>
                 </span>
@@ -117,8 +153,12 @@ export function AgentTileLimits({
                 size="compact"
                 value={entry.percentage}
                 max={100}
-                aria-label={limitWindowName(entry.window, 'short', t)}
-                style={limitFillStyle(entry.tone)}
+                aria-label={name}
+                style={
+                  entry.tone === 'default'
+                    ? ({ '--color-progress-fill': 'var(--color-content-muted)' } as CSSProperties)
+                    : limitFillStyle(entry.tone)
+                }
               />
             </span>
           );

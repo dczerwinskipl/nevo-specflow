@@ -266,8 +266,8 @@ run. Every command accepts `--project-root <path>` and `--json`.
 | `workflow start <spec-id> [--task <task-id> [--expected-workflow-revision <r>]]`                                                                                                                                    | `startSpecificationExecution` / `startTaskExecution`                                                                                                                                                                                                                                                                                                                                                                          |
 | `workflow finish <spec-id> [--task <task-id>] --step <id> --attempt <n> [--result <r>] [--feedback <t>] [--artifact <ref>]... [--tasks-file <f>] [--task-decisions-file <f>] [--changed <path>... \| --no-changes]` | `finishStep`; inside an agent Turn the agent's finish proposal: SpecFlow takes every changed file outside SpecFlow that it did not write, whoever changed it, and lists them in the answer; `--changed` (an explicit list) and `--no-changes` (none) are the strict forms, validated against them                                                                                                                             |
 | `workflow reevaluate-wait <spec-id> --step <id> --attempt <n>`                                                                                                                                                      | Re-evaluate the wait attempt shown by `workflow actions` after Task records were restored                                                                                                                                                                                                                                                                                                                                     |
-| `workflow confirm <spec-id> [--task <task-id>] --step <id> --attempt <n> --confirms-digest <sha256> [--request-id <uuid>]`                                                                                          | Confirm an agent's result that waits for the owner (D17), exactly as `workflow actions` showed it                                                                                                                                                                                                                                                                                                                             |
-| `workflow reject <spec-id> [--task <task-id>] --step <id> --attempt <n> --feedback <text> [--request-id <uuid>]`                                                                                                    | Reject it: the step is ready again with the feedback as its handoff                                                                                                                                                                                                                                                                                                                                                           |
+| `workflow confirm <spec-id> [--task <task-id>] --step <id> --attempt <n> --confirms-digest <sha256> [--request-id <uuid>]`                                                                                          | Confirm an agent's result that waits for the owner (D17), exactly as `workflow actions` showed it; for a held suspension (ADR 0035) its digest is the one `workflow actions` prints with the suspension, and the agent's work is committed as work in progress                                                                                                                                                                |
+| `workflow reject <spec-id> [--task <task-id>] --step <id> --attempt <n> --feedback <text> [--rejects-digest <d>] [--request-id <uuid>]`                                                                             | Reject it: the step is ready again with the feedback as its handoff; a held suspension (named by `--rejects-digest`, as `workflow actions` shows it) is refused instead and the same attempt continues (Continue it from the Runtime)                                                                                                                                                                                         |
 | `workflow return <spec-id> [--task <task-id>] --step <id> [--reason <text>]`                                                                                                                                        | `returnToStep`; during an agent Turn that may still run, a return request (`return-requested`)                                                                                                                                                                                                                                                                                                                                |
 | `workflow retry-commit <spec-id> [--task <task-id>] --step <id> --attempt <n>`                                                                                                                                      | `retryAgentAttemptCommit`: the failed or pending commit of a finished agent attempt, or a confirmation's owner commit                                                                                                                                                                                                                                                                                                         |
 | `workflow take-over <spec-id> [--task <task-id>] --step <id> --attempt <n>`                                                                                                                                         | `takeOverAgentAttempt`: end the stopped agent attempt `taken-over` and start yours; commits nothing                                                                                                                                                                                                                                                                                                                           |
@@ -283,7 +283,10 @@ run. Every command accepts `--project-root <path>` and `--json`.
   (`WORKFLOW_TASK_REVISION_CONFLICT` otherwise). `workflow actions` shows what a first Task start would pin;
   `--expected-workflow-revision` makes the start refuse (`WORKFLOW_DEFINITION_CHANGED`) when the workflow changed.
   `workflow finish` names the `--step` and `--attempt` it worked on, so a stale caller never finishes a newer
-  attempt; repeating the same finish returns the recorded result (`replayed`).
+  attempt; repeating the same finish returns the recorded result (`replayed`). Without `--result` the
+  finish takes the step's one ordinary result, however many escalating results the step has
+  (`workflow actions` prints that line without `--result`); a step with two or more ordinary results, or
+  only escalating ones, needs `--result`, and an escalating result is taken only when it is named.
 - **Confirm and Reject.** `workflow actions` shows a waiting agent result with its
   `--confirms-digest`; `workflow confirm` applies exactly that (`WORKFLOW_CONFIRMATION_CHANGED` when a
   draft changed since: read the actions again; with Git on, `workflow confirm` and `workflow reject`
@@ -343,11 +346,42 @@ run. Every command accepts `--project-root <path>` and `--json`.
 - **Gates.** `workflow actions` prints the gates of each finish transition and the entry gates of the next step
   as `[x]`/`[ ] gate <id>: <label>, <document type> in <Task|Specification> (<why>)`. A start or finish that a
   gate refuses (`WORKFLOW_GATE_UNSATISFIED`) prints the unsatisfied gates the same way; `--json` adds
-  `error.gate {phase, step, gates}`.
+  `error.gate {phase, step, gates}`. A `notes` gate prints as `[ ] gate <id>: <label> (<n> open: <note ids>; see
+notes list --status open [--specification])`, and its refusal names the notes with the `notes resolve`,
+  `notes reject` and (scope `specification`) `notes edit --target-task` commands that settle them. `notes list` and
+  `notes read` show a note whose Task was removed, cancelled or finished as about the Specification, naming the
+  Task it was recorded about; `notes add --target-task` refuses a cancelled Task.
 - **Open Tasks.** A Specification finish into `terminal completed` while Tasks are open is refused
   (`WORKFLOW_TASKS_OPEN`) and prints `open task <id>: <cause>` for each, with a hint to finish or cancel
   them (or abandon); `--json` adds `error.openTasks [{taskId, cause}]`. `workflow actions` shows such a
   transition as `unavailable: tasks-open`.
+- **Decision requests (#328 S2,
+  [ADR 0034](../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md)).**
+  - `notes add <spec-id> --kind <issue|idea> --title <text> (--body <text> | --body-file <file>) --decision
+[--recommend-return <step>]` records a decision request about the whole Specification (no `--target-task`).
+    Inside an agent Turn the Turn records it (a recommended checkpoint must be one of `workflow actions`'
+    `decisions.returns`); outside one the owner records it (no `--recommend-return`), and `--request-id <uuid>` makes
+    the same command again the same note. Without `--decision`, outside a Turn, the owner adds an ordinary note.
+  - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]` turns an
+    open ordinary note into a decision request (an agent, or the owner without `--recommend-return`).
+  - `notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]
+[--request-id <uuid>]` is the owner's decision on a decision request (a note never escalated is
+    refused `WORKFLOW_NOTE_STATE_INVALID`: escalate it first); with `--return` the Specification returns to that checkpoint in the
+    same change, with the decision as the return's feedback. Refused inside an agent Turn; refused
+    `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's, and
+    `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.
+  - `notes resolve ... --decision <decision-id>` names the owner's decision a resolution carries out (required for an
+    agent, refused for a replaced or conflicting decision). An agent cannot resolve, reject or retarget a request that
+    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`).
+  - `notes list --decision [awaiting-owner|awaiting-execution|any]` lists the open decision requests (`any`, the
+    default, lists both phases); a plain `notes list` adds a `Decision requests: <n> wait for the owner, <n> decided and
+not carried out.` line when there are any; `notes read` prints the
+    phase, what is to be decided, the recommendation, the decision in force with its id and route, and History.
+  - `workflow actions` prints `Decision checkpoints:` (`decisions.returns`) and `Decisions carried out by:` (the step,
+    or none before a human-only step), and a transition to `completed` while requests are open as `unavailable:
+decisions-open` with `open decision request <note-id>: <phase> "<title>"` lines. Such a finish is refused
+    `WORKFLOW_DECISIONS_OPEN` with the same lines and a hint; `--json` adds `error.openDecisions [{noteId, title,
+phase}]`.
 - **Task text.** `tasks create` takes the first text of `task.md` from `--content-file` or `--stdin`. Later
   changes and extra Task documents use `specs documents ... --task <task-id>`.
 - **Specification exit.** `workflow actions <spec-id>` also prints whether `Close` and `Abandon` are available and,

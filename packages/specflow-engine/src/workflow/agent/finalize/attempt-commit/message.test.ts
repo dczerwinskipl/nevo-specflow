@@ -33,6 +33,28 @@ describe('the attempt commit message', () => {
     });
   });
 
+  it('labels a suspended attempt work in progress, with who decided to commit it (#328)', () => {
+    expect(
+      attemptCommitMessage(journal('api'), 'Implement', 'my-spec', { work: 'commit', by: 'owner' }),
+    ).toMatchObject({
+      subject: 'spec(api): Implement work in progress, suspended (attempt 3) by agent in my-spec',
+      trailers: {
+        'Nevo-Action': 'attempt-commit',
+        'Nevo-Outcome': 'suspended',
+        'Nevo-Work': 'commit',
+      },
+    });
+    const delegated = attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {
+      work: 'commit',
+      by: 'definition',
+    });
+    expect(delegated.trailers).toMatchObject({ 'Nevo-Delegated': 'definition' });
+    // Nothing to decide (no work): only the outcome.
+    const none = attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {});
+    expect(none.trailers).toMatchObject({ 'Nevo-Outcome': 'suspended' });
+    expect(none.trailers).not.toHaveProperty('Nevo-Work');
+  });
+
   it('names the tool and the model by their titles for people, and keeps the id in the trailer', () => {
     const titled = {
       ...journal(),

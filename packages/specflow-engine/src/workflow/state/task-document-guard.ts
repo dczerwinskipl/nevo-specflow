@@ -33,7 +33,7 @@ export function guardTaskDocumentChanges(
     read: (specId) => store.read(specId),
     taskFiles: (specId, taskId) => store.taskFiles(specId, taskId),
     taskFolderExists: (specId, taskId) => store.taskFolderExists(specId, taskId),
-    readNotes: (specId) => store.readNotes(specId),
+    readNotes: (specId, only) => store.readNotes(specId, only),
     async apply(specId, change) {
       for (const taskId of tasksWrittenBy(change)) {
         if (await pending(specId, taskId)) {

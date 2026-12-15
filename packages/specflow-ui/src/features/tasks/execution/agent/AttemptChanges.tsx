@@ -240,10 +240,13 @@ export function AttemptChanges({
 export function CommittedRow({
   sha,
   byOwner = false,
+  suspended = false,
 }: {
   readonly sha?: string | undefined;
   /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
   readonly byOwner?: boolean;
+  /** The attempt suspended its step (#328): the commit is unfinished, unverified work in progress. */
+  readonly suspended?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -256,9 +259,11 @@ export function CommittedRow({
     >
       <productIcons.commit aria-hidden="true" className="size-4 shrink-0 text-content-muted" />
       <span>
-        {byOwner
-          ? t('workflowExecution.attemptHistory.committedByOwner')
-          : t('workflowExecution.attemptHistory.committed')}
+        {suspended
+          ? t('workflowExecution.attemptHistory.committedSuspended')
+          : byOwner
+            ? t('workflowExecution.attemptHistory.committedByOwner')
+            : t('workflowExecution.attemptHistory.committed')}
         {sha ? (
           <>
             {' · '}

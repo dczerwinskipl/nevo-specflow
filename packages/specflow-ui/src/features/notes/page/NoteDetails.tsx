@@ -19,21 +19,52 @@ import type {
   AgentNoteEvent,
   AgentNoteRef,
 } from '@nevo/specflow-contracts/documents';
+import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/workspace-section';
+import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
 import { closingEvent, isConflict } from './noteEntries';
 import { refText, type NoteText } from './useNoteText';
+import {
+  decisionEvents,
+  decisionPhaseOf,
+  isOpenDecision,
+  type CheckoutBusy,
+  type DecisionPhase,
+} from '../decisions/decisionRequests';
 
 export type NoteActionKind = 'resolve' | 'reject' | 'reopen' | 'retarget';
+
+/** A decision request's own actions (#328 S2): Decide / Change decision, Ask for my decision, the repair. */
+export type DecisionActionKind = 'decide' | 'escalate' | 'carry-out';
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4';
 type SectionTag = Exclude<HeadingTag, 'h1'>;
 
 const below = (tag: HeadingTag): SectionTag => (tag === 'h1' ? 'h2' : tag === 'h2' ? 'h3' : 'h4');
 
-function statusTone(entry: AgentNoteEntry): StatusTone {
+/** The words of a fallback reason (`agentNotes.fallback.*`). */
+const fallbackKey = {
+  'task-removed': 'removed',
+  'task-cancelled': 'cancelled',
+  'task-finished': 'finished',
+} as const satisfies Record<NonNullable<AgentNoteEntry['state']['fallback']>['reason'], string>;
+
+function statusTone(entry: AgentNoteEntry, phase: DecisionPhase | undefined): StatusTone {
+  if (phase === 'awaiting-owner') {
+    return 'attention';
+  }
+
+  if (phase === 'awaiting-execution') {
+    return 'info';
+  }
+
+  if (phase === 'left-open') {
+    return 'neutral';
+  }
+
   if (isConflict(entry) || entry.state.reopened) {
     return 'attention';
   }
@@ -120,6 +151,9 @@ export function NoteDetails({
   titleAs = 'h3',
   specEnded = false,
   onAction,
+  decisions,
+  busy,
+  onDecisionAction,
   commitNote,
 }: {
   readonly entry: AgentNoteEntry;
@@ -130,6 +164,12 @@ export function NoteDetails({
   /** The Specification has ended: no actions, one line saying why. */
   readonly specEnded?: boolean;
   readonly onAction: (kind: NoteActionKind) => void;
+  /** The Specification's decision facts (who carries out a decision in place), from its projection. */
+  readonly decisions?: DecisionFacts;
+  /** An agent Turn holds the Specification's checkout: every owner write of a note is refused. */
+  readonly busy?: CheckoutBusy;
+  /** Decide / Change decision, Ask for my decision, Carry out in a session (#328 S2). */
+  readonly onDecisionAction?: (kind: DecisionActionKind) => void;
   /** What the owner's commit after a change of this note left to say, under its actions. */
   readonly commitNote?: ReactNode;
 }) {
@@ -140,6 +180,8 @@ export function NoteDetails({
   const { note, state, events } = entry;
   const sectionAs = below(titleAs);
   const closedBy = closingEvent(entry);
+  // The escalation recorded with the note (the Engine's link by id, never by time).
+  const raisedWith = state.decision?.raisedWith;
   const conflict = isConflict(entry);
   const conflictHeads = conflict
     ? (state.diverged?.heads ?? []).flatMap((head) =>
@@ -170,12 +212,29 @@ export function NoteDetails({
         return t('agentNotes.history.reopened');
       case 'retarget':
         return t('agentNotes.history.retargeted', { target: text.target(change.targetTaskId) });
+      case 'escalate':
+        return t('agentNotes.decision.history.escalated');
+      case 'decide':
+        return decisionTitle(event);
     }
   };
 
   const byLine = (event: AgentNoteEvent) =>
     t('agentNotes.page.byAt', { author: text.author(event.author), time: text.time(event.at) });
   const closed = state.status !== 'open' && closedBy !== undefined;
+  const decision = state.decision;
+  const phase = decisionPhaseOf(entry, specEnded);
+  const openDecision = isOpenDecision(phase);
+  const decided = decisionEvents(entry);
+  // Decided, and no Specification step comes to carry it out: the cause and the repair.
+  const lacksExecutor = phase === 'awaiting-execution' && decisions?.executor.kind === 'none';
+  const writesHeld = busy !== undefined;
+  const decisionTitle = (event: AgentNoteEvent) =>
+    event.change.kind === 'decide' && event.change.route.kind === 'return'
+      ? t('agentNotes.decision.history.decidedReturn', {
+          step: event.change.stepTitle ?? event.change.route.step,
+        })
+      : t('agentNotes.decision.history.decidedInPlace');
 
   const observation = (
     <Section title={t('agentNotes.page.observation')} as={sectionAs}>
@@ -208,7 +267,18 @@ export function NoteDetails({
               size="sm"
             />
             <span>{text.kind(note)}</span>
-            <Badge tone={statusTone(entry)}>{text.status(entry)}</Badge>
+            {decision ? (
+              <span className="inline-flex items-center gap-1.5" data-decision-marker="">
+                <span aria-hidden="true">·</span>
+                <Icon name={productIcons.decisionRequest} size="sm" />
+                {t('agentNotes.decision.marker')}
+              </span>
+            ) : null}
+            <Badge tone={statusTone(entry, phase)}>
+              {phase && phase !== 'settled'
+                ? t(`agentNotes.decision.phase.${phase}`)
+                : text.status(entry)}
+            </Badge>
           </div>
           <Typography
             as={titleAs}
@@ -271,6 +341,21 @@ export function NoteDetails({
           </Alert>
         ) : null}
 
+        {state.fallback ? (
+          <Alert role="status" tone="info" title={t('agentNotes.fallback.title')}>
+            <Typography as="p" variant="body-sm">
+              {t(`agentNotes.fallback.${fallbackKey[state.fallback.reason]}`, {
+                task: text.taskName(state.fallback.taskId, state.fallback.taskTitle),
+              })}
+            </Typography>
+            {specEnded ? null : (
+              <Typography as="p" variant="body-sm" className="text-content-secondary">
+                {t('agentNotes.fallback.next')}
+              </Typography>
+            )}
+          </Alert>
+        ) : null}
+
         {conflict ? (
           <Alert role="status" tone="attention" title={t('agentNotes.conflict.title')}>
             <Typography as="p" variant="body-sm">
@@ -290,10 +375,105 @@ export function NoteDetails({
           </Alert>
         ) : null}
 
+        {/* Two decisions merged from two places: neither is in force, the owner decides again. */}
+        {decision?.conflict && openDecision ? (
+          <Alert role="status" tone="attention" title={t('agentNotes.conflict.title')}>
+            <Typography as="p" variant="body-sm">
+              {t('agentNotes.decision.conflict.body')}
+            </Typography>
+            <ul className="grid gap-1 text-body-sm">
+              {events
+                .filter((event) => decided.get(event.id) === 'conflicted')
+                .map((event) => (
+                  <li key={event.id} className="[overflow-wrap:anywhere]">
+                    <span className="text-content-primary">{decisionTitle(event)}</span>
+                    <span className="text-content-secondary">
+                      {' · '}
+                      {event.change.kind === 'decide' ? event.change.instruction : null}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </Alert>
+        ) : null}
+
+        {lacksExecutor && decisions?.executor.kind === 'none' ? (
+          <Alert
+            role="status"
+            tone="attention"
+            title={t('agentNotes.decision.noExecutor.title')}
+            data-decision-no-executor=""
+            actions={
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={writesHeld}
+                onClick={() => onDecisionAction?.('carry-out')}
+              >
+                {t('agentNotes.decision.carryOut')}
+              </Button>
+            }
+          >
+            <Typography as="p" variant="body-sm">
+              {decisions.executor.held
+                ? t(
+                    decisions.executor.held.reason === 'awaiting-confirmation'
+                      ? 'agentNotes.decision.noExecutor.bodyAwaitingConfirmation'
+                      : 'agentNotes.decision.noExecutor.bodyPersonWorking',
+                    { step: decisions.executor.held.title },
+                  )
+                : decisions.executor.until
+                  ? t('agentNotes.decision.noExecutor.body', {
+                      step: decisions.executor.until.title,
+                    })
+                  : t('agentNotes.decision.noExecutor.bodyEnd')}
+            </Typography>
+          </Alert>
+        ) : null}
+
+        {/* The checkout is held by an agent Turn: why nothing below can be used, before it is. */}
+        {busy && !specEnded ? <CheckoutBusyNote busy={busy} /> : null}
+
         {specEnded ? (
           <Typography as="p" variant="body-sm" className="text-content-secondary">
             {t('agentNotes.actions.specificationEnded')}
           </Typography>
+        ) : openDecision ? (
+          // A decision request: Decide leads while it waits for the owner; once decided the owner
+          // may change the decision. Resolve (decided and done by the owner) and Reject (no decision
+          // needed) stay the owner's; a decision request is always about the Specification.
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label={t('agentNotes.actions.label')}
+          >
+            <Button
+              size="sm"
+              variant={phase === 'awaiting-owner' && !writesHeld ? 'primary' : 'secondary'}
+              disabled={writesHeld}
+              onClick={() => onDecisionAction?.('decide')}
+            >
+              {phase === 'awaiting-owner'
+                ? t('agentNotes.decision.decide')
+                : t('agentNotes.decision.changeDecision')}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={writesHeld}
+              onClick={() => onAction('resolve')}
+            >
+              {t('agentNotes.actions.resolve')}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={writesHeld}
+              onClick={() => onAction('reject')}
+            >
+              {t('agentNotes.actions.reject')}
+            </Button>
+          </div>
         ) : (
           <div
             className="flex flex-wrap gap-2"
@@ -302,21 +482,53 @@ export function NoteDetails({
           >
             {state.status === 'open' ? (
               <>
-                <Button size="sm" onClick={() => onAction('resolve')}>
+                <Button
+                  size="sm"
+                  variant={writesHeld ? 'secondary' : 'primary'}
+                  disabled={writesHeld}
+                  onClick={() => onAction('resolve')}
+                >
                   {t('agentNotes.actions.resolve')}
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => onAction('reject')}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={writesHeld}
+                  onClick={() => onAction('reject')}
+                >
                   {t('agentNotes.actions.reject')}
                 </Button>
+                {decision || !onDecisionAction ? null : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={writesHeld}
+                    onClick={() => onDecisionAction('escalate')}
+                  >
+                    {t('agentNotes.decision.askDecision')}
+                  </Button>
+                )}
               </>
             ) : (
-              <Button size="sm" variant="secondary" onClick={() => onAction('reopen')}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={writesHeld}
+                onClick={() => onAction('reopen')}
+              >
                 {t('agentNotes.actions.reopen')}
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={() => onAction('retarget')}>
-              {t('agentNotes.actions.retarget')}
-            </Button>
+            {decision ? null : (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={writesHeld}
+                onClick={() => onAction('retarget')}
+              >
+                {t('agentNotes.actions.retarget')}
+              </Button>
+            )}
           </div>
         )}
 
@@ -325,6 +537,12 @@ export function NoteDetails({
 
       {/* A closed note answers "how was it handled" first (owner, 2026-12-10). */}
       {resolution}
+      {/* What is to be decided, or what was decided, before the observation. */}
+      {decision ? (
+        <Section title={t('agentNotes.decision.section')} as={sectionAs}>
+          <DecisionDetails entry={entry} phase={phase} executor={decisions?.executor} text={text} />
+        </Section>
+      ) : null}
       {observation}
 
       {note.refs.length > 0 ? (
@@ -337,33 +555,70 @@ export function NoteDetails({
       {events.length > 0 ? (
         <Section title={t('agentNotes.page.history')} as={sectionAs} icon={productIcons.history}>
           <Timeline size="md">
-            <Timeline.Item>
-              <Timeline.Marker tone="neutral" />
-              <Timeline.Content
-                title={t('agentNotes.history.recorded')}
-                time={text.time(note.createdAt)}
-              />
-            </Timeline.Item>
-            {events.map((event) => (
-              <Timeline.Item key={event.id}>
-                <Timeline.Marker
-                  tone={
-                    conflictHeads.some((head) => head.id === event.id) ? 'attention' : 'neutral'
-                  }
+            {/* A note recorded as a decision request (agent or owner): one entry, its creation. */}
+            {raisedWith !== undefined ? null : (
+              <Timeline.Item>
+                <Timeline.Marker tone="neutral" />
+                <Timeline.Content
+                  title={t('agentNotes.history.recorded')}
+                  time={text.time(note.createdAt)}
                 />
-                {/* Who and why at the page's 12 px, as the Task history's entries. */}
-                <Timeline.Content title={changeTitle(event)} time={text.time(event.at)}>
-                  <div className="grid min-w-0 gap-1">
-                    <Typography as="p" variant="body-sm" className="text-content-secondary">
-                      {text.author(event.author)}
-                    </Typography>
-                    {event.change.reason && !(closed && event.id === closedBy?.id) ? (
-                      <Reason text={event.change.reason} />
-                    ) : null}
-                  </div>
-                </Timeline.Content>
               </Timeline.Item>
-            ))}
+            )}
+            {events.map((event) => {
+              const creation = event.id === raisedWith;
+              const decidedAs = decided.get(event.id);
+              const muted = decidedAs === 'superseded' || decidedAs === 'conflicted';
+
+              return (
+                <Timeline.Item key={event.id}>
+                  <Timeline.Marker
+                    tone={
+                      conflictHeads.some((head) => head.id === event.id) ||
+                      decidedAs === 'conflicted'
+                        ? 'attention'
+                        : 'neutral'
+                    }
+                  />
+                  {/* Who and why at the page's 12 px, as the Task history's entries. */}
+                  <Timeline.Content
+                    title={creation ? t('agentNotes.decision.history.created') : changeTitle(event)}
+                    time={text.time(event.at)}
+                  >
+                    <div className="grid min-w-0 gap-1">
+                      <Typography as="p" variant="body-sm" className="text-content-secondary">
+                        {text.author(event.author)}
+                        {decidedAs === 'superseded'
+                          ? ` · ${t('agentNotes.decision.superseded')}`
+                          : decidedAs === 'conflicted'
+                            ? ` · ${t('agentNotes.decision.history.conflicted')}`
+                            : null}
+                      </Typography>
+                      {event.change.kind === 'escalate' &&
+                      event.change.recommendedReturn !== undefined ? (
+                        <Typography as="p" variant="body-sm" className="text-content-secondary">
+                          {t('agentNotes.decision.history.recommended', {
+                            step: event.change.stepTitle ?? event.change.recommendedReturn,
+                          })}
+                        </Typography>
+                      ) : null}
+                      {/* The decision in force is in Decision; a replaced one keeps its words here. */}
+                      {event.change.kind === 'decide' && muted ? (
+                        <div className="text-content-muted">
+                          <Reason text={event.change.instruction} />
+                        </div>
+                      ) : null}
+                      {event.change.kind !== 'decide' &&
+                      event.change.kind !== 'escalate' &&
+                      event.change.reason &&
+                      !(closed && event.id === closedBy?.id) ? (
+                        <Reason text={event.change.reason} />
+                      ) : null}
+                    </div>
+                  </Timeline.Content>
+                </Timeline.Item>
+              );
+            })}
           </Timeline>
         </Section>
       ) : null}
@@ -434,6 +689,79 @@ function ResolutionDetails({
             <Refs refs={change.refs} label={t('agentNotes.page.sourceFiles')} />
           </DescriptionList.Detail>
         </DescriptionList.Item>
+      ) : null}
+    </DescriptionList>
+  );
+}
+
+/**
+ * A decision request's Decision section: what is to be decided first; while it waits for the owner,
+ * the agent's recommendation; once decided, the instruction in force, its route (a return is applied
+ * with the decision, so it is a fact with its time) and who carries it out (the Specification's
+ * projection says; with no step, the repair above says so instead).
+ */
+function DecisionDetails({
+  entry,
+  phase,
+  executor,
+  text,
+}: {
+  readonly entry: AgentNoteEntry;
+  readonly phase: DecisionPhase | undefined;
+  readonly executor: DecisionFacts['executor'] | undefined;
+  readonly text: NoteText;
+}) {
+  const { t } = useTranslation();
+  const decision = entry.state.decision!;
+  const { escalation, current } = decision;
+  const recommended = escalation?.recommendedReturn;
+
+  return (
+    <DescriptionList layout="aligned" className="text-body-sm" data-decision-details="">
+      {escalation ? (
+        <DescriptionList.Item>
+          <DescriptionList.Term>{t('agentNotes.decision.toDecide')}</DescriptionList.Term>
+          <DescriptionList.Detail>
+            <Reason text={escalation.reason} />
+          </DescriptionList.Detail>
+        </DescriptionList.Item>
+      ) : null}
+      {recommended && !current ? (
+        <DescriptionList.Item>
+          <DescriptionList.Term>{t('agentNotes.decision.recommended')}</DescriptionList.Term>
+          <DescriptionList.Detail>
+            {t('agentNotes.decision.returnTo', { step: recommended.title ?? recommended.step })}
+          </DescriptionList.Detail>
+        </DescriptionList.Item>
+      ) : null}
+      {current ? (
+        <>
+          <DescriptionList.Item>
+            <DescriptionList.Term>{t('agentNotes.decision.yourDecision')}</DescriptionList.Term>
+            <DescriptionList.Detail>
+              <Reason text={current.instruction} />
+            </DescriptionList.Detail>
+          </DescriptionList.Item>
+          <DescriptionList.Item>
+            <DescriptionList.Term>{t('agentNotes.decision.route')}</DescriptionList.Term>
+            <DescriptionList.Detail>
+              {current.route.kind === 'return'
+                ? t('agentNotes.decision.returnedTo', {
+                    step: current.route.title ?? current.route.step,
+                    time: text.time(current.at),
+                  })
+                : t('agentNotes.decision.inPlace')}
+            </DescriptionList.Detail>
+          </DescriptionList.Item>
+          {phase === 'awaiting-execution' && executor?.kind === 'step' ? (
+            <DescriptionList.Item>
+              <DescriptionList.Term>{t('agentNotes.decision.carriedOutBy')}</DescriptionList.Term>
+              <DescriptionList.Detail>
+                {t('agentNotes.decision.executorStep', { step: executor.title })}
+              </DescriptionList.Detail>
+            </DescriptionList.Item>
+          ) : null}
+        </>
       ) : null}
     </DescriptionList>
   );

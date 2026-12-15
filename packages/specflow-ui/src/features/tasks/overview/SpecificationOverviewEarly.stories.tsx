@@ -4,6 +4,7 @@ import { expect, screen, userEvent, within } from 'storybook/test';
 import {
   draftsGate as scopeDraftsGate,
   lastDraftFails,
+  specificationNotesGate,
   testPlanDraftsGate,
 } from '../execution/projections.stories-support';
 import { RoutedSpecificationApp, type ControlCenterPage } from './ControlCenterApp.stories-support';
@@ -36,9 +37,11 @@ function EarlyOverviewApp({
     readonly failing: number;
     /**
      * `test-plan`: the gate asks each draft for a Test plan document (another document type);
-     * `last-fails`: only the last draft fails the Task scope gate (the others have their scope).
+     * `last-fails`: only the last draft fails the Task scope gate (the others have their scope);
+     * `notes`: every draft has its scope, and `failing` agent notes about the whole Specification
+     * are open (the `notes` gate, #374).
      */
-    readonly gate?: 'test-plan' | 'last-fails';
+    readonly gate?: 'test-plan' | 'last-fails' | 'notes';
   };
   readonly locale?: 'en' | 'pl';
 }) {
@@ -51,11 +54,13 @@ function EarlyOverviewApp({
               earlyDraftsGateProjection(
                 draftsGate.failing,
                 draftsGate.drafts,
-                draftsGate.gate === 'test-plan'
-                  ? testPlanDraftsGate(draftsGate.failing)
-                  : draftsGate.gate === 'last-fails'
-                    ? lastDraftFails(draftsGate.drafts)
-                    : scopeDraftsGate(draftsGate.failing),
+                draftsGate.gate === 'notes'
+                  ? [scopeDraftsGate(0), specificationNotesGate(draftsGate.failing)]
+                  : draftsGate.gate === 'test-plan'
+                    ? testPlanDraftsGate(draftsGate.failing)
+                    : draftsGate.gate === 'last-fails'
+                      ? lastDraftFails(draftsGate.drafts)
+                      : scopeDraftsGate(draftsGate.failing),
               ),
             taskList: () => earlyTaskList('tasks-created', draftsGate.drafts),
             documents: earlyDocumentApi,
@@ -545,6 +550,44 @@ export const DraftsGateFinishUnticked: Story = {
 export const DraftsGatePolish: Story = {
   tags: ['capture'],
   args: { scenario: 'tasks-created', draftsGate: { drafts: 5, failing: 2 }, locale: 'pl' },
+};
+
+/**
+ * The breakdown's `notes` gate is unmet (#374): every draft has its scope, but agent notes about the
+ * whole Specification are open (the first was about a Task that was cancelled). "Done when" names
+ * them, each a link to its note; Open notes (the Notes page, where each is resolved, rejected or moved to a Task) is the
+ * main action.
+ */
+export const NotesGate: Story = {
+  tags: ['contract'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 2, failing: 2, gate: 'notes' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Open notes' }, { timeout: 10000 });
+    const notes = canvasElement.querySelector<HTMLElement>('[data-gate-drafts]')!;
+    await expect(notes.closest('li')).toHaveTextContent(
+      'No agent note about the whole specification is open · not yet · 2 notes are open:',
+    );
+    await expect(
+      within(notes)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual([
+      'SAML metadata is fetched over plain HTTP',
+      'Show the identity provider’s name on the sign-in button',
+    ]);
+  },
+};
+
+/** The Finish dialog with the unmet `notes` gate under the chosen result. */
+export const NotesGateFinish: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 2, failing: 2, gate: 'notes' } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: 'Finish step' }, { timeout: 10000 }),
+    );
+  },
 };
 
 /**

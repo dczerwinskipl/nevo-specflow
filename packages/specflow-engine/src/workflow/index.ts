@@ -300,6 +300,7 @@ export {
 } from './agent/scope';
 export type {
   DraftGateDescription,
+  NotesGateDescription,
   StepContext,
   StepDescription,
   TransitionDescription,
@@ -309,7 +310,9 @@ export { PRIOR_WORK_BRIEF_LIMITS } from './operations/prior-work';
 export {
   type StepNote,
   type StepNoteDecision,
+  type StepNoteFallback,
   type StepNoteOpenAgain,
+  type StepNoteOrigin,
   type StepNotes,
 } from './operations/step-notes';
 export type {
@@ -330,13 +333,25 @@ export {
   readAgentNote,
   type AddAgentNoteRequest,
   type AddAgentNoteResult,
+  decisionFeedback,
+  escalationEventId,
+  ownerNoteEventId,
+  ownerNoteId,
   type AgentNoteChanger,
   type AgentNoteFilter,
   type AgentNoteList,
+  type AgentNoteOwner,
   type AgentNoteTurn,
   type ChangeAgentNoteRequest,
   type ChangeAgentNoteResult,
 } from './notes';
+export { DecisionsOpenError, openDecisionsOf, type OpenDecision } from './state/decision-requests';
+export {
+  decisionFactsOf,
+  type DecisionExecutor,
+  type DecisionFacts,
+  type DecisionReturn,
+} from './operations/decision-facts';
 export {
   assertAgentDraftTask,
   createTask,
@@ -357,10 +372,14 @@ export {
 } from './operations/task-policy';
 export {
   GATE_UNSATISFIED_REASONS,
+  type DocumentGateStatus,
+  type GateNote,
   type GateScopeRef,
   type GateStatus,
   type GateUnsatisfiedReason,
+  type NotesGateStatus,
 } from './gates/evaluate';
+export { GATE_NOTES_LISTED } from './gates/notes';
 export { GateUnsatisfiedError } from './gates/read';
 export type { TaskReferences } from './operations/task-references';
 export {

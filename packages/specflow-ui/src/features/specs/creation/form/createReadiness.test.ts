@@ -79,7 +79,7 @@ describe('createReadiness: the first problem follows the form order and names it
     base: { on: true, ref: '' },
   };
 
-  it('name, then archetype, then the agent, then the workspace', () => {
+  it('name, then archetype, then workspace, then agent', () => {
     const all = {
       ...base,
       title: '',
@@ -92,12 +92,13 @@ describe('createReadiness: the first problem follows the form order and names it
     expect(createReadiness({ ...all, title: 'T' }).problemField).toBe('archetype');
     const withArchetype = { ...all, title: 'T', archetype: { id: 'feature' } as ArchetypeInfo };
     expect(createReadiness(withArchetype)).toMatchObject({
+      problemField: 'base',
+      prerequisite: { key: 'create.workspace.errors.pickBase' },
+    });
+    expect(createReadiness({ ...withArchetype, choice: initialWorkspaceChoice })).toMatchObject({
       problemField: 'model',
       prerequisite: { key: 'create.prerequisite.model' },
     });
-    expect(createReadiness({ ...withArchetype, agent: { ...agent, modelId: 'm1' } })).toMatchObject(
-      { problemField: 'base', prerequisite: { key: 'create.workspace.errors.pickBase' } },
-    );
   });
 
   it('a reason no field can fix has no field', () => {
@@ -120,11 +121,11 @@ describe('createReadiness: a blocked Create always has a reason', () => {
     agent,
   };
 
-  it('an effort the chosen model does not offer is an agent problem at the model picker', () => {
+  it('an effort the chosen model does not offer names the effort control', () => {
     const readiness = createReadiness({ ...ready, agent: { ...agent, effort: 'max' } });
     expect(readiness).toMatchObject({
       canSubmit: false,
-      problemField: 'model',
+      problemField: 'effort',
       prerequisite: { key: 'create.prerequisite.effort' },
     });
     // A provider without models runs only its default effort.

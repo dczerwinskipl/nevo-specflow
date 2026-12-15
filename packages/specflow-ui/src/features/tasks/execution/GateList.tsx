@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon, Link } from '@nevo/ui';
 import type { GateStatus } from '@nevo/specflow-contracts/workflow';
 import { useMessage } from '../../../i18n/message';
-import { gateLine } from '../../documents';
+import { gateLine, isNotesGate } from '../../documents';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
 
 /** The action that resolves an unmet gate, when the page offers one (Create findings document). */
@@ -14,28 +14,57 @@ export interface GateAction {
   readonly hint?: string;
 }
 
-/** Opens a Task from a gate's list of draft Tasks (its Task screen). */
-export interface GateTaskLink {
-  readonly href: (taskId: string) => string;
-  readonly onOpen: (taskId: string) => void;
+/** Opens one item a gate lists by its id: a draft Task (its Task screen) or a note. */
+export interface GateItemLink {
+  readonly href: (id: string) => string;
+  readonly onOpen: (id: string) => void;
 }
 
-type GateDraft = NonNullable<GateStatus['drafts']>[number];
+/**
+ * Opens a Task from a gate's list of draft Tasks (its Task screen) and, with `note`, a note from a
+ * `notes` gate's list (its page on Notes).
+ */
+export interface GateTaskLink extends GateItemLink {
+  readonly note?: GateItemLink;
+}
 
-/** Draft Tasks a `drafts` gate names before "Show N more". */
+/** One item an unmet gate lists under its line: a draft Task or an open agent note. */
+interface GateItem {
+  readonly id: string;
+  readonly title: string;
+}
+
+/** Draft Tasks a `drafts` gate (or open notes a `notes` gate) names before "Show N more". */
 export const GATE_DRAFTS_SHOWN = 3;
 
+/** The items an unmet gate lists: a `drafts` gate's failing drafts, a `notes` gate's open notes. */
+function gateItemsOf(gate: GateStatus): readonly GateItem[] {
+  if (gate.status === 'satisfied') {
+    return [];
+  }
+
+  if (isNotesGate(gate)) {
+    return (gate.notes ?? []).map((note) => ({ id: note.noteId, title: note.title }));
+  }
+
+  return gate.scope.kind === 'drafts'
+    ? (gate.drafts ?? []).map((draft) => ({ id: draft.taskId, title: draft.title }))
+    : [];
+}
+
 /**
- * The draft Tasks an unmet `drafts` gate waits for, under its line: each a link to its Task screen
- * on its own line (there the Task scope row says why and offers Edit and Use as scope), the first
- * {@link GATE_DRAFTS_SHOWN} and "Show N more" for the rest. Without `link` the titles are text.
+ * What an unmet gate waits for, under its line: the draft Tasks of a `drafts` gate, each a link to
+ * its Task screen on its own line (there the Task scope row says why and offers Edit and Use as
+ * scope), or the open notes of a `notes` gate, each a link to its note (where it is resolved,
+ * rejected or moved; the gate's action opens the Notes page on the open ones). The first {@link GATE_DRAFTS_SHOWN} and
+ * "Show N more" for the rest. Without `link` the titles are text.
  */
-function GateDrafts({
-  drafts,
+function GateItems({
+  items: drafts,
   link,
 }: {
-  readonly drafts: readonly GateDraft[];
-  readonly link: GateTaskLink | undefined;
+  readonly items: readonly GateItem[];
+  readonly link: GateItemLink | undefined;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -48,17 +77,17 @@ function GateDrafts({
       {/* One Task per line, far enough apart to be separate touch targets (24px). */}
       <ul className="grid gap-1.5">
         {shown.map((draft) => {
-          const title = draft.title || draft.taskId;
+          const title = draft.title || draft.id;
 
           return (
-            <li key={draft.taskId}>
+            <li key={draft.id}>
               {link ? (
                 <Link
-                  href={link.href(draft.taskId)}
+                  href={link.href(draft.id)}
                   className="font-medium"
                   onClick={(event: MouseEvent) => {
                     event.preventDefault();
-                    link.onOpen(draft.taskId);
+                    link.onOpen(draft.id);
                   }}
                 >
                   {title}
@@ -96,8 +125,9 @@ function GateDrafts({
  * Finish step, a start): an unmet gate takes the attention tone. `checklist` is Now's "Done when":
  * the step is still being worked on, so an open item (no document yet, sections still to write) is
  * neutral. A gate that cannot be met as things are (its file is missing or unreadable) says why.
- * An unmet `drafts` gate lists the draft Tasks that fail it under its line ({@link GateDrafts});
- * they are its fix, so no other action is repeated there.
+ * An unmet `drafts` gate lists the draft Tasks that fail it under its line ({@link GateItems});
+ * they are its fix, so no other action is repeated there. An unmet `notes` gate lists the open notes
+ * it names with its action (Open notes), where the page offers one.
  */
 export function GateList({
   gates,
@@ -135,8 +165,10 @@ export function GateList({
           : line.detail
             ? text(line.detail)
             : undefined;
-        const drafts = met || gate.scope.kind !== 'drafts' ? [] : (gate.drafts ?? []);
-        const action = met || drafts.length > 0 ? undefined : actionFor?.(gate);
+        const notes = isNotesGate(gate);
+        const items = gateItemsOf(gate);
+        // A draft Task is its own fix (a link); notes are fixed on the Notes page (the action).
+        const action = met || (!notes && items.length > 0) ? undefined : actionFor?.(gate);
 
         return (
           <li
@@ -175,7 +207,9 @@ export function GateList({
                   </TextAction>
                 </>
               ) : null}
-              {drafts.length > 0 ? <GateDrafts drafts={drafts} link={taskLink} /> : null}
+              {items.length > 0 ? (
+                <GateItems items={items} link={notes ? taskLink?.note : taskLink} />
+              ) : null}
             </div>
           </li>
         );

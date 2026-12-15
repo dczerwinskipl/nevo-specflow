@@ -547,9 +547,6 @@
     "heading": {
       "specification": "New specification"
     },
-    "subheading": {
-      "withArchetype": "Name the work, choose the archetype that matches it and where it lives."
-    },
     "agent": {
       "initialTitle": "Initial agent session",
       "introInitial": "Choose the executor of the first Spec Writer session. Later sessions can use other agents.",
@@ -615,9 +612,7 @@
       "refresh": "Refresh configuration"
     },
     "footer": {
-      "operationKept": "The operation is kept under the same identifier.",
-      "aiNote": "You will write the message in the opened session. The agent does not start automatically.",
-      "manualNote": "After creation we will open the documents for editing."
+      "operationKept": "The operation is kept under the same identifier."
     },
     "submit": {
       "checking": "Checking…",
@@ -757,7 +752,6 @@
     "workspace": {
       "heading": "Workspace",
       "enableGit": "New workspace requires Git. A project maintainer can set git.enabled: true in the Project Home’s .nevo/config.yaml, commit the configuration, then refresh the options.",
-      "intro": "Choose where the specification and its changes will live.",
       "refreshOptions": "Refresh workspace options",
       "refreshOptionsAction": "Refresh options",
       "refreshing": "Refreshing options…",
@@ -854,8 +848,7 @@
         "commit": "Commit"
       },
       "main": {
-        "onBranch": "The specification will be created on branch <branch/>. We do not create a new branch or worktree and do not switch the current branch.",
-        "noBranch": "The specification will be created in the current folder. We do not create a new branch or worktree."
+        "noBranch": "The specification will be created in the current folder, without a new branch, worktree or branch switch."
       },
       "inherited": {
         "pinned": "Merges into the workspace on <branch/>, set when this workspace was created.",
@@ -869,8 +862,6 @@
         "placeholder": "Choose a workspace",
         "unmanaged": "Not managed by Nevo",
         "outside": "Outside Nevo",
-        "joins": "The specification will join <branch/>.",
-        "joinsNoBranch": "The specification will join this workspace.",
         "unmanagedNote": "This workspace was added outside Nevo and is not managed by it."
       },
       "errors": {
@@ -965,9 +956,6 @@
         "noteNoTarget": "No project target is configured, so closing the work will need one. Creation is not blocked."
       },
       "folderWillBeCreated": "Created together with the workspace.",
-      "commit": {
-        "willCommit": "The specification files will be committed to branch <branch/>."
-      },
       "protectedSuggestion": {
         "text": "A new workspace is not affected by protected branches.",
         "action": "Use New workspace"
@@ -1011,7 +999,6 @@
     "project": {
       "goalLabel": "Goal (optional)",
       "goalPlaceholder": "What should this specification achieve?",
-      "footNote": "After creation we will open the specification.",
       "goalHelp": "Saved in the specification overview and shown shortened on the progress page."
     },
     "monitoring": {
@@ -1176,7 +1163,6 @@
       "noWorkflow": "This archetype starts no workflow, so an agent has no step to start.",
       "useManual": "Use Manually",
       "goalHelp": "Saved in the specification overview. The agent reads it first.",
-      "footNote": "Opens the agent’s session once it starts.",
       "submit": "Create and run with agent",
       "admissionFailed": "Could not check the project’s limit of agents at once. Create is not blocked: the start checks it again, and the page after Create says if the agent could not start.",
       "prerequisite": {
@@ -1553,7 +1539,8 @@
       "held": "The agent's work on this document in {{step}} is not committed yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
       "pending": "SpecFlow is committing it; if that does not finish, Retry commit makes it now.",
       "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
-      "retryFailed": "The commit did not run; see why in the workflow of the specification."
+      "retryFailed": "The commit did not run; see why in the workflow of the specification.",
+      "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step."
     },
     "authoring": {
       "unspecified": "Not specified",
@@ -2798,6 +2785,11 @@
           "title": "An agent cannot run this step now",
           "body": "The step changed since you opened it, or no agent does it.",
           "hint": "Check again to read it once more."
+        },
+        "heldSuspension": {
+          "title": "An agent’s suspension waits for your decision",
+          "body": "An agent proposed to suspend its step with unfinished work in this checkout. Until you confirm or reject it, no agent starts here and its files stay as they are.",
+          "hint": "Confirm or reject the suspension in that step, then check again."
         }
       },
       "session": {
@@ -2808,7 +2800,6 @@
         "earlier": "Earlier session",
         "gone": "This session no longer exists.",
         "notChosen": "Agent and model not chosen",
-        "model": "Model",
         "preselected": "Preselected from the {{role}} settings. Your choice applies to this attempt only.",
         "catalogueFailed": "The agents could not be listed, so the attempt starts with {{agent}} from the {{role}} settings.",
         "catalogueFailedUnassigned": "The agents and their models could not be listed, and the {{role}} settings leave the choice to you, so this start cannot be prepared. Close the dialog and try again.",
@@ -2933,6 +2924,9 @@
       "tasksOpen": "To finish with {{result}}, every task must be done or cancelled. Open: {{tasks}}.",
       "tasksOpenDrafts": "To finish with {{result}}, leave out the open drafts of this step: untick {{tasks}} when you finish.",
       "openDocument": "Open {{name}}",
+      "openNotes": "Open notes",
+      "notesToFinishSpecification": "To finish, resolve or reject each open note, or move it to a task that will handle it.",
+      "notesToFinishAll": "To finish, resolve or reject each open note.",
       "runWithAgent": "Run with agent",
       "handToAgent": "Hand to agent",
       "readFailed": "SpecFlow could not read what can be done in this step now.",
@@ -3052,7 +3046,13 @@
       "draftsNotMet_few": "not yet · {{count}} tasks do not meet it:",
       "draftsNotMet_many": "not yet · {{count}} tasks do not meet it:",
       "draftsShowMore_few": "Show {{count}} more",
-      "draftsShowMore_many": "Show {{count}} more"
+      "draftsShowMore_many": "Show {{count}} more",
+      "notesSpecification": "No agent note about the whole specification is open",
+      "notesAll": "No agent note of the specification is open",
+      "notesOpen_one": "not yet · {{count}} note is open:",
+      "notesOpen_few": "not yet · {{count}} notes are open:",
+      "notesOpen_many": "not yet · {{count}} notes are open:",
+      "notesOpen_other": "not yet · {{count}} notes are open:"
     },
     "finish": {
       "blocked": {
@@ -3368,7 +3368,9 @@
       "confirmationChanged": "What Confirm would apply changed since you opened this. Read the summary again, then confirm.",
       "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so nothing in its workflow can change. Retry its commit (shown above), then try again.",
       "agentUnavailable": "The agent cannot continue now. Refresh the page to see why.",
-      "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped."
+      "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped.",
+      "suspensionHeld": "An agent proposed to suspend its step in this checkout and waits for your decision, so nothing else starts here. Confirm or reject the suspension in that step, then try again.",
+      "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue."
     },
     "time": {
       "today": "Today {{time}}",
@@ -3540,7 +3542,8 @@
         "continueHere": "Continue here",
         "continueEarlier": "Run the step in the earlier session",
         "earlierSession": "Earlier",
-        "whoAgentOrManual": "{{role}} or manually"
+        "whoAgentOrManual": "{{role}} or manually",
+        "heldSuspension": "Waiting for your decision on an agent’s suspension"
       },
       "preview": {
         "title": "Next step",
@@ -3650,10 +3653,12 @@
       "session": "Session:",
       "unknown": {
         "title": "Nothing can be saved in this checkout right now.",
-        "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in"
+        "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in",
+        "sessionTurn": "SpecFlow cannot tell whether a session’s agent turn is still running in this checkout. Check it in its session."
       },
       "working": {
-        "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on"
+        "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on",
+        "sessionTurn": "A session’s agent turn is running in this checkout. Until it ends, starting, finishing or returning a step here is refused; this page updates by itself when it ends."
       }
     },
     "attemptHistory": {
@@ -3690,7 +3695,10 @@
         "abandoned": "Abandoned",
         "awaiting-confirmation": "Waiting for confirmation",
         "confirmed": "Result confirmed",
-        "rejected": "Result rejected"
+        "rejected": "Result rejected",
+        "suspension-held": "Suspension proposed",
+        "suspension-confirmed": "Suspension confirmed – work in progress committed",
+        "suspension-rejected": "Suspension rejected – the attempt continues"
       },
       "changes": {
         "tasks_one": "{{count}} task",
@@ -3717,6 +3725,7 @@
       "confirmedBy": "Confirmed by {{who}} · {{at}}",
       "rejectedBy": "Rejected by {{who}} · {{at}}",
       "committedByOwner": "Committed by you",
+      "committedSuspended": "Committed as work in progress (unfinished, not verified)",
       "ownerUncommitted_one": "{{count}} changed file is not committed yet: commit it from Repository.",
       "ownerUncommitted_few": "{{count}} changed files are not committed yet: commit them from Repository.",
       "ownerUncommitted_many": "{{count}} changed files are not committed yet: commit them from Repository.",
@@ -3850,11 +3859,35 @@
       "detailsCopyRevision": "Copy revision",
       "detailsRevisionCopied": "Revision copied",
       "detailsRevisionCopyFailed": "Could not copy the revision"
+    },
+    "suspension": {
+      "title": "The agent proposes to suspend this step: {{result}}.",
+      "body_one": "Confirm commits its unfinished work ({{count}} file) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_few": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_many": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_other": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "reason": "The agent’s reason: {{reason}}",
+      "files_one": "Unfinished work, {{count}} file:",
+      "files_few": "Unfinished work, {{count}} files:",
+      "files_many": "Unfinished work, {{count}} files:",
+      "files_other": "Unfinished work, {{count}} files:",
+      "more_one": "and {{count}} more",
+      "more_few": "and {{count}} more",
+      "more_many": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "confirm": "Confirm and suspend",
+      "rejectTitle": "Reject the suspension",
+      "rejectDescription": "The agent proposed to suspend {{step}} ({{result}}). Nothing is committed: the agent continues this attempt with your reason.",
+      "feedbackHint": "What the agent should do instead. It reads this first when it continues.",
+      "rejectAndContinue": "Reject and continue",
+      "details": "What Confirm and Reject do"
     }
   },
   "taskOverview": {
     "attention": {
       "action": {
+        "open-decision": "Decide",
+        "carry-out-decision": "Carry out in a session",
         "review-tasks": "Review tasks",
         "edit-context": "Edit context",
         "edit-dependencies": "Edit dependencies",
@@ -3879,6 +3912,9 @@
       "stuckTitle_few": "Resolve {{count}} blocking tasks",
       "stuckTitle_many": "Resolve {{count}} blocking tasks",
       "reason": {
+        "decisionRequired": "Waits for your decision",
+        "decisionRequiredMore": "Waits for your decision · {{count}} more",
+        "decisionUnexecuted": "No step carries out your decision",
         "holdsTasks": "It is on hold and holds up {{tasks}}: resume it, or cancel it.",
         "holdsFinish": "It is on hold and keeps {{step}} from finishing: resume it, or cancel it.",
         "holdsTasksAndFinish": "It is on hold, holds up {{tasks}} and keeps {{step}} from finishing: resume it, or cancel it.",
@@ -4310,6 +4346,7 @@
       "noNoteHelp": "Choose a note in the list to see it here.",
       "observation": "Observation",
       "relatedTo": "Related to",
+      "fallbackTarget": "Specification (recorded about {{task}})",
       "source": "Source",
       "recorded": "Recorded",
       "resolution": "Resolution",
@@ -4327,6 +4364,13 @@
       "cancelled": "Task “{{task}}” was cancelled, so the resolution that relied on it no longer holds.",
       "removed": "Task {{task}} was removed, so the resolution that relied on it no longer holds.",
       "was": "Earlier: {{resolution}} by {{by}}."
+    },
+    "fallback": {
+      "title": "About the whole specification now",
+      "removed": "It was recorded about task {{task}}, which was removed, so no agent of that task will handle it.",
+      "cancelled": "It was recorded about task “{{task}}”, which was cancelled, so no agent of that task will handle it.",
+      "finished": "It was recorded about task “{{task}}”, which has finished, so no agent of that task will handle it.",
+      "next": "Resolve or reject it, or change its target to a task that will handle it."
     },
     "conflict": {
       "title": "Changed in two places",
@@ -4407,6 +4451,118 @@
         "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so its notes cannot change. Retry that commit on the specification’s Overview, then try again."
       }
     },
+    "decision": {
+      "marker": "Decision request",
+      "rowSupporting": "Decision request · {{target}}",
+      "phase": {
+        "awaiting-owner": "Waits for your decision",
+        "awaiting-execution": "Not carried out yet",
+        "left-open": "Left open when abandoned"
+      },
+      "section": "Decision",
+      "toDecide": "To decide",
+      "recommended": "Recommended",
+      "returnTo": "Return to {{step}}",
+      "yourDecision": "Your decision",
+      "route": "Route",
+      "inPlace": "In place",
+      "returnedTo": "Returned to {{step}}, {{time}}",
+      "carriedOutBy": "Carried out by",
+      "executorStep": "The agent of {{step}}, or a specification session you start",
+      "noExecutor": {
+        "title": "No step carries out your decision",
+        "body": "No specification step runs before {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyEnd": "No specification step runs before the workflow ends, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now and none gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyPersonWorking": "A person works on {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step."
+      },
+      "busy": "Notes cannot change now: an agent turn is running in this specification’s checkout ({{work}}). Wait until it ends, or stop it.",
+      "busyUnknown": "Notes cannot change now: an agent turn is running in this specification’s checkout. Wait until it ends, or stop it.",
+      "openSession": "Open its session",
+      "conflict": {
+        "body": "Two different decisions were recorded in two places and later merged. Neither is carried out: decide again."
+      },
+      "carryOut": "Carry out in a session",
+      "decide": "Decide",
+      "changeDecision": "Change decision",
+      "askDecision": "Ask for my decision",
+      "superseded": "Replaced by a later decision",
+      "history": {
+        "escalated": "Asked for your decision",
+        "created": "Decision requested",
+        "recommended": "Recommended: return to {{step}}",
+        "decidedInPlace": "Decided: in place",
+        "decidedReturn": "Decided: return to {{step}}",
+        "conflicted": "Conflicting decision, not carried out"
+      },
+      "resolve": {
+        "title": "Resolve decision request",
+        "awaiting": "You decide and settle it yourself: say what was decided and done. No agent acts on it, and completion no longer waits for it.",
+        "decided": "Settle it yourself: say how your decision was carried out. No agent acts on it any more, and completion no longer waits for it."
+      },
+      "reject": {
+        "title": "Reject decision request",
+        "description": "No decision is needed. A decision you gave is cleared and no agent carries it out; completion no longer waits for it. You can reopen it later."
+      },
+      "escalate": {
+        "title": "Ask for my decision",
+        "description": "The note becomes a decision request about the whole specification. The specification cannot complete until it is settled.",
+        "reasonLabel": "What to decide",
+        "reasonHint": "Required. Agents see it with the note.",
+        "reasonRequired": "Say what is to be decided.",
+        "submit": "Ask for my decision"
+      },
+      "dialog": {
+        "title": "Decide",
+        "description": "The request stays open until your decision is carried out; until then the specification cannot complete.",
+        "changeDescription": "The agent that carries out the decision gets the new instruction in its next brief.",
+        "instruction": "Your instruction",
+        "instructionHint": "Required. The agent that carries out the decision gets it as written.",
+        "instructionRequired": "Enter your instruction.",
+        "routeLabel": "Where it is carried out",
+        "alreadyReturned": "Already done: returned to {{step}}, {{time}}.",
+        "inPlace": "In place",
+        "inPlaceStep": "The workflow stays where it is. The agent of {{step}} carries it out.",
+        "inPlaceNoStep": "No specification step runs before {{step}}: after deciding, carry it out in a session.",
+        "inPlaceNoStepEnd": "No specification step runs before the workflow ends: after deciding, carry it out in a session.",
+        "inPlaceAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now: after deciding, carry it out in a session.",
+        "inPlacePersonWorking": "A person works on {{step}}, so no agent does: after deciding, carry it out in a session.",
+        "inPlaceChange": "The workflow stays where it is; only the instruction changes.",
+        "returnTo": "Return to {{step}}",
+        "returnsCommon": "Returning keeps existing Task statuses. The next agent receives your instruction.",
+        "recommended": "Recommended",
+        "returnConfirmation": "Returns are not possible while the result of {{step}} waits for your confirmation. Confirm or reject it on the Overview first. In place can be decided now.",
+        "returnAgentAttempt": "Returns are not possible while the agent’s attempt of {{step}} is open. Take it over on the Overview first. In place can be decided now.",
+        "routeRequired": "Choose where it is carried out.",
+        "submit": "Decide",
+        "submitReturn": "Decide and return"
+      },
+      "newNote": {
+        "action": "New note",
+        "title": "New note",
+        "description": "Record an observation for the agents of this specification.",
+        "kindLabel": "Kind",
+        "titleLabel": "Title",
+        "titleRequired": "Enter a title.",
+        "bodyLabel": "Observation",
+        "bodyHint": "Markdown. Agents working on what it is about see it.",
+        "bodyRequired": "Describe the observation.",
+        "decisionLabel": "Needs my decision",
+        "decisionHint": "The specification cannot complete until it is settled.",
+        "targetForced": "A decision request is about the whole specification.",
+        "submit": "Add note"
+      },
+      "now": {
+        "more": "{{count}} more",
+        "openDecisions": "To finish with “{{result}}”, every decision request must be settled first. Open:",
+        "finishAfterDecisions": "“{{result}}” becomes available once every decision request is settled."
+      },
+      "session": {
+        "purpose": "This session carries out your decision on “{{title}}”: its first message is prepared in the composer, and you send it.",
+        "message": "Carry out the owner’s decision on decision request {{noteId}} (“{{title}}”), decision {{decisionId}}:\n\n{{instruction}}\n\nWhen it is done, resolve the note with `notes resolve {{specId}} {{noteId}} --as … --decision {{decisionId}} --reason …`.",
+        "messageRead": "Carry out the owner’s decision on decision request {{noteId}} (“{{title}}”). Read it with `notes read {{specId}} {{noteId}}`; when it is done, resolve the note naming the decision you carried out (`--decision`)."
+      }
+    },
     "preview": {
       "counts_one": "{{count}} open · {{total}} total",
       "counts_few": "{{count}} open · {{total}} total",
@@ -4415,6 +4571,9 @@
       "all": "All notes"
     },
     "done": {
+      "escalate": "The note is now a decision request.",
+      "decide": "Your decision is recorded.",
+      "add": "The note is added.",
       "resolve": "The note is resolved.",
       "reject": "The note is rejected.",
       "reopen": "The note is open again.",

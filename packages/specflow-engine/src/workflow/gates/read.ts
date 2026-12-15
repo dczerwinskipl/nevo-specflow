@@ -1,15 +1,20 @@
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+
 import { TASK_MAIN_DOCUMENT } from '../../tasks/resource/model';
-import type { DocumentGate } from '../definitions/model';
+import type { EntryGate } from '../definitions/model';
 import { WorkflowError } from '../errors';
 import type { WorkflowSubject } from '../state/model';
 import {
   evaluateDocumentGate,
   evaluateDraftsGate,
   gateScope,
+  type DocumentGateStatus,
   type GateDocument,
   type GateScopeRef,
   type GateStatus,
+  type NotesGateStatus,
 } from './evaluate';
+import { evaluateNotesGate, type GateNotes } from './notes';
 
 /**
  * What a gate reads: the registered documents of a type in the Specification or one of its Tasks
@@ -32,17 +37,42 @@ export interface GateDrafts {
 }
 
 /**
+ * What a check reads beside the documents, in the state it is about: the drafts a `drafts` gate
+ * judges, the notes a `notes` gate judges.
+ */
+export interface GateSources {
+  readonly drafts?: GateDrafts;
+  readonly notes?: GateNotes;
+}
+
+/**
  * The statuses of a step's gates for a subject, in declared order; reads only. A `drafts` gate
- * (only an exit gate of a step that produces Tasks) needs `drafts`; without it, it is a defect.
+ * (only an exit gate of a step that produces Tasks) needs `drafts`, a `notes` gate needs `notes`
+ * (read once); without them, it is a defect.
  */
 export async function evaluateGates(
   documents: GateDocuments,
   subject: WorkflowSubject,
-  gates: readonly DocumentGate[],
-  drafts?: GateDrafts,
+  gates: readonly EntryGate[],
+  sources: GateSources = {},
 ): Promise<GateStatus[]> {
+  const { drafts } = sources;
   const statuses: GateStatus[] = [];
+  let notes: readonly AgentNoteEntry[] | undefined;
   for (const gate of gates) {
+    if (gate.type === 'notes') {
+      if (sources.notes === undefined) {
+        throw new WorkflowError(
+          'WORKFLOW_STATE_CORRUPT',
+          `The gate "${gate.id}" looks at agent notes, but the check read none.`,
+        );
+      }
+
+      notes ??= await sources.notes.entries();
+      statuses.push(evaluateNotesGate(gate, subject.specId, notes));
+      continue;
+    }
+
     if (gate.scope === 'drafts') {
       if (drafts === undefined) {
         throw new WorkflowError(
@@ -144,7 +174,7 @@ function initialContentAdvice(specId: string, advice: DraftsAdvice | undefined):
  * needs its own document of that type, with every condition the gate declares (its sections, more
  * than its initial content).
  */
-function documentAdvice(gate: GateStatus, advice: DraftsAdvice | undefined): string {
+function documentAdvice(gate: DocumentGateStatus, advice: DraftsAdvice | undefined): string {
   const specId = gate.scope.specId;
   const type = gate.documentType;
   const needs = [
@@ -176,6 +206,10 @@ function documentAdvice(gate: GateStatus, advice: DraftsAdvice | undefined): str
  * list would create.
  */
 function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
+  if (gate.type === 'notes') {
+    return notesRefusalText(gate);
+  }
+
   if (gate.drafts === undefined) {
     return `${gate.label} (${gate.reason ?? 'unsatisfied'})`;
   }
@@ -194,6 +228,37 @@ function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
         : '';
 
   return `${gate.label}: not yet for ${tasks}.${fix}`;
+}
+
+const FALLBACK_WORDS = {
+  'task-removed': 'was removed',
+  'task-cancelled': 'was cancelled',
+  'task-finished': 'finished',
+} as const;
+
+/**
+ * How an unsatisfied `notes` gate reads in a refusal: the open notes it names (with the Task each is
+ * about, or the Task a fallen-back note was about), how many more, and the three ways to handle a
+ * note, which stay distinct: resolve it, reject it with a reason, or move it to a Task that will do
+ * it (it stays open there).
+ */
+function notesRefusalText(gate: NotesGateStatus): string {
+  const specId = gate.scope.specId;
+  const listed = (gate.notes ?? []).map((note) => {
+    const about =
+      note.fallback !== undefined
+        ? `; about Task ${note.fallback.taskId}, which ${FALLBACK_WORDS[note.fallback.reason]}`
+        : note.taskId !== undefined
+          ? `; about Task ${note.taskId}`
+          : '';
+
+    return `${note.noteId} "${note.title}"${about}`;
+  });
+  const count = gate.openCount ?? listed.length;
+  const more = count > listed.length ? ` and ${String(count - listed.length)} more` : '';
+  const list = `notes list ${specId} --status open${gate.noteScope === 'all' ? '' : ' --specification'}`;
+
+  return `${gate.label}: ${String(count)} open note${count === 1 ? '' : 's'} (${listed.join(', ')}${more}; \`${list}\`). Handle each one: resolve it (\`notes resolve ${specId} <note-id> --as <resolution> --reason <text>\`), reject it with the reason (\`notes reject ${specId} <note-id> --reason <text>\`)${gate.noteScope === 'all' ? '' : `, or move it to the Task that will do it (\`notes edit ${specId} <note-id> --target-task <task-id>\`)`}`;
 }
 
 /** `WORKFLOW_GATE_UNSATISFIED`: the start or finish is refused before anything is written. */
@@ -239,15 +304,15 @@ export async function assertGatesSatisfied(
   subject: WorkflowSubject,
   phase: 'entry' | 'exit',
   step: GateStep,
-  gates: readonly DocumentGate[],
-  drafts?: GateDrafts,
+  gates: readonly EntryGate[],
+  sources: GateSources = {},
   advice?: DraftsAdvice,
 ): Promise<void> {
   if (gates.length === 0) {
     return;
   }
 
-  const unsatisfied = (await evaluateGates(documents, subject, gates, drafts)).filter(
+  const unsatisfied = (await evaluateGates(documents, subject, gates, sources)).filter(
     (gate) => gate.status === 'unsatisfied',
   );
   if (unsatisfied.length > 0) {

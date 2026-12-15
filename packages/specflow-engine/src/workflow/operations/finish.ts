@@ -3,6 +3,7 @@ import { activeAttempt, decide, findStep, type RunPosition } from '@nevo/workflo
 import { WorkflowError } from '../errors';
 import { exitGatesFor } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
+import { gateNotesOf } from '../gates/notes';
 import { assertGatesSatisfied, type DraftsAdvice } from '../gates/read';
 import {
   assertActorShape,
@@ -15,9 +16,11 @@ import {
   materializeTasks,
   type TaskDecision,
   type TaskProposal,
+  taskDecisionRefusal,
 } from '../tasks/tasks';
 import { requiresOwnerConfirmation } from '../definitions/effect-authority';
-import type { WorkStep, WorkflowTransition } from '../definitions/model';
+import { finishResultOf } from '../definitions/finish-result';
+import type { WorkStep, WorkflowDefinition, WorkflowTransition } from '../definitions/model';
 import {
   agentAttemptBindingOf,
   type PendingOwnerDecisions,
@@ -34,7 +37,9 @@ import { assertAgentAuthority, assertSameSession, finishDigest } from './actors'
 import {
   advance,
   applyEffects,
+  assertNoOpenDecisionsAtCompletion,
   assertNoOpenTasksAtCompletion,
+  completionDecisions,
   continuationOf,
   settleWait,
   waitDecision,
@@ -48,6 +53,7 @@ import {
   type LoadedSubject,
   type WorkflowDependencies,
 } from './loaded-execution';
+import { assertNoHeldSuspensionOfTasks } from './held-suspension';
 import { NO_POST_ACTIONS, type PostActionResult } from './post-actions';
 import { ExecutionWorkingSet } from './working-set';
 
@@ -263,12 +269,18 @@ export async function planFinish(
     assertNotBoundAttempt(loaded.run, request, options);
   }
 
+  const decisions = await completionDecisions(dependencies.store, dependencies.catalogue, snapshot);
   const context: AdvanceContext = {
     set: new ExecutionWorkingSet(snapshot, dependencies.catalogue),
     catalogue: dependencies.catalogue,
     at: isoNow(dependencies),
+    ...(decisions !== undefined ? { decisions } : {}),
   };
-  const decision = decide(loaded.definition, loaded.run, finishCommand(request, context.at));
+  const decision = decide(
+    loaded.definition,
+    loaded.run,
+    finishCommand(loaded.definition, request, context.at),
+  );
   if (decision.replayed) {
     return {
       kind: 'replayed',
@@ -396,7 +408,7 @@ function planHeldFinish(
         }
       : undefined;
   const decision = decide(held.loaded.definition, held.loaded.run, {
-    ...finishCommand(request, context.at),
+    ...finishCommand(held.loaded.definition, request, context.at),
     confirmation: decisions ? { hostData: decisions } : {},
   });
   const outcome = decision.finished?.outcome;
@@ -453,6 +465,17 @@ export async function completeFinish(
   // The drafts as the finish's own Task list leaves them, before its decisions and effects (an
   // effect that approves drafts does not exempt them from a `drafts` gate).
   const drafted = step.annotations.produces === 'tasks' ? context.set.tasks() : [];
+  await assertNoHeldSuspensionOfTasks(
+    dependencies.holds,
+    subject.specId,
+    completion.taskDecisions.filter((entry) => {
+      const decided = context.set.tasks().find((task) => task.taskId === entry.taskId);
+
+      return (
+        decided !== undefined && taskDecisionRefusal(decided, entry.status) === 'active-attempt'
+      );
+    }),
+  );
   for (const task of applyTaskDecisions(
     context.set.tasks(),
     completion.taskDecisions,
@@ -476,28 +499,39 @@ export async function completeFinish(
   }
 
   // Open Tasks refuse a completion first (no gate would help), judged on the planned Tasks: the
-  // finish's own drafts, decisions and effects count. `advance` asks the same rule again.
+  // finish's own drafts, decisions and effects count. `advance` asks the same rule again. Open
+  // decision requests next (#328 S2), on the same planned Tasks (a cancelled Task reopens a request
+  // carried out as that Task).
   assertNoOpenTasksAtCompletion(context, subject, transition.target);
+  assertNoOpenDecisionsAtCompletion(context, subject, transition.target);
 
   // The authoritative check of the exit gates, after every input rule, on nothing written yet (the
   // change above is only planned). A repeated finish never evaluates them again.
   // A `drafts` gate judges the drafts as this finish leaves them: its own new drafts (their
   // generated task.md only planned), revised ones (their task.md on disk), none it cancels.
+  // A `notes` gate judges the notes in the state this finish leaves: a draft it cancels reopens a
+  // note resolved with it, a Task whose run it ends lets its open notes fall back to the
+  // Specification (ADR 0032). A refusal writes nothing.
   await assertGatesSatisfied(
     dependencies.references,
     subject,
     'exit',
     step,
     exitGatesFor(step, transition.result),
-    step.annotations.produces === 'tasks'
-      ? gateDraftsOf({
-          documents: dependencies.references,
-          specId: subject.specId,
-          step: step.id,
-          tasks: drafted.filter((task) => context.set.task(task.taskId).status !== 'cancelled'),
-          planned: (taskId) => context.set.plannedTaskDocument(taskId),
-        })
-      : undefined,
+    {
+      ...(step.annotations.produces === 'tasks'
+        ? {
+            drafts: gateDraftsOf({
+              documents: dependencies.references,
+              specId: subject.specId,
+              step: step.id,
+              tasks: drafted.filter((task) => context.set.task(task.taskId).status !== 'cancelled'),
+              planned: (taskId) => context.set.plannedTaskDocument(taskId),
+            }),
+          }
+        : {}),
+      notes: gateNotesOf(dependencies.store, context.set.base(), context.set.tasks()),
+    },
     completion.advice,
   );
 
@@ -514,14 +548,21 @@ export async function completeFinish(
 }
 
 /** The coordinator's finish command of a request. */
-function finishCommand(request: FinishStepInput, at: string) {
+/**
+ * The coordinator's finish command. Without a result it carries rule B's (`finishResultOf`); the
+ * digest stays the one of the request as it was sent, so a retry is matched as it was made.
+ */
+function finishCommand(definition: WorkflowDefinition, request: FinishStepInput, at: string) {
+  const step = findStep(definition, request.step);
+  const result = step ? finishResultOf(step, request.input.result) : request.input.result;
+
   return {
     kind: 'finish' as const,
     at,
     step: request.step,
     attempt: request.attempt,
     actor: request.actor,
-    ...(request.input.result !== undefined ? { result: request.input.result } : {}),
+    ...(result !== undefined ? { result } : {}),
     ...(request.input.feedback !== undefined ? { feedback: request.input.feedback } : {}),
     ...(request.input.artifacts !== undefined ? { artifacts: request.input.artifacts } : {}),
     requestDigest: finishDigest(request),

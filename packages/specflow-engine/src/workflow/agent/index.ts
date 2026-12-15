@@ -56,8 +56,8 @@ export {
   type FinalizeBoundary,
 } from './finalize/finalize';
 export { recoverOwnerCommits } from './owner/owner-commit';
+export { recoverAgentAttempts } from './recovery';
 export {
-  recoverAgentAttempts,
   retryAgentAttemptCommit,
   retryAgentPostActions,
   type RetryAgentAttemptCommitInput,

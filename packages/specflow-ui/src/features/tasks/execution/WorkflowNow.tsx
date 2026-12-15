@@ -30,7 +30,7 @@ import { useStartedSessionIntent } from './agent/startedSessionIntent';
 import { ReturnStepDialog } from './ReturnStepDialog';
 import { StartTaskDialog, type PinPreview } from './StartTaskDialog';
 import type { NowLinks } from './StartBlockerLines';
-import { nowActionPlan, personLabel } from './presentation';
+import { nowActionPlan, personLabel, transitionLabel } from './presentation';
 import { useWorkflowCommands } from './useWorkflowCommands';
 import { CommitResultNote } from './CommitResultNote';
 import { useLatestCommitResult } from './commitResult';
@@ -97,17 +97,32 @@ export interface WorkflowNowProps {
 /** The note that says why Run with agent waits (an unknown outcome elsewhere in the checkout). */
 const AGENT_HELD_ID = 'now-agent-held';
 
-/** A new draft; the only result of a step is chosen already (there is nothing to choose). */
+/**
+ * A new draft with the result a finish takes when it names none already chosen (`withoutResult`:
+ * the step's one ordinary result, however many escalating ones it has). An escalation is never
+ * preselected.
+ */
 const emptyDraft = (
   attemptKey: string,
-  transitions: readonly { readonly id: string }[] = [],
-): FinishDraft => ({
-  attemptKey,
-  ...(transitions.length === 1 ? { transitionId: transitions[0]!.id } : {}),
-  feedback: '',
-  artifacts: [],
-  droppedDrafts: [],
-});
+  transitions: readonly {
+    readonly id: string;
+    readonly withoutResult?: true;
+    readonly escalates?: true;
+  }[] = [],
+): FinishDraft => {
+  const [only] = transitions;
+  const preselected =
+    transitions.find((entry) => entry.withoutResult) ??
+    (transitions.length === 1 && !only?.escalates ? only : undefined);
+
+  return {
+    attemptKey,
+    ...(preselected ? { transitionId: preselected.id } : {}),
+    feedback: '',
+    artifacts: [],
+    droppedDrafts: [],
+  };
+};
 
 function previewOf(position: WorkflowActionProjection['position']): PinPreview | undefined {
   return position.kind === 'not-started' || position.kind === 'blocked'
@@ -327,6 +342,18 @@ export function WorkflowNow({
           setKept(true);
           gateTask.onOpen(taskId);
         },
+        ...(gateTask.note
+          ? {
+              note: {
+                href: gateTask.note.href,
+                onOpen: (noteId: string) => {
+                  setDialog(undefined);
+                  setKept(true);
+                  gateTask.note?.onOpen(noteId);
+                },
+              },
+            }
+          : {}),
       }
     : undefined;
 
@@ -352,6 +379,12 @@ export function WorkflowNow({
     (finish?.transitions ?? []).some((transition) => transition.unavailable === reason);
   const gateBlocksFinish = blockedBy('gate-unsatisfied');
   const tasksBlockFinish = blockedBy('tasks-open');
+  // Judged per result, as `tasks-open`: only results that would complete the Specification.
+  const decisionsBlockFinish = finishBlocked
+    ? (finish?.transitions ?? []).filter(
+        (transition) => transition.unavailable === 'decisions-open',
+      )
+    : [];
   const mainGateAction =
     gateBlocksFinish && finish
       ? finish.transitions
@@ -545,6 +578,11 @@ export function WorkflowNow({
           ? [t('workflowExecution.now.finishAfterGate')]
           : []),
         ...(tasksBlockFinish ? [t('workflowExecution.now.finishAfterTasks')] : []),
+        ...decisionsBlockFinish.map((transition) =>
+          t('agentNotes.decision.now.finishAfterDecisions', {
+            result: transitionLabel(transition),
+          }),
+        ),
       ]}
     />
   );

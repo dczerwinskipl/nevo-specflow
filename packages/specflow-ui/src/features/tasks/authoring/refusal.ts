@@ -23,6 +23,8 @@ export interface TaskRefusal {
   readonly invalidContext: NonNullable<Details['invalidContext']>;
   /** The request may have been applied (the answer was lost): reload before deciding again. */
   readonly outcomeUnknown: boolean;
+  /** `WORKFLOW_SPECIFICATION_BUSY` held by an agent Turn: the Session holding the checkout. */
+  readonly busySessionId?: string;
 }
 
 function detailsOf(error: unknown): Details | undefined {
@@ -45,6 +47,7 @@ export function taskRefusalOf(error: unknown): TaskRefusal {
     awaited: details?.awaited ?? [],
     invalidContext: details?.invalidContext ?? [],
     outcomeUnknown: isApiError(error) && error.outcome === 'unknown',
+    ...(typeof details?.sessionId === 'string' ? { busySessionId: details.sessionId } : {}),
   };
 }
 

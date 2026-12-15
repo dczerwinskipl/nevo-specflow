@@ -154,6 +154,18 @@ export const WorkspaceAttentionSchema = Type.Object({
   brokenTaskIds: Type.Optional(Type.Array(TaskIdSchema)),
   blocking: Type.Optional(Type.Array(BlockingTaskSchema)),
   blocks: Type.Optional(HeldTaskBlocksSchema),
+  /**
+   * `decision-required`, `decision-unexecuted` (#328 S2): the decision requests, oldest first; the
+   * item's `title` is the first one's.
+   */
+  notes: Type.Optional(
+    Type.Array(
+      Type.Object(
+        { noteId: Type.String({ minLength: 1, maxLength: 64 }), title: Type.String() },
+        { additionalProperties: false },
+      ),
+    ),
+  ),
 });
 const ActivitySchema = Type.Object({
   id: IdSchema,

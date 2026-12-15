@@ -17,6 +17,7 @@ import {
   bootstrapProjectHome,
   createSpecificationFromRequestForTesting as createSpecificationFromRequest,
   installDefinitionsForTesting,
+  withoutWorkflowGates,
 } from '@nevo/specflow-engine/testing';
 import {
   SpecificationWorkspaceResponseSchema,
@@ -67,10 +68,11 @@ async function project() {
   // The owner finishes the breakdown with a Task list that creates its drafts: without the
   // Breakdown's drafts gate (#361), which refuses such a finish; it is not what this file tests.
   const breakdown = join(root, '.nevo', 'definitions', 'workflow', 'specification-standard.yaml');
-  const text = await readFile(breakdown, 'utf8');
-  const gate = /^ {4}exitGates:\n {6}- id: draft-scopes\n(?: {8}.*\n)+/mu;
-  expect(text).toMatch(gate);
-  await writeFile(breakdown, text.replace(gate, ''));
+  // By id, whatever else its exit gates hold; fails when the seed no longer declares it.
+  await writeFile(
+    breakdown,
+    withoutWorkflowGates(await readFile(breakdown, 'utf8'), ['draft-scopes']),
+  );
 
   return { engine, root };
 }

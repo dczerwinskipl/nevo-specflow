@@ -144,6 +144,8 @@ describe('exit gates', () => {
           },
         ],
       }),
+      // The step's exit gates hold for every transition out of it.
+      expect.objectContaining({ id: 'blocked-by-specification', unavailable: 'gate-unsatisfied' }),
     ]);
 
     dependencies.references.gateDocuments.push(research(undefined));
@@ -151,6 +153,8 @@ describe('exit gates', () => {
 
     dependencies.references.gateDocuments.splice(0, 1, research('# Notes\n'));
     const applied = dependencies.store.applied.length;
+    // Rule B: a finish without a result takes the ordinary transition, refused by its gate; the
+    // escalating transition beside it is never taken instead.
     await expect(finishImplement(dependencies)).rejects.toMatchObject({
       code: 'WORKFLOW_GATE_UNSATISFIED',
       phase: 'exit',

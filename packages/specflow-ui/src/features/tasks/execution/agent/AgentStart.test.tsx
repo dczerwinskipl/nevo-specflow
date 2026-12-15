@@ -279,6 +279,50 @@ describe('Run with agent entry', () => {
 });
 
 describe('Run with agent dialog', () => {
+  it('restores provider drafts including the role default through fresh and reused Session choices', async () => {
+    const option = agentOptions['three-options'];
+    const unchanged = JSON.stringify(option);
+    const startAgent = vi.fn(never);
+    renderNow(option, {
+      checkAgentExecution: () => Promise.resolve(checkOf(option)),
+      startAgentExecution: startAgent,
+    });
+    const dialog = await openDialog();
+    const sessionChoice = within(dialog).getByRole('radiogroup', { name: 'Session' });
+    const segments = within(sessionChoice).getAllByRole('radio');
+    fireEvent.click(segments[0]!);
+    await within(dialog).findByRole('button', { name: 'Effort: high' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Antigravity' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Claude' }));
+    expect(
+      await within(dialog).findByRole('button', { name: 'Model: Claude Sonnet' }),
+    ).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: 'Effort: high' })).toBeDefined();
+    fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Effort: high' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'medium' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Antigravity' }));
+    fireEvent.click(segments[2]!);
+    expect(within(dialog).queryByRole('button', { name: /^Model:/ })).toBeNull();
+    fireEvent.click(segments[0]!);
+    fireEvent.click(await within(dialog).findByRole('radio', { name: 'Claude' }));
+    expect(await within(dialog).findByRole('button', { name: 'Effort: medium' })).toBeDefined();
+    expect(JSON.stringify(option)).toBe(unchanged);
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({
+          provider: 'claude',
+          model: 'claude-sonnet',
+          effort: 'medium',
+          session: { kind: 'fresh' },
+        }),
+      ),
+    );
+  });
+
   it('reads the check when it opens, starts a new Session with the chosen agent and opens it', async () => {
     const check = vi.fn(() => Promise.resolve(checkOf(agentOptions.fresh)));
     const startAgent = vi.fn(() =>
@@ -664,8 +708,7 @@ describe('Run with agent dialog', () => {
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(screen.queryByRole('menu')).toBeNull();
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     // The owner chose the model: nothing in the dialog calls it preselected from the settings.
     expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
@@ -704,7 +747,7 @@ describe('Run with agent dialog', () => {
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() =>

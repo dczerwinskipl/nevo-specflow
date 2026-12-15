@@ -120,6 +120,14 @@ with `taskDecisions` (its context lists every Task with its status), or the owne
 **Effects.** There is one, `approve-draft-tasks` (see "Status"). Only a Specification workflow
 declares effects. Only a `ready` Task can return (`WORKFLOW_TASK_BLOCKED` otherwise).
 
+**A decision with a return (#328 S2).** The owner's `decide` on a decision request with
+`route: {kind: return, step}` is a return to that step (a checkpoint in `decisions.returns`) recorded
+in the same Engine change as the note's `decide` event: both or neither. Its feedback is the
+decision, `Owner decision on note <id> "<title>": <instruction>`, so the returned step's agent finds
+it in its handoff, and the note's decision (with its instruction and decision id) in its brief. The
+return keeps Task statuses as they are; it is refused while a result awaits confirmation, while the
+active attempt is an agent's, and while an agent Turn holds the checkout.
+
 ## Wait step
 
 A wait step has no work and no executor, so entering it is part of the transition that leads to it.

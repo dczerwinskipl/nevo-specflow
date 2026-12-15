@@ -53,6 +53,8 @@ export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
   tasks: 'Tasks of this Specification',
   notes: 'Agent notes',
   'notes-handling': 'Handling agent notes',
+  'decision-requests': 'Decision requests',
+  'task-origin-notes': 'Why this Task exists: agent notes it was planned for',
   'repository-instructions': 'Repository instructions',
   'repository-knowledge': 'Repository knowledge',
   'operations-allowed': 'Operations you may call in this Turn',

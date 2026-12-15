@@ -22,14 +22,14 @@ Every change to `main` and `release/v*` is a pull request. Use
 
 ## What the template asks for
 
-| Section              | Expectation                                                   |
-| -------------------- | ------------------------------------------------------------- |
-| Summary              | What changes and why — one short paragraph.                   |
-| Changes              | Bullet list of the substantive changes.                       |
-| Verification         | Commands run and their result (`pnpm check`, targeted tests). |
-| Documentation impact | Docs updated in this PR, or "none — reason".                  |
-| Breaking changes     | Mark and describe, or "none".                                 |
-| Follow-ups           | Deliberately-deferred work, linked to issues where useful.    |
+| Section              | Expectation                                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Summary              | What changes and why — one short paragraph.                                                                                                             |
+| Changes              | Bullet list of the substantive changes.                                                                                                                 |
+| Verification         | Commands run and their result (`pnpm check`, targeted tests).                                                                                           |
+| Documentation impact | Docs updated in this PR, or "none — reason". A substantial change to a current document records the [maintenance checks](documentation-maintenance.md). |
+| Breaking changes     | Mark and describe, or "none".                                                                                                                           |
+| Follow-ups           | Deliberately-deferred work, linked to issues where useful.                                                                                              |
 
 ## Merge gate (protected branches)
 

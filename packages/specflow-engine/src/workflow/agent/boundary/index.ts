@@ -1,6 +1,7 @@
 import { activeAttempt, WorkflowError as CoreWorkflowError } from '@nevo/workflow';
 
 import { isAgentNotePath } from '../../../specs/execution-paths';
+import { WorkflowError } from '../../errors';
 import { loadSubject } from '../../operations/loaded-execution';
 import type { ExpectedPosition } from '../../operations/start';
 import { agentAttemptBindingOf, type WorkflowSubject } from '../../state/model';
@@ -128,6 +129,10 @@ export async function admitAgentTurn(
   }
 
   const journal = await dependencies.journal.read(attemptId);
+  if (journal?.proposal?.state === 'held') {
+    throw suspensionHeldRefusal();
+  }
+
   if (!journal?.turns.some((turn) => turn.finalizedAt !== undefined)) {
     assertCleanBaseline(facts);
 
@@ -137,6 +142,16 @@ export async function admitAgentTurn(
   assertBaselineUnchanged(facts, journal.dirtySet);
 
   return facts;
+}
+
+/**
+ * A Continue of an attempt whose suspension waits for the owner (#328 S3a): the owner decides first.
+ */
+export function suspensionHeldRefusal(): WorkflowError {
+  return new WorkflowError(
+    'WORKFLOW_SUSPENSION_HELD',
+    'The agent proposed to suspend this step with uncommitted work, and that waits for your decision: confirm the suspension (its work is committed as work in progress), or reject it, which lets the agent continue.',
+  );
 }
 
 /**

@@ -44,6 +44,7 @@ export function attemptCommitOf(
       : {}),
     ...(commit.truncated ? { truncated: true as const } : {}),
     ...(made?.by === 'owner' ? { byOwner: true as const } : {}),
+    ...(action.suspended ? { suspended: true as const } : {}),
   };
 }
 

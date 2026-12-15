@@ -1,5 +1,9 @@
 import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
-import type { GateStatus } from '@nevo/specflow-contracts/workflow';
+import type {
+  DocumentGateStatus,
+  GateStatus,
+  NotesGateStatus,
+} from '@nevo/specflow-contracts/workflow';
 import { message, type Message, type MessageKey } from '../../../i18n/message';
 
 /** A document type id as a word (`behaviour` -> `Behaviour`). */
@@ -15,10 +19,49 @@ function typeWord(id: string): string {
  * `requiredSections`.
  */
 export type GateFacts = Pick<
-  GateStatus,
+  DocumentGateStatus,
   'label' | 'labelDeclared' | 'documentType' | 'requiredSections'
 > &
-  Partial<Pick<GateStatus, 'scope' | 'content'>>;
+  Partial<Pick<DocumentGateStatus, 'scope' | 'content'>>;
+
+/** The facts of a `document` gate {@link gateLine} words: its label facts, status and reason. */
+export type DocumentGateLineFacts = GateFacts &
+  Pick<DocumentGateStatus, 'status' | 'reason' | 'missingSections'> &
+  Partial<Pick<DocumentGateStatus, 'drafts'>>;
+
+/** A `notes` gate (the Specification's open agent notes); every other gate is a `document` gate. */
+export function isNotesGate(
+  gate: GateStatus | DocumentGateLineFacts | NotesGateStatus,
+): gate is NotesGateStatus {
+  return 'type' in gate && gate.type === 'notes';
+}
+
+/**
+ * A `notes` gate's line: the declared label, else what it needs by its note scope ("No agent note
+ * about the whole specification is open"); unmet, how many notes are open (the page lists the ones
+ * the gate names under the line). An open item: resolving, rejecting or moving notes meets it.
+ */
+function notesGateLine(gate: NotesGateStatus): GateLine {
+  const label = gate.labelDeclared
+    ? gate.label
+    : message(
+        gate.noteScope === 'all'
+          ? 'workflowExecution.gate.notesAll'
+          : 'workflowExecution.gate.notesSpecification',
+      );
+  if (gate.status === 'satisfied') {
+    return { label, namesDocument: false, open: false };
+  }
+
+  return {
+    label,
+    namesDocument: false,
+    detail: message('workflowExecution.gate.notesOpen', {
+      count: gate.openCount ?? gate.notes?.length ?? 0,
+    }),
+    open: true,
+  };
+}
 
 export interface GateLine {
   /** What the gate needs: "behaviour.md has an Acceptance section", or the declared label. */
@@ -125,14 +168,13 @@ export function draftsGateNeed(gate: GateFacts): Message | undefined {
 /**
  * One gate as a line: its label and what is missing. `name` is the file name of the gate's document
  * (`behaviour.md`) when the page knows it; without it the document type stands in ("A Behaviour
- * document").
+ * document"). A `notes` gate names no document: its line counts the open notes.
  */
-export function gateLine(
-  gate: GateFacts &
-    Pick<GateStatus, 'status' | 'reason' | 'missingSections'> &
-    Partial<Pick<GateStatus, 'drafts'>>,
-  name?: string,
-): GateLine {
+export function gateLine(gate: DocumentGateLineFacts | NotesGateStatus, name?: string): GateLine {
+  if (isNotesGate(gate)) {
+    return notesGateLine(gate);
+  }
+
   const sections = gate.requiredSections;
   const drafts = gate.scope?.kind === 'drafts';
   const label = gateLabel(gate, drafts ? undefined : name);

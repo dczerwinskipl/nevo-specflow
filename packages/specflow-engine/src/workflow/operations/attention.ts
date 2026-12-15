@@ -1,5 +1,7 @@
 import { findStep } from '@nevo/workflow';
 
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+
 import type {
   AttentionAction,
   AttentionItem,
@@ -19,12 +21,15 @@ import {
 } from '../tasks/tasks';
 import type { ExecutionTask, WorkflowRun, WorkflowSubject } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
+import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
+import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import {
   continuationOf,
   waitCompletionTransition,
   waitDecision,
   waitRecoveryBlockers,
 } from './advance';
+import { decisionExecutorOf, decisionReturnsOf } from './decision-facts';
 import { executionTasks, pinnedDefinitionIfUnchanged } from './loaded-execution';
 import type { StartBlocker } from './start-blockers';
 
@@ -41,11 +46,18 @@ import type { StartBlocker } from './start-blockers';
  *   waited on directly by an open Task, or refusing the finish of the Specification's active step to
  *   `completed`, unless the Specification's item already names it;
  * - a subject whose agent result waits for the owner (`awaiting-confirmation`): Confirm or Reject,
- *   with the attempt (`confirmationAttempt`);
+ *   with the attempt (`confirmationAttempt`); a suspension held for the owner (`held`, #328) is one
+ *   too, its attempt still active;
  * - a run that has not ended whose pinned workflow is missing or changed: `definition-changed`
  *   (its next operation fails with `WORKFLOW_DEFINITION_CHANGED`);
  * - nothing for a subject that is being worked on, has not started or has ended, and for a Task
- *   that is neither `ready` nor such a hold.
+ *   that is neither `ready` nor such a hold;
+ * - with `decisions` (the Specification's decision requests, `decisionEntriesOf`) and a run that
+ *   has not ended, one decision item beside the Specification's workflow item (#328 S2):
+ *   `decision-required` while a request waits for the owner, else `decision-unexecuted` while a
+ *   decision is not carried out and no agent step comes to carry it out (`decisionExecutorOf` is
+ *   `none`); a wait that would settle to `completed` is then held, so `wait-ready-to-settle` gives
+ *   way to it.
  *
  * The start blockers of a Task that has not started need the action projection (context and gates
  * are read from the documents): {@link startBlockerAttention} adds them where the projection is
@@ -56,6 +68,15 @@ import type { StartBlocker } from './start-blockers';
 export function deriveAttention(
   catalogue: ExecutionCatalogue,
   snapshot: ExecutionSnapshot,
+  decisions?: readonly AgentNoteEntry[],
+  /**
+   * The suspensions held for the owner in the checkout (`held-suspension` waits, #328): each one of
+   * this Specification is an `awaiting-confirmation` item of its subject. Absent: none read.
+   */
+  suspensions: readonly Pick<
+    SpecificationAttemptCommitWait,
+    'subject' | 'step' | 'attempt' | 'stepTitle'
+  >[] = [],
 ): AttentionItem[] {
   const specification = snapshot.specification?.value;
   const { tasks, broken } = executionTasks(catalogue, snapshot);
@@ -81,11 +102,15 @@ export function deriveAttention(
   // Tasks run without a Specification run, so only a started Specification adds its own item.
   let finish: HeldTaskInput['finish'];
   let decidingStep: string | undefined;
+  let decisionItem: AttentionItem | undefined;
   if (specification) {
     const subject: WorkflowSubject = { kind: 'specification', specId: specification.specId };
     const run = specification.run;
     const definition = pinnedDefinitionIfUnchanged(catalogue, run);
     const position = run.position;
+    const open =
+      decisions !== undefined && position.state !== 'terminal' ? openDecisionsOf(decisions) : [];
+    decisionItem = decisionAttention(subject, open, definition, run);
     const step =
       definition && position.state === 'active' ? findStep(definition, position.step) : undefined;
     // A work step the Specification is at (ready or active) lists every Task in its context
@@ -107,14 +132,22 @@ export function deriveAttention(
     } else if (step?.kind === 'wait' && position.state === 'active') {
       if (waitRecoveryBlockers(tasks, broken).length === 0) {
         const transition = waitCompletionTransition(definition, position.step);
-        items.push(
-          item(subject, transition ? 'wait-ready-to-settle' : 'wait-transition-missing', {
-            step: position.step,
-            ...(transition
-              ? { waitAttempt: { step: position.step, attempt: position.attempt } }
-              : {}),
-          }),
-        );
+        // A wait that would settle to `completed` stays while decision requests are open: the
+        // decision item says what to do instead.
+        const held =
+          open.length > 0 &&
+          transition?.target.kind === 'terminal' &&
+          transition.target.outcome === 'completed';
+        if (!held) {
+          items.push(
+            item(subject, transition ? 'wait-ready-to-settle' : 'wait-transition-missing', {
+              step: position.step,
+              ...(transition
+                ? { waitAttempt: { step: position.step, attempt: position.attempt } }
+                : {}),
+            }),
+          );
+        }
       } else {
         add(subject, waitDecision(position.step, tasks, broken), definition);
       }
@@ -124,9 +157,18 @@ export function deriveAttention(
         (transition) =>
           transition.target.kind === 'terminal' && transition.target.outcome === 'completed',
       );
-      const open = completes ? tasksOpenAtCompletion(subject, completes.target, tasks, broken) : [];
-      finish = open.length > 0 ? { step: step.id, stepTitle: step.title, open } : undefined;
+      const openTasks = completes
+        ? tasksOpenAtCompletion(subject, completes.target, tasks, broken)
+        : [];
+      finish =
+        openTasks.length > 0
+          ? { step: step.id, stepTitle: step.title, open: openTasks }
+          : undefined;
     }
+  }
+
+  if (decisionItem !== undefined) {
+    items.push(decisionItem);
   }
 
   const named = new Set(
@@ -167,8 +209,75 @@ export function deriveAttention(
     }
   }
 
+  for (const wait of suspensions) {
+    if (wait.subject.specId !== snapshot.specId) {
+      continue;
+    }
+
+    const { taskId } = wait.subject;
+    const subject: WorkflowSubject =
+      taskId !== undefined
+        ? { kind: 'task', specId: snapshot.specId, taskId }
+        : { kind: 'specification', specId: snapshot.specId };
+    items.push(
+      item(subject, 'awaiting-confirmation', {
+        step: wait.step,
+        stepTitle: wait.stepTitle,
+        confirmationAttempt: { step: wait.step, attempt: wait.attempt },
+        message: `The agent proposes to suspend ${wait.stepTitle} with unfinished work and waits for you: confirm it (the work is committed as work in progress and the step is suspended), or reject it with what to do instead.`,
+      }),
+    );
+  }
+
   return items;
 }
+
+/**
+ * The Specification's one decision item (#328 S2): `decision-required` with the requests that wait
+ * for the owner (open the first; return the Specification when it can), else `decision-unexecuted`
+ * with the decided ones when no agent step will carry them out (carry out in a Session). None when
+ * every decided request has an executor, or the pinned workflow changed (no facts to judge by).
+ */
+function decisionAttention(
+  subject: WorkflowSubject,
+  open: readonly OpenDecision[],
+  definition: WorkflowDefinition | undefined,
+  run: WorkflowRun,
+): AttentionItem | undefined {
+  const awaiting = open.filter((decision) => decision.phase === 'awaiting-owner');
+  const notesOf = (list: readonly OpenDecision[]) =>
+    list.map(({ noteId, title }) => ({ noteId, title }));
+  if (awaiting.length > 0) {
+    const returns = definition !== undefined ? decisionReturnsOf(definition, run) : [];
+
+    return item(subject, 'decision-required', {
+      notes: notesOf(awaiting),
+      action: 'open-decision',
+      ...(returns.length > 0 ? { secondaryAction: 'return-to-step' as const } : {}),
+      message: `${count(awaiting.length, 'decision request waits', 'decision requests wait')} for you: ${titles(awaiting)}. Decide each, or return the specification to an earlier step.`,
+    });
+  }
+
+  const decided = open.filter((decision) => decision.phase === 'awaiting-execution');
+  if (
+    decided.length === 0 ||
+    definition === undefined ||
+    decisionExecutorOf(definition, run).kind !== 'none'
+  ) {
+    return undefined;
+  }
+
+  return item(subject, 'decision-unexecuted', {
+    notes: notesOf(decided),
+    message: `${count(decided.length, 'decision is', 'decisions are')} not carried out and no step of the workflow will: ${titles(decided)}. Carry ${decided.length === 1 ? 'it' : 'them'} out in a session of the specification.`,
+  });
+}
+
+const titles = (list: readonly OpenDecision[]) =>
+  `${list
+    .slice(0, 3)
+    .map((decision) => `"${decision.title}"`)
+    .join(', ')}${list.length > 3 ? ` (+${String(list.length - 3)})` : ''}`;
 
 /** An agent's result that waits for the owner's Confirm or Reject (D17), on its subject. */
 function awaitingConfirmationItem(
@@ -386,6 +495,8 @@ const ACTIONS_OF: Readonly<
   'definition-missing': ['open-project-settings', 'cancel-task'],
   'entry-gate-unsatisfied': ['satisfy-gate'],
   'awaiting-confirmation': ['confirm-result', 'reject-result'],
+  'decision-required': ['open-decision'],
+  'decision-unexecuted': ['carry-out-decision'],
 };
 
 type ItemFields = Partial<Omit<AttentionItem, 'subject' | 'reason' | 'actor'>>;

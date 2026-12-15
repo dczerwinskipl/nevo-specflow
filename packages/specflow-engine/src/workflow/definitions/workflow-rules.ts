@@ -24,7 +24,17 @@ function transitionIssues(
   const subject = workflow.annotations.subject;
   step.transitions.forEach((transition, index) => {
     const location = `${at}/transitions/${index}`;
-    const { effects, escalate, confirmation } = transition.annotations;
+    const { effects, escalate, confirmation, work } = transition.annotations;
+    // A suspension's work disposition belongs to an escalating Task work-step transition.
+    if (work !== undefined && (!escalate || step.kind !== 'work')) {
+      issues.push(
+        invalid(
+          `${location}/work`,
+          'Only an escalating transition of a work step delegates what happens to the work. Remove `work` or add `escalate: true`.',
+        ),
+      );
+    }
+
     if (confirmation !== undefined && step.kind !== 'work') {
       issues.push(
         invalid(
@@ -43,6 +53,16 @@ function transitionIssues(
     if (escalate && subject !== 'task') {
       issues.push(
         invalid(`${location}/escalate`, 'Only a Task workflow escalates to its Specification.'),
+      );
+    }
+
+    // Rule B never takes an escalation without its result: it is chosen only by naming it.
+    if (escalate && step.kind === 'work' && transition.result === undefined) {
+      issues.push(
+        invalid(
+          `${location}/result`,
+          'An escalating transition of a work step declares a `result`: a finish takes it only when that result is named.',
+        ),
       );
     }
 
@@ -151,7 +171,9 @@ function draftsGateIssues(step: WorkStep, at: string): DefinitionIssue[] {
   const producing = step.annotations.produces === 'tasks';
 
   return stepGates(step).flatMap(({ gate, location }) =>
-    gate.scope === 'drafts' && (!producing || location.startsWith('/entryGates/'))
+    gate.type === 'document' &&
+    gate.scope === 'drafts' &&
+    (!producing || location.startsWith('/entryGates/'))
       ? [
           invalid(
             `${at}${location}/scope`,

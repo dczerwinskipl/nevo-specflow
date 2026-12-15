@@ -1,12 +1,8 @@
-import {
-  assertPinned,
-  assertPositionJustified,
-  isPinnedTo,
-  isPositionJustified,
-} from '@nevo/workflow';
+import { assertPinned, assertPositionJustified, isPositionJustified } from '@nevo/workflow';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition } from '../definitions/model';
 import { WorkflowError } from '../errors';
+import { unchangedDefinition } from './pinned-definition';
 import {
   brokenTask,
   executionTaskOf,
@@ -19,7 +15,10 @@ import type { TaskManifest } from '../../tasks/resource/model';
 import type { TaskRunRecord } from '../state/model';
 import type { ExecutionSnapshot, Versioned, WorkflowStore } from '../state/store';
 import type { SpecificationExitPort } from './actions';
-import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
+import type {
+  AttemptCommitPathHold,
+  SpecificationAttemptCommitWait,
+} from '../../specs/uncommitted/attempts';
 import type { TaskReferences } from './task-references';
 import type { WorkflowPostActions } from './post-actions';
 
@@ -70,6 +69,13 @@ export interface ExecutionHolds {
    * Lock-free and Git-free. Absent: the host runs no agent attempts.
    */
   attemptCommit?(specId: string): Promise<SpecificationAttemptCommitWait | undefined>;
+  /**
+   * With Git on, the agent suspensions held for the owner (`held-suspension`, #328 S3a) in the
+   * checkout the Specification `specId` works in, of any Specification bound to it: no new attempt
+   * starts there, and the held attempt is not returned, until the owner decided. Lock-free and
+   * Git-free. Absent: the host runs no agent attempts.
+   */
+  heldSuspensions?(specId: string): Promise<readonly AttemptCommitPathHold[]>;
 }
 
 /** One subject of a snapshot with the definition its run is pinned to. */
@@ -103,31 +109,7 @@ export function pinnedDefinition(
   return definition;
 }
 
-/** The definition the run is pinned to, or `undefined` when it is missing or changed. */
-function unchangedDefinition(
-  catalogue: ExecutionCatalogue,
-  run: WorkflowRun,
-): WorkflowDefinition | undefined {
-  const definition = catalogue.workflow(run.workflow.id);
-
-  return definition && isPinnedTo(run.workflow, definition) ? definition : undefined;
-}
-
-/**
- * The pinned definition, or `undefined` when it is missing or changed. Throws only when the run's
- * position does not follow from its history (`WORKFLOW_STATE_CORRUPT`).
- */
-export function pinnedDefinitionIfUnchanged(
-  catalogue: ExecutionCatalogue,
-  run: WorkflowRun,
-): WorkflowDefinition | undefined {
-  const definition = unchangedDefinition(catalogue, run);
-  if (definition) {
-    assertPositionJustified(run, definition);
-  }
-
-  return definition;
-}
+export { pinnedDefinitionIfUnchanged } from './pinned-definition';
 
 /** The Tasks of a snapshot: the usable ones and the broken ones. */
 export interface ExecutionTasks {

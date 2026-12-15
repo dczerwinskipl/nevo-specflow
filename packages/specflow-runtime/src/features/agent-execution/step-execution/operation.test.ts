@@ -519,6 +519,16 @@ function fakes(
     entries,
     home,
     baselineNow,
+    /** The Engine changed the attempt's journal (a suspension held, then rejected). */
+    editJournal: (
+      change: (journal: ActiveAgentAttempt['journal']) => ActiveAgentAttempt['journal'],
+    ) => {
+      attempt = { ...attempt!, journal: change(attempt!.journal) };
+    },
+    /** The provider no longer has this Session (lost with its native state). */
+    loseSession: (sessionId: string) => {
+      created.delete(sessionId);
+    },
     /** The attempt ended (finished, returned or taken over) with its journal kept. */
     closeAttempt() {
       ended = attempt!.journal;
@@ -896,6 +906,18 @@ describe('agent step execution', () => {
       (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready)).checkoutHold,
     ).toBeUndefined();
     expect((await fakes().execution.decorate(subject, ready)).checkoutHold).toBeUndefined();
+
+    // A Session's own Turn (no attempt) holds the checkout on the Specification's own projection.
+    const turn: CheckoutHold = {
+      kind: 'agent-working',
+      subject: { specId: SPEC, title: 'Spec' },
+      sessionId: 'session-adhoc',
+      sessionTurn: true,
+    };
+    const spec = { kind: 'specification', specId: SPEC } as const;
+    expect((await fakes({ hold: turn }).execution.decorate(spec, ready)).checkoutHold).toEqual(
+      turn,
+    );
   });
 
   it('tells the owner a fresh Session is missing and creates it before Continue binds a Turn', async () => {
@@ -923,6 +945,70 @@ describe('agent step execution', () => {
       `session.start ${derivedId('00000000-0000-4000-8000-000000000007', 'session')}`,
     ]);
     expect(continued).toMatchObject({ kind: 'continued', session: 'reuse' });
+    expect(attempt()?.journal.turns).toHaveLength(2);
+  });
+
+  it('after a Reject of a held suspension, a lost Session is said and Continue recreates it; the attempt and its work stay', async () => {
+    const { execution, attempt, editJournal, loseSession } = fakes();
+    const id = '00000000-0000-4000-8000-00000000000c';
+    await execution.startAgentStepExecution(request(id));
+    const proposal = {
+      requestDigest: 'd'.repeat(64),
+      invocationId: derivedId(id, 'invocation'),
+      actor: attempt()!.journal.actor,
+      input: { result: 'needs-spec-change', feedback: 'Undecided.' },
+      transition: 'blocked-by-specification',
+      submittedAt: 'x',
+    };
+    editJournal(
+      (journal) =>
+        ({
+          ...journal,
+          proposal: { ...proposal, state: 'held', judged: { declared: [] } },
+          suspension: { state: 'held', stepTitle: 'Implement', heldAt: 'x' },
+        }) as never,
+    );
+    loseSession(derivedId(id, 'session'));
+
+    // Held: the owner's decision comes first, whatever became of the Session.
+    expect((await execution.decorate(subject, active)).agentAttempt?.continue).toMatchObject({
+      kind: 'unavailable',
+      reason: 'held-suspension',
+    });
+
+    // Rejected: the same attempt continues. Its Session is gone: the attempt says so, and Continue
+    // creates the attempt's Session again before it binds the next Turn (the recovery of a lost
+    // Session); nothing of the attempt is dropped.
+    editJournal(
+      (journal) =>
+        ({
+          ...journal,
+          proposal: {
+            ...proposal,
+            state: 'refused',
+            refusal: { code: 'WORKFLOW_SUSPENSION_REJECTED', message: 'Rejected.' },
+          },
+          suspension: {
+            state: 'rejected',
+            stepTitle: 'Implement',
+            heldAt: 'x',
+            decision: { requestDigest: 'e'.repeat(64), actor: { class: 'human' }, at: 'y' },
+          },
+        }) as never,
+    );
+    expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
+      turn: { state: 'session-missing' },
+      continue: { kind: 'available' },
+    });
+    await expect(
+      execution.startAgentStepExecution(
+        request('00000000-0000-4000-8000-00000000000d', { attempt: 1 }),
+      ),
+    ).resolves.toMatchObject({ kind: 'continued' });
+    expect(attempt()?.journal).toMatchObject({
+      proposal: { state: 'refused' },
+      suspension: { state: 'rejected' },
+    });
     expect(attempt()?.journal.turns).toHaveLength(2);
   });
 

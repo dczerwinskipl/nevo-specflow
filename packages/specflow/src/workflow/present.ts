@@ -91,6 +91,18 @@ function scopeLabel(gate: GateStatus): string {
 
 /** One gate with its status: `[x]` satisfied, `[ ]` not, and why. */
 export function gateLine(gate: GateStatus): string {
+  if (gate.type === 'notes') {
+    const count = gate.openCount ?? 0;
+    const names = (gate.notes ?? []).map((note) => note.noteId);
+    const more = count > names.length ? ` and ${String(count - names.length)} more` : '';
+    const why =
+      gate.status === 'satisfied'
+        ? ''
+        : ` (${String(count)} open: ${names.join(', ')}${more}; see notes list --status open${gate.noteScope === 'all' ? '' : ' --specification'})`;
+
+    return `[${gate.status === 'satisfied' ? 'x' : ' '}] gate ${gate.id}: ${gate.label}${why}`;
+  }
+
   const why =
     gate.status === 'satisfied'
       ? ` (document ${gate.documentId ?? '?'})`
@@ -208,8 +220,11 @@ export function actionLines(projection: ActionProjection): string[] {
     for (const transition of finish.transitions) {
       lines.push(
         `Action: finish "${finish.step}" attempt ${finish.attempt}` +
-          (transition.result !== undefined ? ` --result ${transition.result}` : '') +
-          ` (${transition.id}${transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''}` +
+          (transition.result !== undefined && !transition.withoutResult
+            ? ` --result ${transition.result}`
+            : '') +
+          ` (${transition.id}${transition.escalates ? ', escalates to the Specification' : transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''}` +
+          `${transition.withoutResult && transition.result !== undefined ? `, or --result ${transition.result}` : ''}` +
           `${transition.feedback === 'required' ? ', feedback required' : ''}` +
           `${transition.unavailable ? `, unavailable: ${transition.unavailable}` : ''})`,
       );
@@ -223,8 +238,51 @@ export function actionLines(projection: ActionProjection): string[] {
         );
       }
 
+      lines.push(
+        ...(transition.openDecisions ?? []).map(
+          (decision) =>
+            `  open decision request ${decision.noteId}: ${decision.phase} "${decision.title}"`,
+        ),
+      );
+      if (transition.unavailable === 'decisions-open') {
+        lines.push(
+          '  hint: decide each one (notes decide), and let an agent carry it out and resolve it, or resolve or reject it yourself',
+        );
+      }
+
       lines.push(...(transition.gates ?? []).map((gate) => `  ${gateLine(gate)}`));
     }
+  }
+
+  // The decision-request facts (#328 S2): where a decision may return to, and who carries it out.
+  const decisions = projection.decisions;
+  if (decisions) {
+    lines.push(
+      `Decision checkpoints: ${
+        decisions.returns.length > 0
+          ? decisions.returns
+              .map((entry) => named({ id: entry.step, title: entry.title }))
+              .join(', ')
+          : 'none reached yet'
+      }`,
+      `Decisions carried out by: ${
+        decisions.executor.kind === 'step'
+          ? `step ${named({ id: decisions.executor.step, title: decisions.executor.title })}`
+          : `${
+              decisions.executor.held !== undefined
+                ? `no agent: ${named({ id: decisions.executor.held.step, title: decisions.executor.held.title })} ${
+                    decisions.executor.held.reason === 'awaiting-confirmation'
+                      ? 'waits for confirmation of its result'
+                      : 'is worked on by a person'
+                  }`
+                : `no workflow step${
+                    decisions.executor.until !== undefined
+                      ? ` before ${named({ id: decisions.executor.until.step, title: decisions.executor.until.title })}`
+                      : ''
+                  }`
+            }; carry decisions out in a session of the specification`
+      }`,
+    );
   }
 
   const { confirm, reject } = projection.actions;
@@ -245,7 +303,23 @@ export function actionLines(projection: ActionProjection): string[] {
     );
   }
 
-  if (confirm && !confirm.unavailable) {
+  // A suspension the agent proposed with unfinished work waits for the owner (#328): what Confirm
+  // commits, with its digest; Reject refuses it and the same attempt continues.
+  const held = projection.heldSuspension;
+  if (held) {
+    const shown = held.paths.slice(0, 10);
+    const more = held.count - shown.length;
+    lines.push(
+      `The agent proposes to suspend "${held.stepTitle}" (${held.transition.label ?? held.transition.id}) with unfinished work in ${String(held.count)} file${held.count === 1 ? '' : 's'}; nothing starts in this checkout until you decide:`,
+      ...shown.map((path) => `  ${path}`),
+      ...(more > 0 ? [`  and ${String(more)} more`] : []),
+      ...(held.feedback !== undefined ? [`Reason: ${held.feedback}`] : []),
+      `Action: confirm "${held.step}" attempt ${String(held.attempt)} --confirms-digest ${held.confirmsDigest} (commits the work as work in progress and suspends the step)`,
+      `Action: reject "${held.step}" attempt ${String(held.attempt)} --rejects-digest ${held.confirmsDigest} --feedback <text> (the same attempt continues with your reason)`,
+    );
+  }
+
+  if (confirm && !confirm.unavailable && !held) {
     // Confirm applies exactly what these lines show: the digest of it goes with the command.
     const digest =
       projection.position.kind === 'awaiting-confirmation'
@@ -254,7 +328,7 @@ export function actionLines(projection: ActionProjection): string[] {
     lines.push(`Action: confirm "${confirm.step}" attempt ${confirm.attempt}${digest}`);
   }
 
-  if (reject && !reject.unavailable) {
+  if (reject && !reject.unavailable && !held) {
     lines.push(`Action: reject "${reject.step}" attempt ${reject.attempt} --feedback <text>`);
   }
 
@@ -328,8 +402,8 @@ export function startLines(result: StartResult): string[] {
   ];
   for (const transition of context.finish.transitions) {
     lines.push(
-      `Finish with: ${transition.result !== undefined ? `--result ${transition.result}` : '(no result)'}` +
-        ` -> ${transition.id}${transition.targetTitle !== undefined ? ` (to ${transition.targetTitle})` : ''}` +
+      `Finish with: ${transition.result === undefined ? '(no result)' : transition.withoutResult ? `(no result) or --result ${transition.result}` : `--result ${transition.result}`}` +
+        ` -> ${transition.id}${transition.escalates ? ' (escalates to the Specification)' : transition.targetTitle !== undefined ? ` (to ${transition.targetTitle})` : ''}` +
         `${transition.feedback === 'required' ? ' (feedback required)' : ''}`,
     );
   }
@@ -384,6 +458,8 @@ function attemptCommitLines(
   if (commit.state === 'committed') {
     return [
       `${depth}Commit: ${commit.sha}${commit.byOwner ? ' (by the owner)' : ''}${
+        commit.suspended ? ' (work in progress, suspended)' : ''
+      }${
         commit.files === undefined
           ? ` (files: git show --stat ${commit.sha})`
           : commit.truncated
@@ -559,7 +635,9 @@ export function proposalLines(result: FinishProposalResult): string[] {
           `Changed files outside SpecFlow (${changes.source}): none; only SpecFlow's own files are committed.`,
         ]
       : [
-          `Changed files outside SpecFlow (${changes.source}), committed with this attempt:`,
+          result.escalates
+            ? `Changed files outside SpecFlow (${changes.source}), not committed now:`
+            : `Changed files outside SpecFlow (${changes.source}), committed with this attempt:`,
           ...shown.map((path) => `- ${path}`),
           ...(more > 0 ? [`- and ${String(more)} more (see --json)`] : []),
         ];
@@ -568,7 +646,17 @@ export function proposalLines(result: FinishProposalResult): string[] {
     `Proposal ${result.kind}: ${result.transition}.`,
     ...files,
     ...result.notices.map((notice) => `Note: ${notice.message}`),
-    'It is applied once this Turn ends; until then finishing again replaces it. Stop now, unless you change something and finish again.',
+    ...(result.escalates
+      ? [
+          'This result escalates: once this Turn ends the Task is suspended and escalated to the Specification instead of moving on.',
+          changes.gitEnabled && changes.paths.length > 0
+            ? 'With these changes nothing is committed yet: the step waits for the owner, who confirms the suspension (the work is then committed as work in progress) or rejects it (this same attempt then continues with the reason the owner gave).'
+            : 'Without changed files the suspension takes effect when this Turn ends.',
+          'Until then finishing again replaces it. Stop now, unless you change something and finish again.',
+        ]
+      : [
+          'It is applied once this Turn ends; until then finishing again replaces it. Stop now, unless you change something and finish again.',
+        ]),
   ];
 }
 
@@ -656,10 +744,18 @@ export function confirmLines(result: ConfirmAgentResultResult): string[] {
 
 /** `workflow reject`: back at the step, with the owner's feedback as its handoff. */
 export function rejectLines(result: RejectAgentResultResult): string[] {
+  // A rejected suspension (#328): nothing was committed and the same attempt continues.
+  if (result.continues) {
+    return [
+      `${result.replayed ? 'Already rejected' : 'Rejected'}: the agent's suspension of ${subjectLabel(result.subject)}; nothing was committed`,
+      `The agent's attempt ${result.continues.step}#${String(result.continues.attempt)} continues: your reason waits for its next Turn (Continue in the Runtime).`,
+    ];
+  }
+
   return [
     `${result.replayed ? 'Already rejected' : 'Rejected'}: ${subjectLabel(result.subject)}; the agent's work was committed with its attempt`,
     `Position: ${positionLine(result.position)}`,
-    `Next: ${continuationLine(result.continuation)}`,
+    ...(result.continuation ? [`Next: ${continuationLine(result.continuation)}`] : []),
     ...postActionLines(result.postActions),
   ];
 }

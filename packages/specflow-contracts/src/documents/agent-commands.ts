@@ -41,7 +41,8 @@ export interface AgentCommandEntry {
     | 'notes.resolve'
     | 'notes.reject'
     | 'notes.reopen'
-    | 'notes.retarget';
+    | 'notes.retarget'
+    | 'notes.escalate';
   /** The exact CLI form the brief shows (without the executable); absent: not shown in the brief. */
   readonly form?: (context: AgentFormContext) => string;
   readonly purpose?: string;
@@ -225,17 +226,17 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'notes.add',
     form: (c) =>
-      `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id>] [--ref <path[:line[-endLine]]>]`,
+      `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id> | --decision [--recommend-return <step>]] [--ref <path[:line[-endLine]]>]`,
     purpose:
-      'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about (default: the whole Specification).',
+      'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about, one that will still handle it: not cancelled, its work not finished (default: the whole Specification). --decision records it as a decision request for the owner (always about the whole Specification); --recommend-return names a checkpoint from `workflow actions` (decisions.returns).',
   },
   'notes resolve': {
     placement: 'brokered',
     operation: 'notes.resolve',
     form: (c) =>
-      `notes resolve ${c.specId} <note-id> --as (implemented | task-created | task-updated | already-addressed) (--reason <text> | --reason-file <file>) [--task <task-id>] [--ref <path[:line[-endLine]]>]`,
+      `notes resolve ${c.specId} <note-id> --as (implemented | task-created | task-updated | already-addressed) (--reason <text> | --reason-file <file>) [--task <task-id>] [--decision <decision-id>] [--ref <path[:line[-endLine]]>]`,
     purpose:
-      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it.',
+      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it. A decision request is resolved only after the owner decided it: --decision names the decision you carried out.',
   },
   'notes reject': {
     placement: 'brokered',
@@ -258,7 +259,15 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes edit ${c.specId} <note-id> (--target-task <task-id> | --specification) [--reason <text>]`,
     purpose:
-      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification.',
+      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification. A decision request cannot be moved.',
+  },
+  'notes escalate': {
+    placement: 'brokered',
+    operation: 'notes.escalate',
+    form: (c) =>
+      `notes escalate ${c.specId} <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]`,
+    purpose:
+      'Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. A Task attempt escalates only the notes about its Task.',
   },
   'workflow finish': {
     placement: 'brokered',
@@ -280,6 +289,13 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
 export const AGENT_NOTES_HANDLING_INSTRUCTIONS =
   'When working on a Specification or Task, process relevant open notes within your authorized scope. – If you implement a fix addressing a note, resolve the note with a description of the change and supporting evidence. – If you create or update a Task that explicitly covers a note, resolve the note and reference that Task. – If you verify that a note has already been addressed, resolve it with evidence. – Reject invalid or intentionally declined notes with an explicit reason, subject to owner approval boundaries. – Leave a note open only when it has not been addressed or transferred into an actionable Task. Do not leave addressed notes open. Record their resolution before finishing your workflow step. Note changes must follow the existing commit policy.';
 
+/**
+ * How an agent handles decision requests (#328 S2): the brief's "Handling agent notes" section of
+ * every attempt and `notes --help` add it after {@link AGENT_NOTES_HANDLING_INSTRUCTIONS}.
+ */
+export const AGENT_DECISION_REQUEST_INSTRUCTIONS =
+  'Decision requests. When you find something that needs the owner to change the approved Specification (scope, design, requirements or Tasks), record a decision request: `notes add <spec> --decision [--recommend-return <step>]` (always about the whole Specification), or turn an open note into one with `notes escalate <spec> <note-id> --reason … [--recommend-return <step>]`. The checkpoints you may recommend are listed in `workflow actions <spec>` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.';
+
 /** The agent note commands, in the order the brief and the `notes` help list them. */
 export const AGENT_NOTE_COMMANDS = [
   'notes list',
@@ -288,6 +304,7 @@ export const AGENT_NOTE_COMMANDS = [
   'notes reject',
   'notes reopen',
   'notes edit',
+  'notes escalate',
 ] as const;
 
 const pathsOf = (placement: AgentCommandPlacement): ReadonlySet<string> =>

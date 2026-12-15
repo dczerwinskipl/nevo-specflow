@@ -166,6 +166,8 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
         onOpenHistory={runtime.openHistory}
         onOpenWorkflow={runtime.openWorkflow}
         onOpenFeedback={runtime.openFeedback}
+        {...(runtime.openNotes ? { onOpenNotes: runtime.openNotes } : {})}
+        {...(runtime.noteHref ? { noteHref: runtime.noteHref } : {})}
         fallback={preparationShown ? <PreparationSection startSession={data.startSession} /> : null}
       />
     </div>

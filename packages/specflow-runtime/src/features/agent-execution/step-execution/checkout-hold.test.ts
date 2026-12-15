@@ -38,4 +38,25 @@ describe('the project hold', () => {
     });
     expect(await checkoutHoldOf(claims.slice(3), sources)).toBeUndefined();
   });
+
+  it("names a Session's own Turn (no attempt) as the Specification held by that Session", async () => {
+    const turn: HoldingClaim = { phase: 'dispatched', intent: { ownerId: 'session-adhoc' } };
+    const sources = {
+      journal: () => Promise.resolve(undefined),
+      title: () => Promise.resolve('Single sign-on'),
+    };
+
+    expect(await checkoutHoldOf([turn], sources)).toBeUndefined();
+    expect(
+      await checkoutHoldOf([turn], {
+        ...sources,
+        turnSubject: { kind: 'specification', specId: 'spec-1' },
+      }),
+    ).toEqual({
+      kind: 'agent-working',
+      subject: { specId: 'spec-1', title: 'Single sign-on' },
+      sessionId: 'session-adhoc',
+      sessionTurn: true,
+    });
+  });
 });

@@ -215,10 +215,10 @@ Every message says what the agent can do and never carries the capability or an 
 
 Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
-| Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                      |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`                                                                                                                                                     |
-| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget` (a Task subject: notes about its Task) |
+| Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate`                                                                                                                                                     |
+| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate` (a Task subject: notes about its Task) |
 
 **Task scope** ([ADR 0026](../decisions/0026-agent-step-execution.md#scope-of-an-attempt), issue
 360). A Task subject's attempt may change its Task's main document `task.md` (the Task's scope, the
@@ -289,6 +289,18 @@ ad-hoc Turn change any note of the Specification. A Task resolution's `taskId` i
 subject, so the broker does not judge it as one. Events are committed like notes: an attempt's with
 its attempt commit, an ad-hoc Turn's by the commit policy (its result carries `commit`).
 
+**Decision requests** ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)).
+`notes.add` with `decision` (`{recommendedReturn?}`) records a decision request: the note and its
+`escalate` event in one change, about the whole Specification (a `targetTaskId` with it is
+`WORKFLOW_INPUT_INVALID`). `notes.escalate` (`{noteId, reason, recommendedReturn?}`) turns an open
+note into one, in the scope of `notes.add` (a Task subject's attempt: a note about its Task). A
+recommended return must be one of the run's `decisions.returns`. There is no `notes.decide` for an
+agent: the broker refuses it, and an agent's resolve, reject or reopen of a request that waits for
+the owner is `WORKFLOW_OWNER_DECISION_REQUIRED`. After the owner decided, a Specification-subject
+attempt or an ad-hoc Turn resolves it naming the decision (`decision`: the `decide` event id; a
+replaced or conflicting one is refused); a Task subject's attempt cannot, since a decision request is
+never about its Task. A decision request grants no other right.
+
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent
 edits, removes and rewrites the documents of only the drafts its step produced, in any attempt of
 the step (a later attempt reworks them after a review). The broker asks the Engine
@@ -340,6 +352,7 @@ for a `content: non-baseline` gate, that a Task only the `--tasks-file` creates 
 `header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
 `previous-attempt`, `task-context`,
 `documents`, `document-registration`, `task-types`, `tasks`, `notes`, `notes-handling`,
+`decision-requests`,
 `repository-instructions`,
 `repository-knowledge`, `operations-allowed`, `operations-syntax`, `finishing`, `draft-tasks`,
 `rules`; the request appends `owner-answers` and `owner-messages`). Only `header` and
@@ -374,6 +387,18 @@ an earlier agent attempt of this run resolved or rejected, each with its origina
 may resolve and reject notes and `notes` is present. `finishing` adds one line counting the open
 notes in scope; it is a reminder, not a gate. Ad-hoc Turns get no brief: `nevo-specflow notes
 --help` carries the same instructions and forms.
+
+**Decision requests (#328 S2).** In `notes`, a decision request carries a marker: while it waits for
+the owner, `[decision request · waits for the owner · recommended return: …] Leave it open; do not
+work around it.` (and when two decisions conflict, that neither applies); once decided,
+`[decision request · owner decided <date>: in place | returned to <step> · decision <id>]` with the
+owner's instruction, fenced like the note. `decision-requests` holds
+`AGENT_DECISION_REQUEST_INSTRUCTIONS` verbatim (when to record one, the forms, never to settle one
+that waits for the owner, carry out a decision then resolve with `--decision`, no extra rights) for
+every attempt whose scope has `notes.add`. `finishing` adds one line counting the open decision
+requests and whether they block this step's completing transition. The incremental brief resends
+`notes` after a `decide`, so the agent that carries a decision out finds its instruction in its next
+Turn.
 
 **Nothing cut silently.** The handoff is rendered as fields (from step, result, transition,
 artifacts, feedback), never raw JSON. Its feedback is never cut (its budget is the stored feedback
@@ -560,7 +585,12 @@ Specification, or another Specification bound to the same checkout. An agent in 
 (another Specification's worktree) never holds it
 ([ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The Runtime derives it
 in `decorate` from the unsettled execution claims of the subject's checkout that carry an attempt
-and the attempt's journal, without Git.
+and the attempt's journal, without Git. A Session's own Turn has no attempt: when no attempt holds
+the checkout, the Specification's projection names that Turn instead (`sessionTurn: true`, the
+claim's Session), even on the Specification's own projection, so owner writes that the Turn would
+block show BUSY before they are submitted. The claim names only the Session, not the Specification
+the Turn works on (a checkout may be shared), so `subject` is the Specification read and clients
+name only the Session, never that subject as the Turn's work.
 
 ## Provider permissions (D20)
 

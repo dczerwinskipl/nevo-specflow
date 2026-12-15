@@ -47,6 +47,11 @@ export interface SessionStartSource {
   /** The Task the Session is created for (started from that Task's Sessions): the form says so. */
   forTask?: { readonly title: string };
   /**
+   * What the Session is started for, said before Start (a decision to carry out): its first message
+   * is prepared in the Composer once it opens, and the owner sends it.
+   */
+  purpose?: string;
+  /**
    * Starts the Session with what was chosen. Resolves with its id once it exists, and with what the
    * request actually carried (`sent`; a kept request is resent unchanged, whatever the form holds
    * now). `association` is the Session's association as the start established it: it seeds the

@@ -1,8 +1,9 @@
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type {
   AgentOption,
+  DocumentGateStatus,
   ExitBlocker,
-  GateStatus,
+  NotesGateStatus,
   WorkflowActionProjection,
   WorkflowActor,
 } from '@nevo/specflow-contracts/workflow';
@@ -111,7 +112,7 @@ function lifecycle(started: boolean, held = false): NonNullable<WorkflowActionPr
   };
 }
 
-const findingsGate = (met: boolean): GateStatus => ({
+const findingsGate = (met: boolean): DocumentGateStatus => ({
   id: 'findings',
   type: 'document',
   label: 'A findings document',
@@ -798,7 +799,7 @@ export const BREAKDOWN_DRAFTS = [
  * specification-standard workflow declares it): unmet while the first `failing` drafts hold only
  * their initial content; met with none.
  */
-export function draftsGate(failing: number): GateStatus {
+export function draftsGate(failing: number): DocumentGateStatus {
   const drafts = BREAKDOWN_DRAFTS.slice(0, failing).map((draft) => ({
     ...draft,
     documentId: 'task',
@@ -824,7 +825,7 @@ export function draftsGate(failing: number): GateStatus {
  * The Task scope gate of `drafts` drafts where only the last one still holds its initial content:
  * the others have their scope (the Finish dialog's "untick the failing draft" case).
  */
-export function lastDraftFails(drafts: number): GateStatus {
+export function lastDraftFails(drafts: number): DocumentGateStatus {
   const gate = draftsGate(drafts);
 
   return { ...gate, reason: 'content-baseline', drafts: gate.drafts!.slice(drafts - 1) };
@@ -837,7 +838,7 @@ export function lastDraftFails(drafts: number): GateStatus {
  * document with a Verification section, past its initial content. Of the first `failing` drafts,
  * the first has no such document yet and the others hold one at its initial content.
  */
-export function testPlanDraftsGate(failing: number): GateStatus {
+export function testPlanDraftsGate(failing: number): DocumentGateStatus {
   const drafts = BREAKDOWN_DRAFTS.slice(0, failing).map((draft, index) =>
     index === 0
       ? { ...draft, reason: 'no-document' as const }
@@ -856,6 +857,51 @@ export function testPlanDraftsGate(failing: number): GateStatus {
     scope: { kind: 'drafts', specId: SPEC },
     ...(drafts.length > 0
       ? { status: 'unsatisfied', reason: drafts[0]!.reason, drafts }
+      : { status: 'satisfied' }),
+  };
+}
+
+/** Open agent notes a `notes` gate names, oldest first (the first fell back from a cancelled Task). */
+const OPEN_SPECIFICATION_NOTES = [
+  {
+    noteId: '3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b',
+    kind: 'issue' as const,
+    title: 'SAML metadata is fetched over plain HTTP',
+    fallback: {
+      reason: 'task-cancelled' as const,
+      taskId: 'T-06',
+      taskTitle: 'SAML fallback for legacy tenants',
+    },
+  },
+  {
+    noteId: '6b7c8d9e-0f1a-4b2c-8d3e-4f5a6b7c8d9e',
+    kind: 'idea' as const,
+    title: 'Show the identity provider’s name on the sign-in button',
+  },
+  {
+    noteId: '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d',
+    kind: 'idea' as const,
+    title: 'Share one token refresh helper between the web and CLI clients',
+  },
+];
+
+/**
+ * The breakdown's exit gate on the notes about the whole Specification (`type: notes`, `scope:
+ * specification`, as the specification-standard workflow declares it; no declared label): unmet
+ * while `open` notes are open, the first of them about a cancelled Task; met with none.
+ */
+export function specificationNotesGate(open: number): NotesGateStatus {
+  const notes = OPEN_SPECIFICATION_NOTES.slice(0, open);
+
+  return {
+    id: 'specification-notes',
+    type: 'notes',
+    label: 'No agent note about the whole Specification is open',
+    labelDeclared: false,
+    noteScope: 'specification',
+    scope: { kind: 'specification', specId: SPEC },
+    ...(notes.length > 0
+      ? { status: 'unsatisfied', openCount: notes.length, notes }
       : { status: 'satisfied' }),
   };
 }
@@ -881,7 +927,7 @@ export function ownedBreakdownDrafts(owned: number) {
 export function breakdownWithDraftsGate(
   failing: number,
   owned = Math.max(failing, 2),
-  gateOf: (failing: number) => GateStatus = draftsGate,
+  gateOf: (failing: number) => DocumentGateStatus = draftsGate,
 ): WorkflowActionProjection {
   const gate = gateOf(failing);
 

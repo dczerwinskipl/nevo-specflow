@@ -11,6 +11,7 @@ import {
   AGENT_DIRTY_PATH_LENGTH_MAX,
   isAttemptJournalSettled,
   isAttemptResolved,
+  type AgentAttemptJournal,
   type AgentPostActionOutcome,
   type AgentPostActionRecord,
 } from '../journal/model';
@@ -203,7 +204,7 @@ async function runSelectedNow(
  * last Turn's claim is not settled yet. What each action reported is returned.
  *
  * Called by the finalize after its section, and by recovery for every ended attempt whose post
- * actions a crash left pending ({@link recoverAgentAttempts}).
+ * actions a crash left pending ({@link recoverAgentPostActions}).
  */
 export function runAgentPostActions(
   dependencies: AgentAttemptDependencies,
@@ -242,20 +243,49 @@ export interface AgentAttemptRecovery {
 }
 
 /**
+ * A recovery of one journal that another capability owns (a held suspension's interrupted Confirm):
+ * `undefined` when it is not one of its journals, else what it ran. Passed in by
+ * `../recovery.ts`, so this module never depends on the capabilities built on it.
+ */
+export type AgentJournalRecovery = (
+  journal: AgentAttemptJournal,
+) => Promise<readonly PostActionResult[]> | undefined;
+
+/**
  * Startup and reconcile recovery of the attempts' own work: resumes the post actions every ended
  * attempt left pending (a crash after its finalize section) and settles its journal. An attempt
  * whose Turn has not been finalized, or whose finalize section a crash interrupted (its claim is
  * still held), is not touched: only the Runtime holds the native-stop evidence that
  * `finalizeAgentAttempt` needs, and it runs that same operation again. A failed post action waits for
  * the owner's retry. One attempt or journal that fails is reported and does not stop the others.
+ * A journal `owned` recovers (it returns a promise for it) is recovered by it instead.
  */
-export async function recoverAgentAttempts(
+export async function recoverAgentPostActions(
   dependencies: AgentAttemptDependencies,
+  owned: AgentJournalRecovery = () => undefined,
 ): Promise<AgentAttemptRecovery> {
   const listing = await dependencies.journal.listActive();
   const recovered: AgentAttemptRecovery['recovered'][number][] = [];
   const failed: AgentAttemptRecovery['failed'][number][] = [];
   for (const journal of listing.journals) {
+    const recovery = owned(journal);
+    if (recovery !== undefined) {
+      try {
+        recovered.push({ attemptId: journal.operationId, postActions: await recovery });
+      } catch (error) {
+        failed.push({
+          attemptId: journal.operationId,
+          code:
+            error instanceof Error && 'code' in error && typeof error.code === 'string'
+              ? error.code
+              : 'RECOVERY_FAILED',
+          message: error instanceof Error ? error.message : 'Recovery failed.',
+        });
+      }
+
+      continue;
+    }
+
     // Pending post actions to resume, or an ended attempt with nothing left whose journal a crash
     // left in the active directory; a failed action alone waits for the owner.
     const pending = (journal.postActions ?? []).some((action) => action.state === 'pending');

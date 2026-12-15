@@ -17,8 +17,8 @@ import { applicationLocationHeader } from '../../../app/navigation/ApplicationLo
  * its progress page alike). It uses the Focused frame (`fit="bounded"`), the same frame as the
  * Specifications list, so moving between them changes nothing. Inside it every state keeps one
  * reading column (`content-form`), left-aligned, so submitting the form never makes the page jump.
- * Only the two forms (`columns`) may use the frame's width: from a 992 px form column they lay out
- * two columns (`createFormColumns`); below it they keep the same reading column.
+ * Only the two forms (`columns`) may use the wider form measure for their independent sections
+ * and local responsive splits.
  */
 export function CreateShell({
   specId,
@@ -44,8 +44,8 @@ export function CreateShell({
    */
   footer?: ReactNode;
   /**
-   * The content lays out its own columns from the frame's width (the Create forms); the footer
-   * follows the same threshold, so its button ends on the form's edge. Every other state, the
+   * The Create forms lay out their own sections within the wider measure; the footer
+   * uses the same measure, so its button ends on the form's edge. Every other state, the
    * progress page included, stays at `content-form`.
    */
   columns?: boolean;

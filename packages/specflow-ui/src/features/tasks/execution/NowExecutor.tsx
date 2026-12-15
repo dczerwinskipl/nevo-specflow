@@ -25,6 +25,7 @@ export function NowExecutor({
   sessionLabel,
   sessionInMenu = false,
   actions,
+  commands: own = [],
   stop,
   primary,
   subject,
@@ -45,6 +46,11 @@ export function NowExecutor({
   readonly sessionInMenu?: boolean;
   /** The decisions of this state (Confirm and Reject, Resume agent and Take over…), `sm` buttons. */
   readonly actions?: ReactNode;
+  /**
+   * The decisions of this state as row commands: the leading one a button (the page's primary when
+   * `primary`), the others in the row's `⋯` before the Session (owner, 2026-12-15 round 4).
+   */
+  readonly commands?: readonly RowCommand[];
   /** Stop agent, in the row's `⋯`. */
   readonly stop?: {
     readonly onPress: () => void;
@@ -76,6 +82,7 @@ export function NowExecutor({
         ]
       : [];
   const commands: RowCommand[] = [
+    ...own,
     ...session,
     ...(stop
       ? [

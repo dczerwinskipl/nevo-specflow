@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { CircleStop } from 'lucide-react';
+import { ArrowLeftRight, CircleStop } from 'lucide-react';
 import { Button, InlineNote, Typography } from '@nevo/ui';
 import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import type {
@@ -55,6 +55,10 @@ import { NowExecutor } from '../NowExecutor';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { stopCauseText } from './stopCause';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
+import { productIcons } from '../../../../shared/product-icons';
+import type { RowCommand } from '../now/TaskWorkRow';
+import { interruptUnavailableHint, limitHint, stoppedLead, useExhaustedLimit } from './switchAgent';
+import { useSwitchAgentDialog, type SwitchRequest } from './SwitchAgentDialog';
 
 const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
 const STRONG = 'font-medium text-content-primary';
@@ -232,7 +236,23 @@ export function useAgentAttemptNow(input: {
   readonly links: NowLinks;
 }): AgentNow | undefined {
   const { t } = useTranslation();
-  const now = useAgentAttemptNowParts(input);
+  // Switch agent… outlives the stopped state that opens it (its interrupt ends that state).
+  const switching = useSwitchAgentDialog(input.subject);
+  const parts = useAgentAttemptNowParts({ ...input, openSwitch: switching.open });
+  const now =
+    switching.dialog && parts
+      ? {
+          ...parts,
+          dialogs: (
+            <>
+              {parts.dialogs}
+              {switching.dialog}
+            </>
+          ),
+        }
+      : switching.dialog
+        ? { note: null, keepsMenu: true, showHandoff: true, dialogs: switching.dialog }
+        : parts;
   // The Last hand-off keeps the commit of the attempt that handed over, also while the next step
   // runs: one line in every state ("Work committed · 4bd0b9e").
   const handoffCommit = commitLine(t, useFinishedAttemptCommit(input.subject, input.projection));
@@ -250,11 +270,13 @@ function useAgentAttemptNowParts({
   projection,
   links,
   headingId,
+  openSwitch,
 }: {
   readonly headingId: string;
   readonly subject: WorkflowSubjectRef;
   readonly projection: WorkflowActionProjection;
   readonly links: NowLinks;
+  readonly openSwitch: (request: SwitchRequest) => void;
 }): AgentNow | undefined {
   const { position, agentAttempt: view, actions } = projection;
   // A stale page changes nothing: Stop, Continue, Take over and Check outcome wait for a read (F6).
@@ -275,6 +297,8 @@ function useAgentAttemptNowParts({
   const checkAgain = useCheckContinueAgain(commands);
   const titles = useAgentTitles(subject.specId);
   const sessionFacts = useSessionFacts(subject.specId, view?.sessionId ?? '');
+  // A stop at the provider's limit: whether that limit is still exhausted now (the picker's reading).
+  const exhausted = useExhaustedLimit(subject.specId, view?.turn.end, view?.provider, now);
   // Task titles for the kept documents ("Kept so far: Sign-in screen: task.md"): the Tasks of the
   // Specification, and the drafts this attempt produced.
   const { specificationApi } = useAppServices();
@@ -485,6 +509,100 @@ function useAgentAttemptNowParts({
       dialogs: confirmation.dialog,
       keepsMenu: true,
       showHandoff: false,
+    };
+  }
+
+  // The owner interrupted the step's last attempt (ADR 0036): the step waits, ready to continue, and
+  // Run with agent (the Now's own primary) continues it in a new Session once its work is committed.
+  const interruptedAttempt = projection.interrupted;
+  if (
+    interruptedAttempt &&
+    position.kind !== 'active' &&
+    position.kind !== 'awaiting-confirmation'
+  ) {
+    const { commit } = interruptedAttempt;
+    const by = agentNameParts(
+      agentOf(interruptedAttempt.provider, '', interruptedAttempt.model),
+    ).provider;
+    const sha = commit.sha?.slice(0, 7) ?? '';
+    const workLine =
+      commit.state === 'committed' && commit.by === 'owner' ? (
+        <Trans
+          i18nKey="switchAgent.ready.committedByOwner"
+          values={{ sha }}
+          components={{ code: CODE }}
+        />
+      ) : commit.state === 'committed' ? (
+        commit.files !== undefined ? (
+          <Trans
+            i18nKey="switchAgent.ready.committed"
+            values={{ sha, count: commit.files }}
+            components={{ code: CODE }}
+          />
+        ) : (
+          <Trans
+            i18nKey="switchAgent.ready.committedNoCount"
+            values={{ sha }}
+            components={{ code: CODE }}
+          />
+        )
+      ) : commit.state === 'pending' ? (
+        t('switchAgent.ready.pending')
+      ) : commit.state === 'failed' ? (
+        <Trans
+          i18nKey="switchAgent.ready.commitFailed"
+          values={{ code: commit.code ?? '' }}
+          components={{ code: CODE }}
+        />
+      ) : (
+        t('switchAgent.ready.none')
+      );
+
+    return {
+      note: (
+        <div className="grid gap-2" data-now-interrupted={commit.state}>
+          <InlineNote
+            tone={commit.state === 'failed' ? 'danger' : 'info'}
+            icon={commit.state === 'pending' ? 'loader' : productIcons.commit}
+            {...(commit.state === 'failed' ? { role: 'alert' } : {})}
+          >
+            <span className={STRONG}>
+              {t('switchAgent.ready.title', { attempt: interruptedAttempt.attempt, agent: by })}
+            </span>{' '}
+            {workLine}{' '}
+            {commit.state === 'failed' || commit.state === 'pending'
+              ? t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
+              : t('switchAgent.ready.next')}
+          </InlineNote>
+          {/* Retry commit, from the shared commit note of the attempt that holds the workflow. */}
+          {commit.state !== 'failed' ? null : held ? (
+            heldNote
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                leadingIcon={productIcons.commit}
+                onClick={() =>
+                  commands.retryCommit.mutate({
+                    step: interruptedAttempt.step,
+                    attempt: interruptedAttempt.attempt,
+                  })
+                }
+                disabled={commands.retryCommit.isPending || stale}
+                {...staleReason}
+                aria-busy={commands.retryCommit.isPending}
+              >
+                {t('switchAgent.ready.retryCommit')}
+              </Button>
+            </div>
+          )}
+          {commands.retryCommit.isError ? (
+            <WorkflowRefusalAlert error={commands.retryCommit.error} />
+          ) : null}
+        </div>
+      ),
+      keepsMenu: true,
+      showHandoff: true,
     };
   }
 
@@ -750,61 +868,108 @@ function useAgentAttemptNowParts({
         </Typography>
       ) : null;
     const canTakeOver = view.takeOver.kind === 'available';
-
-    const resume = applying ? null : (
-      <Button
-        size="sm"
-        // Play: the agent resumes (as every agent start and resume).
-        leadingIcon="circle-play"
-        onClick={() => {
-          // A missing Turn is retried as it was; a Continue asks for an optional note first.
-          if (missing) {
-            commands.continueAttempt.mutate(sent);
-          } else {
-            commands.continueAttempt.reset();
-            setContinuingWithNote(true);
+    // The one button follows what can run now (owner, 2026-12-15 round 4): Resume agent unless it
+    // is blocked (the limit is still exhausted, or the resume was refused); then Switch agent….
+    const resumeRefused = shownRefusal !== undefined;
+    const limitBlocks = !missing && exhausted !== undefined;
+    const lead = applying
+      ? undefined
+      : missing
+        ? 'resume'
+        : stoppedLead({ resumeBlocked: resumeRefused || limitBlocks, interrupt: view.interrupt });
+    const agentName = agentNameParts(agentOf(view.provider, view.sessionId, view.model));
+    const switchRequest: SwitchRequest = {
+      step: view.step,
+      stepTitle,
+      attempt: view.attempt,
+      attemptId: view.attemptId,
+      agent: [agentName.provider, agentName.model].filter(Boolean).join(' · '),
+      provider: view.provider,
+      ...(stopped ? { cause: stopped.text } : {}),
+      providerBlocked: limitBlocks,
+    };
+    const resumeCommand: RowCommand | undefined =
+      applying || (resumeRefused && lead !== 'resume')
+        ? undefined
+        : {
+            id: 'resume',
+            label: continuing
+              ? t('workflowExecution.agent.submitting')
+              : missing
+                ? t('workflowExecution.agentAttempt.retryStart')
+                : t('workflowExecution.agentAttempt.continue'),
+            // Play: the agent resumes (as every agent start and resume).
+            icon: 'circle-play',
+            onPress: () => {
+              // A missing Turn is retried as it was; a Continue asks for an optional note first.
+              if (missing) {
+                commands.continueAttempt.mutate(sent);
+              } else {
+                commands.continueAttempt.reset();
+                setContinuingWithNote(true);
+              }
+            },
+            act: true,
+            disabled: resumeRefused || limitBlocks,
+            busy: continuing,
+            ...(limitBlocks
+              ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
+              : {}),
+            ...(lead === 'resume' ? {} : { inMenu: true }),
+          };
+    const switchCommand: RowCommand | undefined = applying
+      ? undefined
+      : {
+          id: 'switch',
+          label: t('switchAgent.action'),
+          icon: ArrowLeftRight,
+          onPress: () => openSwitch(switchRequest),
+          act: true,
+          ...(view.interrupt.kind === 'unavailable'
+            ? { disabled: true, hint: interruptUnavailableHint(t, view.interrupt.reason) }
+            : {}),
+          ...(lead === 'switch' ? {} : { inMenu: true }),
+        };
+    const checkAgainCommand: RowCommand | undefined =
+      resumeRefused && lead !== 'resume'
+        ? {
+            id: 'check-again',
+            label: t('workflowExecution.agent.checkAgain'),
+            icon: 'refresh',
+            onPress: checkAgain.check,
+            act: true,
+            busy: checkAgain.checking,
+            inMenu: true,
           }
-        }}
-        // A shown refusal (the projection's or the one a Continue answered with) disables it.
-        {...(stale ? { variant: 'secondary' as const, ...staleReason } : {})}
-        disabled={shownRefusal !== undefined || continuing || stale}
-        aria-busy={continuing}
-      >
-        {continuing
-          ? t('workflowExecution.agent.submitting')
-          : missing
-            ? t('workflowExecution.agentAttempt.retryStart')
-            : t('workflowExecution.agentAttempt.continue')}
-      </Button>
+        : undefined;
+    const takeOverCommand: RowCommand | undefined = canTakeOver
+      ? {
+          id: 'take-over',
+          label: t('workflowExecution.agentAttempt.takeOver'),
+          icon: productIcons.ownerWorking,
+          onPress: () => setTakingOver(true),
+          act: true,
+          inMenu: true,
+        }
+      : undefined;
+    const leading = [resumeCommand, switchCommand].find(
+      (command) => command !== undefined && command.inMenu !== true,
     );
-    const takeOver = canTakeOver ? (
-      <Button
-        size="sm"
-        variant="secondary"
-        onClick={() => setTakingOver(true)}
-        disabled={stale}
-        {...staleReason}
-      >
-        {t('workflowExecution.agentAttempt.takeOver')}
-      </Button>
-    ) : null;
+    const rowCommands = [
+      leading,
+      ...[resumeCommand, switchCommand].filter((command) => command !== leading),
+      checkAgainCommand,
+      takeOverCommand,
+    ].filter((command): command is RowCommand => command !== undefined);
 
     return {
-      // Resume agent (or Retry start) and Take over… lead the row; the Session is its `⋯`. While
-      // the result is applied, the row is the working agent's: Open session.
+      // One button: Resume agent, or Switch agent… while resuming is blocked; the other legal
+      // decisions and the Session in the row's `⋯`. While the result is applied, the row is the
+      // working agent's: Open session.
       executor: row(rowState, rowAt, view, {
-        ...(resume || takeOver
-          ? {
-              actions: (
-                <>
-                  {resume}
-                  {takeOver}
-                </>
-              ),
-            }
-          : {}),
+        commands: rowCommands,
         sessionInMenu: !applying,
-        primary: applying,
+        primary: applying || leading !== undefined,
       }),
       note: (
         <div className="grid gap-2">
@@ -823,8 +988,10 @@ function useAgentAttemptNowParts({
               refusal={shownRefusal}
               specId={subject.specId}
               step={stepTitle}
-              onCheckAgain={checkAgain.check}
-              checking={checkAgain.checking}
+              // Check again is the row's `⋯` item while Switch agent… leads.
+              {...(checkAgainCommand
+                ? {}
+                : { onCheckAgain: checkAgain.check, checking: checkAgain.checking })}
             />
           ) : null}
           {kept}

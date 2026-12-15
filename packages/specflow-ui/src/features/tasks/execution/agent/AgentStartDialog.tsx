@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
@@ -22,12 +22,20 @@ import type {
   SessionSelection,
 } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
+import { invalidateAfterTaskChange } from '../../authoring/queries';
+import { message } from '../../../../i18n/message';
+import { useAgentNotes } from '../../../notes';
+import { useRequestKey } from './useAgentAttemptCommands';
+import { notesResolvedBy, type SwitchFrom } from './switchAgent';
+import { SwitchConsequence, SwitchDetails, SwitchState } from './SwitchAgentParts';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import {
   agentCanStart,
   restoreProviderDraft,
   startCatalogueFromProviders,
+  startableAgents,
   useProviderDrafts,
+  type StartCatalogue,
 } from '../../../sessions';
 import { focusInitial } from '../focusInitial';
 import type { WorkflowSubjectRef } from '../api';
@@ -89,6 +97,13 @@ export interface AgentStartDialogProps {
   readonly knownReuse?: readonly SessionReuseOption[] | undefined;
   /** The Session the owner opened the dialog from: the one "Continue here" names. */
   readonly viewedSessionId?: string | undefined;
+  /**
+   * Switch agent… (ADR 0036): the stopped attempt A that ends `interrupted`, its work committed as
+   * work in progress, before the agent picked here starts the step's next attempt in a new Session.
+   * The dialog reads the interrupt's check (not the start's) when it opens; the interrupt and the
+   * start are two operations, and a start that fails after the interrupt leaves A's work committed.
+   */
+  readonly switchFrom?: SwitchFrom | undefined;
 }
 
 /** A new Session's agent: chosen, or none yet (the role's settings name none and nothing runs). */
@@ -135,6 +150,30 @@ function offeredReuse(
   return [...offered, { ...seen, available: false }];
 }
 
+/** A's provider, while its limit is still exhausted: shown unavailable, with the limit as why. */
+function markBlockedProvider(
+  catalogue: StartCatalogue,
+  blocked: SwitchFrom | undefined,
+): StartCatalogue {
+  if (!blocked) {
+    return catalogue;
+  }
+
+  return {
+    ...catalogue,
+    providers: catalogue.providers.map((provider) =>
+      provider.id === blocked.provider
+        ? {
+            ...provider,
+            available: false,
+            status: message('switchAgent.dialog.limitStatus'),
+            ...(blocked.cause ? { reason: blocked.cause } : {}),
+          }
+        : provider,
+    ),
+  };
+}
+
 /**
  * Run with agent (or Hand to agent, from the owner's own attempt): what happens, what blocks the start (read from the Runtime when the dialog opens,
  * before anything is sent), the Session the attempt runs in and the commit disclosure. The footer is
@@ -154,10 +193,67 @@ export function AgentStartDialog({
   initialSession,
   knownReuse,
   viewedSessionId,
+  switchFrom,
 }: AgentStartDialogProps) {
   const { t } = useTranslation();
-  const { managedSessionsApi, specificationApi, operationsApi } = useAppServices();
-  const { check, start, progressUrl } = useAgentStart(subject, step.id, open, handOver, intent);
+  const { managedSessionsApi, specificationApi, operationsApi, workflowExecutionApi } =
+    useAppServices();
+  const queryClient = useQueryClient();
+  const switching = switchFrom !== undefined;
+  const { check, start, progressUrl } = useAgentStart(
+    subject,
+    step.id,
+    open && !switching,
+    handOver,
+    intent,
+  );
+  const target: WorkflowSubjectRef =
+    subject.taskId === undefined
+      ? { specId: subject.specId }
+      : { specId: subject.specId, taskId: subject.taskId };
+  // Switch agent…: the interrupt of attempt A, then the start of the step's next attempt.
+  const interruptKey = useRequestKey();
+  const interrupt = useMutation({
+    mutationFn: (request: { readonly work: 'none' | 'commit'; readonly digest: string }) => {
+      const sent = {
+        step: switchFrom?.step ?? step.id,
+        attempt: switchFrom?.attempt ?? 0,
+        work: request.work,
+        interruptsDigest: request.digest,
+      };
+
+      return workflowExecutionApi.interruptAgentExecution(target, {
+        requestId: interruptKey.next(sent),
+        ...sent,
+      });
+    },
+    onSettled: (_result, error) => interruptKey.settled(error ?? undefined),
+  });
+  const interrupted = interrupt.isSuccess;
+  const interruptCheck = useQuery({
+    queryKey: [
+      'workflow',
+      'interrupt-check',
+      subject.specId,
+      subject.taskId ?? null,
+      switchFrom?.step ?? null,
+      switchFrom?.attempt ?? null,
+    ],
+    queryFn: ({ signal }) =>
+      workflowExecutionApi.checkAgentInterrupt(
+        target,
+        { step: switchFrom!.step, attempt: switchFrom!.attempt },
+        signal,
+      ),
+    // Read when the dialog opens; once A ended, what it showed stays as it was.
+    enabled: open && switching && !interrupted && !interrupt.isPending,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const interruptOption = interruptCheck.data?.interrupt;
+  const successor = interruptCheck.data?.successor;
   // What the start is doing while it runs: the Runtime's stages, not a bare "Starting…".
   const startProgress = useOperationProgress({
     api: operationsApi,
@@ -199,9 +295,13 @@ export function AgentStartDialog({
         submitting: t('workflowExecution.agent.submitting'),
       };
   const [chosen, setChosen] = useState<FreshChoice | undefined>(initialChoice);
+  const notes = useAgentNotes(subject.specId);
+  const resolvedNotes =
+    switchFrom?.attemptId !== undefined ? notesResolvedBy(notes.entries, switchFrom.attemptId) : [];
 
   const refusedOption = start.isError ? optionOfRefusal(start.error) : undefined;
-  const option: AgentOption | undefined = refusedOption ?? check.data?.agent;
+  const option: AgentOption | undefined =
+    refusedOption ?? (switching ? successor?.agent : check.data?.agent);
   const launch = option?.launch;
   const archetypeName = archetypeTitle(launch?.archetype ?? archetype ?? '');
   // The Runtime names no role when it knows no agent for the step: the copy then says "an agent".
@@ -215,7 +315,8 @@ export function AgentStartDialog({
   // the active attempt has no choice (its own Session).
   const [pickedSession, setPickedSession] = useState<SessionSelection | undefined>(initialSession);
   const sessionLabelId = useId();
-  const sessionOptions = option?.session;
+  // A continuation always runs in a new Session (Session reuse is not offered to it).
+  const sessionOptions = switching ? undefined : option?.session;
   // Each Session to continue as last seen (the opener's, then every check's): a chosen one the
   // Runtime stops listing keeps its own agent and title, never the new Session's.
   const seenReuse = useRef(
@@ -259,7 +360,10 @@ export function AgentStartDialog({
   const catalogue: AgentCatalogue = providers.data
     ? {
         status: 'ready',
-        catalogue: startCatalogueFromProviders(providers.data.items),
+        catalogue: markBlockedProvider(
+          startCatalogueFromProviders(providers.data.items),
+          switchFrom?.providerBlocked ? switchFrom : undefined,
+        ),
         providers: providers.data.items,
         limits: {
           queryKey: [{ specId: subject.specId }],
@@ -283,15 +387,25 @@ export function AgentStartDialog({
         )
       : undefined;
   const launchEffort = carried ?? launch?.effort;
+  // Switch agent… while A's provider cannot run: another agent that can start is preselected, with
+  // why (round 2 Q14); the owner may still pick any agent.
+  const alternative =
+    switchFrom?.providerBlocked &&
+    launch?.provider === switchFrom.provider &&
+    catalogue.status === 'ready'
+      ? startableAgents(catalogue.catalogue).find((provider) => provider.id !== switchFrom.provider)
+      : undefined;
   const choice: FreshChoice =
     chosen ??
-    (launch
-      ? {
-          providerId: launch.provider,
-          modelId: launch.model,
-          ...(launchEffort ? { effort: launchEffort } : {}),
-        }
-      : { providerId: '', modelId: '' });
+    (alternative
+      ? { providerId: alternative.id, modelId: alternative.models[0]?.id ?? '' }
+      : launch
+        ? {
+            providerId: launch.provider,
+            modelId: launch.model,
+            ...(launchEffort ? { effort: launchEffort } : {}),
+          }
+        : { providerId: '', modelId: '' });
   const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
     catalogue.status === 'ready'
       ? restoreProviderDraft(
@@ -373,6 +487,12 @@ export function AgentStartDialog({
       : !modelUnassigned &&
         !agentUnassigned &&
         ((option?.kind === 'available' && chosenReady) || (pickable && chosenReady)));
+  const switchReady =
+    !switching ||
+    interrupted ||
+    (interruptOption?.kind === 'available' && !interrupt.isPending && !interrupt.isError);
+  const successorBlocked =
+    switching && (option?.kind === 'unavailable' || (successor?.blockers?.length ?? 0) > 0);
   const otherRefusal = start.isError && !refusedOption;
   // The Runtime names the work mode for the launch it resolved; another choice may run in another
   // mode, so it is shown only for that one. A continued Session keeps its own mode.
@@ -468,8 +588,12 @@ export function AgentStartDialog({
     onOpenChange(next);
   };
 
-  const submit = () => {
-    const session = selection ? { session: selection } : {};
+  const startNext = () => {
+    const session = switching
+      ? { session: { kind: 'fresh' as const } }
+      : selection
+        ? { session: selection }
+        : {};
     start.mutate(
       fresh && catalogue.status === 'ready'
         ? {
@@ -486,16 +610,115 @@ export function AgentStartDialog({
     );
   };
 
+  // Switch agent…: A ends and its work is committed first; B starts only once that answered. A start
+  // that then fails leaves A's work committed: the dialog says so and Run with agent tries again.
+  const secure = async () => {
+    if (interruptOption?.kind !== 'available') {
+      return false;
+    }
+
+    try {
+      await interrupt.mutateAsync({ work: interruptOption.work, digest: interruptOption.digest });
+
+      return true;
+    } catch {
+      return false;
+    } finally {
+      void invalidateAfterTaskChange(queryClient, subject.specId);
+    }
+  };
+
+  const submit = async () => {
+    if (switching && !interrupted && !(await secure())) {
+      return;
+    }
+
+    startNext();
+  };
+
+  const commitWithoutStarting = async () => {
+    if (await secure()) {
+      onOpenChange(false);
+    }
+  };
+
+  const checkInterruptAgain = () => {
+    interrupt.reset();
+    void interruptCheck.refetch();
+  };
+
+  const switchStages =
+    switching && (interrupt.isPending || interrupted) && (interrupt.isPending || start.isPending)
+      ? [
+          {
+            id: 'securing',
+            label:
+              interruptOption?.kind === 'available' && interruptOption.work === 'none'
+                ? message('switchAgent.dialog.progress.securingNone', {
+                    attempt: switchFrom.attempt,
+                  })
+                : message('switchAgent.dialog.progress.securing', { attempt: switchFrom.attempt }),
+            status: interrupt.isPending ? ('running' as const) : ('done' as const),
+          },
+          ...(startStages.length > 0
+            ? startStages
+            : [
+                {
+                  id: 'starting',
+                  label: message('switchAgent.dialog.progress.starting', {
+                    agent: chosenProvider?.title ?? choice.providerId,
+                  }),
+                  status: 'pending' as const,
+                },
+              ]),
+        ]
+      : [];
+  const switchCopy = switchFrom
+    ? {
+        title: t('switchAgent.dialog.title', {
+          step: step.title || step.id,
+          attempt: switchFrom.attempt,
+          next: switchFrom.attempt + 1,
+        }),
+        description: switchFrom.cause
+          ? t('switchAgent.dialog.description', {
+              agent: switchFrom.agent,
+              cause: switchFrom.cause,
+            })
+          : t('switchAgent.dialog.descriptionNoCause', { agent: switchFrom.agent }),
+        submit: interrupted
+          ? t('workflowExecution.agent.submit')
+          : chosenProvider
+            ? t('switchAgent.dialog.submit', { agent: chosenProvider.title })
+            : t('switchAgent.dialog.submitNoAgent'),
+      }
+    : undefined;
+  const busy = interrupt.isPending || start.isPending;
+
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
         <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
+          <DialogTitle>{switchCopy?.title ?? copy.title}</DialogTitle>
+          <DialogDescription>{switchCopy?.description ?? copy.description}</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="grid gap-6" aria-busy={check.isPending}>
-            {check.isPending ? (
+          <div
+            className="grid gap-6"
+            aria-busy={switching ? interruptCheck.isFetching : check.isPending}
+          >
+            {switchFrom ? (
+              <SwitchState
+                switchFrom={switchFrom}
+                check={interruptCheck}
+                interruptError={interrupt.isError ? interrupt.error : undefined}
+                interrupted={interrupted}
+                securing={interrupt.isPending}
+                startFailed={interrupted && start.isError}
+                onCheckAgain={checkInterruptAgain}
+              />
+            ) : null}
+            {!switching && check.isPending ? (
               <p role="status" className="text-body-sm text-content-secondary">
                 {t('workflowExecution.agent.checking')}
               </p>
@@ -536,22 +759,41 @@ export function AgentStartDialog({
               </div>
             ) : null}
             {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
-            {startStages.length > 0 ? (
+            {switchStages.length > 0 ? (
+              <OperationProgress
+                steps={switchStages}
+                label={message('switchAgent.dialog.progressLabel')}
+              />
+            ) : startStages.length > 0 ? (
               <OperationProgress steps={startStages} label={agentStartProgressLabel} />
             ) : null}
-            {option ? (
+            {switchFrom && interruptOption?.kind === 'available' && !interrupted ? (
+              <SwitchConsequence
+                option={interruptOption}
+                attempt={switchFrom.attempt}
+                agent={switchFrom.agent}
+              />
+            ) : null}
+            {switchFrom && successorBlocked && !interrupted ? (
+              <Typography as="p" variant="body-sm" className="text-content-primary" role="status">
+                {t('switchAgent.dialog.successorBlocked', { attempt: switchFrom.attempt })}
+              </Typography>
+            ) : null}
+            {option && (!switching || switchReady) ? (
               <>
-                <InlineNote tone="info" icon={productIcons.commit}>
-                  {branch ? (
-                    <Trans
-                      i18nKey="workflowExecution.agent.commit"
-                      values={{ branch }}
-                      components={{ code: CODE }}
-                    />
-                  ) : (
-                    t('workflowExecution.agent.commitNoBranch')
-                  )}
-                </InlineNote>
+                {switching ? null : (
+                  <InlineNote tone="info" icon={productIcons.commit}>
+                    {branch ? (
+                      <Trans
+                        i18nKey="workflowExecution.agent.commit"
+                        values={{ branch }}
+                        components={{ code: CODE }}
+                      />
+                    ) : (
+                      t('workflowExecution.agent.commitNoBranch')
+                    )}
+                  </InlineNote>
+                )}
                 <div className="grid min-w-0 gap-3">
                   {sessionOptions && selection && (reuseChoices.length > 0 || keptUnseen) ? (
                     // A new Session or one to continue: the workflow's preferred one is selected
@@ -637,37 +879,82 @@ export function AgentStartDialog({
                   ) : (
                     <AgentSession
                       mode={mode}
-                      {...(reuseChoices.length > 0
-                        ? { heading: t('workflowExecution.agent.session.agentAndModel') }
-                        : {})}
+                      {...(switchFrom
+                        ? {
+                            heading: t('switchAgent.dialog.agentHeading', {
+                              next: switchFrom.attempt + 1,
+                            }),
+                          }
+                        : reuseChoices.length > 0
+                          ? { heading: t('workflowExecution.agent.session.agentAndModel') }
+                          : {})}
                       role={role}
                       launch={launch}
                       catalogue={catalogue}
                       choice={pickerChoice}
                       modelUnassigned={modelUnassigned}
                       agentUnassigned={agentUnassigned}
-                      preselected={option.providerRequired !== true}
+                      preselected={!switching && option.providerRequired !== true}
                       workMode={sameAsLaunch ? workModeTitle : undefined}
                       onChoice={choose}
                     />
                   )}
+                  {switchFrom && chosen === undefined && catalogue.status === 'ready' ? (
+                    <Typography as="p" variant="body-sm" className="text-content-secondary">
+                      {alternative
+                        ? t('switchAgent.dialog.preselectedOther', {
+                            agent: alternative.title,
+                            reason: switchFrom.cause ?? '',
+                          })
+                        : t('switchAgent.dialog.preselectedSame', {
+                            agent: chosenProvider?.title ?? role,
+                          })}
+                    </Typography>
+                  ) : null}
+                  {switchFrom ? (
+                    <Typography as="p" variant="body-sm" className="text-content-secondary">
+                      {interruptOption?.kind === 'available' && interruptOption.work === 'commit'
+                        ? t('switchAgent.dialog.newSession', { attempt: switchFrom.attempt })
+                        : t('switchAgent.dialog.newSessionNone', { attempt: switchFrom.attempt })}
+                    </Typography>
+                  ) : null}
                 </div>
+                {interruptOption?.kind === 'available' && !interrupted ? (
+                  <SwitchDetails option={interruptOption} notes={resolvedNotes} />
+                ) : null}
               </>
             ) : null}
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button data-initial-focus="" variant="secondary" onClick={() => close(false)}>
-            {t('common.cancel')}
+          <Button
+            data-initial-focus=""
+            variant="secondary"
+            onClick={() => close(false)}
+            // The interrupt runs to its end: its work is committed whatever the dialog does.
+            disabled={interrupt.isPending}
+          >
+            {interrupted ? t('switchAgent.dialog.close') : t('common.cancel')}
           </Button>
+          {switchFrom && !interrupted && interruptOption?.kind === 'available' ? (
+            <Button
+              variant="secondary"
+              onClick={() => void commitWithoutStarting()}
+              disabled={busy}
+            >
+              {interruptOption.work === 'commit'
+                ? t('switchAgent.dialog.commitWithoutStarting')
+                : t('switchAgent.dialog.endWithoutStarting', { attempt: switchFrom.attempt })}
+            </Button>
+          ) : null}
           <Button
             // Play: the agent starts (every agent start and resume has it).
             leadingIcon="circle-play"
-            onClick={submit}
-            disabled={!canStart}
-            aria-busy={start.isPending}
+            onClick={() => void submit()}
+            disabled={!canStart || !switchReady || busy}
+            aria-busy={busy}
           >
-            {start.isPending ? copy.submitting : copy.submit}
+            {start.isPending ? copy.submitting : (switchCopy?.submit ?? copy.submit)}
           </Button>
         </DialogFooter>
       </DialogContent>

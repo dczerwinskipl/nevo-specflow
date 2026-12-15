@@ -43,6 +43,10 @@ export function heldSuspensionDigest(journal: AgentAttemptJournal): string {
   return sha256Hex(
     canonicalJson({
       attemptId: journal.operationId,
+      // Each hold of the attempt is its own: the same proposal of a later Turn, held again after a
+      // Reject, differs by the Turn that proposed it and when it was held.
+      invocationId: proposal?.invocationId ?? '',
+      heldAt: journal.suspension?.heldAt ?? '',
       requestDigest: proposal?.requestDigest ?? '',
       transition: proposal?.transition ?? '',
       declared: (proposal?.judged?.declared ?? []).map((entry) => ({

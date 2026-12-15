@@ -71,6 +71,11 @@ export interface ConfirmAgentResultInput extends AgentResultDecisionInput {
 export interface RejectAgentResultInput extends AgentResultDecisionInput {
   /** What should change; the step's next attempt reads it first (its handoff). Required. */
   readonly feedback: string;
+  /**
+   * A held suspension's digest as shown (`heldSuspension.confirmsDigest`): required to reject a
+   * held suspension, ignored for a result that waits for confirmation (D17).
+   */
+  readonly rejectsDigest?: string;
 }
 
 export interface ConfirmAgentResultResult {

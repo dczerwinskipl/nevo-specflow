@@ -373,6 +373,12 @@ export const RejectWorkflowRequestSchema = Type.Object(
     step: StepId,
     attempt: Type.Integer({ minimum: 1 }),
     feedback: Type.String({ minLength: 1, maxLength: 20_000 }),
+    /**
+     * A held suspension's `heldSuspension.confirmsDigest` as shown: required to reject a held
+     * suspension (a retried Reject then never rejects a later suspension of the attempt); not
+     * sent for a result that waits for confirmation.
+     */
+    rejectsDigest: Type.Optional(Type.String({ pattern: '^[0-9a-f]{64}$' })),
   },
   { additionalProperties: false },
 );

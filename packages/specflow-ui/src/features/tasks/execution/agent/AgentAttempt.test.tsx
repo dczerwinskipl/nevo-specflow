@@ -118,25 +118,29 @@ function renderNow(
   const { history, pushed: opened } = pushedLocations();
 
   const client = createSpecFlowQueryClient();
-  const rendered = render(
+  const i18n = createSpecFlowI18n('en');
+  const tree = (shown: WorkflowActionProjection) => (
     <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services} history={history}>
-        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <LocalizationProvider instance={i18n}>
           <WorkflowNow
             subject={subject}
-            projection={projection}
+            projection={shown}
             headingId="now"
             links={{}}
             artifactOptions={[]}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const rendered = render(tree(projection));
 
   return {
     ...rendered,
     opened,
+    /** The same Now with the projection a read after a command returns. */
+    showAfterRead: (shown: WorkflowActionProjection) => rendered.rerender(tree(shown)),
     /** Every command sent has settled, its own callbacks included (TanStack marks it last). */
     commandsSettled: () =>
       waitFor(() =>
@@ -631,6 +635,59 @@ describe('a result that waits for the owner', () => {
         },
       ),
     );
+  });
+});
+
+describe('a suspension that waits for the owner', () => {
+  it('rejects the suspension it shows, then continues; a refused Continue is shown after the read', async () => {
+    const rejectResult = vi.fn(() => Promise.resolve(settled as never));
+    const start = vi.fn(() =>
+      Promise.reject(
+        refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+          details: {
+            agent: {
+              kind: 'unavailable',
+              reason: 'baseline-changed',
+              paths: ['src/auth/refresh.ts'],
+              count: 1,
+            },
+          },
+        }),
+      ),
+    );
+    const held = agentAttemptProjection('suspension-held');
+    const { showAfterRead } = renderNow('suspension-held', {
+      rejectResult,
+      startAgentExecution: start,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: { value: 'Keep the 15 minute lifetime.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reject and continue' }));
+
+    await waitFor(() =>
+      expect(rejectResult).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        {
+          requestId: expect.any(String) as string,
+          step: held.heldSuspension!.step,
+          attempt: held.heldSuspension!.attempt,
+          feedback: 'Keep the 15 minute lifetime.',
+          rejectsDigest: held.heldSuspension!.confirmsDigest,
+        },
+      ),
+    );
+    await waitFor(() => expect(start).toHaveBeenCalled());
+
+    // The read after the Reject shows the attempt to continue, with why its Continue was refused.
+    showAfterRead(agentAttemptProjection('stopped'));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'The agent cannot resume: 1 file changed since it stopped.',
+    );
+    expect(screen.getByText('src/auth/refresh.ts')).toBeTruthy();
   });
 });
 

@@ -95,7 +95,7 @@ export function useHeldSuspension({
         suspension={{
           onSubmitAndContinue: (feedback) =>
             commands.reject.mutate(
-              { ...sent, feedback },
+              { ...sent, feedback, rejectsDigest: held.confirmsDigest },
               {
                 onSuccess: () => {
                   setRejecting(false);
@@ -106,7 +106,10 @@ export function useHeldSuspension({
             ),
         }}
         onSubmit={(feedback) =>
-          commands.reject.mutate({ ...sent, feedback }, { onSuccess: () => setRejecting(false) })
+          commands.reject.mutate(
+            { ...sent, feedback, rejectsDigest: held.confirmsDigest },
+            { onSuccess: () => setRejecting(false) },
+          )
         }
       />
     ),

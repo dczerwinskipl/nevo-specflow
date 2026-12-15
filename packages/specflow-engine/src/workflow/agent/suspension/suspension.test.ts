@@ -162,7 +162,8 @@ function confirm(fixture: Fixture, requestId = REQUEST, digest?: string) {
   });
 }
 
-function reject(fixture: Fixture, requestId = REQUEST) {
+/** The owner's Reject of the held suspension as shown (its digest). */
+function reject(fixture: Fixture, requestId = REQUEST, digest?: string) {
   return rejectAgentResult(fixture.dependencies, {
     subject: API,
     step: 'implement',
@@ -170,6 +171,7 @@ function reject(fixture: Fixture, requestId = REQUEST) {
     actor: owner,
     requestId,
     feedback: 'Use the contract from the overview.',
+    rejectsDigest: digest ?? heldSuspensionDigest(journalOf(fixture)!),
   });
 }
 
@@ -425,6 +427,47 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
     fixture.state.attribution = { paths: [code('b')], incomplete: false };
     await continueAttempt(fixture);
     expect(journalOf(fixture)?.turns).toHaveLength(2);
+  });
+
+  it('a retried Reject never rejects the suspension the attempt proposed after it', async () => {
+    const fixture = await suspendedTurn();
+    await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
+    const shown = heldSuspensionDigest(journalOf(fixture)!);
+
+    // A Reject names the suspension it decides.
+    await expect(
+      rejectAgentResult(fixture.dependencies, {
+        subject: API,
+        step: 'implement',
+        attempt: 1,
+        actor: owner,
+        requestId: OTHER_REQUEST,
+        feedback: 'Use the contract from the overview.',
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+
+    await reject(fixture, REQUEST, shown);
+    // Its answer was lost; the attempt continued and the agent proposed the same suspension again.
+    await continueAttempt(fixture);
+    await proposeAgentFinish(fixture.dependencies, {
+      turn: turn(INVOCATION_2),
+      input: SUSPEND,
+      changes: { paths: ['src/a.ts'] },
+    });
+    fixture.state.claimDispatched = false;
+    await finalizeAgentAttempt(fixture.dependencies, finalizeInput(INVOCATION_2));
+    expect(journalOf(fixture)?.suspension?.state).toBe('held');
+    expect(heldSuspensionDigest(journalOf(fixture)!)).not.toBe(shown);
+
+    // The retry of the first Reject is refused; the new suspension still waits for the owner.
+    await expect(reject(fixture, REQUEST, shown)).rejects.toMatchObject({
+      code: 'WORKFLOW_CONFIRMATION_CHANGED',
+    });
+    expect(journalOf(fixture)).toMatchObject({
+      proposal: { state: 'held' },
+      suspension: { state: 'held' },
+    });
+    expect(journalOf(fixture)?.ownerMessages).toHaveLength(1);
   });
 
   it('a failed commit of the confirmed work waits as any failed attempt commit, retried, never redone', async () => {

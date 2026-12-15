@@ -272,7 +272,7 @@ export function actionLines(projection: ActionProjection): string[] {
       ...(more > 0 ? [`  and ${String(more)} more`] : []),
       ...(held.feedback !== undefined ? [`Reason: ${held.feedback}`] : []),
       `Action: confirm "${held.step}" attempt ${String(held.attempt)} --confirms-digest ${held.confirmsDigest} (commits the work as work in progress and suspends the step)`,
-      `Action: reject "${held.step}" attempt ${String(held.attempt)} --feedback <text> (the same attempt continues with your reason)`,
+      `Action: reject "${held.step}" attempt ${String(held.attempt)} --rejects-digest ${held.confirmsDigest} --feedback <text> (the same attempt continues with your reason)`,
     );
   }
 

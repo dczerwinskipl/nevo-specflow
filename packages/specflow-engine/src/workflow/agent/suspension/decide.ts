@@ -71,6 +71,12 @@ export interface ConfirmHeldSuspensionInput extends HeldSuspensionDecisionInput 
 export interface RejectHeldSuspensionInput extends HeldSuspensionDecisionInput {
   /** What the agent should do instead; queued as the owner's message for its next Turn. */
   readonly feedback: string;
+  /**
+   * The held suspension's digest as shown (`heldSuspension.confirmsDigest`): a Reject decides only
+   * the suspension the owner saw, so a retried Reject never rejects a later one of the attempt.
+   * Required; an optional field only because a D17 reject (`rejectAgentResult`) shares the input.
+   */
+  readonly rejectsDigest?: string;
 }
 
 export interface ConfirmHeldSuspensionResult {
@@ -100,7 +106,10 @@ function mismatch(message: string): never {
 /** The digest a decision records, so its retry (the same request id) replays it. */
 function decisionDigest(
   kind: 'confirm-suspension' | 'reject-suspension',
-  input: HeldSuspensionDecisionInput & { readonly feedback?: string },
+  input: HeldSuspensionDecisionInput & {
+    readonly feedback?: string;
+    readonly rejectsDigest?: string;
+  },
 ): string {
   return sha256Hex(
     canonicalJson({
@@ -109,6 +118,7 @@ function decisionDigest(
       attempt: input.attempt,
       requestId: input.requestId,
       ...(input.feedback !== undefined ? { feedback: input.feedback } : {}),
+      ...(input.rejectsDigest !== undefined ? { rejectsDigest: input.rejectsDigest } : {}),
     }),
   );
 }
@@ -137,7 +147,10 @@ async function attemptOf(
  */
 export async function decidesHeldSuspension(
   dependencies: AgentAttemptDependencies,
-  input: HeldSuspensionDecisionInput & { readonly feedback?: string },
+  input: HeldSuspensionDecisionInput & {
+    readonly feedback?: string;
+    readonly rejectsDigest?: string;
+  },
   kind: 'confirm' | 'reject',
 ): Promise<boolean> {
   const snapshot = await dependencies.workflow.store.read(input.subject.specId);
@@ -418,6 +431,13 @@ export async function rejectHeldSuspension(
   input: RejectHeldSuspensionInput,
 ): Promise<RejectHeldSuspensionResult> {
   assertRequest(input, 'rejects an agent’s suspension');
+  if (input.rejectsDigest === undefined || !/^[0-9a-f]{64}$/u.test(input.rejectsDigest)) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      'Name the suspension you reject: its digest as shown (`heldSuspension.confirmsDigest`, 64 hex digits).',
+    );
+  }
+
   const feedback = input.feedback.trim();
   if (feedback === '') {
     throw new WorkflowError(
@@ -456,6 +476,15 @@ export async function rejectHeldSuspension(
           suspension.state === 'rejected'
             ? `The suspension of ${named(input)} was rejected already; the agent continues the step.`
             : `The suspension of ${named(input)} was confirmed; it can no longer be rejected.`,
+        );
+      }
+
+      // Only the suspension the owner was shown: a retry of an earlier Reject whose answer was lost
+      // never rejects the suspension the attempt proposed after it.
+      if (input.rejectsDigest !== heldSuspensionDigest(journal)) {
+        throw new WorkflowError(
+          'WORKFLOW_CONFIRMATION_CHANGED',
+          `The suspension of ${named(input)} changed since you were shown it. Read it again and reject what you see.`,
         );
       }
 

@@ -445,6 +445,10 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
       .requiredOption('--attempt <number>', 'The attempt whose result waits', parsePositiveInt)
       .requiredOption('--feedback <text>', 'What should change; the next attempt reads it first')
+      .option(
+        '--rejects-digest <digest>',
+        'A held suspension only: its digest as "workflow actions" shows it',
+      )
       .option('--request-id <uuid>', 'Repeat an earlier reject (idempotency key); new by default'),
   ).action(
     async (
@@ -453,6 +457,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         step: string;
         attempt: number;
         feedback: string;
+        rejectsDigest?: string;
         requestId?: string;
       },
     ) => {
@@ -464,6 +469,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
           step: options.step,
           attempt: options.attempt,
           feedback: options.feedback,
+          ...(options.rejectsDigest !== undefined ? { rejectsDigest: options.rejectsDigest } : {}),
           requestId,
           actor: owner(),
         });

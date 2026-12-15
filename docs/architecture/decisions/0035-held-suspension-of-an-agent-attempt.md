@@ -74,7 +74,10 @@ twice. The same request again replays; another request after the decision is a m
 commit waits like any failed attempt commit (`attempt-commit-failed`, Retry commit). A transition
 that also needs the owner's confirmation (D17) waits for it after the suspension's Confirm.
 
-**Reject** has no Git effect: the proposal is refused (`WORKFLOW_SUSPENSION_REJECTED`), the owner's
+**Reject** names the same digest as Confirm (`rejectsDigest`, else `WORKFLOW_CONFIRMATION_CHANGED`;
+the digest covers the Turn that proposed and when it was held), so a retried Reject whose answer was
+lost never rejects a suspension the attempt proposed after it; the same request again replays. It
+has no Git effect: the proposal is refused (`WORKFLOW_SUSPENSION_REJECTED`), the owner's
 reason is queued as their message for the attempt's next Turn, and the paths are no longer held.
 Reject and Continue are two requests. The UI offers "Reject and continue", which sends the Continue
 after the Reject went through; a Continue refused then (a changed baseline, a lost native Session)

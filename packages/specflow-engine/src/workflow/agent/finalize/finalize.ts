@@ -1,15 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { findStep, WorkflowError as CoreWorkflowError, type RunPosition } from '@nevo/workflow';
+import { findStep, type RunPosition } from '@nevo/workflow';
 
 import {
   WorkspaceExecutionError,
   type WorkspaceExecutionIntent,
   type WorkspaceExecutionReceipt,
 } from '../../../execution/model';
-import { DocumentError } from '../../../specs/document-rules/errors';
 import type { OwnedExecutionClaim } from '../../../specs/durable';
-import { SpecificationError } from '../../../specs/model';
 import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { planFinish, type FinishStepResult } from '../../operations/finish';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
@@ -17,11 +15,7 @@ import type { PostActionResult } from '../../operations/post-actions';
 import { planReturn } from '../../operations/return';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { ExecutionSnapshot, WorkflowStore } from '../../state/store';
-import {
-  AttributionRefusalError,
-  assertAgentFinishAttribution,
-  type AttributionFacts,
-} from '../boundary';
+import { assertAgentFinishAttribution, type AttributionFacts } from '../boundary';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { isSpecFlowRecord } from '../history/records';
 import {
@@ -33,6 +27,9 @@ import {
   type AgentTurnBinding,
 } from '../journal/model';
 import { attemptInvocations, selectAttemptLedgerEntries } from './attempt-commit/selection';
+import { agentRefusalOf } from './refusal';
+
+export { agentRefusalOf } from './refusal';
 import { runAgentPostActions } from './post-actions';
 
 export interface FinalizeAgentAttemptInput {
@@ -97,18 +94,6 @@ function corrupt(message: string): never {
 }
 
 /**
- * Errors that are no verdict on the request: corrupt state, and what passes by itself (another
- * operation holds the Specification, its source is unavailable for a moment). They leave the claim
- * held and the proposal pending, so the same finalize, run again, judges it then.
- */
-const NOT_REFUSALS: ReadonlySet<string> = new Set([
-  'WORKFLOW_STATE_CORRUPT',
-  'WORKFLOW_SPECIFICATION_BUSY',
-  'SPEC_BUSY',
-  'SPEC_SOURCE_UNAVAILABLE',
-]);
-
-/**
  * The refusal a pending proposal gets when the owner's return request was judged in its place: the
  * owner's decision wins, so the proposal is not applied; the agent may propose again in a later Turn
  * if the return was refused. A journal-only code, not a workflow error code.
@@ -117,33 +102,6 @@ export const RETURN_REQUESTED_REFUSAL: AgentRefusal = {
   code: 'WORKFLOW_RETURN_REQUESTED',
   message: 'The owner returned the step during the Turn; the proposal was not applied.',
 };
-
-/**
- * Why a re-validation refused, when the error is a refusal of the request (the proposal or return is
- * no longer valid, or its publication was refused); anything else (a fault, corrupt state) is not a
- * refusal and leaves the claim held for recovery.
- */
-/** The refusal an owner's or agent's step change is recorded with; `undefined`: a defect. */
-export function agentRefusalOf(error: unknown): AgentRefusal | undefined {
-  const refused =
-    (error instanceof CoreWorkflowError && !NOT_REFUSALS.has(error.code as string)) ||
-    (error instanceof DocumentError && !NOT_REFUSALS.has(error.code)) ||
-    error instanceof SpecificationError;
-
-  return refused
-    ? {
-        code: (error as Error & { code: string }).code.slice(0, 100),
-        message: refusalMessage(error),
-        ...(error instanceof AttributionRefusalError ? { attribution: error.attribution } : {}),
-      }
-    : undefined;
-}
-
-function refusalMessage(error: unknown): string {
-  const message = error instanceof Error && error.message ? error.message : 'Refused.';
-
-  return message.slice(0, 4000);
-}
 
 /**
  * Finalize the agent attempt once a Turn of it ended and its process is proven stopped (D12): one

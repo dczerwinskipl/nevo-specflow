@@ -26,7 +26,7 @@ import { heldSuspensionsOf, specificationWaitOf } from '../../attempt-commit-adm
 import { confirmAgentResult, rejectAgentResult } from '../confirmation/confirmation';
 import { attemptCommitHoldsOf } from '../finalize/attempt-commit/holds';
 import { finalizeAgentAttempt } from '../finalize/finalize';
-import { recoverAgentAttempts } from '../finalize/post-actions';
+import { recoverAgentAttempts } from '../recovery';
 import { parseAgentAttemptJournal } from '../journal/model';
 import { memoryAgentDependencies } from '../memory.test-support';
 import { returnDuringAgentAttempt } from '../owner/return';

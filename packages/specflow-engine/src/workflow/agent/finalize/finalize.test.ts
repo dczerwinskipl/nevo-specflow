@@ -22,8 +22,8 @@ import { proposeAgentFinish, type AgentTurnIdentity } from '../proposal/propose'
 import { readAgentAttemptWork } from '../history/attempt';
 import { startAgentAttempt } from '../start';
 import { finalizeAgentAttempt, type FinalizeBoundary } from './finalize';
+import { recoverAgentAttempts } from '../recovery';
 import {
-  recoverAgentAttempts,
   retryAgentAttemptCommit,
   retryAgentPostActions,
   runAgentPostActions,

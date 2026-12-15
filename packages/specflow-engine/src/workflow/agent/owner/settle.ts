@@ -6,7 +6,7 @@ import { planReturn } from '../../operations/return';
 import type { ExecutionSnapshot } from '../../state/store';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
-import { agentRefusalOf } from '../finalize/finalize';
+import { agentRefusalOf } from '../finalize/refusal';
 import {
   isAttemptJournalSettled,
   isAttemptResolved,

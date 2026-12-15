@@ -38,6 +38,14 @@ instructions:
     applies:
       when: reviewing commits, branches, pull requests, or repository integration
     delivery: auto
+  - id: docs-authoring
+    title: Documentation authoring
+    description: Rules for authoritative homes, duplicated requirements and maintaining changed documents.
+    source: ../instructions/docs-authoring.md
+    required: true
+    applies:
+      when: reviewing changes to repository documentation
+    delivery: auto
   - id: testing
     title: Testing
     description: Repository testing strategy used to judge whether verification is sufficient.

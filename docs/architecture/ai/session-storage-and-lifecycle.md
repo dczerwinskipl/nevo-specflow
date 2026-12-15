@@ -336,6 +336,9 @@ observed event sequence; clients merge by stable ID/revision. A new live entry d
 cursor's older membership. No offset paging. Large single Turns are independently pageable.
 
 Outbox retention is 24 hours or the latest 10,000 events per Session, whichever retains fewer.
+A replay whose next required event is older than 24 hours is treated as expired. Rows are deleted when the Session writes its next
+event (older than 24 hours, or more than 10,000 behind it), so an idle Session keeps its last
+10,000 events until it writes again or is deleted; there is no separate cleanup job.
 Expiry is independent of persisted conversation history. Replay reads indexed bounded batches;
 if the next required sequence was pruned, or the subscriber is more than 200 events behind, send
 resync-required and obtain a new bounded snapshot.

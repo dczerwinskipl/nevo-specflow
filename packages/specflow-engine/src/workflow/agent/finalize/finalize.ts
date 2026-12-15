@@ -381,18 +381,23 @@ async function publishStep(
 
     // A suspension with uncommitted work the definition does not let the agent commit waits for the
     // owner inside the open attempt (#328 S3a): judged, held, nothing published or committed.
-    // A replay was published already (never held): it keeps the work-in-progress label.
-    const judgedSuspension = await suspensionOf(
+    const suspension = await suspensionOf(
       dependencies,
       journal,
       snapshot,
       plan.result.transition,
       declared,
     );
-    const suspension =
-      plan.kind === 'replayed' && judgedSuspension?.kind === 'held'
-        ? { kind: 'publish' as const, commit: { work: 'commit' as const } }
-        : judgedSuspension;
+    // A published finish of this proposal was judged on the same recorded work, so it was held then
+    // too and never published by a finalize (a Confirm publishes it, recording the decision). A
+    // replay that would be held is a state no finalize writes: refused, not labelled by a guess.
+    if (plan.kind === 'replayed' && suspension?.kind === 'held') {
+      throw new WorkflowError(
+        'WORKFLOW_STATE_CORRUPT',
+        `The finish of ${journal.step}#${String(journal.attempt)} was published although its suspension waits for the owner.`,
+      );
+    }
+
     if (suspension?.kind === 'held') {
       return {
         journal: {

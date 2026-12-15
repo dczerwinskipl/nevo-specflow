@@ -171,8 +171,9 @@ export const PinPreviewSchema = Type.Object({
  * attempt of the Specification waits for its own commit (`detail`: the failure's code; the
  * projection's `attemptCommit` names it). No agent starts until it is committed.
  * `held-suspension`: an agent's suspension with uncommitted work waits for the owner's Confirm or
- * Reject in this checkout (the projection's `heldSuspension` or `suspensionHeld` names it); no new
- * attempt starts there until the owner decided.
+ * Reject in this checkout (on the held attempt's own subject the projection's `heldSuspension`
+ * names it; elsewhere the start's `unavailable` wait has reason `held-suspension`); no new attempt
+ * starts there until the owner decided.
  */
 export const AGENT_UNAVAILABLE_REASONS = [
   'not-an-executor',

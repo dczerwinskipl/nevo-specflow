@@ -220,14 +220,22 @@ async function assertHeldWorkUnchanged(
   }
 
   const listed = paths.slice(0, ERROR_DETAIL_PATHS_MAX);
+  const more =
+    paths.length > listed.length ? ` and ${String(paths.length - listed.length)} more` : '';
+  // A file too large to verify when the agent stopped can never be verified: undoing a change does
+  // not help, only Reject or Take over do.
+  if (heldDeclaredOf(journal).some((entry) => entry.oversize === true)) {
+    throw new WorkflowError(
+      'WORKFLOW_SUSPENDED_WORK_CHANGED',
+      `The agent's work includes files too large to verify: ${listed.join(', ')}${more}. Nothing was committed, and this suspension cannot be confirmed: reject it (the agent continues the step) or take the attempt over.`,
+    );
+  }
 
   throw new WorkflowError(
     'WORKFLOW_SUSPENDED_WORK_CHANGED',
     facts.incomplete && paths.length === 0
       ? "SpecFlow cannot read every uncommitted file of the checkout now, so it cannot verify the agent's work; nothing was committed. Try again, or reject the suspension."
-      : `Files of the agent's work changed since the agent stopped, or cannot be verified: ${listed.join(', ')}${
-          paths.length > listed.length ? ` and ${String(paths.length - listed.length)} more` : ''
-        }. Nothing was committed. Undo those changes and confirm again, or reject the suspension.`,
+      : `Files of the agent's work changed since the agent stopped, or cannot be verified: ${listed.join(', ')}${more}. Nothing was committed. Undo those changes and confirm again, reject the suspension, or take the attempt over.`,
   );
 }
 

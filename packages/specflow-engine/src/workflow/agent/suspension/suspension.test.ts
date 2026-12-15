@@ -107,7 +107,7 @@ type Fixture = ReturnType<typeof memoryAgentDependencies>;
  * an escalation) and its Turn ended; `work`: it changed `src/a.ts` (declared, Git on).
  */
 async function suspendedTurn(
-  options: { work?: boolean; catalogue?: ExecutionCatalogue } = {},
+  options: { work?: boolean; oversize?: boolean; catalogue?: ExecutionCatalogue } = {},
 ): Promise<Fixture> {
   const fixture = memoryAgentDependencies(options.catalogue ?? catalogue, ATTEMPT_ID);
   const { dependencies, claims, state } = fixture;
@@ -135,7 +135,10 @@ async function suspendedTurn(
     turn: { invocationId: INVOCATION_1, turnId: 'turn-1' },
   });
   if (options.work !== false) {
-    state.attribution = { paths: [code('b')], incomplete: false };
+    state.attribution = {
+      paths: [options.oversize ? { ...code('b'), oversize: true } : code('b')],
+      incomplete: false,
+    };
   }
 
   await proposeAgentFinish(dependencies, {
@@ -418,6 +421,18 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
       message: expect.stringContaining('src/a.ts') as unknown,
     });
     expect(journalOf(fixture)?.suspension?.state).toBe('held');
+    expect(fixture.state.postActionRuns).toEqual([]);
+  });
+
+  it('Confirm of work too large to verify names Reject and Take over, never "confirm again"', async () => {
+    const fixture = await suspendedTurn({ oversize: true });
+    await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
+    expect(journalOf(fixture)?.suspension?.state).toBe('held');
+
+    const refused = confirm(fixture);
+    await expect(refused).rejects.toMatchObject({ code: 'WORKFLOW_SUSPENDED_WORK_CHANGED' });
+    await expect(refused).rejects.toThrow(/too large to verify.*reject it.*take the attempt over/u);
+    await expect(refused).rejects.not.toThrow(/confirm again/u);
     expect(fixture.state.postActionRuns).toEqual([]);
   });
 

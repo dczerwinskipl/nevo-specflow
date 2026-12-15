@@ -2,7 +2,8 @@
 // whose Turn ended without a result (ADR 0036). Its work is committed once as work in progress
 // under its own attribution, with SpecFlow's records of the interrupt; the run rests ready at the
 // step. A file changed since the Turn ended refuses it, naming the path. An interrupt a crash cut
-// short holds the attempt's paths and locks the attempt out until recovery completes it.
+// short holds the attempt's paths and locks the attempt out until recovery completes it. A failed
+// work-in-progress commit holds the paths until the owner commits them as their own (ADR 0029).
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,12 +12,15 @@ import { expect, it } from 'vitest';
 
 import {
   checkAgentInterrupt,
+  commitCheckoutFiles,
   inspectActions,
   interruptAgentAttempt,
   openAgentAttempts,
   openSpecFlowEngine,
   openWorkflow,
+  readCheckoutGitState,
   recoverAgentAttempts,
+  startAgentAttempt,
   startTaskExecution,
   takeOverAgentAttempt,
   type AgentAttemptDependencies,
@@ -30,6 +34,7 @@ import {
   newSpecification,
   owner,
   ownerStep,
+  put,
   root,
   type Spec,
   useAttemptProject,
@@ -246,4 +251,108 @@ it('refuses a partially staged file, or one Git lists twice, and leaves what the
   const [commit] = attemptCommits(attempt.attemptId);
   expect(filesOf(commit!)).toEqual(expect.arrayContaining(['src/app.ts', 'src/lib.ts']));
   expect(git(root, 'status', '--porcelain')).toBe('');
+});
+
+it('holds the paths of a failed work-in-progress commit until the owner commits them as their own', async () => {
+  const { spec, subject, attempt, head } = await stoppedAttempt('Interrupt commit failed', {
+    lib: true,
+  });
+  const agent = await openAgentAttempts(engine);
+  const check = await checkAgentInterrupt(agent, { subject, step: 'implement', attempt: 1 });
+  const digest = check.interrupt.kind === 'available' ? check.interrupt.digest : '';
+  // An outside edit of the agent's file once the interrupt is recorded, before its commit runs.
+  let edited = false;
+  const editing: AgentAttemptDependencies = {
+    ...agent,
+    journal: {
+      ...agent.journal,
+      publish: async (record) => {
+        await agent.journal.publish(record);
+        if (record.interruption?.state === 'interrupted' && !edited) {
+          edited = true;
+          await put('src/app.ts', 'export const app = "outside";\n');
+        }
+      },
+    },
+  };
+  const interrupted = await interruptAgentAttempt(editing, interruptInput(subject, digest));
+  expect(interrupted).toMatchObject({
+    position: { state: 'ready', step: 'implement' },
+    postActions: [{ action: 'attempt-commit', status: 'failed', code: 'MANUAL_COMMIT_CONFLICT' }],
+  });
+  const commitOf = async () =>
+    (await (await openAgentAttempts(engine)).journal.read(attempt.attemptId))?.postActions?.[0];
+  expect(await commitOf()).toMatchObject({ state: 'failed' });
+  expect(attemptCommits(attempt.attemptId)).toEqual([]);
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+
+  // The paths are held: no agent attempt starts at the step.
+  const startNext = () => {
+    const invocationId = randomUUID();
+
+    return startAgentAttempt(agent, {
+      subject,
+      archetype: spec.archetype,
+      actor: {
+        class: 'agent',
+        details: { archetype: 'implementer', provider: 'claude', sessionId: `s-${invocationId}` },
+      },
+      expected: { step: 'implement' },
+      workspaceId: engine.workspace.workspaceId,
+      turn: { invocationId, turnId: 'turn-1' },
+    });
+  };
+
+  await expect(startNext()).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED' });
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+
+  // The owner commits the attempt's files through the checkout commit (ADR 0029).
+  const state = await readCheckoutGitState(engine, agent, spec.specId);
+  if (state.git !== 'on') {
+    throw new Error('Git is off.');
+  }
+
+  expect(state.attempts).toEqual([
+    expect.objectContaining({ attemptId: attempt.attemptId, state: 'commit-failed' }),
+  ]);
+  for (const path of ['src/app.ts', 'src/lib.ts']) {
+    expect(state.files.find((file) => file.path === path)).toMatchObject({
+      kind: 'attempt',
+      attemptId: attempt.attemptId,
+    });
+  }
+
+  const result = await commitCheckoutFiles(engine, await openAgentAttempts(engine), {
+    specId: spec.specId,
+    operationId: randomUUID(),
+    paths: state.files.map((file) => file.path),
+    revision: state.revision,
+    message: 'Commit the interrupted work',
+    principal: 'local:owner',
+  });
+  expect(result.released).toEqual([attempt.attemptId]);
+
+  // The owner's commit, not the agent's: the owner's message and manual-commit trailers, none of
+  // the attempt's.
+  expect(git(root, 'rev-list', '--count', `${head}..HEAD`)).toBe('1');
+  expect(filesOf('HEAD')).toEqual(expect.arrayContaining(['src/app.ts', 'src/lib.ts']));
+  const message = git(root, 'log', '-1', '--format=%B');
+  expect(message.split('\n')[0]).toBe('Commit the interrupted work');
+  expect(message).toContain('Nevo-Kind: manual-commit');
+  expect(message).not.toMatch(/Nevo-(Attempt|Outcome|Work|Step):/u);
+  expect(attemptCommits(attempt.attemptId)).toEqual([]);
+  expect(await commitOf()).toMatchObject({
+    state: 'done',
+    outcomes: [
+      { status: 'completed', by: 'owner', commit: { sha: git(root, 'rev-parse', 'HEAD') } },
+    ],
+  });
+  expect(git(root, 'status', '--porcelain')).toBe('');
+
+  // The hold is released: the run continues at the step.
+  const projection = await inspectActions(await openWorkflow(engine), subject);
+  expect(projection.position).toMatchObject({ kind: 'ready', next: { step: { id: 'implement' } } });
+  await expect(startNext()).resolves.toMatchObject({
+    binding: { attemptId: expect.any(String) as string },
+  });
 });

@@ -1720,7 +1720,6 @@
       "spokenWindow": "Limit {{window}}: {{value}}% użyto",
       "spokenGroupWindow": "{{group}}, {{window}}",
       "spokenResets": ", odnowi się {{time}}",
-      "notReported": "Brak odczytu",
       "spokenStale": ", nieaktualne"
     }
   },

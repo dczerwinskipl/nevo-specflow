@@ -114,7 +114,7 @@ describe('activeWorksOf', () => {
         turns: new Map([['a', turn(given)]]),
       });
 
-      expect(works[0]).toMatchObject({ state: 'interrupted', needsOwner: true, activityAt: at });
+      expect(works[0]).toMatchObject({ state: 'stopped', needsOwner: true, activityAt: at });
       expect(attention).toEqual([
         expect.objectContaining({
           id: 'task-attention.a',
@@ -140,7 +140,7 @@ describe('activeWorksOf', () => {
       turns: new Map([['a', turn({ turn: 'ended', endedAt: '2026-12-01T10:30:00.000Z', end })]]),
     });
 
-    expect(works[0]).toMatchObject({ state: 'interrupted', stop: end });
+    expect(works[0]).toMatchObject({ state: 'stopped', stop: end });
     // The fixture's Session id is not a UUID: only the stop is checked against the contract.
     const { sessionId: _sessionId, ...work } = works[0]!;
     expect(Value.Check(ActiveWorkSchema, work)).toBe(true);
@@ -183,7 +183,7 @@ describe('activeWorksOf', () => {
       turns: new Map([['a', turn({ turn: 'ended' })]]),
     });
 
-    expect(works[0]).toMatchObject({ state: 'interrupted', needsOwner: true });
+    expect(works[0]).toMatchObject({ state: 'stopped', needsOwner: true });
     expect(attention).toEqual([]);
   });
 
@@ -249,7 +249,7 @@ describe('activeWorksOf', () => {
 
     expect(works.map((work) => [work.taskId, work.state])).toEqual([
       ['a', 'working'],
-      ['b', 'interrupted'],
+      ['b', 'stopped'],
       ['c', 'stopping'],
     ]);
   });

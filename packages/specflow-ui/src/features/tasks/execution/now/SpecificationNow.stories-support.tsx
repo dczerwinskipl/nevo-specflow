@@ -87,7 +87,7 @@ const work = (
   needsOwner:
     state === 'waiting-for-owner' ||
     state === 'awaiting-confirmation' ||
-    state === 'interrupted' ||
+    state === 'stopped' ||
     state === 'outcome-unknown',
   actor: {
     provider: 'claude',
@@ -127,7 +127,7 @@ const W = {
     work('T-03', 'Sign-in button and provider redirect', STEP.implement, 'waiting-for-owner', 3),
   returnTo: () =>
     work('T-04', 'Return users to where they were', STEP.review, 'awaiting-confirmation', 18),
-  audit: () => work('T-05', 'Audit log of sign-in events', STEP.implement, 'interrupted', 52, 2),
+  audit: () => work('T-05', 'Audit log of sign-in events', STEP.implement, 'stopped', 52, 2),
   refresh: () => work('T-07', 'Rate-limit session refresh', STEP.implement, 'working', 14),
   unknown: () =>
     work('T-10', 'Remember the last tenant per browser', STEP.implement, 'outcome-unknown', 40),
@@ -577,7 +577,7 @@ export const SCENARIOS = {
     works: () => [
       { ...W.audit(), stop: limitStop() },
       {
-        ...work('T-06', 'Session timeout warning', STEP.implement, 'interrupted', 20),
+        ...work('T-06', 'Session timeout warning', STEP.implement, 'stopped', 20),
         stop: { cause: 'owner-stopped' as const },
       },
       W.token(),
@@ -1105,7 +1105,7 @@ async function composedWorkspaceOf(scenario: Scenario): Promise<SpecificationWor
             reason: 'SpecFlow cannot tell whether the agent is still working.',
           },
         ];
-      case 'interrupted':
+      case 'stopped':
         return [
           {
             ...common,

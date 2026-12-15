@@ -95,6 +95,8 @@ function renderNow(
       retryAttemptCommit: vi.fn(never),
       confirmResult: vi.fn(never),
       takeOverAgentExecution: vi.fn(never),
+      checkAgentInterrupt: vi.fn(never),
+      interruptAgentExecution: vi.fn(never),
       history: vi.fn(() =>
         Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
       ),
@@ -903,7 +905,7 @@ describe('a return that waits for the agent to stop', () => {
   it('keeps Return available in Workflow once the agent stopped, and offers no dead button', () => {
     const { container } = renderNow('return-next-action');
 
-    expect(rowState(container)).toBe('interrupted');
+    expect(rowState(container)).toBe('stopped');
     expect(screen.getByText(/choose Return… in Workflow/)).toBeTruthy();
     // The agent stopped: its row offers its Session only.
     expect(actions(container)).toEqual(['Open session']);

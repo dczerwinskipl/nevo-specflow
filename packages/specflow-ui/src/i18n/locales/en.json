@@ -2972,7 +2972,7 @@
           "working": "Agent working",
           "waiting-for-owner": "Waiting for your answer",
           "awaiting-confirmation": "Ready for your confirmation",
-          "interrupted": "Interrupted, needs your decision",
+          "stopped": "Stopped, needs your decision",
           "stopping": "Stopping the agent",
           "outcome-unknown": "The agent’s outcome is unknown",
           "owner-working": "You’re working on it"
@@ -2981,7 +2981,7 @@
         "time": {
           "working": "{{duration}}",
           "waiting-for-owner": "asked {{ago}}",
-          "interrupted": "stopped {{ago}}",
+          "stopped": "stopped {{ago}}",
           "stopping": "{{duration}}",
           "outcome-unknown": "started {{ago}}",
           "owner-working": "started {{ago}}"

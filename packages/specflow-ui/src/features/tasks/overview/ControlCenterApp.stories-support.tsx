@@ -124,6 +124,8 @@ function services(source: ControlCenterSource) {
       retryAttemptCommit: never,
       confirmResult: never,
       takeOverAgentExecution: never,
+      checkAgentInterrupt: never,
+      interruptAgentExecution: never,
       history: source.history ? () => Promise.resolve(source.history!()) : never,
       rejectResult: never,
       closeOccupancy: never,

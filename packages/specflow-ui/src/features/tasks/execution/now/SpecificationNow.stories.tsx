@@ -73,7 +73,7 @@ export const UnknownOutcome: Story = {
     const unknown = needsYou.querySelector<HTMLElement>('li[data-now-row="outcome-unknown"]')!;
     await expect(unknown.querySelector('[data-now-row-state]')).toHaveClass('text-content-error');
     await expect(within(unknown).getByRole('button', { name: 'Check outcome' })).toBeVisible();
-    const stopped = needsYou.querySelector<HTMLElement>('li[data-now-row="interrupted"]')!;
+    const stopped = needsYou.querySelector<HTMLElement>('li[data-now-row="stopped"]')!;
     await expect(within(stopped).getByRole('button', { name: 'Resume agent' })).toBeVisible();
     await expect(filled(canvasElement)).toEqual([]);
   },

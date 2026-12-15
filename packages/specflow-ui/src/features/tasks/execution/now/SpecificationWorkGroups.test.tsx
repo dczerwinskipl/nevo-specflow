@@ -53,12 +53,9 @@ const work = (
   step: { id: 'implement', title: 'Implement' },
   attempt: 1,
   state,
-  needsOwner: [
-    'waiting-for-owner',
-    'awaiting-confirmation',
-    'interrupted',
-    'outcome-unknown',
-  ].includes(state),
+  needsOwner: ['waiting-for-owner', 'awaiting-confirmation', 'stopped', 'outcome-unknown'].includes(
+    state,
+  ),
   actor:
     state === 'owner-working'
       ? { actorId: 'user:local' }
@@ -156,7 +153,7 @@ describe('SpecificationWorkGroups', () => {
       activeWorks: [
         work('T-1', 'waiting-for-owner'),
         work('T-2', 'awaiting-confirmation'),
-        work('T-3', 'interrupted'),
+        work('T-3', 'stopped'),
         work('T-4', 'working'),
         work('T-5', 'stopping'),
         work('T-6', 'owner-working'),
@@ -293,7 +290,7 @@ describe('SpecificationWorkGroups', () => {
   it('opens the Task at its NOW for Resume agent, Take over… and Finish', () => {
     const onOpenTask = vi.fn();
     renderGroups({
-      activeWorks: [work('T-3', 'interrupted'), work('T-6', 'owner-working')],
+      activeWorks: [work('T-3', 'stopped'), work('T-6', 'owner-working')],
       onOpenTask,
     });
     fireEvent.click(screen.getByRole('button', { name: 'Take over…' }));

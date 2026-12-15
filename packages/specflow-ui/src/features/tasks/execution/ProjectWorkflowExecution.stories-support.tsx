@@ -732,6 +732,8 @@ function services(
     retryAttemptCommit: never,
     confirmResult: never,
     takeOverAgentExecution: never,
+    checkAgentInterrupt: never,
+    interruptAgentExecution: never,
     history: (subject) =>
       scenario === 'attempt-confirmation'
         ? Promise.resolve(confirmationAttemptHistory(confirmationCommit ?? 'committed') as never)

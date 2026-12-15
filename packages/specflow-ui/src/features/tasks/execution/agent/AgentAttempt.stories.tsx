@@ -238,7 +238,7 @@ export const SessionMissingPhone: Story = {
     try {
       await settleViewport(375, 812);
       const now = await findNow(canvasElement);
-      const state = await within(now).findByText('Interrupted, needs your decision', {}, wait);
+      const state = await within(now).findByText('Stopped, needs your decision', {}, wait);
       const lineHeight = parseFloat(getComputedStyle(state).lineHeight);
       await expect(state.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight * 2 + 1);
       // The agent-work row: its content keeps 12rem, its commands fall under it.
@@ -260,7 +260,7 @@ export const SessionMissing: Story = {
     const now = await findNow(canvasElement);
     // Interrupted, as the Specification's row says it; the note says the agent did not start.
     await expect(
-      await within(now).findByText('Interrupted, needs your decision', {}, wait),
+      await within(now).findByText('Stopped, needs your decision', {}, wait),
     ).toBeVisible();
     await expect(within(now).getByText(/did not start/i)).toBeVisible();
     await expect(actionsOf(now)).toEqual(['Retry start', 'Take over']);
@@ -273,7 +273,7 @@ export const EndedWithoutResult: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText('Interrupted, needs your decision', {}, wait),
+      await within(now).findByText('Stopped, needs your decision', {}, wait),
     ).toBeVisible();
     await expect(now.querySelector('[data-now-executor]')).toHaveTextContent(/stopped .+ ago/);
     await expect(

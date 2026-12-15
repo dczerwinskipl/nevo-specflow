@@ -1,5 +1,6 @@
 import type {
   AbandonSpecificationResult,
+  AgentInterruptCheck,
   AgentStepExecutionCheck,
   AgentStepExecutionRequest,
   AgentStepExecutionResult,
@@ -7,6 +8,8 @@ import type {
   ConfirmWorkflowResult,
   FinishWorkflowRequest,
   FinishWorkflowResult,
+  InterruptAgentStepExecutionRequest,
+  InterruptAgentStepExecutionResult,
   ReevaluateWaitRequest,
   ReevaluateWaitResult,
   RejectWorkflowRequest,
@@ -103,6 +106,25 @@ export interface WorkflowExecutionApi {
     subject: WorkflowSubjectRef,
     input: TakeOverAgentStepExecutionRequest,
   ): Promise<TakeOverAgentStepExecutionResult>;
+  /**
+   * Whether the owner can interrupt the stopped agent attempt `step#attempt` now, with the work it
+   * commits and the next attempt's agent option (`GET .../workflow/agent-execution/interrupt/check`):
+   * the Switch agent dialog reads it when it opens (ADR 0036).
+   */
+  checkAgentInterrupt(
+    subject: WorkflowSubjectRef,
+    attempt: { readonly step: string; readonly attempt: number },
+    signal?: AbortSignal,
+  ): Promise<AgentInterruptCheck>;
+  /**
+   * End the stopped agent attempt `interrupted` and commit its work in progress under its own
+   * attribution (`POST .../workflow/agent-execution/interrupt`, ADR 0036); the next attempt of the
+   * step is a separate start.
+   */
+  interruptAgentExecution(
+    subject: WorkflowSubjectRef,
+    input: InterruptAgentStepExecutionRequest,
+  ): Promise<InterruptAgentStepExecutionResult>;
   /** Every attempt and return of the subject's run, with the agent attempts' work (`GET .../workflow/history`). */
   history(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<WorkflowHistory>;
   closePreview(specId: string, signal?: AbortSignal): Promise<ClosePreviewResult>;
@@ -170,6 +192,16 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
     takeOverAgentExecution: (subject, input) =>
       transport.post(`${workflowBase(subject)}/agent-execution/take-over`, input, {
         operation: 'workflow.agent-execution-take-over',
+      }),
+    checkAgentInterrupt: (subject, { step, attempt }, signal) =>
+      transport.get(`${workflowBase(subject)}/agent-execution/interrupt/check`, {
+        signal,
+        params: { step, attempt },
+        operation: 'workflow.agent-execution-interrupt-check',
+      }),
+    interruptAgentExecution: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/agent-execution/interrupt`, input, {
+        operation: 'workflow.agent-execution-interrupt',
       }),
     history: (subject, signal) =>
       transport.get(`${workflowBase(subject)}/history`, {

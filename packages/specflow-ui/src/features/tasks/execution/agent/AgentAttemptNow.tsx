@@ -550,7 +550,7 @@ function useAgentAttemptNowParts({
       // Stopping for the return, as the Specification's row says it; once stopped, interrupted
       // (the owner's next action applies the return). The note under the block says the return.
       executor: row(
-        applies ? 'interrupted' : 'stopping',
+        applies ? 'stopped' : 'stopping',
         applies ? (view.turn.endedAt ?? view.turn.boundAt) : view.turn.boundAt,
         view,
         {
@@ -668,7 +668,7 @@ function useAgentAttemptNowParts({
     // As the Specification's row names it: a result being applied is the agent still working;
     // stopped, refused or never started is interrupted, its note under the block says which.
     const applying = proposal?.state === 'pending';
-    const rowState: ActiveWorkState = applying ? 'working' : 'interrupted';
+    const rowState: ActiveWorkState = applying ? 'working' : 'stopped';
     const rowAt = missing ? view.turn.boundAt : (view.turn.endedAt ?? view.turn.boundAt);
     const stopped =
       !missing && view.turn.end

@@ -17297,6 +17297,12 @@
                             "enum": [
                               "no-result"
                             ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "native-resume-refused"
+                            ]
                           }
                         ]
                       },
@@ -93768,6 +93774,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                       "no-result"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "native-resume-refused"
                                                     ]
                                                   }
                                                 ]

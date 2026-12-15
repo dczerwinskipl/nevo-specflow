@@ -73,19 +73,22 @@ export type StoppedLead = 'resume' | 'switch' | undefined;
 
 /**
  * The one button of a stopped attempt (owner, 2026-12-15 round 4): Resume agent unless resuming is
- * blocked now (the provider limit is still exhausted, or the resume was refused); then Switch
- * agent… when the interrupt can run. When both are blocked neither leads: the caller shows what
- * removes the blocker, if anything does.
+ * blocked now (the provider limit is still exhausted, or Continue was refused); then Switch agent…
+ * when the interrupt can run. When both are blocked neither leads: the caller shows what removes
+ * the blocker, if anything does. `preferSwitch` (the provider refused to resume, ADR 0036) puts
+ * Switch agent… first while it can run; Resume agent still can, so it leads otherwise.
  */
 export function stoppedLead(input: {
   readonly resumeBlocked: boolean;
+  readonly preferSwitch?: boolean;
   readonly interrupt: AgentInterruptOption;
 }): StoppedLead {
-  if (!input.resumeBlocked) {
-    return 'resume';
+  const switchable = input.interrupt.kind === 'available';
+  if (input.resumeBlocked) {
+    return switchable ? 'switch' : undefined;
   }
 
-  return input.interrupt.kind === 'available' ? 'switch' : undefined;
+  return input.preferSwitch === true && switchable ? 'switch' : 'resume';
 }
 
 /** Why Switch agent… cannot run now, short, under its disabled `⋯` item. */
@@ -144,6 +147,13 @@ export function limitHint(
     ? t('switchAgent.limitHintAt', { limit, time: formatResetTime(resetsAt, locale, now) })
     : limit;
 }
+
+/**
+ * The provider refused to resume the attempt's conversation at its last Turn (ADR 0036): Switch
+ * agent… leads; Resume agent stays available in the ⋯ with the reason (owner, PR 2 option a).
+ */
+export const resumeRefused = (end: AgentTurnEnd | undefined) =>
+  end?.cause === 'native-resume-refused';
 
 /**
  * The Specification NOW's stopped rows: for each, the short reason Resume agent is blocked now (its

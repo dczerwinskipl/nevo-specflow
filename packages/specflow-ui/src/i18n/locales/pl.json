@@ -2178,6 +2178,7 @@
       "project-busy": "Agent nie wystartował: w tym momencie inna operacja SpecFlow zmieniała projekt. Nic nie zostało zapisane. Spróbuj ponownie.",
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
+      "native-resume-refused": "Dostawca odmówił wznowienia tej rozmowy: mogło jej już nie być albo nie da się jej teraz wznowić. Zmień agenta, wznów agenta ponownie albo przejmij krok.",
       "TURN_CONFLICT": "Inny agent lub zmiana specyfikacji wciąż zapisuje w tym checkoucie. Poczekaj, aż się zakończy, albo sprawdź wynik tury o nieznanym wyniku, a potem wyślij wiadomość ponownie.",
       "PROCESS_STOPPED": "Proces agenta nieoczekiwanie się zakończył.",
       "RUNTIME_STOPPED": "Przerwano przy wyłączeniu SpecFlow.",
@@ -2259,7 +2260,8 @@
         "delivered": "Przekazana agentowi w tej próbie. Nie pokazuje, czy ją uwzględnił.",
         "notDelivered": "Próba zakończyła się, zanim tę wiadomość udało się dostarczyć."
       },
-      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj."
+      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj.",
+      "continueResumeRefused": "{{agent}} nie kontynuuje: dostawca odmówił wznowienia rozmowy. Zmień agenta, wznów agenta ponownie albo przejmij krok."
     },
     "limitStop": {
       "usage": "Osiągnięto limit użycia.",
@@ -3510,9 +3512,11 @@
       "provider-error": "Dostawca zgłosił błąd.",
       "failed": "Tura nie powiodła się.",
       "no-result": "Zakończono bez wyniku.",
+      "native-resume-refused": "Dostawca odmówił wznowienia rozmowy.",
       "named": {
         "provider-auth": "{{provider}} wymagał ponownego zalogowania.",
-        "provider-error": "{{provider}} zgłosił błąd."
+        "provider-error": "{{provider}} zgłosił błąd.",
+        "native-resume-refused": "{{provider}} odmówił wznowienia rozmowy."
       }
     },
     "sessionNotice": {
@@ -4640,6 +4644,7 @@
       "unspecified": "Limit dostawcy"
     },
     "limitHintAt": "{{limit}} · {{time}}",
+    "resumeRefusedHint": "Dostawca odmówił wznowienia",
     "unavailable": {
       "agent-working": "Czeka: najpierw zatrzymaj agenta.",
       "outcome-unknown": "Czeka: najpierw sprawdź wynik.",

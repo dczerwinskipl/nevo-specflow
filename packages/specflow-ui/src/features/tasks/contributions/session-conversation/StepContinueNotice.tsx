@@ -32,6 +32,7 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import {
   interruptUnavailableHint,
   limitHint,
+  resumeRefused,
   useExhaustedLimit,
 } from '../../execution/agent/switchAgent';
 import type { SwitchRequest } from '../../execution/agent/SwitchAgentDialog';
@@ -224,6 +225,11 @@ export function StepContinueNotice({
       ? stopCauseText(t, view.turn.end, i18n.language, now, name.provider).text
       : undefined;
   const limitBlocks = !missing && exhausted !== undefined;
+  // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
+  // leads while it can run; Resume agent stays available in the ⋯ with why (owner, #218 PR 2
+  // option a). When Switch agent… cannot run, Resume agent leads: it still can.
+  const switchFirst =
+    !missing && resumeRefused(view.turn.end) && view.interrupt.kind === 'available';
   // Switch agent… opens the same dialog as on the Task, here, without leaving the Session; it is
   // always reachable (the one button while resuming is blocked, else in the notice's ⋯).
   const switchCommand = (lead: boolean): RowCommand[] =>
@@ -336,7 +342,8 @@ export function StepContinueNotice({
             {showStepLabel}
           </TextAction>
           {/* View-only: the Session's own bar says so; nothing here acts on the attempt. One
-              button (Resume agent, or Switch agent… while the limit is still exhausted), the
+              button (Resume agent, or Switch agent… while the limit is still exhausted or the
+              provider refused to resume), the
               other in the notice's ⋯ with why it waits (owner round 4, as the Now row). */}
           {canManage ? (
             <RowCommands
@@ -360,9 +367,18 @@ export function StepContinueNotice({
                         hint: limitHint(t, view.turn.end, exhausted, i18n.language, now),
                         inMenu: true,
                       }
-                    : {}),
+                    : switchFirst
+                      ? {
+                          // Why it waits behind Switch agent…; while it is held for another
+                          // continue, no reason of the provider's.
+                          ...(continuing || composerBusy
+                            ? {}
+                            : { hint: t('switchAgent.resumeRefusedHint') }),
+                          inMenu: true,
+                        }
+                      : {}),
                 },
-                ...switchCommand(limitBlocks),
+                ...switchCommand(limitBlocks || switchFirst),
               ].sort((a, b) => Number(a.inMenu === true) - Number(b.inMenu === true))}
               // Waiting for the Composer's own send it is not the action to take: no strong fill.
               primary={!(composerBusy && !continuing)}

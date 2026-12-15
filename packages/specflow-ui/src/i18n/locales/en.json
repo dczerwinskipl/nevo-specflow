@@ -2178,6 +2178,7 @@
       "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
       "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
+      "native-resume-refused": "The provider refused to resume this conversation: it may be gone, or only not resumable now. Switch agent, resume the agent again or take over the step.",
       "TURN_CONFLICT": "Another agent or a specification change is still writing to this checkout. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
       "PROCESS_STOPPED": "The agent's process stopped unexpectedly.",
       "RUNTIME_STOPPED": "Stopped when SpecFlow shut down.",
@@ -2259,7 +2260,8 @@
         "delivered": "Given to the agent in this attempt. This does not show whether it acted on it.",
         "notDelivered": "The attempt ended before this message could be delivered."
       },
-      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue."
+      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue.",
+      "continueResumeRefused": "{{agent}} did not continue: the provider refused to resume its conversation. Switch agent, resume the agent again or take over the step."
     },
     "limitStop": {
       "usage": "Usage limit reached.",
@@ -3510,9 +3512,11 @@
       "provider-error": "The provider reported an error.",
       "failed": "The turn failed.",
       "no-result": "Finished without a result.",
+      "native-resume-refused": "The provider refused to resume the conversation.",
       "named": {
         "provider-auth": "{{provider}} required signing in again.",
-        "provider-error": "{{provider}} reported an error."
+        "provider-error": "{{provider}} reported an error.",
+        "native-resume-refused": "{{provider}} refused to resume the conversation."
       }
     },
     "sessionNotice": {
@@ -4640,6 +4644,7 @@
       "unspecified": "Provider limit"
     },
     "limitHintAt": "{{limit}} · {{time}}",
+    "resumeRefusedHint": "Provider refused to resume",
     "unavailable": {
       "agent-working": "Waits: stop the agent first.",
       "outcome-unknown": "Waits: check the outcome first.",

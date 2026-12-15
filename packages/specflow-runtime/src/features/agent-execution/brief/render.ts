@@ -845,6 +845,8 @@ function turnEndSentence(turn: InterruptedTurnEnding | undefined): string {
         return 'the Turn failed';
       case 'no-result':
         return 'the agent finished without proposing a result';
+      case 'native-resume-refused':
+        return 'the provider refused to resume its conversation (it may be gone, or only not resumable then)';
     }
   })();
 

@@ -1,5 +1,8 @@
 import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
-import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
+import {
+  NATIVE_RESUME_REFUSED_REASON,
+  type RespondInteraction,
+} from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
 import { stoppedOutcome } from '../stop';
@@ -429,10 +432,14 @@ export function createCodexOperation(
         invocation.selection,
       );
       const response = context.resume
-        ? await peer.request(
-            'thread/resume',
-            { ...settings, threadId: context.nativeSessionId, excludeTurns: true },
-            operationSignal,
+        ? await resumeCodexThread(
+            () =>
+              peer!.request(
+                'thread/resume',
+                { ...settings, threadId: context.nativeSessionId, excludeTurns: true },
+                operationSignal,
+              ),
+            context.nativeSessionId,
           )
         : await peer.request('thread/start', { ...settings, ephemeral: false }, operationSignal);
       const threadId = verifyCodexThread(
@@ -543,7 +550,13 @@ export function createCodexOperation(
           outcome: 'failed',
           error:
             failure instanceof SessionError
-              ? { code: failure.code, message: failure.message }
+              ? {
+                  code: failure.code,
+                  message: failure.message,
+                  ...(failure.details?.reason === NATIVE_RESUME_REFUSED_REASON
+                    ? { reason: NATIVE_RESUME_REFUSED_REASON }
+                    : {}),
+                }
               : {
                   code: 'PROVIDER_UNAVAILABLE',
                   message: 'Codex could not initialize the requested operation.',
@@ -620,4 +633,45 @@ export function createCodexOperation(
       return { deliveredKeys: [] };
     },
   };
+}
+
+/** JSON-RPC's invalid request: what Codex answers a `thread/resume` it does not honour. */
+const invalidRequest = -32600;
+
+/**
+ * `thread/resume` of the Session's persisted thread, classified by its phase, never by text
+ * (ADR 0036): Codex answering the resume request itself with JSON-RPC `-32600` (a missing thread or
+ * rollout, or an id it does not accept; recorded with Codex 0.167, docs/reference/providers/codex-provider.md),
+ * or resuming another thread than the one asked for, refuses the resume. The other thread is never
+ * bound. Any other failure stays as it was.
+ */
+export async function resumeCodexThread(
+  resume: () => Promise<unknown>,
+  threadId: string,
+): Promise<unknown> {
+  const refused = () =>
+    new SessionError('PROVIDER_UNAVAILABLE', 'Codex did not resume the thread of this Session.', {
+      reason: NATIVE_RESUME_REFUSED_REASON,
+    });
+  let response: unknown;
+  try {
+    response = await resume();
+  } catch (error) {
+    if (
+      error instanceof CodexRpcError &&
+      error.kind === 'remote' &&
+      error.remoteCode === invalidRequest
+    ) {
+      throw refused();
+    }
+
+    throw error;
+  }
+
+  const thread = rpcObject(rpcObject(response).thread);
+  if (typeof thread.id === 'string' && thread.id !== threadId) {
+    throw refused();
+  }
+
+  return response;
 }

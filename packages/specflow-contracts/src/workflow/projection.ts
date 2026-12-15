@@ -520,8 +520,10 @@ export type AgentAttemptWork = Static<typeof AgentAttemptWorkSchema>;
  * when the provider reported that), `provider-auth` (the provider needs signing in again),
  * `provider-error` (the provider or its process failed without a finer classification),
  * `failed` (it failed for a reason that is not the provider's, its Session says which),
- * `no-result` (the agent finished its Turn without proposing a result; not an error). A Turn whose
- * outcome is not known has no cause: its state is `unknown`.
+ * `no-result` (the agent finished its Turn without proposing a result; not an error),
+ * `native-resume-refused` (the provider refused to resume the attempt's native conversation in this
+ * Turn, by the phase of its answer: the conversation may be missing or only not resumable now,
+ * ADR 0036). A Turn whose outcome is not known has no cause: its state is `unknown`.
  */
 export const AGENT_TURN_END_CAUSES = [
   'owner-stopped',
@@ -533,6 +535,7 @@ export const AGENT_TURN_END_CAUSES = [
   'provider-error',
   'failed',
   'no-result',
+  'native-resume-refused',
 ] as const;
 export type AgentTurnEndCause = (typeof AGENT_TURN_END_CAUSES)[number];
 export const AgentTurnEndSchema = Type.Object(

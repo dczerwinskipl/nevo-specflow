@@ -396,6 +396,37 @@ describe('an agent that stopped', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  // ADR 0036, owner option (a): Switch agent… leads; Resume agent stays possible in the ⋯, its
+  // second line says why it is not the lead.
+  it('leads with Switch agent… after a refused resume, Resume agent available with why in the ⋯', () => {
+    const start = vi.fn(never);
+    const { container } = renderNow('resume-refused', { startAgentExecution: start });
+
+    expect(container.textContent).toContain('refused to resume the conversation');
+    expect(actions(container)).toEqual(['Switch agent…']);
+    expect(rowMenu(container)).toEqual([
+      'Resume agentProvider refused to resume',
+      'Take over…',
+      'Open session',
+    ]);
+    const item = screen.getByRole('menuitem', { name: /Resume agent/ });
+    expect(item.getAttribute('aria-disabled')).not.toBe('true');
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  // Review finding 1: a refusal prefers Switch agent… only while it can run; Resume agent can.
+  it('leads with Resume agent after a refused resume when Switch agent… cannot run', () => {
+    const { container } = renderNow('resume-refused-no-switch');
+
+    expect(actions(container)).toEqual(['Resume agent']);
+    const menu = rowMenu(container);
+    expect(menu[0]).toMatch(/^Switch agent…./);
+    expect(menu.some((item) => item.includes('Provider refused to resume'))).toBe(false);
+    expect(
+      screen.getByRole('menuitem', { name: /Switch agent/ }).getAttribute('aria-disabled'),
+    ).toBe('true');
+  });
+
   it('shows why a Continue the start refused was refused, with the files, not a pointer to nothing', async () => {
     const start = vi.fn(() =>
       Promise.reject(

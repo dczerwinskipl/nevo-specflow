@@ -393,6 +393,15 @@ export const ProviderLimitSchema = Type.Object(
 export type ProviderLimit = Static<typeof ProviderLimitSchema>;
 /** `TurnError.reason` of a Turn the provider stopped because one of its limits was reached. */
 export const PROVIDER_LIMIT_REASON = 'provider-limit';
+/**
+ * `TurnError.reason` of a Turn whose provider refused to resume its native conversation, classified
+ * by the adapter from the phase and shape of the provider's answer to the resume (never its text):
+ * Codex's `thread/resume` failing with JSON-RPC `-32600` or naming another thread, Antigravity
+ * answering a resume with an `ERROR` result of no Turn before any `init`, or with an `init` of
+ * another conversation. The conversation may be missing or only not resumable now: a later resume
+ * may succeed (ADR 0036).
+ */
+export const NATIVE_RESUME_REFUSED_REASON = 'native-resume-refused';
 
 /**
  * The Turn error code of a Turn the Runtime itself stopped (its shutdown abort, its restart settle);

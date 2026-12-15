@@ -7,6 +7,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import { useOpenSession } from '../agent/useOpenSession';
+import { resumeRefused } from '../agent/switchAgent';
 import { openTasksText } from '../presentation';
 import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import {
@@ -104,8 +105,13 @@ export function SpecificationWorkGroups({
   const attentionRows = needsYouAttention(attention, activeWorks);
   const nextRows = next === 'failed' || next === undefined ? [] : next.rows;
 
-  const workCommands = (work: ActiveWork) =>
-    taskWorkCommands(work, t, {
+  const workCommands = (work: ActiveWork) => {
+    // The provider refused to resume its conversation (ADR 0036): Switch agent… leads. The row
+    // cannot know whether the interrupt can run; when it cannot, Switch agent… opens the Task's
+    // Now, where Resume agent leads (it still can) and the note says why Switch agent… waits.
+    const refused = work.state === 'stopped' && resumeRefused(work.stop);
+
+    return taskWorkCommands(work, t, {
       openTask: () => onOpenTask(work.taskId, 'now'),
       ...(work.sessionId && openSession ? { openSession: () => openSession(work.sessionId!) } : {}),
       stop: () => rows.stop.mutate(work.taskId),
@@ -116,10 +122,14 @@ export function SpecificationWorkGroups({
         rows.openSwitch.mutate({
           taskId: work.taskId,
           providerBlocked: rows.resumeBlockedOf(work) !== undefined,
+          ...(refused ? { whenUnavailable: () => onOpenTask(work.taskId, 'now') } : {}),
         }),
       switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
       resumeBlocked: rows.resumeBlockedOf(work),
+      ...(refused ? { resumeRefused: t('switchAgent.resumeRefusedHint') } : {}),
     });
+  };
+
   const nextCommands = (row: NextRow): readonly RowCommand[] => {
     const starting = rows.starting(row.taskId, readAt);
     const opening = rows.openAgent.isPending && rows.openAgent.variables === row.taskId;

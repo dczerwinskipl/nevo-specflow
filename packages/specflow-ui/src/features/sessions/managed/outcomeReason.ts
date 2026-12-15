@@ -10,6 +10,7 @@ const knownReasons = [
   'project-busy',
   'execution-workspace-unavailable',
   'checkout-write-locked-no-readonly',
+  'native-resume-refused',
 ] as const;
 /** Error codes the Runtime records without words of its own in the conversation. */
 const explainedCodes = ['TURN_CONFLICT', 'PROCESS_STOPPED', 'RUNTIME_STOPPED'] as const;

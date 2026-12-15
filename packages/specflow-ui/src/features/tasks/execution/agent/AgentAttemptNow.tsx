@@ -57,7 +57,13 @@ import { stopCauseText } from './stopCause';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../../shared/product-icons';
 import { RowCommands, type RowCommand } from '../now/TaskWorkRow';
-import { interruptUnavailableHint, limitHint, stoppedLead, useExhaustedLimit } from './switchAgent';
+import {
+  interruptUnavailableHint,
+  limitHint,
+  resumeRefused as refusedResume,
+  stoppedLead,
+  useExhaustedLimit,
+} from './switchAgent';
 import { useSwitchAgentDialog, type SwitchRequest } from './SwitchAgentDialog';
 
 const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
@@ -890,11 +896,18 @@ function useAgentAttemptNowParts({
     // A provider the Runtime is still checking passes by itself: Resume agent keeps leading.
     const resumeRefused = shownRefusal !== undefined && !providerChecking(shownRefusal);
     const limitBlocks = !missing && exhausted !== undefined;
+    // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
+    // leads; Resume agent stays available in the ⋯ with why (owner, #218 PR 2 option a).
+    const nativeRefusal = !missing && refusedResume(view.turn.end);
     const lead = applying
       ? undefined
       : missing
         ? 'resume'
-        : stoppedLead({ resumeBlocked: resumeRefused || limitBlocks, interrupt: view.interrupt });
+        : stoppedLead({
+            resumeBlocked: resumeRefused || limitBlocks,
+            preferSwitch: nativeRefusal,
+            interrupt: view.interrupt,
+          });
     const agentName = agentNameParts(agentOf(view.provider, view.sessionId, view.model));
     const switchRequest: SwitchRequest = {
       step: view.step,
@@ -933,7 +946,10 @@ function useAgentAttemptNowParts({
             busy: continuing,
             ...(limitBlocks
               ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
-              : {}),
+              : // Why it is not the lead, when it waits in the ⋯ behind Switch agent….
+                nativeRefusal && lead === 'switch' && shownRefusal === undefined
+                ? { hint: t('switchAgent.resumeRefusedHint') }
+                : {}),
             ...(lead === 'resume' ? {} : { inMenu: true }),
           };
     const switchCommand: RowCommand | undefined = applying

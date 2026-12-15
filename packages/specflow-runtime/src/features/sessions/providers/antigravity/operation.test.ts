@@ -437,6 +437,70 @@ describe('Antigravity operation lifecycle', () => {
     expect(f.writes).toEqual([]);
     expect(f.beforeInput).not.toHaveBeenCalled();
     expect(f.facts.some((fact) => fact.kind === 'correlation')).toBe(false);
+    // A protocol error, not a refused resume (ADR 0036: only Codex's id mismatch is one).
+    const last = f.facts.at(-1);
+    expect(last?.kind === 'outcome' && last.error?.reason).toBeFalsy();
+  });
+
+  // `agy --conversation <missing or deleted id>`, CLI 1.5.25 (recorded V2,
+  // docs/reference/providers/antigravity-provider.md): no `init`, this result, then exit 1.
+  const missingConversation = (numTurns = 0) => ({
+    event: 'result',
+    result: {
+      conversation_id: 'native-conversation-1',
+      status: 'ERROR',
+      response: '',
+      error: 'conversation "native-conversation-1" not found',
+      duration_seconds: 0.0004108,
+      num_turns: numTurns,
+      usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        thinking_tokens: 0,
+        cache_read_tokens: 0,
+        total_tokens: 0,
+      },
+      finished_reason: 'error',
+    },
+  });
+
+  it('ends a resume answered by an ERROR result of no Turn as refused (recorded V2)', async () => {
+    const f = fixture({ resume: true });
+    f.push(missingConversation());
+    await f.operation.done;
+    expect(f.writes).toEqual([]);
+    expect(f.beforeInput).not.toHaveBeenCalled();
+    expect(f.facts.some((fact) => fact.kind === 'correlation')).toBe(false);
+    expect(f.facts.at(-1)).toEqual({
+      kind: 'outcome',
+      outcome: 'failed',
+      error: {
+        code: 'PROVIDER_UNAVAILABLE',
+        message: 'Antigravity did not resume the conversation of this Session.',
+        reason: 'native-resume-refused',
+      },
+    });
+  });
+
+  it('classifies the ERROR result only on a resume with no Turn, never by its text', async () => {
+    const unclassified = {
+      kind: 'outcome',
+      outcome: 'failed',
+      error: {
+        code: 'PROVIDER_UNAVAILABLE',
+        message: 'Antigravity could not initialize the requested operation.',
+      },
+    };
+    // A new conversation: there is nothing to resume.
+    const fresh = fixture();
+    fresh.push(missingConversation());
+    await fresh.operation.done;
+    expect(fresh.facts.at(-1)).toEqual(unclassified);
+    // A result that counts a Turn is no refusal of the resume.
+    const ran = fixture({ resume: true });
+    ran.push(missingConversation(1));
+    await ran.operation.done;
+    expect(ran.facts.at(-1)).toEqual(unclassified);
   });
 
   it('keeps a received terminal answer unknown when stopped-tree evidence is uncertain', async () => {

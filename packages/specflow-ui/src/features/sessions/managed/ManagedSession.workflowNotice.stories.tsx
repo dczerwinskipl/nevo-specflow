@@ -64,7 +64,7 @@ import {
  * new Session only, or with this Session or an earlier one, and three choices (two in the notice,
  * all three in the dialog).
  */
-type Notice = 'stopped' | 'limit' | 'refused' | 'long' | 'elsewhere';
+type Notice = 'stopped' | 'limit' | 'refused' | 'resume-refused' | 'long' | 'elsewhere';
 
 const TASK_TITLE = 'Token exchange endpoint and session cookie';
 
@@ -82,7 +82,9 @@ function projectionOf(notice: Notice): WorkflowActionProjection {
       ? 'continue-refused'
       : notice === 'limit'
         ? 'stopped-limit'
-        : 'stopped') satisfies AttemptCase,
+        : notice === 'resume-refused'
+          ? 'resume-refused'
+          : 'stopped') satisfies AttemptCase,
   );
   const view = projection.agentAttempt!;
 
@@ -624,6 +626,60 @@ function stoppedSession(manage = true): SessionSnapshot {
 }
 
 /**
+ * A Codex Session whose provider refused to resume its conversation (ADR 0036): the transcript ends
+ * in that failed outcome, as the attempt's `turn.end` says. Claude never reports it.
+ */
+function resumeRefusedSession(): SessionSnapshot {
+  const served = stoppedSession();
+
+  return {
+    ...served,
+    session: {
+      ...served.session,
+      providerId: 'codex',
+      modelId: 'gpt-5-codex',
+      providerTitle: 'Codex',
+      modelTitle: 'GPT-5 Codex',
+    },
+    entries: served.entries
+      .filter((entry) => !(entry.kind === 'commentary' && entry.notice))
+      .map((entry) =>
+        entry.kind === 'outcome'
+          ? {
+              ...entry,
+              text: { text: 'failed', complete: true },
+              error: {
+                code: 'PROVIDER_UNAVAILABLE',
+                message: 'Codex did not resume the thread of this Session.',
+                reason: 'native-resume-refused',
+              },
+            }
+          : entry,
+      ),
+  };
+}
+
+/** The refused-resume Session served as Codex names it: its catalogue entry and titles. */
+function resumeRefusedApi() {
+  const served = resumeRefusedSession();
+  const api = transcriptApi(served);
+
+  return {
+    ...api,
+    providers: () =>
+      Promise.resolve({
+        items: [
+          {
+            ...providerFixture('codex'),
+            models: [{ modelId: 'gpt-5-codex', title: 'GPT-5 Codex', efforts: ['high'] }],
+          },
+        ],
+      }),
+    snapshot: () => Promise.resolve(served),
+  };
+}
+
+/**
  * The stopped Session whose Turn the provider refused for its usage limit (#249): the transcript
  * ends in that failed outcome, as the attempt's `turn.end` says.
  */
@@ -1064,7 +1120,7 @@ const meta = {
   argTypes: {
     notice: {
       control: 'inline-radio',
-      options: ['stopped', 'limit', 'refused', 'long', 'elsewhere'],
+      options: ['stopped', 'limit', 'refused', 'resume-refused', 'long', 'elsewhere'],
     },
   },
   decorators: [
@@ -1159,6 +1215,41 @@ export const ContinueRefused: Story = {
     await expect(
       await canvas.findByPlaceholderText('Wznowienie zablokowane — powód wyżej.'),
     ).toBeVisible();
+  },
+};
+
+/**
+ * The provider refused to resume the conversation at the last Turn (ADR 0036, C1 PR 2): Switch
+ * agent… is the one primary, Resume agent stays available in the `⋯` with why.
+ */
+export const ResumeRefused: Story = {
+  args: {
+    notice: 'resume-refused',
+    owner: 'workflow-step-story-resume-refused',
+    api: resumeRefusedApi(),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    const lead = await within(notice).findByRole('button', { name: 'Zmień agenta…' });
+    await expect(lead.className).toContain('bg-action-primary');
+    await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
+  },
+};
+
+/** The same at 375 px. */
+export const ResumeRefusedMobile: Story = {
+  args: {
+    notice: 'resume-refused',
+    owner: 'workflow-step-story-resume-refused-mobile',
+    api: resumeRefusedApi(),
+  },
+  globals: NARROW_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(within(notice).getByRole('button', { name: 'Zmień agenta…' })).toBeVisible();
   },
 };
 

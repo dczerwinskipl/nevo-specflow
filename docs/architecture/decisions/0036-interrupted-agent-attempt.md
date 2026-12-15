@@ -157,13 +157,26 @@ without the earlier work, because prior work counts only attempts that ended wit
     attempt is marked where it is shown (Notes, history, the continuation brief and the Review
     brief), after the derived reopen and decision currency rules. Unsecured work never reads as a
     done resolution.
-13. **Native resume.** A resume the provider refused on a structured signal ends its Turn
-    `native-resume-refused`.
-    - Continue is then refused for that Turn, with Check again. The refused resume is not retried
-      automatically.
-    - Unknown is never read as lost.
-    - A permanent "native context lost" mark on a Session requires recorded real-CLI evidence per
-      provider. No provider has one yet.
+13. **Native resume.** A resume the provider refused ends its Turn `native-resume-refused` (Turn
+    error reason, `turn.end.cause`). The refusal is classified by the phase it happens in, never
+    by error text (owner, #218 PR 2):
+    - Codex: the `thread/resume` request itself answers a JSON-RPC error `-32600`, or it answers
+      a thread whose id is not the one asked for.
+    - Antigravity: on a resume, the run's first frame is a `result` of status `ERROR` with
+      `num_turns` 0 and no `init` before it. An `init` naming another conversation stays a
+      protocol error, not a refusal; the other conversation is never bound.
+    - Claude: no signal; a failed resume stays a provider error or unknown.
+    - Evidence, recorded 2026-12-15 with the real CLIs (Codex 0.167.0-alpha.3.2, Antigravity
+      1.5.25), is in the provider references. A missing, invalid or deleted conversation answers
+      in that phase; the providers give no finer code, so a refusal says that the provider did not
+      resume, never that the conversation is gone. No separate "native context lost" reason
+      exists.
+    - Switch agent is then the primary action while it can run. Resume agent stays available in
+      ⋯, with the reason on its second line: the provider may honour a later resume, so Continue
+      is never refused for it, and the refusal never marks the Session. When Switch agent cannot
+      run, Resume agent leads.
+    - The refused resume is not retried automatically: the automatic continuation with queued
+      messages stops at it (`continueRefusal`) and leaves the choice to the owner.
 
 ## Consequences
 

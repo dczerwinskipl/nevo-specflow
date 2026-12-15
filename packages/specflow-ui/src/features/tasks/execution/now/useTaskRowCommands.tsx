@@ -138,10 +138,24 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   // Switch agent… straight from the row (owner, round 2): the Task's stopped attempt, read when the
   // owner acts, opens the same dialog as on the Task, no navigation through it.
   const openSwitch = useMutation({
-    mutationFn: async (input: { readonly taskId: string; readonly providerBlocked: boolean }) => {
+    mutationFn: async (input: {
+      readonly taskId: string;
+      readonly providerBlocked: boolean;
+      /**
+       * Where to go instead when the interrupt cannot run now (the row cannot know it before it
+       * reads the Task): after a refused resume, the Task's Now, where Resume agent leads.
+       */
+      readonly whenUnavailable?: () => void;
+    }) => {
       const { position, agentAttempt: view } = await projectionOf(input.taskId);
       if (!view || position.kind !== 'active' || view.interrupt === undefined) {
         throw new RowMovedOn();
+      }
+
+      if (view.interrupt.kind === 'unavailable' && input.whenUnavailable) {
+        input.whenUnavailable();
+
+        return;
       }
 
       const name = agentNameParts({

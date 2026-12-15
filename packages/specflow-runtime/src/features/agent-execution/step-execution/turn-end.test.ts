@@ -11,6 +11,18 @@ describe('turnEndOf', () => {
     expect(failed({ code: 'TURN_CONFLICT' })).toEqual({ cause: 'failed' });
     expect(turnEndOf({ outcome: 'failed' }, false)).toEqual({ cause: 'failed' });
   });
+  it('reads a refused resume only from the adapter reason, never the text', () => {
+    const failed = (error: { code: string; reason?: string; message: string }) =>
+      turnEndOf({ outcome: 'failed', error }, false);
+
+    expect(
+      failed({ code: 'PROVIDER_UNAVAILABLE', reason: 'native-resume-refused', message: 'm' }),
+    ).toEqual({ cause: 'native-resume-refused' });
+    // The text alone never classifies it: without the adapter's reason it is a provider error.
+    expect(
+      failed({ code: 'PROVIDER_UNAVAILABLE', message: 'no rollout found for thread id x' }),
+    ).toEqual({ cause: 'provider-error' });
+  });
   it('reads a stop or an interruption as the stop request, the Runtime or the process only by its record', () => {
     const interrupted = (code?: string) =>
       turnEndOf(

@@ -50,6 +50,7 @@ import {
 import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
 import { turnEndOf } from './turn-end';
 import {
+  NATIVE_RESUME_REFUSED_REASON,
   workModeFor,
   type RequestOrigin,
   type SessionInfo,
@@ -1210,8 +1211,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           : serialized(sessionId, async () => {
               const active = await attemptOf(subject, sessionId);
               const first = active && pendingAgentOwnerMessages(active.journal)[0];
-              if (!active || !first || (await turnState(active)) !== 'ended') {
+              const reading = active ? await turnReading(active) : undefined;
+              if (!active || !first || reading?.state !== 'ended') {
                 return;
+              }
+
+              // The provider refused to resume the conversation (ADR 0036): the refused resume is
+              // never retried by itself; the owner resumes, switches agent or takes over.
+              if (reading.end?.cause === 'native-resume-refused') {
+                throw new SessionError(
+                  'PROVIDER_UNAVAILABLE',
+                  'The provider refused to resume this conversation at the last attempt. Resume the agent yourself, switch agent, or take over.',
+                  { reason: NATIVE_RESUME_REFUSED_REASON },
+                );
               }
 
               // Derived from the first message it carries: a repeat finds the same Continue.

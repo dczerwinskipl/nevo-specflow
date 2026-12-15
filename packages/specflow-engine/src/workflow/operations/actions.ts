@@ -398,7 +398,8 @@ export interface AgentAttemptView {
         | 'provider-auth'
         | 'provider-error'
         | 'failed'
-        | 'no-result';
+        | 'no-result'
+        | 'native-resume-refused';
       readonly limit?: {
         readonly kind: 'usage' | 'rate' | 'budget' | 'unspecified';
         readonly resetsAt?: string;

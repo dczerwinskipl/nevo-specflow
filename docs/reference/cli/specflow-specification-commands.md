@@ -362,7 +362,8 @@ notes list --status open [--specification])`, and its refusal names the notes wi
   - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]` turns an
     open ordinary note into a decision request (an agent, or the owner without `--recommend-return`).
   - `notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]
-[--request-id <uuid>]` is the owner's decision; with `--return` the Specification returns to that checkpoint in the
+[--request-id <uuid>]` is the owner's decision on a decision request (a note never escalated is
+    refused `WORKFLOW_NOTE_STATE_INVALID`: escalate it first); with `--return` the Specification returns to that checkpoint in the
     same change, with the decision as the return's feedback. Refused inside an agent Turn; refused
     `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's, and
     `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.

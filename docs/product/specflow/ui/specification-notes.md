@@ -170,12 +170,14 @@ decision in place; what holds the checkout); the page never reads the workflow g
   **Recommended** (`Return to <step>`), once decided **Your decision**, **Route** (**In place** or
   `Returned to <step>, <time>`) and, while not carried out, **Carried out by** (`The agent of <step>,
 or a specification session you start`). When no step will carry the decision out, a banner **No
-  step carries out your decision** names the human-only step before which none runs and offers
-  **Carry out in a session**. Two merged decisions show a **Changed in two places** banner listing
-  both: neither is in force. History has **Asked for your decision** (with the recommendation), each
-  decision (**Decided: in place**, **Decided: return to <step>**), a replaced one muted with **Replaced
-  by a later decision**, a conflicting one marked; a request the owner created has one entry,
-  **Recorded as a decision request**, Source **You**.
+  step carries out your decision** names why (the human-only step before which none runs, the end of
+  the workflow, a result that waits for confirmation, or a person working on the step, as the Engine
+  reports it) and offers **Carry out in a session**. Two merged decisions show a **Changed in two places** banner listing
+  both: neither is in force. A request recorded with its note (an agent's or the owner's) has one
+  History entry, **Decision requested**, with its source and the recommendation (the Engine links them
+  by id, `decision.raisedWith`); an ordinary note escalated later keeps **Recorded** and **Asked for
+  your decision** apart. Then each decision (**Decided: in place**, **Decided: return to <step>**), a
+  replaced one muted with **Replaced by a later decision**, a conflicting one marked.
 - **Actions.** While it waits: **Decide** (primary), **Resolve**, **Reject**; once decided **Change
   decision** instead of Decide. A decision request has no Change target (it is always about the
   Specification). An open ordinary note offers **Ask for my decision** (what is to be decided,
@@ -183,8 +185,8 @@ or a specification session you start`). When no step will carry the decision out
   needed, a decision given is cleared).
 - **Decide dialog.** **Your instruction** (required) first, then where the decision is carried out,
   with the recommended checkpoint as the first option right under the instruction. On a short
-  viewport (a phone with the keyboard open) the dialog's description and the note's title step aside,
-  so the recommendation stays in view while the instruction is typed. The agent's recommended
+  viewport (a phone with the keyboard open) the dialog's description steps aside and the note's title
+  keeps one truncated line, so the recommendation stays in view while the instruction is typed. The agent's recommended
   checkpoint leads the options and is chosen, with a **Recommended** badge; then **In place**, with
   who carries it out (the only option whose effect differs), then the other checkpoints as plain
   options. One line under them says what every return does: "Returning keeps existing Task statuses.
@@ -202,7 +204,9 @@ or a specification session you start`). When no step will carry the decision out
 - **Carry out in a session.** Opens the Specification's New session; the start form says what the
   Session is for, and once started its Composer holds a prepared first message naming the request,
   the decision id and the instruction (from Needs you: the request, read by the agent itself), which
-  the owner sends. The Session is an ordinary Specification Session with no other rights.
+  the owner sends. The Session is an ordinary Specification Session with no other rights. (A future
+  automatic orchestration should start it through a Runtime contract naming the request and its
+  decision version, not through the Composer draft; not implemented.)
 
 **Needs you and completion.** The Overview's Needs you has at most one decision row per
 Specification: **Waits for your decision** (`· N more`) titled by the oldest request, with **Decide**

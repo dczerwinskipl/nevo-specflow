@@ -51,7 +51,9 @@ one change) or turns an open note into one with `notes escalate`. A decision req
 the whole Specification: it has no Task target, never falls back, and cannot be retargeted.
 
 **The owner decides.** A `decide` event records the owner's instruction and its route: `in-place`
-(the run stays where it is) or `return` to a checkpoint. A return is applied together with the
+(the run stays where it is) or `return` to a checkpoint. Only an escalated note is decided on: a
+`decide` on a note without an `escalate` is refused `WORKFLOW_NOTE_STATE_INVALID` (the owner asks for
+a decision first; an owner's own request carries its `escalate` already). A return is applied together with the
 decision in one Engine change, with the decision as the return's feedback, or not at all: it is
 refused while an agent's result waits for confirmation, while the active step's attempt is an
 agent's, and while an agent Turn holds the checkout (BUSY; there is no deferred queue). The
@@ -75,6 +77,12 @@ are unchanged). The owner may resolve or reject a decision request at any time.
 adds it or escalates an open note; a recommendation from the owner is refused
 `WORKFLOW_INPUT_INVALID`.
 
+**One definition.** A note is a decision request when any event of its history uses the decision
+vocabulary (`escalate`, `decide`, a resolution naming a decision: `isDecisionEventChange`). The fold,
+the Store's narrow read, the completion guard, attention and the `notes` gate all use this one
+predicate, so a partial or inconsistent history (a `decide` without its `escalate`, from a fork or
+an older write) still counts as a request and blocks completion: fail closed.
+
 **Derived phase.** The fold derives four states from the history: an ordinary open note, a request
 waiting for the owner (`awaiting-owner`), decided and not carried out (`awaiting-execution`), and
 settled (done or rejected). The state is never stored and never decided by timestamp.
@@ -90,7 +98,17 @@ Specification stays in place while requests are open. Decision requests are not 
 **Facts from the Engine.** The Specification's projection carries `decisions`: the checkpoints a
 decision may return to and who carries out a decision in place (the Specification agent step the run
 is at or reaches next without an owner step, through a wait's `tasks-finished`, or none before a
-human-only step or the end). Clients never derive either from the workflow graph.
+human-only step or the end). Clients never derive either from the workflow graph. The executor is a
+path an agent really takes now, not what the step declares: while the step the run is at waits for
+the owner to confirm its result, or a person works on its active attempt, no agent carries the
+decision out (`none` with `held`: `awaiting-confirmation` or `person-working`), so `decision-
+unexecuted` asks for a Session.
+
+**History.** An agent's `notes add --decision` and the owner's own request store the note and its
+`escalate` (whose id is derived from the note id, `escalationEventId`). The fold names that escalation
+(`decision.raisedWith`) and a client shows the note's creation and it as one entry, **Decision
+requested**, with the source, author and recommendation. The link is the id, never the times. A later
+escalation of an ordinary note stays its own entry. The stored events are unchanged.
 
 **Attention.** At most one decision item per Specification: `decision-required` while a request
 waits for the owner (open the request; Return as its alternative when a return is legal), else
@@ -107,7 +125,10 @@ refuses the file instead of reading a decision request as an ordinary note.
 - Questions only the owner can answer are visible (Notes, Needs you, the blocked completion) and
   cannot be completed around; the agent that asked keeps its work and finishes normally.
 - "Carry out in a session" starts an ordinary Specification Session whose first message names the
-  request, the decision and its instruction; it has no other rights.
+  request, the decision and its instruction; it has no other rights. The message is a Composer draft
+  the owner sends. A future automatic orchestration should start the executing Session through a
+  Runtime contract that names the decision request and its current decision version (the `decide`
+  event id), not through Composer draft state. That contract is not implemented now.
 - A future scheduler that starts Tasks continuously must not starve the owner's Specification
   operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them
   now; see [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).

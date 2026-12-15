@@ -144,7 +144,8 @@ The surfaces render the item; they never decide from the status whether a hold i
 workflow item (the one exception to one item per subject): `decision-required` while any decision
 request waits for the owner (action `open-decision`; `return-to-step` as its alternative when the run
 has a legal return), else `decision-unexecuted` when a decision is in force and no step will carry it
-out (action `carry-out-decision`: a Specification Session). Both carry `notes` (`noteId`, `title`,
+out (action `carry-out-decision`: a Specification Session), also while the step the run is at waits
+for its result's confirmation or a person works on it (`decisions.executor.held`). Both carry `notes` (`noteId`, `title`,
 waiting-for-the-owner first, oldest first); the workspace item is `specification-decision`, titled by
 the first request. A decision in force that a step will carry out raises nothing. They are excluded
 from the subject's own `attention` in the action projection. Placement: a Needs you row that does not

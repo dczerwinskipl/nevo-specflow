@@ -1226,12 +1226,25 @@ export const LongDocumentPosition: Story = {
       ).number;
     };
 
-    const scroll = await new Promise<number>((resolve) =>
-      view.requestMeasure({
-        read: () => topLine(view),
-        write: (anchor) => resolve(anchor),
-      }),
-    );
+    const measuredTopLine = () =>
+      new Promise<number>((resolve) =>
+        view.requestMeasure({
+          read: () => topLine(view),
+          write: (anchor) => resolve(anchor),
+        }),
+      );
+    let scroll = await measuredTopLine();
+    let stableFrames = 0;
+    for (let frame = 0; frame < 120 && stableFrames < 3; frame++) {
+      const next = await measuredTopLine();
+      stableFrames = next === scroll ? stableFrames + 1 : 0;
+      scroll = next;
+    }
+
+    if (stableFrames < 3) {
+      throw new Error(`Source position did not settle: line ${scroll}`);
+    }
+
     await viewport(390, 844);
     const next = EditorView.findFromDOM(
       (await canvas.findByRole('textbox', { name: 'Treść specification.md' })).closest(

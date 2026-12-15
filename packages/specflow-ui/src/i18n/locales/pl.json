@@ -1539,7 +1539,8 @@
       "held": "Praca agenta nad tym dokumentem w kroku {{step}} nie jest jeszcze zatwierdzona, więc do tego czasu nie można go edytować: agent i Ty nigdy nie dzielicie niezatwierdzonego pliku.",
       "pending": "SpecFlow ją zatwierdza; jeśli to się nie zakończy, „Ponów commit” zrobi to teraz.",
       "failed": "Jej commit się nie udał (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów commit”.",
-      "retryFailed": "Commit się nie wykonał; przyczynę pokazuje przebieg pracy specyfikacji."
+      "retryFailed": "Commit się nie wykonał; przyczynę pokazuje przebieg pracy specyfikacji.",
+      "heldSuspension": "Agent proponuje wstrzymanie kroku {{step}}, a ten dokument jest częścią jego niedokończonej pracy: nie można go edytować, dopóki nie potwierdzisz albo nie odrzucisz wstrzymania w tamtym kroku."
     },
     "authoring": {
       "unspecified": "Nie określono",
@@ -2784,6 +2785,11 @@
           "title": "Agent nie może teraz wykonać tego kroku",
           "body": "Krok zmienił się od otwarcia albo nie wykonuje go agent.",
           "hint": "Sprawdź ponownie, żeby odczytać go jeszcze raz."
+        },
+        "heldSuspension": {
+          "title": "Wstrzymanie przez agenta czeka na Twoją decyzję",
+          "body": "Agent zaproponował wstrzymanie swojego kroku z niedokończoną pracą w tym checkoucie. Dopóki go nie potwierdzisz albo nie odrzucisz, żaden agent tu nie wystartuje, a jego pliki zostają bez zmian.",
+          "hint": "Potwierdź albo odrzuć wstrzymanie w tamtym kroku, potem sprawdź ponownie."
         }
       },
       "session": {
@@ -3362,7 +3368,9 @@
       "confirmationChanged": "To, co zastosowałoby potwierdzenie, zmieniło się od otwarcia tego widoku. Przeczytaj podsumowanie jeszcze raz i potwierdź.",
       "attemptCommitRequired": "Praca agenta w tej specyfikacji nie jest jeszcze zatwierdzona, więc w jej przepływie nic nie może się zmienić. Ponów jej commit (powyżej), a potem spróbuj ponownie.",
       "agentUnavailable": "Agent nie może teraz kontynuować. Odśwież stronę, aby zobaczyć dlaczego.",
-      "lockRecovery": "Proces SpecFlow, którego zatrzymania SpecFlow nie może potwierdzić, nadal trzyma blokadę projektu. Zatrzymaj wszystkie procesy SpecFlow tego projektu, a potem uruchom nevo-specflow specs documents recover --confirmed-stopped."
+      "lockRecovery": "Proces SpecFlow, którego zatrzymania SpecFlow nie może potwierdzić, nadal trzyma blokadę projektu. Zatrzymaj wszystkie procesy SpecFlow tego projektu, a potem uruchom nevo-specflow specs documents recover --confirmed-stopped.",
+      "suspensionHeld": "Agent zaproponował wstrzymanie swojego kroku w tym checkoucie i czeka na Twoją decyzję, więc nic innego tu nie wystartuje. Potwierdź albo odrzuć wstrzymanie w tamtym kroku i spróbuj ponownie.",
+      "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana."
     },
     "time": {
       "today": "Dziś {{time}}",
@@ -3534,7 +3542,8 @@
         "continueHere": "Kontynuuj tutaj",
         "continueEarlier": "Uruchom krok we wcześniejszej sesji",
         "earlierSession": "Wcześniejsza",
-        "whoAgentOrManual": "{{role}} lub ręcznie"
+        "whoAgentOrManual": "{{role}} lub ręcznie",
+        "heldSuspension": "Czeka na Twoją decyzję o wstrzymaniu przez agenta"
       },
       "preview": {
         "title": "Następny krok",
@@ -3686,7 +3695,10 @@
         "abandoned": "Porzucone",
         "awaiting-confirmation": "Czeka na potwierdzenie",
         "confirmed": "Wynik potwierdzony",
-        "rejected": "Wynik odrzucony"
+        "rejected": "Wynik odrzucony",
+        "suspension-held": "Zaproponowano wstrzymanie",
+        "suspension-confirmed": "Wstrzymanie potwierdzone – zapisano pracę w toku",
+        "suspension-rejected": "Wstrzymanie odrzucone – próba trwa dalej"
       },
       "changes": {
         "tasks_one": "{{count}} zadanie",
@@ -3713,6 +3725,7 @@
       "confirmedBy": "Potwierdzone przez {{who}} · {{at}}",
       "rejectedBy": "Odrzucone przez {{who}} · {{at}}",
       "committedByOwner": "Zapisane w commicie przez Ciebie",
+      "committedSuspended": "Zapisane jako praca w toku (niedokończona, niezweryfikowana)",
       "ownerUncommitted_one": "{{count}} zmieniony plik nie jest jeszcze zatwierdzony: zatwierdź go w Repozytorium.",
       "ownerUncommitted_few": "{{count}} zmienione pliki nie są jeszcze zatwierdzone: zatwierdź je w Repozytorium.",
       "ownerUncommitted_many": "{{count}} zmienionych plików nie jest jeszcze zatwierdzonych: zatwierdź je w Repozytorium.",
@@ -3846,6 +3859,28 @@
       "detailsCopyRevision": "Kopiuj rewizję",
       "detailsRevisionCopied": "Skopiowano rewizję",
       "detailsRevisionCopyFailed": "Nie udało się skopiować rewizji"
+    },
+    "suspension": {
+      "title": "Agent proponuje wstrzymanie tego kroku: {{result}}.",
+      "body_one": "Potwierdzenie zapisuje jego niedokończoną pracę ({{count}} plik) jako pracę w toku i wstrzymuje krok. Odrzucenie przekazuje agentowi Twój powód, a ta sama próba trwa dalej. Dopóki nie zdecydujesz, nic innego nie wystartuje w tym checkoucie.",
+      "body_few": "Potwierdzenie zapisuje jego niedokończoną pracę ({{count}} pliki) jako pracę w toku i wstrzymuje krok. Odrzucenie przekazuje agentowi Twój powód, a ta sama próba trwa dalej. Dopóki nie zdecydujesz, nic innego nie wystartuje w tym checkoucie.",
+      "body_many": "Potwierdzenie zapisuje jego niedokończoną pracę ({{count}} plików) jako pracę w toku i wstrzymuje krok. Odrzucenie przekazuje agentowi Twój powód, a ta sama próba trwa dalej. Dopóki nie zdecydujesz, nic innego nie wystartuje w tym checkoucie.",
+      "body_other": "Potwierdzenie zapisuje jego niedokończoną pracę ({{count}} pliku) jako pracę w toku i wstrzymuje krok. Odrzucenie przekazuje agentowi Twój powód, a ta sama próba trwa dalej. Dopóki nie zdecydujesz, nic innego nie wystartuje w tym checkoucie.",
+      "reason": "Powód agenta: {{reason}}",
+      "files_one": "Niedokończona praca, {{count}} plik:",
+      "files_few": "Niedokończona praca, {{count}} pliki:",
+      "files_many": "Niedokończona praca, {{count}} plików:",
+      "files_other": "Niedokończona praca, {{count}} pliku:",
+      "more_one": "i {{count}} więcej",
+      "more_few": "i {{count}} więcej",
+      "more_many": "i {{count}} więcej",
+      "more_other": "i {{count}} więcej",
+      "confirm": "Potwierdź i wstrzymaj",
+      "rejectTitle": "Odrzuć wstrzymanie",
+      "rejectDescription": "Agent zaproponował wstrzymanie kroku {{step}} ({{result}}). Nic nie zostanie zapisane: agent kontynuuje tę próbę z Twoim powodem.",
+      "feedbackHint": "Co agent ma zrobić zamiast tego. Przeczyta to najpierw, gdy będzie kontynuował.",
+      "rejectAndContinue": "Odrzuć i kontynuuj",
+      "details": "Co robią Potwierdź i Odrzuć"
     }
   },
   "taskOverview": {

@@ -2,7 +2,8 @@ import type { ContinuationDecision } from '../continuation/resolve';
 import { assertTaskDecisionShape } from '../input-schema';
 import { assertOwner } from './actors';
 import type { OwnerActor, TaskStatus, WorkflowSubject } from '../state/model';
-import { decideTaskStatus, type TaskDecisionStatus } from '../tasks/tasks';
+import { decideTaskStatus, taskDecisionRefusal, type TaskDecisionStatus } from '../tasks/tasks';
+import { assertNoHeldSuspensionOfTasks } from './held-suspension';
 import { completionDecisions, settleWait, type AdvanceContext } from './advance';
 import { isoNow, type WorkflowDependencies } from './loaded-execution';
 import { ExecutionWorkingSet } from './working-set';
@@ -59,6 +60,12 @@ export function setTaskStatus(
       at: isoNow(dependencies),
       ...(decisions !== undefined ? { decisions } : {}),
     };
+    if (
+      taskDecisionRefusal(context.set.task(request.taskId), decision.status) === 'active-attempt'
+    ) {
+      await assertNoHeldSuspensionOfTasks(dependencies.holds, request.specId, [decision]);
+    }
+
     const task = decideTaskStatus(context.set.task(request.taskId), decision, context.at);
     context.set.setTask(task);
     const specification = settleWait(context);

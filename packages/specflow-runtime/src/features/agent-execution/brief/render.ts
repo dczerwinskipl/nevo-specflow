@@ -331,21 +331,34 @@ function renderFinish(context: StepContext, finish: string): string[] {
     const value =
       transition.result === undefined ? 'no --result' : `--result ${oneLine(transition.result)}`;
     const label = transition.label !== undefined ? ` "${oneLine(transition.label)}"` : '';
-    const target =
-      transition.target.kind === 'step'
+    const target = transition.escalates
+      ? 'suspends this Task and escalates to the Specification'
+      : transition.target.kind === 'step'
         ? `goes to ${oneLine(transition.targetTitle ?? transition.target.step)}`
         : `ends the workflow (${transition.target.outcome})`;
+    const implicit = transition.withoutResult && transition.result !== undefined;
 
-    return `- ${value}${label} (transition ${oneLine(transition.id)}): ${target}; feedback ${transition.feedback}.`;
+    return `- ${value}${label} (transition ${oneLine(transition.id)}): ${target}; feedback ${transition.feedback}${
+      implicit ? '; also taken when you finish without `--result`' : ''
+    }.`;
   });
   const single = transitions.length === 1 && transitions[0]?.result === undefined;
+  const ordinary = transitions.find((transition) => transition.withoutResult);
+  const escalating = transitions.filter((transition) => transition.escalates);
 
   return [
     '## Finishing this step',
     single
       ? 'This step has one result: finish it without `--result`.'
-      : 'Finish with exactly one of these `--result` values; no other value is accepted:',
+      : ordinary
+        ? `Finish without \`--result\` to take "${oneLine(ordinary.label ?? ordinary.id)}". Any other result is taken only when you name it with \`--result\`; no other value is accepted:`
+        : 'Finish with exactly one of these `--result` values; no other value is accepted:',
     ...lines,
+    ...(escalating.length > 0
+      ? [
+          'An escalating result is taken only when you name it with `--result`. It suspends this Task and escalates to the Specification instead of moving on. When you changed files, nothing is committed yet (unless the workflow commits the work of a suspension at once): the step waits for the owner, who either confirms the suspension (your unfinished work is then committed as work in progress) or rejects it, and after a Reject this same attempt continues with the reason the owner gave.',
+        ]
+      : []),
     `Your finish command for this attempt: \`${finish}\`.`,
     ...(open > 0
       ? [
@@ -354,7 +367,9 @@ function renderFinish(context: StepContext, finish: string): string[] {
       : []),
     ...notesGateLines(context.subject.specId, notesGates),
     ...decisionFinishLines(context),
-    'Do not commit anything yourself. Once you finished and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted.',
+    escalating.length > 0
+      ? 'Do not commit anything yourself. Once you finished with a result that does not escalate and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted. An escalating result is committed only if the owner confirms the suspension.'
+      : 'Do not commit anything yourself. Once you finished and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted.',
     'When the project uses Git, SpecFlow takes the files you changed outside SpecFlow itself and lists them in the answer to your finish; read that list (and any note about whitespace-only changes) before you stop. You may instead name them with `--changed <path>` (repeatable) or declare none with `--no-changes`; an explicit list must match the changed files exactly.',
     ...(context.finish.tasks
       ? [
@@ -558,7 +573,11 @@ function commitLines(attempt: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'c
   switch (commit.state) {
     case 'committed': {
       const files = commit.files;
-      const owner = commit.byOwner ? ' (committed by the owner)' : '';
+      const owner = `${commit.byOwner ? ' (committed by the owner)' : ''}${
+        commit.suspended
+          ? ' (work in progress: the attempt suspended its step; unfinished and unverified)'
+          : ''
+      }`;
       if (files === undefined) {
         return [`Commit: ${commit.sha}${owner}; files: \`git show --stat ${commit.sha}\`.`];
       }
@@ -979,6 +998,11 @@ function renderNotes(
         ...(ended !== undefined
           ? [
               `  Warning: that attempt ended without its commit (${ended === 'taken-over' ? 'taken over' : ended}); the code may not be in this work - verify before relying on it.`,
+            ]
+          : []),
+        ...(decision.suspended
+          ? [
+              '  Warning: that attempt suspended its step; its work is unfinished and unverified work in progress - verify before relying on it.',
             ]
           : []),
         ...task,

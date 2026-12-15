@@ -63,6 +63,7 @@ import {
 } from './loaded-execution';
 import type {
   AttemptCommitWait,
+  AttemptCommitPathHold,
   SpecificationAttemptCommitWait,
 } from '../../specs/uncommitted/attempts';
 import {
@@ -175,6 +176,8 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
 export const ATTEMPT_COMMIT_AGENT_UNAVAILABLE_REASONS = [
   'attempt-commit-pending',
   'attempt-commit-failed',
+  /** An agent's suspension waits for the owner in this checkout (#328): no new attempt starts. */
+  'held-suspension',
 ] as const;
 export type AgentUnavailableReason =
   | (typeof AGENT_UNAVAILABLE_REASONS)[number]
@@ -325,6 +328,12 @@ export interface AgentAttemptWork {
     readonly files?: number;
     /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
     readonly by?: 'owner';
+    /**
+     * The attempt ended suspended (#328): its commit holds unfinished, unverified work in progress,
+     * never a finished step. `by`: who chose to commit it (the owner's Confirm of a held suspension,
+     * or the definition's `work.delegated`); absent when the attempt left no work to commit.
+     */
+    readonly suspended?: { readonly work?: 'commit'; readonly by?: 'owner' | 'definition' };
   };
   readonly changes?: AgentAttemptChanges;
 }
@@ -380,7 +389,7 @@ export interface AgentAttemptView {
   readonly turns: number;
   readonly proposal?: {
     readonly transition: string;
-    readonly state: 'pending' | 'refused' | 'finalized';
+    readonly state: 'pending' | 'held' | 'refused' | 'finalized';
     readonly submittedAt: string;
     readonly refusal?: {
       readonly code: string;
@@ -757,6 +766,12 @@ export interface ActionProjection {
    */
   readonly attemptCommit?: SpecificationAttemptCommitWait;
   /**
+   * The subject's active agent attempt proposed to suspend the step with uncommitted work, and
+   * that waits for the owner (#328 S3a): `actions.confirm` and `actions.reject` decide it
+   * (`withHeldSuspensions`).
+   */
+  readonly heldSuspension?: HeldSuspensionView;
+  /**
    * An agent working on another subject holds the checkout this subject works in (its Turn runs, or
    * SpecFlow cannot tell whether its process still runs); only the Runtime adds it. Agents in other
    * checkouts never hold it.
@@ -782,8 +797,126 @@ export type ActionDependencies = Pick<
 > & {
   readonly specificationExit?: SpecificationExitPort;
   /** Whether an agent attempt of the Specification waits for its commit; absent: none waits. */
-  readonly holds?: Pick<ExecutionHolds, 'attemptCommit'>;
+  readonly holds?: Pick<ExecutionHolds, 'attemptCommit' | 'heldSuspensions'>;
 };
+
+/**
+ * A suspension held for the owner (#328 S3a), as the held subject's projection shows it: the
+ * attempt, the escalating result the agent proposed (`transition`, as the step's exits describe
+ * it) with its reason (`feedback`), the uncommitted work Confirm commits as work in progress
+ * (`paths`: the agent's declared files and the documents SpecFlow wrote for it, checkout-relative,
+ * sorted, at most {@link HELD_SUSPENSION_PATHS_MAX}; `count` in all) and the digest a Confirm names.
+ */
+export interface HeldSuspensionView {
+  readonly attemptId: string;
+  readonly step: string;
+  readonly attempt: number;
+  readonly stepTitle: string;
+  readonly transition: StepExit;
+  readonly feedback?: string;
+  readonly heldAt: string;
+  readonly paths: readonly string[];
+  readonly count: number;
+  readonly confirmsDigest: string;
+}
+
+/** Most paths a {@link HeldSuspensionView} names (`count` is their total); the same as the contract's. */
+export const HELD_SUSPENSION_PATHS_MAX = 50;
+
+/**
+ * The projection while agent suspensions are held for the owner in the subject's checkout (#328
+ * S3a): no new attempt starts there (`start`, Hand to agent and the next step's agent are
+ * `unavailable`, `held-suspension`); on the held attempt's own subject Confirm and Reject decide it
+ * (`actions.confirm`, `actions.reject`, `heldSuspension`) and its Return waits for that decision. The
+ * Specification's other workflow writes stay available. Pure.
+ */
+export function withHeldSuspensions<P extends ActionProjection>(
+  projection: P,
+  held: readonly AttemptCommitPathHold[],
+): P {
+  if (held.length === 0) {
+    return projection;
+  }
+
+  const waiting: AttemptCommitWait = { reason: 'held-suspension' };
+  const { actions, position, subject } = projection;
+  const unavailableAgent = (agent: AgentOption): AgentOption =>
+    agent.kind === 'available'
+      ? {
+          kind: 'unavailable',
+          reason: 'held-suspension',
+          launch: agent.launch,
+          ...(agent.session ? { session: agent.session } : {}),
+          ...(agent.providerRequired ? { providerRequired: true as const } : {}),
+          ...(agent.modelRequired ? { modelRequired: true as const } : {}),
+        }
+      : agent;
+  const heldNext = (next: StartableStep): StartableStep => ({
+    ...next,
+    agent: unavailableAgent(next.agent),
+  });
+  const own =
+    position.kind === 'active'
+      ? held.find(
+          ({ wait }) =>
+            wait.subject.specId === subject.specId &&
+            wait.subject.taskId === (subject.kind === 'task' ? subject.taskId : undefined) &&
+            wait.step === position.step.id &&
+            wait.attempt === position.attempt.number,
+        )
+      : undefined;
+  const decision = own ? { step: own.wait.step, attempt: own.wait.attempt } : undefined;
+  const transition =
+    own && position.kind === 'active'
+      ? position.exits.find((exit) => exit.id === own.wait.suspension?.transition)
+      : undefined;
+
+  return {
+    ...projection,
+    position:
+      position.kind === 'not-started' || position.kind === 'ready'
+        ? { ...position, next: heldNext(position.next) }
+        : position.kind === 'blocked' && position.next
+          ? { ...position, next: heldNext(position.next) }
+          : position,
+    actions: {
+      ...actions,
+      ...(actions.start && actions.start.unavailable === undefined
+        ? { start: { ...actions.start, unavailable: waiting } }
+        : {}),
+      ...(actions.handToAgent
+        ? {
+            handToAgent: {
+              ...actions.handToAgent,
+              agent: unavailableAgent(actions.handToAgent.agent),
+            },
+          }
+        : {}),
+      ...(decision ? { confirm: decision, reject: decision } : {}),
+      ...(decision && actions.return && actions.return.unavailable === undefined
+        ? { return: { ...actions.return, unavailable: waiting } }
+        : {}),
+    },
+    ...(own?.wait.suspension && transition
+      ? {
+          heldSuspension: {
+            attemptId: own.wait.attemptId,
+            step: own.wait.step,
+            attempt: own.wait.attempt,
+            stepTitle: own.wait.stepTitle,
+            transition,
+            ...(own.wait.suspension.feedback !== undefined
+              ? { feedback: own.wait.suspension.feedback }
+              : {}),
+            heldAt: own.wait.suspension.heldAt,
+            paths: own.paths.slice(0, HELD_SUSPENSION_PATHS_MAX),
+            count: own.paths.length,
+            confirmsDigest: own.wait.suspension.digest,
+          },
+        }
+      : {}),
+  };
+}
 
 /**
  * The projection while an agent attempt of the Specification waits for its own commit (D15, Git
@@ -887,18 +1020,18 @@ export function inspectActions(
     // One read: every reference lookup is asked once (`readScopedReferences`).
     const dependencies = forOneRead(outer);
     const snapshot = await dependencies.store.read(subject.specId);
+    const wait = await outer.holds?.attemptCommit?.(subject.specId);
+    const held = (await outer.holds?.heldSuspensions?.(subject.specId)) ?? [];
     const derived = deriveAttention(
       dependencies.catalogue,
       snapshot,
       await specificationDecisionEntries(dependencies.store, snapshot),
+      held.map((hold) => hold.wait),
     );
-
-    const wait = await outer.holds?.attemptCommit?.(subject.specId);
+    const settled = <P extends ActionProjection>(projection: P): P =>
+      withHeldSuspensions(withAttemptCommitWait(projection, wait), held);
     if (subject.kind === 'specification') {
-      return withAttemptCommitWait(
-        await specificationProjection(dependencies, snapshot, subject, derived),
-        wait,
-      );
+      return settled(await specificationProjection(dependencies, snapshot, subject, derived));
     }
 
     // The Task detail: the projection every read makes, plus the authoring facts of this Task.
@@ -906,22 +1039,19 @@ export function inspectActions(
     const projection = await taskProjection(dependencies, snapshot, subject, derived, read);
     const task = read.tasks.tasks.find((candidate) => candidate.taskId === subject.taskId);
     if (!task) {
-      return withAttemptCommitWait(projection, wait);
+      return settled(projection);
     }
 
-    return withAttemptCommitWait(
-      {
-        ...projection,
-        taskAuthoring: await taskAuthoringOf(
-          dependencies,
-          snapshot,
-          read.tasks,
-          task,
-          projection.task?.editDependencies.kind === 'allowed',
-        ),
-      },
-      wait,
-    );
+    return settled({
+      ...projection,
+      taskAuthoring: await taskAuthoringOf(
+        dependencies,
+        snapshot,
+        read.tasks,
+        task,
+        projection.task?.editDependencies.kind === 'allowed',
+      ),
+    });
   });
 }
 

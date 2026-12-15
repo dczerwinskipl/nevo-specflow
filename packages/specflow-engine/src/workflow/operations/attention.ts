@@ -21,6 +21,7 @@ import {
 } from '../tasks/tasks';
 import type { ExecutionTask, WorkflowRun, WorkflowSubject } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
+import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
 import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import {
   continuationOf,
@@ -45,7 +46,8 @@ import type { StartBlocker } from './start-blockers';
  *   waited on directly by an open Task, or refusing the finish of the Specification's active step to
  *   `completed`, unless the Specification's item already names it;
  * - a subject whose agent result waits for the owner (`awaiting-confirmation`): Confirm or Reject,
- *   with the attempt (`confirmationAttempt`);
+ *   with the attempt (`confirmationAttempt`); a suspension held for the owner (`held`, #328) is one
+ *   too, its attempt still active;
  * - a run that has not ended whose pinned workflow is missing or changed: `definition-changed`
  *   (its next operation fails with `WORKFLOW_DEFINITION_CHANGED`);
  * - nothing for a subject that is being worked on, has not started or has ended, and for a Task
@@ -67,6 +69,14 @@ export function deriveAttention(
   catalogue: ExecutionCatalogue,
   snapshot: ExecutionSnapshot,
   decisions?: readonly AgentNoteEntry[],
+  /**
+   * The suspensions held for the owner in the checkout (`held-suspension` waits, #328): each one of
+   * this Specification is an `awaiting-confirmation` item of its subject. Absent: none read.
+   */
+  suspensions: readonly Pick<
+    SpecificationAttemptCommitWait,
+    'subject' | 'step' | 'attempt' | 'stepTitle'
+  >[] = [],
 ): AttentionItem[] {
   const specification = snapshot.specification?.value;
   const { tasks, broken } = executionTasks(catalogue, snapshot);
@@ -197,6 +207,26 @@ export function deriveAttention(
     } else if (run.position.state === 'awaiting-confirmation') {
       items.push(awaitingConfirmationItem(subject, run.position, definition));
     }
+  }
+
+  for (const wait of suspensions) {
+    if (wait.subject.specId !== snapshot.specId) {
+      continue;
+    }
+
+    const { taskId } = wait.subject;
+    const subject: WorkflowSubject =
+      taskId !== undefined
+        ? { kind: 'task', specId: snapshot.specId, taskId }
+        : { kind: 'specification', specId: snapshot.specId };
+    items.push(
+      item(subject, 'awaiting-confirmation', {
+        step: wait.step,
+        stepTitle: wait.stepTitle,
+        confirmationAttempt: { step: wait.step, attempt: wait.attempt },
+        message: `The agent proposes to suspend ${wait.stepTitle} with unfinished work and waits for you: confirm it (the work is committed as work in progress and the step is suspended), or reject it with what to do instead.`,
+      }),
+    );
   }
 
   return items;

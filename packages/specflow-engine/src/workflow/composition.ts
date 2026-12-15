@@ -37,7 +37,11 @@ import {
 } from '../specs/durable';
 import { guardExecutionClaims } from './state/claim-guard';
 import { executionClaimAdmission } from './write-admission';
-import { guardAttemptCommits, specificationAttemptCommitWait } from './attempt-commit-admission';
+import {
+  checkoutHeldSuspensions,
+  guardAttemptCommits,
+  specificationAttemptCommitWait,
+} from './attempt-commit-admission';
 import type { RememberModelDependencies } from './definitions/remember-model';
 import type { TaskReferences } from './operations/task-references';
 import { readTaskDocuments } from '../specs/documents/task-document-reader';
@@ -259,6 +263,7 @@ function engineHolds(engine: SpecFlowEngine): ExecutionHolds {
       }
     },
     attemptCommit: (specId) => specificationAttemptCommitWait(engine, specId),
+    heldSuspensions: (specId) => checkoutHeldSuspensions(engine, specId),
   };
 }
 

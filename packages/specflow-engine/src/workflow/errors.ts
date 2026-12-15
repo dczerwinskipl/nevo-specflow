@@ -77,6 +77,18 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_ATTEMPT_COMMIT_REQUIRED',
   /**
+   * An agent proposed to suspend its step with uncommitted work and that waits for the owner (#328):
+   * a new attempt in that checkout, a Continue or a Return of the held attempt, or an abandon of its
+   * Specification is refused until the owner confirmed or rejected it (or took the attempt over).
+   */
+  'WORKFLOW_SUSPENSION_HELD',
+  /**
+   * The owner's Confirm of a held suspension: files of the agent's work changed since the agent
+   * stopped (or cannot be verified); nothing is committed. The error names the paths; nothing is
+   * adopted: undo the change, or reject the suspension.
+   */
+  'WORKFLOW_SUSPENDED_WORK_CHANGED',
+  /**
    * Agent step execution attribution (B3, B6), thrown as `AttributionRefusalError` naming the paths: the
    * checkout has changes the Engine cannot attribute at an agent attempt's start
    * (`WORKFLOW_DIRTY_BASELINE`), files changed since the attempt's last Turn ended at Continue

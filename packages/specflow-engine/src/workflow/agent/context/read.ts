@@ -141,6 +141,10 @@ export async function stepContextInSection(
     run: loaded.run,
     step: position.step,
     attempt: position.attempt,
+    escalates: (stepId, transitionId) =>
+      findStep(loaded.definition, stepId)?.transitions.find(
+        (candidate) => candidate.id === transitionId,
+      )?.annotations.escalate === true,
   });
 
   return withAttemptCommits(source, notes ? { ...context, notes } : context, commitLimits);

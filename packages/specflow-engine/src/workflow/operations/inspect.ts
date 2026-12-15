@@ -102,10 +102,12 @@ export async function inspectSnapshot(
     return revision;
   };
 
+  const held = (await dependencies.holds?.heldSuspensions?.(specId)) ?? [];
   const derived = deriveAttention(
     catalogue,
     snapshot,
     await specificationDecisionEntries(dependencies.store, snapshot),
+    held.map((hold) => hold.wait),
   );
   const projections = new Map<string, ActionProjection>();
   const attention = [...derived];

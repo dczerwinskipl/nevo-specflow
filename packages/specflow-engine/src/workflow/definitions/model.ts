@@ -111,6 +111,12 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
      * when the file declares none, so a workflow without it keeps its revision.
      */
     readonly confirmation?: 'owner';
+    /**
+     * Escalating Task work-step transitions only: what an agent's suspension with uncommitted work
+     * may do without the owner (`commit`: commit it as work in progress). Absent when the file
+     * declares none (every disposition then waits for the owner), so a workflow keeps its revision.
+     */
+    readonly work?: { readonly delegated: readonly 'commit'[] };
   };
   readonly return: { readonly effects: readonly WorkflowEffect[] };
 }

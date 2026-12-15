@@ -16,9 +16,11 @@ import {
   materializeTasks,
   type TaskDecision,
   type TaskProposal,
+  taskDecisionRefusal,
 } from '../tasks/tasks';
 import { requiresOwnerConfirmation } from '../definitions/effect-authority';
-import type { WorkStep, WorkflowTransition } from '../definitions/model';
+import { finishResultOf } from '../definitions/finish-result';
+import type { WorkStep, WorkflowDefinition, WorkflowTransition } from '../definitions/model';
 import {
   agentAttemptBindingOf,
   type PendingOwnerDecisions,
@@ -51,6 +53,7 @@ import {
   type LoadedSubject,
   type WorkflowDependencies,
 } from './loaded-execution';
+import { assertNoHeldSuspensionOfTasks } from './held-suspension';
 import { NO_POST_ACTIONS, type PostActionResult } from './post-actions';
 import { ExecutionWorkingSet } from './working-set';
 
@@ -273,7 +276,11 @@ export async function planFinish(
     at: isoNow(dependencies),
     ...(decisions !== undefined ? { decisions } : {}),
   };
-  const decision = decide(loaded.definition, loaded.run, finishCommand(request, context.at));
+  const decision = decide(
+    loaded.definition,
+    loaded.run,
+    finishCommand(loaded.definition, request, context.at),
+  );
   if (decision.replayed) {
     return {
       kind: 'replayed',
@@ -401,7 +408,7 @@ function planHeldFinish(
         }
       : undefined;
   const decision = decide(held.loaded.definition, held.loaded.run, {
-    ...finishCommand(request, context.at),
+    ...finishCommand(held.loaded.definition, request, context.at),
     confirmation: decisions ? { hostData: decisions } : {},
   });
   const outcome = decision.finished?.outcome;
@@ -458,6 +465,17 @@ export async function completeFinish(
   // The drafts as the finish's own Task list leaves them, before its decisions and effects (an
   // effect that approves drafts does not exempt them from a `drafts` gate).
   const drafted = step.annotations.produces === 'tasks' ? context.set.tasks() : [];
+  await assertNoHeldSuspensionOfTasks(
+    dependencies.holds,
+    subject.specId,
+    completion.taskDecisions.filter((entry) => {
+      const decided = context.set.tasks().find((task) => task.taskId === entry.taskId);
+
+      return (
+        decided !== undefined && taskDecisionRefusal(decided, entry.status) === 'active-attempt'
+      );
+    }),
+  );
   for (const task of applyTaskDecisions(
     context.set.tasks(),
     completion.taskDecisions,
@@ -530,14 +548,21 @@ export async function completeFinish(
 }
 
 /** The coordinator's finish command of a request. */
-function finishCommand(request: FinishStepInput, at: string) {
+/**
+ * The coordinator's finish command. Without a result it carries rule B's (`finishResultOf`); the
+ * digest stays the one of the request as it was sent, so a retry is matched as it was made.
+ */
+function finishCommand(definition: WorkflowDefinition, request: FinishStepInput, at: string) {
+  const step = findStep(definition, request.step);
+  const result = step ? finishResultOf(step, request.input.result) : request.input.result;
+
   return {
     kind: 'finish' as const,
     at,
     step: request.step,
     attempt: request.attempt,
     actor: request.actor,
-    ...(request.input.result !== undefined ? { result: request.input.result } : {}),
+    ...(result !== undefined ? { result } : {}),
     ...(request.input.feedback !== undefined ? { feedback: request.input.feedback } : {}),
     ...(request.input.artifacts !== undefined ? { artifacts: request.input.artifacts } : {}),
     requestDigest: finishDigest(request),

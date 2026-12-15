@@ -301,6 +301,53 @@ export const ProposalRefused: Story = {
   },
 };
 
+/**
+ * The agent proposed to suspend the step with unfinished work (#328): the row waits for the owner
+ * with Confirm and suspend and Reject; the note says what both do, the reason and the files.
+ */
+export const SuspensionHeld: Story = {
+  args: { scenario: 'attempt-suspension-held' },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(
+      await within(now).findByText(
+        'The agent proposes to suspend this step: The Specification needs a change.',
+        {},
+        wait,
+      ),
+    ).toBeVisible();
+    await expect(within(now).getByText(/token lifetime/)).toBeVisible();
+    await expect(actionsOf(now)).toEqual(['Confirm and suspend', 'Reject']);
+  },
+};
+
+/** The held suspension in Polish. */
+export const SuspensionHeldPolish: Story = {
+  args: { scenario: 'attempt-suspension-held', locale: 'pl' },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(
+      await within(now).findByRole('button', { name: 'Potwierdź i wstrzymaj' }, wait),
+    ).toBeVisible();
+  },
+};
+
+/** Reject of a held suspension: the reason, Reject and Reject and continue (main). */
+export const SuspensionReject: Story = {
+  args: { scenario: 'attempt-suspension-held' },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await userEvent.click(await within(now).findByRole('button', { name: 'Reject' }, wait));
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    await expect(within(dialog).getByText('Reject the suspension')).toBeVisible();
+    await expect(
+      within(dialog).getByRole('button', { name: 'Reject and continue' }),
+    ).toBeDisabled();
+    await userEvent.type(within(dialog).getByRole('textbox'), 'Keep the 15 minute lifetime.');
+    await expect(within(dialog).getByRole('button', { name: 'Reject and continue' })).toBeEnabled();
+  },
+};
+
 /** Files changed between the Turns: shown before the click, with Continue disabled. */
 export const ContinueRefusedFilesChanged: Story = {
   args: { scenario: 'attempt-continue-refused' },

@@ -782,6 +782,15 @@ function services(
       loginMethods: { password: { enabled: false }, oidc: [] },
     }),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
+    // The held suspension's Task page lists the Task's Sessions (none here) instead of a failed read.
+    ...(scenario === 'attempt-suspension-held'
+      ? {
+          sessionAssociationsApi: {
+            ...defaults.sessionAssociationsApi,
+            list: () => Promise.resolve({ items: [] }),
+          },
+        }
+      : {}),
     specsOverviewApi: createFixtureSpecsOverviewApi(),
     specificationApi: { getSpecificationWorkspace: () => specificationWorkspace(scenario) },
     // Where the checkouts are (`workspace.view`); refused without that capability.
@@ -1310,9 +1319,12 @@ export function WorkflowExecutionFixture({
   scenario,
   confirmationCommit,
   git,
+  locale = 'en',
   readProviderLimits,
 }: {
   readonly scenario: WorkflowStoryScenario;
+  /** The UI language (English by default). */
+  readonly locale?: 'en' | 'pl';
   /** `attempt-confirmation`: the commit of the agent's result, read from the history. */
   readonly confirmationCommit?: ConfirmationCommit;
   /** The checkout's Git state and commit (off by default). */
@@ -1337,7 +1349,7 @@ export function WorkflowExecutionFixture({
   return (
     <QueryClientProvider client={setup.query}>
       <UiModulesProvider modules={builtInUiModuleRegistry}>
-        <StoryLocalization locale="en">
+        <StoryLocalization locale={locale}>
           <RouterProvider router={setup.router} />
         </StoryLocalization>
       </UiModulesProvider>

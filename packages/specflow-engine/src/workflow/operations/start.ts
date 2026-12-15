@@ -19,6 +19,7 @@ import type {
 } from '../state/model';
 import { assertSameSession } from './actors';
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
+import { assertNoHeldSuspension } from './held-suspension';
 import {
   executionTasks,
   isoNow,
@@ -99,12 +100,16 @@ function assertExpectedPosition(loaded: LoadedSubject, expected: ExpectedPositio
   }
 }
 
+/** What a held suspension refuses of a start (`assertNoHeldSuspension`). */
+const HELD_START = 'no new attempt can start in its checkout now';
+
 /**
  * Start (or resume) the next step of a subject. The single start path: a quick start from an
  * attention item, a manual start and an automatic continuation all end here. A started subject is
  * active, so no attention is derived for it any more. `created`: the subject's run record is new
  * (seeded into `snapshot`), so the change creates it.
  */
+
 async function startSubject(
   dependencies: WorkflowDependencies,
   snapshot: ExecutionSnapshot,
@@ -118,6 +123,8 @@ async function startSubject(
   if (options.expected) {
     assertExpectedPosition(loaded, options.expected);
     if (options.expected.handOver === true) {
+      await assertNoHeldSuspension(dependencies.holds, subject.specId, 'checkout', HELD_START);
+
       return handOverSubject(dependencies, snapshot, loaded, options);
     }
   }
@@ -139,6 +146,11 @@ async function startSubject(
   const step = findStep(loaded.definition, intent.kind === 'execute' ? intent.step : '');
   if (intent.kind !== 'execute' || step?.kind !== 'work') {
     throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A start activated no work step.');
+  }
+
+  // A suspension held for the owner keeps its checkout to itself (#328 S3a): no new attempt there.
+  if (!intent.resumed) {
+    await assertNoHeldSuspension(dependencies.holds, subject.specId, 'checkout', HELD_START);
   }
 
   if (!intent.resumed && loaded.task) {

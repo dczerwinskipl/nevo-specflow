@@ -23,6 +23,7 @@ import { useOpenSession } from '../../execution/agent/useOpenSession';
 import { useStartedSessionIntent } from '../../execution/agent/startedSessionIntent';
 import { usePolling } from '../../execution/agent/usePolling';
 import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
+import { useHeldSuspension } from '../../execution/agent/useHeldSuspension';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionStepState';
 
@@ -79,6 +80,8 @@ export function StepContinueNotice({
   // A Turn started here (this Resume, or a message from the Composer): an earlier answer's refusal
   // or failure belongs to the past and must not come back when the agent stops again.
   const checkAgain = useCheckContinueAgain(commands);
+  // A suspension the agent proposed here waits for the owner's decision (#328), as in the Now block.
+  const suspension = useHeldSuspension({ projection, commands });
   const { reset: resetContinue, isPending: continuePending } = commands.continueAttempt;
   useEffect(() => {
     if (runningTurnId !== undefined && !continuePending) {
@@ -136,6 +139,48 @@ export function StepContinueNotice({
   const proposal = continuable?.stage.stage === 'stopped' ? continuable.stage.proposal : undefined;
   if (!continuable || proposal?.state === 'pending') {
     return null;
+  }
+
+  if (suspension && proposal?.state === 'held') {
+    const { held } = suspension;
+
+    return (
+      <>
+        <SessionNoticeLayout
+          label={stepTitle}
+          title={stepTitle}
+          meta={[t('workflowExecution.suspension.title', { result: suspension.result })]}
+          alert={suspension.failed ? <WorkflowRefusalAlert error={suspension.failed} /> : undefined}
+          actions={
+            <>
+              <TextAction className="text-body-sm" onClick={showStep}>
+                {openSubjectLabel(t, taskId)}
+              </TextAction>
+              {canManage ? (
+                <>
+                  {suspension.confirm}
+                  {suspension.reject}
+                </>
+              ) : null}
+            </>
+          }
+          details={{
+            trigger: t('workflowExecution.suspension.details'),
+            content: (
+              <>
+                {t('workflowExecution.suspension.body', { count: held.count })}
+                {held.feedback?.trim() ? (
+                  <span className="mt-1 block">
+                    {t('workflowExecution.suspension.reason', { reason: held.feedback.trim() })}
+                  </span>
+                ) : null}
+              </>
+            ),
+          }}
+        />
+        {suspension.dialog}
+      </>
+    );
   }
 
   const { attempt } = continuable;

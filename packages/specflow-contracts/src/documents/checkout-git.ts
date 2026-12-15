@@ -51,10 +51,17 @@ export const CheckoutAttemptSchema = Type.Object(
     attempt: Type.Integer({ minimum: 1 }),
     taskId: Type.Optional(Type.String({ minLength: 1 })),
     /**
-     * `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` and `open` (no
-     * outcome yet, one of its Turns settled) hold nothing.
+     * `commit-failed` and `commit-pending` hold Confirm and Reject; `suspension-held` (its agent's
+     * suspension waits for the owner) holds its files until the owner decided; `taken-over` and
+     * `open` (no outcome yet, one of its Turns settled) hold nothing.
      */
-    state: closedUnion(['commit-failed', 'commit-pending', 'taken-over', 'open'] as const),
+    state: closedUnion([
+      'commit-failed',
+      'commit-pending',
+      'suspension-held',
+      'taken-over',
+      'open',
+    ] as const),
     /** Its uncommitted work now (checkout-relative, sorted): what every view lists as the agent's. */
     paths: Type.Array(Type.String({ minLength: 1 }), { maxItems: CHECKOUT_FILES_MAX }),
   },

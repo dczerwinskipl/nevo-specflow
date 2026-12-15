@@ -88,6 +88,24 @@ export const WorkflowTransitionFileSchema = Type.Object(
      */
     escalate: Type.Optional(Type.Boolean()),
     /**
+     * Escalating transitions of a Task work step only (checked by the Engine): what an agent may do
+     * with its uncommitted work when it suspends the step with this transition, without the owner.
+     * `delegated: [commit]` commits the work as work in progress at once; without it, a suspension
+     * with work waits for the owner's Confirm (commit as work in progress) or Reject (continue).
+     */
+    work: Type.Optional(
+      Type.Object(
+        {
+          delegated: Type.Array(Type.Literal('commit'), {
+            minItems: 1,
+            maxItems: 1,
+            uniqueItems: true,
+          }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    /**
      * Wait steps only: the Task event that takes this transition. `tasks-finished` (the default for
      * a wait-step transition without `on`) when every Task is closed; `task-escalated` when a Task
      * escalated to the Specification (needs a step target and `feedback: required`, filled by the

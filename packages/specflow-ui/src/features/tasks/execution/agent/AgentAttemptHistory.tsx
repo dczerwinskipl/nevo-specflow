@@ -484,7 +484,11 @@ export function AgentAttemptHistory({
         <AttemptChanges changes={changes} specId={subject.specId} openDocument={openDocument} />
       ) : null}
       {commit?.state === 'committed' ? (
-        <CommittedRow sha={commit.sha} byOwner={work.commit.by === 'owner'} />
+        <CommittedRow
+          sha={commit.sha}
+          byOwner={work.commit.by === 'owner'}
+          suspended={work.commit.suspended !== undefined}
+        />
       ) : commit ? (
         <AttemptCommitNote
           commit={commit}

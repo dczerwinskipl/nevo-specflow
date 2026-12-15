@@ -205,6 +205,25 @@
                     "escalate": {
                       "type": "boolean"
                     },
+                    "work": {
+                      "type": "object",
+                      "required": [
+                        "delegated"
+                      ],
+                      "properties": {
+                        "delegated": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "const": "commit"
+                          },
+                          "minItems": 1,
+                          "maxItems": 1,
+                          "uniqueItems": true
+                        }
+                      },
+                      "additionalProperties": false
+                    },
                     "on": {
                       "anyOf": [
                         {
@@ -646,6 +665,25 @@
                     },
                     "escalate": {
                       "type": "boolean"
+                    },
+                    "work": {
+                      "type": "object",
+                      "required": [
+                        "delegated"
+                      ],
+                      "properties": {
+                        "delegated": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "const": "commit"
+                          },
+                          "minItems": 1,
+                          "maxItems": 1,
+                          "uniqueItems": true
+                        }
+                      },
+                      "additionalProperties": false
                     },
                     "on": {
                       "anyOf": [

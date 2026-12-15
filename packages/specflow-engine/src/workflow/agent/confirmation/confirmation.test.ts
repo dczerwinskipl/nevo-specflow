@@ -717,7 +717,12 @@ function awaitingTask(snapshot: ExecutionSnapshot, taskId: string): ExecutionSna
                     ...entry,
                     endedAt: '2026-11-21T10:00:00.000Z',
                     finishedBy: claude,
-                    outcome: { kind: 'transition', transition: 'implemented', artifacts: [] },
+                    outcome: {
+                      kind: 'transition',
+                      transition: 'implemented',
+                      result: 'done',
+                      artifacts: [],
+                    },
                     confirmation: { state: 'pending' },
                   }
                 : entry,

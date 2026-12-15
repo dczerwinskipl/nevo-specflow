@@ -38,6 +38,7 @@ export type AttemptCase =
   | 'return-requested'
   | 'return-stop-failed'
   | 'return-next-action'
+  | 'suspension-held'
   | 'confirmation';
 
 type AgentActor = Extract<WorkflowActor, { class: 'agent' }>;
@@ -149,6 +150,15 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
     model: 'claude-sonnet',
     turn,
     turns: 1,
+    ...(c === 'suspension-held'
+      ? {
+          proposal: {
+            transition: 'blocked-by-specification',
+            state: 'held' as const,
+            submittedAt: '2026-11-13T12:10:00Z',
+          },
+        }
+      : {}),
     ...(c === 'refused'
       ? {
           proposal: {
@@ -197,7 +207,44 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
           }
         : c === 'session-gone'
           ? { kind: 'unavailable', reason: 'session-unavailable', launch }
-          : { kind: 'available', launch },
+          : c === 'suspension-held'
+            ? { kind: 'unavailable', reason: 'held-suspension', launch }
+            : { kind: 'available', launch },
+  };
+}
+
+/**
+ * The agent proposed to suspend Implementation with unfinished work (#328): the suspension waits for
+ * the owner's Confirm or Reject inside the open attempt (`heldSuspension`).
+ */
+function heldSuspensionOf(projection: WorkflowActionProjection): WorkflowActionProjection {
+  return {
+    ...projection,
+    actions: {
+      ...projection.actions,
+      confirm: { step: 'implement', attempt: 2 },
+      reject: { step: 'implement', attempt: 2 },
+    },
+    heldSuspension: {
+      attemptId: ATTEMPT_ID,
+      step: 'implement',
+      attempt: 2,
+      stepTitle: 'Implementation',
+      transition: {
+        id: 'blocked-by-specification',
+        result: 'needs-spec-change',
+        label: 'The Specification needs a change',
+        target: { kind: 'step', step: 'implement' },
+        targetTitle: 'Implementation',
+        feedback: 'required',
+      },
+      feedback:
+        'The refresh flow needs a decision on token lifetime that behaviour.md does not make yet.',
+      heldAt: '2026-11-13T12:10:00Z',
+      paths: [...AGENT_FILES, ...work.documents].sort(),
+      count: AGENT_FILES.length + work.documents.length,
+      confirmsDigest: 'b'.repeat(64),
+    },
   };
 }
 
@@ -209,8 +256,7 @@ function taskAttempt(c: Exclude<AttemptCase, 'confirmation'>): WorkflowActionPro
   }
 
   const { finish: _finish, ...actions } = base.actions;
-
-  return {
+  const projection: WorkflowActionProjection = {
     ...base,
     position: {
       ...base.position,
@@ -220,6 +266,8 @@ function taskAttempt(c: Exclude<AttemptCase, 'confirmation'>): WorkflowActionPro
     actions,
     agentAttempt: view(c),
   };
+
+  return c === 'suspension-held' ? heldSuspensionOf(projection) : projection;
 }
 
 const CONFIRMATION_FEEDBACK =

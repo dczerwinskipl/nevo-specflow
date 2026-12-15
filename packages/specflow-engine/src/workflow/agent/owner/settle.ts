@@ -6,12 +6,13 @@ import { planReturn, returnDecisions } from '../../operations/return';
 import type { ExecutionSnapshot } from '../../state/store';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
-import { agentRefusalOf } from '../finalize/finalize';
+import { agentRefusalOf } from '../finalize/refusal';
 import {
   isAttemptJournalSettled,
   isAttemptResolved,
   type AgentAttemptJournal,
 } from '../journal/model';
+import { withHeldSuspensionTakenOver } from '../suspension/held';
 import { currentTurnClaim, isUnsettled } from './claim';
 
 /**
@@ -45,7 +46,7 @@ export async function settleOwnerOutcome(
     const next = run.attempts[index + 1];
     if (next?.step === record.step && next.actor?.class === 'human') {
       return publish(dependencies, {
-        ...journal,
+        ...withHeldSuspensionTakenOver(journal),
         takeOver: {
           actor: next.actor,
           at: record.endedAt ?? next.startedAt,
@@ -136,6 +137,12 @@ export async function assertAgentTurnAdmissible(
 
   if (!journal || isAttemptResolved(journal)) {
     return refuse('The agent attempt has ended; this Turn cannot start.');
+  }
+
+  if (journal.proposal?.state === 'held') {
+    refuse(
+      'The agent proposed to suspend this step, and that waits for the owner; this Turn cannot start.',
+    );
   }
 
   const returned = journal.returnRequest?.state;

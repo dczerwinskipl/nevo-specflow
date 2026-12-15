@@ -23,8 +23,8 @@ import { readAgentAttemptWork } from '../history/attempt';
 import { startAgentAttempt } from '../start';
 import { addAgentNote } from '../../notes/add';
 import { finalizeAgentAttempt, type FinalizeBoundary } from './finalize';
+import { recoverAgentAttempts } from '../recovery';
 import {
-  recoverAgentAttempts,
   retryAgentAttemptCommit,
   retryAgentPostActions,
   runAgentPostActions,

@@ -80,6 +80,7 @@ function parseTransition(file: WorkflowTransitionFile): WorkflowTransition {
       effects: file.effects ?? [],
       escalate: file.escalate ?? false,
       ...(file.confirmation !== undefined ? { confirmation: file.confirmation } : {}),
+      ...(file.work !== undefined ? { work: { delegated: [...file.work.delegated] } } : {}),
     },
   };
 }

@@ -5661,6 +5661,12 @@
                                     "enum": [
                                       "attempt-commit-failed"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "held-suspension"
+                                    ]
                                   }
                                 ]
                               },
@@ -6932,6 +6938,12 @@
                                     "enum": [
                                       "attempt-commit-failed"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "held-suspension"
+                                    ]
                                   }
                                 ]
                               },
@@ -8044,6 +8056,18 @@
                                   ]
                                 }
                               ]
+                            },
+                            "withoutResult": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
+                            "escalates": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             }
                           }
                         },
@@ -8765,6 +8789,18 @@
                                       "optional"
                                     ]
                                   }
+                                ]
+                              },
+                              "withoutResult": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "escalates": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
                                 ]
                               }
                             }
@@ -10791,6 +10827,12 @@
                                     "enum": [
                                       "attempt-commit-failed"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "held-suspension"
+                                    ]
                                   }
                                 ]
                               },
@@ -11934,6 +11976,12 @@
                             "enum": [
                               "attempt-commit-failed"
                             ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "held-suspension"
+                            ]
                           }
                         ]
                       },
@@ -12055,6 +12103,18 @@
                                     "optional"
                                   ]
                                 }
+                              ]
+                            },
+                            "withoutResult": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
+                            "escalates": {
+                              "type": "boolean",
+                              "enum": [
+                                true
                               ]
                             }
                           }
@@ -12693,6 +12753,12 @@
                             "enum": [
                               "attempt-commit-failed"
                             ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "held-suspension"
+                            ]
                           }
                         ]
                       },
@@ -12738,6 +12804,12 @@
                             "type": "string",
                             "enum": [
                               "attempt-commit-failed"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "held-suspension"
                             ]
                           }
                         ]
@@ -12785,6 +12857,12 @@
                             "type": "string",
                             "enum": [
                               "attempt-commit-failed"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "held-suspension"
                             ]
                           }
                         ]
@@ -13187,6 +13265,12 @@
                                 "type": "string",
                                 "enum": [
                                   "attempt-commit-failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "held-suspension"
                                 ]
                               }
                             ]
@@ -13642,6 +13726,12 @@
                             "type": "string",
                             "enum": [
                               "attempt-commit-failed"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "held-suspension"
                             ]
                           }
                         ]
@@ -17147,6 +17237,12 @@
                       {
                         "type": "string",
                         "enum": [
+                          "held"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
                           "finalized"
                         ]
                       }
@@ -17551,6 +17647,12 @@
                             "type": "string",
                             "enum": [
                               "attempt-commit-failed"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "held-suspension"
                             ]
                           }
                         ]
@@ -18181,6 +18283,33 @@
                         "enum": [
                           "owner"
                         ]
+                      },
+                      "suspended": {
+                        "type": "object",
+                        "properties": {
+                          "work": {
+                            "type": "string",
+                            "enum": [
+                              "commit"
+                            ]
+                          },
+                          "by": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "owner"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "definition"
+                                ]
+                              }
+                            ]
+                          }
+                        }
                       }
                     }
                   },
@@ -18325,6 +18454,12 @@
                     "enum": [
                       "attempt-commit-failed"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "held-suspension"
+                    ]
                   }
                 ]
               },
@@ -18360,6 +18495,573 @@
               },
               "stepTitle": {
                 "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "heldSuspension": {
+            "type": "object",
+            "required": [
+              "attemptId",
+              "step",
+              "attempt",
+              "stepTitle",
+              "transition",
+              "heldAt",
+              "paths",
+              "count",
+              "confirmsDigest"
+            ],
+            "properties": {
+              "attemptId": {
+                "type": "string"
+              },
+              "step": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "stepTitle": {
+                "type": "string"
+              },
+              "transition": {
+                "allOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "target",
+                      "feedback"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "result": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "target": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "step"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "step"
+                                ]
+                              },
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "outcome"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "terminal"
+                                ]
+                              },
+                              "outcome": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "completed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "abandoned"
+                                    ]
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "targetTitle": {
+                        "type": "string"
+                      },
+                      "feedback": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "required"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "optional"
+                            ]
+                          }
+                        ]
+                      },
+                      "withoutResult": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "escalates": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "gates": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "type",
+                                "label",
+                                "labelDeclared",
+                                "documentType",
+                                "requiredSections",
+                                "scope",
+                                "status"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "document"
+                                  ]
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "labelDeclared": {
+                                  "type": "boolean"
+                                },
+                                "documentType": {
+                                  "type": "string"
+                                },
+                                "requiredSections": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "maxItems": 1000
+                                },
+                                "content": {
+                                  "type": "string",
+                                  "enum": [
+                                    "non-baseline"
+                                  ]
+                                },
+                                "scope": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "specId"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "specification"
+                                          ]
+                                        },
+                                        "specId": {
+                                          "$ref": "#/components/schemas/SpecId"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "specId",
+                                        "taskId"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "task"
+                                          ]
+                                        },
+                                        "specId": {
+                                          "$ref": "#/components/schemas/SpecId"
+                                        },
+                                        "taskId": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "specId"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "drafts"
+                                          ]
+                                        },
+                                        "specId": {
+                                          "$ref": "#/components/schemas/SpecId"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "satisfied"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unsatisfied"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "documentId": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "no-document"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "file-missing"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "sections-missing"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unreadable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "content-baseline"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "missingSections": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "maxItems": 1000
+                                },
+                                "drafts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "taskId",
+                                      "title",
+                                      "reason"
+                                    ],
+                                    "properties": {
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "documentId": {
+                                        "type": "string"
+                                      },
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no-document"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "file-missing"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "sections-missing"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "unreadable"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "content-baseline"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "missingSections": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "maxItems": 1000
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "type",
+                                "label",
+                                "labelDeclared",
+                                "noteScope",
+                                "scope",
+                                "status"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes"
+                                  ]
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "labelDeclared": {
+                                  "type": "boolean"
+                                },
+                                "noteScope": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "specification"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "all"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "scope": {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "specId"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "specification"
+                                      ]
+                                    },
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
+                                    }
+                                  }
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "satisfied"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unsatisfied"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "openCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "notes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "noteId",
+                                      "kind",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "noteId": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "issue"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "idea"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "fallback": {
+                                        "type": "object",
+                                        "required": [
+                                          "reason",
+                                          "taskId"
+                                        ],
+                                        "properties": {
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "task-removed"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "task-cancelled"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "task-finished"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "taskId": {
+                                            "$ref": "#/components/schemas/TaskId"
+                                          },
+                                          "taskTitle": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "maxItems": 1000
+                      }
+                    }
+                  }
+                ]
+              },
+              "feedback": {
+                "type": "string"
+              },
+              "heldAt": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 50
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "confirmsDigest": {
+                "type": "string",
+                "minLength": 1
               }
             },
             "additionalProperties": false
@@ -18771,6 +19473,12 @@
                             "type": "string",
                             "enum": [
                               "attempt-commit-failed"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "held-suspension"
                             ]
                           }
                         ]
@@ -19384,6 +20092,18 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_SUSPENSION_HELD"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_SUSPENDED_WORK_CHANGED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_DIRTY_BASELINE"
                 ]
               },
@@ -19677,6 +20397,18 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_ATTEMPT_COMMIT_REQUIRED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_SUSPENSION_HELD"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_SUSPENDED_WORK_CHANGED"
                 ]
               },
               {
@@ -20948,6 +21680,12 @@
                             "enum": [
                               "attempt-commit-failed"
                             ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "held-suspension"
+                            ]
                           }
                         ]
                       },
@@ -22109,6 +22847,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "held"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "finalized"
                                   ]
                                 }
@@ -22245,6 +22989,24 @@
                                     "type": "string",
                                     "enum": [
                                       "rejected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "suspension-held"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "suspension-confirmed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "suspension-rejected"
                                     ]
                                   }
                                 ]
@@ -22404,6 +23166,33 @@
                                   "enum": [
                                     "owner"
                                   ]
+                                },
+                                "suspended": {
+                                  "type": "object",
+                                  "properties": {
+                                    "work": {
+                                      "type": "string",
+                                      "enum": [
+                                        "commit"
+                                      ]
+                                    },
+                                    "by": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "owner"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "definition"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  }
                                 }
                               }
                             },
@@ -22750,6 +23539,12 @@
                               "type": "string",
                               "enum": [
                                 "attempt-commit-failed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "held-suspension"
                               ]
                             }
                           ]
@@ -36997,6 +37792,12 @@
                                           "enum": [
                                             "attempt-commit-failed"
                                           ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "held-suspension"
+                                          ]
                                         }
                                       ]
                                     },
@@ -39275,6 +40076,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "attempt-commit-failed"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "held-suspension"
                                               ]
                                             }
                                           ]
@@ -45979,6 +46786,12 @@
                               "enum": [
                                 "attempt-commit-failed"
                               ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "held-suspension"
+                              ]
                             }
                           ]
                         },
@@ -47989,6 +48802,12 @@
                                     "type": "string",
                                     "enum": [
                                       "commit-pending"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "suspension-held"
                                     ]
                                   },
                                   {
@@ -67562,6 +68381,12 @@
                                   "enum": [
                                     "attempt-commit-failed"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
                                 }
                               ]
                             },
@@ -70283,6 +71108,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20000
+                  },
+                  "rejectsDigest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
                   }
                 },
                 "additionalProperties": false
@@ -70323,7 +71152,6 @@
                   "required": [
                     "subject",
                     "position",
-                    "continuation",
                     "postActions"
                   ],
                   "properties": {
@@ -70845,6 +71673,24 @@
                           }
                         }
                       ]
+                    },
+                    "continues": {
+                      "type": "object",
+                      "required": [
+                        "step",
+                        "attempt"
+                      ],
+                      "properties": {
+                        "step": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
                     },
                     "replayed": {
                       "type": "boolean",
@@ -75674,6 +76520,12 @@
                                   "enum": [
                                     "attempt-commit-failed"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "held-suspension"
+                                  ]
                                 }
                               ]
                             },
@@ -78363,6 +79215,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20000
+                  },
+                  "rejectsDigest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
                   }
                 },
                 "additionalProperties": false
@@ -78395,7 +79251,6 @@
                   "required": [
                     "subject",
                     "position",
-                    "continuation",
                     "postActions"
                   ],
                   "properties": {
@@ -78917,6 +79772,24 @@
                           }
                         }
                       ]
+                    },
+                    "continues": {
+                      "type": "object",
+                      "required": [
+                        "step",
+                        "attempt"
+                      ],
+                      "properties": {
+                        "step": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
                     },
                     "replayed": {
                       "type": "boolean",
@@ -88411,6 +89284,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "attempt-commit-failed"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "held-suspension"
                                                 ]
                                               }
                                             ]

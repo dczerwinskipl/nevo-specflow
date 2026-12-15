@@ -35,14 +35,20 @@ const attempt: NonNullable<SessionInfo['agentAttempt']> = {
 };
 
 /** Sessions an open agent attempt works in, and every owner message routed to one. */
-async function open(attemptSessions: Set<string>, routed: unknown[]) {
+async function open(
+  attemptSessions: Set<string>,
+  routed: unknown[],
+  attemptMessagingOverride?: AgentTurnAdmission['attemptMessaging'],
+) {
   directory = await mkdtemp(join(tmpdir(), 'nevo-attempt-messages-'));
   const config = passwordConfig();
   const agentTurns: AgentTurnAdmission = {
     admissible: () => Promise.resolve(() => Promise.resolve()),
     abandoned: () => Promise.resolve(),
-    attemptMessaging: (_specId, sessionId) =>
-      Promise.resolve(attemptSessions.has(sessionId) ? attempt : undefined),
+    attemptMessaging:
+      attemptMessagingOverride ??
+      ((_specId, sessionId) =>
+        Promise.resolve(attemptSessions.has(sessionId) ? attempt : undefined)),
     ownerMessage(_specId, input) {
       if (!attemptSessions.has(input.sessionId)) {
         if (input.expectedAttempt !== undefined) {
@@ -155,4 +161,16 @@ it('refuses a message written to an attempt that ended meanwhile, and starts an 
   });
   expect(ordinary.statusCode).toBe(202);
   expect(ordinary.json()).not.toHaveProperty('delivery');
+});
+
+it('omits agentAttempt instead of failing the Session snapshot when attemptMessaging rejects', async () => {
+  const server = await open(new Set(), [], () =>
+    Promise.reject(new Error('WORKFLOW_DEFINITION_CHANGED')),
+  );
+  const sessionId = await sessionOf(server);
+
+  const snapshot = await server.inject(`/api/sessions/${sessionId}`);
+  expect(snapshot.statusCode).toBe(200);
+  expect(snapshot.json<SessionSnapshot>().session.sessionId).toBe(sessionId);
+  expect(snapshot.json<SessionSnapshot>().session.agentAttempt).toBe(undefined);
 });

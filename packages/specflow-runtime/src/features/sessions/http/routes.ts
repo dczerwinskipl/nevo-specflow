@@ -256,7 +256,9 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           // The Composer writes to the open attempt, said before the owner writes.
           const attempt =
             identity.specId !== undefined && options.attemptMessaging
-              ? await options.attemptMessaging(identity.specId, identity.sessionId)
+              ? await options
+                  .attemptMessaging(identity.specId, identity.sessionId)
+                  .catch(() => undefined)
               : undefined;
           if (attempt) {
             snapshot.session.agentAttempt = attempt;

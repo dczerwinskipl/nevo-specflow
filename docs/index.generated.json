@@ -3295,6 +3295,37 @@
       ]
     },
     {
+      "id": "adr.0034-held-suspension-of-an-agent-attempt",
+      "type": "adr",
+      "title": "An agent suspension with uncommitted work waits for the owner",
+      "status": "current",
+      "file": "docs/architecture/decisions/0034-held-suspension-of-an-agent-attempt.md",
+      "read_when": [],
+      "summary": "An agent's escalating finish (a suspension of a Task's step) that leaves uncommitted work is held inside its open attempt for the owner. Confirm publishes the escalation and commits the work as work in progress (`Nevo-Outcome: suspended`, `Nevo-Work: commit`); Reject refuses the proposal and the same attempt continues with the owner's reason. Without work the suspension takes effect at once. While it is held no attempt starts in its checkout and its attempt cannot be returned, continued or its Specification abandoned. A definition may delegate the commit (`work.delegated: [commit]`).",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0029-owner-commit-of-checkout-files",
+        "adr.0032-agent-note-lifecycle",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.workflow.workflow-definitions-and-gates"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "agent",
+        "escalation",
+        "suspension",
+        "attempt-commit",
+        "confirmation",
+        "git"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",

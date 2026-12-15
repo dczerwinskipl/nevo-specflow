@@ -78,6 +78,7 @@ export function RepositoryBlock({
   pullRequest,
   headingTag = 'h3',
   commitEmphasis = 'primary',
+  commitHeld,
 }: {
   readonly specId: string;
   readonly onCommit: () => void;
@@ -88,6 +89,12 @@ export function RepositoryBlock({
    * checkout (the checkout blocker), so the page has one filled Commit.
    */
   readonly commitEmphasis?: 'primary' | 'secondary';
+  /**
+   * Why Commit waits (O5, ADR 0036): the commit of an interrupted attempt's work in progress is
+   * pending or failed, and a commit here would take its files from it. Commit stays in view,
+   * disabled, with this reason above it (explain before action).
+   */
+  readonly commitHeld?: string | undefined;
 }) {
   const { t } = useTranslation();
   const { hidden, state, refetch } = useCheckoutGitState(specId);
@@ -149,6 +156,11 @@ export function RepositoryBlock({
                     ))}
                   </Typography>
                 ) : null}
+                {commitHeld && count > 0 ? (
+                  <InlineNote tone="info" data-repository-commit-held="">
+                    {commitHeld}
+                  </InlineNote>
+                ) : null}
                 {state.incomplete || blocker ? (
                   // The standard warning, only while an action is really blocked.
                   <InlineNote tone="attention" data-repository-blocker="">
@@ -162,6 +174,7 @@ export function RepositoryBlock({
                   variant={commitEmphasis}
                   leadingIcon={productIcons.commit}
                   onClick={onCommit}
+                  disabled={commitHeld !== undefined}
                 >
                   {t('git.repository.commit')}
                 </Button>

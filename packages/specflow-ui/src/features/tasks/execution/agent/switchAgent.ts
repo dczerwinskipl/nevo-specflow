@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { useQuery } from '@tanstack/react-query';
 import type {
   AgentAttemptView,
   AgentInterruptOption,
@@ -7,6 +8,7 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/notes';
 import { useAppServices } from '../../../../app/useAppServices';
+import { workflowHistoryKey } from './useAttemptCommit';
 import {
   formatResetTime,
   selectLimitWindows,
@@ -205,4 +207,34 @@ export function useResumeBlockedByLimit(
 
     return exhausted ? limitHint(t, work.stop, exhausted, locale, now) : undefined;
   };
+}
+
+/**
+ * Whether the agent attempt that resolved a note ended interrupted by the owner (ADR 0036): its
+ * fixes are then unverified work in progress, and Notes marks them so. Read from the workflow
+ * history of the attempt's subject, only for a note an agent attempt decided.
+ */
+export function useResolvedByInterruptedAttempt(specId: string, entry: AgentNoteEntry): boolean {
+  const { workflowExecutionApi } = useAppServices();
+  const decider = entry.state.status === 'done' ? decidingAttemptOf(entry) : undefined;
+  const history = useQuery({
+    queryKey: workflowHistoryKey(specId, decider?.taskId),
+    queryFn: ({ signal }) =>
+      workflowExecutionApi.history(
+        decider?.taskId === undefined ? { specId } : { specId, taskId: decider.taskId },
+        signal,
+      ),
+    enabled: decider !== undefined,
+    retry: false,
+  });
+
+  return (
+    decider !== undefined &&
+    (history.data?.items ?? []).some(
+      (item) =>
+        item.kind === 'attempt' &&
+        item.agent?.attemptId === decider.attemptId &&
+        item.agent.ended === 'interrupted',
+    )
+  );
 }

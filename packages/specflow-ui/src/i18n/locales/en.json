@@ -4712,7 +4712,8 @@
       "workByOwner": "Work committed by you after its own commit failed",
       "noWork": "No work to commit",
       "undelivered_one": "{{count}} message of yours had not reached the agent",
-      "undelivered_other": "{{count}} messages of yours had not reached the agent"
+      "undelivered_other": "{{count}} messages of yours had not reached the agent",
+      "interrupted": "Interrupted by you"
     },
     "notes": {
       "interrupted": "Resolved by an interrupted attempt · not verified"

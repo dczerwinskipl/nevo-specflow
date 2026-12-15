@@ -34,6 +34,7 @@ import {
   type CheckoutBusy,
   type DecisionPhase,
 } from '../decisions/decisionRequests';
+import { useResolvedByInterruptedAttempt } from '../../tasks/execution/agent/switchAgent';
 
 export type NoteActionKind = 'resolve' | 'reject' | 'reopen' | 'retarget';
 
@@ -180,6 +181,8 @@ export function NoteDetails({
   const { note, state, events } = entry;
   const sectionAs = below(titleAs);
   const closedBy = closingEvent(entry);
+  // Resolved by an attempt the owner interrupted (ADR 0036): its fix is unverified work in progress.
+  const byInterrupted = useResolvedByInterruptedAttempt(specId, entry);
   // The escalation recorded with the note (the Engine's link by id, never by time).
   const raisedWith = state.decision?.raisedWith;
   const conflict = isConflict(entry);
@@ -252,6 +255,16 @@ export function NoteDetails({
   );
   const resolution = closed ? (
     <Section title={t('agentNotes.page.resolution')} as={sectionAs}>
+      {byInterrupted ? (
+        <Typography
+          as="p"
+          variant="body-sm"
+          className="text-status-attention"
+          data-note-interrupted=""
+        >
+          {t('switchAgent.notes.interrupted')}
+        </Typography>
+      ) : null}
       <ResolutionDetails event={closedBy} text={text} taskLink={taskLink} byLine={byLine} />
     </Section>
   ) : null;

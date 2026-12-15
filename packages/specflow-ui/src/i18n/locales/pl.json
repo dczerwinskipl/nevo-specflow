@@ -4724,7 +4724,8 @@
       "undelivered_one": "{{count}} Twoja wiadomość nie dotarła do agenta",
       "undelivered_few": "{{count}} Twoje wiadomości nie dotarły do agenta",
       "undelivered_many": "{{count}} Twoich wiadomości nie dotarło do agenta",
-      "undelivered_other": "{{count}} Twojej wiadomości nie dotarło do agenta"
+      "undelivered_other": "{{count}} Twojej wiadomości nie dotarło do agenta",
+      "interrupted": "Przerwane przez Ciebie"
     },
     "notes": {
       "interrupted": "Rozwiązana przez przerwaną próbę · niezweryfikowane"

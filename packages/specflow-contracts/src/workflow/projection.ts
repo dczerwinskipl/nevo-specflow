@@ -871,13 +871,24 @@ export type DecisionReturn = Static<typeof DecisionReturnSchema>;
  * stands, never guessed by a client: `step`, the Specification step an agent may do that the run is
  * at, or reaches next without an owner step on the way (through a wait step's `tasks-finished`);
  * `none` when no such step comes before a step only a person does (`until`) or the end of the run
- * (no `until`). With `none`, a decision is carried out in a Session of the Specification.
+ * (neither `until` nor `held`), or when the step the run is at is held where no agent works on it
+ * (`held`): its result waits for the owner's confirmation (`awaiting-confirmation`), or a person
+ * works on it (`person-working`). Only a path an agent really takes now names a step. With `none`, a
+ * decision is carried out in a Session of the Specification.
  */
+export const DECISION_EXECUTOR_HELD_REASONS = ['awaiting-confirmation', 'person-working'] as const;
 export const DecisionExecutorSchema = Type.Union([
   Type.Object({ kind: Type.Literal('step'), step: StepIdSchema, title: Type.String() }),
   Type.Object({
     kind: Type.Literal('none'),
     until: Type.Optional(Type.Object({ step: StepIdSchema, title: Type.String() })),
+    held: Type.Optional(
+      Type.Object({
+        reason: literals(DECISION_EXECUTOR_HELD_REASONS),
+        step: StepIdSchema,
+        title: Type.String(),
+      }),
+    ),
   }),
 ]);
 export type DecisionExecutor = Static<typeof DecisionExecutorSchema>;

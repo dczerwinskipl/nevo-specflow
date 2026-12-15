@@ -265,10 +265,18 @@ export function actionLines(projection: ActionProjection): string[] {
       `Decisions carried out by: ${
         decisions.executor.kind === 'step'
           ? `step ${named({ id: decisions.executor.step, title: decisions.executor.title })}`
-          : `no workflow step${
-              decisions.executor.until !== undefined
-                ? ` before ${named({ id: decisions.executor.until.step, title: decisions.executor.until.title })}`
-                : ''
+          : `${
+              decisions.executor.held !== undefined
+                ? `no agent: ${named({ id: decisions.executor.held.step, title: decisions.executor.held.title })} ${
+                    decisions.executor.held.reason === 'awaiting-confirmation'
+                      ? 'waits for confirmation of its result'
+                      : 'is worked on by a person'
+                  }`
+                : `no workflow step${
+                    decisions.executor.until !== undefined
+                      ? ` before ${named({ id: decisions.executor.until.step, title: decisions.executor.until.title })}`
+                      : ''
+                  }`
             }; carry decisions out in a session of the specification`
       }`,
     );

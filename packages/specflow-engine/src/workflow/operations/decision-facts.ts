@@ -20,7 +20,9 @@ import { pinnedDefinitionIfUnchanged } from './pinned-definition';
  *   recommend: the workflow's declared returns that the run reached (exactly the rule of a return);
  * - `executor`: who carries out a decision decided in place: the Specification step an agent may do
  *   that the run is at, or reaches next through a wait step's `tasks-finished` without a step only a
- *   person does on the way; `none` otherwise (then a Session of the Specification carries it out).
+ *   person does on the way; `none` otherwise, also while the step the run is at is held where no
+ *   agent works on it (`held`: its result awaits confirmation, or a person works on it). Then a
+ *   Session of the Specification carries it out.
  *
  * No step names are known here: only the declared returns, executors and wait transitions.
  */
@@ -39,6 +41,12 @@ export type DecisionExecutor =
       readonly kind: 'none';
       /** The step only a person does that comes first; absent when the run ends first. */
       readonly until?: { readonly step: string; readonly title: string };
+      /** The step the run is at, where no agent works on it now. */
+      readonly held?: {
+        readonly reason: 'awaiting-confirmation' | 'person-working';
+        readonly step: string;
+        readonly title: string;
+      };
     };
 
 export interface DecisionFacts {
@@ -70,10 +78,13 @@ export function decisionReturnsOf(
 }
 
 /**
- * Who carries out a decision decided in place on `run`: from the step the run is at (ready, active or
- * awaiting confirmation), a work step an agent may do carries it out; a work step only a person does
- * stops the walk (`none`, `until` it); a wait step continues with its `tasks-finished` target (the
- * run ending there: `none`). A run that ended has none.
+ * Who carries out a decision decided in place on `run`, by a path an agent really takes now. A step
+ * the run holds where no agent works names none (`held`): a result awaiting the owner's confirmation
+ * (its agent finished; the step's result is what the owner confirms or rejects), or an active attempt
+ * a person works on, whatever executors the step allows. Otherwise, from the step the run is at
+ * (ready, or active with an agent's attempt), a work step an agent may do carries it out; a work step
+ * only a person does stops the walk (`none`, `until` it); a wait step continues with its
+ * `tasks-finished` target (the run ending there: `none`). A run that ended has none.
  */
 export function decisionExecutorOf(
   definition: WorkflowDefinition,
@@ -82,6 +93,14 @@ export function decisionExecutorOf(
   const position = run.position;
   if (position.state === 'terminal' || position.state === 'not-started') {
     return { kind: 'none' };
+  }
+
+  const held = heldReasonOf(run);
+  if (held !== undefined) {
+    return {
+      kind: 'none',
+      held: { reason: held, step: position.step, title: titleOf(definition, position.step) },
+    };
   }
 
   const seen = new Set<string>();
@@ -106,6 +125,26 @@ export function decisionExecutorOf(
   }
 
   return { kind: 'none' };
+}
+
+/** Why no agent works on the step the run is at now, when it is held. */
+function heldReasonOf(run: WorkflowRun): 'awaiting-confirmation' | 'person-working' | undefined {
+  const position = run.position;
+  if (position.state === 'awaiting-confirmation') {
+    return 'awaiting-confirmation';
+  }
+
+  if (position.state !== 'active') {
+    return undefined;
+  }
+
+  const attempt = run.attempts.find(
+    (record) => record.step === position.step && record.attempt === position.attempt,
+  );
+
+  return attempt?.actor !== undefined && attempt.actor.class !== 'agent'
+    ? 'person-working'
+    : undefined;
 }
 
 /**

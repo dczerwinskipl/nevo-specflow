@@ -34,6 +34,7 @@ import { proposeAgentFinish } from '../proposal/propose';
 import { startAgentAttempt } from '../start';
 import { readWorkflowHistory } from '../history/workflow';
 import { addAgentNote } from '../../notes/add';
+import { changeAgentNote } from '../../notes/change';
 import { confirmAgentResult, rejectAgentResult } from './confirmation';
 
 let catalogue: ExecutionCatalogue;
@@ -783,5 +784,37 @@ describe('the completion guard of decision requests at the owner’s Confirm (#3
       step: 'implementation',
       attempt: 1,
     });
+  });
+
+  it('names no agent as the executor while the result waits for Confirm, and asks for a Session (#328 S2)', async () => {
+    const fixture = await reviewAwaitingOwner();
+    const noteId = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
+    const by = { kind: 'owner', specId: SPEC, actor: owner } as const;
+    await addAgentNote(fixture.workflow, {
+      turn: by,
+      noteId,
+      input: { kind: 'issue', title: 'Scope', body: 'Is the export in scope?', decision: {} },
+    });
+    await changeAgentNote(fixture.workflow, {
+      by,
+      noteId,
+      eventId: '1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d',
+      change: { kind: 'decide', instruction: 'Drop the export.', route: { kind: 'in-place' } },
+    });
+
+    // The reviewer finished: its result is what the owner confirms, not a path a decision takes.
+    expect((await inspectActions(fixture.workflow, specification)).decisions?.executor).toEqual({
+      kind: 'none',
+      held: {
+        reason: 'awaiting-confirmation',
+        step: 'breakdown-review',
+        title: 'Review the breakdown',
+      },
+    });
+    expect((await inspectExecution(fixture.workflow, SPEC)).attention).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ reason: 'decision-unexecuted', action: 'carry-out-decision' }),
+      ]),
+    );
   });
 });

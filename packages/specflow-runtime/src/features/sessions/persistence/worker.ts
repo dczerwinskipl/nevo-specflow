@@ -12,6 +12,7 @@ import type {
   ToolActionSummary,
   RefreshTelemetryReceipt,
   WorkDigest,
+  TurnError,
 } from '@nevo/specflow-contracts/sessions';
 import type { StoredSession, StoredTurn, StoreCommand, WorkerRequest } from './protocol';
 import { terminalizeTurn } from '../lifecycle/reducer';
@@ -397,7 +398,7 @@ export async function runSessionWorker(): Promise<void> {
     s: StoredSession,
     t: StoredTurn,
     outcome: 'completed' | 'failed' | 'cancelled' | 'interrupted',
-    error?: { code: string; message: string },
+    error?: TurnError,
   ): void {
     if (t.summary.state === 'terminal') {
       return;
@@ -868,6 +869,15 @@ export async function runSessionWorker(): Promise<void> {
 
     if (c.op === 'has-turn') {
       return !!get('SELECT id FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
+    }
+
+    if (c.op === 'turn-ending') {
+      const row = get('SELECT data FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
+      const summary = row ? decode<StoredTurn>(row).summary : undefined;
+
+      return summary?.state === 'terminal'
+        ? { outcome: summary.outcome, ...(summary.error ? { error: summary.error } : {}) }
+        : undefined;
     }
 
     if (c.op === 'brief-deliveries') {

@@ -368,6 +368,31 @@ export const NoticeSeveritySchema = Type.Union([
   Type.Literal('warning'),
   Type.Literal('info'),
 ]);
+/** The provider's own classification of the limit that stopped a Turn. */
+export const PROVIDER_LIMIT_KINDS = ['usage', 'rate', 'budget', 'unspecified'] as const;
+export type ProviderLimitKind = (typeof PROVIDER_LIMIT_KINDS)[number];
+/**
+ * The limit a provider reported as the cause of a Turn's failure (`TurnError.reason`
+ * `provider-limit`), in a provider-neutral form: `usage` (a plan or account usage window), `rate`
+ * (a request rate), `budget` (a spending or session budget), `unspecified` (the provider said it was
+ * a limit, not which). `resetsAt` only when the provider reported, in the same Turn and for the same
+ * account, when that limit resets; never estimated.
+ */
+export const ProviderLimitSchema = Type.Object(
+  {
+    kind: Type.Union([
+      Type.Literal('usage'),
+      Type.Literal('rate'),
+      Type.Literal('budget'),
+      Type.Literal('unspecified'),
+    ]),
+    resetsAt: Type.Optional(text(40)),
+  },
+  closed,
+);
+export type ProviderLimit = Static<typeof ProviderLimitSchema>;
+/** `TurnError.reason` of a Turn the provider stopped because one of its limits was reached. */
+export const PROVIDER_LIMIT_REASON = 'provider-limit';
 export const TurnErrorSchema = Type.Object(
   {
     code: text(64),
@@ -375,6 +400,8 @@ export const TurnErrorSchema = Type.Object(
     /** A stable reason a client words itself (e.g. `claude-policy-check-failed`); `message` is the
      * Runtime's English fallback for a reason the client does not know. */
     reason: Type.Optional(text(128)),
+    /** With reason `provider-limit`: which limit, from the provider's structured report only. */
+    limit: Type.Optional(ProviderLimitSchema),
   },
   closed,
 );
@@ -779,6 +806,7 @@ export type ToolActionSummary = Static<typeof ToolActionSummarySchema>;
 export type TurnSummary = Static<typeof TurnSummarySchema>;
 export type TurnState = Static<typeof TurnStateSchema>;
 export type TurnOutcome = Static<typeof TurnOutcomeSchema>;
+export type TurnError = Static<typeof TurnErrorSchema>;
 export type Interaction = Static<typeof InteractionSchema>;
 export type SessionChange = Static<typeof SessionChangeSchema>;
 export type LiveProjection = Static<typeof LiveProjectionSchema>;

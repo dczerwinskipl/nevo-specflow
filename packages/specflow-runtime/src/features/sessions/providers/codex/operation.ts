@@ -30,6 +30,22 @@ import { createHash } from 'node:crypto';
 type Process = Pick<Awaited<ReturnType<typeof launchOwnedProcess>>, 'write' | 'lines' | 'dispose'>;
 type Questions =
   ReturnType<typeof prepareCodexQuestions> | ReturnType<typeof prepareCodexPermission>;
+/**
+ * A usage-limit stop says when it resets only from a usage window this same invocation saw
+ * exhausted for its account (`exhaustedUntil`); otherwise it stays without a reset time.
+ */
+export function withUsageReset(
+  outcome: Extract<DriverFact, { kind: 'outcome' }>,
+  exhaustedUntil: string | undefined,
+): Extract<DriverFact, { kind: 'outcome' }> {
+  const limit = outcome.error?.limit;
+  if (!outcome.error || limit?.kind !== 'usage' || limit.resetsAt || !exhaustedUntil) {
+    return outcome;
+  }
+
+  return { ...outcome, error: { ...outcome.error, limit: { ...limit, resetsAt: exhaustedUntil } } };
+}
+
 export function createCodexOperation(
   invocation: Invocation,
   emit: EmitFact,
@@ -59,6 +75,11 @@ export function createCodexOperation(
   let limitOrdinal = 0;
   const distrustReported = new Set<string>();
   let pendingOutcome: Extract<DriverFact, { kind: 'outcome' }> | undefined;
+  /**
+   * When the account's usage windows this invocation saw exhausted (`account/rateLimits/updated`,
+   * used at 100%) reset: the latest, as a usage-limit stop of this Turn resets only with all of them.
+   */
+  let exhaustedUntil: string | undefined;
   let lost = false;
   const settlement = Promise.withResolvers<Awaited<NonNullable<ProviderOperation['settlement']>>>();
   let terminal!: () => void;
@@ -367,6 +388,16 @@ export function createCodexOperation(
 
         if (message.method === 'account/rateLimits/updated' && message.id === undefined) {
           const windows = codexLimitUpdate(message.params);
+          for (const window of windows) {
+            if (
+              window.resetsAt !== undefined &&
+              Number(window.used) >= 100 &&
+              (exhaustedUntil === undefined || window.resetsAt > exhaustedUntil)
+            ) {
+              exhaustedUntil = window.resetsAt;
+            }
+          }
+
           if (windows.length) {
             await emit({
               kind: 'measurement',
@@ -533,7 +564,7 @@ export function createCodexOperation(
           failure.cleanup.some((issue) => issue.code === 'PROCESS_NOT_STOPPED'));
       let result: Extract<DriverFact, { kind: 'outcome' }> | undefined;
       if (!unknown && pendingOutcome && !lost) {
-        result = pendingOutcome;
+        result = withUsageReset(pendingOutcome, exhaustedUntil);
       } else if (!unknown && signal.aborted) {
         result = {
           kind: 'outcome',

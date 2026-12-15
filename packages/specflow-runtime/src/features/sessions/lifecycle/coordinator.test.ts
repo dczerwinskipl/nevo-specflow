@@ -42,6 +42,31 @@ async function setup(
 }
 
 describe('Session coordinator', () => {
+  it('records a provider limit stop with its structured limit and reads it back as the Turn ending', async () => {
+    const limit = { kind: 'usage' as const, resetsAt: '2026-12-15T18:00:00.000Z' };
+    const { sessionId } = await setup(() =>
+      Promise.resolve({
+        kind: 'outcome' as const,
+        outcome: 'failed' as const,
+        error: { code: 'PROVIDER_FAILED', message: 'Limit.', reason: 'provider-limit', limit },
+      }),
+    );
+    const { turnId } = await runtime!.start('actor', sessionId, {
+      requestId: randomUUID(),
+      message: 'Start',
+    });
+    await waitFor(async () =>
+      expect(await runtime!.turnEnding(sessionId, turnId)).toEqual({
+        outcome: 'failed',
+        error: { code: 'PROVIDER_FAILED', message: 'Limit.', reason: 'provider-limit', limit },
+      }),
+    );
+    expect(
+      (await runtime!.snapshot(sessionId, 'actor')).entries.find((e) => e.kind === 'outcome')
+        ?.error,
+    ).toMatchObject({ reason: 'provider-limit', limit });
+    expect(await runtime!.turnEnding(sessionId, randomUUID())).toBeUndefined();
+  });
   it.each(['before-commit', 'lost-acknowledgement'] as const)(
     'recovers a known terminal fact after transient storage pressure: %s',
     async (failure) => {

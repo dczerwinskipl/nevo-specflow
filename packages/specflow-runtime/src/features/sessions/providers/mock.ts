@@ -1,15 +1,20 @@
 import { SessionLimits } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
 import { ProviderTitles } from './titles';
+import type { DriverFact } from '../persistence/protocol';
 import type { EmitFact, Invocation, SessionDriver } from './driver';
 
-/** Directly injected test seam. It is never a route, query parameter or prompt convention. */
+/**
+ * Directly injected test seam. It is never a route, query parameter or prompt convention. A
+ * scenario that returns an outcome ends the Turn with it (a provider limit, error or sign-in
+ * failure, deterministically); otherwise the Turn completes.
+ */
 export type MockScenario = (
   invocation: Invocation,
   emit: EmitFact,
   signal: AbortSignal,
   question: (key: string) => Promise<unknown>,
-) => Promise<void>;
+) => Promise<void | Extract<DriverFact, { kind: 'outcome' }>>;
 
 export function createMockDriver(scenario?: MockScenario): SessionDriver {
   return {
@@ -66,21 +71,23 @@ export function createMockDriver(scenario?: MockScenario): SessionDriver {
 
       const done = (async () => {
         await publish({ kind: 'correlation', providerSessionId: invocation.sessionId });
+        let ending: Extract<DriverFact, { kind: 'outcome' }> | undefined;
         if (scenario) {
-          await scenario(invocation, publish, signal, (key) => {
-            const pending = new Promise((resolve, reject) => {
-              if (signal.aborted) {
-                reject(new Error('Invocation aborted'));
-              } else {
-                waiting.set(key, { resolve, reject });
-              }
-            });
-            // A question may be registered before its request fact commits. Cancellation in that
-            // window must not create an unhandled rejection before the scenario awaits the answer.
-            void pending.catch(() => undefined);
+          ending =
+            (await scenario(invocation, publish, signal, (key) => {
+              const pending = new Promise((resolve, reject) => {
+                if (signal.aborted) {
+                  reject(new Error('Invocation aborted'));
+                } else {
+                  waiting.set(key, { resolve, reject });
+                }
+              });
+              // A question may be registered before its request fact commits. Cancellation in that
+              // window must not create an unhandled rejection before the scenario awaits the answer.
+              void pending.catch(() => undefined);
 
-            return pending;
-          });
+              return pending;
+            })) ?? undefined;
         } else {
           await publish({
             kind: 'work-open',
@@ -114,7 +121,7 @@ export function createMockDriver(scenario?: MockScenario): SessionDriver {
           }
         }
 
-        await publish({ kind: 'outcome', outcome: 'completed' });
+        await publish(ending ?? { kind: 'outcome', outcome: 'completed' });
       })().finally(() => {
         signal.removeEventListener('abort', onAbort);
         waiting.clear();

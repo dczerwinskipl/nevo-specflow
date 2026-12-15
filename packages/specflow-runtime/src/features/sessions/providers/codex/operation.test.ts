@@ -281,6 +281,44 @@ it('publishes native rolling rate-limit updates as window updates of the account
   ]);
 });
 
+it('says when a usage-limit stop resets only from a window this invocation saw exhausted', async () => {
+  const f = fixture();
+  await f.ready();
+  const update = (usedPercent: number, resetsAt: number) =>
+    f.push({
+      method: 'account/rateLimits/updated',
+      params: {
+        rateLimits: {
+          limitId: 'codex',
+          primary: { usedPercent, windowDurationMins: 300, resetsAt },
+        },
+      },
+    });
+  // Not exhausted: its later reset is not the stop's.
+  update(94, 1796480000);
+  update(100, 1796474576);
+  f.push({
+    method: 'turn/completed',
+    params: {
+      threadId: 'native-thread',
+      turnId: 'native-turn',
+      turn: {
+        id: 'native-turn',
+        status: 'failed',
+        error: { message: 'private', codexErrorInfo: 'usageLimitExceeded' },
+      },
+    },
+  });
+  await f.operation.done;
+  expect(f.facts.at(-1)).toMatchObject({
+    outcome: 'failed',
+    error: {
+      reason: 'provider-limit',
+      limit: { kind: 'usage', resetsAt: '2026-12-05T12:42:56.000Z' },
+    },
+  });
+});
+
 it('retains independent native result evidence if canonical persistence fails', async () => {
   const f = fixture({ persistFails: true });
   await f.ready();

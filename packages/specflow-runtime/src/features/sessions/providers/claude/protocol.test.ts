@@ -619,9 +619,43 @@ describe('Claude full-message protocol', () => {
       error: {
         code: 'PROVIDER_FAILED',
         message: 'Claude quota or rate limit prevented the operation.',
+        reason: 'provider-limit',
+        limit: { kind: 'unspecified' },
       },
     });
     expect(JSON.stringify(f.facts)).not.toContain('private diagnostic');
+  });
+  it('names the limit and its reset from the rejected rate_limit_event of the same Turn', async () => {
+    const f = fixture();
+    // Rejected without utilization: the account's limits are not written from it.
+    await f.accept({
+      type: 'rate_limit_event',
+      session_id: sessionId,
+      rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1798794000 },
+    });
+    expect(f.facts.some((fact) => fact.kind === 'measurement')).toBe(false);
+    await f.result({
+      is_error: true,
+      terminal_reason: 'api_error',
+      stop_reason: 'stop_sequence',
+      api_error_status: 429,
+    });
+    expect(f.facts.at(-1)).toMatchObject({
+      outcome: 'failed',
+      error: {
+        reason: 'provider-limit',
+        limit: { kind: 'usage', resetsAt: new Date(1798794000 * 1000).toISOString() },
+      },
+    });
+  });
+  it('keeps an unclassified failure a provider error, never a limit', async () => {
+    const f = fixture();
+    await f.result({ is_error: true, terminal_reason: 'api_error', stop_reason: 'stop_sequence' });
+    expect(f.facts.at(-1)).toEqual({
+      kind: 'outcome',
+      outcome: 'failed',
+      error: { code: 'PROVIDER_FAILED', message: 'Claude reported an unsuccessful result.' },
+    });
   });
   it('separates commentary, reasoning and final without counting partial/message usage twice', async () => {
     const f = fixture();

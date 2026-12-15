@@ -6,6 +6,7 @@ import type {
   WorkSummary,
   SessionSnapshot,
   TurnSummary,
+  TurnError,
   TurnOutcome,
   SessionChange,
   RefreshTelemetry,
@@ -127,7 +128,7 @@ export type DriverFact =
   | {
       kind: 'outcome';
       outcome: TurnOutcome;
-      error?: { code: string; message: string; reason?: string };
+      error?: TurnError;
     }
   | { kind: 'lost'; message: string }
   /**
@@ -166,6 +167,11 @@ export type StoreCommand =
   | { op: 'has-entry'; sessionId: string; entryId: string }
   /** `boolean`: the Session has this Turn (in any state). */
   | { op: 'has-turn'; sessionId: string; turnId: string }
+  /**
+   * How the Session's Turn ended (`TurnEnding`): its outcome and the error it recorded; `undefined`
+   * while it has not ended (or its outcome is unknown) and for a Turn the Session does not have.
+   */
+  | { op: 'turn-ending'; sessionId: string; turnId: string }
   /**
    * The questions of the Turn the owner answered but whose answers never reached the agent (their
    * Work did not complete: the Turn ended before the native batch was answered), in the order
@@ -232,7 +238,7 @@ export type StoreCommand =
       binding?: string;
       source: 'native-result' | 'not-dispatched' | 'native-stopped';
       outcome: TurnOutcome;
-      error?: { code: string; message: string };
+      error?: TurnError;
       recovered?: boolean;
     }
   | {

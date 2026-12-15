@@ -132,6 +132,12 @@ Canonical stored Turn error is {code, message}, message <=2 KiB, with code one o
 PROVIDER_UNAVAILABLE, PROVIDER_AUTH_REQUIRED, REQUEST_INVALID, CAPABILITY_UNSUPPORTED,
 TRANSPORT_FAILED, PROCESS_FAILED, PROVIDER_FAILED, TIMEOUT, INTERRUPTED, OPERATION_UNKNOWN.
 Cancellation normally uses its outcome without an error. Native diagnostics remain private.
+A failure the provider classified as a limit adds the provider-neutral reason `provider-limit` and
+`limit {kind: usage | rate | budget | unspecified, resetsAt?}` (code stays PROVIDER_FAILED); the
+adapter maps only the provider's structured classification (an HTTP status, an error kind, a
+rate-limit event of the same Turn), never error text. `resetsAt` only when the provider reported it
+for that stop or for a usage window the same invocation reported exhausted on the same account. A
+limit stop never writes the account's limits store. Any other provider failure keeps no reason.
 Before admission map unavailable/auth/invalid/unsupported into the corresponding API error;
 after admission store the error with truthful Turn terminal/unknown state.
 Native structured codes/status are preferred; arbitrary stderr prose is diagnostic evidence.

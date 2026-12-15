@@ -159,9 +159,21 @@ describe('Codex authoritative native item normalization', () => {
     expect(f.facts.at(-1)).toMatchObject({
       kind: 'outcome',
       outcome: 'failed',
-      error: { message: 'Codex quota or rate limit prevented the operation.' },
+      error: {
+        message: 'Codex quota or rate limit prevented the operation.',
+        reason: 'provider-limit',
+        limit: { kind: 'usage' },
+      },
     });
     expect(JSON.stringify(f.facts)).not.toContain('private token/file error');
+    const generic = fixture();
+    await generic.start();
+    await generic.finish('failed', { error: { message: 'private', codexErrorInfo: 'other' } });
+    expect(generic.facts.at(-1)).toEqual({
+      kind: 'outcome',
+      outcome: 'failed',
+      error: { code: 'PROVIDER_FAILED', message: 'Codex reported an unsuccessful operation.' },
+    });
     const interrupted = fixture();
     await interrupted.start();
     await interrupted.finish('interrupted');

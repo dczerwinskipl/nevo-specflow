@@ -8,6 +8,8 @@ import type {
   ArchiveSession,
   ReconcileTurnResult,
   RequestOrigin,
+  TurnError,
+  TurnOutcome,
   WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 import { SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
@@ -1123,6 +1125,16 @@ export function createSessionCoordinator(
       [...active.values()].some((live) => live.invocationId === invocationId),
     /** Whether a Session with this id exists. */
     hasSession: (sessionId: string) => call<boolean>({ op: 'has-session', sessionId }),
+    /**
+     * How the Session's Turn `turnId` ended, as the Session recorded it: its outcome and error.
+     * `undefined` while it has not ended, its outcome is unknown, or the Session has no such Turn.
+     */
+    turnEnding: (sessionId: string, turnId: string) =>
+      call<{ readonly outcome: TurnOutcome; readonly error?: TurnError } | undefined>({
+        op: 'turn-ending',
+        sessionId,
+        turnId,
+      }),
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
     hasTurn: (sessionId: string, turnId: string) =>
       call<boolean>({ op: 'has-turn', sessionId, turnId }),

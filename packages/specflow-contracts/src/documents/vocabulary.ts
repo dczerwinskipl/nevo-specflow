@@ -73,6 +73,8 @@ export const ACTION_REASONS = [
   'not-editable',
   'dangling',
   'attempt-commit',
+  /** The caller may not manage the Specification (a read that knows the caller, for example an operation status). */
+  'not-permitted',
 ] as const;
 export const ActionReasonSchema = closedUnion(ACTION_REASONS);
 export type ActionReason = (typeof ACTION_REASONS)[number];

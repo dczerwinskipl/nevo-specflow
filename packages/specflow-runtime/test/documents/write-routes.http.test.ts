@@ -118,6 +118,7 @@ function fakeSource(calls: Calls): DocumentWriteSource {
     status: () => run('status', status),
     retry: () => run('retry', status),
     abandon: () => run('abandon', status),
+    recover: () => run('recover', status),
     flush: () => run('flush', { settled: true, pending: 0, failed: 0, committed: 1 }),
     uncommitted: () => run('uncommitted', uncommitted),
     commit: () =>
@@ -339,6 +340,16 @@ const ROUTES: readonly RouteCase[] = [
     capability: 'manage',
     call: 'operate',
     schema: DocumentOperationResultSchema,
+    limit: 256 * KIB,
+  },
+  {
+    name: 'recover',
+    method: 'POST',
+    url: `${base}/document-operations/${OPERATION}/recover`,
+    body: { mode: 'resume' },
+    capability: 'manage',
+    call: 'recover',
+    schema: DocumentOperationStatusSchema,
     limit: 256 * KIB,
   },
 ];
@@ -691,6 +702,24 @@ describe('request schemas', () => {
     expect(fx.calls.names).toEqual(['retry', 'abandon']);
   });
 
+  it('takes only the recover modes of the contract, and passes the mode on', async () => {
+    const calls: Calls = { names: [] };
+    const modes: string[] = [];
+    const source = { ...fakeSource(calls) };
+    source.recover = (_specId, _operationId, mode) => {
+      modes.push(mode);
+
+      return Promise.resolve(status);
+    };
+
+    const fx = await listen({ source });
+    const route = ROUTES.find((candidate) => candidate.name === 'recover')!;
+    expect((await send(fx, route, { body: { mode: 'adopt' } })).statusCode).toBe(200);
+    expect((await send(fx, route, { body: { mode: 'confirmed-stopped' } })).statusCode).toBe(400);
+    expect((await send(fx, route, { body: {} })).statusCode).toBe(400);
+    expect(modes).toEqual(['adopt']);
+  });
+
   it('answers a malformed operation id of a status read with a not found from the source', async () => {
     const fx = await listen({
       calls: {
@@ -749,6 +778,34 @@ describe('the operation status read', () => {
         })
       ).statusCode,
     ).toBe(403);
+  });
+
+  it('reports the available actions as not permitted to a caller who may not manage', async () => {
+    const failed: DocumentOperationStatus = {
+      ...status,
+      commit: { state: 'failed', reason: 'branch-changed' },
+      stage: 'commit-failed',
+      actions: {
+        retry: { available: true },
+        abandon: { available: true },
+        recover: { available: false },
+      },
+    };
+    const source = { ...fakeSource({ names: [] }), status: () => Promise.resolve(failed) };
+    const viewer = await listen({ assignments: [{ role: 'viewer', scope: {} }], source });
+    const read = await send(viewer, ROUTES[5]!);
+    expect(read.statusCode).toBe(200);
+    expect(Value.Check(DocumentOperationStatusSchema, read.json())).toBe(true);
+    expect(read.json<DocumentOperationStatus>().actions).toEqual({
+      retry: { available: false, reason: 'not-permitted' },
+      abandon: { available: false, reason: 'not-permitted' },
+      recover: { available: false },
+    });
+
+    const developer = await listen({ source });
+    expect((await send(developer, ROUTES[5]!)).json<DocumentOperationStatus>().actions).toEqual(
+      failed.actions,
+    );
   });
 
   it('puts no ETag on a write', async () => {

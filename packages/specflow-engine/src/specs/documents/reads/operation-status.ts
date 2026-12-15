@@ -183,7 +183,7 @@ async function executorHint(
   return { state };
 }
 
-/** What a person can do now; `retry` and `abandon` answer the HTTP routes, `recover` the operator's CLI. */
+/** What a person can do now: `retry`, `abandon` and `recover` (the HTTP routes and the CLI). */
 function actionsOf(
   journal: DocumentChangeJournal,
   executor: DocumentExecutorHint | undefined,

@@ -1040,6 +1040,12 @@
                     "enum": [
                       "attempt-commit"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-permitted"
+                    ]
                   }
                 ]
               },
@@ -2324,6 +2330,12 @@
                     "enum": [
                       "attempt-commit"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-permitted"
+                    ]
                   }
                 ]
               },
@@ -3146,6 +3158,12 @@
                     "enum": [
                       "attempt-commit"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-permitted"
+                    ]
                   }
                 ]
               },
@@ -3953,6 +3971,12 @@
                         "enum": [
                           "attempt-commit"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-permitted"
+                        ]
                       }
                     ]
                   },
@@ -4039,6 +4063,12 @@
                         "enum": [
                           "attempt-commit"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-permitted"
+                        ]
                       }
                     ]
                   },
@@ -4124,6 +4154,12 @@
                         "type": "string",
                         "enum": [
                           "attempt-commit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-permitted"
                         ]
                       }
                     ]
@@ -45230,7 +45266,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Read status of one document change and its asynchronous commit without mutating or flushing the queue. A strong operation ETag supports If-None-Match/304. Pending, failed, recovery-required, uncommitted, committed and not-applicable carry typed causes and retry/abandon capabilities. Not the same as the generic Specification Create operation status.",
+        "description": "Read status of one document change and its asynchronous commit without mutating or flushing the queue. A strong operation ETag supports If-None-Match/304. Pending, failed, recovery-required, uncommitted, committed and not-applicable carry typed causes and retry/abandon/recover actions; to a caller without spec.manage an available action reads unavailable with reason not-permitted. Not the same as the generic Specification Create operation status.",
         "parameters": [
           {
             "schema": {
@@ -45414,6 +45450,217 @@
               "schema": {
                 "type": "object",
                 "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "path",
+            "name": "operationId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOperationStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the addressed content is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/document-operations/{operationId}/recover": {
+      "post": {
+        "operationId": "postSpecsBySpecIdDocumentOperationsByOperationIdRecover",
+        "summary": "Recover a document operation",
+        "tags": [
+          "Documents"
+        ],
+        "description": "Resolve an operation that needs recovery (recoveryRequired) under spec.manage, as the CLI recover command: resume looks the commit up and completes the operation, or queues it again when nothing was committed; adopt accepts a commit that already holds every path (for example a hand commit); abandon keeps the files and ends the operation uncommitted. The Engine checks the repository and refuses with DOCUMENT_RECOVERY_REQUIRED (recovery-unresolved) when it cannot tell. The operator assertion that a stopped process no longer runs (--confirmed-stopped) is not available here.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "resume"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "adopt"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "abandon"
+                        ]
+                      }
+                    ]
+                  }
+                },
                 "additionalProperties": false
               }
             }
@@ -45959,6 +46206,12 @@
                                         "enum": [
                                           "attempt-commit"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46045,6 +46298,12 @@
                                         "enum": [
                                           "attempt-commit"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46130,6 +46389,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
                                         ]
                                       }
                                     ]
@@ -46425,6 +46690,12 @@
                                         "enum": [
                                           "attempt-commit"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46510,6 +46781,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
                                         ]
                                       }
                                     ]
@@ -46597,6 +46874,12 @@
                                         "enum": [
                                           "attempt-commit"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46682,6 +46965,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
                                         ]
                                       }
                                     ]
@@ -46769,6 +47058,12 @@
                                         "enum": [
                                           "attempt-commit"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46855,6 +47150,12 @@
                                         "enum": [
                                           "attempt-commit"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46940,6 +47241,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
                                         ]
                                       }
                                     ]
@@ -47064,6 +47371,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
                                         ]
                                       }
                                     ]
@@ -47211,6 +47524,12 @@
                                   "enum": [
                                     "attempt-commit"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-permitted"
+                                  ]
                                 }
                               ]
                             },
@@ -47296,6 +47615,12 @@
                                   "type": "string",
                                   "enum": [
                                     "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-permitted"
                                   ]
                                 }
                               ]
@@ -47383,6 +47708,12 @@
                                   "enum": [
                                     "attempt-commit"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-permitted"
+                                  ]
                                 }
                               ]
                             },
@@ -47468,6 +47799,12 @@
                                   "type": "string",
                                   "enum": [
                                     "attempt-commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-permitted"
                                   ]
                                 }
                               ]
@@ -65923,6 +66260,12 @@
                                         "type": "string",
                                         "enum": [
                                           "attempt-commit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-permitted"
                                         ]
                                       }
                                     ]

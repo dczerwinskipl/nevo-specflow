@@ -16,6 +16,7 @@ import {
   readDocumentOperationStatus,
   readSpecificationDocumentTree,
   readSpecificationUncommitted,
+  recoverOperation,
   resolveSpecificationForRead,
   retryDocumentCommit,
   type DocumentChangeResult,
@@ -31,7 +32,7 @@ export interface EngineDocumentWriteOptions {
   readonly write?: DocumentWriteOptions;
   /** Seams of the flush (tests). */
   readonly flush?: Parameters<typeof flushDocumentCommits>[2];
-  /** Seams of retry and abandon (tests). */
+  /** Seams of retry, abandon and recover (tests). */
   readonly queue?: Parameters<typeof retryDocumentCommit>[2];
   /**
    * Seams of the manual commit (tests): the commit port, the clock, the hooks. Never set by a transport;
@@ -223,6 +224,16 @@ export function createEngineDocumentWriteSource(
     async abandon(specId, operationId): Promise<DocumentOperationStatus> {
       await inSpecification(specId, operationId);
       await abandonDocumentCommit(engine, operationId, options.queue);
+
+      return inSpecification(specId, operationId);
+    },
+
+    async recover(specId, operationId, mode): Promise<DocumentOperationStatus> {
+      await inSpecification(specId, operationId);
+      // The CLI's entry (a manual commit or a document operation); no `confirmExecutorStopped` here.
+      await recoverOperation(engine, operationId, mode, {
+        ...(options.queue !== undefined ? { queue: options.queue } : {}),
+      });
 
       return inSpecification(specId, operationId);
     },

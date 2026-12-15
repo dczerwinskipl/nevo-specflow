@@ -1542,7 +1542,11 @@
       "pending": "SpecFlow ją zatwierdza; jeśli to się nie zakończy, „Ponów commit” zrobi to teraz.",
       "failed": "Jej commit się nie udał (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów commit”.",
       "retryFailed": "Commit się nie wykonał; przyczynę pokazuje przebieg pracy specyfikacji.",
-      "heldSuspension": "Agent proponuje wstrzymanie kroku {{step}}, a ten dokument jest częścią jego niedokończonej pracy: nie można go edytować, dopóki nie potwierdzisz albo nie odrzucisz wstrzymania w tamtym kroku."
+      "heldSuspension": "Agent proponuje wstrzymanie kroku {{step}}, a ten dokument jest częścią jego niedokończonej pracy: nie można go edytować, dopóki nie potwierdzisz albo nie odrzucisz wstrzymania w tamtym kroku.",
+      "heldDiscard": "Praca agenta nad tym dokumentem w kroku {{step}} nie jest jeszcze porzucona, więc do tego czasu nie można go edytować: agent i Ty nigdy nie dzielicie niezatwierdzonego pliku.",
+      "pendingDiscard": "SpecFlow ją porzuca; jeśli to się nie zakończy, „Ponów porzucenie” wykona je teraz.",
+      "failedDiscard": "Jej porzucenie się nie udało (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów porzucenie”.",
+      "retryFailedDiscard": "Porzucenie się nie wykonało; przyczynę pokazuje przebieg pracy specyfikacji."
     },
     "commitRecovery": {
       "title": "Commit dokumentu się nie powiódł",

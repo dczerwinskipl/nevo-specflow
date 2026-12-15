@@ -189,6 +189,16 @@ export const ATTEMPT_COMMIT_PATHS_MAX = 25;
  * paths, Specification-relative, sorted. Retry commit is `POST .../workflow/attempt-commit/retry` of
  * `subject` with `step` and `attempt`.
  */
+/**
+ * The post action of a finished agent attempt that waits (pending or failed): a discard's
+ * `work-snapshot` (ADR 0037; its retry discards again, Retry discard) before the `attempt-commit`
+ * (Retry commit). One field for every surface that names the wait: the workflow projection's
+ * `attemptCommit` and interrupted `commit`, and the document tree's `attemptCommit`.
+ */
+export const ATTEMPT_WAIT_ACTIONS = ['work-snapshot', 'attempt-commit'] as const;
+export const AttemptWaitActionSchema = closedUnion(ATTEMPT_WAIT_ACTIONS);
+export type AttemptWaitAction = (typeof ATTEMPT_WAIT_ACTIONS)[number];
+
 export const DocumentAttemptCommitSchema = Type.Object(
   {
     reason: closedUnion([
@@ -208,6 +218,8 @@ export const DocumentAttemptCommitSchema = Type.Object(
     stepTitle: Type.String({ maxLength: 1000 }),
     count: Type.Integer({ minimum: 1 }),
     paths: Type.Array(Type.String({ minLength: 1 }), { maxItems: ATTEMPT_COMMIT_PATHS_MAX }),
+    /** The post action that waits ({@link AttemptWaitActionSchema}); absent for `held-suspension`. */
+    action: Type.Optional(AttemptWaitActionSchema),
   },
   { additionalProperties: false },
 );

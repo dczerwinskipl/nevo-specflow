@@ -1542,7 +1542,11 @@
       "pending": "SpecFlow is committing it; if that does not finish, Retry commit makes it now.",
       "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
       "retryFailed": "The commit did not run; see why in the workflow of the specification.",
-      "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step."
+      "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step.",
+      "heldDiscard": "The agent's work on this document in {{step}} is not discarded yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
+      "pendingDiscard": "SpecFlow is discarding it; if that does not finish, Retry discard runs it now.",
+      "failedDiscard": "Its discard failed (<code>{{code}}</code>): fix the cause, then Retry discard.",
+      "retryFailedDiscard": "The discard did not run; see why in the workflow of the specification."
     },
     "commitRecovery": {
       "title": "A document commit failed",

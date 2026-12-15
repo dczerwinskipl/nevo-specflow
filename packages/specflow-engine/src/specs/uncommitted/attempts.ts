@@ -1,3 +1,5 @@
+import type { AttemptWaitAction } from '@nevo/specflow-contracts/documents';
+
 import { foldPathKey } from '../document-rules/document-paths';
 
 /**
@@ -29,7 +31,7 @@ export interface AttemptCommitWait {
    * The post action that waits (pending or failed): a discard's `work-snapshot` (ADR 0037; its retry
    * discards again) before the `attempt-commit`. Absent for `held-suspension`.
    */
-  readonly action?: 'work-snapshot' | 'attempt-commit';
+  readonly action?: AttemptWaitAction;
 }
 
 /**

@@ -44,6 +44,7 @@ export function treeAttemptCommitOf(
         stepTitle: wait.stepTitle,
         count: paths.length,
         paths: paths.slice(0, ATTEMPT_COMMIT_PATHS_MAX),
+        ...(wait.action !== undefined ? { action: wait.action } : {}),
       },
     };
   }

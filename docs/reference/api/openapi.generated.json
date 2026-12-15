@@ -48460,6 +48460,22 @@
                             "minLength": 1
                           },
                           "maxItems": 25
+                        },
+                        "action": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "work-snapshot"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "attempt-commit"
+                              ]
+                            }
+                          ]
                         }
                       },
                       "additionalProperties": false

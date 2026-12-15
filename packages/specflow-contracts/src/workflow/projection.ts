@@ -4,6 +4,7 @@ import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 import {
   AGENT_NOTE_FALLBACK_REASONS,
   AGENT_NOTE_KINDS,
+  AttemptWaitActionSchema,
   TASK_CONTEXT_KINDS,
   WORKFLOW_NOTES_GATE_SCOPES,
   TaskContextEntrySchema,
@@ -1340,7 +1341,7 @@ export const AttemptCommitHoldSchema = Type.Object(
      * The post action that waits: a discard's `work-snapshot` (ADR 0037; Retry discard) before the
      * `attempt-commit` (Retry commit).
      */
-    action: Type.Optional(literals(['work-snapshot', 'attempt-commit'] as const)),
+    action: Type.Optional(AttemptWaitActionSchema),
   },
   { additionalProperties: false },
 );
@@ -1733,7 +1734,7 @@ export const InterruptedAttemptSchema = Type.Object(
        * `pending` or `failed`: the post action that waits: a discard's `work-snapshot` (its retry
        * discards again) before the `attempt-commit`.
        */
-      action: Type.Optional(literals(['work-snapshot', 'attempt-commit'] as const)),
+      action: Type.Optional(AttemptWaitActionSchema),
     }),
   },
   { additionalProperties: false },

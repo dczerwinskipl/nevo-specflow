@@ -25,6 +25,7 @@ export {
 // The one table of the commands an agent may run: the CLI routing and the agent brief read it.
 export {
   AGENT_BROKERED_COMMANDS,
+  AGENT_BROKERED_READ_COMMANDS,
   AGENT_COMMANDS,
   AGENT_READ_COMMANDS,
 } from '@nevo/specflow-contracts/runtime';

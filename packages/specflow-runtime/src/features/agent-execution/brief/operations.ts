@@ -53,22 +53,39 @@ export function finishCommand(context: AgentFormContext): string {
   return `${executable} ${form(context)}`;
 }
 
-/** The writes the scope admits with their exact CLI forms, in the scope's order. */
+/**
+ * The writes the scope admits with their exact CLI forms, in the scope's order. A brokered read the
+ * scope admits (`workflow previous`) is not a write: the section that needs it names it.
+ */
 export function writeOperations(
   scope: AgentWriteScope,
   context: AgentFormContext,
 ): readonly BriefOperation[] {
-  return scope.operations.map((operation: AgentWriteOperation) => {
+  return scope.operations.flatMap((operation: AgentWriteOperation) => {
     const path = Object.keys(AGENT_COMMANDS).find(
       (key) => AGENT_COMMANDS[key]?.operation === operation,
     );
+    if (path !== undefined && AGENT_COMMANDS[path]?.placement === 'brokered-read') {
+      return [];
+    }
+
     const entry = path === undefined ? undefined : operationOf(path, context);
     if (!entry) {
       throw new Error(`The agent command table has no form for the operation ${operation}.`);
     }
 
-    return entry;
+    return [entry];
   });
+}
+
+/** The exact command line of a table entry (`workflow previous`), for a section that names it. */
+export function commandLine(path: string, context: AgentFormContext): string {
+  const form = AGENT_COMMANDS[path]?.form;
+  if (!form) {
+    throw new Error(`The agent command table has no form for ${path}.`);
+  }
+
+  return `${executable} ${form(context)}`;
 }
 
 /** Every read the brief shows: the table's local reads that carry a form. */

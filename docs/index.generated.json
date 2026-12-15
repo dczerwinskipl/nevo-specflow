@@ -998,7 +998,7 @@
       "read_when": [
         "changing how an agent runs a workflow step (Run with agent), Continue, Stop, Return, Take over or Interrupt",
         "changing the agent broker, the invocation capability or what an agent Turn may write",
-        "adding a product CLI command (it must be placed as a read, a brokered write or refused)",
+        "adding a product CLI command (it must be placed as a read, a brokered write, a brokered read or refused)",
         "changing the finalize, the attempt commit or the recovery of an agent attempt",
         "diagnosing an AGENT_* broker refusal or a WORKFLOW_* attribution refusal"
       ],

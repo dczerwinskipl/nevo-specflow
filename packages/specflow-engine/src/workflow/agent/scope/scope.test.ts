@@ -58,7 +58,12 @@ describe('agent write scope', () => {
   });
 
   const attempt = (
-    overrides: { taskId?: string; producesTasks?: boolean; taskScopeEditable?: boolean } = {},
+    overrides: {
+      taskId?: string;
+      producesTasks?: boolean;
+      taskScopeEditable?: boolean;
+      readsPredecessor?: boolean;
+    } = {},
   ) =>
     deriveAgentScope({
       kind: 'attempt',
@@ -68,6 +73,9 @@ describe('agent write scope', () => {
       attempt: 2,
       producesTasks: overrides.producesTasks ?? false,
       taskScopeEditable: overrides.taskScopeEditable ?? false,
+      ...(overrides.readsPredecessor !== undefined
+        ? { readsPredecessor: overrides.readsPredecessor }
+        : {}),
       ...(overrides.taskId !== undefined ? { taskId: overrides.taskId } : {}),
     });
 
@@ -277,5 +285,33 @@ describe('agent write scope', () => {
       admitted: false,
       reason: 'task-not-in-scope',
     });
+  });
+
+  it('grants the previous-conversation read only to an attempt whose archetype continues other work (ADR 0036)', () => {
+    expect(attempt({ readsPredecessor: true }).operations.at(-1)).toBe('workflow.previous');
+    expect(
+      admitAgentOperation(attempt({ taskId: 'T1', readsPredecessor: true }), {
+        operation: 'workflow.previous',
+        specId: 'S1',
+        taskId: 'T1',
+      }),
+    ).toEqual({ admitted: true, operation: 'workflow.previous' });
+    // Another subject is refused like any operation.
+    expect(
+      admitAgentOperation(attempt({ readsPredecessor: true }), {
+        operation: 'workflow.previous',
+        specId: 'S2',
+      }),
+    ).toMatchObject({ admitted: false, reason: 'other-specification' });
+
+    const independent = admitAgentOperation(attempt({ readsPredecessor: false }), {
+      operation: 'workflow.previous',
+      specId: 'S1',
+    });
+    expect(independent).toMatchObject({ admitted: false, reason: 'operation-not-in-scope' });
+    expect(independent.admitted === false && independent.message).toMatch(/judges independently/);
+
+    const adHoc = admitAgentOperation(scope, { operation: 'workflow.previous', specId: 'S1' });
+    expect(adHoc.admitted === false && adHoc.message).toMatch(/Session view/);
   });
 });

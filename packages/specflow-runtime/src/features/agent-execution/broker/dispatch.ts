@@ -33,6 +33,7 @@ import type {
   CapabilityRegistry,
 } from '../capability/registry';
 import { brokerOperationId } from './operation-id';
+import type { BrokerPrevious } from './previous';
 
 /** What a recorded finish proposal answers the agent (`workflow.finish` in the broker results). */
 export type AgentFinishProposalResult = Extract<
@@ -214,6 +215,8 @@ export function createBrokerDispatcher(options: {
   workflow?: BrokerWorkflow;
   /** Maps workflow refusals (the workflow routes' mapping). */
   refusalOf?: BrokerRefusalOf;
+  /** The `workflow.previous` read (ADR 0036); absent: that read is unavailable. */
+  previous?: BrokerPrevious;
 }) {
   const { registry, documents } = options;
   const unavailable = (): never => {
@@ -298,6 +301,28 @@ export function createBrokerDispatcher(options: {
           : 'This Turn has no attempt to finish.',
         { reason: 'other-attempt', operation: operation.name },
       );
+    }
+
+    // A read of the conversation this attempt continues: the chain is derived from the binding's
+    // attempt, never from the request, and the reader refuses anything outside it.
+    if (operation.name === 'workflow.previous') {
+      if (!options.previous) {
+        return refusal(
+          'AGENT_BROKER_UNAVAILABLE',
+          'This Runtime cannot read a previous conversation; read it in the Session view.',
+        );
+      }
+
+      const read = await options.previous.read(binding, {
+        ...(operation.agentAttemptId !== undefined
+          ? { agentAttemptId: operation.agentAttemptId }
+          : {}),
+        ...(operation.before !== undefined ? { before: operation.before } : {}),
+      });
+
+      return read.ok
+        ? { ok: true, value: { operation: 'workflow.previous', result: read.page } }
+        : refusal(read.code, read.message, read.details);
     }
 
     // A Task draft's documents: the Engine judges whether the Task is one of the step's drafts.

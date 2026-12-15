@@ -304,14 +304,17 @@ export {
   AGENT_WRITE_OPERATIONS,
   activeAgentAttempt,
   agentAttemptScope,
+  agentPreviousChain,
   admitAgentOperation,
   deriveAgentScope,
   type AgentOperationTarget,
+  type AgentPreviousChain,
   type AgentScopeBinding,
   type AgentScopeDecision,
   type AgentScopeRefusalReason,
   type AgentWriteOperation,
   type AgentWriteScope,
+  type PreviousAgentAttempt,
 } from './agent/scope';
 export type {
   DraftGateDescription,

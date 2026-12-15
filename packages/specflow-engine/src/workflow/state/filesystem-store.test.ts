@@ -1132,7 +1132,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
         subject: operationTask('api'),
         step: 'implement',
         attempt: 1,
-        input: {},
+        input: { result: 'done' },
         actor: claude,
       }),
     ).rejects.toMatchObject(broken);
@@ -1261,7 +1261,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
         subject: operationTask('api'),
         step: 'implement',
         attempt: 1,
-        input: {},
+        input: { result: 'done' },
         actor: claude,
       }),
     ).rejects.toMatchObject(broken);

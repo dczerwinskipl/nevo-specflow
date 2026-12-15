@@ -108,7 +108,7 @@ const finishImplement = (dependencies: Dependencies) =>
     subject: task('api'),
     step: 'implement',
     attempt: 1,
-    input: {},
+    input: { result: 'done' },
     actor: owner,
   });
 

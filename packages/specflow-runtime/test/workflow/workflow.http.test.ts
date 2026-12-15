@@ -143,7 +143,7 @@ describe('workflow action routes through the real Engine', () => {
       attempt: 1,
     });
 
-    const finish = { step: 'implement', attempt: 1, feedback: 'Done and verified' };
+    const finish = { step: 'implement', attempt: 1, result: 'done', feedback: 'Done and verified' };
     const finished = await http.post(`${task}/finish`, finish);
     expect(finished.statusCode).toBe(200);
     expect(finished.json()).toMatchObject({

@@ -251,7 +251,7 @@ describe('the notes gate of the acceptance (scope: all)', () => {
     const dependencies = memoryDependencies(resolveExecutionCatalogue(loaded));
     await specificationWithTasks(dependencies);
     for (const taskId of ['api', 'screen']) {
-      await work(dependencies, task(taskId));
+      await work(dependencies, task(taskId), { result: 'done' });
       await work(dependencies, task(taskId), { result: 'pass' });
     }
 

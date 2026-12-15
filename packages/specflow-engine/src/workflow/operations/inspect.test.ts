@@ -155,7 +155,7 @@ describe('attention derived from the state', () => {
   it('shows nothing for a subject that is being worked on', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'));
+    await work(dependencies, task('api'), { result: 'done' });
     expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
       { subject: task('api'), step: 'review' },
     ]);

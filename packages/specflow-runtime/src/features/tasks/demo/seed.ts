@@ -212,6 +212,8 @@ export const demoWorkflowSeeds: readonly SpecificationSeed[] = [
 ];
 
 const REVIEW_PASSED = { result: 'pass' } as const;
+/** The Task's implementation finished (`implemented`, result `done`). */
+const IMPLEMENTED = { result: 'done' } as const;
 
 async function seedSpecification(
   workflow: WorkflowDependencies,
@@ -296,12 +298,12 @@ async function seedTask(
 
   switch (task.state.kind) {
     case 'done':
-      await run(owner, {});
+      await run(owner, IMPLEMENTED);
       await run(owner, REVIEW_PASSED);
 
       return;
     case 'review':
-      await run(owner, {});
+      await run(owner, IMPLEMENTED);
 
       return;
     case 'working':

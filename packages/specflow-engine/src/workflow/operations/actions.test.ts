@@ -634,7 +634,7 @@ describe('Task positions', () => {
     const dependencies = memoryDependencies(catalogue);
     await create(dependencies, 'api');
     await decide(dependencies, 'api', 'ready');
-    await work(dependencies, task('api'), {}, owner);
+    await work(dependencies, task('api'), { result: 'done' }, owner);
     await decide(dependencies, 'api', 'on-hold');
 
     expect(await project(dependencies, task('api'))).toMatchObject({
@@ -652,7 +652,7 @@ describe('Task positions', () => {
     const dependencies = memoryDependencies(catalogue);
     await create(dependencies, 'api');
     await decide(dependencies, 'api', 'ready');
-    await work(dependencies, task('api'), {}, owner);
+    await work(dependencies, task('api'), { result: 'done' }, owner);
     await work(dependencies, task('api'), { result: 'pass' }, owner);
 
     expect(await project(dependencies, task('api'))).toMatchObject({
@@ -784,7 +784,7 @@ describe('Task positions', () => {
     });
 
     // A first start writes only the run record, so the guard lets it through.
-    await work(guarded, task('api'), {}, owner);
+    await work(guarded, task('api'), { result: 'done' }, owner);
     await startTaskExecution(guarded, { specId: SPEC, taskId: 'api', actor: owner });
     const review = await project(dependencies, task('api'));
     expect(review.actions.finish?.transitions).toEqual([
@@ -807,7 +807,7 @@ describe('Task positions', () => {
     const dependencies = memoryDependencies(catalogue);
     await create(dependencies, 'api');
     await decide(dependencies, 'api', 'ready');
-    await work(dependencies, task('api'), {}, owner);
+    await work(dependencies, task('api'), { result: 'done' }, owner);
     const changed = {
       ...dependencies,
       catalogue: {
@@ -899,7 +899,7 @@ describe('the projection and the Task commands agree once the Specification ende
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
     for (const id of ['api', 'screen']) {
-      await work(dependencies, task(id));
+      await work(dependencies, task(id), { result: 'done' });
       await work(dependencies, task(id), { result: 'pass' });
     }
 
@@ -1077,7 +1077,7 @@ describe('a Specification does not complete while its Tasks are open', () => {
 
   it('completes once every Task is done or cancelled', async () => {
     const dependencies = await acceptingWithOpenTasks();
-    await work(dependencies, task('api'));
+    await work(dependencies, task('api'), { result: 'done' });
     await work(dependencies, task('api'), { result: 'pass' });
     expect((await acceptedTransition(dependencies))?.openTasks).toEqual([
       { taskId: 'screen', cause: 'ready' },

@@ -50,6 +50,7 @@ import {
 import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
 import { turnEndOf } from './turn-end';
 import {
+  NATIVE_RESUME_REFUSED_REASON,
   workModeFor,
   type RequestOrigin,
   type SessionInfo,
@@ -652,7 +653,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   async function continueOption(
     active: ActiveAgentAttempt,
     subject: WorkflowSubject,
-    { state, end }: Awaited<ReturnType<typeof turnReading>>,
+    state: AgentAttemptView['turn']['state'],
     checkout: boolean,
   ): Promise<AgentOption> {
     const launch = continueLaunch(active);
@@ -697,18 +698,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             ? "SpecFlow cannot tell whether the agent's process is still running; check its outcome before continuing."
             : 'The agent is still working on this attempt.',
         cause: state === 'unknown' ? 'attempt-outcome-unknown' : 'attempt-working',
-        launch,
-      };
-    }
-
-    // The provider did not resume the conversation at the attempt's last Turn (ADR 0036): read
-    // anew each time, so it holds only while that Turn is the last; it never marks the Session.
-    if (state === 'ended' && end?.cause === 'native-resume-refused') {
-      return {
-        kind: 'unavailable',
-        reason: 'native-resume-refused',
-        detail:
-          'The provider did not resume this conversation at the last attempt. Switch agent, or take over.',
         launch,
       };
     }
@@ -769,7 +758,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             },
           }
         : {}),
-      continue: await continueOption(active, subject, { state, ...(end ? { end } : {}) }, false),
+      continue: await continueOption(active, subject, state, false),
       ...(journal.returnRequest && journal.returnRequest.state !== 'applied'
         ? {
             returnRequest: {
@@ -1021,7 +1010,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
       return {
         position: { step: active.step, attempt: active.attempt },
-        agent: await continueOption(active, subject, await turnReading(active), true),
+        agent: await continueOption(active, subject, await turnState(active), true),
       };
     }
 
@@ -1222,8 +1211,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           : serialized(sessionId, async () => {
               const active = await attemptOf(subject, sessionId);
               const first = active && pendingAgentOwnerMessages(active.journal)[0];
-              if (!active || !first || (await turnState(active)) !== 'ended') {
+              const reading = active ? await turnReading(active) : undefined;
+              if (!active || !first || reading?.state !== 'ended') {
                 return;
+              }
+
+              // The provider refused to resume the conversation (ADR 0036): the refused resume is
+              // never retried by itself; the owner resumes, switches agent or takes over.
+              if (reading.end?.cause === 'native-resume-refused') {
+                throw new SessionError(
+                  'PROVIDER_UNAVAILABLE',
+                  'The provider refused to resume this conversation at the last attempt. Resume the agent yourself, switch agent, or take over.',
+                  { reason: NATIVE_RESUME_REFUSED_REASON },
+                );
               }
 
               // Derived from the first message it carries: a repeat finds the same Continue.
@@ -1715,7 +1715,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         invalid("Continue works in the attempt's own Session; it chooses none.");
       }
 
-      const option = await continueOption(active, subject, await turnReading(active), true);
+      const option = await continueOption(active, subject, await turnState(active), true);
       if (option.kind === 'unavailable') {
         unavailable(option, 'The agent cannot continue this attempt now.');
       }

@@ -1338,36 +1338,22 @@ describe('Hand to agent', () => {
     });
   });
 
-  it('refuses Continue while the last Turn ended with a refused resume, and reads it anew', async () => {
-    const options: Parameters<typeof fakes>[0] = {
+  it('keeps Continue to the owner after a refused resume: the cause is said, Resume stays possible', async () => {
+    const f = fakes({
       running: true,
       turnEnding: {
         outcome: 'failed',
         error: { code: 'PROVIDER_UNAVAILABLE', message: 'm', reason: 'native-resume-refused' },
       },
-    };
-    const f = fakes(options);
+    });
     await f.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f7'));
     await f.endTurn();
 
-    const refused = await f.execution.decorate(subject, active);
-    expect(refused.agentAttempt?.turn.end).toEqual({ cause: 'native-resume-refused' });
-    expect(refused.agentAttempt?.continue).toMatchObject({
-      kind: 'unavailable',
-      reason: 'native-resume-refused',
-      detail: expect.stringContaining('Switch agent') as unknown,
-    });
-    // The start refuses it the same way: no Turn is bound.
-    await expect(
-      f.execution.startAgentStepExecution(
-        request('00000000-0000-4000-8000-0000000000f8', { attempt: 1 }),
-      ),
-    ).rejects.toMatchObject({ code: 'WORKFLOW_AGENT_UNAVAILABLE' });
-
-    // Not a mark on the Session: once the last Turn says otherwise, Continue is judged as ever.
-    options.turnEnding = { outcome: 'failed', error: { code: 'PROVIDER_FAILED', message: 'm' } };
-    const again = await f.execution.decorate(subject, active);
-    expect(again.agentAttempt?.continue.kind).toBe('available');
+    const projected = await f.execution.decorate(subject, active);
+    expect(projected.agentAttempt?.turn.end).toEqual({ cause: 'native-resume-refused' });
+    // The owner's explicit Resume agent may try again (owner decision, PR 2): only the automatic
+    // continuation stops at the refusal.
+    expect(projected.agentAttempt?.continue.kind).toBe('available');
   });
 
   it('runs a fresh agent Session in auto when the provider runs its model in auto, and says so first', async () => {

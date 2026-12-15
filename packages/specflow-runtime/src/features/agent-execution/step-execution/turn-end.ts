@@ -1,6 +1,5 @@
 import {
   NATIVE_RESUME_REFUSED_REASON,
-  NATIVE_SESSION_UNAVAILABLE_REASON,
   PROVIDER_LIMIT_REASON,
   RUNTIME_STOPPED,
   type TurnError,
@@ -58,13 +57,9 @@ export function turnEndOf(ending: TurnEndingRecord, proposed: boolean): AgentTur
     return { cause: 'provider-limit', limit: error.limit ?? { kind: 'unspecified' } };
   }
 
-  // A refused resume and a lost conversation are an adapter's structured reasons only (ADR 0036).
+  // A refused resume is the adapter's classification by phase, never by text (ADR 0036).
   if (error?.reason === NATIVE_RESUME_REFUSED_REASON) {
     return { cause: 'native-resume-refused' };
-  }
-
-  if (error?.reason === NATIVE_SESSION_UNAVAILABLE_REASON) {
-    return { cause: 'native-session-unavailable' };
   }
 
   if (error?.code === 'PROVIDER_AUTH_REQUIRED') {

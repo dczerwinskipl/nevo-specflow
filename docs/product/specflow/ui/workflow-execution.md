@@ -1338,14 +1338,13 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   resuming is blocked: the provider limit that stopped the attempt is still exhausted (a fresh,
   non-model window of that provider at 100% in the limits reading the agent picker uses; no other
   limit system), or Continue was refused. Once the limit resets, Resume agent leads again. After
-  a **refused resume** (the provider did not resume the conversation at the last Turn, ADR 0036:
-  "Antigravity did not resume the conversation." / "Antigravity nie wznowił rozmowy."), Switch
-  agent… leads on the Task's Now, the Specification's NOW row and the Session's notice; Resume
-  agent stays in the ⋯, disabled with "Provider refused to resume" / "Dostawca odmówił
-  wznowienia", beside Check again (Task and Session), which reads the attempt anew: the refusal
-  holds only while that Turn is the attempt's last, and it never says the conversation is gone
-  ("The agent did not resume its conversation … a later resume may work."). The dialog then keeps
-  the same agent preselectable: the provider itself can run, only its conversation was not
+  a **refused resume** (the provider refused to resume the conversation at the last Turn, ADR
+  0036: "Antigravity refused to resume the conversation." / "Antigravity odmówił wznowienia
+  rozmowy."), Switch agent… leads on the Task's Now, the Specification's NOW row and the
+  Session's notice (owner, #218 PR 2 option a). Resume agent stays available in the ⋯, its muted
+  second line "Provider refused to resume" / "Dostawca odmówił wznowienia": the provider may
+  honour a later resume, and the refusal never says the conversation is gone. The dialog then
+  keeps the same agent preselectable: the provider itself can run, only its conversation was not
   resumed. When
   neither can run, neither is a button: the note says why, and what removes the blocker (Retry
   commit, Check outcome) is the action.

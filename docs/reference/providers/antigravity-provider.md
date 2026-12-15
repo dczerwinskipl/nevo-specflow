@@ -121,18 +121,20 @@ includes thinking tokens (`total_tokens` = input + output) and no cache-write co
 
 ### Resume of a missing conversation
 
-- **Another conversation.** When the `init` of a resume names another `conversation_id` than the
-  persisted one, the Turn fails before anything is bound or sent: `PROVIDER_UNAVAILABLE` with reason
-  `native-resume-refused` (Turn end cause `native-resume-refused`, ADR 0036). The other
-  conversation is never bound. Continue is refused while that Turn is the attempt's last. It proves
-  only that this resume was not honoured, not that the conversation is gone. No probe below
-  produced it: it is the adapter's guard for a CLI that would answer a resume with another
-  conversation.
-- **A missing or deleted conversation** answers with a `result` frame before any `init`, and the
-  CLI exits with code 1. Its only cause is the English `error` text (`status` `ERROR` and
-  `finished_reason` `error` are generic), so it stays an unclassified provider error
-  (`PROVIDER_UNAVAILABLE`, cause `provider-error`) and never sets `native-session-unavailable`. No
-  sticky Session mark exists for Antigravity.
+A resume the CLI refuses fails the Turn before anything is bound or sent: `PROVIDER_UNAVAILABLE`
+with reason `native-resume-refused` (Turn end cause `native-resume-refused`, ADR 0036). The adapter
+reads it from the phase, never from the `error` text:
+
+- **Refused before the conversation opens.** On a resume, the first frame is a `result` of status
+  `ERROR` with `num_turns` 0 and no `init` before it. A missing, invalid or deleted conversation
+  answers this way (the probe below); the CLI gives no finer code, so the refusal never says the
+  conversation is gone. The same frame on a new conversation, or a `result` after a Turn ran, stays
+  an unclassified provider error.
+- **Another conversation.** The `init` of a resume names another `conversation_id` than the
+  persisted one. The other conversation is never bound. No probe produced it: it is the adapter's
+  guard for a CLI that would answer a resume with another conversation.
+
+The refusal never marks the Session: Resume agent stays possible, and Switch agent leads.
 
 Evidence (V2, 2026-12-15, Windows x64, Antigravity CLI `1.5.25`,
 `%LOCALAPPDATA%/agy/bin/agy.exe`): launched as the adapter does, `agy --input-format stream-json

@@ -4,7 +4,8 @@ import { expect, it, vi } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import type { Invocation } from '../driver';
 import { disabledCodexFeatures } from './installation';
-import { createCodexOperation } from './operation';
+import { createCodexOperation, resumeCodexThread } from './operation';
+import { CodexRpcError } from './rpc';
 
 function fixture(
   options: {
@@ -347,9 +348,9 @@ it('resumes the exact thread and excludes historical usage snapshots from the ne
   });
 });
 
-it('keeps a refused thread/resume of a missing thread an unclassified provider error (recorded V1)', async () => {
-  // Codex 0.167.0-alpha.3.2 (docs/reference/providers/codex-provider.md): a generic -32600 whose
-  // only cause is its English text, no `data`: never classified, no new thread started.
+it('ends a thread/resume Codex answers with -32600 as a refused resume (recorded V1)', async () => {
+  // Codex 0.167.0-alpha.3.2 (docs/reference/providers/codex-provider.md): the resume request itself
+  // fails with JSON-RPC -32600; classified by that phase and code, never by the text.
   const f = fixture({
     resume: true,
     resumeError: { code: -32600, message: 'no rollout found for thread id native-thread' },
@@ -358,6 +359,39 @@ it('keeps a refused thread/resume of a missing thread an unclassified provider e
   expect(f.sent.some((frame) => frame.method === 'thread/start')).toBe(false);
   expect(f.sent.some((frame) => frame.method === 'turn/start')).toBe(false);
   expect(f.facts.some((fact) => fact.kind === 'correlation')).toBe(false);
+  expect(f.facts.at(-1)).toEqual({
+    kind: 'outcome',
+    outcome: 'failed',
+    error: {
+      code: 'PROVIDER_UNAVAILABLE',
+      message: 'Codex did not resume the thread of this Session.',
+      reason: 'native-resume-refused',
+    },
+  });
+});
+
+it('refuses a resume that answers with another thread, never binding it', async () => {
+  const resumed = (id: string) => () => Promise.resolve({ thread: { id } });
+  await expect(resumeCodexThread(resumed('other-thread'), 'native-thread')).rejects.toMatchObject({
+    code: 'PROVIDER_UNAVAILABLE',
+    details: { reason: 'native-resume-refused' },
+  });
+  await expect(resumeCodexThread(resumed('native-thread'), 'native-thread')).resolves.toEqual({
+    thread: { id: 'native-thread' },
+  });
+  // A transport or protocol failure is not a refusal.
+  const protocol = new CodexRpcError('protocol');
+  await expect(resumeCodexThread(() => Promise.reject(protocol), 'native-thread')).rejects.toBe(
+    protocol,
+  );
+});
+
+it('keeps another failure of thread/resume an unclassified provider error', async () => {
+  const f = fixture({
+    resume: true,
+    resumeError: { code: -32603, message: 'no rollout found for thread id native-thread' },
+  });
+  await f.operation.done;
   expect(f.facts.at(-1)).toEqual({
     kind: 'outcome',
     outcome: 'failed',

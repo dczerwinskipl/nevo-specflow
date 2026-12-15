@@ -170,11 +170,6 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
   'demo',
   /** Continue only: the owner interrupted the attempt (ADR 0036); no Turn of it runs again. */
   'interrupted',
-  /**
-   * Continue only: the provider did not resume the attempt's conversation at its last Turn
-   * (ADR 0036); only while that Turn is the attempt's last.
-   */
-  'native-resume-refused',
 ] as const;
 /**
  * With Git on, an agent attempt of the Specification waits for its own commit (D15): a new agent
@@ -404,8 +399,7 @@ export interface AgentAttemptView {
         | 'provider-error'
         | 'failed'
         | 'no-result'
-        | 'native-resume-refused'
-        | 'native-session-unavailable';
+        | 'native-resume-refused';
       readonly limit?: {
         readonly kind: 'usage' | 'rate' | 'budget' | 'unspecified';
         readonly resetsAt?: string;

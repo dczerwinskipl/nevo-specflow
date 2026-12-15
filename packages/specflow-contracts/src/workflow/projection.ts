@@ -177,9 +177,6 @@ export const PinPreviewSchema = Type.Object({
  * starts there until the owner decided.
  * `interrupted` (Continue only): the owner interrupted the attempt (ADR 0036); no Turn of it runs
  * again, and the next attempt of the step continues the work.
- * `native-resume-refused` (Continue only): the provider did not resume the attempt's conversation at
- * its last Turn (`turn.end.cause`); it holds only while that Turn is the attempt's last, and a later
- * read may offer Continue again (ADR 0036).
  */
 export const AGENT_UNAVAILABLE_REASONS = [
   'not-an-executor',
@@ -200,7 +197,6 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'attempt-commit-failed',
   'held-suspension',
   'interrupted',
-  'native-resume-refused',
 ] as const;
 export type AgentUnavailableReason = (typeof AGENT_UNAVAILABLE_REASONS)[number];
 
@@ -525,10 +521,9 @@ export type AgentAttemptWork = Static<typeof AgentAttemptWorkSchema>;
  * `provider-error` (the provider or its process failed without a finer classification),
  * `failed` (it failed for a reason that is not the provider's, its Session says which),
  * `no-result` (the agent finished its Turn without proposing a result; not an error),
- * `native-resume-refused` (the provider did not resume the attempt's native conversation in this
- * Turn, on a structured signal: a fact about this Turn, not proof the conversation is gone),
- * `native-session-unavailable` (the provider stated the conversation no longer exists; no provider
- * reports it yet, ADR 0036). A Turn whose outcome is not known has no cause: its state is `unknown`.
+ * `native-resume-refused` (the provider refused to resume the attempt's native conversation in this
+ * Turn, by the phase of its answer: the conversation may be missing or only not resumable now,
+ * ADR 0036). A Turn whose outcome is not known has no cause: its state is `unknown`.
  */
 export const AGENT_TURN_END_CAUSES = [
   'owner-stopped',
@@ -541,7 +536,6 @@ export const AGENT_TURN_END_CAUSES = [
   'failed',
   'no-result',
   'native-resume-refused',
-  'native-session-unavailable',
 ] as const;
 export type AgentTurnEndCause = (typeof AGENT_TURN_END_CAUSES)[number];
 export const AgentTurnEndSchema = Type.Object(

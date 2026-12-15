@@ -157,27 +157,25 @@ without the earlier work, because prior work counts only attempts that ended wit
     attempt is marked where it is shown (Notes, history, the continuation brief and the Review
     brief), after the derived reopen and decision currency rules. Unsecured work never reads as a
     done resolution.
-13. **Native resume.** A resume the provider refused on a structured signal ends its Turn
-    `native-resume-refused` (Turn error reason, `turn.end.cause`).
-    - Continue is then refused (`continue` reason `native-resume-refused`) while that Turn is the
-      attempt's last, with Check again, which reads it anew. It never marks the Session, and the
-      provider may honour a later resume. The refused resume is not retried automatically: the
-      automatic continuation with queued messages stops at it (`continueRefusal`).
-    - Switch agent is then the primary action; Resume agent stays in ⋯, disabled with the reason.
-    - Unknown is never read as lost. Nothing is derived from error text.
-    - Per provider (evidence recorded 2026-12-15 with the real CLIs, in the provider references):
-      - Antigravity: the resumed `init` naming another conversation is the only refusal signal; the
-        other conversation is never bound. A missing or deleted conversation (CLI 1.5.25) answers
-        with a `result` of status `ERROR` before any `init`, whose only cause is English text: it
-        stays a provider error.
-      - Codex: a `thread/resume` of a missing thread or rollout (0.167.0-alpha.3.2) answers a
-        generic JSON-RPC `-32600` with English text and no `data`, and the app-server schema
-        defines no dedicated code or `data` for it: it stays a provider error. `CodexRpcError`
-        keeps the structured `code` and bounded `data` for a future signal.
-      - Claude: no structured signal; it stays a provider error or unknown.
-    - A permanent "native context lost" mark on a Session (`native-session-unavailable`, defined in
-      the contract) requires recorded real-CLI evidence of a structured signal per provider. The
-      evidence above proves none, so no provider raises it.
+13. **Native resume.** A resume the provider refused ends its Turn `native-resume-refused` (Turn
+    error reason, `turn.end.cause`). The refusal is classified by the phase it happens in, never
+    by error text (owner, #218 PR 2):
+    - Codex: the `thread/resume` request itself answers a JSON-RPC error `-32600`, or it answers
+      a thread whose id is not the one asked for.
+    - Antigravity: on a resume, the run's first frame is a `result` of status `ERROR` with
+      `num_turns` 0 and no `init` before it, or the `init` names another conversation. The other
+      conversation is never bound.
+    - Claude: no signal; a failed resume stays a provider error or unknown.
+    - Evidence, recorded 2026-12-15 with the real CLIs (Codex 0.167.0-alpha.3.2, Antigravity
+      1.5.25), is in the provider references. A missing, invalid or deleted conversation answers
+      in that phase; the providers give no finer code, so a refusal says that the provider did not
+      resume, never that the conversation is gone. No separate "native context lost" reason
+      exists.
+    - Switch agent is then the primary action. Resume agent stays available in ⋯, with the reason
+      on its second line: the provider may honour a later resume, so Continue is never refused for
+      it, and the refusal never marks the Session.
+    - The refused resume is not retried automatically: the automatic continuation with queued
+      messages stops at it (`continueRefusal`) and leaves the choice to the owner.
 
 ## Consequences
 

@@ -133,16 +133,18 @@ export function createAntigravityOperation(
         throw new AntigravityProtocolError();
       }
 
-      const init = parseAntigravityInit(parseAntigravityFrame(first.value));
-      // A resume that names another conversation did not honour this one (ADR 0036): the Turn
-      // ends refused before anything is bound or sent; the other conversation is never used. It
-      // proves nothing about whether the persisted conversation still exists.
+      const firstFrame = parseAntigravityFrame(first.value);
+      // A resume Antigravity refuses (ADR 0036), by phase, never by text: an `ERROR` result of no
+      // Turn instead of `init` (a missing or deleted conversation; recorded with CLI 1.5.25,
+      // docs/reference/providers/antigravity-provider.md), or an `init` of another conversation,
+      // which is never bound. The Turn ends refused before anything is bound or sent.
+      if (context.resume && refusedResume(firstFrame)) {
+        throw resumeRefused();
+      }
+
+      const init = parseAntigravityInit(firstFrame);
       if (context.resume && context.nativeSessionId !== init.conversationId) {
-        throw new SessionError(
-          'PROVIDER_UNAVAILABLE',
-          'Antigravity did not resume the conversation of this Session.',
-          { reason: NATIVE_RESUME_REFUSED_REASON },
-        );
+        throw resumeRefused();
       }
 
       // Validate the selected account and effective native policy before binding
@@ -339,4 +341,23 @@ export function createAntigravityOperation(
       return interactions.respond(key, response);
     },
   };
+}
+
+function resumeRefused() {
+  return new SessionError(
+    'PROVIDER_UNAVAILABLE',
+    'Antigravity did not resume the conversation of this Session.',
+    { reason: NATIVE_RESUME_REFUSED_REASON },
+  );
+}
+
+/** The first frame of a resume is an `ERROR` result of no Turn: Antigravity refused the resume. */
+function refusedResume(frame: Record<string, unknown>): boolean {
+  if (frame.event !== 'result' || !frame.result || typeof frame.result !== 'object') {
+    return false;
+  }
+
+  const result = frame.result as Record<string, unknown>;
+
+  return result.status === 'ERROR' && result.num_turns === 0;
 }

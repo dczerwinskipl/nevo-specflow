@@ -5673,12 +5673,6 @@
                                     "enum": [
                                       "interrupted"
                                     ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "native-resume-refused"
-                                    ]
                                   }
                                 ]
                               },
@@ -6967,12 +6961,6 @@
                                     "type": "string",
                                     "enum": [
                                       "interrupted"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "native-resume-refused"
                                     ]
                                   }
                                 ]
@@ -10887,12 +10875,6 @@
                                     "enum": [
                                       "interrupted"
                                     ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "native-resume-refused"
-                                    ]
                                   }
                                 ]
                               },
@@ -13343,12 +13325,6 @@
                                 "type": "string",
                                 "enum": [
                                   "interrupted"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "native-resume-refused"
                                 ]
                               }
                             ]
@@ -17327,12 +17303,6 @@
                             "enum": [
                               "native-resume-refused"
                             ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "native-session-unavailable"
-                            ]
                           }
                         ]
                       },
@@ -17864,12 +17834,6 @@
                             "type": "string",
                             "enum": [
                               "interrupted"
-                            ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "native-resume-refused"
                             ]
                           }
                         ]
@@ -19954,12 +19918,6 @@
                             "type": "string",
                             "enum": [
                               "interrupted"
-                            ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "native-resume-refused"
                             ]
                           }
                         ]
@@ -22203,12 +22161,6 @@
                             "enum": [
                               "interrupted"
                             ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "native-resume-refused"
-                            ]
                           }
                         ]
                       },
@@ -24191,12 +24143,6 @@
                               "type": "string",
                               "enum": [
                                 "interrupted"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "native-resume-refused"
                               ]
                             }
                           ]
@@ -38667,12 +38613,6 @@
                                           "enum": [
                                             "interrupted"
                                           ]
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "native-resume-refused"
-                                          ]
                                         }
                                       ]
                                     },
@@ -40969,12 +40909,6 @@
                                               "type": "string",
                                               "enum": [
                                                 "interrupted"
-                                              ]
-                                            },
-                                            {
-                                              "type": "string",
-                                              "enum": [
-                                                "native-resume-refused"
                                               ]
                                             }
                                           ]
@@ -69292,12 +69226,6 @@
                                   "enum": [
                                     "interrupted"
                                   ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "native-resume-refused"
-                                  ]
                                 }
                               ]
                             },
@@ -71004,12 +70932,6 @@
                                       "type": "string",
                                       "enum": [
                                         "interrupted"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "native-resume-refused"
                                       ]
                                     }
                                   ]
@@ -79954,12 +79876,6 @@
                                   "enum": [
                                     "interrupted"
                                   ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "native-resume-refused"
-                                  ]
                                 }
                               ]
                             },
@@ -81650,12 +81566,6 @@
                                       "type": "string",
                                       "enum": [
                                         "interrupted"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "native-resume-refused"
                                       ]
                                     }
                                   ]
@@ -93871,12 +93781,6 @@
                                                     "enum": [
                                                       "native-resume-refused"
                                                     ]
-                                                  },
-                                                  {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "native-session-unavailable"
-                                                    ]
                                                   }
                                                 ]
                                               },
@@ -95345,12 +95249,6 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "interrupted"
-                                                ]
-                                              },
-                                              {
-                                                "type": "string",
-                                                "enum": [
-                                                  "native-resume-refused"
                                                 ]
                                               }
                                             ]

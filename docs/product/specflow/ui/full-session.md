@@ -732,11 +732,11 @@ the provider is limited now. The Runtime sets it from the provider's structured 
 event of the same Turn; Codex's `codexErrorInfo`, without a reset), never from error text, and
 never writes the account's limits from it. Any other provider failure stays a provider error.
 
-A Turn whose provider did not resume the Session's conversation has reason
-`native-resume-refused` (ADR 0036; only Antigravity reports it, when its resumed conversation is
-not the one asked for): "The provider did not resume this conversation. It may resume it later;
-until then switch agent or take over the step." ("Dostawca nie wznowił tej rozmowy. Może ją wznowić
-później; do tego czasu zmień agenta albo przejmij krok."). It never says the conversation is gone.
+A Turn whose provider refused to resume the Session's conversation has reason
+`native-resume-refused` (ADR 0036; Codex and Antigravity report it): "The provider refused to
+resume this conversation: it may be gone, or only not resumable now. Switch agent, resume the agent
+again or take over the step." ("Dostawca odmówił wznowienia tej rozmowy: mogło jej już nie być
+albo nie da się jej teraz wznowić. Zmień agenta, wznów agenta ponownie albo przejmij krok.")
 
 A provider failure's own notice is its cause and is said once, in the event.
 

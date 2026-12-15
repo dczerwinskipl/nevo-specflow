@@ -29,8 +29,13 @@ import { stopCauseText } from '../../execution/agent/stopCause';
 import { useAgentTitles } from '../../execution/agent/modelTitles';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
-import { limitHint, useExhaustedLimit } from '../../execution/agent/switchAgent';
-import { useSwitchAgentDialog, type SwitchRequest } from '../../execution/agent/SwitchAgentDialog';
+import {
+  interruptUnavailableHint,
+  limitHint,
+  useExhaustedLimit,
+} from '../../execution/agent/switchAgent';
+import type { SwitchRequest } from '../../execution/agent/SwitchAgentDialog';
+import { RowCommands, type RowCommand } from '../../execution/now/TaskWorkRow';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionStepState';
 
@@ -44,21 +49,7 @@ import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionSt
  * Its state line names why the agent stopped in a few words (`turn.end`), with when a limit resets;
  * the Turn's outcome event in the conversation says it in full.
  */
-export function StepContinueNotice(context: SessionWorkflowNoticeContext) {
-  const { specId } = context;
-  const { taskId } = context.step;
-  // Switch agent… outlives this notice: its interrupt ends the stopped state the notice shows.
-  const switching = useSwitchAgentDialog(taskId === undefined ? { specId } : { specId, taskId });
-
-  return (
-    <>
-      <StepContinueNoticeBody {...context} openSwitch={switching.open} />
-      {switching.dialog}
-    </>
-  );
-}
-
-function StepContinueNoticeBody({
+export function StepContinueNotice({
   openSwitch,
   sessionId,
   specId,
@@ -70,7 +61,10 @@ function StepContinueNoticeBody({
   canManage,
   holdComposer,
   blockComposer,
-}: SessionWorkflowNoticeContext & { readonly openSwitch: (request: SwitchRequest) => void }) {
+}: SessionWorkflowNoticeContext & {
+  /** Switch agent…: its dialog is the parent notice's, which outlives this stopped state. */
+  readonly openSwitch: (request: SwitchRequest) => void;
+}) {
   const { t, i18n } = useTranslation();
   const now = useNow();
   const titles = useAgentTitles(specId);
@@ -230,29 +224,35 @@ function StepContinueNoticeBody({
       ? stopCauseText(t, view.turn.end, i18n.language, now, name.provider).text
       : undefined;
   const limitBlocks = !missing && exhausted !== undefined;
-  // Switch agent… opens the same dialog as on the Task, here, without leaving the Session.
-  const switchButton = (lead: boolean) =>
-    canManage && view.interrupt.kind === 'available' ? (
-      <Button
-        size="sm"
-        variant={lead ? 'primary' : 'secondary'}
-        leadingIcon={ArrowLeftRight}
-        onClick={() =>
-          openSwitch({
-            step: view.step,
-            stepTitle,
-            attempt: view.attempt,
-            attemptId: view.attemptId,
-            agent: [name.provider, name.model].filter(Boolean).join(' · '),
-            provider: view.provider,
-            ...(cause ? { cause } : {}),
-            providerBlocked: limitBlocks,
-          })
-        }
-      >
-        {t('switchAgent.action')}
-      </Button>
-    ) : null;
+  // Switch agent… opens the same dialog as on the Task, here, without leaving the Session; it is
+  // always reachable (the one button while resuming is blocked, else in the notice's ⋯).
+  const switchCommand = (lead: boolean): RowCommand[] =>
+    canManage
+      ? [
+          {
+            id: 'switch',
+            label: t('switchAgent.action'),
+            icon: ArrowLeftRight,
+            onPress: () =>
+              openSwitch({
+                step: view.step,
+                stepTitle,
+                attempt: view.attempt,
+                attemptId: view.attemptId,
+                agent: [name.provider, name.model].filter(Boolean).join(' · '),
+                provider: view.provider,
+                ...(cause ? { cause } : {}),
+                ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
+                providerBlocked: limitBlocks,
+              }),
+            act: true,
+            ...(view.interrupt.kind === 'unavailable'
+              ? { disabled: true, hint: interruptUnavailableHint(t, view.interrupt.reason) }
+              : {}),
+            ...(lead ? {} : { inMenu: true }),
+          },
+        ]
+      : [];
 
   if (refusal) {
     // Blocked: the summary, the full reason behind a disclosure, the actions that resolve it.
@@ -279,7 +279,8 @@ function StepContinueNoticeBody({
             <Button size="sm" variant="secondary" onClick={showStep}>
               {showStepLabel}
             </Button>
-            {switchButton(true)}
+            {/* Resuming is refused: Switch agent… is the notice's one primary. */}
+            <RowCommands commands={switchCommand(true)} primary stale={false} subject={stepTitle} />
           </>
         }
         details={{
@@ -334,31 +335,40 @@ function StepContinueNoticeBody({
           <TextAction className="text-body-sm" onClick={showStep}>
             {showStepLabel}
           </TextAction>
-          {/* View-only: the Session's own bar says so; nothing here acts on the attempt. */}
-          {limitBlocks ? switchButton(true) : null}
+          {/* View-only: the Session's own bar says so; nothing here acts on the attempt. One
+              button (Resume agent, or Switch agent… while the limit is still exhausted), the
+              other in the notice's ⋯ with why it waits (owner round 4, as the Now row). */}
           {canManage ? (
-            <Button
-              size="sm"
-              leadingIcon="circle-play"
-              // Waiting for the Composer's own send it is not the action to take: no strong fill;
-              // a limit still exhausted leaves Switch agent… to lead.
-              variant={(composerBusy && !continuing) || limitBlocks ? 'secondary' : 'primary'}
-              onClick={() =>
-                commands.continueAttempt.mutate({ step: view.step, attempt: view.attempt })
-              }
-              // One continue at a time: the Composer's own send, kept request or unknown outcome.
-              disabled={continuing || composerBusy || limitBlocks}
-              {...(limitBlocks
-                ? { title: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
-                : {})}
-              aria-busy={continuing}
-            >
-              {continuing
-                ? t('workflowExecution.agent.submitting')
-                : missing
-                  ? t('workflowExecution.agentAttempt.retryStart')
-                  : t('workflowExecution.agentAttempt.continue')}
-            </Button>
+            <RowCommands
+              commands={[
+                {
+                  id: 'resume',
+                  label: continuing
+                    ? t('workflowExecution.agent.submitting')
+                    : missing
+                      ? t('workflowExecution.agentAttempt.retryStart')
+                      : t('workflowExecution.agentAttempt.continue'),
+                  icon: 'circle-play' as const,
+                  onPress: () =>
+                    commands.continueAttempt.mutate({ step: view.step, attempt: view.attempt }),
+                  act: true,
+                  // One continue at a time: the Composer's own send, kept request or unknown outcome.
+                  disabled: continuing || composerBusy || limitBlocks,
+                  busy: continuing,
+                  ...(limitBlocks
+                    ? {
+                        hint: limitHint(t, view.turn.end, exhausted, i18n.language, now),
+                        inMenu: true,
+                      }
+                    : {}),
+                },
+                ...switchCommand(limitBlocks),
+              ].sort((a, b) => Number(a.inMenu === true) - Number(b.inMenu === true))}
+              // Waiting for the Composer's own send it is not the action to take: no strong fill.
+              primary={!(composerBusy && !continuing)}
+              stale={false}
+              subject={stepTitle}
+            />
           ) : null}
         </>
       }

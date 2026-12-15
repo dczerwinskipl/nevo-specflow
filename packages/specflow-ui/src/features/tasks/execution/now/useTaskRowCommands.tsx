@@ -164,6 +164,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
           agent: [name.provider, name.model].filter(Boolean).join(' · '),
           provider: view.provider,
           ...(cause ? { cause } : {}),
+          ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
           providerBlocked: input.providerBlocked,
         },
       });

@@ -56,7 +56,7 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { stopCauseText } from './stopCause';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../../shared/product-icons';
-import type { RowCommand } from '../now/TaskWorkRow';
+import { RowCommands, type RowCommand } from '../now/TaskWorkRow';
 import { interruptUnavailableHint, limitHint, stoppedLead, useExhaustedLimit } from './switchAgent';
 import { useSwitchAgentDialog, type SwitchRequest } from './SwitchAgentDialog';
 
@@ -234,6 +234,8 @@ export function useAgentAttemptNow(input: {
   readonly subject: WorkflowSubjectRef;
   readonly projection: WorkflowActionProjection;
   readonly links: NowLinks;
+  /** Opens the owner's Commit panel: Commit as owner… after an interrupted attempt's commit failed. */
+  readonly openCommit?: () => void;
 }): AgentNow | undefined {
   const { t } = useTranslation();
   // Switch agent… outlives the stopped state that opens it (its interrupt ends that state).
@@ -271,12 +273,14 @@ function useAgentAttemptNowParts({
   links,
   headingId,
   openSwitch,
+  openCommit,
 }: {
   readonly headingId: string;
   readonly subject: WorkflowSubjectRef;
   readonly projection: WorkflowActionProjection;
   readonly links: NowLinks;
   readonly openSwitch: (request: SwitchRequest) => void;
+  readonly openCommit?: () => void;
 }): AgentNow | undefined {
   const { position, agentAttempt: view, actions } = projection;
   // A stale page changes nothing: Stop, Continue, Take over and Check outcome wait for a read (F6).
@@ -574,28 +578,41 @@ function useAgentAttemptNowParts({
               ? t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
               : t('switchAgent.ready.next')}
           </InlineNote>
-          {/* Retry commit, from the shared commit note of the attempt that holds the workflow. */}
-          {commit.state !== 'failed' ? null : held ? (
-            heldNote
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                leadingIcon={productIcons.commit}
-                onClick={() =>
-                  commands.retryCommit.mutate({
-                    step: interruptedAttempt.step,
-                    attempt: interruptedAttempt.attempt,
-                  })
-                }
-                disabled={commands.retryCommit.isPending || stale}
-                {...staleReason}
-                aria-busy={commands.retryCommit.isPending}
-              >
-                {t('switchAgent.ready.retryCommit')}
-              </Button>
+          {/* Retry commit leads; the owner's own commit (ADR 0029's recovery) is in the ⋯. */}
+          {commit.state === 'failed' ? (
+            <div className="flex flex-wrap items-center gap-2" data-now-interrupted-actions="">
+              <RowCommands
+                commands={[
+                  {
+                    id: 'retry-commit',
+                    label: t('switchAgent.ready.retryCommit'),
+                    icon: productIcons.commit,
+                    onPress: () =>
+                      commands.retryCommit.mutate({
+                        step: interruptedAttempt.step,
+                        attempt: interruptedAttempt.attempt,
+                      }),
+                    act: true,
+                    busy: commands.retryCommit.isPending,
+                  },
+                  ...(openCommit
+                    ? [
+                        {
+                          id: 'commit-as-owner',
+                          label: t('switchAgent.ready.commitAsOwner'),
+                          icon: productIcons.commit,
+                          onPress: openCommit,
+                          act: true,
+                          inMenu: true,
+                        } satisfies RowCommand,
+                      ]
+                    : []),
+                ]}
+                primary
+                stale={stale}
+              />
             </div>
-          )}
+          ) : null}
           {commands.retryCommit.isError ? (
             <WorkflowRefusalAlert error={commands.retryCommit.error} />
           ) : null}
@@ -887,6 +904,7 @@ function useAgentAttemptNowParts({
       agent: [agentName.provider, agentName.model].filter(Boolean).join(' · '),
       provider: view.provider,
       ...(stopped ? { cause: stopped.text } : {}),
+      ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
       providerBlocked: limitBlocks,
     };
     const resumeCommand: RowCommand | undefined =

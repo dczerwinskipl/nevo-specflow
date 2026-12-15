@@ -4617,6 +4617,17 @@
     },
     "task": {
       "title": "Notatki"
+    },
+    "interrupted": {
+      "rowUnverified": "{{status}} · niezweryfikowana",
+      "rowUnsecured": "Praca niezabezpieczona",
+      "committed": "Rozwiązana przez przerwaną próbę; jej poprawka to niedokończona praca w toku ({{sha}}), niezweryfikowana.",
+      "committedNoSha": "Rozwiązana przez przerwaną próbę; jej poprawka to niedokończona praca w toku, niezweryfikowana.",
+      "owner": "Rozwiązana przez przerwaną próbę; jej pracę zatwierdziłeś podczas odzyskiwania ({{sha}}), niezweryfikowana.",
+      "ownerNoSha": "Rozwiązana przez przerwaną próbę; jej pracę zatwierdziłeś podczas odzyskiwania, niezweryfikowana.",
+      "none": "Rozwiązana przez przerwaną próbę, która nie zostawiła pracy; nic nie potwierdza tego rozwiązania.",
+      "pending": "Rozwiązana przez przerwaną próbę, której praca nie jest zabezpieczona: jej commit wciąż trwa.",
+      "failed": "Rozwiązana przez przerwaną próbę, której praca nie jest zabezpieczona: jej commit się nie powiódł."
     }
   },
   "switchAgent": {
@@ -4660,7 +4671,6 @@
       "preselectedSame": "Wybrano wstępnie: {{agent}} z ustawień roli, w nowej sesji. Twój wybór dotyczy tylko tej próby.",
       "newSession": "Działa w nowej sesji. Dostaje podsumowanie próby {{attempt}}: dlaczego się zatrzymała, jej commit i rozwiązane przez nią uwagi.",
       "newSessionNone": "Działa w nowej sesji. Dostaje podsumowanie próby {{attempt}}: dlaczego się zatrzymała.",
-      "limitStatus": "Limit użycia",
       "detailsSummary": "Szczegóły: {{parts}}",
       "detailsFiles_one": "{{count}} plik",
       "detailsFiles_few": "{{count}} pliki",
@@ -4695,12 +4705,10 @@
       "attemptChangedBody": "Nic nie zostało zacommitowane. Sprawdź ponownie, aby odczytać ją jeszcze raz.",
       "startFailedCommitted": "Próba {{attempt}} zakończyła się, a jej praca jest zacommitowana, ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
       "startFailedNone": "Próba {{attempt}} zakończyła się, ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
-      "close": "Zamknij"
+      "close": "Zamknij",
+      "successorGatesLead": "Nowy agent nie wystartuje:"
     },
     "ready": {
-      "state": "Przerwane · gotowe do kontynuacji",
-      "stateCommitFailed": "Przerwane · praca bez commitu",
-      "stateCommitPending": "Przerwane · trwa commit pracy",
       "title": "Przerwano próbę {{attempt}} ({{agent}}); zakończyła się bez wyniku.",
       "committed_one": "Jej praca w toku jest zacommitowana jako <code>{{sha}}</code> ({{count}} plik): niedokończona, niezweryfikowana.",
       "committed_few": "Jej praca w toku jest zacommitowana jako <code>{{sha}}</code> ({{count}} pliki): niedokończona, niezweryfikowana.",
@@ -4712,8 +4720,9 @@
       "pending": "SpecFlow robi commit jej pracy w toku.",
       "next": "„Uruchom agenta” kontynuuje krok w nowej sesji.",
       "commitFailed": "Commit jej pracy w toku się nie udał (<code>{{code}}</code>). Jej pliki pozostają bez commitu i żaden agent nie wystartuje w tym checkoucie, dopóki nie zostaną zacommitowane.",
-      "runWaits": "„Uruchom agenta” czeka na commit pracy próby {{attempt}}: „Ponów commit” wykona go ponownie po usunięciu przyczyny.",
-      "retryCommit": "Ponów commit"
+      "runWaits": "„Uruchom agenta” czeka na commit pracy próby {{attempt}}: „Ponów commit” wykona go ponownie po usunięciu przyczyny; „Commit jako właściciel…” to commit plików przez Ciebie, wyjątek ratunkowy.",
+      "retryCommit": "Ponów commit",
+      "commitAsOwner": "Commit jako właściciel…"
     },
     "history": {
       "continues": "Kontynuuje próbę {{attempt}}",
@@ -4727,12 +4736,8 @@
       "undelivered_other": "{{count}} Twojej wiadomości nie dotarło do agenta",
       "interrupted": "Przerwane przez Ciebie"
     },
-    "notes": {
-      "interrupted": "Rozwiązana przez przerwaną próbę · niezweryfikowane"
-    },
     "repository": {
-      "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego.",
-      "failed": "Najpierw ponów commit pracy próby {{attempt}} w sekcji Teraz."
+      "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
     }
   }
 }

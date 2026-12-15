@@ -1,14 +1,11 @@
 import type { TFunction } from 'i18next';
-import { useQuery } from '@tanstack/react-query';
 import type {
   AgentAttemptView,
   AgentInterruptOption,
   AgentInterruptUnavailableReason,
   AgentTurnEnd,
 } from '@nevo/specflow-contracts/workflow';
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/notes';
 import { useAppServices } from '../../../../app/useAppServices';
-import { workflowHistoryKey } from './useAttemptCommit';
 import {
   formatResetTime,
   selectLimitWindows,
@@ -64,6 +61,8 @@ export interface SwitchFrom {
   readonly provider: string;
   /** Why A stopped, the shared stop-cause message (#382); absent when no cause is known. */
   readonly cause?: string | undefined;
+  /** The kind of the limit that stopped A, when it was a provider limit (a rate limit is not a usage limit). */
+  readonly limit?: 'usage' | 'rate' | 'budget' | 'unspecified' | undefined;
   /** A's provider cannot run now (its limit is still exhausted): another agent is preselected. */
   readonly providerBlocked?: boolean | undefined;
 }
@@ -94,33 +93,6 @@ export function interruptUnavailableHint(
   reason: AgentInterruptUnavailableReason,
 ): string {
   return t(`switchAgent.unavailable.${reason}`);
-}
-
-/**
- * The attempt whose change decided a note (its status event's author), when an agent attempt made
- * it: `attemptId` names it. Owner and ad-hoc Session changes have none.
- */
-export function decidingAttemptOf(
-  entry: AgentNoteEntry,
-): { readonly attemptId: string; readonly taskId?: string } | undefined {
-  const event = entry.events.find((candidate) => candidate.id === entry.state.statusEventId);
-  const author = event?.author;
-
-  return author?.kind === 'attempt'
-    ? { attemptId: author.attemptId, ...(author.taskId ? { taskId: author.taskId } : {}) }
-    : undefined;
-}
-
-/** The notes an attempt resolved (done, decided by it), oldest first, by title. */
-export function notesResolvedBy(
-  entries: readonly AgentNoteEntry[],
-  attemptId: string,
-): readonly string[] {
-  return entries
-    .filter(
-      (entry) => entry.state.status === 'done' && decidingAttemptOf(entry)?.attemptId === attemptId,
-    )
-    .map((entry) => entry.note.title);
 }
 
 /** Whether a stopped attempt can be interrupted (Switch agent…) now. */
@@ -161,7 +133,11 @@ export function limitHint(
   now: number,
 ): string {
   const limit = t(`switchAgent.limitHint.${end?.limit?.kind ?? 'unspecified'}`);
-  const resetsAt = exhausted.resetsAt ?? end?.limit?.resetsAt;
+  // One reset time on the screen: the one recorded at the stop (what the note says) while it is
+  // still ahead, else the live reading's.
+  const recorded = end?.limit?.resetsAt;
+  const resetsAt =
+    recorded !== undefined && Date.parse(recorded) > now ? recorded : exhausted.resetsAt;
 
   return resetsAt
     ? t('switchAgent.limitHintAt', { limit, time: formatResetTime(resetsAt, locale, now) })
@@ -207,37 +183,4 @@ export function useResumeBlockedByLimit(
 
     return exhausted ? limitHint(t, work.stop, exhausted, locale, now) : undefined;
   };
-}
-
-/**
- * Whether the agent attempt that resolved a note ended interrupted by the owner (ADR 0036): its
- * fixes are then unverified work in progress, and Notes marks them so. Read from the workflow
- * history of the attempt's subject, only for a note an agent attempt decided.
- */
-export function useResolvedByInterruptedAttempt(
-  specId: string,
-  entry: AgentNoteEntry | undefined,
-): boolean {
-  const { workflowExecutionApi } = useAppServices();
-  const decider = entry?.state.status === 'done' ? decidingAttemptOf(entry) : undefined;
-  const history = useQuery({
-    queryKey: workflowHistoryKey(specId, decider?.taskId),
-    queryFn: ({ signal }) =>
-      workflowExecutionApi.history(
-        decider?.taskId === undefined ? { specId } : { specId, taskId: decider.taskId },
-        signal,
-      ),
-    enabled: decider !== undefined,
-    retry: false,
-  });
-
-  return (
-    decider !== undefined &&
-    (history.data?.items ?? []).some(
-      (item) =>
-        item.kind === 'attempt' &&
-        item.agent?.attemptId === decider.attemptId &&
-        item.agent.ended === 'interrupted',
-    )
-  );
 }

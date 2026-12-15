@@ -178,7 +178,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   (the Session), Stop agent (⋯); ready for your confirmation — Review result (the Task, where Confirm and
   Reject are); stopped — Resume agent (the Task opened at its Now), or Switch agent… while the limit
   that stopped it is still exhausted, which opens the Switch agent dialog here; Switch agent… or
-  Resume agent and Take over… (the Task opened at its Now) in the row's ⋯; unknown outcome — Check outcome (asks the agent's Session again),
+  Resume agent, Take over… (the Task opened at its Now) and Open session in the row's ⋯; unknown outcome — Check outcome (asks the agent's Session again),
   Open session; a person's own attempt — Finish ‹step›… (the Task opened at its Now). A Next row
   offers **Run with agent**, which opens the agent start dialog for the step the Task can start (a
   missing default provider or model is chosen there; a manual start is never blocked and stays on

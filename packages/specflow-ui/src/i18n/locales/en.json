@@ -4617,6 +4617,17 @@
     },
     "task": {
       "title": "Notes"
+    },
+    "interrupted": {
+      "rowUnverified": "{{status}} · not verified",
+      "rowUnsecured": "Work not secured",
+      "committed": "Resolved by an interrupted attempt; its fix is unfinished work in progress ({{sha}}), not verified.",
+      "committedNoSha": "Resolved by an interrupted attempt; its fix is unfinished work in progress, not verified.",
+      "owner": "Resolved by an interrupted attempt; you committed its work during recovery ({{sha}}), not verified.",
+      "ownerNoSha": "Resolved by an interrupted attempt; you committed its work during recovery, not verified.",
+      "none": "Resolved by an interrupted attempt that left no work; nothing backs this resolution.",
+      "pending": "Resolved by an interrupted attempt whose work is not secured: its commit is still running.",
+      "failed": "Resolved by an interrupted attempt whose work is not secured: its commit failed."
     }
   },
   "switchAgent": {
@@ -4658,7 +4669,6 @@
       "preselectedSame": "{{agent}} is preselected from the role’s settings, in a new session. Your choice applies to this attempt only.",
       "newSession": "Runs in a new session. It gets a brief of attempt {{attempt}}: why it stopped, its commit and the notes it resolved.",
       "newSessionNone": "Runs in a new session. It gets a brief of attempt {{attempt}}: why it stopped.",
-      "limitStatus": "Usage limit",
       "detailsSummary": "Details: {{parts}}",
       "detailsFiles_one": "{{count}} file",
       "detailsFiles_other": "{{count}} files",
@@ -4687,12 +4697,10 @@
       "attemptChangedBody": "Nothing was committed. Check again to read it once more.",
       "startFailedCommitted": "Attempt {{attempt}} ended and its work is committed, but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
       "startFailedNone": "Attempt {{attempt}} ended, but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
-      "close": "Close"
+      "close": "Close",
+      "successorGatesLead": "The new agent will not start:"
     },
     "ready": {
-      "state": "Interrupted · ready to continue",
-      "stateCommitFailed": "Interrupted · work not committed",
-      "stateCommitPending": "Interrupted · committing its work",
       "title": "You interrupted attempt {{attempt}} by {{agent}}; it ended without a result.",
       "committed_one": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} file): unfinished, not verified.",
       "committed_other": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} files): unfinished, not verified.",
@@ -4702,8 +4710,9 @@
       "pending": "SpecFlow is committing its work in progress.",
       "next": "Run with agent continues the step in a new session.",
       "commitFailed": "Committing its work in progress failed (<code>{{code}}</code>). Its files stay uncommitted, and no agent starts in this checkout until they are committed.",
-      "runWaits": "Run with agent waits until attempt {{attempt}}’s work is committed: Retry commit makes the commit again once you fix the cause.",
-      "retryCommit": "Retry commit"
+      "runWaits": "Run with agent waits until attempt {{attempt}}’s work is committed: Retry commit makes the commit again once you fix the cause; Commit as owner… commits the files yourself, as the recovery exception.",
+      "retryCommit": "Retry commit",
+      "commitAsOwner": "Commit as owner…"
     },
     "history": {
       "continues": "Continues attempt {{attempt}}",
@@ -4715,12 +4724,8 @@
       "undelivered_other": "{{count}} messages of yours had not reached the agent",
       "interrupted": "Interrupted by you"
     },
-    "notes": {
-      "interrupted": "Resolved by an interrupted attempt · not verified"
-    },
     "repository": {
-      "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it.",
-      "failed": "Retry commit of attempt {{attempt}}’s work first, from Now."
+      "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."
     }
   }
 }

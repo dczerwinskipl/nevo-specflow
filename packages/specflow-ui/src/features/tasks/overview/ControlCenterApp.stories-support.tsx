@@ -177,6 +177,7 @@ export function ControlCenterApp({
   locale,
   notes,
   sessions,
+  history,
 }: {
   readonly scenario: ControlCenterScenario;
   readonly page?: ControlCenterPage;
@@ -187,14 +188,17 @@ export function ControlCenterApp({
   readonly notes?: AgentNotesApi;
   /** The Session list read; absent: never answers. */
   readonly sessions?: SessionAssociationsApi['list'];
+  /** The workflow history read; absent: the scenario's. */
+  readonly history?: () => WorkflowHistory;
 }) {
   const source = useMemo(
     () => ({
       ...scenarioSource(scenario),
       ...(notes ? { notes } : {}),
       ...(sessions ? { sessions } : {}),
+      ...(history ? { history } : {}),
     }),
-    [scenario, notes, sessions],
+    [scenario, notes, sessions, history],
   );
 
   return <RoutedSpecificationApp source={source} page={page} path={path} locale={locale} />;

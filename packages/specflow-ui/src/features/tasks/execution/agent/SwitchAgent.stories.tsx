@@ -148,3 +148,23 @@ export const ReadyToContinue: Story = {
     ).toBeEnabled();
   },
 };
+
+/**
+ * The interrupt's commit of the work in progress failed: Run with agent waits, Retry commit leads,
+ * and Commit as owner… (the owner's own commit, ADR 0029's recovery) is in its `⋯`.
+ */
+export const ReadyCommitFailed: Story = {
+  args: { scenario: 'interrupted-commit-failed' },
+  play: async ({ canvasElement }) => {
+    const now = await findNowBlock(canvasElement);
+    await expect(
+      await within(now).findByRole('button', { name: 'Retry commit' }, wait),
+    ).toBeEnabled();
+    await userEvent.click(
+      now.querySelector<HTMLElement>('[data-now-interrupted-actions] button[aria-label]')!,
+    );
+    const menu = await within(document.body).findByRole('menu', {}, wait);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Commit as owner…' }));
+    await expect(await within(document.body).findByRole('dialog', {}, wait)).toBeVisible();
+  },
+};

@@ -282,7 +282,15 @@ export function taskWorkCommands(
         inMenu: true,
       };
 
-      return blocked ? [...switchAgent, resume, takeOver] : [resume, ...switchAgent, takeOver];
+      // The stopped agent's Session stays one step away, in the ⋯ (as on the Task's own Now).
+      const openSession = session(t('workflowExecution.nowGrammar.openSession')).map((command) => ({
+        ...command,
+        inMenu: true,
+      }));
+
+      return blocked
+        ? [...switchAgent, resume, takeOver, ...openSession]
+        : [resume, ...switchAgent, takeOver, ...openSession];
     }
 
     case 'outcome-unknown':

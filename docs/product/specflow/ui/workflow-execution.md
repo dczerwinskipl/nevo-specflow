@@ -935,6 +935,12 @@ and optional details folded away; at most one icon.
   refusal a Continue answered with, as the Now block does: what still refuses is said again by the
   new read, or by the next Continue, which verifies it anew. Collapsed it stays a few lines on a
   phone, however many files changed.
+- **Switch agent… in the notice** follows the Now row's rule ([Switch agent…](#switch-agent)): one
+  primary and a ⋯. Resume agent leads, with Switch agent… in the ⋯; while the limit that stopped
+  the attempt is still exhausted, Switch agent… leads and Resume agent stays in the ⋯, disabled,
+  with its reason on the item's second line ("Usage limit · 14:20"). While the agent cannot resume,
+  Check again stays a visible button beside Open the Task, and Switch agent… is the primary. The
+  dialog opens over the Session.
 - **The Composer while the agent cannot resume.** A message would try to resume the same attempt,
   so the Composer sends no new message then: typing stays possible (the draft is kept), Send is
   disabled, and the empty field reads "Resume is blocked — see above." instead of its usual
@@ -1338,9 +1344,11 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   item matching the button's icon (Resume agent's play, Switch agent…'s two arrows, Check again's
   refresh, Take over…'s person, Open session's Session), the attempt's decisions first, then a
   separator and Open session; no heading; only destructive items are red. A disabled item stays in
-  view with its reason on a short second line: Resume agent "Usage limit · 14:20" (the limit kind
-  and when it resets), Switch agent… "Waits: retry the failed commit first." and the other
-  interrupt reasons.
+  view with its reason on a short second line, quieter than the label (regular weight, muted, as a
+  row's meta line): Resume agent "Usage limit · 14:20" (the limit kind, "Rate limit" for a rate
+  limit, and when it resets: the reset recorded at the stop while it is still ahead, else the live
+  reading's, so the screen never shows two reset times), Switch agent… "Waits: retry the failed
+  commit first." and the other interrupt reasons.
 - **The dialog** "Switch agent · ‹step› · Attempt 2 → Attempt 3", its description the stopped
   agent and why it stopped, in the shared stop-cause sentence ("Claude Code · Claude reached its
   usage limit."). It reads the interrupt's check when it opens ("Reading attempt 2's work…"), then,
@@ -1357,27 +1365,39 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   stay resolved and are marked in Notes). The footer: Cancel, **Commit without starting** (**End
   attempt 2 without starting** without work) and the primary **Switch to ‹agent›**. A check that
   answers unavailable says why (its reason, or the files that cannot be attributed, with Check
-  again); a next agent that cannot start says so, and Commit without starting stays available.
+  again); a next agent that cannot start says so ("The new agent will not start:" and each gate
+  that blocks it, before anything is sent), **Switch to ‹agent›** is disabled, Commit without
+  starting stays available, and Check again reads the interrupt's check once more.
 - **Two operations.** The dialog interrupts attempt 2 (committing its work), then starts the next
   agent; the progress names both ("Ending attempt 2 and committing its work in progress", "Starting
   ‹agent› in a new session"). Cancel waits while the interrupt runs and says why. A start that
   fails afterwards leaves the work committed: the dialog says so ("Attempt 2 ended and its work is
   committed, but the next agent did not start…") with the start's refusal, and its button becomes
   **Run with agent**, the retry; closing it leaves the step ready to continue. A refused interrupt
-  (files changed since the check, the attempt moved on) commits nothing and says what to do.
+  (files changed since the check, the attempt moved on) commits nothing and says what to do; any
+  other refusal, an unknown outcome included, shows the refusal with Check again: the interrupt is
+  read again, never sent again.
 - **Ready to continue.** After the interrupt the Session header stays "Ready" and the Task's Now
   says "You interrupted attempt 2 by ‹agent›; it ended without a result." with "Its work in
   progress is committed as `3f9a1c7` (5 files): unfinished, not verified." (or "It left no work to
   commit.") and "Run with agent continues the step in a new session.", Run with agent being the
   Now's primary. While that commit runs, a loader note says SpecFlow is committing it; when it
-  failed, a danger note names the code, Run with agent waits, and **Retry commit** is the action.
+  failed, a danger note names the code, Run with agent waits, **Retry commit** is the action, and
+  **Commit as owner…** in its ⋯ opens the Commit panel (the owner's commit of the files, ADR 0029's
+  recovery exception; the history then says "You committed its work yourself").
 - **Elsewhere.** The attempt history marks the attempt "Interrupted by you" with what became of its
   work ("Work in progress committed: unfinished, not verified", "No work to commit"), how many of
   the owner's messages had not reached the agent, and "Continued in attempt 3"; attempt 3 reads
-  "Continues attempt 2". A note resolved by the interrupted attempt says "Resolved by an
-  interrupted attempt · not verified" in its Resolution. While the work-in-progress commit is
-  pending or failed, the Task page's Repository **Commit** is disabled with the reason above it
-  (O5).
+  "Continues attempt 2". A note the interrupted attempt decided is marked in Notes, on its row and
+  in its details ([Notes](specification-notes.md)). While the work-in-progress commit is pending,
+  the Task page's Repository **Commit** is disabled with the reason above it (O5); once it failed,
+  Commit is open again, as the recovery.
+- **Known gaps.** The dialog does not list the owner messages the stopped agent had not read (the
+  history does). The Specification's NOW does not see a Continue the start refused (it reads the
+  run, not the Session's refusal), so its stopped row offers Resume agent until the Task's Now
+  shows the refusal. The Specification page's Repository does not wait for the work-in-progress
+  commit; the Task page's does. Notes previews on the Overview and the Task page show no mark;
+  the Notes page does.
 
 ### Take over and the attempt's history
 

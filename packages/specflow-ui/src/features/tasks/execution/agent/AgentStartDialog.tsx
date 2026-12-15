@@ -24,9 +24,10 @@ import type {
 import { useAppServices } from '../../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { message } from '../../../../i18n/message';
-import { useAgentNotes } from '../../../notes';
+import { notesResolvedBy, useAgentNotes } from '../../../notes';
+import { StartBlockerLines, type NowLinks } from '../StartBlockerLines';
 import { useRequestKey } from './useAgentAttemptCommands';
-import { notesResolvedBy, type SwitchFrom } from './switchAgent';
+import type { SwitchFrom } from './switchAgent';
 import { SwitchConsequence, SwitchDetails, SwitchState } from './SwitchAgentParts';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import {
@@ -150,6 +151,9 @@ function offeredReuse(
   return [...offered, { ...seen, available: false }];
 }
 
+/** The dialog links nowhere: a gate of the next attempt is named, its fix is on its page. */
+const NO_LINKS: NowLinks = {};
+
 /** A's provider, while its limit is still exhausted: shown unavailable, with the limit as why. */
 function markBlockedProvider(
   catalogue: StartCatalogue,
@@ -166,7 +170,13 @@ function markBlockedProvider(
         ? {
             ...provider,
             available: false,
-            status: message('switchAgent.dialog.limitStatus'),
+            // Named by its kind: a rate limit is not a usage limit (#249).
+            status: {
+              usage: message('switchAgent.limitHint.usage'),
+              rate: message('switchAgent.limitHint.rate'),
+              budget: message('switchAgent.limitHint.budget'),
+              unspecified: message('switchAgent.limitHint.unspecified'),
+            }[blocked.limit ?? 'unspecified'],
             ...(blocked.cause ? { reason: blocked.cause } : {}),
           }
         : provider,
@@ -295,7 +305,8 @@ export function AgentStartDialog({
         submitting: t('workflowExecution.agent.submitting'),
       };
   const [chosen, setChosen] = useState<FreshChoice | undefined>(initialChoice);
-  const notes = useAgentNotes(subject.specId);
+  // Only a switch names the notes attempt A resolved (its details).
+  const notes = useAgentNotes(subject.specId, switching);
   const resolvedNotes =
     switchFrom?.attemptId !== undefined ? notesResolvedBy(notes.entries, switchFrom.attemptId) : [];
 
@@ -395,10 +406,26 @@ export function AgentStartDialog({
     catalogue.status === 'ready'
       ? startableAgents(catalogue.catalogue).find((provider) => provider.id !== switchFrom.provider)
       : undefined;
+  // The alternative's model is its first offered; the effort the owner last ran this work with on
+  // it is carried, as for the role's own agent (the role's other candidates are not in the check).
+  const alternativeModel = alternative?.models[0];
+  const alternativeEffort =
+    alternative && alternativeModel
+      ? carriedEffort(
+          workspace?.sessions,
+          subject,
+          { providerId: alternative.id, modelId: alternativeModel.id },
+          alternativeModel.efforts,
+        )
+      : undefined;
   const choice: FreshChoice =
     chosen ??
     (alternative
-      ? { providerId: alternative.id, modelId: alternative.models[0]?.id ?? '' }
+      ? {
+          providerId: alternative.id,
+          modelId: alternativeModel?.id ?? '',
+          ...(alternativeEffort ? { effort: alternativeEffort } : {}),
+        }
       : launch
         ? {
             providerId: launch.provider,
@@ -491,8 +518,11 @@ export function AgentStartDialog({
     !switching ||
     interrupted ||
     (interruptOption?.kind === 'available' && !interrupt.isPending && !interrupt.isError);
+  // The next attempt's own readiness and entry gates: the new agent would not start, so the switch
+  // that starts it waits (the interrupt alone stays available).
+  const successorGates = switching && !interrupted ? (successor?.blockers ?? []) : [];
   const successorBlocked =
-    switching && (option?.kind === 'unavailable' || (successor?.blockers?.length ?? 0) > 0);
+    switching && (option?.kind === 'unavailable' || successorGates.length > 0);
   const otherRefusal = start.isError && !refusedOption;
   // The Runtime names the work mode for the launch it resolved; another choice may run in another
   // mode, so it is shown only for that one. A continued Session keeps its own mode.
@@ -565,16 +595,19 @@ export function AgentStartDialog({
     }
   }, [start.isError, start.error]);
 
+  // In a switch the check is the interrupt's (with the next agent's option and gates).
   const checkAgain = () => {
     start.reset();
-    void check.refetch();
+    void (switching ? interruptCheck.refetch() : check.refetch());
   };
 
   // A start refused only because the Runtime was still checking the provider passes by itself: the
   // dialog checks again, and the refusal gives way once a check no longer says it is checking.
   usePolling(providerChecking(refusedOption), async () => {
-    const read = await check.refetch();
-    if (read.data && !providerChecking(read.data.agent)) {
+    const agent = switching
+      ? (await interruptCheck.refetch()).data?.successor?.agent
+      : (await check.refetch()).data?.agent;
+    if (agent && !providerChecking(agent)) {
       start.reset();
     }
   });
@@ -775,9 +808,19 @@ export function AgentStartDialog({
               />
             ) : null}
             {switchFrom && successorBlocked && !interrupted ? (
-              <Typography as="p" variant="body-sm" className="text-content-primary" role="status">
-                {t('switchAgent.dialog.successorBlocked', { attempt: switchFrom.attempt })}
-              </Typography>
+              <div className="grid gap-2" role="status" data-switch-successor-blocked="">
+                {successorGates.length > 0 ? (
+                  <InlineNote tone="attention">
+                    <span className="font-medium text-content-primary">
+                      {t('switchAgent.dialog.successorGatesLead')}
+                    </span>
+                    <StartBlockerLines blockers={successorGates} links={NO_LINKS} />
+                  </InlineNote>
+                ) : null}
+                <Typography as="p" variant="body-sm" className="text-content-primary">
+                  {t('switchAgent.dialog.successorBlocked', { attempt: switchFrom.attempt })}
+                </Typography>
+              </div>
             ) : null}
             {option && (!switching || switchReady) ? (
               <>
@@ -940,7 +983,8 @@ export function AgentStartDialog({
             <Button
               variant="secondary"
               onClick={() => void commitWithoutStarting()}
-              disabled={busy}
+              // A refused or unanswered interrupt is read again (Check again), never sent again.
+              disabled={busy || interrupt.isError}
             >
               {interruptOption.work === 'commit'
                 ? t('switchAgent.dialog.commitWithoutStarting')
@@ -951,7 +995,7 @@ export function AgentStartDialog({
             // Play: the agent starts (every agent start and resume has it).
             leadingIcon="circle-play"
             onClick={() => void submit()}
-            disabled={!canStart || !switchReady || busy}
+            disabled={!canStart || !switchReady || busy || successorGates.length > 0}
             aria-busy={busy}
           >
             {start.isPending ? copy.submitting : (switchCopy?.submit ?? copy.submit)}

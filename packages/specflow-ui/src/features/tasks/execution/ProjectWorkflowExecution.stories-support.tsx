@@ -145,6 +145,7 @@ export type WorkflowStoryScenario =
   | 'spike-gate-round-trip'
   /** The owner interrupted attempt 2 (Switch agent…, ADR 0036): its work in progress committed. */
   | 'interrupted-committed'
+  | 'interrupted-commit-failed'
   | SpecificationWorkflowScenario
   | CloseStoryScenario;
 
@@ -649,9 +650,26 @@ const INTERRUPT_PATHS = [
 ].sort();
 
 /** The Task ready to continue after the owner interrupted attempt 2 (ADR 0036). */
-function interruptedProjection(projection: WorkflowActionProjection): WorkflowActionProjection {
+function interruptedProjection(
+  projection: WorkflowActionProjection,
+  failed = false,
+): WorkflowActionProjection {
   return {
     ...projection,
+    // A failed commit of its work holds the workflow, as every attempt commit's (D15).
+    ...(failed
+      ? {
+          attemptCommit: {
+            reason: 'attempt-commit-failed' as const,
+            code: 'COMMIT_BLOCKED',
+            attemptId: ATTEMPT_ID,
+            subject: { specId: SPEC, taskId: TASK },
+            step: 'implement',
+            attempt: 2,
+            stepTitle: 'Implementation',
+          },
+        }
+      : {}),
     interrupted: {
       attemptId: ATTEMPT_ID,
       step: 'implement',
@@ -660,7 +678,9 @@ function interruptedProjection(projection: WorkflowActionProjection): WorkflowAc
       model: 'claude-sonnet',
       at: '2026-12-15T11:40:00Z',
       work: 'commit',
-      commit: { state: 'committed', sha: STORY_SHA, files: INTERRUPT_PATHS.length },
+      commit: failed
+        ? { state: 'failed', code: 'COMMIT_BLOCKED' }
+        : { state: 'committed', sha: STORY_SHA, files: INTERRUPT_PATHS.length },
     },
   };
 }
@@ -713,12 +733,13 @@ function services(
         )
       : attemptOf()
         ? agentAttemptProjection(attemptOf()!)
-        : scenario === 'interrupted-committed'
+        : scenario === 'interrupted-committed' || scenario === 'interrupted-commit-failed'
           ? interruptedProjection(
               taskWorkflowProjection('ready-agent', {
                 version: state.version,
                 agent: agentOptions.fresh,
               }),
+              scenario === 'interrupted-commit-failed',
             )
           : scenario === 'history-taken-over'
             ? ownerAttempt3(taskWorkflowProjection('rework'))
@@ -832,8 +853,8 @@ function services(
       loginMethods: { password: { enabled: false }, oidc: [] },
     }),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
-    // The held suspension's Task page lists the Task's Sessions (none here) instead of a failed read.
-    ...(scenario === 'attempt-suspension-held'
+    // The agent attempts' Task pages list the Task's Sessions (none here) instead of a failed read.
+    ...(scenario.startsWith('attempt-') || scenario.startsWith('interrupted-')
       ? {
           sessionAssociationsApi: {
             ...defaults.sessionAssociationsApi,

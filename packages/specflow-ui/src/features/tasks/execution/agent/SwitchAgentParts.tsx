@@ -210,7 +210,14 @@ export function SwitchInterruptRefusal({
     );
   }
 
-  return <WorkflowRefusalAlert error={error} />;
+  // Any other refusal, or an answer that was lost (the interrupt may have run): read the attempt
+  // again with Check again; the interrupt is never sent blindly a second time.
+  return (
+    <div className="grid gap-2">
+      <WorkflowRefusalAlert error={error} />
+      {checkAgain}
+    </div>
+  );
 }
 
 /**

@@ -144,10 +144,10 @@ export interface MenuItemProps
   leadingIcon?: IconGlyph;
   shortcut?: ReactNode;
   /**
-   * Optional short second line under the label, in `MenuRadioItem`'s option anatomy
-   * (`optionDescriptionClassName`): typically why a disabled item cannot run now ("Usage limit ·
-   * 14:20"). A disabled item with a description does not fade, so its reason stays readable; the
-   * label still takes the disabled colour.
+   * Optional short second line under the label: typically why a disabled item cannot run now
+   * ("Usage limit · 14:20"). It reads as secondary meta, like a row's "tool · time" line under its
+   * title: the label leads by weight, the line under it is regular and muted. A disabled item with
+   * a description does not fade, so both stay readable; the label still takes the disabled colour.
    */
   description?: ReactNode;
 }
@@ -206,7 +206,9 @@ export const MenuItem = forwardRef<ComponentRef<typeof DropdownMenu.Item>, MenuI
           <span className="grid min-w-0 flex-1 gap-0.5">
             <Typography
               as="span"
-              className="block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-current"
+              // The label leads by weight; its reason under it is the quieter meta line (owner,
+              // 2026-12-15: as a row's "tool · time" line under its title).
+              className="block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-current"
               {...designSlot('MenuItem', 'label')}
               variant="body-sm"
             >
@@ -214,7 +216,7 @@ export const MenuItem = forwardRef<ComponentRef<typeof DropdownMenu.Item>, MenuI
             </Typography>
             <Typography
               as="span"
-              className={cn(optionDescriptionClassName, 'block whitespace-normal')}
+              className="block min-w-0 whitespace-normal font-normal text-content-muted wrap-anywhere"
               variant="body-sm"
             >
               {description}

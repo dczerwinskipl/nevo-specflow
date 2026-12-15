@@ -378,8 +378,7 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Composer while there is something to do here, else flat in the conversation at the end of the
   Turn that finished the attempt ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
   **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
-  resume (with Check again, **Switch agent…** and the details folded away; Switch agent… also
-  leads, Resume agent disabled, while the provider limit that stopped it is still exhausted), or, once the attempt is over, its
+  resume (with Check again, **Switch agent…** and the details folded away), or, once the attempt is over, its
   outcome, the next step (its name opens the step's preview in the existing secondary tabs) and
   **Run agent**; in the conversation, each attempt's hand-off record (its result, the step it
   handed off to, and who took it over with **Open session**; once the attempt completed the

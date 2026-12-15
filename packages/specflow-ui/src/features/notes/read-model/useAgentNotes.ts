@@ -28,11 +28,12 @@ export function invalidateAgentNotes(queryClient: QueryClient, specId: string) {
  * Turns, so the list is read again when the window regains focus and with the refresh of the open
  * Overview or Notes page (every 10 s while visible); the query itself has no interval.
  */
-export function useAgentNotes(specId: string) {
+export function useAgentNotes(specId: string, enabled = true) {
   const { agentNotesApi } = useAppServices();
   const query = useQuery({
     queryKey: agentNotesKey(specId),
     queryFn: ({ signal }) => agentNotesApi.list(specId, signal),
+    enabled,
     retry: false,
     refetchOnWindowFocus: true,
   });

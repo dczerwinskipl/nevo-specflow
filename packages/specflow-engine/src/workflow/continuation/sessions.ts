@@ -109,7 +109,7 @@ function policyRefuses(
 }
 
 /**
- * Whether a new attempt of `step` would continue an attempt the owner interrupted (ADR 0037): the
+ * Whether a new attempt of `step` would continue an attempt the owner interrupted (ADR 0036): the
  * run's last record is an attempt of that step that ended `interrupted`. Such a continuation always
  * starts in a new Session.
  */

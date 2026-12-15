@@ -4,7 +4,7 @@
  * attempt's trailers. A suspended attempt's commit (#328) says `work in progress, suspended` and
  * carries `Nevo-Outcome: suspended` (with `Nevo-Work: commit` when it holds the agent's work, and
  * `Nevo-Delegated: definition` when the workflow definition, not the owner, decided to commit it), so
- * it never reads as a finished step; an interrupted attempt's commit (ADR 0037) says `work in
+ * it never reads as a finished step; an interrupted attempt's commit (ADR 0036) says `work in
  * progress, interrupted` with `Nevo-Outcome: interrupted`, the same way. `Nevo-Action:
  * attempt-commit` stays for every reader. Pure.
  */

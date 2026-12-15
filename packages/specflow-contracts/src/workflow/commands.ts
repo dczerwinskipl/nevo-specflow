@@ -537,7 +537,7 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_SUSPENDED_WORK_CHANGED',
   /**
-   * The owner interrupted the agent attempt (ADR 0037): no Turn, Continue, Take over, Return or
+   * The owner interrupted the agent attempt (ADR 0036): no Turn, Continue, Take over, Return or
    * owner message of it is accepted any more. Repeat the interrupt request to complete it, retry
    * its commit, or run the step with an agent.
    */
@@ -944,7 +944,7 @@ export type TakeOverAgentStepExecutionResult = Static<
 >;
 
 /**
- * The owner's interrupt of the active agent attempt `step#attempt` (ADR 0037, Switch agent): it ends
+ * The owner's interrupt of the active agent attempt `step#attempt` (ADR 0036, Switch agent): it ends
  * without a result, the run rests ready at the same step, and its work (`work: commit`) is committed
  * as work in progress under the attempt's own attribution; `none` only when it left nothing of its
  * own. `interruptsDigest` is the digest the owner was shown (`agentAttempt.interrupt.digest`, or the
@@ -1045,7 +1045,7 @@ const AttemptOutcomeSchema = Type.Union([
   }),
   Type.Object({ kind: Type.Literal('abandoned') }),
   Type.Object({ kind: Type.Literal('taken-over') }),
-  /** The owner interrupted the attempt (ADR 0037); the next attempt of its step continues it. */
+  /** The owner interrupted the attempt (ADR 0036); the next attempt of its step continues it. */
   Type.Object({ kind: Type.Literal('interrupted') }),
 ]);
 
@@ -1076,7 +1076,7 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   'suspension-held',
   'suspension-confirmed',
   'suspension-rejected',
-  /** The owner interrupted the attempt (ADR 0037): it ended without a result. */
+  /** The owner interrupted the attempt (ADR 0036): it ended without a result. */
   'interrupted',
 ] as const;
 
@@ -1101,7 +1101,7 @@ export const AgentAttemptHistorySchema = Type.Object({
   ] as const),
   takenOverBy: Type.Optional(Type.Object({ attempt: Type.Integer({ minimum: 1 }) })),
   /**
-   * The attempt continues the step's previous attempt, which the owner interrupted (ADR 0037),
+   * The attempt continues the step's previous attempt, which the owner interrupted (ADR 0036),
    * derived from the run's records.
    */
   continues: Type.Optional(
@@ -1112,7 +1112,7 @@ export const AgentAttemptHistorySchema = Type.Object({
     }),
   ),
   /**
-   * The owner's interrupt of the attempt (ADR 0037): when, whether it committed the agent's work
+   * The owner's interrupt of the attempt (ADR 0036): when, whether it committed the agent's work
    * (`work`) and the owner messages not confirmed as read then (`undelivered`, their texts).
    */
   interruption: Type.Optional(

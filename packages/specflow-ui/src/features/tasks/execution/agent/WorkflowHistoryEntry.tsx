@@ -107,7 +107,7 @@ export function plainOutcome(
         toned: false,
       };
     case 'interrupted':
-      // The owner interrupted the agent's attempt (ADR 0037); the step's next attempt continues it.
+      // The owner interrupted the agent's attempt (ADR 0036); the step's next attempt continues it.
       return {
         label: t('workflowExecution.attemptHistory.outcome.interrupted'),
         icon: 'undo',

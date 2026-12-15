@@ -52,7 +52,7 @@ export function attemptCommitOf(
 }
 
 /**
- * What an interrupted attempt's journal tells beyond its commit (ADR 0037): whether its work was
+ * What an interrupted attempt's journal tells beyond its commit (ADR 0036): whether its work was
  * committed, the texts of the owner messages it never read, and its refused proposal (the agent's
  * claim). `undefined` for an attempt the owner did not interrupt. Pure.
  */

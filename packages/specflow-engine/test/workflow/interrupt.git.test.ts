@@ -1,5 +1,5 @@
 // Integration (real project, real Git, real agent attempts): the owner interrupts an agent attempt
-// whose Turn ended without a result (ADR 0037). Its work is committed once as work in progress
+// whose Turn ended without a result (ADR 0036). Its work is committed once as work in progress
 // under its own attribution, with SpecFlow's records of the interrupt; the run rests ready at the
 // step. A file changed since the Turn ended refuses it, naming the path. An interrupt a crash cut
 // short holds the attempt's paths and locks the attempt out until recovery completes it.

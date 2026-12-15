@@ -313,7 +313,7 @@ owner}`), which runs after the section. `recoverAgentAttempts` completes a `conf
 
 The owner ends an open agent attempt without a result, so that the step's next attempt (any agent
 the step allows, in a new Session) continues its work
-([ADR 0037](../decisions/0037-interrupted-agent-attempt.md)). `interruptAgentAttempt`
+([ADR 0036](../decisions/0036-interrupted-agent-attempt.md)). `interruptAgentAttempt`
 (`agent/interruption/`, HTTP `POST .../agent-execution/interrupt`, CLI `workflow interrupt`):
 
 - **Core.** The command `interrupt` ends the active attempt with outcome `interrupted` and the run

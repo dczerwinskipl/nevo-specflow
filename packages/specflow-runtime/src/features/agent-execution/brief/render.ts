@@ -84,7 +84,7 @@ export const BRIEF_SECTION_IDS = [
   'dependencies',
   'handoff',
   'previous-attempt',
-  // A continuation of attempts the owner interrupted (ADR 0037): their facts, apart from their claims.
+  // A continuation of attempts the owner interrupted (ADR 0036): their facts, apart from their claims.
   'continuation',
   'task-context',
   'documents',
@@ -642,7 +642,7 @@ function interruptedCommitPhrase(entry: InterruptedChain['attempts'][number]): s
 
 /**
  * The step's attempts the owner interrupted just before this attempt (`interruptedBefore`): their
- * work in progress is part of this step's work, in commits of their own (ADR 0037). One line each,
+ * work in progress is part of this step's work, in commits of their own (ADR 0036). One line each,
  * then how many more.
  */
 function interruptedBeforeLines(attempt: Pick<PriorAttempt, 'interruptedBefore'>): string[] {
@@ -786,7 +786,7 @@ const CONTINUATION_MESSAGE_LENGTH = 300;
 const CONTINUATION_FILES_SHOWN = 30;
 
 /**
- * The attempts of this step the owner interrupted just before this one (ADR 0037, `continuation`):
+ * The attempts of this step the owner interrupted just before this one (ADR 0036, `continuation`):
  * deterministic and bounded. Facts from records first, then the previous agent's claims fenced as
  * untrusted (left out for a role that judges independently, an `own` or `fresh` Session policy),
  * the owner messages it never read as context only, what is uncertain, and how to read more.

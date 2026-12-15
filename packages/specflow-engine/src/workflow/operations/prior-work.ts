@@ -42,7 +42,7 @@ export const PRIOR_WORK_BRIEF_LIMITS = {
 } as const;
 
 /**
- * How many interrupted attempts of a step a chain names (newest first, ADR 0037); the rest are
+ * How many interrupted attempts of a step a chain names (newest first, ADR 0036); the rest are
  * counted (`InterruptedChain.total`), so the brief never grows with the number of switches.
  */
 export const INTERRUPTED_CHAIN_MAX = 3;
@@ -77,7 +77,7 @@ export type PriorAttemptCommit =
        */
       readonly suspended?: true;
       /**
-       * The owner interrupted the attempt (ADR 0037): the commit holds its unfinished, unverified
+       * The owner interrupted the attempt (ADR 0036): the commit holds its unfinished, unverified
        * work in progress, never a finished step.
        */
       readonly interrupted?: true;
@@ -104,14 +104,14 @@ export interface PriorAttempt {
   /** An agent attempt, once the agent context read looked up its journal. */
   readonly commit?: PriorAttemptCommit;
   /**
-   * The attempts of the same step the owner interrupted just before this one (ADR 0037): their work
+   * The attempts of the same step the owner interrupted just before this one (ADR 0036): their work
    * in progress is part of this step's work, committed separately.
    */
   readonly interruptedBefore?: InterruptedChain;
 }
 
 /**
- * An agent attempt the owner interrupted (ADR 0037), as later work sees it: who worked on it, when
+ * An agent attempt the owner interrupted (ADR 0036), as later work sees it: who worked on it, when
  * it ended, and (once the agent context read looked up its journal) its commit and the interrupt.
  */
 export interface PriorInterrupted {
@@ -202,7 +202,7 @@ export interface PriorWork {
   readonly previousAttempt?: PriorAttempt;
   readonly dependencies?: readonly StepDependency[];
   /**
-   * The active attempt continues the step's attempts the owner interrupted just before it (ADR 0037):
+   * The active attempt continues the step's attempts the owner interrupted just before it (ADR 0036):
    * the continuation brief's facts.
    */
   readonly interrupted?: InterruptedChain;

@@ -163,7 +163,7 @@ export interface AgentStepEngine {
   returnStep(input: ReturnToStepInput): Promise<OwnerReturnResult>;
   /** Take over (F17): the agent attempt ends `taken-over`, the owner's attempt starts. */
   takeOver(input: TakeOverAgentAttemptInput): Promise<TakeOverAgentAttemptResult>;
-  /** The owner's interrupt (ADR 0037): the attempt ends `interrupted`, its work is committed. */
+  /** The owner's interrupt (ADR 0036): the attempt ends `interrupted`, its work is committed. */
   interrupt(input: InterruptAgentAttemptInput): Promise<InterruptAgentAttemptResult>;
   /** Whether the interrupt can run now, the checkout read, and how the next attempt is judged. */
   interruptCheck(input: AgentInterruptCheckInput): Promise<AgentInterruptCheck>;

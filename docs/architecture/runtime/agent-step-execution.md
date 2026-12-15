@@ -427,7 +427,7 @@ records alone (`operations/prior-work.ts`, no stored data of its own); the brief
 - `previous-attempt` (attempt 2 or later): the step's own last finished attempt in this run, with
   its feedback and commit, so a retry in a fresh Session knows its earlier work (left out when the
   handoff is that very attempt).
-- `continuation` (an attempt after attempts of its step the owner interrupted, ADR 0037): the facts
+- `continuation` (an attempt after attempts of its step the owner interrupted, ADR 0036): the facts
   from records (who, when, its work-in-progress commit with up to 30 files, or that it left no work;
   that no build or test result is recorded; older interrupted attempts one line each and their
   count), then the previous agent's claims fenced as untrusted (its refused proposal and feedback;

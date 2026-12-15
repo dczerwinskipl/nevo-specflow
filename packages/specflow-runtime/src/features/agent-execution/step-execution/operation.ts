@@ -656,7 +656,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     checkout: boolean,
   ): Promise<AgentOption> {
     const launch = continueLaunch(active);
-    // Interrupted by the owner (ADR 0037): no Turn of it runs again; the next attempt continues.
+    // Interrupted by the owner (ADR 0036): no Turn of it runs again; the next attempt continues.
     if (active.journal.interruption !== undefined) {
       return {
         kind: 'unavailable',
@@ -789,7 +789,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
-   * Whether the owner can interrupt the attempt now (ADR 0037): never while its Turn runs, is
+   * Whether the owner can interrupt the attempt now (ADR 0036): never while its Turn runs, is
    * stopping or its outcome is unknown (the Session's reading), else the Engine's judgement from its
    * journal, claim, holds and ledger (Git-free; the interrupt reads the checkout).
    */
@@ -1962,7 +1962,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
-   * The owner's interrupt (ADR 0037, Switch agent): the Engine refuses it while the agent's process
+   * The owner's interrupt (ADR 0036, Switch agent): the Engine refuses it while the agent's process
    * may still run, and judges every other rule in its section.
    */
   function interrupt(input: InterruptAgentAttemptInput): Promise<InterruptAgentAttemptResult> {

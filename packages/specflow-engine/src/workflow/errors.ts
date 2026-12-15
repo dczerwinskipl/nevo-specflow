@@ -89,7 +89,7 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_SUSPENDED_WORK_CHANGED',
   /**
-   * The owner interrupted the agent attempt (ADR 0037): its Turns, Continue, Take over, Return and
+   * The owner interrupted the agent attempt (ADR 0036): its Turns, Continue, Take over, Return and
    * owner messages are refused from the first record of the interrupt on.
    */
   'WORKFLOW_ATTEMPT_INTERRUPTED',

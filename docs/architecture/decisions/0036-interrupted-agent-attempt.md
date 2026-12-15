@@ -1,5 +1,5 @@
 ---
-id: adr.0037-interrupted-agent-attempt
+id: adr.0036-interrupted-agent-attempt
 type: adr
 title: 'An interrupted agent attempt ends without a result, and a new attempt continues the step'
 status: current
@@ -26,7 +26,7 @@ related:
   - architecture.runtime.agent-step-execution
 ---
 
-# 0037 — An interrupted agent attempt ends without a result, and a new attempt continues the step
+# 0036 — An interrupted agent attempt ends without a result, and a new attempt continues the step
 
 ## Status
 

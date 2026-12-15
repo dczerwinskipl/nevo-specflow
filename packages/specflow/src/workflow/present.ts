@@ -734,7 +734,7 @@ export function retryCommitLines(
 }
 
 /**
- * `workflow actions`: the interrupt of the active agent attempt (ADR 0037), with the exact command
+ * `workflow actions`: the interrupt of the active agent attempt (ADR 0036), with the exact command
  * and its digest, or why it is unavailable; after it, the attempt that was interrupted and where the
  * commit of its work stands.
  */

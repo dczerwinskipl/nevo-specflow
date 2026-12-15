@@ -47,7 +47,7 @@ export function isIndexDiverged(fact: Pick<DirtyPathFact, 'status'>): boolean {
 }
 
 /**
- * The interrupted attempt's work as the checkout has it now (ADR 0037, §3.3): the declared files it
+ * The interrupted attempt's work as the checkout has it now (ADR 0036, §3.3): the declared files it
  * commits (`W`, the recorded ones still dirty, each with its recorded hash). Refused
  * `WORKFLOW_INTERRUPT_WORK_CHANGED`, naming each path with its cause, when anything of it cannot be
  * attributed to the attempt:

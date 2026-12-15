@@ -135,7 +135,7 @@ function holdOf(
  * suspension waits for the owner (`held-suspension`: the attempt is open, nothing is committed), or
  * while the owner's interrupt of it is being applied (`interrupting`: held as a pending commit, so
  * every admission holds its paths from the first durable record until its commit's own hold
- * replaces it, ADR 0037).
+ * replaces it, ADR 0036).
  */
 function namedWaitOf(journal: AgentAttemptJournal): SpecificationAttemptCommitWait | undefined {
   const named = {

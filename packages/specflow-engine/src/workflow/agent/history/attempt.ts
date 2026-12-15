@@ -44,7 +44,7 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   'suspension-confirmed',
   /** The owner rejected the held suspension; the same attempt continues. */
   'suspension-rejected',
-  /** The owner interrupted the attempt (ADR 0037): it ended without a result. */
+  /** The owner interrupted the attempt (ADR 0036): it ended without a result. */
   'interrupted',
 ] as const;
 
@@ -84,7 +84,7 @@ export interface AgentAttemptHistory {
   readonly ended: 'active' | 'finished' | 'returned' | 'taken-over' | 'abandoned' | 'interrupted';
   /**
    * The step's attempt this one continues: the record just before it, an attempt of the same step the
-   * owner interrupted (ADR 0037), derived from the run's records.
+   * owner interrupted (ADR 0036), derived from the run's records.
    */
   readonly continues?: {
     readonly attemptId?: string;
@@ -92,7 +92,7 @@ export interface AgentAttemptHistory {
     readonly attempt: number;
   };
   /**
-   * The owner's interrupt of the attempt (ADR 0037): when, whether it committed the agent's work, and
+   * The owner's interrupt of the attempt (ADR 0036): when, whether it committed the agent's work, and
    * the texts of the owner messages not confirmed as read then.
    */
   readonly interruption?: {
@@ -212,7 +212,7 @@ export async function readAgentAttemptHistory(
 }
 
 /**
- * The interrupted attempt the record at `index` continues (ADR 0037): the record just before it, when
+ * The interrupted attempt the record at `index` continues (ADR 0036): the record just before it, when
  * that is an attempt of the same step that ended `interrupted`. A Return or another step between them
  * breaks the link (that handoff supersedes it). Pure.
  */

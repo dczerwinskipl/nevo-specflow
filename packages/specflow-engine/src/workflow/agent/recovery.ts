@@ -6,7 +6,7 @@ import { recoverHeldSuspension } from './suspension/decide';
 /**
  * Startup and reconcile recovery of the agent attempts: the post actions a crash left pending
  * (`recoverAgentPostActions`), the owner's Confirm of a held suspension a crash interrupted
- * (#328 S3a), completed once, and the owner's interrupt (ADR 0037), completed and committed once its
+ * (#328 S3a), completed once, and the owner's interrupt (ADR 0036), completed and committed once its
  * last Turn is re-checked. Composed here so `finalize/` never depends on `suspension/` or
  * `interruption/`.
  */

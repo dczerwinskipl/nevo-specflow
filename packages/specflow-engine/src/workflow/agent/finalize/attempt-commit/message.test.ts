@@ -62,7 +62,7 @@ describe('the attempt commit message', () => {
     expect(none.trailers).not.toHaveProperty('Nevo-Work');
   });
 
-  it('labels an interrupted attempt work in progress under its own attribution (ADR 0037)', () => {
+  it('labels an interrupted attempt work in progress under its own attribution (ADR 0036)', () => {
     const interrupted = attemptCommitMessage(journal('api'), 'Implement', 'my-spec', {
       outcome: 'interrupted',
       work: 'commit',

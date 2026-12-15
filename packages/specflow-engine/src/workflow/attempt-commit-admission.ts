@@ -56,7 +56,7 @@ export function specificationWaitOf(
   // A held suspension (`held-suspension`) holds its paths only: the owner's Confirm and Reject, and
   // the workflow writes of the Specification's other subjects, go on (ADR 0026 D15 amendment). A
   // write made for one of the waiting attempt's own Turns (`ownExecution`: the run change of the
-  // owner's interrupt, ADR 0037) is that attempt's own entry, which its commit takes: never refused
+  // owner's interrupt, ADR 0036) is that attempt's own entry, which its commit takes: never refused
   // by its own wait.
   return holds.holds.find(
     (hold) =>

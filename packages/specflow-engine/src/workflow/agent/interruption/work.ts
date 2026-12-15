@@ -10,7 +10,7 @@ import { isSpecFlowRecord } from '../history/records';
 import type { AgentAttemptJournal, AgentDeclaredPath } from '../journal/model';
 
 /**
- * What an open agent attempt's work is when the owner interrupts it (ADR 0037), from its journal and
+ * What an open agent attempt's work is when the owner interrupts it (ADR 0036), from its journal and
  * the Specification's ledger alone. Pure: no I/O, no Git. The interrupt then verifies it against the
  * checkout (`verify.ts`).
  *

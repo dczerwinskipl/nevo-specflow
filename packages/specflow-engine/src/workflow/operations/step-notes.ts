@@ -43,7 +43,7 @@ export interface StepNoteDecision {
    */
   readonly suspended?: true;
   /**
-   * The owner interrupted the deciding attempt (ADR 0037): what it committed is unfinished,
+   * The owner interrupted the deciding attempt (ADR 0036): what it committed is unfinished,
    * unverified work in progress, which the step's next attempt continues.
    */
   readonly interrupted?: true;

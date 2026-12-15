@@ -150,7 +150,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     await run(options, 'read', async ({ engine, workflow: dependencies }) => {
       const subject = subjectOf(specId, options);
       const projection = await inspectActions(dependencies, subject);
-      // The interrupt of the active agent attempt, or the attempt interrupted (ADR 0037).
+      // The interrupt of the active agent attempt, or the attempt interrupted (ADR 0036).
       const interrupt = await agentInterruptFactsOf(await openAgentAttempts(engine), subject);
       emit(options, interrupt ? { ...projection, interrupt } : projection, [
         ...actionLines(projection),

@@ -146,7 +146,7 @@ async function refusalOf(promise: Promise<unknown>): Promise<string> {
   return error.code;
 }
 
-describe('the owner interrupts an agent attempt (ADR 0037)', () => {
+describe('the owner interrupts an agent attempt (ADR 0036)', () => {
   it('ends it interrupted, rests ready at the step and commits its work as work in progress', async () => {
     const fixture = await stoppedAttempt();
     expect(await interruptOptionOf(fixture.dependencies, journalOf(fixture))).toMatchObject({

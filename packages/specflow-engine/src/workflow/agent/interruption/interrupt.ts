@@ -34,7 +34,7 @@ import {
 } from './work';
 
 /**
- * The owner's interrupt of an open agent attempt (ADR 0037): the attempt ends `interrupted`, the run
+ * The owner's interrupt of an open agent attempt (ADR 0036): the attempt ends `interrupted`, the run
  * rests `ready` at the same step, and the attempt's work is committed as work in progress under its
  * own attribution (`Nevo-Outcome: interrupted`), so the next attempt of the step (another agent, a
  * new Session) continues from a clean checkout. In one control-lock section:
@@ -397,7 +397,7 @@ async function complete(
 }
 
 /**
- * The owner's **interrupt** of the active agent attempt `step#attempt` (ADR 0037). The same request
+ * The owner's **interrupt** of the active agent attempt `step#attempt` (ADR 0036). The same request
  * id again completes an interrupt a crash cut short, or replays a finished one (its commit runs if
  * still pending); another request on an interrupted attempt is `WORKFLOW_ATTEMPT_MISMATCH`.
  */
@@ -474,7 +474,7 @@ export async function interruptAgentAttempt(
 }
 
 /**
- * Startup recovery of an interrupt (ADR 0037): an `interrupting` record is completed (the run change
+ * Startup recovery of an interrupt (ADR 0036): an `interrupting` record is completed (the run change
  * unless written, then `interrupted`), and the pending commit of an `interrupted` one runs, both only
  * once the last Turn is re-checked to be the one the interrupt was judged with. A failed commit waits
  * for the owner's retry. `undefined` for a journal with no interruption.

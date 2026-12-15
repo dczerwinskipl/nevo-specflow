@@ -2,7 +2,7 @@ import { WorkflowError } from '../../errors';
 import type { AgentAttemptJournal } from '../journal/model';
 
 /**
- * The lock-out of an attempt the owner interrupted (ADR 0037), from its first `interrupting` record
+ * The lock-out of an attempt the owner interrupted (ADR 0036), from its first `interrupting` record
  * on: no Turn, Continue, Take over, Return or owner message of it is accepted, so nothing of it can
  * change between the decision and its commit. Refused `WORKFLOW_ATTEMPT_INTERRUPTED`, naming what to
  * do next.

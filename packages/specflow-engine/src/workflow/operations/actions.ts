@@ -168,7 +168,7 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
   'agent-limit',
   'profile-missing',
   'demo',
-  /** Continue only: the owner interrupted the attempt (ADR 0037); no Turn of it runs again. */
+  /** Continue only: the owner interrupted the attempt (ADR 0036); no Turn of it runs again. */
   'interrupted',
 ] as const;
 /**
@@ -337,7 +337,7 @@ export interface AgentAttemptWork {
      */
     readonly suspended?: { readonly work?: 'commit'; readonly by?: 'owner' | 'definition' };
     /**
-     * The owner interrupted the attempt (ADR 0037): its commit holds work in progress, unfinished
+     * The owner interrupted the attempt (ADR 0036): its commit holds work in progress, unfinished
      * and unverified; `work: commit` when it holds the agent's work (absent: only SpecFlow's records).
      */
     readonly interrupted?: { readonly work?: 'commit' };
@@ -461,14 +461,14 @@ export interface AgentAttemptView {
   /** What the attempt left so far (nothing is rolled back). */
   readonly work: AgentAttemptWork;
   /**
-   * Whether the owner can interrupt the attempt now (ADR 0037: Switch agent), Git-free; the
+   * Whether the owner can interrupt the attempt now (ADR 0036: Switch agent), Git-free; the
    * interrupt itself judges the checkout again.
    */
   readonly interrupt: AgentInterruptOption;
 }
 
 /**
- * Why the owner cannot interrupt an agent attempt now (ADR 0037); the contracts'
+ * Why the owner cannot interrupt an agent attempt now (ADR 0036); the contracts'
  * `AGENT_INTERRUPT_UNAVAILABLE_REASONS` documents each.
  */
 export type AgentInterruptUnavailableReason =
@@ -497,7 +497,7 @@ export type AgentInterruptOption =
   | { readonly kind: 'unavailable'; readonly reason: AgentInterruptUnavailableReason };
 
 /**
- * The agent attempt the owner interrupted (ADR 0037), while the run rests ready at its step and the
+ * The agent attempt the owner interrupted (ADR 0036), while the run rests ready at its step and the
  * next attempt of the step continues it: who worked on it, when it was interrupted, whether its work
  * was committed and where that commit stands (`by: owner`: the owner committed it during recovery
  * after its own commit failed, ADR 0029).
@@ -543,7 +543,7 @@ export type ActionPosition =
         readonly takenOverFrom?: { readonly attempt: number };
         /** The agent's attempt started by the owner handing their attempt to it (Hand to agent). */
         readonly handedOverFrom?: { readonly attempt: number };
-        /** The attempt continues the step's previous attempt, which the owner interrupted (ADR 0037). */
+        /** The attempt continues the step's previous attempt, which the owner interrupted (ADR 0036). */
         readonly continuesFrom?: { readonly attempt: number };
       };
       /**
@@ -858,7 +858,7 @@ export interface ActionProjection {
    */
   readonly heldSuspension?: HeldSuspensionView;
   /**
-   * The run rests ready at a step whose last attempt the owner interrupted (ADR 0037); only the
+   * The run rests ready at a step whose last attempt the owner interrupted (ADR 0036); only the
    * Runtime adds it (`interruptedAttemptOf`).
    */
   readonly interrupted?: InterruptedAttempt;
@@ -1715,7 +1715,7 @@ async function runProjection(
 
   const exits = await stepExits(input, step);
   // The attempt this one followed, when it was taken over (Take over, or Hand to agent), or the
-  // interrupted attempt it continues: the record just before it (ADR 0037).
+  // interrupted attempt it continues: the record just before it (ADR 0036).
   const previous = run.attempts.find(
     (record) => record.step === attempt.step && record.attempt === attempt.attempt - 1,
   );

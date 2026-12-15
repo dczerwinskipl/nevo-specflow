@@ -51,7 +51,7 @@ inspectExecution(specId) / readExecution / inspectActions ─▶ read-only views
 
 `decide(definition, run, command)` is the coordinator: for `start`, `finish`, `event` (a wait step's
 trigger), `return` and `interrupt` (the owner ends an agent attempt: its step is ready again with
-outcome `interrupted`, [ADR 0037](../decisions/0037-interrupted-agent-attempt.md)) it checks the pin and the replayed history, chooses the legal step or
+outcome `interrupted`, [ADR 0036](../decisions/0036-interrupted-agent-attempt.md)) it checks the pin and the replayed history, chooses the legal step or
 transition, and returns the next run, an intent (`execute`, `ready` with its continuation,
 `await-event` with the triggers, `terminal`) and the declared effects with their host annotations. The
 core never sees whose run it is: the adapter keeps a run per Specification and per Task and hands the

@@ -1589,7 +1589,7 @@ describe('agent brief: prior work', () => {
   });
 });
 
-describe('agent brief: continuing interrupted work (ADR 0037)', () => {
+describe('agent brief: continuing interrupted work (ADR 0036)', () => {
   const sha = 'b1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
   const chain = {
     total: 1,

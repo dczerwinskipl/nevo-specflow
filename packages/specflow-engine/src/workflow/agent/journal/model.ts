@@ -292,7 +292,7 @@ export interface AgentPostActionRecord {
    */
   readonly suspended?: AgentSuspendedCommit;
   /**
-   * `attempt-commit` of an attempt the owner interrupted (ADR 0037): the commit is labelled work in
+   * `attempt-commit` of an attempt the owner interrupted (ADR 0036): the commit is labelled work in
    * progress (`Nevo-Outcome: interrupted`), never read as finished work. At most one of `suspended`
    * and `interrupted` is set.
    */
@@ -311,7 +311,7 @@ export interface AgentInterruptedCommit {
 }
 
 /**
- * The owner's interrupt of the open attempt (ADR 0037), recorded before anything else is written:
+ * The owner's interrupt of the open attempt (ADR 0036), recorded before anything else is written:
  *
  * - `interrupting`: the decision is recorded; the run change (the attempt's `interrupted` outcome) may
  *   or may not have been written. The attempt's paths are held as for a pending attempt commit, and
@@ -468,7 +468,7 @@ export interface AgentAttemptJournal {
   readonly continueRefusal?: AgentContinueRefusal;
   /** The suspension the agent proposed with uncommitted work, and the owner's decision on it. */
   readonly suspension?: AgentSuspension;
-  /** Only once the owner interrupted the attempt (ADR 0037). */
+  /** Only once the owner interrupted the attempt (ADR 0036). */
   readonly interruption?: AgentInterruption;
 }
 

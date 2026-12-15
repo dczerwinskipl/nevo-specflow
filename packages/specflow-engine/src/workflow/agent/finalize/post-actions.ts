@@ -128,7 +128,7 @@ function runSelected(
 
 /**
  * Whether the attempt's last Turn is proven ended, so its commit may run: its claim settled by the
- * finalize section, or, for an attempt the owner interrupted (ADR 0037), no claim at all (a Turn
+ * finalize section, or, for an attempt the owner interrupted (ADR 0036), no claim at all (a Turn
  * whose process never started; the interrupt refuses an unsettled one).
  */
 async function isLastTurnSettled(

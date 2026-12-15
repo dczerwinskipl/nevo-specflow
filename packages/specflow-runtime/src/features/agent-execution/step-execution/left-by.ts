@@ -89,7 +89,7 @@ function endedOf(journal: AgentAttemptJournal): AgentWorkLeftBy['ended'] | undef
     return 'taken-over';
   }
 
-  // Interrupted by the owner (ADR 0037): its work is committed unless that commit waits or failed.
+  // Interrupted by the owner (ADR 0036): its work is committed unless that commit waits or failed.
   if (journal.interruption !== undefined) {
     return 'interrupted';
   }

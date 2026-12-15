@@ -84,15 +84,23 @@ export const CheckFailed: Story = {
   },
 };
 
-/** A document commit failed: the refusal names Retry commit and leads to Documents, where it is. */
+/**
+ * Document commits of the checkout failed: each is led to where it is resolved (this
+ * Specification's Documents, another one's, or the CLI command of a manual commit).
+ */
 export const DocumentCommitFailed: Story = {
   args: { scenario: 'close-commit-failed' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
     await expect(await dialog.findByRole('alert')).toHaveTextContent(
-      'Open Documents and use Retry commit there',
+      'Resolve each one where it is listed',
     );
-    await expect(dialog.getByRole('button', { name: 'Open Documents' })).toBeVisible();
+    // This Specification's changes, another one's, and a manual commit with its CLI command.
+    const list = within(await dialog.findByRole('list', { name: 'Failed document commits' }));
+    await expect(list.getAllByRole('listitem')).toHaveLength(3);
+    await expect(list.getByRole('button', { name: 'Open Documents' })).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Open its Documents' })).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Copy command' })).toBeVisible();
   },
 };
 

@@ -45,6 +45,7 @@ import {
   waitsForDocumentCommits,
   type DocumentCommitRecheck,
 } from './closeDialogOutcome';
+import { FailedCommitHolds } from './FailedCommitHolds';
 import { RepositoryBlockers, UncommittedOwners } from './RepositoryBlockers';
 
 type Position = WorkflowActionProjection['position'];
@@ -75,10 +76,10 @@ export interface CloseSpecificationDialogProps {
   readonly onSeeTasks: () => void;
   readonly onOpenTask: (taskId: string) => void;
   /**
-   * Opens the Specification's Documents, where a failed document commit that refuses the Close is
-   * retried or recovered. Omitted: the refusal only names it.
+   * Opens a Specification's Documents (this one or another in the same checkout), where a failed
+   * document commit that refuses the Close is retried or recovered. Omitted: the refusal only names it.
    */
-  readonly onOpenDocuments?: () => void;
+  readonly onOpenDocuments?: (specId: string) => void;
   /** Opens another Specification's Overview (an owner of files that hold the Close). */
   readonly onOpenSpecification?: (specId: string) => void;
   readonly onClosed: () => void;
@@ -369,10 +370,19 @@ function CloseContent({
               }
             >
               {t(outcome.reasonKey)}
-              {outcome.reasonKey === 'workflowExecution.close.refusal.documentsFailed' &&
-              onOpenDocuments ? (
+              {outcome.operations ? (
+                <FailedCommitHolds
+                  operations={outcome.operations}
+                  specId={specId}
+                  {...(onOpenDocuments
+                    ? { onOpenDocuments: (id: string) => go(() => onOpenDocuments(id))() }
+                    : {})}
+                />
+              ) : outcome.reasonKey === 'workflowExecution.close.refusal.documentsFailed' &&
+                onOpenDocuments ? (
+                // A Runtime that does not name the operations: this Specification's Documents.
                 <span className="mt-2 block">
-                  <TextAction onClick={go(onOpenDocuments)}>
+                  <TextAction onClick={go(() => onOpenDocuments(specId))}>
                     {t('workflowExecution.close.openDocuments')}
                   </TextAction>
                 </span>

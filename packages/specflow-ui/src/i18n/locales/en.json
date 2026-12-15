@@ -1488,7 +1488,8 @@
       "notEditable": "this file type can be viewed but not edited here.",
       "dangling": "The file is missing; only its registration can be removed.",
       "attemptCommit": "an agent's work here is not committed yet.",
-      "notPermitted": "you may not manage this specification."
+      "notPermitted": "you may not manage this specification.",
+      "operatorTakeover": "the write was interrupted; save the document again, or an operator takes the queue over from the command line."
     },
     "remedy": {
       "branch": "To edit, open the specification in a workspace on an allowed branch.",
@@ -1546,14 +1547,18 @@
     "commitRecovery": {
       "title": "A document commit failed",
       "titleRecovery": "A document commit needs recovery",
+      "titleInterrupted": "A document write was interrupted",
       "lead_one": "{{count}} saved document is not committed:",
       "lead_few": "{{count}} saved documents are not committed:",
       "lead_many": "{{count}} saved documents are not committed:",
       "lead_other": "{{count}} saved documents are not committed:",
+      "leadUnlisted": "The documents of this change are no longer in the tree: it deleted, moved or renamed them.",
       "cause": "Git did not accept the commit (<code>{{reason}}</code>).",
       "next": "Fix the cause, then Retry commit. Abandon commit keeps the files saved and stops committing them.",
       "nextRecovery": "SpecFlow cannot tell whether this commit was made. Resume commit looks it up and finishes it, or commits again when nothing was committed. Adopt existing commit accepts a commit that already holds these files, for example one made by hand.",
+      "nextInterrupted": "SpecFlow stopped while it was writing these files, so nothing here can finish it. Save the document again, or, after stopping every SpecFlow process, run <code>nevo-specflow specs documents recover --confirmed-stopped</code>.",
       "statusUnavailable": "What can be done with this commit cannot be read now.",
+      "listUnavailable": "Which document commits failed cannot be read now.",
       "readAgain": "Read again",
       "more": "More actions for this commit",
       "notPermitted": "Needs permission to manage this specification",
@@ -1575,6 +1580,7 @@
       },
       "error": {
         "unresolved": "The repository does not show whether this commit was made. Adopt a commit that holds these files, or abandon the commit.",
+        "record": "SpecFlow cannot use the record of this change (<code>{{cause}}</code>). Check it from the command line: <code>nevo-specflow specs documents status {{operationId}}</code>.",
         "moved": "This commit is no longer in that state. The documents were read again.",
         "forbidden": "You may not manage this specification.",
         "busy": "Another change to this specification is in progress. Try again in a moment.",
@@ -3279,7 +3285,7 @@
         "uncommittedGit": "Files SpecFlow wrote in this checkout are not committed. Commit them with Git, then check again.",
         "agentCommitFailed": "An agent finished its work, but its commit failed. Retry the commit below, then check again.",
         "agentAndOthers": "Some files in this checkout are not committed: an agent's work whose commit failed, and files of other specifications. Each group below says how to commit its files, then check again.",
-        "documentsFailed": "A document commit failed. Open Documents and use Retry commit there (or Resume commit when it needs recovery), then check again."
+        "documentsFailed": "Document commits of this checkout failed or need recovery. Resolve each one where it is listed, then check again."
       },
       "repository": {
         "checkout": {
@@ -3387,7 +3393,21 @@
         "reason_other": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
         "retryLabel": "Retry commit of {{step}}"
       },
-      "openDocuments": "Open Documents"
+      "openDocuments": "Open Documents",
+      "failedCommits": {
+        "label": "Failed document commits",
+        "thisSpecification_one": "{{count}} change of this specification: retry or recover it in its Documents.",
+        "thisSpecification_few": "{{count}} changes of this specification: retry or recover them in its Documents.",
+        "thisSpecification_many": "{{count}} changes of this specification: retry or recover them in its Documents.",
+        "thisSpecification_other": "{{count}} changes of this specification: retry or recover them in its Documents.",
+        "otherSpecification_one": "{{count}} change of another specification ({{id}}) in the same checkout: retry or recover it in that specification's Documents.",
+        "otherSpecification_few": "{{count}} changes of another specification ({{id}}) in the same checkout: retry or recover them in that specification's Documents.",
+        "otherSpecification_many": "{{count}} changes of another specification ({{id}}) in the same checkout: retry or recover them in that specification's Documents.",
+        "otherSpecification_other": "{{count}} changes of another specification ({{id}}) in the same checkout: retry or recover them in that specification's Documents.",
+        "openOtherDocuments": "Open its Documents",
+        "manualCommit": "A manual commit needs recovery. It is recovered from the command line: <code>{{command}}</code> (or <code>--adopt</code>, <code>--abandon</code>).",
+        "copyCommand": "Copy command"
+      }
     },
     "abandon": {
       "action": "Abandon specification",

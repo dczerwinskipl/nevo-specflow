@@ -13,6 +13,8 @@ import type {
   SaveResult,
 } from '@nevo/specflow-contracts/documents';
 
+import type { OperationList } from '../../shared/operations/operationList';
+
 const TASK_SCOPE = '/tasks/';
 
 /**
@@ -75,6 +77,12 @@ export type CreateFolderInput = FolderInput;
  * Each answer is the operation's status after the action; the Engine decides what is allowed.
  */
 export interface DocumentCommitsApi {
+  /**
+   * The document operations of every Specification the caller may view that are not finished
+   * (`GET /api/specs/document-operations`): a failed commit or one that needs recovery is a row
+   * with its operation id, its Specification (`subject.specId`) and its `status`.
+   */
+  operations(signal?: AbortSignal): Promise<OperationList>;
   status(
     specId: string,
     operationId: string,

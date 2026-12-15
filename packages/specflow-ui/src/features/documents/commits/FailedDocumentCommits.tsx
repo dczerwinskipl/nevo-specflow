@@ -1,6 +1,11 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import type { DocumentOperationStatus, DocumentTree } from '@nevo/specflow-contracts/documents';
-import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
+import type {
+  ActionReason,
+  DocumentOperationStatus,
+  DocumentTree,
+} from '@nevo/specflow-contracts/documents';
+import { isHttpClientError } from '@nevo/http-client';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -20,7 +25,10 @@ import {
   MenuTrigger,
   type IconGlyph,
 } from '@nevo/ui';
+import { isApiError } from '../../../api';
+import { message, useMessage } from '../../../i18n/message';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
+import { reasonFragment } from '../catalogue/documentTypePolicy';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { specificationActionsKey } from '../../tasks/read-model';
@@ -38,8 +46,13 @@ import {
 
 const CODE = <code className="font-mono whitespace-nowrap text-content-primary" />;
 
-/** The status of one operation, read again whenever the tree changes (its revision is in the key). */
+/**
+ * The reads of the failed commits, read again whenever the tree changes (its revision is in the key):
+ * the operation list (which operations of this Specification failed) and each one's status.
+ */
 export const documentCommitKeys = {
+  operations: (specId: string, treeRevision: string) =>
+    ['specifications', specId, 'document-operations', treeRevision] as const,
   status: (specId: string, operationId: string, treeRevision: string) =>
     ['specifications', specId, 'document-operation', operationId, treeRevision] as const,
 };
@@ -53,11 +66,14 @@ const ICONS: Readonly<Record<CommitCommandId, IconGlyph>> = {
 
 /**
  * The failed document commits of a Specification, above the tree (a failed commit refuses Close):
- * one attention Alert per commit with the documents it covers, why it failed and what to do. The
- * leading action is the one the state allows (Retry commit, or Resume commit when it needs
- * recovery); the other actions of the state are in its `⋯`, Abandon commit last and red, behind a
- * confirmation that states what abandoning does. What is allowed is the operation status's
- * `actions` (the Engine's rules and the caller's permission), never decided here.
+ * one attention Alert per commit with the documents it covers, why it failed and what to do. Which
+ * operations failed is the operation list's (`GET /api/specs/document-operations`, this
+ * Specification's `document-change` rows), so an operation the tree marks nothing for (a delete, a
+ * rename) is listed too; the tree's counts only say whether to read it. The leading action is the one
+ * the state allows (Retry commit, or Resume commit when it needs recovery); the other actions of the
+ * state are in its `⋯`, Abandon commit last and red, behind a confirmation that states what
+ * abandoning does. What is allowed is the operation status's `actions` (the Engine's rules and the
+ * caller's permission), never decided here.
  */
 export function FailedDocumentCommits({
   specId,
@@ -65,11 +81,20 @@ export function FailedDocumentCommits({
   commitsApi,
 }: {
   readonly specId: string;
-  readonly tree: Pick<DocumentTree, 'documents' | 'revision'>;
-  /** Absent where the Runtime serves no commit routes (the demo); the Alerts then have no actions. */
+  readonly tree: Pick<DocumentTree, 'documents' | 'revision' | 'commits'>;
+  /** Absent where the Runtime serves no commit routes (the demo): nothing is listed then. */
   readonly commitsApi?: DocumentCommitsApi;
 }) {
-  const failed = failedCommitsOf(tree);
+  const { t } = useTranslation();
+  const counted = (tree.commits?.failed ?? 0) > 0;
+  const operations = useQuery({
+    queryKey: documentCommitKeys.operations(specId, tree.revision),
+    queryFn: ({ signal }) => commitsApi!.operations(signal),
+    enabled: commitsApi !== undefined && counted,
+    retry: false,
+  });
+  const failed =
+    counted && operations.data ? failedCommitsOf(specId, operations.data.items, tree) : [];
   const statuses = useQueries({
     queries: failed.map((commit) => ({
       queryKey: documentCommitKeys.status(specId, commit.operationId, tree.revision),
@@ -79,6 +104,19 @@ export function FailedDocumentCommits({
       retry: false,
     })),
   });
+  if (commitsApi && counted && operations.isError) {
+    return (
+      <Alert tone="attention" title={t('documents.commitRecovery.title')}>
+        <p>
+          {t('documents.commitRecovery.listUnavailable')}{' '}
+          <TextAction onClick={() => void operations.refetch()}>
+            {t('documents.commitRecovery.readAgain')}
+          </TextAction>
+        </p>
+      </Alert>
+    );
+  }
+
   const statusOf = (operationId: string) =>
     statuses[failed.findIndex((commit) => commit.operationId === operationId)];
   const entries = failedCommitsByBatch(
@@ -152,7 +190,12 @@ function FailedCommitAlert({
         cache.invalidateQueries({ queryKey: specificationActionsKey(specId), exact: true }),
       ]),
   });
-  const { primary, menu } = commitCommands(status);
+  const text = useMessage();
+  const { primary, menu, operatorTakeover } = commitCommands(status);
+  const unavailableReason = (reason: ActionReason) =>
+    reason === 'not-permitted'
+      ? t('documents.commitRecovery.notPermitted')
+      : text(message('documents.reason.note', { reason: reasonFragment(reason) }));
   const label = (id: CommitCommandId) => t(`documents.commitRecovery.action.${id}`);
   const run = (command: CommitCommand) => {
     if (command.id === 'abandon') {
@@ -209,8 +252,8 @@ function FailedCommitAlert({
                       key={command.id}
                       leadingIcon={ICONS[command.id]}
                       {...(command.id === 'abandon' ? { tone: 'danger' as const } : {})}
-                      {...(!command.available && command.reason === 'not-permitted'
-                        ? { description: t('documents.commitRecovery.notPermitted') }
+                      {...(!command.available && command.reason
+                        ? { description: unavailableReason(command.reason) }
                         : {})}
                       disabled={!command.available}
                       onSelect={() => run(command)}
@@ -230,23 +273,21 @@ function FailedCommitAlert({
     <Alert
       tone="attention"
       title={t(
-        commit.recoveryRequired
-          ? 'documents.commitRecovery.titleRecovery'
-          : 'documents.commitRecovery.title',
+        operatorTakeover
+          ? 'documents.commitRecovery.titleInterrupted'
+          : commit.recoveryRequired
+            ? 'documents.commitRecovery.titleRecovery'
+            : 'documents.commitRecovery.title',
       )}
       actions={actions}
       data-failed-document-commit={operationId}
     >
-      <p>{t('documents.commitRecovery.lead', { count: commit.documents.length })}</p>
-      <ul className="mt-1 grid list-disc gap-1 pl-4">
-        {commit.documents.map((document) => (
-          <li key={document.id} className="break-words">
-            {document.path}
-          </li>
-        ))}
-      </ul>
+      <CommitDocuments commit={commit} />
       <p className="mt-2">
-        {!commit.recoveryRequired && commit.reason ? (
+        {operatorTakeover ? (
+          <Trans i18nKey="documents.commitRecovery.nextInterrupted" components={{ code: CODE }} />
+        ) : null}
+        {!operatorTakeover && !commit.recoveryRequired && commit.reason ? (
           <>
             <Trans
               i18nKey="documents.commitRecovery.cause"
@@ -255,11 +296,13 @@ function FailedCommitAlert({
             />{' '}
           </>
         ) : null}
-        {t(
-          commit.recoveryRequired
-            ? 'documents.commitRecovery.nextRecovery'
-            : 'documents.commitRecovery.next',
-        )}
+        {operatorTakeover
+          ? null
+          : t(
+              commit.recoveryRequired
+                ? 'documents.commitRecovery.nextRecovery'
+                : 'documents.commitRecovery.next',
+            )}
       </p>
       {statusFailed ? (
         <p className="mt-2">
@@ -281,6 +324,27 @@ function FailedCommitAlert({
         onConfirm={() => confirming && act.mutate(confirming)}
       />
     </Alert>
+  );
+}
+
+/** The documents the commit covers, or that the tree no longer shows them (a delete, a rename). */
+function CommitDocuments({ commit }: { readonly commit: FailedCommit }) {
+  const { t } = useTranslation();
+  if (commit.documents.length === 0) {
+    return <p>{t('documents.commitRecovery.leadUnlisted')}</p>;
+  }
+
+  return (
+    <>
+      <p>{t('documents.commitRecovery.lead', { count: commit.documents.length })}</p>
+      <ul className="mt-1 grid list-disc gap-1 pl-4">
+        {commit.documents.map((document) => (
+          <li key={document.id} className="break-words">
+            {document.path}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -316,13 +380,17 @@ function AbandonCommitDialog({
           <AlertDialogDescription asChild>
             <div className="grid gap-2">
               <p>{t('documents.commitRecovery.abandon.files')}</p>
-              <ul className="grid list-disc gap-1 pl-4 text-content-primary">
-                {commit.documents.map((document) => (
-                  <li key={document.id} className="break-words">
-                    {document.path}
-                  </li>
-                ))}
-              </ul>
+              {commit.documents.length > 0 ? (
+                <ul className="grid list-disc gap-1 pl-4 text-content-primary">
+                  {commit.documents.map((document) => (
+                    <li key={document.id} className="break-words">
+                      {document.path}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{t('documents.commitRecovery.leadUnlisted')}</p>
+              )}
               {shared > 0 ? (
                 <p>{t('documents.commitRecovery.abandon.shared', { count: shared })}</p>
               ) : null}
@@ -361,6 +429,21 @@ function ActionError({
 }) {
   const { t } = useTranslation();
   const code = apiErrorCode(error);
+  const cause = errorCause(error);
+  // DOCUMENT_RECOVERY_REQUIRED is the repository that does not show the commit (`recovery-unresolved`)
+  // or a record SpecFlow cannot use (`journal-corrupt`, ...): only the first is resolved here.
+  if (code === 'DOCUMENT_RECOVERY_REQUIRED' && cause !== 'recovery-unresolved') {
+    return (
+      <p role="alert" className="mt-2 text-body-sm text-content-error">
+        <Trans
+          i18nKey="documents.commitRecovery.error.record"
+          values={{ cause: cause ?? code, operationId: commit.operationId }}
+          components={{ code: CODE }}
+        />
+      </p>
+    );
+  }
+
   const known = {
     DOCUMENT_RECOVERY_REQUIRED: 'unresolved',
     DOCUMENT_OPERATION_STATE_INVALID: 'moved',
@@ -383,4 +466,16 @@ function ActionError({
       )}
     </p>
   );
+}
+
+/** `details.cause` of a refused request, when the body carries one. */
+function errorCause(error: unknown): string | undefined {
+  const source = isApiError(error) ? error.cause : error;
+  if (!isHttpClientError(source) || typeof source.data !== 'object' || source.data === null) {
+    return undefined;
+  }
+
+  const details = (source.data as { details?: { cause?: unknown } }).details;
+
+  return typeof details?.cause === 'string' ? details.cause : undefined;
 }

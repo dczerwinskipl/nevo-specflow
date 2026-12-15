@@ -1488,7 +1488,8 @@
       "notEditable": "ten typ pliku można tu oglądać, ale nie edytować.",
       "dangling": "Brak pliku; można tylko usunąć jego rejestrację.",
       "attemptCommit": "praca agenta tutaj nie jest jeszcze zatwierdzona.",
-      "notPermitted": "nie możesz zarządzać tą specyfikacją."
+      "notPermitted": "nie możesz zarządzać tą specyfikacją.",
+      "operatorTakeover": "zapis został przerwany; zapisz dokument ponownie albo operator przejmie kolejkę w wierszu poleceń."
     },
     "remedy": {
       "branch": "Aby edytować, otwórz specyfikację w środowisku pracy na dozwolonej gałęzi.",
@@ -1546,14 +1547,18 @@
     "commitRecovery": {
       "title": "Commit dokumentu się nie powiódł",
       "titleRecovery": "Commit dokumentu wymaga odzyskania",
+      "titleInterrupted": "Zapis dokumentu został przerwany",
       "lead_one": "{{count}} zapisany dokument nie ma commitu:",
       "lead_few": "{{count}} zapisane dokumenty nie mają commitu:",
       "lead_many": "{{count}} zapisanych dokumentów nie ma commitu:",
       "lead_other": "{{count}} zapisanego dokumentu nie ma commitu:",
+      "leadUnlisted": "Dokumentów tej zmiany nie ma już w drzewie: zmiana je usunęła, przeniosła albo zmieniła ich nazwę.",
       "cause": "Git nie przyjął commita (<code>{{reason}}</code>).",
       "next": "Usuń przyczynę, a potem użyj „Ponów commit”. „Porzuć commit” zostawia pliki zapisane i przestaje robić ich commit.",
       "nextRecovery": "SpecFlow nie wie, czy ten commit powstał. „Wznów commit” sprawdza to i go kończy albo robi commit ponownie, gdy nic nie zostało zatwierdzone. „Przyjmij istniejący commit” przyjmuje commit, który już zawiera te pliki, na przykład zrobiony ręcznie.",
+      "nextInterrupted": "SpecFlow zatrzymał się w trakcie zapisu tych plików, więc nic tutaj tego nie dokończy. Zapisz dokument ponownie albo, po zatrzymaniu wszystkich procesów SpecFlow, uruchom <code>nevo-specflow specs documents recover --confirmed-stopped</code>.",
       "statusUnavailable": "Nie można teraz odczytać, co da się zrobić z tym commitem.",
+      "listUnavailable": "Nie można teraz odczytać, które commity dokumentów się nie powiodły.",
       "readAgain": "Odczytaj ponownie",
       "more": "Więcej działań dla tego commita",
       "notPermitted": "Wymaga uprawnienia do zarządzania tą specyfikacją",
@@ -1575,6 +1580,7 @@
       },
       "error": {
         "unresolved": "Repozytorium nie pokazuje, czy ten commit powstał. Przyjmij commit, który zawiera te pliki, albo porzuć commit.",
+        "record": "SpecFlow nie może użyć zapisu tej zmiany (<code>{{cause}}</code>). Sprawdź go w wierszu poleceń: <code>nevo-specflow specs documents status {{operationId}}</code>.",
         "moved": "Ten commit nie jest już w tym stanie. Dokumenty zostały odczytane ponownie.",
         "forbidden": "Nie możesz zarządzać tą specyfikacją.",
         "busy": "Trwa inna zmiana tej specyfikacji. Spróbuj ponownie za chwilę.",
@@ -3279,7 +3285,7 @@
         "uncommittedGit": "Pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
         "agentCommitFailed": "Agent skończył pracę, ale jej commit się nie udał. Ponów commit poniżej i sprawdź ponownie.",
         "agentAndOthers": "Część plików w tym katalogu roboczym nie ma commita: praca agenta, której commit się nie udał, i pliki innych specyfikacji. Każda grupa poniżej mówi, jak zrobić commit jej plików; potem sprawdź ponownie.",
-        "documentsFailed": "Commit dokumentu się nie powiódł. Otwórz Dokumenty i użyj tam „Ponów commit” (albo „Wznów commit”, gdy wymaga odzyskania), a potem sprawdź ponownie."
+        "documentsFailed": "Commity dokumentów w tym checkoucie się nie powiodły albo wymagają odzyskania. Rozwiąż każdy tam, gdzie wskazano, a potem sprawdź ponownie."
       },
       "repository": {
         "checkout": {
@@ -3387,7 +3393,21 @@
         "reason_other": "commit się nie udał: {{reason}} ({{code}}). {{count}} pliku.",
         "retryLabel": "Ponów commit: {{step}}"
       },
-      "openDocuments": "Otwórz Dokumenty"
+      "openDocuments": "Otwórz Dokumenty",
+      "failedCommits": {
+        "label": "Nieudane commity dokumentów",
+        "thisSpecification_one": "{{count}} zmiana tej specyfikacji: ponów albo odzyskaj jej commit w jej Dokumentach.",
+        "thisSpecification_few": "{{count}} zmiany tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
+        "thisSpecification_many": "{{count}} zmian tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
+        "thisSpecification_other": "{{count}} zmiany tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
+        "otherSpecification_one": "{{count}} zmiana innej specyfikacji ({{id}}) w tym samym checkoucie: ponów albo odzyskaj jej commit w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_few": "{{count}} zmiany innej specyfikacji ({{id}}) w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_many": "{{count}} zmian innej specyfikacji ({{id}}) w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_other": "{{count}} zmiany innej specyfikacji ({{id}}) w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "openOtherDocuments": "Otwórz jej Dokumenty",
+        "manualCommit": "Commit ręczny wymaga odzyskania. Odzyskuje się go w wierszu poleceń: <code>{{command}}</code> (albo <code>--adopt</code>, <code>--abandon</code>).",
+        "copyCommand": "Kopiuj polecenie"
+      }
     },
     "abandon": {
       "action": "Porzuć specyfikację",

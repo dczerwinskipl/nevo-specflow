@@ -190,6 +190,24 @@ describe('closeDialogOutcome', () => {
       kind: 'cannot-start',
       reasonKey: 'workflowExecution.close.refusal.documentsFailed',
     });
+    // The operations that hold the checkout go with it, so each is led to where it is resolved.
+    const operations = [{ operationId: 'op-1', kind: 'manual-commit' as const }];
+    expect(
+      closeDialogOutcome({
+        preview: planned,
+        close: {
+          status: 'error',
+          refusal: refusal('DOCUMENT_COMMITS_PENDING', {
+            documentCause: 'commit-failed',
+            holdOperations: operations,
+          }),
+        },
+      }),
+    ).toEqual({
+      kind: 'not-closed',
+      reasonKey: 'workflowExecution.close.refusal.documentsFailed',
+      operations,
+    });
 
     // The ledger facts name the real cause: another specification's Task and step changes, or an
     // abandoned commit, are not "saved documents".

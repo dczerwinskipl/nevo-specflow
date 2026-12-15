@@ -7,14 +7,18 @@ import {
 } from './failedCommits';
 import {
   OPERATION,
+  SPEC,
+  UNMARKED,
+  failedOperations,
   failedStatus,
   failedTree,
+  operationRow,
   recoveryStatus,
 } from './failedCommits.stories-support';
 
 describe('failedCommitsOf', () => {
-  it('groups the failed documents of one operation, in path order', () => {
-    expect(failedCommitsOf(failedTree())).toEqual([
+  it('takes the operations from the list and their documents from the tree, in path order', () => {
+    expect(failedCommitsOf(SPEC, failedOperations().items, failedTree())).toEqual([
       {
         operationId: OPERATION,
         recoveryRequired: false,
@@ -24,6 +28,25 @@ describe('failedCommitsOf', () => {
           { id: 'requirements', path: 'requirements.md' },
         ],
       },
+    ]);
+  });
+
+  it('lists an operation the tree marks nothing for, last, and only this Specification’s', () => {
+    const rows = [
+      operationRow(UNMARKED, { status: 'recovery-required', action: 'delete' }),
+      operationRow('other', { subject: { specId: 'passkeys-spike' } }),
+      operationRow('manual', { kind: 'manual-commit', status: 'recovery-required' }),
+      operationRow('waiting', { status: 'in-progress' }),
+    ];
+    expect(
+      failedCommitsOf(SPEC, failedOperations(false, rows).items, failedTree()).map((commit) => [
+        commit.operationId,
+        commit.recoveryRequired,
+        commit.documents.length,
+      ]),
+    ).toEqual([
+      [OPERATION, false, 2],
+      [UNMARKED, true, 0],
     ]);
   });
 
@@ -63,10 +86,23 @@ describe('commitCommands', () => {
       }),
     );
     expect(primary).toBeUndefined();
-    expect(menu.map((entry) => [entry.id, entry.available])).toEqual([
-      ['retry', false],
-      ['abandon', true],
-    ]);
+    // Retry is unavailable without a reason: it is left out, not a disabled item that says nothing.
+    expect(menu.map((entry) => [entry.id, entry.available])).toEqual([['abandon', true]]);
+  });
+
+  it('offers nothing for an interrupted write and says the operator takes it over', () => {
+    const takeover = { available: false, reason: 'operator-takeover' } as const;
+    expect(
+      commitCommands(
+        recoveryStatus({
+          actions: {
+            retry: { available: false },
+            abandon: { available: false },
+            recover: takeover,
+          },
+        }),
+      ),
+    ).toEqual({ menu: [], operatorTakeover: true });
   });
 
   it('resolves a commit that needs recovery through recover only', () => {

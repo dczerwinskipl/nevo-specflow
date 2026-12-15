@@ -42,7 +42,6 @@ import { documentRelations } from '../workflow/documentState';
 import { documentTreeKeys } from '../read-model/queries';
 import { CloseIssues } from './CloseIssues';
 import { FailedDocumentCommits } from '../commits/FailedDocumentCommits';
-import { failedCommitsOf } from '../commits/failedCommits';
 import { createDiscardConsent } from './discardConsent';
 import { ExpectedDocuments } from './ExpectedDocuments';
 import type { DocumentTreeOperations } from './useDocumentTreeOperations';
@@ -95,8 +94,9 @@ export function DocumentsTreePanel({
   const issues = data ? closeRefusingIssues(data) : [];
   const readOnly = data ? specificationReadOnlyReason(data) : undefined;
   const unmet = data ? unmetRequirements(data) : [];
-  // A failed document commit refuses Close too: it is resolved here (#356).
-  const failedCommits = data ? failedCommitsOf(data).length > 0 : false;
+  // A failed document commit refuses Close too: it is resolved here (#356). The tree only counts
+  // them; which ones they are is read from the operation list.
+  const failedCommits = (data?.commits?.failed ?? 0) > 0;
   const attention = issues.length > 0 || failedCommits || unmet.length > 0;
 
   const preamble =

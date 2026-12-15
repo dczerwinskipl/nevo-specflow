@@ -1,4 +1,4 @@
-import type { UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
+import type { HoldOperation, UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
 import type {
   CloseMerge,
   CloseRefusalBlocker,
@@ -41,8 +41,12 @@ export type CloseDialogOutcome =
       /** Agent work among other owners: the sentence for those owners, shown in their groups. */
       readonly ownersReasonKey?: CloseRefusalKey;
     }
-  | { readonly kind: 'cannot-start'; readonly reasonKey: CloseRefusalKey }
-  | { readonly kind: 'not-closed'; readonly reasonKey: CloseRefusalKey }
+  | {
+      readonly kind: 'cannot-start' | 'not-closed';
+      readonly reasonKey: CloseRefusalKey;
+      /** Failed document commits: the operations that hold the checkout, each led to its fix. */
+      readonly operations?: readonly HoldOperation[];
+    }
   | {
       readonly kind: 'needs-attention';
       readonly status: Exclude<CloseSpecificationResult['status'], 'completed'>;
@@ -106,7 +110,7 @@ export function closeDialogOutcome(facts: CloseDialogFacts): CloseDialogOutcome 
   }
 
   if (closeRefusal) {
-    return { kind: 'not-closed', reasonKey: closeRefusalKey(closeRefusal) };
+    return refused('not-closed', closeRefusal);
   }
 
   if (facts.close.status === 'success' && facts.close.result.status !== 'completed') {
@@ -122,7 +126,7 @@ export function closeDialogOutcome(facts: CloseDialogFacts): CloseDialogOutcome 
   }
 
   if (previewRefusal) {
-    return { kind: 'cannot-start', reasonKey: closeRefusalKey(previewRefusal) };
+    return refused('cannot-start', previewRefusal);
   }
 
   if (facts.preview.status !== 'success') {
@@ -132,6 +136,21 @@ export function closeDialogOutcome(facts: CloseDialogFacts): CloseDialogOutcome 
   return facts.close.status === 'pending'
     ? { kind: 'closing', merge: facts.preview.merge }
     : { kind: 'ready', merge: facts.preview.merge };
+}
+
+function refused(
+  kind: 'cannot-start' | 'not-closed',
+  refusal: WorkflowRefusal,
+): CloseDialogOutcome {
+  const reasonKey = closeRefusalKey(refusal);
+  const operations =
+    reasonKey === 'workflowExecution.close.refusal.documentsFailed' ? refusal.holdOperations : [];
+
+  return {
+    kind,
+    reasonKey,
+    ...(operations !== undefined && operations.length > 0 ? { operations } : {}),
+  };
 }
 
 /**

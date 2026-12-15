@@ -77,6 +77,8 @@ function decodeItem(value: unknown): OperationListItem | undefined {
     ...(text(value.startedAt) ? { startedAt: text(value.startedAt) } : {}),
     ...(text(value.finishedAt) ? { finishedAt: text(value.finishedAt) } : {}),
     ...(text(value.code) ? { code: text(value.code) } : {}),
+    ...(text(value.action) ? { action: text(value.action) } : {}),
+    ...(typeof value.documentCount === 'number' ? { documentCount: value.documentCount } : {}),
   } as OperationListItem;
 }
 

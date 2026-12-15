@@ -94,9 +94,11 @@ The exact HTTP response fields are in [OpenAPI](../../../reference/api/openapi.m
 
 - `DOCUMENT_COMMITS_PENDING` has distinct causes: for
   `commit-pending`, show a bounded wait followed by Check again;
-  for `commit-failed`, name Retry commit (Resume commit when it needs
-  recovery) and lead to Documents with **Open Documents**, where the
-  failed commit is shown with its actions;
+  for `commit-failed`, list the operations that hold the checkout
+  (`details.operations`) and lead each to where it is resolved: this
+  Specification's to its Documents (**Open Documents**), another
+  Specification's to that one's Documents, a manual commit to its
+  `specs documents recover` command (CLI only);
   for `commit-uncommitted`, identify each actual owner and paths
   from the Engine's safe ledger projection.
 - A ledger may include a Specification's document files, its

@@ -23,6 +23,7 @@ import {
 import type { ExecutionTask, WorkflowActor, WorkflowRun, WorkflowSubject } from '../state/model';
 import {
   DecisionsOpenError,
+  assertDecisionRequestsWhole,
   decisionEntriesOf,
   openDecisionsOf,
   type OpenDecision,
@@ -118,7 +119,8 @@ export async function completionDecisions(
 /**
  * The open decision requests (#328 S2) of the planned state: the notes of `context.decisions`
  * folded with the Tasks as the working set leaves them (a cancelled Task reopens a request carried
- * out as that Task). Fails closed when they were not loaded.
+ * out as that Task). Fails closed when they were not loaded, or a decision event names a note whose
+ * file is missing (`assertDecisionRequestsWhole`).
  */
 export function openDecisionsAtCompletion(context: AdvanceContext): OpenDecision[] {
   if (context.decisions === undefined) {
@@ -127,6 +129,8 @@ export function openDecisionsAtCompletion(context: AdvanceContext): OpenDecision
       'Internal error: the Specification would complete, but its decision requests were not read; nothing was changed.',
     );
   }
+
+  assertDecisionRequestsWhole(context.decisions);
 
   return openDecisionsOf(
     decisionEntriesOf(context.decisions, noteTasksOf(context.set.base(), context.set.tasks())),

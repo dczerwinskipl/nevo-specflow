@@ -1,4 +1,4 @@
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import { isDecisionEventChange, type AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 
 import { WorkflowError } from '../errors';
 import { eventsByNote, foldAgentNote, isDecisionRequest, type AgentNoteTasks } from './note-fold';
@@ -35,6 +35,25 @@ export function decisionEntriesOf(
 
     return isDecisionRequest(own) ? [foldAgentNote(note, own, tasks)] : [];
   });
+}
+
+/**
+ * Refuse decision requests read for the completion guard when an event in the decision vocabulary
+ * names a note whose file is missing (`WORKFLOW_STATE_CORRUPT`): the request cannot be folded, so
+ * the guard fails closed, as for a note that does not read back. Read-only projections (attention)
+ * do not call this: they leave such an event out.
+ */
+export function assertDecisionRequestsWhole(files: AgentNoteFiles): void {
+  const noteIds = new Set(files.notes.map((note) => note.id));
+  const orphan = files.events.find(
+    (event) => isDecisionEventChange(event.change) && !noteIds.has(event.noteId),
+  );
+  if (orphan !== undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      `The decision event "${orphan.id}" names the agent note "${orphan.noteId}", whose file is missing; the Specification cannot complete until the note is restored or the event removed. Nothing was changed.`,
+    );
+  }
 }
 
 /**

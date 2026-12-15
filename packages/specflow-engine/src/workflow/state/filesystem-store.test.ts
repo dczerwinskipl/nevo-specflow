@@ -28,6 +28,7 @@ import {
   claude,
   memoryDependencies,
   owner,
+  positionOf,
   runToBreakdown,
   seedDefinitionFiles,
   seedExecutionCatalogue,
@@ -720,7 +721,7 @@ describe('filesystem workflow store: identity of the stored records', () => {
     await expect(store().readNotes(SPEC, 'decision-requests')).rejects.toMatchObject(corrupt);
   });
 
-  it('refuses completion while a note holds a decision without its escalate (#328 S2)', async () => {
+  it('refuses completion while a note holds a decision without its escalate, and while a decision event lost its note file (#328 S2)', async () => {
     // Requirements end the run `completed`: the completion guard reads decision requests narrowly.
     const files = await seedDefinitionFiles();
     files['workflow/specification-standard.yaml'] = (
@@ -750,18 +751,26 @@ describe('filesystem workflow store: identity of the stored records', () => {
       schemaVersion: 2,
     };
     await store().apply(SPEC, { notes: [decided], noteEvents: [decide] });
-
-    await expect(
+    const finish = () =>
       finishStep(dependencies, {
         subject: { kind: 'specification', specId: SPEC },
         step: 'requirements',
         attempt: 1,
         input: { feedback: 'Scope agreed.' },
         actor: executor,
-      }),
-    ).rejects.toMatchObject({
+      });
+
+    await expect(finish()).rejects.toMatchObject({
       code: 'WORKFLOW_DECISIONS_OPEN',
       openDecisions: [{ noteId: decided.id, phase: 'awaiting-execution' }],
+    });
+
+    // The note file is gone, its decision event stays: the guard cannot fold it and fails closed.
+    await rm(join(executionDirectory(), 'notes', `${decided.id}.yaml`));
+    await expect(finish()).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+    expect(await positionOf(dependencies, operationSpecification)).toMatchObject({
+      state: 'active',
+      step: 'requirements',
     });
   });
 

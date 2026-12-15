@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { DocumentAuthoringRecovery } from '../authoring/DocumentAuthoringRecovery';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -6,6 +7,7 @@ import {
   Alert,
   AppContent,
   Button,
+  IconButton,
   defineSecondaryStack,
   useWorkspaceCapabilities,
   type SecondaryData,
@@ -31,6 +33,7 @@ import { useDocumentEditor } from '../editor/DocumentEditorProvider';
 import { documentHeaderModel } from '../editor/documentHeaderModel';
 import { DocumentTabStrip } from '../tabs/DocumentTabStrip';
 import { useDocumentRecord, useDocumentTabs } from '../tabs/DocumentTabsProvider';
+import { OutlineButton } from '../outline/OutlineButton';
 
 export interface DocumentParams {
   specId: string;
@@ -214,7 +217,7 @@ export function DocumentPane({ data }: { data: DocumentParams }) {
 
   return (
     <AppContent className="h-full w-full">
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
         {session && (
           <div className={`shrink-0 py-3 ${documentGutterClassName}`}>
             <ApplicationSessionBack
@@ -238,9 +241,69 @@ export function DocumentPane({ data }: { data: DocumentParams }) {
   );
 }
 
-/** The narrow header: the switcher `name (N)` opens the list of open documents. */
+/** The narrow header: switcher `name (N)` beside Back, and Outline before the header actions. */
 function DocumentStackHeader() {
-  return <DocumentTabStrip variant="switcher" />;
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2">
+      <div className="min-w-0 flex-1">
+        <DocumentTabStrip variant="switcher" showTools={false} />
+      </div>
+      <div className="flex shrink-0 items-center">
+        <OutlineButton />
+      </div>
+    </div>
+  );
+}
+
+/** Variant C floating navigation during scroll: 3 independent 36px surfaces in 2 visual blocks. */
+function DocumentCompactNavigation({
+  data,
+  leadingAction,
+  compactActions,
+}: {
+  data: DocumentScreenData;
+  leadingAction?: ReactNode;
+  compactActions: ReactNode;
+}) {
+  const primaryAction = data.actions.find(
+    (action) =>
+      action.direct === 'always' ||
+      (action.primary && action.direct !== 'wide' && action.direct !== 'never'),
+  );
+
+  return (
+    <div className="flex w-full min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {leadingAction ? (
+          <div className="mobile-floating-navigation__group shrink-0">{leadingAction}</div>
+        ) : null}
+        <div className="mobile-floating-navigation__group min-w-0 max-w-full px-0.5">
+          <DocumentTabStrip variant="switcher" showTools={false} includeHeading={false} />
+        </div>
+      </div>
+      <div className="mobile-floating-navigation__group shrink-0 gap-0.5 px-1">
+        <OutlineButton />
+        {primaryAction ? (
+          <IconButton
+            aria-label={primaryAction.label}
+            aria-disabled={primaryAction.busy ? true : undefined}
+            className="rounded-full"
+            disabled={primaryAction.disabled}
+            icon={primaryAction.icon ?? 'edit'}
+            size="sm"
+            title={primaryAction.label}
+            variant="ghost"
+            onClick={() => {
+              if (!primaryAction.busy && !primaryAction.disabled) {
+                primaryAction.onPress();
+              }
+            }}
+          />
+        ) : null}
+        {compactActions}
+      </div>
+    </div>
+  );
 }
 
 function DocumentPaneScreen({ data }: { data: DocumentScreenData }) {
@@ -268,6 +331,7 @@ export const documentStack = defineSecondaryStack<
         return translateNow('specification.documentPreviewTitle');
       },
       header: DocumentStackHeader,
+      compactNavigation: DocumentCompactNavigation,
       actions: ({ data }) => data.actions,
       get actionLabels() {
         return {

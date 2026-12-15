@@ -103,13 +103,33 @@
     transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* Grouped floating navigation (e.g. Documents Variant C) aligns with the inline 56px header
+ * center (10px) and transitions by opacity only so icons never shift vertically. */
+.mobile-floating-navigation:has(.mobile-floating-navigation__group) {
+  --workspace-overlay-top: max(0.625rem, env(safe-area-inset-top));
+  gap: 0.5rem;
+  transform: translateY(0);
+  transition: opacity 150ms ease;
+}
+
 /* The clear material (fill, backdrop and rim) comes from materials.css; the floating
-   navigation adds a borderless pill with its own contact shadow. */
-.mobile-floating-navigation > button {
+   navigation adds a borderless pill with its own dedicated elevation shadow. */
+.mobile-floating-navigation > button,
+.mobile-floating-navigation__group {
   border-color: transparent;
   border-radius: 9999px;
-  box-shadow: var(--shadow-material-clear);
+  box-shadow: var(--shadow-floating-nav);
   pointer-events: none;
+}
+
+.mobile-floating-navigation__group {
+  display: inline-flex;
+  align-items: center;
+  height: var(--spacing-control-height-default);
+}
+
+.mobile-floating-navigation__group > button {
+  border-color: transparent;
 }
 
 /*
@@ -129,7 +149,8 @@
   transform: translateY(0);
 }
 
-[data-header-covered='true'] > .mobile-floating-navigation > button {
+[data-header-covered='true'] > .mobile-floating-navigation > button,
+[data-header-covered='true'] > .mobile-floating-navigation .mobile-floating-navigation__group {
   pointer-events: auto;
 }
 

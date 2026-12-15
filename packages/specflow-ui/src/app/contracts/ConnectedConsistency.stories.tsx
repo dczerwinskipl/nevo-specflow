@@ -1212,12 +1212,20 @@ export const LongDocumentPosition: Story = {
     // Capture the semantic scroll anchor after CodeMirror's own layout measure,
     // not between a scroll event and its deferred line-wrap measurement.
     // The anchor is a source line (the same line stays on top across widths), not a character offset.
-    const topLine = (editor: EditorView) =>
-      editor.state.doc.lineAt(
-        editor.lineBlockAtHeight(
-          Math.max(0, editor.scrollDOM.scrollTop - editor.documentPadding.top),
-        ).from,
+    const topLine = (editor: EditorView) => {
+      const workspace = editor.dom.closest<HTMLElement>('.mobile-workspace-scroll');
+      const scroller = workspace ?? editor.scrollDOM;
+      const offset = workspace
+        ? editor.contentDOM.getBoundingClientRect().top -
+          workspace.getBoundingClientRect().top +
+          workspace.scrollTop
+        : editor.documentPadding.top;
+
+      return editor.state.doc.lineAt(
+        editor.lineBlockAtHeight(Math.max(0, scroller.scrollTop - offset)).from,
       ).number;
+    };
+
     const scroll = await new Promise<number>((resolve) =>
       view.requestMeasure({
         read: () => topLine(view),

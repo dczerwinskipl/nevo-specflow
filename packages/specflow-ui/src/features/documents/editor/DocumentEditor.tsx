@@ -426,9 +426,10 @@ function PreviewScroller({
   // Preview only: the raw `---` block is hidden and shown as read-only properties (`outline.body`).
   // Edit mode never reaches this view, so the source stays unchanged there.
   const { headings, properties, body } = outline;
-  const viewport = useRef<HTMLDivElement | null>(null);
-  // The panel decides the layout (measured), so the same document reads right in any pane width.
+  // On mobile (`scroll="workspace"`), `.mobile-workspace-scroll` owns vertical scrolling while
+  // `panel` (the inner `<ScrollArea>`) has unbounded height; on desktop, `panel` is the scroller.
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const [scrollViewport, setScrollViewport] = useState<HTMLDivElement | null>(null);
   const { width: panelWidth, height: panelHeight } = usePanelSize(panel);
   const wide = panelWidth >= outlineColumnMinWidth;
   const hasAside = headings.length > 0 || properties !== undefined;
@@ -442,7 +443,7 @@ function PreviewScroller({
     latest.current = { content, anchor, onAnchorChange };
   });
   useLayoutEffect(() => {
-    const scroller = viewport.current;
+    const scroller = scrollViewport;
     if (!scroller) {
       return;
     }
@@ -467,11 +468,11 @@ function PreviewScroller({
         readerRef.current = null;
       }
     };
-  }, [readerRef]);
+  }, [readerRef, scrollViewport]);
   const viewportRef = useCallback((node: HTMLDivElement | null) => {
-    viewport.current = node;
     node?.setAttribute('data-document-preview', '');
     setPanel(node);
+    setScrollViewport(node?.closest<HTMLDivElement>('.mobile-workspace-scroll') ?? node);
   }, []);
   // The panel tells the header whether the contents are already a column (then no sheet is offered).
   useLayoutEffect(() => {
@@ -488,7 +489,9 @@ function PreviewScroller({
 
     return () => reportGuidanceRoom(undefined);
   }, [panelWidth, room, reportGuidanceRoom]);
-  const { activeLine, goTo, measureActive } = useHeadingNavigation(panel, headings, { live: wide });
+  const { activeLine, goTo, measureActive } = useHeadingNavigation(scrollViewport, headings, {
+    live: wide,
+  });
   // The session offers these to the header icon, the menu item and the sheet.
   useLayoutEffect(() => {
     const navigator: OutlineNavigator = {
@@ -509,7 +512,7 @@ function PreviewScroller({
   return (
     <ScrollArea
       direction="both"
-      className="min-h-0 flex-1"
+      className="min-h-0 min-w-0 flex-1"
       contentClassName={documentPanelPaddingClassName}
       // The focusable scroll viewport is the preview region the editor provider refocuses.
       viewportRef={viewportRef}

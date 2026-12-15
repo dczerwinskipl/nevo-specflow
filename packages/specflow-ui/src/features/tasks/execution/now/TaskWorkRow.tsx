@@ -313,12 +313,12 @@ export function TaskWorkRow({
   // Task's own NOW says it in its note); the reset only while it is ahead.
   const stopped =
     !own && work.state === 'interrupted' && work.stop
-      ? stopCauseText(t, work.stop, i18n.language, now)
+      ? stopCauseText(t, work.stop, i18n.language, now, tool)
       : undefined;
   const stopDetail = stopped
     ? stopped.reset
-      ? `${stopped.short}. ${stopped.reset}`
-      : `${stopped.short}.`
+      ? `${stopped.text} ${stopped.reset}`
+      : stopped.text
     : undefined;
 
   return (

@@ -2179,15 +2179,8 @@
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
       "TURN_CONFLICT": "Inny agent lub zmiana specyfikacji wciąż zapisuje w tym checkoucie. Poczekaj, aż się zakończy, albo sprawdź wynik tury o nieznanym wyniku, a potem wyślij wiadomość ponownie.",
-      "PROCESS_STOPPED": "Proces agenta zatrzymał się, zanim SpecFlow zdążył zapisać, jak zakończyła się tura.",
-      "RUNTIME_STOPPED": "SpecFlow został wyłączony lub uruchomiony ponownie w trakcie pracy agenta, więc jego tura się zatrzymała.",
-      "provider-limit": {
-        "usage": "Osiągnięto limit użycia dostawcy, więc agent się zatrzymał.",
-        "rate": "Osiągnięto limit zapytań dostawcy, więc agent się zatrzymał.",
-        "budget": "Osiągnięto limit wydatków dostawcy, więc agent się zatrzymał.",
-        "unspecified": "Dostawca zgłosił limit, więc agent się zatrzymał."
-      },
-      "resetsAt": "Limit odnawia się o {{time}}.",
+      "PROCESS_STOPPED": "Proces agenta nieoczekiwanie się zakończył.",
+      "RUNTIME_STOPPED": "Przerwano przy wyłączeniu SpecFlow.",
       "failed": "Agent nie zdołał dokończyć tej tury.",
       "cancelled": "Agent został zatrzymany, zanim skończył.",
       "interrupted": "Agent przerwał pracę, zanim skończył."
@@ -2267,6 +2260,24 @@
         "notDelivered": "Próba zakończyła się, zanim tę wiadomość udało się dostarczyć."
       },
       "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj."
+    },
+    "limitStop": {
+      "usage": "Osiągnięto limit użycia.",
+      "rate": "Osiągnięto limit częstotliwości żądań.",
+      "budget": "Osiągnięto limit wydatków.",
+      "unspecified": "Osiągnięto limit.",
+      "named": {
+        "usage": "Osiągnięto limit użycia {{provider}}.",
+        "rate": "Osiągnięto limit częstotliwości żądań {{provider}}.",
+        "budget": "Osiągnięto limit wydatków {{provider}}.",
+        "unspecified": "Osiągnięto limit {{provider}}."
+      }
+    },
+    "limitReset": {
+      "today": "Limit odnowi się o {{time}}.",
+      "tomorrow": "Limit odnowi się jutro o {{time}}.",
+      "weekday": "Limit odnowi się {{day}} o {{time}}.",
+      "date": "Limit odnowi się {{date}} o {{time}}."
     }
   },
   "sessionStart": {
@@ -3491,39 +3502,18 @@
       }
     },
     "stopCause": {
-      "short": {
-        "owner-stopped": "Zatrzymany przez ciebie",
-        "runtime-interrupted": "Zatrzymany przy wyłączeniu SpecFlow",
-        "process-stopped": "Jego proces nieoczekiwanie się zakończył",
-        "interrupted": "Zatrzymany przed zakończeniem",
-        "provider-limit": {
-          "usage": "Zatrzymany: osiągnięto limit użycia",
-          "rate": "Zatrzymany: osiągnięto limit zapytań",
-          "budget": "Zatrzymany: osiągnięto limit wydatków",
-          "unspecified": "Zatrzymany: osiągnięto limit dostawcy"
-        },
-        "provider-auth": "Zatrzymany: dostawca wymaga ponownego zalogowania",
-        "provider-error": "Zatrzymany: dostawca zgłosił błąd",
-        "failed": "Zatrzymany: tura się nie powiodła",
-        "no-result": "Zakończył bez zaproponowania wyniku"
-      },
-      "sentence": {
-        "owner-stopped": "Zatrzymałeś agenta, zanim zaproponował wynik.",
-        "runtime-interrupted": "Agent zatrzymał się, bo SpecFlow został wyłączony w trakcie jego pracy.",
-        "process-stopped": "Proces agenta zakończył się, zanim SpecFlow zapisał, jak skończyła się jego tura.",
-        "interrupted": "Agent zatrzymał się przed zakończeniem; SpecFlow nie ma zapisu, dlaczego.",
-        "provider-limit": {
-          "usage": "Agent zatrzymał się, bo osiągnięto limit użycia dostawcy.",
-          "rate": "Agent zatrzymał się, bo osiągnięto limit zapytań dostawcy.",
-          "budget": "Agent zatrzymał się, bo osiągnięto limit wydatków dostawcy.",
-          "unspecified": "Agent zatrzymał się, bo dostawca zgłosił limit."
-        },
-        "provider-auth": "Agent zatrzymał się, bo dostawca wymaga ponownego zalogowania.",
-        "provider-error": "Agent zatrzymał się, bo dostawca zgłosił błąd. Jego sesja pokazuje, co zostało zgłoszone.",
-        "failed": "Tura agenta nie powiodła się, zanim zaproponował wynik. Jego sesja pokazuje dlaczego.",
-        "no-result": "Agent zatrzymał się bez zaproponowania wyniku."
-      },
-      "resetsAt": "Limit odnawia się o {{time}}."
+      "owner-stopped": "Zatrzymano na Twoje żądanie.",
+      "runtime-interrupted": "Przerwano przy wyłączeniu SpecFlow.",
+      "process-stopped": "Proces agenta nieoczekiwanie się zakończył.",
+      "interrupted": "Przerwano.",
+      "provider-auth": "Dostawca wymagał ponownego zalogowania.",
+      "provider-error": "Dostawca zgłosił błąd.",
+      "failed": "Tura nie powiodła się.",
+      "no-result": "Zakończono bez wyniku.",
+      "named": {
+        "provider-auth": "{{provider}} wymagał ponownego zalogowania.",
+        "provider-error": "{{provider}} zgłosił błąd."
+      }
     },
     "sessionNotice": {
       "state": {

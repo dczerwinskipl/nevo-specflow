@@ -2179,15 +2179,8 @@
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
       "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
       "TURN_CONFLICT": "Another agent or a specification change is still writing to this checkout. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
-      "PROCESS_STOPPED": "The agent process stopped before SpecFlow could record how the Turn ended.",
-      "RUNTIME_STOPPED": "SpecFlow shut down or restarted while the agent worked, so its Turn stopped.",
-      "provider-limit": {
-        "usage": "The provider's usage limit was reached, so the agent stopped.",
-        "rate": "The provider's rate limit was reached, so the agent stopped.",
-        "budget": "The provider's spending limit was reached, so the agent stopped.",
-        "unspecified": "The provider reported a limit, so the agent stopped."
-      },
-      "resetsAt": "The limit resets at {{time}}.",
+      "PROCESS_STOPPED": "The agent's process stopped unexpectedly.",
+      "RUNTIME_STOPPED": "Stopped when SpecFlow shut down.",
       "failed": "The agent could not finish this Turn.",
       "cancelled": "The agent was stopped before it finished.",
       "interrupted": "The agent stopped before it finished."
@@ -2267,6 +2260,24 @@
         "notDelivered": "The attempt ended before this message could be delivered."
       },
       "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue."
+    },
+    "limitStop": {
+      "usage": "Usage limit reached.",
+      "rate": "Rate limit reached.",
+      "budget": "Spending limit reached.",
+      "unspecified": "Limit reached.",
+      "named": {
+        "usage": "{{provider}} reached its usage limit.",
+        "rate": "{{provider}} reached its rate limit.",
+        "budget": "{{provider}} reached its spending limit.",
+        "unspecified": "{{provider}} reached a limit."
+      }
+    },
+    "limitReset": {
+      "today": "Limit resets at {{time}}.",
+      "tomorrow": "Limit resets tomorrow at {{time}}.",
+      "weekday": "Limit resets on {{day}} at {{time}}.",
+      "date": "Limit resets on {{date}} at {{time}}."
     }
   },
   "sessionStart": {
@@ -3491,39 +3502,18 @@
       }
     },
     "stopCause": {
-      "short": {
-        "owner-stopped": "Stopped by you",
-        "runtime-interrupted": "Stopped when SpecFlow shut down",
-        "process-stopped": "Its process stopped unexpectedly",
-        "interrupted": "Stopped before it finished",
-        "provider-limit": {
-          "usage": "Stopped: usage limit reached",
-          "rate": "Stopped: rate limit reached",
-          "budget": "Stopped: spending limit reached",
-          "unspecified": "Stopped: provider limit reached"
-        },
-        "provider-auth": "Stopped: the provider needs you to sign in",
-        "provider-error": "Stopped: the provider reported an error",
-        "failed": "Stopped: its turn failed",
-        "no-result": "Finished without proposing a result"
-      },
-      "sentence": {
-        "owner-stopped": "You stopped the agent before it proposed a result.",
-        "runtime-interrupted": "The agent stopped because SpecFlow shut down while it worked.",
-        "process-stopped": "The agent's process stopped before SpecFlow recorded how its turn ended.",
-        "interrupted": "The agent stopped before it finished; SpecFlow has no record of why.",
-        "provider-limit": {
-          "usage": "The agent stopped because the provider's usage limit was reached.",
-          "rate": "The agent stopped because the provider's rate limit was reached.",
-          "budget": "The agent stopped because the provider's spending limit was reached.",
-          "unspecified": "The agent stopped because the provider reported a limit."
-        },
-        "provider-auth": "The agent stopped because the provider needs you to sign in again.",
-        "provider-error": "The agent stopped because the provider reported an error. Its session shows what was said.",
-        "failed": "The agent's turn failed before it proposed a result. Its session shows why.",
-        "no-result": "The agent stopped without proposing a result."
-      },
-      "resetsAt": "The limit resets at {{time}}."
+      "owner-stopped": "Stopped by you.",
+      "runtime-interrupted": "Stopped when SpecFlow shut down.",
+      "process-stopped": "The agent's process stopped unexpectedly.",
+      "interrupted": "Interrupted.",
+      "provider-auth": "The provider required signing in again.",
+      "provider-error": "The provider reported an error.",
+      "failed": "The turn failed.",
+      "no-result": "Finished without a result.",
+      "named": {
+        "provider-auth": "{{provider}} required signing in again.",
+        "provider-error": "{{provider}} reported an error."
+      }
     },
     "sessionNotice": {
       "state": {

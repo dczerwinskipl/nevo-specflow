@@ -97,17 +97,32 @@ export interface WorkflowNowProps {
 /** The note that says why Run with agent waits (an unknown outcome elsewhere in the checkout). */
 const AGENT_HELD_ID = 'now-agent-held';
 
-/** A new draft; the only result of a step is chosen already (there is nothing to choose). */
+/**
+ * A new draft with the result a finish takes when it names none already chosen (`withoutResult`:
+ * the step's one ordinary result, however many escalating ones it has). An escalation is never
+ * preselected.
+ */
 const emptyDraft = (
   attemptKey: string,
-  transitions: readonly { readonly id: string }[] = [],
-): FinishDraft => ({
-  attemptKey,
-  ...(transitions.length === 1 ? { transitionId: transitions[0]!.id } : {}),
-  feedback: '',
-  artifacts: [],
-  droppedDrafts: [],
-});
+  transitions: readonly {
+    readonly id: string;
+    readonly withoutResult?: true;
+    readonly escalates?: true;
+  }[] = [],
+): FinishDraft => {
+  const [only] = transitions;
+  const preselected =
+    transitions.find((entry) => entry.withoutResult) ??
+    (transitions.length === 1 && !only?.escalates ? only : undefined);
+
+  return {
+    attemptKey,
+    ...(preselected ? { transitionId: preselected.id } : {}),
+    feedback: '',
+    artifacts: [],
+    droppedDrafts: [],
+  };
+};
 
 function previewOf(position: WorkflowActionProjection['position']): PinPreview | undefined {
   return position.kind === 'not-started' || position.kind === 'blocked'

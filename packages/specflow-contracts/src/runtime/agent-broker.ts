@@ -419,6 +419,8 @@ export const AgentBrokerResultSchema = Type.Union([
             Type.Literal('replayed'),
           ]),
           transition: Type.String(),
+          /** The transition escalates: the Task is suspended instead of moving on (see the brief). */
+          escalates: Type.Optional(Type.Literal(true)),
           changes: Type.Object(
             {
               source: Type.Union([Type.Literal('declared'), Type.Literal('detected')]),

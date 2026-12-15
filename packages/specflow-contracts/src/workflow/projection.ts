@@ -104,6 +104,17 @@ export const WorkflowTransitionSchema = Type.Object({
   /** The title of the target step (a step target only). */
   targetTitle: Type.Optional(Type.String()),
   feedback: Type.Union([Type.Literal('required'), Type.Literal('optional')]),
+  /**
+   * The finish takes this result when it names none: the step's one transition that does not
+   * escalate, however many escalating ones it has. Absent on every result when the step has two or
+   * more ordinary results, or only escalating ones: then a finish names its result.
+   */
+  withoutResult: Type.Optional(Type.Literal(true)),
+  /**
+   * An escalating Task result: the finish suspends the Task and escalates to its Specification
+   * instead of moving on. It is taken only when its result is named.
+   */
+  escalates: Type.Optional(Type.Literal(true)),
 });
 
 const WorkflowPinSchema = Type.Object({

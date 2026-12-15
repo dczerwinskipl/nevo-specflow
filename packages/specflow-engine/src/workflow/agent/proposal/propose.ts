@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { activeAttempt } from '@nevo/workflow';
+import { activeAttempt, findStep } from '@nevo/workflow';
 
 import { WorkflowError } from '../../errors';
 import { finishDigest } from '../../operations/actors';
@@ -68,6 +68,12 @@ export interface ProposeAgentFinishResult {
     readonly gitEnabled: boolean;
   };
   readonly notices: readonly AgentFinishNotice[];
+  /**
+   * The proposal takes an escalating transition: once the Turn ends it suspends the Task and
+   * escalates to the Specification instead of moving on; with work and Git on, it waits for the
+   * owner's Confirm or Reject (nothing is committed before a Confirm).
+   */
+  readonly escalates?: true;
 }
 
 function mismatch(message: string): never {
@@ -100,78 +106,92 @@ export async function proposeAgentFinish(
   const { workflow } = dependencies;
   const declared = declaredPaths(request.changes);
 
-  const { kind, proposal, resolved, workspaceId } = await workflow.serialize(async () => {
-    const journal = await dependencies.journal.read(turn.attemptId);
-    // A late proposal of an attempt the owner returned or took over is refused as such, whether or
-    // not its Turn's claim still admits it.
-    assertOwnerHasNotEnded(journal, turn);
-    await dependencies
-      .admission({ operationId: turn.invocationId, form: 'turn' })
-      .admitWrite({ specId: turn.subject.specId });
-    assertCurrentTurn(journal, turn);
-    // Resolved before the replay check: with none declared, the same input with other changed files
-    // is another proposal.
-    const resolved = await resolveAgentFinishChanges(dependencies, journal.workspaceId, declared);
-    const changes = resolved.paths.length === 0 ? undefined : { paths: resolved.paths };
-    const section = { resolved, workspaceId: journal.workspaceId };
-    const requestDigest = finishDigest({ step: turn.step, attempt: turn.attempt, input });
-    const recorded = journal.proposal;
-    // A refused proposal is judged again when it is submitted again: what refused it may have changed.
-    if (
-      recorded !== undefined &&
-      recorded.state !== 'refused' &&
-      recorded.requestDigest === requestDigest &&
-      isDeepStrictEqual(recorded.changes, changes) &&
-      isDeepStrictEqual(recorded.actor, turn.actor)
-    ) {
-      return { kind: 'replayed' as const, proposal: recorded, ...section };
-    }
+  const { kind, proposal, resolved, workspaceId, escalates } = await workflow.serialize(
+    async () => {
+      const journal = await dependencies.journal.read(turn.attemptId);
+      // A late proposal of an attempt the owner returned or took over is refused as such, whether or
+      // not its Turn's claim still admits it.
+      assertOwnerHasNotEnded(journal, turn);
+      await dependencies
+        .admission({ operationId: turn.invocationId, form: 'turn' })
+        .admitWrite({ specId: turn.subject.specId });
+      assertCurrentTurn(journal, turn);
+      // Resolved before the replay check: with none declared, the same input with other changed files
+      // is another proposal.
+      const resolved = await resolveAgentFinishChanges(dependencies, journal.workspaceId, declared);
+      const changes = resolved.paths.length === 0 ? undefined : { paths: resolved.paths };
+      const section = { resolved, workspaceId: journal.workspaceId };
+      const requestDigest = finishDigest({ step: turn.step, attempt: turn.attempt, input });
+      const recorded = journal.proposal;
+      // A refused proposal is judged again when it is submitted again: what refused it may have changed.
+      if (
+        recorded !== undefined &&
+        recorded.state !== 'refused' &&
+        recorded.requestDigest === requestDigest &&
+        isDeepStrictEqual(recorded.changes, changes) &&
+        isDeepStrictEqual(recorded.actor, turn.actor)
+      ) {
+        const replayed = await workflow.store.read(turn.subject.specId);
 
-    if (recorded?.state === 'finalized') {
-      mismatch(
-        `The attempt ${turn.step}#${String(turn.attempt)} was finalized with another proposal.`,
+        return {
+          kind: 'replayed' as const,
+          proposal: recorded,
+          ...section,
+          escalates: escalatesIn(workflow, replayed, turn, recorded.transition),
+        };
+      }
+
+      if (recorded?.state === 'finalized') {
+        mismatch(
+          `The attempt ${turn.step}#${String(turn.attempt)} was finalized with another proposal.`,
+        );
+      }
+
+      const snapshot = await workflow.store.read(turn.subject.specId);
+      const run = loadSubject(workflow.catalogue, snapshot, turn.subject).run;
+      const position = run.position;
+      if (
+        position.state !== 'active' ||
+        position.step !== turn.step ||
+        position.attempt !== turn.attempt ||
+        agentAttemptBindingOf(activeAttempt(run))?.attemptId !== turn.attemptId
+      ) {
+        mismatch(`The attempt ${turn.step}#${String(turn.attempt)} is not active any more.`);
+      }
+
+      const plan = await planFinish(
+        workflow,
+        snapshot,
+        { subject: turn.subject, step: turn.step, attempt: turn.attempt, input, actor: turn.actor },
+        { agentProposal: true },
       );
-    }
+      if (plan.kind !== 'planned') {
+        throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'An active attempt replayed a finish.');
+      }
 
-    const snapshot = await workflow.store.read(turn.subject.specId);
-    const run = loadSubject(workflow.catalogue, snapshot, turn.subject).run;
-    const position = run.position;
-    if (
-      position.state !== 'active' ||
-      position.step !== turn.step ||
-      position.attempt !== turn.attempt ||
-      agentAttemptBindingOf(activeAttempt(run))?.attemptId !== turn.attemptId
-    ) {
-      mismatch(`The attempt ${turn.step}#${String(turn.attempt)} is not active any more.`);
-    }
+      // B6 and B3: the attempt's uncommitted work must be attributable as the proposal declares it.
+      judgeAgentFinishChanges(resolved);
 
-    const plan = await planFinish(
-      workflow,
-      snapshot,
-      { subject: turn.subject, step: turn.step, attempt: turn.attempt, input, actor: turn.actor },
-      { agentProposal: true },
-    );
-    if (plan.kind !== 'planned') {
-      throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'An active attempt replayed a finish.');
-    }
+      const proposal: AgentFinishProposal = {
+        requestDigest,
+        invocationId: turn.invocationId,
+        actor: turn.actor,
+        input,
+        ...(changes !== undefined ? { changes } : {}),
+        transition: plan.transition,
+        submittedAt: isoNow(workflow),
+        state: 'pending',
+      };
+      await dependencies.journal.publish({ ...journal, proposal });
 
-    // B6 and B3: the attempt's uncommitted work must be attributable as the proposal declares it.
-    judgeAgentFinishChanges(resolved);
-
-    const proposal: AgentFinishProposal = {
-      requestDigest,
-      invocationId: turn.invocationId,
-      actor: turn.actor,
-      input,
-      ...(changes !== undefined ? { changes } : {}),
-      transition: plan.transition,
-      submittedAt: isoNow(workflow),
-      state: 'pending',
-    };
-    await dependencies.journal.publish({ ...journal, proposal });
-
-    return { kind: recorded ? ('replaced' as const) : ('recorded' as const), proposal, ...section };
-  });
+      return {
+        kind: recorded ? ('replaced' as const) : ('recorded' as const),
+        proposal,
+        ...section,
+        escalates: escalatesIn(workflow, snapshot, turn, plan.transition),
+      };
+    },
+  );
 
   return {
     kind,
@@ -183,7 +203,24 @@ export async function proposeAgentFinish(
     },
     // Outside the control lock: informational, read from the checkout as the proposal judged it.
     notices: await finishNotices(dependencies, workspaceId, resolved),
+    ...(escalates ? { escalates: true as const } : {}),
   };
+}
+
+/** Whether the transition the proposal takes escalates, read from the run's pinned definition. */
+function escalatesIn(
+  workflow: AgentAttemptDependencies['workflow'],
+  snapshot: Awaited<ReturnType<AgentAttemptDependencies['workflow']['store']['read']>>,
+  turn: ProposeAgentFinishInput['turn'],
+  transitionId: string,
+): boolean {
+  const { definition } = loadSubject(workflow.catalogue, snapshot, turn.subject);
+
+  return (
+    findStep(definition, turn.step)?.transitions.find(
+      (transition) => transition.id === transitionId,
+    )?.annotations.escalate === true
+  );
 }
 
 /**

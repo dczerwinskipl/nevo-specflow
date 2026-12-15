@@ -30,7 +30,7 @@ in `packages/specflow-engine/definitions/`.
 
 | Kind                      | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [commit] }`, ADR 0034), and on a wait step `on`.                                               |
+| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [commit] }`, ADR 0035), and on a wait step `on`.                                               |
 | `agent-archetype`         | Who works on a step: an optional agent `profile` (the repository-relative path of the profile's instructions file; refused at load when absolute, with a `..`, `.` or empty segment, a backslash, a `:` or glob characters, and resolved in the attempt's checkout at every agent start and Continue, where a missing file refuses the Turn), `instructions`, `sessionPolicy: any \| own \| fresh` (default `any`; ADR 0030), `preferredProvider`, and `providers[]` with an optional `model`, `effort` and `permissions.allow` (the provider allowlist of an agent step Turn, opaque to the Engine) each. An entry without a model means "known provider, model not chosen yet". |
 | `task-type`               | What a Task is (`description`, `useWhen`, `instructions`) and the Task `workflow` it runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `specification-archetype` | Gains an optional `execution: {workflow, taskTypes?}`. `taskTypes` defaults to `['*']`, meaning every task type is allowed. Resolved when execution starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -67,7 +67,7 @@ Validate each workflow at load. Reject the complete invalid workflow, not the re
 
 - **Graph:** unique IDs, all targets present; each step has one unconditional transition or distinct result labels.
 - **Executors:** agent-capable steps name an archetype; human-only steps do not. A `sessionGroup` is allowed on agent-capable steps only, never on a step whose archetype is `fresh`, and a group that holds a step of an `own` archetype holds no step of another archetype (ADR 0030). A transition naming `session` is invalid. `confirmation: owner` is allowed on work-step transitions only.
-- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target. Only an escalating transition of a work step may declare `work`: it lets the agent's suspension commit its unfinished work at once instead of waiting for the owner's Confirm. Only a work step of a Task workflow may declare `taskScope`.
+- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target, and on a work step a `result` (a finish takes an escalation only when it names that result, see "Finish without a result"). Only an escalating transition of a work step may declare `work`: it lets the agent's suspension commit its unfinished work at once instead of waiting for the owner's Confirm. Only a work step of a Task workflow may declare `taskScope`.
 - **Wait steps:** entered only by Engine, never as an entry/return target. Transitions select Task events (`on: tasks-finished | task-escalated`), not results. Missing `on` means `tasks-finished` for legacy definitions. Require exactly one `tasks-finished` without required feedback; allow at most one `task-escalated`, with required feedback and a work-step target. No Session reuse, result or wait-to-wait transition.
 - **Titles:** nonblank single-line titles for workflows, steps, transitions and returns. Projection carries stable ID plus `title`, `firstStepTitle`, `targetTitle` or `stepTitle` as appropriate; Task reads also display titles.
 - **Gates:** only work steps have them. IDs unique per step; `when` exists only for exit gates and names a declared result. Only `document` gates are supported; referenced `documentType` must be defined. A missing type is `reference-missing`; an invalid type definition does not invalidate an otherwise valid workflow.
@@ -135,6 +135,31 @@ of the run's latest agent attempt of a step of the group; the archetype's `sessi
 whether it may be continued. A person's attempt in between changes nothing: the group's Session is
 still read from the recorded agent attempts. A preferred Session that cannot be continued is said,
 and nothing falls back to a fresh Session on its own; the owner may still choose a new one.
+
+### Finish without a result
+
+A finish that names no result takes the step's one ordinary transition, the one transition that does
+not escalate, however many escalating transitions the step also has (owner decision, rule B). A step
+with two or more ordinary transitions, or with only escalating ones, needs the result named: a finish
+without one is `WORKFLOW_INPUT_INVALID` and lists the results. Escalation is read from the
+transition's `escalate`, never from a step, result or target name.
+
+- An escalation is never taken without its result, even when the ordinary transition cannot be taken
+  now: a finish without a result is then refused for the ordinary transition's reason (an unmet exit
+  gate is `WORKFLOW_GATE_UNSATISFIED`, open Tasks `WORKFLOW_TASKS_OPEN`).
+- A named result, escalating or not, goes through the same validation, authorization, gates and
+  owner confirmation as before.
+- A definition declares no default result, and nothing else is chosen on its own: this only decides
+  which transition a finish without a result takes.
+- One Engine function (`transitionWithoutResult`) decides it for every finish: the owner's, an agent's
+  proposal and a held finish's confirmation. The action projection and the agent's step context mark
+  that transition `withoutResult` and every escalating one `escalates`, so the CLI, the API, the
+  broker and the UI show the same rule; the agent brief says which result a bare finish takes and that
+  an escalation is taken only by naming it.
+
+For the shipped Task workflows this means `implement` finishes without `--result` as before (it
+takes `implemented`, result `done`), and its escalating `needs-spec-change` is taken only when named.
+`review` (`pass`, `fail` and the escalating `needs-spec-change`) still needs its result.
 
 ### Idempotent finish
 

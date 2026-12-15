@@ -1,5 +1,6 @@
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { TaskType, TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
+import { transitionWithoutResult } from '../definitions/finish-result';
 import {
   handoffOf,
   type ExecutorClass,
@@ -45,6 +46,13 @@ export interface TransitionDescription {
   /** The title of the target step (a step target only), so surfaces never show a bare id. */
   readonly targetTitle?: string;
   readonly feedback: 'required' | 'optional';
+  /** The finish takes this transition when it names no result (`transitionWithoutResult`). */
+  readonly withoutResult?: true;
+  /**
+   * An escalating Task transition: the finish suspends the Task and escalates to its
+   * Specification instead of moving on; it is taken only when its result is named.
+   */
+  readonly escalates?: true;
 }
 
 export function describeStep(step: WorkflowStep): StepDescription {
@@ -71,6 +79,8 @@ export function describeTransitions(
   definition: Pick<WorkflowDefinition, 'steps'>,
   step: WorkflowStep,
 ): TransitionDescription[] {
+  const implicit = transitionWithoutResult(step);
+
   return step.transitions.map((transition) => {
     const goal = transition.target.kind === 'step' ? transition.target.step : undefined;
     const target = definition.steps.find((candidate) => candidate.id === goal);
@@ -82,6 +92,8 @@ export function describeTransitions(
       target: transition.target,
       ...(target ? { targetTitle: target.title } : {}),
       feedback: transition.feedback,
+      ...(transition === implicit ? { withoutResult: true as const } : {}),
+      ...(transition.annotations.escalate ? { escalates: true as const } : {}),
     };
   });
 }

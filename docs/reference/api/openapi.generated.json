@@ -7884,6 +7884,18 @@
                                   ]
                                 }
                               ]
+                            },
+                            "withoutResult": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
+                            "escalates": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             }
                           }
                         },
@@ -8605,6 +8617,18 @@
                                       "optional"
                                     ]
                                   }
+                                ]
+                              },
+                              "withoutResult": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "escalates": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
                                 ]
                               }
                             }
@@ -11901,6 +11925,18 @@
                                     "optional"
                                   ]
                                 }
+                              ]
+                            },
+                            "withoutResult": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
+                            "escalates": {
+                              "type": "boolean",
+                              "enum": [
+                                true
                               ]
                             }
                           }
@@ -18158,6 +18194,18 @@
                               "optional"
                             ]
                           }
+                        ]
+                      },
+                      "withoutResult": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "escalates": {
+                        "type": "boolean",
+                        "enum": [
+                          true
                         ]
                       }
                     }

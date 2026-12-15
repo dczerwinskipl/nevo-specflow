@@ -220,8 +220,11 @@ export function actionLines(projection: ActionProjection): string[] {
     for (const transition of finish.transitions) {
       lines.push(
         `Action: finish "${finish.step}" attempt ${finish.attempt}` +
-          (transition.result !== undefined ? ` --result ${transition.result}` : '') +
-          ` (${transition.id}${transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''}` +
+          (transition.result !== undefined && !transition.withoutResult
+            ? ` --result ${transition.result}`
+            : '') +
+          ` (${transition.id}${transition.escalates ? ', escalates to the Specification' : transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''}` +
+          `${transition.withoutResult && transition.result !== undefined ? `, or --result ${transition.result}` : ''}` +
           `${transition.feedback === 'required' ? ', feedback required' : ''}` +
           `${transition.unavailable ? `, unavailable: ${transition.unavailable}` : ''})`,
       );
@@ -356,8 +359,8 @@ export function startLines(result: StartResult): string[] {
   ];
   for (const transition of context.finish.transitions) {
     lines.push(
-      `Finish with: ${transition.result !== undefined ? `--result ${transition.result}` : '(no result)'}` +
-        ` -> ${transition.id}${transition.targetTitle !== undefined ? ` (to ${transition.targetTitle})` : ''}` +
+      `Finish with: ${transition.result === undefined ? '(no result)' : transition.withoutResult ? `(no result) or --result ${transition.result}` : `--result ${transition.result}`}` +
+        ` -> ${transition.id}${transition.escalates ? ' (escalates to the Specification)' : transition.targetTitle !== undefined ? ` (to ${transition.targetTitle})` : ''}` +
         `${transition.feedback === 'required' ? ' (feedback required)' : ''}`,
     );
   }
@@ -589,7 +592,9 @@ export function proposalLines(result: FinishProposalResult): string[] {
           `Changed files outside SpecFlow (${changes.source}): none; only SpecFlow's own files are committed.`,
         ]
       : [
-          `Changed files outside SpecFlow (${changes.source}), committed with this attempt:`,
+          result.escalates
+            ? `Changed files outside SpecFlow (${changes.source}), not committed now:`
+            : `Changed files outside SpecFlow (${changes.source}), committed with this attempt:`,
           ...shown.map((path) => `- ${path}`),
           ...(more > 0 ? [`- and ${String(more)} more (see --json)`] : []),
         ];
@@ -598,7 +603,17 @@ export function proposalLines(result: FinishProposalResult): string[] {
     `Proposal ${result.kind}: ${result.transition}.`,
     ...files,
     ...result.notices.map((notice) => `Note: ${notice.message}`),
-    'It is applied once this Turn ends; until then finishing again replaces it. Stop now, unless you change something and finish again.',
+    ...(result.escalates
+      ? [
+          'This result escalates: once this Turn ends the Task is suspended and escalated to the Specification instead of moving on.',
+          changes.gitEnabled && changes.paths.length > 0
+            ? 'With these changes nothing is committed yet: the step waits for the owner, who confirms the suspension (the work is then committed as work in progress) or rejects it (this same attempt then continues with the reason the owner gave).'
+            : 'Without changed files the suspension takes effect when this Turn ends.',
+          'Until then finishing again replaces it. Stop now, unless you change something and finish again.',
+        ]
+      : [
+          'It is applied once this Turn ends; until then finishing again replaces it. Stop now, unless you change something and finish again.',
+        ]),
   ];
 }
 

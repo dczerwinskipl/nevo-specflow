@@ -275,7 +275,7 @@ written; nothing else applies. The attempt commit runs now, as for a finished at
 ### Held suspension
 
 An agent's escalating finish of a Task step (a suspension, `escalate: true`) that leaves uncommitted
-work is held for the owner inside the open attempt ([ADR 0034](../decisions/0034-held-suspension-of-an-agent-attempt.md)):
+work is held for the owner inside the open attempt ([ADR 0035](../decisions/0035-held-suspension-of-an-agent-attempt.md)):
 
 - **When.** A Task subject, Git on, and the attempt has work: declared files, or ledger entries of
   its Turns other than SpecFlow's own records. Without work (or with Git off) the escalation is

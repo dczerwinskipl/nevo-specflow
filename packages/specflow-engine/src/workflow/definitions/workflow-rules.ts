@@ -56,6 +56,16 @@ function transitionIssues(
       );
     }
 
+    // Rule B never takes an escalation without its result: it is chosen only by naming it.
+    if (escalate && step.kind === 'work' && transition.result === undefined) {
+      issues.push(
+        invalid(
+          `${location}/result`,
+          'An escalating transition of a work step declares a `result`: a finish takes it only when that result is named.',
+        ),
+      );
+    }
+
     // The escalated Task waits on hold at the target step, with the feedback as its reason.
     if (escalate && (transition.feedback !== 'required' || transition.target.kind !== 'step')) {
       issues.push(

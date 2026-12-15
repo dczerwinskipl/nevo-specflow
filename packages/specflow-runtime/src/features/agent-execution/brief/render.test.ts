@@ -476,6 +476,59 @@ describe('agent brief', () => {
     expect(brief).toContain('SpecFlow takes the files you changed outside SpecFlow itself');
     expect(brief).toContain('an explicit list must match the changed files exactly');
   });
+
+  it('tells the agent the result taken without --result and that an escalation is named', () => {
+    const context = {
+      ...base,
+      subject: { specId: 'S1', taskId: 'api' },
+      agent,
+      finish: {
+        transitions: [
+          {
+            id: 'implemented',
+            result: 'done',
+            label: 'Implemented',
+            target: { kind: 'step', step: 'review' },
+            targetTitle: 'Review',
+            feedback: 'optional',
+            withoutResult: true,
+          },
+          {
+            id: 'blocked-by-specification',
+            result: 'needs-spec-change',
+            label: 'The Specification needs a change',
+            target: { kind: 'step', step: 'implement' },
+            targetTitle: 'Implement',
+            feedback: 'required',
+            escalates: true,
+          },
+        ],
+      },
+    } as unknown as StepContext;
+    const attemptScope = deriveAgentScope({
+      kind: 'attempt',
+      specId: 'S1',
+      attemptId: '00000000-0000-4000-8000-000000000002',
+      step: 'implement',
+      attempt: 1,
+      producesTasks: false,
+      taskScopeEditable: false,
+    });
+    const brief = renderAgentBrief({ context, scope: attemptScope });
+
+    expect(brief).toContain('Finish without `--result` to take "Implemented".');
+    expect(brief).toContain(
+      '- --result done "Implemented" (transition implemented): goes to Review; feedback optional; also taken when you finish without `--result`.',
+    );
+    // Read from the transition model, not from where its target points.
+    expect(brief).toContain(
+      '- --result needs-spec-change "The Specification needs a change" (transition blocked-by-specification): suspends this Task and escalates to the Specification; feedback required.',
+    );
+    expect(brief).toContain('An escalating result is taken only when you name it with `--result`.');
+    expect(brief).toContain('nothing is committed yet');
+    expect(brief).toContain('after a Reject this same attempt continues');
+    expect(brief).toContain('An escalating result is committed only if the owner confirms');
+  });
 });
 
 describe('agent brief: what the agent would otherwise search for', () => {

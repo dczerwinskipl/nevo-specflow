@@ -1241,7 +1241,7 @@ Confirm and Reject in its notice, with a preview of the result
 
 An agent that suspends a Task's step (an escalating result such as "The Specification needs a
 change") with unfinished work does not end its attempt: the suspension waits for the owner
-([ADR 0034](../../../architecture/decisions/0034-held-suspension-of-an-agent-attempt.md)). Without
+([ADR 0035](../../../architecture/decisions/0035-held-suspension-of-an-agent-attempt.md)). Without
 unfinished work it takes effect at once, as any finish.
 
 - The agent-work row reads "Ready for your confirmation" with **Confirm and suspend** (main) and
@@ -1257,6 +1257,9 @@ unfinished work it takes effect at once, as any finish.
   (main; Enter sends it). Reject and continue starts the same attempt's next Turn once the Reject
   went through; when that start is refused, the block shows why and the attempt can be continued
   later.
+- From the CLI, `workflow actions` shows the held suspension and `workflow confirm` and
+  `workflow reject` decide it. The CLI cannot stop a running agent Turn (`workflow stop`); that is a
+  known limitation, followed up in #377.
 - The agent's Session shows the same decision in its notice: the step, the proposal, **Confirm and
   suspend** and **Reject**, with "What Confirm and Reject do" as its details. The Composer waits.
 - Elsewhere in the checkout a start waits with "Waiting for your decision on an agent's suspension";

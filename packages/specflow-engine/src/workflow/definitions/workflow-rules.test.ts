@@ -331,6 +331,25 @@ describe('checkWorkflow', () => {
         ]),
       '/steps/1/transitions/0/escalate',
     ],
+    [
+      // Rule B never takes an escalation without its result, so it must have one to be taken.
+      'an escalation of a work step without a result',
+      () =>
+        withSteps([
+          {
+            ...implement,
+            transitions: [
+              annotated(
+                implement.transitions[0]!,
+                { escalate: true },
+                { feedback: 'required', target: { kind: 'step', step: 'implement' } },
+              ),
+            ],
+          },
+          review,
+        ]),
+      '/steps/0/transitions/0/result',
+    ],
   ])('rejects %s', (_name, build, location) => {
     expect(checkWorkflow(build()).map((issue) => issue.location)).toContain(location);
   });

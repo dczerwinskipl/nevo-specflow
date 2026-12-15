@@ -226,8 +226,10 @@ export function useHeldAttemptCommit(
   }
 
   const title = stepTitle(hold);
+  // A discard's snapshot waits (ADR 0037): its retry discards again, so the note says so.
+  const discard = hold.action === 'work-snapshot' ? { discard: true as const } : {};
   if (hold.reason === 'attempt-commit-pending') {
-    return { hold, view: { state: 'pending', stepTitle: title, waits: 'workflow' } };
+    return { hold, view: { state: 'pending', stepTitle: title, waits: 'workflow', ...discard } };
   }
 
   const item = history.data?.items.find(
@@ -246,5 +248,7 @@ export function useHeldAttemptCommit(
     ...(branch ? { branch } : {}),
   });
 
-  return view ? { hold, view } : undefined;
+  return view
+    ? { hold, view: view.state === 'failed' ? { ...view, ...discard } : view }
+    : undefined;
 }

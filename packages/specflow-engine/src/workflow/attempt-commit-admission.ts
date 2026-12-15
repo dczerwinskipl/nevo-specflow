@@ -2,6 +2,8 @@ import type { SpecFlowEngine } from '../application';
 import { resolveSpecification } from '../specs/discovery';
 import {
   attemptCommitState,
+  attemptHoldRemedy,
+  attemptOperationOf,
   namedAttempt,
   NO_ATTEMPT_COMMIT_HOLDS,
   type AttemptCommitHolds,
@@ -121,12 +123,13 @@ export async function specificationAttemptCommitWait(
 export function attemptCommitRequired(wait: SpecificationAttemptCommitWait): WorkflowError {
   const named = namedAttempt(wait);
   const state = attemptCommitState(wait);
+  const operation = attemptOperationOf(wait);
 
   return new WorkflowError(
     'WORKFLOW_ATTEMPT_COMMIT_REQUIRED',
-    `The commit of the agent's work in ${named} ${state}. Nothing of this Specification's workflow ` +
-      'can change until it is committed, so that the agent and you never share an uncommitted file: ' +
-      'retry the commit of that attempt, then try again.',
+    `The ${operation} of the agent's work in ${named} ${state}. Nothing of this Specification's ` +
+      `workflow can change until it is ${operation === 'discard' ? 'discarded' : 'committed'}, so that ` +
+      `the agent and you never share an uncommitted file: ${attemptHoldRemedy(wait)}.`,
   );
 }
 

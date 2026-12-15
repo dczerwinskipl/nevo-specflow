@@ -19091,6 +19091,22 @@
               },
               "stepTitle": {
                 "type": "string"
+              },
+              "action": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "work-snapshot"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "attempt-commit"
+                    ]
+                  }
+                ]
               }
             },
             "additionalProperties": false

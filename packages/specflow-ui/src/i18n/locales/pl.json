@@ -3761,7 +3761,17 @@
       "stalledWorkflow": "Commit się nie zakończył. Jeśli nie zakończy się sam, ponowienie commita wykona go teraz.",
       "stepOfTask": "{{step}} zadania {{task}}",
       "retry": "Ponów commit",
-      "retrying": "Ponawianie…"
+      "retrying": "Ponawianie…",
+      "retryDiscard": "Ponów porzucenie",
+      "pendingDiscard": "SpecFlow porzuca pracę agenta w kroku {{step}}…",
+      "failedDiscard": "<strong>Porzucenie pracy agenta w kroku {{step}} się nie udało: {{reason}} (<code>{{code}}</code>).</strong>",
+      "staysDiscard_one": "Jej plik pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_few": "Jej {{count}} pliki pozostają bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_many": "Jej {{count}} plików pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_other": "Jej {{count}} pliku pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "blocksWorkflowDiscard": "Dopóki praca nie zostanie porzucona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom z agentem czekają na to.",
+      "blocksWorkflowFailedDiscard": "Dopóki praca nie zostanie porzucona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom z agentem czekają na to. Usuń przyczynę, a potem ponów porzucenie.",
+      "stalledDiscard": "Porzucenie się nie zakończyło. Jeśli nie zakończy się samo, „Ponów porzucenie” wykona je teraz."
     },
     "checkoutHold": {
       "session": "Sesja:",

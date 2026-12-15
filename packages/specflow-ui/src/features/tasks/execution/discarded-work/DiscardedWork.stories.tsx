@@ -205,6 +205,22 @@ export const DiscardedAfterSwitch: Story = {
   },
 };
 
+/**
+ * The discard of the held work failed (its snapshot): the notice says the discard failed and offers
+ * Retry discard, never Retry commit; nothing of the workflow can change until it is discarded.
+ */
+export const HeldDiscardFailed: Story = {
+  args: { scenario: 'finished-commit-failed', work: { finishedDiscard: true } },
+  play: async ({ canvasElement }) => {
+    const now = await findNowBlock(canvasElement);
+    const alert = await within(now).findByRole('alert', {}, wait);
+    await expect(within(alert).getByText(/Discarding the agent’s work of/)).toBeVisible();
+    await expect(within(alert).getByRole('button', { name: 'Retry discard' })).toBeVisible();
+    await expect(within(alert).queryByRole('button', { name: 'Retry commit' })).toBeNull();
+    await expect(within(now).getByRole('button', { name: 'Run with agent' })).toBeDisabled();
+  },
+};
+
 /** Restore was asked for: the files come back when the step next starts, before the agent runs. */
 export const RestoreRequested: Story = {
   args: {

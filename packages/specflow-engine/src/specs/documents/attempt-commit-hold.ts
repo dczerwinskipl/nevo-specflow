@@ -6,6 +6,7 @@ import type { SpecFlowEngine } from '../../application';
 import {
   attemptCommitState,
   attemptHoldRemedy,
+  attemptOperationOf,
   namedAttempt,
   NO_ATTEMPT_COMMIT_HOLDS,
   type AttemptCommitHolds,
@@ -57,17 +58,18 @@ export function attemptCommitHeld(
       continue;
     }
 
+    const operation = attemptOperationOf(hold.wait);
     const lead =
-      `The agent's work in ${namedAttempt(hold.wait)} is not committed yet (its commit ` +
-      `${attemptCommitState(hold.wait)}), and these files are part of it.`;
+      `The agent's work in ${namedAttempt(hold.wait)} is not ${operation === 'discard' ? 'discarded' : 'committed'} ` +
+      `yet (its ${operation} ${attemptCommitState(hold.wait)}), and these files are part of it.`;
 
     return documentChangeError(
       'attempt-commit',
       use === 'change'
-        ? `${lead} They cannot change until that commit ran, so that the agent and you never ` +
+        ? `${lead} They cannot change until that ${operation} ran, so that the agent and you never ` +
             `share an uncommitted file: ${attemptHoldRemedy(hold.wait)}. Other ` +
             'documents can still be changed.'
-        : `${lead} Only that attempt's own commit takes them, so that all of the agent's work ` +
+        : `${lead} Only that attempt's own ${operation} takes them, so that all of the agent's work ` +
             `stays in it: ${attemptHoldRemedy(hold.wait).replace(/, then try again$/u, '')}, then commit the rest.`,
       { paths: [...new Set(held)].sort().slice(0, ERROR_DETAIL_PATHS_MAX) },
     );

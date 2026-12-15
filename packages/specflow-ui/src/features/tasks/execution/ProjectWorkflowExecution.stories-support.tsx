@@ -808,6 +808,7 @@ function services(
             : scenario === 'finished-commit-pending'
               ? { reason: 'attempt-commit-pending' }
               : undefined,
+          work.finishedDiscard === true ? 'work-snapshot' : undefined,
         )
       : attemptOf()
         ? agentAttemptProjection(attemptOf()!)
@@ -1493,6 +1494,8 @@ export interface StoryWork {
   readonly switchDiscard?: WorkDiscardOption;
   readonly discarded?: readonly DiscardedWork[];
   readonly interruptedDiscard?: boolean;
+  /** The finished attempt's waiting post action is a discard's snapshot (Retry discard). */
+  readonly finishedDiscard?: boolean;
 }
 
 export function WorkflowExecutionFixture({

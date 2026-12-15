@@ -540,12 +540,16 @@ export function attemptCommitWaitOf(journal: AgentAttemptJournal): AttemptCommit
   }
 
   if (action.state === 'pending') {
-    return { reason: 'attempt-commit-pending' };
+    return { reason: 'attempt-commit-pending', action: action.kind };
   }
 
   const code = action.outcomes?.find((outcome) => outcome.status === 'failed')?.code;
 
-  return { reason: 'attempt-commit-failed', ...(code !== undefined ? { code } : {}) };
+  return {
+    reason: 'attempt-commit-failed',
+    ...(code !== undefined ? { code } : {}),
+    action: action.kind,
+  };
 }
 
 /**

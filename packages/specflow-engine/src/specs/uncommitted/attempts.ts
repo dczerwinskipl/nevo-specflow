@@ -25,6 +25,11 @@ import { foldPathKey } from '../document-rules/document-paths';
 export interface AttemptCommitWait {
   readonly reason: 'attempt-commit-pending' | 'attempt-commit-failed' | 'held-suspension';
   readonly code?: string;
+  /**
+   * The post action that waits (pending or failed): a discard's `work-snapshot` (ADR 0037; its retry
+   * discards again) before the `attempt-commit`. Absent for `held-suspension`.
+   */
+  readonly action?: 'work-snapshot' | 'attempt-commit';
 }
 
 /**
@@ -57,11 +62,21 @@ export interface HeldSuspensionFacts {
   readonly heldAt: string;
 }
 
-/** What resolves a hold, as a refusal says it: Retry commit, or the owner's decision on a suspension. */
-export function attemptHoldRemedy(wait: Pick<SpecificationAttemptCommitWait, 'reason'>): string {
+/**
+ * What resolves a hold, as a refusal says it: Retry commit (Retry discard while a discard's
+ * `work-snapshot` waits), or the owner's decision on a suspension.
+ */
+export function attemptHoldRemedy(
+  wait: Pick<SpecificationAttemptCommitWait, 'reason' | 'action'>,
+): string {
   return wait.reason === 'held-suspension'
     ? "confirm the agent's suspension (its work is committed as work in progress) or reject it, then try again"
-    : 'retry the commit of that attempt, then try again';
+    : `retry the ${attemptOperationOf(wait)} of that attempt, then try again`;
+}
+
+/** The waiting operation as a refusal names it: the discard (`work-snapshot`) or the commit. */
+export function attemptOperationOf(wait: Pick<AttemptCommitWait, 'action'>): string {
+  return wait.action === 'work-snapshot' ? 'discard' : 'commit';
 }
 
 /** The attempt as a refusal names it: `Requirements (requirements#1 of Task api)`. */

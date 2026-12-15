@@ -923,6 +923,34 @@ describe('the commit of a finished attempt', () => {
     );
   });
 
+  it('offers Retry discard, never Retry commit, while a discard of held work failed', async () => {
+    const retry = vi.fn(never);
+    renderNow(
+      'working',
+      { retryAttemptCommit: retry, history: history({ state: 'failed', code: 'COMMIT_BLOCKED' }) },
+      {
+        projection: finishedAttemptProjection(
+          { reason: 'attempt-commit-failed', code: 'COMMIT_BLOCKED' },
+          'work-snapshot',
+        ),
+      },
+    );
+
+    const note = await screen.findByRole('alert');
+    expect(note.textContent).toContain('Discarding the agent’s work of Implementation failed');
+    expect(note.textContent).toContain('Fix the cause, then Retry discard.');
+    expect(note.textContent).not.toContain('commit');
+    expect(within(note).queryByRole('button', { name: 'Retry commit' })).toBeNull();
+    fireEvent.click(within(note).getByRole('button', { name: 'Retry discard' }));
+
+    await waitFor(() =>
+      expect(retry).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        { step: 'implement', attempt: 2 },
+      ),
+    );
+  });
+
   it('says the commit is being made, and offers Retry commit once it stalls', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

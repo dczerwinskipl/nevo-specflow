@@ -3761,7 +3761,17 @@
       "stalledWorkflow": "The commit has not finished. If it does not finish by itself, Retry commit makes it now.",
       "stepOfTask": "{{step}} of task {{task}}",
       "retry": "Retry commit",
-      "retrying": "Retrying…"
+      "retrying": "Retrying…",
+      "retryDiscard": "Retry discard",
+      "pendingDiscard": "SpecFlow is discarding the agent’s work of {{step}}…",
+      "failedDiscard": "<strong>Discarding the agent’s work of {{step}} failed: {{reason}} (<code>{{code}}</code>).</strong>",
+      "staysDiscard_one": "Its file stays as it was until the discard is done.",
+      "staysDiscard_few": "Its {{count}} files stay as they were until the discard is done.",
+      "staysDiscard_many": "Its {{count}} files stay as they were until the discard is done.",
+      "staysDiscard_other": "Its {{count}} files stay as they were until the discard is done.",
+      "blocksWorkflowDiscard": "Until it is discarded, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it.",
+      "blocksWorkflowFailedDiscard": "Until it is discarded, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it. Fix the cause, then Retry discard.",
+      "stalledDiscard": "The discard has not finished. If it does not finish by itself, Retry discard runs it now."
     },
     "checkoutHold": {
       "session": "Session:",

@@ -1336,6 +1336,11 @@ export const AttemptCommitHoldSchema = Type.Object(
     attempt: Type.Integer({ minimum: 1 }),
     /** The step's title when the attempt finished (display text). */
     stepTitle: Type.String(),
+    /**
+     * The post action that waits: a discard's `work-snapshot` (ADR 0037; Retry discard) before the
+     * `attempt-commit` (Retry commit).
+     */
+    action: Type.Optional(literals(['work-snapshot', 'attempt-commit'] as const)),
   },
   { additionalProperties: false },
 );

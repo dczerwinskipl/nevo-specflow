@@ -390,6 +390,8 @@ export function finishedAttemptProjection(
   hold?:
     | { readonly reason: 'attempt-commit-pending' }
     | { readonly reason: 'attempt-commit-failed'; readonly code: string },
+  /** The post action that waits: `work-snapshot` is a discard's (Retry discard). */
+  action?: 'work-snapshot' | 'attempt-commit',
 ): WorkflowActionProjection {
   const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.review });
   // While the commit waits, the Engine shows every action that writes unavailable and names the
@@ -398,6 +400,7 @@ export function finishedAttemptProjection(
     ? {
         attemptCommit: {
           ...hold,
+          ...(action !== undefined ? { action } : {}),
           attemptId: ATTEMPT_ID,
           subject: { specId: SPEC, taskId: TASK },
           step: 'implement',

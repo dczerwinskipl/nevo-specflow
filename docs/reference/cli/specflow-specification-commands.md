@@ -271,6 +271,7 @@ run. Every command accepts `--project-root <path>` and `--json`.
 | `workflow return <spec-id> [--task <task-id>] --step <id> [--reason <text>]`                                                                                                                                        | `returnToStep`; during an agent Turn that may still run, a return request (`return-requested`)                                                                                                                                                                                                                                                                                                                                |
 | `workflow retry-commit <spec-id> [--task <task-id>] --step <id> --attempt <n>`                                                                                                                                      | `retryAgentAttemptCommit`: the failed or pending commit of a finished agent attempt, or a confirmation's owner commit                                                                                                                                                                                                                                                                                                         |
 | `workflow take-over <spec-id> [--task <task-id>] --step <id> --attempt <n>`                                                                                                                                         | `takeOverAgentAttempt`: end the stopped agent attempt `taken-over` and start yours; commits nothing                                                                                                                                                                                                                                                                                                                           |
+| `workflow interrupt <spec-id> [--task <task-id>] --step <id> --attempt <n> --work none\|commit --interrupts-digest <digest> [--request-id <uuid>]`                                                                  | `interruptAgentAttempt` (ADR 0037): end the agent attempt whose last Turn is settled as `interrupted`; the step rests ready and `--work commit` commits its work as work in progress. Take `--work` and the digest from `workflow actions`; prints its request id on stderr first                                                                                                                                             |
 | `specs abandon <spec-id> --reason <text> --yes`                                                                                                                                                                     | `abandonSpecification`                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 - **Actor.** The CLI builds the actor itself: the owner `{class: human, actorId: local:<os-user>, trust: local}`,
@@ -298,7 +299,8 @@ run. Every command accepts `--project-root <path>` and `--json`.
 - **Agent attempts.** An agent step is started, continued and stopped from the UI or HTTP
   (`.../workflow/agent-execution`), not from the CLI. The owner's CLI commands for it are
   `workflow take-over` (once the agent's process is proven ended; while it may still run
-  `WORKFLOW_SPECIFICATION_BUSY`), `workflow retry-commit` (the remedy Close and `workflow actions`
+  `WORKFLOW_SPECIFICATION_BUSY`), `workflow interrupt` (the same precondition; the next attempt
+  continues the step in a new Session), `workflow retry-commit` (the remedy Close and `workflow actions`
   name for an attempt whose commit failed or stays pending), `workflow return` (while the agent's Turn may still run
   it records the request and prints `Return requested: ...`; the step returns once the agent's
   process is proven stopped, and the offline CLI stops nothing, so stop the Turn from the UI) and
@@ -314,7 +316,7 @@ run. Every command accepts `--project-root <path>` and `--json`.
   the request id of a document write is `--operation-id` when given, else (and for Task drafts and the
   finish) derived from the command, so a repeat replays.
   Every other command is refused with `AGENT_SCOPE_REFUSED` before an Engine is opened, the owner
-  commands included (`workflow start|return|confirm|reject|retry-commit|take-over|reevaluate-wait`,
+  commands included (`workflow start|return|confirm|reject|retry-commit|take-over|interrupt|reevaluate-wait`,
   `tasks status`, `specs close|abandon|create`, `commit`, `definitions install`). An agent's
   `tasks edit|remove` and `specs documents add|save|classify --task <id>` change only the draft
   Tasks its producing step drafted (in any attempt); an approved or started Task is refused with the

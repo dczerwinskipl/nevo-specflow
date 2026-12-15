@@ -7,7 +7,8 @@ scope: specflow
 areas: [runtime, workflow, ai, security, cli]
 tags: [agent-execution, broker, capability, claims, finalize, recovery, redaction, permissions]
 read_when:
-  - changing how an agent runs a workflow step (Run with agent), Continue, Stop, Return or Take over
+  - changing how an agent runs a workflow step (Run with agent), Continue, Stop, Return, Take over or
+    Interrupt
   - changing the agent broker, the invocation capability or what an agent Turn may write
   - adding a product CLI command (it must be placed as a read, a brokered write or refused)
   - changing the finalize, the attempt commit or the recovery of an agent attempt
@@ -327,7 +328,7 @@ set, every command is placed before its action runs:
   `tasks create|edit|remove`, `workflow finish` (optionally `--changed <path>` or `--no-changes`;
   without either SpecFlow takes the changed files it detects), sent to the broker;
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
-  commands `workflow confirm|reject|retry-commit|take-over|return|start`, `tasks status`,
+  commands `workflow confirm|reject|retry-commit|take-over|interrupt|return|start`, `tasks status`,
   `specs close|abandon` and `commit`. A table test requires every registered command to be in
   exactly one of `READS`, `BROKERED`, `READ_ONLY_FORMS` and `REFUSED`, so a new command is closed to
   agents until it is placed.
@@ -350,7 +351,7 @@ for a `content: non-baseline` gate, that a Task only the `--tasks-file` creates 
 
 **Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
 `header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
-`previous-attempt`, `task-context`,
+`previous-attempt`, `continuation`, `task-context`,
 `documents`, `document-registration`, `task-types`, `tasks`, `notes`, `notes-handling`,
 `decision-requests`,
 `repository-instructions`,
@@ -426,6 +427,16 @@ records alone (`operations/prior-work.ts`, no stored data of its own); the brief
 - `previous-attempt` (attempt 2 or later): the step's own last finished attempt in this run, with
   its feedback and commit, so a retry in a fresh Session knows its earlier work (left out when the
   handoff is that very attempt).
+- `continuation` (an attempt after attempts of its step the owner interrupted, ADR 0037): the facts
+  from records (who, when, its work-in-progress commit with up to 30 files, or that it left no work;
+  that no build or test result is recorded; older interrupted attempts one line each and their
+  count), then the previous agent's claims fenced as untrusted (its refused proposal and feedback;
+  left out for an archetype whose `sessionPolicy` is `own` or `fresh`, which is told to judge the
+  work itself), the owner messages it never read as context only (at most 5), the uncertainties
+  and how to read more. Each part has a budget, so the section stays within about 6 KiB. The end
+  cause of its last Turn is not stated yet.
+- A finished prior attempt after interrupted attempts of its step (`interruptedBefore`) adds, in
+  `handoff` and `previous-attempt`, that the step's work spans their work-in-progress commits too.
 - In `handoff`: who handed over (`handoffAttempt`) and, for an agent attempt, its commit, so a
   reviewer knows which code state the implementer's feedback describes (the sha only; nothing is
   verified, #254); then the earlier handoffs a pass-through record did not supersede
@@ -561,18 +572,20 @@ same manual commit from its journal; an owner's retry is a new run id. With Git 
 All are owner routes (`spec.manage`) or the offline CLI's `local:<os-user>`; an agent Turn cannot
 call them (the CLI refuses them inside a Turn, and the broker has no such operation).
 
-| Action                   | Route / CLI                                                                  | Effect                                                                                                                                                                                         |
-| ------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Run with agent, Continue | `POST .../workflow/agent-execution` (no CLI)                                 | A new attempt of `expected.step`, or a new Turn of the active agent attempt (`expected.attempt`) in its own Session.                                                                           |
-| Check                    | `GET .../workflow/agent-execution/check`                                     | The agent option with every reason a start would refuse with, baseline included.                                                                                                               |
-| Stop                     | `POST .../workflow/agent-execution/stop`                                     | Cancels the Turn; the claim stays held until the process is proven stopped, then the finalize records `turn-ended`.                                                                            |
-| Return                   | `POST .../workflow/return`, `workflow return`                                | No Turn may run: returns now. A Turn may still run: records the request (`return-requested`) and stops the Turn; the finalize applies it.                                                      |
-| Take over                | `POST .../workflow/agent-execution/take-over`, `workflow take-over`          | Once the last Turn's claim is settled: the attempt ends `taken-over`, the owner's attempt starts. Commits nothing. While it may run: `WORKFLOW_SPECIFICATION_BUSY`.                            |
-| Confirm, Reject          | `POST .../workflow/confirmation/confirm\|reject`, `workflow confirm\|reject` | Decide a result that waits (`awaiting-confirmation`); with Git on, both only once the attempt commit ran; see [owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation). |
-| Retry commit             | `POST .../workflow/attempt-commit/retry`, `workflow retry-commit`            | Runs a failed or pending attempt commit (not while it runs); for a confirmed attempt whose commit ran, the confirmation's owner commit.                                                        |
+| Action                   | Route / CLI                                                                  | Effect                                                                                                                                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run with agent, Continue | `POST .../workflow/agent-execution` (no CLI)                                 | A new attempt of `expected.step`, or a new Turn of the active agent attempt (`expected.attempt`) in its own Session.                                                                                          |
+| Check                    | `GET .../workflow/agent-execution/check`                                     | The agent option with every reason a start would refuse with, baseline included.                                                                                                                              |
+| Stop                     | `POST .../workflow/agent-execution/stop`                                     | Cancels the Turn; the claim stays held until the process is proven stopped, then the finalize records `turn-ended`.                                                                                           |
+| Return                   | `POST .../workflow/return`, `workflow return`                                | No Turn may run: returns now. A Turn may still run: records the request (`return-requested`) and stops the Turn; the finalize applies it.                                                                     |
+| Take over                | `POST .../workflow/agent-execution/take-over`, `workflow take-over`          | Once the last Turn's claim is settled: the attempt ends `taken-over`, the owner's attempt starts. Commits nothing. While it may run: `WORKFLOW_SPECIFICATION_BUSY`.                                           |
+| Interrupt                | `POST .../workflow/agent-execution/interrupt`, `workflow interrupt`          | Once the last Turn is settled: the attempt ends `interrupted`, the run rests ready at the step, its work is committed as work in progress; see [interrupt](../workflow/workflow-agent-attempts.md#interrupt). |
+| Interrupt check          | `GET .../workflow/agent-execution/interrupt/check?step&attempt`              | Whether the interrupt runs now (the checkout read; the paths it commits and its digest, or the refusal with its paths) and the next attempt's agent option (`successor`).                                     |
+| Confirm, Reject          | `POST .../workflow/confirmation/confirm\|reject`, `workflow confirm\|reject` | Decide a result that waits (`awaiting-confirmation`); with Git on, both only once the attempt commit ran; see [owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation).                |
+| Retry commit             | `POST .../workflow/attempt-commit/retry`, `workflow retry-commit`            | Runs a failed or pending attempt commit (not while it runs); for a confirmed attempt whose commit ran, the confirmation's owner commit.                                                                       |
 
 The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing`,
-proposal, `continue`, `returnRequest`, `takeOver`, `work`) and `GET .../workflow/history` (each agent
+proposal, `continue`, `returnRequest`, `takeOver`, `interrupt`, `work`) and `GET .../workflow/history` (each agent
 attempt's step events and the work it left, partial work never rolled back) are what the UI shows.
 `session-missing` is an attempt whose fresh Session was never created; Continue creates it. An `ended`
 Turn carries `turn.end`, why it ended, read from the Session store's record of that Turn (outcome,
@@ -580,6 +593,11 @@ error code and reason; never the Engine journal or error text); the Specificatio
 repeats it as `stop`. Once the
 attempt commit made a commit, `work.commit` names its `sha` and counts its paths (`documents`
 SpecFlow wrote, `files` the agent declared), from the post action's run record in the journal.
+`interrupt` is `unavailable` while the Turn is `working`, `stopping` or `unknown`, else the
+Engine's Git-free judgement (`interruptOptionOf`) with the `work`, the path `count` and the
+`digest` to send; `continue` is `unavailable` (`interrupted`) once the attempt is interrupted. A run
+that rests ready after an interrupt carries `interrupted` (the attempt, when, its `work` and where
+its commit stands).
 
 Every projection of another subject in the same checkout carries `checkoutHold` while an agent
 Turn holds that checkout (`agent-working`, or `agent-outcome-unknown` while its process may still
@@ -657,6 +675,7 @@ The capability is a secret of the Turn:
 | Between step publication, journal record and settlement   | Step published, claim held                      | The same finalize again: the finish replays by digest with the declared hashes journaled before the publication (a later edit is refused by the attempt commit, never taken), the journal is not written twice, the settlement repeats. |
 | After the section, before the post action                 | Post action `pending`                           | `recoverAgentAttempts` at Runtime start, the next finalize, or the owner's Retry commit runs it with the same operation id.                                                                                                             |
 | Attempt commit failed                                     | Step published, paths uncommitted               | Retry commit; Close lists the paths under `attempts` until committed; a waiting result cannot be confirmed or rejected meanwhile (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`). Recovery never retries a failed action by itself.                |
+| Interrupt cut short after its `interrupting` record       | Paths held, attempt locked out                  | The same request again, or `recoverAgentAttempts` at Runtime start, completes it once the last Turn is re-checked; another request is `WORKFLOW_ATTEMPT_MISMATCH`.                                                                      |
 | Crash between Confirm's store change and its journal      | Run decided, journal not                        | Repaired by the next Confirm or Reject of the attempt (the same request id replays it).                                                                                                                                                 |
 
 An attempt journal moves to `settled/` once the attempt ended and nothing of it is left to run.

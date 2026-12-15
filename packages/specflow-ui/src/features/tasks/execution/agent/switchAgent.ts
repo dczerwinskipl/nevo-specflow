@@ -165,3 +165,44 @@ export function limitHint(
     ? t('switchAgent.limitHintAt', { limit, time: formatResetTime(resetsAt, locale, now) })
     : limit;
 }
+
+/**
+ * The Specification NOW's stopped rows: for each, the short reason Resume agent is blocked now (its
+ * provider's limit is still exhausted), from one limits reading for the page, read only while a row
+ * stopped at a provider limit.
+ */
+export function useResumeBlockedByLimit(
+  specId: string,
+  works: readonly {
+    readonly state: string;
+    readonly stop?: AgentTurnEnd | undefined;
+    readonly actor: object;
+  }[],
+  t: TFunction,
+  locale: string,
+  now: number,
+): (work: (typeof works)[number]) => string | undefined {
+  const { managedSessionsApi } = useAppServices();
+  const limited = works.some(
+    (work) => work.state === 'stopped' && work.stop?.cause === 'provider-limit',
+  );
+  const limits = useProviderLimitsState(
+    limited
+      ? {
+          queryKey: [{ specId }],
+          read: (signal) => managedSessionsApi.providerLimits({ specId }, signal),
+        }
+      : undefined,
+  );
+
+  return (work) => {
+    const provider = 'provider' in work.actor ? String(work.actor.provider) : undefined;
+    if (work.state !== 'stopped' || provider === undefined) {
+      return undefined;
+    }
+
+    const exhausted = exhaustedLimitOf(work.stop, limits.readings?.get(provider), now);
+
+    return exhausted ? limitHint(t, work.stop, exhausted, locale, now) : undefined;
+  };
+}

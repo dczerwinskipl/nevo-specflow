@@ -7,6 +7,11 @@ import { AgentStartDialog } from '../agent/AgentStartDialog';
 import type { AgentStartOutcome } from '../agent/useAgentStart';
 import type { StartedSessionIntent } from '../agent/startedSessionIntent';
 import { useOpenSession } from '../agent/useOpenSession';
+import { useTranslation } from 'react-i18next';
+import { stopCauseText } from '../agent/stopCause';
+import type { SwitchFrom } from '../agent/switchAgent';
+import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
+import { useAgentTitles } from '../agent/modelTitles';
 
 /**
  * The Task's state moved on since the row was read: the command no longer applies (no attempt to
@@ -30,6 +35,8 @@ interface AgentDialog {
   readonly step: { readonly id: string; readonly title: string };
   readonly archetype?: string;
   readonly intent: StartedSessionIntent<AgentStartOutcome>;
+  /** Switch agent…: the stopped attempt the dialog interrupts first. */
+  readonly switchFrom?: SwitchFrom;
 }
 
 /**
@@ -51,6 +58,8 @@ export function useTaskRowCommands(specId: string) {
   const [starting, setStarting] = useState<ReadonlyMap<string, number>>(new Map());
   const [settledAt, setSettledAt] = useState<ReadonlyMap<string, number>>(new Map());
   const [failure, setFailure] = useState<RowFailure>();
+  const { t, i18n } = useTranslation();
+  const titles = useAgentTitles(specId);
   // Every command says what happened when it fails (a typed refusal, or that the Task moved on), and
   // the page reads again; sending another clears it (explain before action, spec §5.6).
   const reporting = {
@@ -120,6 +129,46 @@ export function useTaskRowCommands(specId: string) {
     },
   });
 
+  // Switch agent… straight from the row (owner, round 2): the Task's stopped attempt, read when the
+  // owner acts, opens the same dialog as on the Task, no navigation through it.
+  const openSwitch = useMutation({
+    mutationFn: async (input: { readonly taskId: string; readonly providerBlocked: boolean }) => {
+      const { position, agentAttempt: view } = await projectionOf(input.taskId);
+      if (!view || position.kind !== 'active' || view.interrupt === undefined) {
+        throw new RowMovedOn();
+      }
+
+      const name = agentNameParts({
+        provider: view.provider,
+        model: view.model,
+        catalogue: titles.catalogue,
+        ...(titles.session?.(view.sessionId) ?? {}),
+      });
+      const cause = view.turn.end
+        ? stopCauseText(t, view.turn.end, i18n.language, Date.now(), name.provider).text
+        : undefined;
+      setDialog({
+        taskId: input.taskId,
+        step: { id: position.step.id, title: position.step.title },
+        intent: startIntent(input.taskId),
+        switchFrom: {
+          step: view.step,
+          attempt: view.attempt,
+          attemptId: view.attemptId,
+          agent: [name.provider, name.model].filter(Boolean).join(' · '),
+          provider: view.provider,
+          ...(cause ? { cause } : {}),
+          providerBlocked: input.providerBlocked,
+        },
+      });
+    },
+    onMutate: (input) => reporting.onMutate(input.taskId),
+    onError: (error: unknown, input) => {
+      reporting.onError(error, input.taskId);
+      void refresh();
+    },
+  });
+
   /** An intent that marks the Task's row as starting while its start is in flight. */
   function startIntent(taskId: string): StartedSessionIntent<AgentStartOutcome> {
     let token = 0;
@@ -173,6 +222,7 @@ export function useTaskRowCommands(specId: string) {
       archetype={dialog.archetype}
       open
       intent={dialog.intent}
+      switchFrom={dialog.switchFrom}
       onOpenChange={(open) => !open && setDialog(undefined)}
     />
   ) : null;
@@ -181,6 +231,7 @@ export function useTaskRowCommands(specId: string) {
     stop,
     checkOutcome,
     openAgent,
+    openSwitch,
     /**
      * Whether the Task's start is in flight, or settled after `readAt` (the workspace read the row
      * comes from, which then does not show the attempt yet).

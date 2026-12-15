@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { CircleStop } from 'lucide-react';
+import { ArrowLeftRight, CircleStop } from 'lucide-react';
 import {
   Button,
   IconButton,
@@ -207,6 +207,14 @@ export function taskWorkCommands(
     readonly stopping: boolean;
     readonly checkOutcome: () => void;
     readonly checking: boolean;
+    /** Switch agent… for a stopped attempt: the dialog, straight from the row. */
+    readonly switchAgent?: (() => void) | undefined;
+    readonly switching?: boolean;
+    /**
+     * Resume agent is blocked now (the provider limit that stopped it is still exhausted): its
+     * short reason ("Usage limit · 14:20"); Switch agent… then leads (owner, round 4).
+     */
+    readonly resumeBlocked?: string | undefined;
   },
 ): readonly RowCommand[] {
   const session = (label: string): RowCommand[] =>
@@ -248,11 +256,35 @@ export function taskWorkCommands(
       return [...session(t('workflowExecution.nowGrammar.answerQuestion')), stop];
     case 'awaiting-confirmation':
       return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
-    case 'stopped':
-      return [
-        onTask('resume', t('workflowExecution.nowGrammar.resumeAgent')),
-        onTask('take-over', t('workflowExecution.nowGrammar.takeOver')),
-      ];
+    case 'stopped': {
+      const blocked = handlers.resumeBlocked !== undefined && handlers.switchAgent !== undefined;
+      const resume: RowCommand = {
+        ...onTask('resume', t('workflowExecution.nowGrammar.resumeAgent')),
+        icon: 'circle-play',
+        ...(blocked ? { disabled: true, hint: handlers.resumeBlocked, inMenu: true } : {}),
+      };
+      const switchAgent: RowCommand[] = handlers.switchAgent
+        ? [
+            {
+              id: 'switch',
+              label: t('switchAgent.action'),
+              icon: ArrowLeftRight,
+              onPress: handlers.switchAgent,
+              act: true,
+              busy: handlers.switching === true,
+              ...(blocked ? {} : { inMenu: true }),
+            },
+          ]
+        : [];
+      const takeOver: RowCommand = {
+        ...onTask('take-over', t('workflowExecution.nowGrammar.takeOver')),
+        icon: productIcons.ownerWorking,
+        inMenu: true,
+      };
+
+      return blocked ? [...switchAgent, resume, takeOver] : [resume, ...switchAgent, takeOver];
+    }
+
     case 'outcome-unknown':
       return [
         {

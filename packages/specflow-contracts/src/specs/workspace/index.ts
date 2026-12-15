@@ -305,7 +305,9 @@ export const ActiveWorkSchema = Type.Object(
     sessionId: Type.Optional(SessionIdSchema),
     /**
      * `stopped` after its Turn ended: why it stopped, as the attempt view says it
-     * (`AgentAttemptView.turn.end`); absent when the Session did not record it.
+     * (`AgentAttemptView.turn.end`); absent when the Session did not record it. Cause
+     * `native-resume-refused` also says Resume agent is refused now: the attempt's Continue is
+     * unavailable while that Turn is its last (ADR 0036).
      */
     stop: Type.Optional(AgentTurnEndSchema),
   },

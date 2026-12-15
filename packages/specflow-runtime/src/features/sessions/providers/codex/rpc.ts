@@ -7,16 +7,45 @@ export interface RpcMessage {
   params: Record<string, unknown>;
   id?: RpcId;
 }
+/** The largest JSON-RPC error `data` kept, serialized; larger data is dropped, never cut. */
+const remoteDataBytes = 4096;
+
+/**
+ * A failed Codex request. A `remote` error keeps the JSON-RPC error's structured `code` and its
+ * `data` (only when it serializes to at most 4 KiB) so an adapter can classify a documented
+ * structured signal (ADR 0036: a refused resume). Its `message` is the provider's English text
+ * and is never kept: nothing is derived from it, and provider diagnostics never reach a client.
+ * `remoteData` is for classification only, never shown or persisted.
+ */
 export class CodexRpcError extends Error {
   readonly kind: 'protocol' | 'transport' | 'timeout' | 'cancelled' | 'capacity' | 'remote';
   readonly remoteCode?: number;
-  constructor(kind: CodexRpcError['kind'], remoteCode?: number) {
+  readonly remoteData?: unknown;
+  constructor(
+    kind: CodexRpcError['kind'],
+    remote?: { readonly code?: number; readonly data?: unknown },
+  ) {
     super('Codex transport could not complete the requested operation.');
     this.name = 'CodexRpcError';
     this.kind = kind;
-    this.remoteCode = remoteCode;
+    this.remoteCode = remote?.code;
+    if (remote?.data !== undefined) {
+      this.remoteData = remote.data;
+    }
   }
 }
+
+/** The JSON-RPC error's `data` when it is small enough to keep (`CodexRpcError.remoteData`). */
+function boundedData(data: unknown): unknown {
+  if (data === undefined) {
+    return undefined;
+  }
+
+  const serialized = JSON.stringify(data);
+
+  return Buffer.byteLength(serialized) <= remoteDataBytes ? JSON.parse(serialized) : undefined;
+}
+
 export function rpcObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new CodexRpcError('protocol');
@@ -131,10 +160,10 @@ export function createCodexRpc(
           task.cleanup();
           if (Object.hasOwn(frame, 'error')) {
             task.reject(
-              new CodexRpcError(
-                'remote',
-                typeof remote?.code === 'number' ? remote.code : undefined,
-              ),
+              new CodexRpcError('remote', {
+                ...(typeof remote?.code === 'number' ? { code: remote.code } : {}),
+                data: boundedData(remote?.data),
+              }),
             );
           } else {
             task.resolve(frame.result);

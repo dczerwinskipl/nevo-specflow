@@ -14,6 +14,8 @@ function fixture(
     replyFails?: boolean;
     homeMismatch?: boolean;
     resume?: boolean;
+    /** `thread/resume` answers with this JSON-RPC error instead of the thread. */
+    resumeError?: Record<string, unknown>;
     permissions?: Invocation['permissions'];
     commandShell?: Parameters<typeof createCodexOperation>[3]['commandShell'];
     productCli?: Parameters<typeof createCodexOperation>[3]['productCli'];
@@ -129,7 +131,9 @@ function fixture(
               'turn/interrupt': {},
             };
             if (frame.id !== undefined && frame.method) {
-              if (frame.method === 'thread/resume') {
+              if (frame.method === 'thread/resume' && options.resumeError) {
+                push({ error: options.resumeError, id: frame.id });
+              } else if (frame.method === 'thread/resume') {
                 push({
                   method: 'thread/tokenUsage/updated',
                   params: {
@@ -340,6 +344,27 @@ it('resumes the exact thread and excludes historical usage snapshots from the ne
   expect(await f.operation.settlement).toMatchObject({
     source: 'native-result',
     result: { outcome: 'completed' },
+  });
+});
+
+it('keeps a refused thread/resume of a missing thread an unclassified provider error (recorded V1)', async () => {
+  // Codex 0.167.0-alpha.3.2 (docs/reference/providers/codex-provider.md): a generic -32600 whose
+  // only cause is its English text, no `data`: never classified, no new thread started.
+  const f = fixture({
+    resume: true,
+    resumeError: { code: -32600, message: 'no rollout found for thread id native-thread' },
+  });
+  await f.operation.done;
+  expect(f.sent.some((frame) => frame.method === 'thread/start')).toBe(false);
+  expect(f.sent.some((frame) => frame.method === 'turn/start')).toBe(false);
+  expect(f.facts.some((fact) => fact.kind === 'correlation')).toBe(false);
+  expect(f.facts.at(-1)).toEqual({
+    kind: 'outcome',
+    outcome: 'failed',
+    error: {
+      code: 'PROVIDER_UNAVAILABLE',
+      message: 'Codex could not initialize the requested operation.',
+    },
   });
 });
 

@@ -158,12 +158,26 @@ without the earlier work, because prior work counts only attempts that ended wit
     brief), after the derived reopen and decision currency rules. Unsecured work never reads as a
     done resolution.
 13. **Native resume.** A resume the provider refused on a structured signal ends its Turn
-    `native-resume-refused`.
-    - Continue is then refused for that Turn, with Check again. The refused resume is not retried
-      automatically.
-    - Unknown is never read as lost.
-    - A permanent "native context lost" mark on a Session requires recorded real-CLI evidence per
-      provider. No provider has one yet.
+    `native-resume-refused` (Turn error reason, `turn.end.cause`).
+    - Continue is then refused (`continue` reason `native-resume-refused`) while that Turn is the
+      attempt's last, with Check again, which reads it anew. It never marks the Session, and the
+      provider may honour a later resume. The refused resume is not retried automatically: the
+      automatic continuation with queued messages stops at it (`continueRefusal`).
+    - Switch agent is then the primary action; Resume agent stays in ⋯, disabled with the reason.
+    - Unknown is never read as lost. Nothing is derived from error text.
+    - Per provider (evidence recorded 2026-12-15 with the real CLIs, in the provider references):
+      - Antigravity: the resumed `init` naming another conversation is the only refusal signal; the
+        other conversation is never bound. A missing or deleted conversation (CLI 1.5.25) answers
+        with a `result` of status `ERROR` before any `init`, whose only cause is English text: it
+        stays a provider error.
+      - Codex: a `thread/resume` of a missing thread or rollout (0.167.0-alpha.3.2) answers a
+        generic JSON-RPC `-32600` with English text and no `data`, and the app-server schema
+        defines no dedicated code or `data` for it: it stays a provider error. `CodexRpcError`
+        keeps the structured `code` and bounded `data` for a future signal.
+      - Claude: no structured signal; it stays a provider error or unknown.
+    - A permanent "native context lost" mark on a Session (`native-session-unavailable`, defined in
+      the contract) requires recorded real-CLI evidence of a structured signal per provider. The
+      evidence above proves none, so no provider raises it.
 
 ## Consequences
 

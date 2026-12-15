@@ -430,13 +430,58 @@ describe('Antigravity operation lifecycle', () => {
     });
   });
 
-  it('rejects a replacement native context when resuming an existing Session', async () => {
+  it('ends a resume that names another conversation as refused, never binding it', async () => {
     const f = fixture({ resume: true });
     f.init('replacement-context');
     await f.operation.done;
     expect(f.writes).toEqual([]);
     expect(f.beforeInput).not.toHaveBeenCalled();
     expect(f.facts.some((fact) => fact.kind === 'correlation')).toBe(false);
+    expect(f.facts.at(-1)).toEqual({
+      kind: 'outcome',
+      outcome: 'failed',
+      error: {
+        code: 'PROVIDER_UNAVAILABLE',
+        message: 'Antigravity did not resume the conversation of this Session.',
+        reason: 'native-resume-refused',
+      },
+    });
+  });
+
+  it('keeps a missing conversation an unclassified provider error (CLI 1.5.25, recorded V2)', async () => {
+    // `agy --conversation <missing id>` answers with this result instead of `init`, then exits 1
+    // (docs/reference/providers/antigravity-provider.md): only its English text names the cause.
+    const f = fixture({ resume: true });
+    f.push({
+      event: 'result',
+      result: {
+        conversation_id: 'native-conversation-1',
+        status: 'ERROR',
+        response: '',
+        error: 'conversation "native-conversation-1" not found',
+        duration_seconds: 0.0004108,
+        num_turns: 0,
+        usage: {
+          input_tokens: 0,
+          output_tokens: 0,
+          thinking_tokens: 0,
+          cache_read_tokens: 0,
+          total_tokens: 0,
+        },
+        finished_reason: 'error',
+      },
+    });
+    await f.operation.done;
+    expect(f.writes).toEqual([]);
+    expect(f.facts.some((fact) => fact.kind === 'correlation')).toBe(false);
+    expect(f.facts.at(-1)).toEqual({
+      kind: 'outcome',
+      outcome: 'failed',
+      error: {
+        code: 'PROVIDER_UNAVAILABLE',
+        message: 'Antigravity could not initialize the requested operation.',
+      },
+    });
   });
 
   it('keeps a received terminal answer unknown when stopped-tree evidence is uncertain', async () => {

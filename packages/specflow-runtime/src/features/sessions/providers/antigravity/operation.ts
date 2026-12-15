@@ -1,4 +1,7 @@
-import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
+import {
+  NATIVE_RESUME_REFUSED_REASON,
+  type RespondInteraction,
+} from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
 import { stoppedOutcome } from '../stop';
@@ -131,8 +134,15 @@ export function createAntigravityOperation(
       }
 
       const init = parseAntigravityInit(parseAntigravityFrame(first.value));
+      // A resume that names another conversation did not honour this one (ADR 0036): the Turn
+      // ends refused before anything is bound or sent; the other conversation is never used. It
+      // proves nothing about whether the persisted conversation still exists.
       if (context.resume && context.nativeSessionId !== init.conversationId) {
-        throw new AntigravityProtocolError();
+        throw new SessionError(
+          'PROVIDER_UNAVAILABLE',
+          'Antigravity did not resume the conversation of this Session.',
+          { reason: NATIVE_RESUME_REFUSED_REASON },
+        );
       }
 
       // Validate the selected account and effective native policy before binding
@@ -271,7 +281,13 @@ export function createAntigravityOperation(
               outcome: 'failed',
               error:
                 failure instanceof SessionError
-                  ? { code: failure.code, message: failure.message }
+                  ? {
+                      code: failure.code,
+                      message: failure.message,
+                      ...(failure.details?.reason === NATIVE_RESUME_REFUSED_REASON
+                        ? { reason: NATIVE_RESUME_REFUSED_REASON }
+                        : {}),
+                    }
                   : {
                       code: 'PROVIDER_UNAVAILABLE',
                       message: 'Antigravity could not initialize the requested operation.',

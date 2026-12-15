@@ -11,6 +11,21 @@ describe('turnEndOf', () => {
     expect(failed({ code: 'TURN_CONFLICT' })).toEqual({ cause: 'failed' });
     expect(turnEndOf({ outcome: 'failed' }, false)).toEqual({ cause: 'failed' });
   });
+  it('reads a refused resume and a lost conversation only from the adapter reason, never the text', () => {
+    const failed = (error: { code: string; reason?: string; message: string }) =>
+      turnEndOf({ outcome: 'failed', error }, false);
+
+    expect(
+      failed({ code: 'PROVIDER_UNAVAILABLE', reason: 'native-resume-refused', message: 'm' }),
+    ).toEqual({ cause: 'native-resume-refused' });
+    expect(
+      failed({ code: 'PROVIDER_UNAVAILABLE', reason: 'native-session-unavailable', message: 'm' }),
+    ).toEqual({ cause: 'native-session-unavailable' });
+    // Codex and Antigravity say "not found" in English text only: that stays a provider error.
+    expect(
+      failed({ code: 'PROVIDER_UNAVAILABLE', message: 'no rollout found for thread id x' }),
+    ).toEqual({ cause: 'provider-error' });
+  });
   it('reads a stop or an interruption as the stop request, the Runtime or the process only by its record', () => {
     const interrupted = (code?: string) =>
       turnEndOf(

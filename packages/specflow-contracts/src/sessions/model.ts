@@ -393,6 +393,18 @@ export const ProviderLimitSchema = Type.Object(
 export type ProviderLimit = Static<typeof ProviderLimitSchema>;
 /** `TurnError.reason` of a Turn the provider stopped because one of its limits was reached. */
 export const PROVIDER_LIMIT_REASON = 'provider-limit';
+/**
+ * `TurnError.reason` of a Turn whose provider did not honour the resume of its native conversation,
+ * on a structured signal of the adapter (never its text). A fact about that one Turn: it does not
+ * prove the conversation is gone, and a later resume may succeed (ADR 0036).
+ */
+export const NATIVE_RESUME_REFUSED_REASON = 'native-resume-refused';
+/**
+ * `TurnError.reason` of a Turn whose provider stated, on a structured signal, that its native
+ * conversation no longer exists. Defined for the contract; no adapter raises it until recorded
+ * real-CLI evidence proves such a signal for its provider (ADR 0036).
+ */
+export const NATIVE_SESSION_UNAVAILABLE_REASON = 'native-session-unavailable';
 
 /**
  * The Turn error code of a Turn the Runtime itself stopped (its shutdown abort, its restart settle);

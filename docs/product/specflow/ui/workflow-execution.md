@@ -1337,7 +1337,16 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   what can run now, never only why it stopped. Resume agent leads; **Switch agent…** leads while
   resuming is blocked: the provider limit that stopped the attempt is still exhausted (a fresh,
   non-model window of that provider at 100% in the limits reading the agent picker uses; no other
-  limit system), or Continue was refused. Once the limit resets, Resume agent leads again. When
+  limit system), or Continue was refused. Once the limit resets, Resume agent leads again. After
+  a **refused resume** (the provider did not resume the conversation at the last Turn, ADR 0036:
+  "Antigravity did not resume the conversation." / "Antigravity nie wznowił rozmowy."), Switch
+  agent… leads on the Task's Now, the Specification's NOW row and the Session's notice; Resume
+  agent stays in the ⋯, disabled with "Provider refused to resume" / "Dostawca odmówił
+  wznowienia", beside Check again (Task and Session), which reads the attempt anew: the refusal
+  holds only while that Turn is the attempt's last, and it never says the conversation is gone
+  ("The agent did not resume its conversation … a later resume may work."). The dialog then keeps
+  the same agent preselectable: the provider itself can run, only its conversation was not
+  resumed. When
   neither can run, neither is a button: the note says why, and what removes the blocker (Retry
   commit, Check outcome) is the action.
 - **The row's ⋯** is the Session header's shared menu (`Menu` of the design system): an icon per
@@ -1399,9 +1408,10 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   the Repository **Commit** (Task page and Specification page) is disabled with the reason above it (O5); once it failed,
   Commit is open again, as the recovery.
 - **Known gaps.** The dialog does not list the owner messages the stopped agent had not read (the
-  history does). The Specification's NOW does not see a Continue the start refused (it reads the
-  run, not the Session's refusal), so its stopped row offers Resume agent until the Task's Now
-  shows the refusal; this belongs to the next pull request (C1 PR 2). The Specification page's
+  history does). The Specification's NOW sees a refused resume (the row's `stop` cause), but not a
+  Continue refused for another reason (files changed since the stop, a missing Session): it reads
+  the run, not Continue's check, so its stopped row offers Resume agent until the Task's Now shows
+  that refusal. The Specification page's
   Repository waits while any agent attempt's own commit runs (the checkout's Git state names it). Notes previews on the Overview and the Task page show no mark;
   the Notes page does.
 

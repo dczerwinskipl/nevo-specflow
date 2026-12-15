@@ -624,7 +624,12 @@ attempt commit made a commit, `work.commit` names its `sha` and counts its paths
 SpecFlow wrote, `files` the agent declared), from the post action's run record in the journal.
 `interrupt` is `unavailable` while the Turn is `working`, `stopping` or `unknown`, else the
 Engine's Git-free judgement (`interruptOptionOf`) with the `work`, the path `count` and the
-`digest` to send; `continue` is `unavailable` (`interrupted`) once the attempt is interrupted. A run
+`digest` to send; `continue` is `unavailable` (`interrupted`) once the attempt is interrupted, and
+`unavailable` (`native-resume-refused`) while the attempt's last Turn ended `native-resume-refused`
+(the provider did not resume its conversation, ADR 0036). That refusal is read anew from the
+Session store each time (Check again re-reads it) and never marks the Session; the start refuses a
+Continue the same way, and the automatic continuation with queued messages stops at it
+(`continueRefusal`) instead of retrying the refused resume. A run
 that rests ready after an interrupt carries `interrupted` (the attempt, when, its `work` and where
 its commit stands).
 

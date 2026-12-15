@@ -1,4 +1,5 @@
 // Supported application and transport boundary. Test/fixture internals live in ./testing.
+export { authoringOf, initialDocumentAuthoring } from './specs/document-authoring';
 export {
   admitWorkspaceExecution,
   markWorkspaceExecutionDispatched,
@@ -8,6 +9,7 @@ export {
   WorkspaceExecutionError,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
+  holdsCheckout,
 } from './execution';
 export type {
   WorkspaceExecutionIntent,
@@ -39,6 +41,10 @@ export {
   type WorkspaceRegistry,
   type WorkspaceRegistryErrorCode,
 } from './project/workspace/registry/registry';
+export {
+  inspectLocalConfigCopy,
+  type LocalConfigCopyState,
+} from './project/workspace/local-config-copy';
 
 export {
   inspectWorkspaceForRead,
@@ -49,7 +55,20 @@ export {
   type WorkspaceUnavailableReason,
 } from './specs/workspaces/inspection';
 
-export { ProjectControlLockError, type ProjectControlLockErrorCode } from './project/control-lock';
+export {
+  CONTROL_LOCK_RECOVERY_COMMAND,
+  ProjectControlLockError,
+  releaseAbandonedProjectControlLock,
+  type AbandonedLockRelease,
+  type ProjectControlLockErrorCode,
+} from './project/control-lock';
+export {
+  isExecutorIdentity,
+  ownExecutorIdentity,
+  proveExecutorState,
+  setProcessStartTimeSource,
+  type ExecutorIdentity,
+} from './project/process/executor-identity';
 
 export { readRegistrySnapshot, type SpecFlowEngine } from './application';
 export { openSpecFlowEngine } from './engine';
@@ -132,7 +151,18 @@ export {
   resumeDocumentChange,
 } from './specs/documents/api';
 export { normalizeDocumentOperationInput } from './specs/documents/changes/plan/request';
+export {
+  SECTION_REFERENCE_SEPARATOR,
+  describeSectionCandidates,
+  documentOutline,
+  resolveDocumentSection,
+  splitSectionReference,
+  type DocumentSection,
+  type DocumentSectionRange,
+  type SectionResolution,
+} from './specs/documents/sections';
 export type { DocumentChangeResult, DocumentWriteOptions } from './specs/documents/write';
+export type { AgentWriteActor, OwnedExecution } from './specs/durable';
 export {
   DOCUMENT_SHUTDOWN_DEADLINE_MS,
   createDocumentQueueScheduler,
@@ -179,6 +209,13 @@ export {
   type ManualCommitScope,
 } from './specs/manual-commit';
 export type { ControlLockTakeoverResult } from './project/control-lock-takeover';
+/** Windows-safe state-file primitives, for host-owned state records next to the Engine's. */
+export {
+  readFileWindowsSafe,
+  renameWindowsSafe,
+  type RenameOperations,
+  type TransientRetryOptions,
+} from './project/fs';
 export { toArchetypeCatalogue } from './specs/archetypes';
 export {
   DefinitionInstallError,

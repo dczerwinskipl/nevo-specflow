@@ -104,6 +104,7 @@ export {
   installDefinitionsForTesting,
   seedCatalogueForTesting,
 } from './definitions/testing-install';
+export { withoutWorkflowGates, withWorkflowGate, workflowGate } from './definitions/testing-gates';
 
 // Internal verification surface for planned lifecycle operations; no transport mutations yet.
 export { previewCloseOperation, type CloseRequest } from './specs/lifecycle';
@@ -190,3 +191,4 @@ export {
 // The Git commit port, for tests that replace one of its operations (a commit whose outcome is unknown).
 export { createGitCommitPort } from './version-control/commits/git-adapter';
 export type { CommitPort, EngineCommitRequest } from './version-control/commits/port';
+export { settleWorkspaceExecutionInSection } from './execution';

@@ -73,6 +73,31 @@ describe('shared document tree rows', () => {
     expect(missing.textContent).toContain('File missing');
   });
 
+  it('keeps a compact fact in the accessible name and removes it when the fact no longer applies', () => {
+    const fixture = (baseline: boolean) => (
+      <TooltipProvider>
+        <TreeLevel top>
+          <TreeDocumentRow
+            name="notes.md"
+            current={false}
+            onOpen={noop}
+            glyph="book-open"
+            glyphMark={baseline ? 'Initial content only' : undefined}
+          />
+        </TreeLevel>
+      </TooltipProvider>
+    );
+    const view = render(fixture(true));
+    const file = row('notes.md.*Initial content only');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(file.querySelector('[data-tree-glyph-mark]')).not.toBeNull();
+    expect(file.querySelector('svg')?.getAttribute('class')).toContain('lucide-book-open');
+    expect(file.querySelectorAll('button')).toHaveLength(0);
+    view.rerender(fixture(false));
+    expect(screen.queryByRole('button', { name: /Initial content only/ })).toBeNull();
+    expect(row('notes.md').getAttribute('aria-current')).toBeNull();
+  });
+
   it('marks only the open document as current', () => {
     tree(
       <>
@@ -128,6 +153,24 @@ describe('shared document tree rows', () => {
       '@max-md/tree-row:hidden',
     );
     expect(screen.getByText('Needed to finish').className).toContain('@max-md/tree-row:inline');
+  });
+
+  it('puts a stacking label under the name in a narrow row (a container query)', () => {
+    tree(
+      <TreeDocumentRow
+        name="refresh-findings"
+        state={{ text: 'Awaited · needed to start', stack: true }}
+        current={false}
+        onOpen={noop}
+      />,
+      true,
+    );
+    expect(screen.getByRole('button', { name: /refresh-findings/ }).className).toContain(
+      '@max-md/tree-row:flex-wrap',
+    );
+    expect(screen.getByText('Awaited · needed to start').className).toContain(
+      '@max-md/tree-row:basis-full',
+    );
   });
 
   it('lets a wrapping label take its own line instead of cutting the name', () => {

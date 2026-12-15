@@ -11,6 +11,7 @@ const typography = [
   { variant: 'body-sm', name: 'Body/Small' },
   { variant: 'label-md', name: 'Label/Medium' },
   { variant: 'label-sm', name: 'Label/Small' },
+  { variant: 'section-title', name: 'Section/Title' },
   { variant: 'section-label', name: 'Section/Label' },
   { variant: 'code-md', name: 'Code/Medium' },
 ] as const satisfies readonly { variant: TypographyVariant; name: string }[];

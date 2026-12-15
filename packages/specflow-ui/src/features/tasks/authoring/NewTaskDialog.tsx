@@ -2,7 +2,6 @@ import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  CheckboxField,
   Dialog,
   DialogBody,
   DialogContent,
@@ -21,6 +20,7 @@ import {
 import { TASK_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 import type { TaskTypeOption } from '@nevo/specflow-contracts/workflow';
 import { RefusalAlert } from './RefusalAlert';
+import { ItemPicker } from './picker/ItemPicker';
 import { useCreateTask } from './useTaskAuthoring';
 
 const TASK_ID = new RegExp(TASK_ID_PATTERN);
@@ -37,7 +37,10 @@ export interface NewTaskDialogProps {
   readonly onCreated?: (taskId: string) => void;
 }
 
-/** New task: a draft of an allowed Task Type (immutable once created), with its dependencies. */
+/**
+ * New task: a draft of an allowed Task Type (immutable once created), with its dependencies and,
+ * optionally, its scope (the first `task.md`; empty: the initial content from title and summary).
+ */
 export function NewTaskDialog(props: NewTaskDialogProps) {
   const { t } = useTranslation();
 
@@ -66,6 +69,7 @@ function NewTaskForm({
   const [taskId, setTaskId] = useState('');
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
+  const [scope, setScope] = useState('');
   const [dependsOn, setDependsOn] = useState<readonly string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const idInvalid = !TASK_ID.test(taskId);
@@ -85,6 +89,9 @@ function NewTaskForm({
         title: title.trim(),
         type,
         ...(summary.trim() ? { summary: summary.trim() } : {}),
+        // A written scope is the Task's first task.md, as typed; empty sends none (the initial
+        // content from the title and summary).
+        ...(scope.trim() ? { document: scope } : {}),
         ...(dependsOn.length > 0 ? { dependsOn: [...dependsOn] } : {}),
       },
       {
@@ -164,26 +171,40 @@ function NewTaskForm({
             />
             <Field.Description>{t('taskAuthoring.newTask.summaryDescription')}</Field.Description>
           </Field>
+          <Field>
+            <Field.Label>{t('taskAuthoring.newTask.scopeLabel')}</Field.Label>
+            {/* A few lines to start with; the person resizes it for a longer scope. */}
+            <TextArea
+              rows={4}
+              className="font-mono"
+              spellCheck={false}
+              value={scope}
+              onChange={(event) => setScope(event.target.value)}
+              data-new-task-scope=""
+            />
+            <Field.Description>{t('taskAuthoring.newTask.scopeDescription')}</Field.Description>
+          </Field>
           {tasks.length > 0 ? (
-            <fieldset className="grid gap-3">
-              <legend className="mb-3 text-label-sm text-content-primary">
-                {t('taskAuthoring.newTask.dependsOnLegend')}
-              </legend>
-              {tasks.map((task) => (
-                <CheckboxField
-                  key={task.id}
-                  label={`${task.id} · ${task.title}`}
-                  checked={dependsOn.includes(task.id)}
-                  onCheckedChange={(checked) =>
-                    setDependsOn((current) =>
-                      checked === true
-                        ? [...current, task.id]
-                        : current.filter((id) => id !== task.id),
-                    )
-                  }
-                />
-              ))}
-            </fieldset>
+            // The same picker as Add dependencies: a new Task can depend on any other Task.
+            <ItemPicker
+              items={tasks.map((task) => ({
+                id: task.id,
+                title: task.title || task.id,
+                searchText: task.id,
+              }))}
+              picked={dependsOn}
+              onToggle={(id, checked) =>
+                setDependsOn((current) =>
+                  checked ? [...current, id] : current.filter((other) => other !== id),
+                )
+              }
+              labels={{
+                available: t('taskAuthoring.newTask.dependsOnLegend'),
+                unavailable: t('taskAuthoring.picker.unavailableTasks'),
+                noneAvailable: t('taskAuthoring.dependencies.noneAvailable'),
+                search: t('taskAuthoring.picker.searchTasks'),
+              }}
+            />
           ) : null}
         </form>
       </DialogBody>

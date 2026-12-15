@@ -19,12 +19,29 @@ import {
 } from '../detail/history/TaskHistoryResourceInspection';
 import { TaskHistory } from '../detail/history/TaskHistory';
 import { TaskHistoryHeader, TaskResourceHeader } from '../detail/history/TaskReferenceInspection';
+import { taskDocumentStack } from '../../documents';
 import { ProjectTaskWorkspace } from './ProjectTaskWorkspace';
 import { TaskViewStateProvider } from '../detail/TaskViewState';
+import { feedbackStack } from '../execution/feedback/feedbackStack';
+import { useTaskActions } from '../authoring/useTaskAuthoring';
+import { taskAuthoringKeys } from '../authoring/queries';
+import { useWorkflowHistory } from '../execution/agent/useWorkflowHistory';
+import { definitionSteps } from '../execution/inspector/inspectorModel';
+import {
+  WorkflowInspectorHeader,
+  WorkflowInspectorScreen,
+  type WorkflowInspectorData,
+  type WorkflowInspectorPages,
+} from '../execution/inspector/workflowInspectorScreen';
+import { useRefreshFailed } from '../../specs/read-model';
+import { appI18n } from '../../../i18n';
+import type { LocationParent } from '../../../app/navigation/ApplicationLocation';
 
 interface TaskContextData {
   task: FullTaskData;
   specId: string;
+  /** The Task read kept failing while the last one is shown. */
+  stale?: boolean;
   historyResource?: TaskHistoryResourceParams;
 }
 interface RootParams {
@@ -40,7 +57,10 @@ function useTaskContext(params: RootParams): SecondaryData<TaskContextData> {
   const data = useContext(Context);
 
   return data
-    ? { status: 'ready', data: { ...data, historyResource: params.historyResource } }
+    ? {
+        status: 'ready',
+        data: { ...data, historyResource: params.historyResource },
+      }
     : { status: 'loading' };
 }
 
@@ -66,6 +86,19 @@ function HistoryResourceScreen({
 
 function HistoryScreen({ data }: SecondaryScreenProps<TaskContextData, Record<never, never>>) {
   const nav = useSecondaryStack<Pages>();
+  const navigation = useSecondaryNavigation();
+  // The agent's paths are checkout-relative; the Task's documents are its folder's.
+  const openDocument = (path: string) => {
+    const document = data.task.resource.documents.find((item) => path.endsWith(`/${item.path}`));
+    if (document) {
+      void navigation.openTab(taskDocumentStack, {
+        documentId: document.id,
+        name: document.path.split('/').at(-1) ?? document.id,
+      });
+    }
+
+    return document !== undefined;
+  };
 
   return (
     <AppContent className="w-content-standard max-w-full">
@@ -74,6 +107,11 @@ function HistoryScreen({ data }: SecondaryScreenProps<TaskContextData, Record<ne
           specId={data.specId}
           taskId={data.task.id}
           snapshot={data.task.snapshot}
+          onOpenDocument={openDocument}
+          // A feedback opened from the history is pushed: Back returns to the history.
+          onOpenFeedback={(ref) =>
+            void nav.navTo(feedbackStack, { specId: data.specId, taskId: data.task.id, ref })
+          }
           onOpenResource={(params) => {
             void nav.navTo('historyResource', params);
           }}
@@ -106,12 +144,83 @@ const historyStack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
   },
 });
 
+/**
+ * The Task's inspector data: its projection, the steps of its read's definition section, its
+ * `/workflow/history`, and whether the page is stale (the Task read or its projection kept
+ * failing, F6), the reads the Task page already makes.
+ */
+function useTaskInspectorData({
+  taskId,
+}: {
+  taskId: string;
+}): SecondaryData<WorkflowInspectorData> {
+  const context = useContext(Context);
+  const specId = context?.specId ?? '';
+  const actions = useTaskActions(specId, taskId, context !== null);
+  const history = useWorkflowHistory({ specId, taskId });
+  const projectionStale = useRefreshFailed({
+    queryKey: taskAuthoringKeys.taskActions(specId, taskId),
+    isError: actions.isError,
+    hasData: actions.data !== undefined,
+    dataUpdatedAt: actions.dataUpdatedAt,
+    errorUpdateCount: actions.errorUpdateCount,
+  });
+  const projection = actions.data;
+  if (!context || !projection) {
+    return actions.isError
+      ? {
+          status: 'error',
+          message: appI18n.t('workflowExecution.inspector.unavailable'),
+          retry: () => void actions.refetch(),
+        }
+      : { status: 'loading' };
+  }
+
+  const work = context.task.snapshot?.sections.work;
+
+  return {
+    status: 'ready',
+    data: {
+      subject: { specId, taskId },
+      projection,
+      steps: work?.state === 'available' ? definitionSteps(work.data) : undefined,
+      history: history.data,
+      historyFailed: history.isError,
+      stale: projectionStale || context.stale === true,
+      // The Task's history, pushed over the inspector: Back returns to the Workflow.
+      openHistory: (push) => push(historyStack, { taskId }),
+    },
+  };
+}
+
+/** The Task's Workflow inspector (its NOW's "Workflow"). */
+const taskInspectorStack = defineSecondaryStack<
+  { taskId: string },
+  WorkflowInspectorData,
+  WorkflowInspectorPages
+>({
+  id: 'task-workflow-inspector',
+  initial: 'inspector',
+  useData: useTaskInspectorData,
+  screens: {
+    inspector: {
+      get title() {
+        return translateNow('workflowExecution.inspector.title');
+      },
+      header: WorkflowInspectorHeader,
+      component: WorkflowInspectorScreen,
+    },
+  },
+});
+
 /** The Full Task: the Task resource its Specification lists, in any Runtime. */
 export function FullTaskWorkspace(props: {
   readonly task: FullTaskData;
   readonly specId: string;
-  /** The header Back of the stacked page (Narrow): "Back to Tasks". */
+  /** The header Back of the stacked page (Narrow): "Back to Tasks" or "Back to Overview". */
   readonly back: AppWorkspaceBack;
+  /** The trail's parent crumb: the screen the Task was opened from (Back's own target). */
+  readonly trailParent?: LocationParent;
   readonly stale?: boolean;
   readonly onRetry?: () => void;
   /** Reads the Task again; resolves with the latest Task (revision conflicts). */
@@ -121,7 +230,9 @@ export function FullTaskWorkspace(props: {
     <AppWorkspaceProvider scopeKey={`${props.specId}:${props.task.id}`}>
       <WorkspaceRouteLeaveGuard />
       <TaskViewStateProvider key={`${props.specId}:${props.task.id}`}>
-        <Context.Provider value={{ task: props.task, specId: props.specId }}>
+        <Context.Provider
+          value={{ task: props.task, specId: props.specId, stale: props.stale === true }}
+        >
           <FullTaskWithHistory {...props} />
         </Context.Provider>
       </TaskViewStateProvider>
@@ -137,6 +248,10 @@ function FullTaskWithHistory(props: Parameters<typeof FullTaskWorkspace>[0]) {
       {...props}
       resource={props.task.resource}
       onOpenHistory={() => void navigation.open(historyStack, { taskId: props.task.id })}
+      onOpenWorkflow={() => void navigation.open(taskInspectorStack, { taskId: props.task.id })}
+      onOpenFeedback={(ref) =>
+        void navigation.open(feedbackStack, { specId: props.specId, taskId: props.task.id, ref })
+      }
     />
   );
 }

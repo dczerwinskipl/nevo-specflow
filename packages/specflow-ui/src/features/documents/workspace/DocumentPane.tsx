@@ -1,3 +1,4 @@
+import { DocumentAuthoringRecovery } from '../authoring/DocumentAuthoringRecovery';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { isHttpClientError } from '@nevo/http-client';
@@ -20,6 +21,7 @@ import { useDocumentsApi } from '../useDocumentsApi';
 import { typeTitle } from '../catalogue/documentTypePolicy';
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
 import { documentTreeKeys } from '../read-model/queries';
+import { documentStateLabel } from '../workflow/documentState';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import { DocumentFileView, downloadDocument } from '../content/DocumentFileViews';
 import { assignTypeFor, useDocumentsTreeActions } from './DocumentsTreeActions';
@@ -224,7 +226,13 @@ export function DocumentPane({ data }: { data: DocumentParams }) {
         )}
         {closeFailed}
         {!supportsSplit && <SessionRecoveryNotice specId={data.specId} />}
-        <DocumentEditor />
+        <DocumentEditor
+          contentLabel={documentStateLabel(
+            tree.data?.documents.find((entry) => entry.id === data.documentId)?.contentState,
+            undefined,
+            { stepOnScreen: false },
+          )}
+        />
       </div>
     </AppContent>
   );
@@ -236,7 +244,12 @@ function DocumentStackHeader() {
 }
 
 function DocumentPaneScreen({ data }: { data: DocumentScreenData }) {
-  return <DocumentPane data={data} />;
+  return (
+    <>
+      <DocumentAuthoringRecovery />
+      <DocumentPane data={data} />
+    </>
+  );
 }
 
 /** The narrow layout shows the open document as a Secondary stack over the tree. */

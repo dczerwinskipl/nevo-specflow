@@ -1,6 +1,7 @@
 import { GitCapabilityError } from '../../git/errors';
 import { executeGit } from '../../git/process';
 import { executeGitMutation } from '../../git/mutation';
+import { isGitLockContention, retryOnGitLockContention } from './ref-locks';
 
 export type GitRelationship = 'already-integrated' | 'fast-forward' | 'divergent';
 
@@ -166,29 +167,92 @@ export async function publishGitFastForward(input: {
     throw conflict('Target checkout is not clean immediately before publication.');
   }
 
-  const result = await executeGitMutation(root, [
-    '-c',
-    'core.hooksPath=' + disabledHooksDirectory,
-    'merge',
-    '--ff-only',
-    '--no-edit',
-    sourceCommit,
-  ]).catch((error: unknown) => {
-    if (error instanceof GitCapabilityError) {
-      throw error;
-    }
+  const merge = () =>
+    executeGitMutation(root, [
+      '-c',
+      'core.hooksPath=' + disabledHooksDirectory,
+      'merge',
+      '--ff-only',
+      '--no-edit',
+      sourceCommit,
+    ]).catch((error: unknown) => {
+      if (error instanceof GitCapabilityError) {
+        throw error;
+      }
 
-    throw new GitCapabilityError(
-      'GIT_OPERATION_UNCERTAIN',
-      'Git publication outcome cannot be established without reconciliation.',
-    );
-  });
+      throw new GitCapabilityError(
+        'GIT_OPERATION_UNCERTAIN',
+        'Git publication outcome cannot be established without reconciliation.',
+      );
+    });
+  let result = await merge();
+  if (result.exitCode !== 0 && isGitLockContention(result.stderr)) {
+    result = await afterLockContention(root, {
+      branch: expectedTargetBranch,
+      targetCommit: expectedTargetCommit,
+      sourceCommit,
+      merge,
+    });
+  }
+
   if (result.exitCode !== 0) {
     throw new GitCapabilityError(
       'GIT_OPERATION_UNCERTAIN',
       'Git fast-forward reported a failure; verify physical checkout before retrying.',
     );
   }
+}
+
+/** Whether the checkout's index and files are exactly `commit`'s (tracked paths). */
+async function checkoutMatches(root: string, commit: string): Promise<boolean> {
+  const [files, index] = await Promise.all([
+    executeGit(root, ['diff', '--quiet', commit, '--']),
+    executeGit(root, ['diff', '--cached', '--quiet', commit, '--']),
+  ]);
+
+  return files.exitCode === 0 && index.exitCode === 0;
+}
+
+/**
+ * A fast-forward another Git process's lock refused (an agent in another worktree, ADR 0028), from
+ * the state it left: still the target everywhere (the refusal came first, nothing happened), the
+ * merge runs again; the index and files already the source's but the branch still at the target
+ * (Git checks out first and moves the ref last), only the ref is moved, by compare-and-swap. Both are
+ * retried, bounded, while the lock is held; any other state is returned as the failure it is.
+ */
+async function afterLockContention(
+  root: string,
+  input: {
+    readonly branch: string;
+    readonly targetCommit: string;
+    readonly sourceCommit: string;
+    readonly merge: () => Promise<{ exitCode: number; stdout: string; stderr: string }>;
+  },
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  const failed = { exitCode: 1, stdout: '', stderr: 'unproven state after lock contention' };
+  const head = await executeGit(root, ['rev-parse', '--verify', 'HEAD']);
+  if (head.exitCode !== 0 || head.stdout.trim() !== input.targetCommit) {
+    return failed;
+  }
+
+  if (await checkoutMatches(root, input.targetCommit)) {
+    return retryOnGitLockContention(input.merge);
+  }
+
+  if (await checkoutMatches(root, input.sourceCommit)) {
+    return retryOnGitLockContention(() =>
+      executeGitMutation(root, [
+        'update-ref',
+        '-m',
+        'merge: Fast-forward',
+        'refs/heads/' + input.branch,
+        input.sourceCommit,
+        input.targetCommit,
+      ]),
+    );
+  }
+
+  return failed;
 }
 
 /** Post-publication HEAD, index and physical worktree proof. */

@@ -19,6 +19,25 @@ describe('Task attention overlay', () => {
     expect(taskRequiresAttention({ broken: true })).toBe(true);
   });
 
+  it('marks only items that need a person, never a Next row or an agent launch setting', () => {
+    const of = (reason: string) => ({ item: { reason, message: `${reason}.` } });
+
+    for (const reason of ['model-missing', 'provider-not-chosen', 'owner-action', 'human-step']) {
+      expect(taskRequiresAttention(of(reason))).toBe(false);
+      expect(taskAttentionOverlay(of(reason), en)).toBeUndefined();
+    }
+
+    for (const reason of ['task-escalated', 'on-hold-blocking', 'some-future-reason']) {
+      expect(taskRequiresAttention(of(reason))).toBe(true);
+      expect(taskAttentionOverlay(of(reason), en)).toBeDefined();
+    }
+
+    // A Specification's tasks-stuck still names the Task beside a launch setting item.
+    expect(text({ ...of('model-missing'), blocksSpecification: true })).toBe(
+      'Requires attention · the specification cannot continue until it moves',
+    );
+  });
+
   it('words an escalation with its feedback where the surface has it', () => {
     const item = { reason: 'task-escalated', message: 'It escalated.' };
 

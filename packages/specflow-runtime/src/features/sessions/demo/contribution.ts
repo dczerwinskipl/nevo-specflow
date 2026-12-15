@@ -85,6 +85,7 @@ export function buildDemoSessionContribution(record: DemoSpecification, agent: D
     ...session,
     ...agent,
     updatedAt: DEMO_SEEDED_AT,
+    lastActivityAt: DEMO_SEEDED_AT,
   }));
   const attention = (record.signals ?? []).flatMap((signal) =>
     signal.kind === 'attention' && signal.target.kind === 'session'

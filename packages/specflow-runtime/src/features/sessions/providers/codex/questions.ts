@@ -64,12 +64,19 @@ export function prepareCodexQuestions(params: Record<string, unknown>, sequence:
 
     const interaction: Extract<DriverFact, { kind: 'interaction' }>['interaction'] = {
       kind: 'question',
-      prompt: [prompt, ...choices.map((choice) => choice.label + ': ' + choice.description)].join(
-        '\n\n',
-      ),
+      prompt,
       allowText: !choices.length || native.isOther === true,
       maxSelections: 1,
-      ...(choices.length ? { options: choices.map(({ id, label }) => ({ id, label })) } : {}),
+      // Each choice's description travels with it (shown under that option), not in the prompt.
+      ...(choices.length
+        ? {
+            options: choices.map(({ id, label, description }) => ({
+              id,
+              label,
+              ...(description ? { description } : {}),
+            })),
+          }
+        : {}),
     };
     const key = 'codex-question:' + sequence + ':' + index;
     validateDriverFact({ kind: 'interaction', key, interaction });

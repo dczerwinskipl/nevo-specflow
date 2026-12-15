@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codexLimitWindows, readCodexLimits } from './telemetry';
+import { codexLimitUpdate, codexLimitWindows, readCodexLimits } from './telemetry';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -91,6 +91,25 @@ describe('Codex native account telemetry normalization', () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+  it('maps a sparse native update onto the windows of the same bucket the read reports', () => {
+    const read = codexLimitWindows({
+      rateLimits: { limitId: 'codex', primary: { usedPercent: 10 } },
+      rateLimitsByLimitId: {
+        codex: { limitId: 'codex', primary: { usedPercent: 10 }, secondary: { usedPercent: 5 } },
+      },
+    });
+    const update = codexLimitUpdate({
+      rateLimits: { limitId: 'codex', primary: null, secondary: { usedPercent: 7 } },
+    });
+    expect(update).toEqual([
+      { windowId: read[1]!.windowId, scope: 'account', unit: 'percent', used: '7' },
+    ]);
+    expect(codexLimitUpdate({ rateLimits: { primary: { usedPercent: 7 } } })).toEqual([]);
+    expect(codexLimitUpdate({ rateLimits: { limitId: 'codex', primary: null } })).toEqual([]);
+    expect(
+      codexLimitUpdate({ rateLimits: { limitId: 'codex', primary: { usedPercent: 101 } } }),
+    ).toEqual([]);
   });
   it('keeps native windows separate, prefers multibucket data and drops labels/credits', () => {
     const windows = codexLimitWindows({

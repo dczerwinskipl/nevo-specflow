@@ -13,6 +13,7 @@ import {
   verifyGitTreePathEquivalent,
   verifyPublishedGitCheckout,
 } from '../../../version-control/git/integration';
+import { awaitGitRefLocks } from '../../../version-control/git/ref-locks';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import { readWorkspaceSpecification, listWorkspaceSpecifications } from '../../repository';
 import { inspectCloseGitIntegration } from './integration';
@@ -27,6 +28,24 @@ function conflict(message: string): CloseOperationError {
 
 function recovery(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_RECOVERY_REQUIRED', message);
+}
+
+/**
+ * Before the publication intent is recorded: waits, bounded, until no other Git process (an agent's
+ * Git command in another worktree, ADR 0028) holds a lock the fast-forward needs. When the wait
+ * runs out the Close is refused with `CLOSE_CONFLICT` naming the lock; nothing was changed and the
+ * journal stays before publication, so the same Close can be retried.
+ */
+async function awaitPublicationLocks(target: { readonly root: string; readonly branch: string }) {
+  try {
+    await awaitGitRefLocks(target.root, target.branch);
+  } catch (error) {
+    if (error instanceof GitCapabilityError && error.reason === 'ref-lock-contended') {
+      throw new CloseOperationError('CLOSE_CONFLICT', error.message);
+    }
+
+    throw error;
+  }
 }
 
 /** Every canonical occupant must retain identical committed subtree bytes. */
@@ -155,6 +174,7 @@ export async function publishCloseGitFastForward(
   const target = record.plan.target;
   const integration = record.integration;
   const disabledHooksDirectory = await disabledIntegrationHooksDirectory(engine);
+  await awaitPublicationLocks(target);
   await persistStage(engine, record, {
     ...record,
     stage: 'integration-publish-initiated',
@@ -581,8 +601,7 @@ export async function requireVerifiedCloseIntegration(
           if (
             spec.specId !== occupant.specId ||
             spec.slug !== occupant.slug ||
-            spec.location !== occupant.location ||
-            spec.status !== occupant.status
+            spec.location !== occupant.location
           ) {
             throw conflict('Canonical workspace occupant manifest changed before binding CAS.');
           }
@@ -673,6 +692,7 @@ export async function publishDivergentCloseCandidate(
   const target = record.plan.target;
   const candidate = record.scratch.candidateCommit;
   const disabledHooksDirectory = await disabledIntegrationHooksDirectory(engine);
+  await awaitPublicationLocks(target);
   await persistStage(engine, record, {
     ...record,
     stage: 'integration-publish-initiated',

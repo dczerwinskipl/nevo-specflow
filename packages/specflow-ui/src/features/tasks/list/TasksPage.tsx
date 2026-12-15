@@ -1,19 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Alert,
-  Button,
-  EmptyState,
-  Icon,
-  IconButton,
-  InformationList,
-  TextInput,
-  Typography,
-  cn,
-} from '@nevo/ui';
+import { Alert, Button, EmptyState, InformationList, TextInput, Typography, cn } from '@nevo/ui';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import {
-  CollectionColumns,
+  FilterChip,
   collectionContainer,
   collectionTitleTrackMaxWidth,
 } from '../../../shared/operational-list';
@@ -24,6 +14,9 @@ import { getGroupTone } from './presentation';
 import { TaskGroupHeader } from './TaskGroupHeader';
 import { TaskRow } from './TaskRow';
 import type { TaskListView } from './taskListModel';
+import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import type { TaskStepTitle } from '../read-model';
+import { productIcons } from '../../../shared/product-icons';
 
 export type TaskListState =
   | { readonly status: 'loading' }
@@ -51,14 +44,18 @@ export interface TasksPageProps {
   readonly empty?: EmptyTasks;
   /** The Specification's title, named by a row its `tasks-stuck` keeps waiting. */
   readonly specificationTitle?: string;
+  /** Names the step of each row (`type · step`), from the Specification projection. */
+  readonly stepTitleOf?: TaskStepTitle;
+  /** The state of a Task's open attempt (the workspace's `activeWorks`), for In progress rows. */
+  readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
 }
 
 const groupHeadingId = (groupId: string) => `task-group-${groupId}-heading`;
 
 /**
  * The Tasks page (`/specs/:specId/tasks`): the full inventory in the Runtime's configured grouping,
- * as delivered, on the Specifications list pattern (the collection's `task` tracks with a Task |
- * Status column header from 48rem, stacked rows below it). Collapsed groups follow the
+ * as delivered, with the Overview's Task rows (`TaskRow`: the group says the state, a row only
+ * what adds to it). Collapsed groups follow the
  * configuration and the person's toggles; a search shows every group with a match expanded (its
  * toggle disabled) and clearing it restores them. A `group` filter lists that group's rows only,
  * without a group header (the chip names it). The active filter (blocking or group) is a removable
@@ -76,6 +73,8 @@ export function TasksPage({
   notice,
   empty,
   specificationTitle,
+  stepTitleOf,
+  workStateOf,
 }: TasksPageProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
@@ -103,6 +102,12 @@ export function TasksPage({
   }
 
   const { view } = state;
+  // The Tasks the rows' facts name (the Runtime's `taskTitles`, also when a filter leaves them
+  // out), else the listed Tasks: "Waiting for <title>", "after <title>", "holds up <title>".
+  const titles = new Map(
+    view.groups.flatMap((group) => group.rows.map((row) => [row.id, row.title] as const)),
+  );
+  const titleOf = (taskId: string) => view.taskTitles?.[taskId] ?? titles.get(taskId);
   const needle = query.trim().toLowerCase();
   const groups = view.groups
     .map((group) => ({
@@ -172,23 +177,16 @@ export function TasksPage({
             />
           ) : null}
           {filterChip ? (
-            <div
-              role="status"
-              className="flex w-fit max-w-full items-center gap-2 rounded-control border border-border-default bg-surface-subtle py-1 pr-1 pl-3"
-              {...(blocking ? { 'data-blocking-filter': '' } : { 'data-group-filter': focusGroup })}
-            >
-              <Icon name="filter" size="sm" aria-hidden="true" />
-              <Typography as="span" variant="label-sm" className="min-w-0">
-                {filterChip.text}
-              </Typography>
-              <IconButton
-                icon="close"
-                size="xs"
-                variant="ghost"
-                aria-label={filterChip.clear}
-                onClick={onClearFilter}
-              />
-            </div>
+            <FilterChip
+              text={filterChip.text}
+              clearLabel={filterChip.clear}
+              onClear={onClearFilter}
+              dataAttributes={
+                blocking
+                  ? { 'data-blocking-filter': '' }
+                  : { 'data-group-filter': focusGroup ?? '' }
+              }
+            />
           ) : null}
         </div>
       ) : null}
@@ -198,7 +196,7 @@ export function TasksPage({
           id="tasks-heading"
           headingTag="h2"
           title={t('specification.tasksHeading')}
-          icon="list-checks"
+          icon={productIcons.task.collection}
           count={count}
           actions={newTask}
         />
@@ -225,10 +223,6 @@ export function TasksPage({
           <div
             className={cn(collectionContainer, 'grid min-w-0 gap-5 @min-[40rem]/collection:gap-6')}
           >
-            <CollectionColumns
-              tracks="task"
-              labels={[t('taskOverview.page.taskColumn'), t('taskOverview.page.statusColumn')]}
-            />
             {groups.map((group) => {
               const rows = (
                 <InformationList id={`task-group-${group.id}`}>
@@ -239,6 +233,9 @@ export function TasksPage({
                       fullTaskHref={fullTaskHref(row.id)}
                       onOpen={onOpenTask}
                       {...(specificationTitle ? { specificationTitle } : {})}
+                      titleOf={titleOf}
+                      {...(stepTitleOf ? { stepTitleOf } : {})}
+                      {...(workStateOf ? { workStateOf } : {})}
                     />
                   ))}
                 </InformationList>

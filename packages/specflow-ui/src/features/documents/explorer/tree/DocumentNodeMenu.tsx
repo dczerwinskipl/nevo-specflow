@@ -17,6 +17,7 @@ import {
 import { useMessage } from '../../../../i18n/message';
 import { menuReasonNote } from '../../catalogue/documentTypePolicy';
 import { folderActions, type EntryKind } from './documentTreePolicy';
+import { productIcons } from '../../../../shared/product-icons';
 
 /** What the row menu can ask for; the explorer decides how each is carried out. */
 export interface DocumentNodeActions {
@@ -128,9 +129,13 @@ export function DocumentNodeMenu({
     }
   }
 
-  const describedBy = reasons.length ? noteId : undefined;
   const typeLine = typeTitle ? t('documents.tree.typeOf', { type: typeTitle }) : undefined;
-  const note = describedBy && <MenuNote id={describedBy}>{reasons.slice(0, 2).join(' ')}</MenuNote>;
+  const describedBy = reasons.length ? noteId : undefined;
+  const note = describedBy && (
+    <MenuNote id={describedBy}>
+      {reasons.length > 0 && <p>{reasons.slice(0, 2).join(' ')}</p>}
+    </MenuNote>
+  );
   const trigger = (
     <IconButton
       className={treeRowActionClassName}
@@ -176,7 +181,7 @@ export function DocumentNodeMenu({
           <>
             <MenuItem
               disabled={!tree.capabilities.createFile.available}
-              leadingIcon="file"
+              leadingIcon={productIcons.document.item}
               onSelect={() => actions.newDocument(path)}
             >
               {t('documents.tree.newDocument')}

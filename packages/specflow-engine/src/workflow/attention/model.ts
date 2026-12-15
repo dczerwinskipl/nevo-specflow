@@ -1,4 +1,8 @@
-import { ATTENTION_REASONS, type AgentLaunch, type LaunchBlocker } from '../continuation/resolve';
+import {
+  ATTENTION_REASONS,
+  type ContinuationLaunch,
+  type LaunchBlocker,
+} from '../continuation/resolve';
 import type { WorkflowSubject } from '../state/model';
 import type { BlockingTask } from '../tasks/tasks';
 
@@ -18,7 +22,13 @@ export { BLOCKING_TASK_CAUSES, type BlockingTask, type BlockingTaskCause } from 
  * - and the start blockers of an approved Task that has not started that need a person
  *   (`context-unresolved`, `dependency-unsatisfiable`, `type-not-allowed`, `definition-missing`,
  *   `entry-gate-unsatisfied`). Waiting for dependencies that can still complete, an awaited process
- *   artifact, being ready to start and being a draft are not attention.
+ *   artifact, being ready to start and being a draft are not attention;
+ * - `awaiting-confirmation`: an agent's result waits for the owner's Confirm or Reject (D17), on
+ *   the Specification or the Task whose run waits (`confirmationAttempt`);
+ * - `decision-required` (#328 S2): decision requests wait for the owner's decision (`notes`);
+ *   `decision-unexecuted`: none waits for the owner, but a decision is not carried out and no
+ *   Specification agent step comes to carry it out (`notes`). At most one of the two per
+ *   Specification, beside its workflow item: the one exception to one item per subject.
  */
 export const ATTENTION_ITEM_REASONS = [
   ...ATTENTION_REASONS,
@@ -32,6 +42,9 @@ export const ATTENTION_ITEM_REASONS = [
   'type-not-allowed',
   'definition-missing',
   'entry-gate-unsatisfied',
+  'awaiting-confirmation',
+  'decision-required',
+  'decision-unexecuted',
 ] as const;
 export type AttentionItemReason = (typeof ATTENTION_ITEM_REASONS)[number];
 
@@ -59,6 +72,14 @@ export const ATTENTION_ACTIONS = [
   'resume-task',
   /** Make an entry gate of the step hold (for example write the document it names). */
   'satisfy-gate',
+  /** Confirm the agent's result that waits for the owner (D17, `confirmationAttempt`). */
+  'confirm-result',
+  /** Reject it: the step goes back to ready with the owner's feedback. */
+  'reject-result',
+  /** Open the decision request the item names first (`notes`) and decide it there. */
+  'open-decision',
+  /** Carry the decision out in a Session of the Specification: no step will. */
+  'carry-out-decision',
 ] as const;
 export type AttentionAction = (typeof ATTENTION_ACTIONS)[number];
 
@@ -78,8 +99,9 @@ export type AttentionActor = 'owner' | 'agent';
  * A subject a person has to act on. Never stored: it is derived from the canonical runs, the
  * pinned definitions, the current archetypes and (for start blockers) the action projection on
  * every read, so it always describes the subject's current state, whatever changed it (an
- * operation, a branch switch, a pull). At most one item exists per subject, none for a subject
- * that is being worked on, and fixing the cause removes it by construction.
+ * operation, a branch switch, a pull). At most one item exists per subject (plus at most one
+ * decision item per Specification, #328 S2), none for a subject that is being worked on, and fixing
+ * the cause removes it by construction.
  */
 export interface AttentionItem {
   readonly subject: WorkflowSubject;
@@ -88,6 +110,8 @@ export interface AttentionItem {
   /** The step's title, from the definition. */
   readonly stepTitle?: string;
   readonly waitAttempt?: { readonly step: string; readonly attempt: number };
+  /** `awaiting-confirmation`: the attempt whose result waits for the owner. */
+  readonly confirmationAttempt?: { readonly step: string; readonly attempt: number };
   readonly reason: AttentionItemReason;
   readonly actor: AttentionActor;
   /** The one primary action. */
@@ -99,16 +123,22 @@ export interface AttentionItem {
   /**
    * `task-escalated` on the Specification: every escalated Task (none on a Task's own item);
    * `tasks-stuck`: the Tasks to resolve (`blocking`);
-   * `dependency-unsatisfiable`: the dependencies that can no longer complete (`restore-task`: the
-   * broken ones among them). In id order.
+   * `dependency-unsatisfiable`: the dependencies that can no longer complete. In id order.
    */
   readonly taskIds?: readonly string[];
+  /**
+   * `dependency-unsatisfiable` with `restore-task`: the broken Tasks among `taskIds`, which
+   * restoring their files fixes. In id order.
+   */
+  readonly brokenTaskIds?: readonly string[];
   /** `tasks-stuck`: each Task of `taskIds` with why it blocks (always set, possibly empty). */
   readonly blocking?: readonly BlockingTask[];
   /** `on-hold-blocking`: what the held Task holds up (`step` is then the finish step, if any). */
   readonly blocks?: HeldTaskBlocks;
+  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
+  readonly notes?: readonly { readonly noteId: string; readonly title: string }[];
   readonly archetype?: string;
   readonly provider?: string;
   readonly blocker?: LaunchBlocker;
-  readonly suggestion?: AgentLaunch;
+  readonly suggestion?: ContinuationLaunch;
 }

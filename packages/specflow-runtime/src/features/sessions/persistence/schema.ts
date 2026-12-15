@@ -5,6 +5,8 @@ import type { StoredSession } from './protocol';
 
 /** Meta key of the monotonic Session creation counter; `sessions.created_seq` is never rewritten. */
 export const CREATED_SEQ_KEY = 'created-seq';
+/** The current schema version; an older store is upgraded in place, a newer one is refused. */
+const SESSION_SCHEMA_VERSION = 5;
 const LIST_COLUMNS = [
   'created_seq INTEGER',
   'archived_at TEXT',
@@ -14,7 +16,7 @@ const LIST_COLUMNS = [
 
 export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['get']): void {
   const version = Number(get('PRAGMA user_version')?.user_version ?? 0);
-  if (version !== 0 && version !== 1 && version !== 2 && version !== 3) {
+  if (version < 0 || version > SESSION_SCHEMA_VERSION || !Number.isInteger(version)) {
     return fail('SESSION_STORE_UNAVAILABLE', 'Unsupported Session schema.');
   }
 
@@ -26,7 +28,7 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
   }
 
   // DDL, backfill and the version marker advance together. Interrupted upgrades may be
-  // retried without presenting a partially initialized v3 database as complete.
+  // retried without presenting a partially initialized database as complete.
   db.exec('BEGIN IMMEDIATE');
   try {
     db.exec(`
@@ -67,23 +69,81 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
     CREATE TABLE IF NOT EXISTS telemetry_publications(session TEXT PRIMARY KEY,due INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS telemetry_publications_due ON telemetry_publications(due,session);
     INSERT OR IGNORE INTO meta VALUES('telemetry-migration-cursor','0');
+    CREATE TABLE IF NOT EXISTS provider_limits(provider TEXT NOT NULL,account TEXT NOT NULL,window TEXT NOT NULL,observed_at TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(provider,account,window));
+    CREATE TABLE IF NOT EXISTS provider_limit_expiries(provider TEXT NOT NULL,account TEXT NOT NULL,due INTEGER NOT NULL,PRIMARY KEY(provider,account));
+    CREATE INDEX IF NOT EXISTS provider_limit_expiries_due ON provider_limit_expiries(due);
+    CREATE TABLE IF NOT EXISTS provider_limit_snapshots(provider TEXT NOT NULL,account TEXT NOT NULL,observed_at TEXT NOT NULL,PRIMARY KEY(provider,account));
+    CREATE TABLE IF NOT EXISTS provider_limit_failures(provider TEXT NOT NULL,account TEXT NOT NULL,failed_at TEXT NOT NULL,PRIMARY KEY(provider,account));
     CREATE TABLE IF NOT EXISTS session_associations(session TEXT PRIMARY KEY REFERENCES sessions(id),spec TEXT NOT NULL,created_seq INTEGER NOT NULL,origin TEXT NOT NULL CHECK(origin IN ('user','workflow')),actor TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS session_associations_spec ON session_associations(spec,created_seq);
     CREATE TABLE IF NOT EXISTS session_association_tasks(session TEXT NOT NULL REFERENCES session_associations(session),task TEXT NOT NULL,origin TEXT NOT NULL CHECK(origin IN ('user','workflow')),added INTEGER NOT NULL,PRIMARY KEY(session,task));
     CREATE INDEX IF NOT EXISTS session_association_tasks_task ON session_association_tasks(task,session);
+    CREATE TABLE IF NOT EXISTS brief_deliveries(session TEXT NOT NULL,native TEXT NOT NULL,section TEXT NOT NULL,sha256 TEXT NOT NULL,turn TEXT NOT NULL,delivered_at TEXT NOT NULL,PRIMARY KEY(session,native,section));
   `);
     // Re-read under the write lock: a concurrent opener may have completed the upgrade meanwhile.
-    if (Number(get('PRAGMA user_version')?.user_version ?? 0) < 3) {
+    const current = Number(get('PRAGMA user_version')?.user_version ?? 0);
+    if (current < 3) {
       addListProjection(db);
     }
 
-    db.exec('PRAGMA user_version=3');
+    if (current < 4) {
+      addProviderColumn(db);
+    }
+
+    if (current < 5) {
+      addActivityColumns(db);
+    }
+
+    db.exec(`PRAGMA user_version=${String(SESSION_SCHEMA_VERSION)}`);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
 
     throw error;
   }
+}
+
+/**
+ * Schema v5: the Session's last meaningful activity (`activity_at`, ISO time) on `sessions` and its
+ * copy on `session_associations`, each indexed for the `activity` list order. The Worker moves both
+ * in one transaction (see `emit`); existing rows start at their last update. Runs inside the
+ * initialization transaction.
+ */
+function addActivityColumns(db: DatabaseSync): void {
+  for (const table of ['sessions', 'session_associations']) {
+    const existing = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(
+      (c) => c.name,
+    );
+    if (!existing.includes('activity_at')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN activity_at TEXT`);
+    }
+  }
+
+  db.exec(`
+    UPDATE sessions SET activity_at=COALESCE(updated_at,json_extract(data,'$.snapshot.session.createdAt'));
+    UPDATE session_associations SET activity_at=(SELECT s.activity_at FROM sessions s WHERE s.id=session_associations.session);
+    CREATE INDEX IF NOT EXISTS sessions_activity ON sessions(project,activity_at,created_seq);
+    CREATE INDEX IF NOT EXISTS session_associations_activity ON session_associations(spec,activity_at,created_seq);
+  `);
+}
+
+/**
+ * Schema v4: the Session's provider as an indexed column, backfilled from each snapshot. A provider
+ * never changes after create, so only the create insert writes it. It finds the Sessions an
+ * account-limits change concerns. Runs inside the initialization transaction.
+ */
+function addProviderColumn(db: DatabaseSync): void {
+  const existing = (db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map(
+    (c) => c.name,
+  );
+  if (!existing.includes('provider')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN provider TEXT');
+  }
+
+  db.exec(`
+    UPDATE sessions SET provider=json_extract(data,'$.snapshot.session.providerId');
+    CREATE INDEX IF NOT EXISTS sessions_provider ON sessions(provider,archived_at);
+  `);
 }
 
 /**

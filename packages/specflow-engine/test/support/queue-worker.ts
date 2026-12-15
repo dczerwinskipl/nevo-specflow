@@ -1,4 +1,4 @@
-import { access, writeFile } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { threadId } from 'node:worker_threads';
 
@@ -8,17 +8,21 @@ import { openSpecFlowEngine } from '../../src/testing';
 import { SettleLedger } from '../../src/specs/documents/queue/settle-ledger';
 import type { QueueHooks } from '../../src/specs/documents/queue/types';
 import { runQueueOnce } from '../../src/specs/documents/queue/worker';
+import { writeProcessMarker } from './process-worker';
 
 /** Announce the cut point and never return: the test kills this process there. */
 async function hang(signal: string, stage: string): Promise<never> {
-  await writeFile(signal, JSON.stringify({ stage, pid: process.pid, threadId }));
+  await writeProcessMarker(signal, JSON.stringify({ stage, pid: process.pid, threadId }));
 
   return new Promise<never>(() => undefined);
 }
 
 /** Announce the process and go on: the test kills it later, from the outside. */
 async function announce(signal: string): Promise<void> {
-  await writeFile(signal, JSON.stringify({ stage: 'announced', pid: process.pid, threadId }));
+  await writeProcessMarker(
+    signal,
+    JSON.stringify({ stage: 'announced', pid: process.pid, threadId }),
+  );
 }
 
 /** The hooks that stop the queue at one named point. */
@@ -100,7 +104,7 @@ export function defineQueueWorker(prefix: string): void {
       }
 
       // A run without a cut reports its result and ends normally.
-      await writeFile(
+      await writeProcessMarker(
         signal,
         JSON.stringify({ stage: 'result', pid: process.pid, threadId, result }),
       );

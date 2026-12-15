@@ -1,0 +1,125 @@
+import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import { describe, expect, it } from 'vitest';
+
+import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
+import { loadDefinitions } from '../../specs/definitions/loader';
+import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { resolveExecutionCatalogue } from '../definitions/catalogue';
+import type { NotesGate } from '../definitions/model';
+import { foldAgentNote, type AgentNoteTasks } from '../state/note-fold';
+import { seedDefinitionFiles } from '../operations/operations.test-support';
+import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
+import { evaluateNotesGate, GATE_NOTES_LISTED } from './notes';
+
+const noteId = (n: number) => `0b9a8c7d-6e5f-4a3b-9c2d-${String(n).padStart(12, '0')}`;
+const note = (n: number, taskId?: string): AgentNote => ({
+  ...agentNote(noteId(n), `2026-12-10T08:${String(n).padStart(2, '0')}:00.000Z`),
+  title: `Note ${String(n)}`,
+  ...(taskId !== undefined ? { target: { taskId } } : {}),
+});
+const gate = (scope: NotesGate['scope']): NotesGate => ({ id: 'notes', type: 'notes', scope });
+const tasks: AgentNoteTasks = new Map([
+  ['api', { status: 'ready', title: 'API', finished: false }],
+  ['cli', { status: 'ready', title: 'CLI', finished: true }],
+]);
+
+describe('evaluateNotesGate', () => {
+  const entries = [
+    foldAgentNote(note(1), [], tasks),
+    foldAgentNote(note(2, 'api'), [], tasks),
+    foldAgentNote(note(3, 'cli'), [], tasks),
+    foldAgentNote(
+      note(4),
+      [
+        agentNoteEvent(
+          '00000000-0000-4000-8000-000000000001',
+          noteId(4),
+          '2026-12-10T09:00:00.000Z',
+        ),
+      ],
+      tasks,
+    ),
+  ];
+
+  it('scope specification: the open notes about the whole Specification, a fallen-back one included', () => {
+    expect(evaluateNotesGate(gate('specification'), 'spec', entries)).toEqual({
+      id: 'notes',
+      type: 'notes',
+      label: 'No agent note about the whole Specification is open',
+      labelDeclared: false,
+      noteScope: 'specification',
+      scope: { kind: 'specification', specId: 'spec' },
+      status: 'unsatisfied',
+      openCount: 2,
+      notes: [
+        { noteId: noteId(1), kind: 'issue', title: 'Note 1' },
+        {
+          noteId: noteId(3),
+          kind: 'issue',
+          title: 'Note 3',
+          fallback: { reason: 'task-finished', taskId: 'cli', taskTitle: 'CLI' },
+        },
+      ],
+    });
+  });
+
+  it('scope all: every open note, whatever it is about; a resolved one never counts', () => {
+    const status = evaluateNotesGate({ ...gate('all'), label: 'Notes handled' }, 'spec', entries);
+
+    expect(status).toMatchObject({ label: 'Notes handled', labelDeclared: true, openCount: 3 });
+    expect(status.notes?.map((entry) => [entry.noteId, entry.taskId])).toEqual([
+      [noteId(1), undefined],
+      [noteId(2), 'api'],
+      [noteId(3), undefined],
+    ]);
+    expect(evaluateNotesGate(gate('all'), 'spec', entries.slice(3))).toMatchObject({
+      status: 'satisfied',
+    });
+    expect(evaluateNotesGate(gate('all'), 'spec', [])).not.toHaveProperty('notes');
+  });
+
+  it('names the oldest open notes and counts every one of them', () => {
+    const many = Array.from({ length: GATE_NOTES_LISTED + 3 }, (_, index) =>
+      foldAgentNote(note(index + 1), []),
+    );
+    const status = evaluateNotesGate(gate('specification'), 'spec', many);
+
+    expect(status.openCount).toBe(GATE_NOTES_LISTED + 3);
+    expect(status.notes).toHaveLength(GATE_NOTES_LISTED);
+    expect(status.notes?.[0]?.noteId).toBe(noteId(1));
+  });
+});
+
+describe('a notes gate in a workflow file', () => {
+  it('reads with its default scope and id, and is held to the step results like any exit gate', async () => {
+    const files = await seedDefinitionFiles();
+    const workflow = files['workflow/task-standard.yaml'] ?? '';
+    const purpose =
+      '    purpose: The change is confirmed correct, in scope and within repository rules.\n';
+    expect(workflow).toContain(purpose);
+    const gated = (when: string) =>
+      workflow.replace(
+        purpose,
+        `${purpose}    entryGates:\n      - type: notes\n    exitGates:\n      - type: notes\n        scope: all\n        when: [${when}]\n`,
+      );
+
+    const valid = await loadDefinitions(
+      new MemoryDefinitionSource({ ...files, 'workflow/task-standard.yaml': gated('pass') }),
+      createDefaultDefinitionRegistry(),
+    );
+    expect([...(valid.invalid.get('workflow') ?? [])]).toEqual([]);
+    const review = resolveExecutionCatalogue(valid)
+      .workflow('task-standard')
+      ?.steps.find((step) => step.id === 'review');
+    expect(review?.kind === 'work' ? review.annotations : undefined).toMatchObject({
+      entryGates: [{ id: 'entry-1', type: 'notes', scope: 'specification' }],
+      exitGates: [{ id: 'exit-1', type: 'notes', scope: 'all', when: ['pass'] }],
+    });
+
+    const invalid = await loadDefinitions(
+      new MemoryDefinitionSource({ ...files, 'workflow/task-standard.yaml': gated('nope') }),
+      createDefaultDefinitionRegistry(),
+    );
+    expect([...(invalid.invalid.get('workflow') ?? [])]).toEqual(['task-standard']);
+  });
+});

@@ -43,6 +43,43 @@ describe('createPageStatus', () => {
       message('create.page.status.completedUncommitted'),
     );
   });
+
+  it('says the agent started, and opens its Session only when the files are committed', () => {
+    const firstStep = { title: 'Gather requirements', started: true };
+    expect(createPageStatus({ ...completed, firstStep })).toEqual(
+      message('create.page.status.agentStarted', { step: 'Gather requirements' }),
+    );
+    expect(createPageStatus({ ...completed, firstStep, uncommitted: true })).toEqual(
+      message('create.page.status.agentStartedUncommitted', { step: 'Gather requirements' }),
+    );
+  });
+});
+
+describe('createPageStatus of an unconfirmed result', () => {
+  const unknown = {
+    view: 'unknown' as const,
+    stillWorking: false,
+    runningStep: undefined,
+    monitoring: false,
+    reading: false,
+    newWorkspace: false,
+  };
+
+  it.each([
+    ['busy', 'create.page.status.unconfirmed.busy'],
+    ['lost', 'create.page.status.unconfirmed.lost'],
+    ['no-answer', 'create.page.status.unconfirmed.noAnswer'],
+  ] as const)('says why in one line (%s)', (cause, key) => {
+    expect(createPageStatus({ ...unknown, failure: { kind: 'uncertain', cause } })).toEqual(
+      message(key),
+    );
+  });
+
+  it('says the result was not confirmed when the cause is unknown', () => {
+    expect(createPageStatus({ ...unknown, failure: { kind: 'uncertain' } })).toEqual(
+      message('create.page.status.unconfirmed.unknown'),
+    );
+  });
 });
 
 describe('shortenGoal', () => {

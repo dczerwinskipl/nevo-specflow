@@ -15,6 +15,9 @@ export const DOCUMENT_CHANGE_CAUSES = [
   'path-too-long',
   'path-conflict',
   'protected',
+  'task-scope-read-only',
+  'task-scope-not-own',
+  'task-scope-unresolved',
   'type-invalid',
   'already-classified',
   'not-editable',
@@ -36,6 +39,7 @@ export const DOCUMENT_CHANGE_CAUSES = [
   'busy-create-or-close',
   'busy-agent-turn',
   'busy-agent-turn-unknown',
+  'busy-claim-not-held',
   'busy-manifest-changed',
   'busy-source-changed',
   'busy-write-in-progress',
@@ -61,6 +65,8 @@ export const DOCUMENT_CHANGE_CAUSES = [
   'close-commit-failed',
   'close-commit-uncommitted',
   'uncommitted-limit',
+  'foreign-uncommitted',
+  'attempt-commit',
 ] as const;
 
 export type DocumentChangeCause = (typeof DOCUMENT_CHANGE_CAUSES)[number];
@@ -85,6 +91,21 @@ export const DOCUMENT_CHANGE_ERROR_MAP = {
   'path-too-long': { code: 'DOCUMENT_PATH_INVALID', detail: 'path-too-long' },
   'path-conflict': { code: 'DOCUMENT_PATH_CONFLICT' },
   protected: { code: 'DOCUMENT_PROTECTED', reason: 'protected' },
+  'task-scope-read-only': {
+    code: 'DOCUMENT_PROTECTED',
+    reason: 'protected',
+    detail: 'task-scope-read-only',
+  },
+  'task-scope-not-own': {
+    code: 'DOCUMENT_PROTECTED',
+    reason: 'protected',
+    detail: 'task-scope-not-own',
+  },
+  'task-scope-unresolved': {
+    code: 'DOCUMENT_PROTECTED',
+    reason: 'protected',
+    detail: 'task-scope-unresolved',
+  },
   'type-invalid': { code: 'DOCUMENT_TYPE_INVALID' },
   'already-classified': { code: 'DOCUMENT_ALREADY_CLASSIFIED' },
   'not-editable': { code: 'DOCUMENT_NOT_EDITABLE', reason: 'not-editable' },
@@ -109,6 +130,7 @@ export const DOCUMENT_CHANGE_ERROR_MAP = {
   'busy-create-or-close': { code: 'SPEC_BUSY', reason: 'busy', detail: 'create-or-close' },
   'busy-agent-turn': { code: 'SPEC_BUSY', reason: 'busy', detail: 'agent-turn' },
   'busy-agent-turn-unknown': { code: 'SPEC_BUSY', reason: 'busy', detail: 'agent-turn-unknown' },
+  'busy-claim-not-held': { code: 'SPEC_BUSY', reason: 'busy', detail: 'claim-not-held' },
   'busy-manifest-changed': { code: 'SPEC_BUSY', reason: 'busy', detail: 'manifest-changed' },
   'busy-source-changed': { code: 'SPEC_BUSY', reason: 'busy', detail: 'source-changed' },
   'busy-write-in-progress': { code: 'SPEC_BUSY', reason: 'busy', detail: 'write-in-progress' },
@@ -138,6 +160,8 @@ export const DOCUMENT_CHANGE_ERROR_MAP = {
   'close-commit-failed': { code: 'DOCUMENT_COMMITS_PENDING', detail: 'commit-failed' },
   'close-commit-uncommitted': { code: 'DOCUMENT_COMMITS_PENDING', detail: 'commit-uncommitted' },
   'uncommitted-limit': { code: 'DOCUMENT_UNCOMMITTED_LIMIT' },
+  'foreign-uncommitted': { code: 'DOCUMENT_COMMITS_PENDING', detail: 'foreign-uncommitted' },
+  'attempt-commit': { code: 'DOCUMENT_COMMITS_PENDING', detail: 'attempt-commit' },
 } as const satisfies Record<DocumentChangeCause, DocumentChangeErrorMapping>;
 
 /** The message of `case-only-rename`, the same from the planner and from the file-system check. */
@@ -151,6 +175,8 @@ export interface DocumentChangeErrorExtras {
   readonly conflicts?: DocumentErrorDetails['conflicts'];
   /** `DOCUMENT_COMMITS_PENDING` (`commit-uncommitted`): what the ledger holds and why. */
   readonly uncommitted?: DocumentErrorDetails['uncommitted'];
+  /** Checkout-relative paths the refusal is about (at most `ERROR_DETAIL_PATHS_MAX`). */
+  readonly paths?: DocumentErrorDetails['paths'];
 }
 
 /** The document error for a cause. The message never carries an absolute path. */
@@ -167,6 +193,7 @@ export function documentChangeError(
     ...(extras.retryAfterMs !== undefined ? { retryAfterMs: extras.retryAfterMs } : {}),
     ...(extras.conflicts !== undefined ? { conflicts: extras.conflicts } : {}),
     ...(extras.uncommitted !== undefined ? { uncommitted: extras.uncommitted } : {}),
+    ...(extras.paths !== undefined ? { paths: extras.paths } : {}),
   };
 
   return new DocumentError(

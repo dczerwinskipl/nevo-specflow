@@ -29,6 +29,7 @@ import {
   type ProviderDescriptor,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionCoordinator } from '../lifecycle/coordinator';
+import type { AgentTurnAdmission } from '../effects/engine';
 import { SessionError } from '../errors';
 import { effective } from './projection';
 import {
@@ -39,8 +40,14 @@ import {
 } from './authorization';
 import { authorizeProviderCatalogue, authorizedProviderModes } from './catalogue-authorization';
 import { createSessionStreams } from './stream';
-import { registerTelemetryRoutes } from './telemetry';
+import { registerProviderLimitsRoute, registerTelemetryRoutes } from './telemetry';
 import { registerSessionManagementRoutes } from './management';
+import {
+  agentStepReader,
+  stepAttemptsReader,
+  type AgentStepOrigins,
+  type SessionStepAttempts,
+} from './agent-step';
 import { registerSessionErrorHandling } from './error-handling';
 import {
   capabilityRefusal,
@@ -105,8 +112,18 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
     demoList?: { source: SessionListSource; projectId: string };
     /** Demo mode: the read-only reads of the managed Session screen (no coordinator). */
     demoReads?: DemoManagedSessionReads;
+    /** The step and attempt of agent step execution Sessions (`agentStep` of every Session read). */
+    agentStepOrigins?: AgentStepOrigins;
+    /** The agent step attempts of a Session, with their finishing Turns (`stepAttempts`). */
+    stepAttempts?: SessionStepAttempts;
+    /** The Session's open agent attempt (`AgentTurnAdmission.attemptMessaging`). */
+    attemptMessaging?: AgentTurnAdmission['attemptMessaging'];
+    /** An owner message to the Session's open agent attempt (`AgentTurnAdmission.ownerMessage`). */
+    ownerMessage?: AgentTurnAdmission['ownerMessage'];
   },
 ): void {
+  const agentStepOf = agentStepReader(options.agentStepOrigins);
+  const stepAttemptsOf = stepAttemptsReader(options.stepAttempts);
   const streams = createSessionStreams(app);
   const demoReads = options.coordinator ? undefined : options.demoReads;
   app.register((feature, _options, registered) => {
@@ -125,7 +142,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       const identity = await authorize(request, true);
       const response = request.body as RespondInteraction;
       if (continuation && response.kind === 'permission' && response.decision === 'deny') {
-        return;
+        return identity;
       }
 
       const snapshot = await coordinator().snapshot(
@@ -139,6 +156,8 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
         // Store-derived identity; execute-write never takes the home Specification's scope.
         authorizeSessionWrite(request, identity);
       }
+
+      return identity;
     }
 
     function authorizeCreate(
@@ -200,6 +219,12 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           };
         },
       );
+      registerProviderLimitsRoute(
+        feature,
+        () => options.projectId!,
+        (viewer) => coordinator().telemetry.providerLimits({ viewer }),
+        (sessionId) => sessionIdentity(coordinator(), sessionId),
+      );
       feature.get(
         '/api/sessions/:sessionId',
         {
@@ -211,13 +236,34 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             response: { 200: SessionSnapshotSchema, ...capabilityRefusal },
           },
         },
-        async (request) =>
-          effective(
+        async (request) => {
+          const identity = authorizedIdentity(request, ids(request).sessionId);
+          const snapshot = effective(
             await coordinator().snapshot(ids(request).sessionId, actor(request)),
             request,
             coordinator().provider,
-            authorizedIdentity(request, ids(request).sessionId),
-          ),
+            identity,
+          );
+          const agentStep = await agentStepOf(request, identity);
+          if (agentStep) {
+            snapshot.session.agentStep = agentStep;
+            const stepAttempts = await stepAttemptsOf(request, identity);
+            if (stepAttempts) {
+              snapshot.session.stepAttempts = stepAttempts;
+            }
+          }
+
+          // The Composer writes to the open attempt, said before the owner writes.
+          const attempt =
+            identity.specId !== undefined && options.attemptMessaging
+              ? await options.attemptMessaging(identity.specId, identity.sessionId)
+              : undefined;
+          if (attempt) {
+            snapshot.session.agentAttempt = attempt;
+          }
+
+          return snapshot;
+        },
       );
       feature.get(
         '/api/sessions/:sessionId/history',
@@ -348,6 +394,8 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             ids(request).sessionId,
             actor(request),
             query(request).after,
+            agentStepOf,
+            options.attemptMessaging,
           );
         },
       );
@@ -359,7 +407,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       registerManagedReads();
     }
 
-    registerSessionManagementRoutes(feature, coordinator);
+    registerSessionManagementRoutes(feature, coordinator, agentStepOf);
     registerSessionListRoute(
       feature,
       () =>
@@ -367,6 +415,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           ? storeSessionListSource(coordinator())
           : options.demoList.source,
       () => (options.coordinator ? options.projectId! : (options.demoList?.projectId ?? '')),
+      options.coordinator ? options.agentStepOrigins : undefined,
     );
 
     feature.post(
@@ -395,7 +444,9 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       '/api/sessions/:sessionId/turns',
       {
         bodyLimit: 256 * 1024,
-        preHandler: (request) => authorizeExecution(request),
+        preHandler: async (request) => {
+          await authorizeExecution(request);
+        },
         config: { openApiResponses: sessionRouteErrors.start },
         schema: {
           tags: ['Sessions'],
@@ -408,15 +459,47 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
         },
       },
       async (request, reply) => {
-        return reply
-          .code(202)
-          .send(
-            await coordinator().start(
-              actor(request),
-              ids(request).sessionId,
-              request.body as StartTurn,
-            ),
+        const body = request.body as StartTurn;
+        const { sessionId } = ids(request);
+        const identity = authorizedIdentity(request, sessionId);
+        // Prevented at the boundary: in the Session of an open agent attempt the message belongs
+        // to that attempt (its scope, permissions and journal), never to a separate chat Turn.
+        if (identity.specId !== undefined && options.ownerMessage) {
+          if (
+            body.agentAttempt &&
+            (body.mode ?? body.providerModeId ?? body.modelId ?? body.effort)
+          ) {
+            throw new SessionError(
+              'SESSION_INPUT_INVALID',
+              "A message to the agent's attempt keeps its agent, model and work mode.",
+            );
+          }
+
+          const routed = await options.ownerMessage(identity.specId, {
+            sessionId,
+            principal: actor(request),
+            requestId: body.requestId,
+            message: body.message,
+            ...(body.agentAttempt ? { expectedAttempt: body.agentAttempt.attemptId } : {}),
+          });
+          if (routed) {
+            return reply.code(202).send(routed);
+          }
+        } else if (body.agentAttempt || (await agentStepOf(request, identity))) {
+          // Fails closed: a message for an attempt, or in a Session an agent attempt worked in,
+          // where this Runtime cannot route it to the attempt (no home Specification, or agent
+          // execution is off) never starts a separate chat Turn. Every attempt Session has a home
+          // Specification: agent step execution refuses a Turn in any other.
+          throw new SessionError(
+            'TURN_CONFLICT',
+            "This message cannot reach the agent's attempt in this Runtime; nothing was sent.",
+            { reason: 'agent-attempt-closed' },
           );
+        }
+
+        const { agentAttempt: _none, ...input } = body;
+
+        return reply.code(202).send(await coordinator().start(actor(request), sessionId, input));
       },
     );
     feature.post(

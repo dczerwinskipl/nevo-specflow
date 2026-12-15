@@ -8,8 +8,10 @@ import {
 import { cn } from '../../../lib';
 import { useKeyboardAvoidance } from '../../behaviors/useVisualViewportInset';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
+import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
 
-export const AlertDialog = AlertDialogPrimitive.Root;
+export const AlertDialog = withPortalOpenState(AlertDialogPrimitive.Root);
 export const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
 export const AlertDialogCancel = AlertDialogPrimitive.Cancel;
 export const AlertDialogAction = AlertDialogPrimitive.Action;
@@ -21,21 +23,32 @@ export const AlertDialogContent = forwardRef<
   const capture = useDesignMetadata('AlertDialog');
   // Re-centres within the visible area while the on-screen keyboard is open (no-op otherwise).
   const keyboard = useKeyboardAvoidance(ref, { mode: 'center' });
+  const scope = usePortalScope(keyboard.ref, { forceMount: props.forceMount });
 
   return (
-    <AlertDialogPrimitive.Portal container={container}>
-      <AlertDialogPrimitive.Overlay className="material-scrim fixed inset-0 z-40 bg-overlay" />
-      <AlertDialogPrimitive.Content
-        ref={keyboard.ref}
-        className={cn(
-          'material-dense fixed left-1/2 top-1/2 z-50 grid w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-surface border border-border-default p-5 text-content-primary outline-none',
-          className,
-        )}
-        style={{ ...style, ...keyboard.style }}
-        {...props}
-        {...capture}
-      />
-    </AlertDialogPrimitive.Portal>
+    <>
+      {scope.source}
+      {scope.ready && (
+        <AlertDialogPrimitive.Portal container={container}>
+          <AlertDialogPrimitive.Overlay
+            {...scope.attributes}
+            style={scope.style}
+            className="material-scrim fixed inset-0 z-40 bg-overlay"
+          />
+          <AlertDialogPrimitive.Content
+            {...scope.attributes}
+            ref={scope.ref}
+            className={cn(
+              'material-dense fixed left-1/2 top-1/2 z-50 grid w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-surface border border-border-default p-5 text-content-primary outline-none',
+              className,
+            )}
+            style={{ ...scope.style, ...style, ...keyboard.style }}
+            {...props}
+            {...capture}
+          />
+        </AlertDialogPrimitive.Portal>
+      )}
+    </>
   );
 });
 

@@ -20,6 +20,7 @@ related:
   - reference.api.specflow-specification-operations
   - architecture.runtime.task-read-composition
   - product.specflow.ui.workflow-execution
+  - architecture.workflow.workflow-agent-attempts
 ---
 
 # Owner workflow action projections
@@ -30,8 +31,8 @@ The Engine owns workflow definitions, pinned revisions, runs, transitions, gates
 
 ## Owner actor and read boundary
 
-- **Actor:** HTTP actions are human-owner operations. Runtime derives actor/trust from authenticated or trusted-local `request.authz`; never accept actor, executor or trust from request bodies. Managed agents use a separate authorized path.
-- **Capabilities:** `spec.view` for projections; `spec.manage` for start/finish/return/reevaluate; `spec.close-specification` for Abandon. Check trusted Specification scope before reading bodies (max 64 KiB). Responses: `Cache-Control: no-store`.
+- **Actor:** HTTP actions are human-owner operations. Runtime derives actor/trust from authenticated or trusted-local `request.authz`; never accept actor, executor or trust from request bodies. Managed agents use a separate authorized path: the agent broker with the Turn's capability ([agent step execution](../runtime/agent-step-execution.md)).
+- **Capabilities:** `spec.view` for projections, history and `agent-execution/check`; `spec.manage` for start/finish/return/reevaluate, `agent-execution` (run, Continue, stop, take-over), confirm/reject and `attempt-commit/retry`; `spec.close-specification` for Abandon. Check trusted Specification scope before reading bodies (max 64 KiB). Responses: `Cache-Control: no-store`.
 - **Runtime:** demo uses the same Engine rules in memory (ADR 0025); missing Engine returns `503 WORKFLOW_UNAVAILABLE`.
 - **Authority:** `GET .../workflow/actions` is definitive. Clients render available typed actions and never infer choices from file presence, history, labels or message text. `kind`/`reason`/`code` are stable; explanatory strings are not.
 
@@ -40,8 +41,17 @@ The Engine owns workflow definitions, pinned revisions, runs, transitions, gates
 ### Run position and next-step certainty
 
 - **Projection:** subject, pinned workflow (or start candidate), `not-started`/`ready`/`active`/`waiting`/`blocked`/`terminal` position, last handoff, allowed actions and terminal abandonment attribution.
-- **Outline:** `stepCount` and 1-based step positions follow the **definition**, not runtime progress; runs can branch or loop.
+- **Outline:** `stepCount` and 1-based step positions follow the **definition**, not runtime progress; runs can branch or loop. `steps` lists every declared step in declared order with its `kind` (`work` | `wait`) and position; the Engine derives no phase from it (phases, such as preparation before the one wait step, are UI presentation and never derived from step names).
 - **Certainty:** `current` is absent before start/after terminal. `next` exists only if all possible transitions reach the same step; before start it is the entry. `tasksStep` is the first certainly reachable `produces:tasks` step without branch/terminal edge.
+
+### Agent option, agent attempt and project hold
+
+- **Agent option.** A step the owner may do has `human: true`; `agent` states whether an agent could do it, and nothing is dispatched by reading it: `available` with the `launch` of a new Session (`{archetype, provider, model, effort?}`) and `session` (ADR 0030): `{preferred, canStartFresh, canReuseCurrent, reuse[]}` (`canStartFresh` is whether the definitions allow a new Session, not whether the preselected agent is ready: a new Session may start with another ready agent the role allows), where `preferred` is the step group's Session once it has one (even when it cannot be continued now) or `{kind: fresh}`, and each `reuse` entry (the run's current Session and the group's, deduplicated) is `{sessionId, source: current | group, origin, available, reason?, detail?, launch, workMode?}` with the agent that Session really runs and, when it cannot be continued, `reason` `session-policy`, `provider-not-allowed`, `session-missing`, `session-busy` or `provider-not-ready` (a client shows the options, never interprets definitions), `modelRequired: true` with an empty `launch.model` when no model is assigned (the archetype lists the fresh Session's provider without a model, or the provider does not offer the configured one; the owner chooses one of the provider's models, and a start without one is refused), `providerRequired: true` with an empty `launch.provider` as well when the archetype names no preferred provider (the owner chooses the agent and its model; the Runtime judges no provider until then). An `unavailable` option keeps both flags with its `launch`: what the archetype leaves to the owner is independent of what blocks the start now (a busy checkout, the agent limit, a pending attempt commit) and `baseline: unchecked` (the projection runs no Git; `agent-execution/check` judges the checkout), or `unavailable` with a `reason`: `not-an-executor`, `archetype-missing`, `provider-not-chosen`, `model-missing`, `session-unavailable` (the definitions), `demo`, `provider-not-ready` (with `checking: true` while the Runtime has not finished its first check of the provider after a start, so the UI reads again by itself), `checkout-busy` (another agent works in the subject's checkout; `holder` names the agent attempt holding it, its subject and Session, when one does), `agent-limit` (as many agents as the project allows work elsewhere), `profile-missing` (the archetype's agent profile is not a file the agent can read in the subject's checkout; read with the baseline, `detail` says what to fix), `dirty-baseline`, `baseline-changed` (the Runtime; `paths` and `count` name the files; for `dirty-baseline`, `leftBy` names the `stopped` or `taken-over` agent attempt of the Specification whose recorded dirty set holds every path, when one does), with an optional `detail`, an optional `cause` for a fact the Runtime knows itself (`sessions-disabled`, `provider-not-enabled`, `attempt-working`, `attempt-outcome-unknown`, `holder-outcome-unknown`; a client words it instead of `detail`, which then stays an English fallback) and the `launch` that would run once resolved.
+- **Agent attempt.** While the active attempt is an agent's, the projection carries `agentAttempt`: `{attemptId, step, attempt, sessionId, provider, model?, turn, turns, proposal?, continue, returnRequest?, takeOver, work}`.
+  - `turn.state` is `working`, `stopping` (stopped, its process not yet proven ended), `unknown` (every write in its checkout is blocked until it is known; checkouts of other worktrees are not), `ended` or `session-missing` (the fresh Session was never created: Continue creates it).
+  - `proposal` is `{transition, state: pending | refused | finalized, submittedAt, refusal?: {code, message, paths?}}`; `continue` is an agent option (Continue possible now, or why not); `returnRequest` (`requested` with `stop: sent | failed` and `appliesOn: next-action` once no Turn runs, or `refused`) and `takeOver` (`available`, or `unavailable`: `agent-working`, `outcome-unknown`, `return-requested`).
+  - `work` is what the attempt left, never rolled back: `documents` (uncommitted SpecFlow files only it wrote), `mixed` (those someone else changed too), `tasks` (its drafts), `declared` (its declared code paths), `changed` (dirty when its last Turn ended) and `commit {state: none | pending | committed | failed, code?, runs?, sha?, documents?, files?}`: once `committed`, its `sha` (absent when every path already equalled HEAD), how many of its paths SpecFlow wrote (`documents`) and how many are the agent's declared files (`files`). The workflow history serves the same `work`.
+- **Checkout hold.** While an agent working on another subject holds the subject's checkout (its Turn's execution claim on that checkout is unsettled: another Task of the Specification, or a Specification sharing the checkout), the projection carries `checkoutHold`; an agent in another checkout never sets it: `{kind: agent-working | agent-outcome-unknown, subject: {specId, taskId?, title}, sessionId}`; `agent-outcome-unknown` means SpecFlow cannot tell whether that agent's process still runs. It is absent for the holder's own subject, and read without Git (the execution claims and the attempt's journal). A Specification's projection also names a Session's own Turn that holds the checkout without an attempt (`sessionTurn: true`, the Specification read as subject; the claim does not say which Specification the Turn works on, so clients name only its Session), on its own projection too.
 
 ### Action availability and Task types
 
@@ -76,6 +86,7 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
 
 - **Scope:** `taskAuthoring` appears only for one non-broken Task. Engine `context` entries are `resolved`, `unresolved` or `awaited`; `artifact:true` marks an expected process artifact.
 - **Default:** without explicit context, require `task.md`, other Task documents and registered Specification overview. `defaultEntries` is Engine's read-time default; `context:null` resets to it, not to UI-calculated rules.
+- **`task.md` first:** `entries` always start with the whole `task.md`, required, also for an explicit list that leaves it out or makes it optional ([effective context](workflow-tasks.md#effective-context)); the UI shows that row locked.
 - **Dependencies:** `dependencyCandidates` gives ordered Tasks and `dependency`/`would-create-cycle`/`cancelled`/`broken` refusals. Empty when editing is unavailable; UI never approximates graph checks.
 
 ## Start, finish, return, wait and Abandon
@@ -116,6 +127,39 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   same atomic commit operation. The Engine does not commit user-edited files
   by surprise.
 
+### Agent step execution and results
+
+- **Run with agent** (`POST .../agent-execution`, `{requestId, expected: {step, attempt?}, session?, provider?, model?, effort?, message?}`): without `expected.attempt` a new agent attempt of the step the owner was shown, in the Session `session` names (`{kind: fresh}` or `{kind: reuse, sessionId}`, required; judged again at the start, and a reuse is started one at a time with the other starts of that Session; the selection is part of the request digest, so the same `requestId` with another Session is `WORKFLOW_STATE_CONFLICT`); with it (Continue) a new Turn of that active agent attempt in its own Session. `provider`, `model` and `effort` choose the agent of a fresh Session only (naming them for a continued Session, or `session` with Continue, is `WORKFLOW_INPUT_INVALID`); `message` is the owner's note after the brief. It answers `started | continued` with the attempt, Session and Turn; the same `requestId` again returns the same attempt and Turn and completes what a failure left out. Every refusal that can be known comes before anything exists: `WORKFLOW_AGENT_UNAVAILABLE` with `details.agent` (a Session refusal on the way is mapped to `provider-not-ready`, `checkout-busy`, `agent-limit` or `session-unavailable`), `WORKFLOW_ATTEMPT_MISMATCH` for a stale position, `WORKFLOW_DIRTY_BASELINE`, `WORKFLOW_BASELINE_CHANGED`. `GET .../check` answers the position and the agent option with the same reasons, the checkout's baseline included. Without an Engine (the demo) these routes answer 503 `WORKFLOW_UNAVAILABLE`.
+- **Stop** (`{requestId, attemptId}`) cancels the Turn; the step stays locked until the process is proven ended. **Take over** (`{step, attempt}`) ends the agent attempt `taken-over` and starts the owner's attempt; while the agent may still run `WORKFLOW_SPECIFICATION_BUSY`, while a return waits `WORKFLOW_POSITION_INVALID`. Take over commits nothing.
+- **Return during an agent attempt (D19).** When an agent Turn of the active attempt may still run, `return` answers `kind: return-requested` (with the attempt, Turn and `stop?: sent | failed`): the return is recorded, the Runtime stopped the Turn (`failed`: stop it again), and it applies once the process is proven stopped (a late proposal is then `WORKFLOW_ATTEMPT_MISMATCH`). Otherwise it returns now (`kind: returned`).
+- **Owner confirmation (D17).** An agent result that takes a decision only the owner takes (an owner-authority effect such as `approve-draft-tasks`, a transition marked `confirmation: owner`, or `taskDecisions`) leaves the run `awaiting-confirmation` (projection with the agent's `proposal`, `confirms` and `confirmsDigest`; `actions.confirm` / `actions.reject`; attention item `awaiting-confirmation` offers `confirm-result` and `reject-result`). The agent's drafts are written and its attempt commit ran; nothing else applies until Confirm.
+  - `confirm` (`{requestId, step, attempt, confirmsDigest}`) applies the transition, the Task decisions and the effects with the owner as actor, judged again by every finish rule, as an ordinary owner write (`postActions`: `commit-execution-state`). A digest that no longer matches (a draft added, removed or edited, its `task.md` included) is `WORKFLOW_CONFIRMATION_CHANGED`; with Git on, while the attempt's own commit has not run or failed, `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` (`actions.confirm.unavailable` says which, with the failed commit's `code`): retry the attempt commit first.
+  - `reject` (`{requestId, step, attempt, feedback}`, feedback required) makes the step ready again with the feedback as its handoff (`kind: return`); the agent's work stays committed. With Git on it is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` exactly like `confirm` while the attempt's own commit has not run or failed (`actions.reject.unavailable`, the same as `actions.confirm`'s).
+  - The same `requestId` again is replayed; a confirm or reject of an attempt another request decided is `WORKFLOW_ATTEMPT_MISMATCH`, one with nothing waiting `WORKFLOW_POSITION_INVALID`. While a result waits, start, finish and return are `WORKFLOW_POSITION_INVALID`. An agent finish outside an agent attempt that takes such a decision is `WORKFLOW_OWNER_DECISION_REQUIRED`.
+- **Retry commit** (`attempt-commit/retry`, `{step, attempt}`) answers `postActions` (`attempt-commit`: `completed` with `commit {sha?, paths}`, `skipped` with a reason, or `failed` with `ATTEMPT_COMMIT_MIXED_AUTHORS`, `ATTEMPT_COMMIT_UNATTRIBUTABLE`, `MANUAL_COMMIT_CONFLICT` or another commit code). It runs an attempt commit that failed, or that a crash left pending (while that commit runs in this process `WORKFLOW_SPECIFICATION_BUSY` `commit-in-progress`; while the last Turn is not finalized yet, `agent-turn`). For a confirmed attempt whose commit ran it runs the confirmation's owner commit again. Not a finished agent attempt: `WORKFLOW_ATTEMPT_MISMATCH`; its commit ran: `WORKFLOW_POSITION_INVALID`.
+- **History** (`GET .../history`) lists `attempt` and `return` items newest first (at most 200, `truncated?`); an agent attempt adds `agent` with its provider, Session, Turns, how it ended, proposal, return request, step `events` (`started`, `turn-started`, `turn-ended`, `proposal-refused`, `return-requested`, `returned`, `finished`, `committed`, `commit-failed`, `taken-over`, `abandoned`, `awaiting-confirmation`, `confirmed`, `rejected`) and `work`.
+
+### Decision requests (#328 S2)
+
+- **Facts.** Every subject's projection of a Specification whose run has not ended and whose pinned
+  workflow is unchanged carries `decisions` (`DecisionFacts`): `returns`, the declared returns the
+  run reached (`step`, `title`, `label?`; the checkpoints a decision may return to and an agent may
+  recommend), and `executor`, who carries out a decision in place: `{kind: step, step, title}` (the
+  Specification agent step the run is at, or reaches next without an owner step on the way, through a
+  wait's `tasks-finished`) or `{kind: none, until?}` (a human-only step `until` comes first, or the run
+  ends). Clients never derive either from the definition; the CLI prints them ("Decision
+  checkpoints", "Decisions carried out by").
+- **Completion.** A finish transition to `terminal completed` reads `unavailable: decisions-open`
+  with `openDecisions` (`noteId`, `title`, `phase`) while decision requests are open. Precedence:
+  `task-document-change`, then `tasks-open`, then `decisions-open`, then `gate-unsatisfied`. The
+  refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list.
+- **Decide** (`POST /api/specs/:specId/notes/:noteId/decide`, `{requestId, instruction, route}`) with
+  `route: {kind: return, step}` applies the return in the same change, with the decision as the
+  return's feedback (`Owner decision on note <id> "<title>": <instruction>`); refused
+  `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's,
+  `WORKFLOW_SPECIFICATION_BUSY` (with `sessionId`) while an agent Turn holds the checkout, and
+  `WORKFLOW_INPUT_INVALID` for a step that is not in `decisions.returns`.
+
 ### Wait, return and Abandon
 
 - `reevaluate-wait` carries the named `step/attempt` of a waiting
@@ -136,6 +180,14 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   distinguishes unresolved entries and awaited process artifacts.
   `WORKFLOW_GATE_UNSATISFIED` includes entry/exit phase and all failed gates;
   `WORKFLOW_TASKS_OPEN` lists each still-open Task after finish decisions.
+  `WORKFLOW_SPECIFICATION_BUSY` carries `details.cause` (`agent-turn` and `agent-turn-unknown` with
+  `details.sessionId`: an agent Turn holds the write claim of the Specification's checkout, or ended without a verified
+  outcome; `claim-not-held`; `close`; `write-in-progress`; the commit admission's causes). The
+  attribution codes (`WORKFLOW_DIRTY_BASELINE` ... `WORKFLOW_NESTED_REPOSITORY`) carry
+  `details.attribution` `{paths, count, undeclared?, unchanged?, remedies?, incomplete?}`: the first
+  paths of `count`; for `WORKFLOW_UNDECLARED_CHANGES` the undeclared and the declared-but-unchanged
+  files; for `WORKFLOW_UNREGISTERED_DOCUMENTS` the remedies (`classify`, `delete`, `restore`);
+  `incomplete` when the checkout could not be read in full, so nothing was attributed.
 - Client-visible 404, 409, 422 and 503 codes and error bodies live in
   generated OpenAPI and the `WorkflowErrorSchema`; `CONTROL_LOCK_BUSY`
   is retryable with `Retry-After`, other lock-corruption/ownership errors

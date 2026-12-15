@@ -8,10 +8,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   abandonLines,
+  proposalLines,
   actionLines,
+  confirmLines,
+  contextLines,
   exitLines,
   finishLines,
   positionLine,
+  postActionLines,
+  rejectLines,
   startLines,
 } from './present';
 
@@ -31,7 +36,19 @@ describe('actionLines', () => {
           title: 'Standard',
           firstStep: 'implement',
         },
-        next: { step: { id: 'implement' }, human: true, agent: { kind: 'available' } },
+        next: {
+          step: { id: 'implement' },
+          human: true,
+          agent: {
+            kind: 'available',
+            launch: {
+              archetype: 'implementer',
+              provider: 'claude',
+              model: 'claude-sonnet-5-5',
+              session: { mode: 'fresh' },
+            },
+          },
+        },
       },
       actions: { start: { step: 'implement', firstStart: true, expectedWorkflowRevision: 'r1' } },
     } as unknown as ActionProjection;
@@ -69,6 +86,47 @@ describe('actionLines', () => {
     expect(lines).toContain('Action: finish "review" attempt 2 --result pass (approved)');
     expect(lines).toContain(
       'Action: finish "review" attempt 2 --result fail (changes-requested, feedback required)',
+    );
+  });
+
+  it('shows the result taken without --result and an escalation that is only taken by name', () => {
+    const projection = {
+      subject,
+      position: {
+        kind: 'active',
+        step: { id: 'implement' },
+        attempt: { number: 1, startedAt: 'now', actor: { class: 'human', details: {} } },
+      },
+      actions: {
+        finish: {
+          step: 'implement',
+          attempt: 1,
+          transitions: [
+            {
+              id: 'implemented',
+              result: 'done',
+              targetTitle: 'Review',
+              feedback: 'optional',
+              withoutResult: true,
+            },
+            {
+              id: 'blocked-by-specification',
+              result: 'needs-spec-change',
+              targetTitle: 'Implement',
+              feedback: 'required',
+              escalates: true,
+            },
+          ],
+        },
+      },
+    } as unknown as ActionProjection;
+
+    const lines = actionLines(projection);
+    expect(lines).toContain(
+      'Action: finish "implement" attempt 1 (implemented, to Review, or --result done)',
+    );
+    expect(lines).toContain(
+      'Action: finish "implement" attempt 1 --result needs-spec-change (blocked-by-specification, escalates to the Specification, feedback required)',
     );
   });
 
@@ -130,6 +188,20 @@ describe('actionLines', () => {
                   documentId: 'notes',
                   missingSections: ['Findings'],
                 },
+                {
+                  id: 'notes',
+                  type: 'notes',
+                  label: 'No agent note about the whole Specification is open',
+                  labelDeclared: false,
+                  noteScope: 'specification',
+                  scope: { kind: 'specification', specId: 'spec' },
+                  status: 'unsatisfied',
+                  openCount: 3,
+                  notes: [
+                    { noteId: 'n-1', kind: 'issue', title: 'One' },
+                    { noteId: 'n-2', kind: 'idea', title: 'Two' },
+                  ],
+                },
               ],
             },
           ],
@@ -137,9 +209,10 @@ describe('actionLines', () => {
       },
     } as unknown as ActionProjection;
 
-    expect(actionLines(projection).slice(-2)).toEqual([
+    expect(actionLines(projection).slice(-3)).toEqual([
       'Action: finish "implement" attempt 1 (implemented, unavailable: gate-unsatisfied)',
       '  [ ] gate findings: Findings written, research in Task build (document notes lacks: Findings)',
+      '  [ ] gate notes: No agent note about the whole Specification is open (3 open: n-1, n-2 and 1 more; see notes list --status open --specification)',
     ]);
   });
 
@@ -197,6 +270,38 @@ describe('startLines', () => {
     expect(startLines(result).at(-1)).toBe(
       'Finish needs: --tasks-file <path>. List every draft Task.',
     );
+  });
+
+  it("states the step's drafts gates as the brief does: a Task only the list creates does not pass", () => {
+    const result = {
+      kind: 'started',
+      subject: { kind: 'specification', specId: 'spec' },
+      context: {
+        step: { id: 'breakdown', title: 'Break the solution down', purpose: 'Draft Tasks.' },
+        attempt: 1,
+        finish: {
+          transitions: [{ id: 'proposed', feedback: 'optional' }],
+          tasks: {
+            rule: 'List every draft Task.',
+            draftGates: [
+              {
+                label: "Each draft Task's task.md is written, or its initial content accepted",
+                documentType: 'task',
+                requiredSections: [],
+                content: 'non-baseline',
+              },
+            ],
+          },
+        },
+      },
+    } as unknown as StartResult;
+
+    expect(startLines(result).slice(-4)).toEqual([
+      'Finish needs: --tasks-file <path>. List every draft Task.',
+      'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
+      "- Each draft Task's task.md is written, or its initial content accepted.",
+      'A Task that only the `--tasks-file` creates gets just the generated `task.md`, which does not count as written. An agent planner creates such a draft first (`tasks create --content-file`, or write or accept its `task.md`) and then lists it; an owner adds Tasks by hand (New task or `tasks create`) and leaves them out of the `--tasks-file` list, as Tasks created by hand are not judged.',
+    ]);
   });
 });
 
@@ -260,6 +365,33 @@ describe('finishLines', () => {
       'Workflow state left uncommitted (2 files), edited outside the Engine since it wrote them: ' +
         'tasks/a/task.md. Commit them with Git; Close takes them otherwise.',
     );
+  });
+
+  it('shows a held shared file and a commit not made for a replayed finish', () => {
+    expect(
+      postActionLines([
+        {
+          action: 'commit-execution-state',
+          status: 'completed',
+          held: { edited: [], paths: ['tasks/index.yaml'], shared: ['tasks/index.yaml'] },
+        },
+        { action: 'commit-execution-state', status: 'skipped', reason: 'no-operation' },
+        {
+          action: 'commit-execution-state',
+          status: 'completed',
+          held: { edited: [], paths: ['design.md', 'run.yaml'], inseparable: ['design.md'] },
+        },
+      ]),
+    ).toEqual([
+      "Kept uncommitted: tasks/index.yaml holds changes that are not this change's own, or " +
+        'whose other files are not committed yet. Commit it from Repository (or ' +
+        '`nevo-specflow commit`).',
+      'No commit made now: this change was already recorded earlier, and SpecFlow no longer ' +
+        'knows which files it saved. If they are still uncommitted, commit them from Repository ' +
+        '(or `nevo-specflow commit`).',
+      'Nothing of this change committed: earlier changes that cannot be separated from it also ' +
+        'wrote design.md. Commit them together from Repository (or `nevo-specflow commit`).',
+    ]);
   });
 });
 
@@ -330,5 +462,331 @@ describe('abandonLines', () => {
 describe('positionLine', () => {
   it('names the terminal outcome', () => {
     expect(positionLine({ state: 'terminal', outcome: 'completed' })).toBe('ended: completed');
+  });
+});
+
+describe('contextLines', () => {
+  it('lists documents, types and the Task context by digest', () => {
+    const context = {
+      subject,
+      step: { id: 'implement', title: 'Implement' },
+      attempt: 1,
+      agent: {
+        documents: [
+          { id: 'overview', type: 'overview', path: 'specs/a/overview.md', templateOnly: true },
+        ],
+        documentTypes: [
+          {
+            id: 'decisions',
+            title: 'Decisions',
+            useWhen: 'a choice is made',
+            defaultFilename: 'decisions.md',
+          },
+        ],
+        taskContext: {
+          digest: 'd1',
+          entries: [
+            {
+              kind: 'path',
+              ref: 'src/a.ts',
+              path: 'src/a.ts',
+              sha256: 'a'.repeat(64),
+              bytes: 3,
+              required: true,
+            },
+            { kind: 'instructions', text: 'Be brief.', required: false },
+          ],
+        },
+      },
+    } as unknown as Parameters<typeof contextLines>[0];
+
+    expect(contextLines(context)).toEqual([
+      'Context: Task build, step Implement (implement) (attempt 1)',
+      'Documents (1):',
+      '  overview [overview] specs/a/overview.md (template only)',
+      'Document types you may register (documents add --type <id>):',
+      '  decisions: Decisions. Use when a choice is made (default decisions.md)',
+      'Task context (digest d1):',
+      '  path src/a.ts -> src/a.ts sha256:aaaaaaaaaaaa 3 bytes',
+      '  instructions (optional): Be brief.',
+    ]);
+  });
+
+  it('shows the whole handoff: where it came from, its artifacts and every line of its feedback', () => {
+    const base = { subject, step: { id: 'implement', title: 'Implement' }, attempt: 2 };
+    const transition = {
+      ...base,
+      handoff: {
+        kind: 'transition',
+        from: { step: 'review', attempt: 1 },
+        transition: 'changes',
+        result: 'fail',
+        feedback: 'Fix A.\nFix B.',
+        artifacts: ['src/a.ts'],
+      },
+      handoffNames: { fromTitle: 'Review' },
+    } as unknown as Parameters<typeof contextLines>[0];
+    const returned = {
+      ...base,
+      handoff: { kind: 'return', at: 'T' },
+    } as unknown as Parameters<typeof contextLines>[0];
+
+    expect(contextLines(transition)).toEqual([
+      'Context: Task build, step Implement (implement) (attempt 2)',
+      'Handoff: from step Review (review) attempt 1, transition changes, result fail',
+      'Artifacts:',
+      '  src/a.ts',
+      'Feedback:',
+      '  Fix A.',
+      '  Fix B.',
+    ]);
+    expect(contextLines(returned).slice(1)).toEqual([
+      'Handoff: returned to this step at T',
+      'Feedback: none',
+    ]);
+  });
+
+  it('prints the prior work complete: the earlier handoff, the previous attempt and the dependencies', () => {
+    const agentActor = { class: 'agent', provider: 'claude', model: 'opus' };
+    const context = {
+      subject,
+      step: { id: 'implement', title: 'Implement' },
+      attempt: 3,
+      handoff: { kind: 'return', at: 'T', feedback: 'Not like this.' },
+      handoffTrail: [
+        {
+          passedThroughBy: 'rejection',
+          handoff: {
+            kind: 'attempt',
+            attempt: {
+              step: 'review',
+              stepTitle: 'Review',
+              attempt: 1,
+              actor: agentActor,
+              transition: 'changes',
+              result: 'fail',
+              feedback: 'Fix A.\nFix B.',
+              artifacts: [],
+            },
+          },
+        },
+      ],
+      previousAttempt: {
+        step: 'implement',
+        attempt: 2,
+        actor: agentActor,
+        transition: 'done',
+        feedback: 'Did A.',
+        artifacts: [],
+        confirmation: 'rejected',
+        agentAttemptId: 'att-2',
+        commit: { state: 'unknown' },
+      },
+      dependencies: [
+        {
+          id: 'api',
+          title: 'API',
+          status: 'ready',
+          state: 'terminal',
+          outcome: 'completed',
+          steps: [
+            {
+              step: 'implement',
+              attempt: 1,
+              actor: agentActor,
+              transition: 'done',
+              feedback: 'Added Api.cs',
+              artifacts: [],
+              commit: { state: 'committed', sha: 'abc', files: ['src/Api.cs'] },
+            },
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof contextLines>[0];
+
+    expect(contextLines(context).slice(4)).toEqual([
+      'Earlier handoff (passed on by rejection):',
+      '  Review (review) attempt 1 by agent claude/opus, transition changes, result fail',
+      '  Feedback:',
+      '    Fix A.',
+      '    Fix B.',
+      'Previous attempt of this step:',
+      '  implement attempt 2 by agent claude/opus, transition done, rejected',
+      '  Commit: not recorded here; git log --grep "Nevo-Attempt: att-2"',
+      '  Feedback:',
+      '    Did A.',
+      'Dependencies (1):',
+      '  api API: ready, terminal (completed)',
+      '    implement attempt 1 by agent claude/opus, transition done',
+      '    Commit: abc',
+      '      src/Api.cs',
+      '    Feedback:',
+      '      Added Api.cs',
+    ]);
+  });
+});
+
+describe('an agent result that waits for the owner (D17)', () => {
+  const spec = { kind: 'specification', specId: 'spec' } as const;
+
+  it('shows the proposal, what Confirm applies and both owner actions', () => {
+    const projection = {
+      subject: spec,
+      position: {
+        kind: 'awaiting-confirmation',
+        step: { id: 'breakdown-review', title: 'Review the breakdown' },
+        attempt: { number: 1, startedAt: 'then', endedAt: 'now', actor: { class: 'agent' } },
+        proposal: {
+          transition: {
+            id: 'approved',
+            result: 'pass',
+            label: 'Approve',
+            targetTitle: 'Implementation',
+            feedback: 'optional',
+          },
+          feedback: 'Both Tasks are ready.',
+          artifacts: [],
+        },
+        confirms: { approvesDrafts: ['api', 'screen'] },
+        confirmsDigest: 'd'.repeat(64),
+      },
+      actions: {
+        confirm: { step: 'breakdown-review', attempt: 1 },
+        reject: { step: 'breakdown-review', attempt: 1 },
+      },
+    } as unknown as ActionProjection;
+
+    expect(actionLines(projection)).toEqual([
+      'Specification',
+      'State: waiting for your confirmation of Review the breakdown (breakdown-review) (attempt 1)',
+      'The agent proposes: Approve, to Implementation',
+      'Feedback: Both Tasks are ready.',
+      'Confirming approves 2 draft Tasks: api, screen',
+      `Action: confirm "breakdown-review" attempt 1 --confirms-digest ${'d'.repeat(64)}`,
+      'Action: reject "breakdown-review" attempt 1 --feedback <text>',
+    ]);
+  });
+
+  it('says once that the workflow waits for an agent attempt’s commit, and how to retry it', () => {
+    const waiting = (reason: string, code?: string) => {
+      const unavailable = { reason, ...(code ? { code } : {}) };
+
+      return {
+        subject: spec,
+        position: {
+          kind: 'ready',
+          next: {
+            step: { id: 'specification', title: 'Write the Specification' },
+            human: true,
+            agent: { kind: 'unavailable', reason },
+          },
+        },
+        actions: {
+          start: { step: 'specification', firstStart: false, unavailable },
+          return: {
+            targets: [{ step: 'requirements', title: 'Requirements', feedback: 'optional' }],
+            unavailable,
+          },
+        },
+        attemptCommit: {
+          ...unavailable,
+          attemptId: 'attempt-1',
+          subject: { specId: spec.specId, taskId: 'api' },
+          step: 'implement',
+          attempt: 2,
+          stepTitle: 'Implement',
+        },
+      } as unknown as ActionProjection;
+    };
+
+    const failed = actionLines(waiting('attempt-commit-failed', 'MANUAL_COMMIT_CONFLICT'));
+    expect(failed.filter((line) => line.startsWith('Action:'))).toEqual([]);
+    expect(failed.at(-1)).toBe(
+      `Nothing of this Specification's workflow changes until the commit of the agent's work in implement#2 of Task api ran (attempt-commit-failed, MANUAL_COMMIT_CONFLICT): it failed; fix the cause, then retry it. Action: retry-commit ${spec.specId} --task api --step implement --attempt 2`,
+    );
+    expect(actionLines(waiting('attempt-commit-pending')).at(-1)).toBe(
+      `Nothing of this Specification's workflow changes until the commit of the agent's work in implement#2 of Task api ran (attempt-commit-pending): it has not run (an interruption); retry it if it does not end by itself. Action: retry-commit ${spec.specId} --task api --step implement --attempt 2`,
+    );
+  });
+
+  it('reports a Confirm with the owner’s commit and a Reject of committed work', () => {
+    expect(
+      confirmLines({
+        subject: spec,
+        transition: 'approved',
+        position: { state: 'active', step: 'implementation', attempt: 1 },
+        continuation: { kind: 'none', reason: 'waiting-for-tasks' },
+        postActions: [
+          {
+            action: 'commit-execution-state',
+            status: 'completed',
+            commit: { sha: 'abc123', paths: ['a', 'b'] },
+          },
+        ],
+      }),
+    ).toEqual([
+      'Confirmed: Specification via "approved"',
+      'Position: active on "implementation" (attempt 1)',
+      'Next: nothing follows (waiting-for-tasks)',
+    ]);
+    expect(
+      rejectLines({
+        subject: spec,
+        position: { state: 'ready', step: 'breakdown-review' },
+        continuation: { kind: 'attention', step: 'breakdown-review', reason: 'owner-action' },
+        replayed: true,
+        postActions: [],
+      }),
+    ).toEqual([
+      "Already rejected: Specification; the agent's work was committed with its attempt",
+      'Position: ready to start "breakdown-review"',
+      'Next: needs the owner: "breakdown-review" (owner-action)',
+    ]);
+    // A rejected suspension (#328): nothing committed, the same attempt continues.
+    expect(
+      rejectLines({
+        subject,
+        position: { state: 'active', step: 'implement', attempt: 1 },
+        continues: { step: 'implement', attempt: 1 },
+        postActions: [],
+      }),
+    ).toEqual([
+      "Rejected: the agent's suspension of Task build; nothing was committed",
+      "The agent's attempt implement#1 continues: your reason waits for its next Turn (Continue in the Runtime).",
+    ]);
+    expect(
+      positionLine({ state: 'awaiting-confirmation', step: 'breakdown-review', attempt: 1 }),
+    ).toBe('waiting for the owner to confirm the result of "breakdown-review" (attempt 1)');
+  });
+});
+
+describe('proposalLines', () => {
+  const changes = { source: 'detected' as const, paths: ['src/a.ts'], gitEnabled: true };
+
+  it('says an ordinary proposal commits its files once the Turn ends', () => {
+    const lines = proposalLines({
+      kind: 'recorded',
+      transition: 'implemented',
+      changes,
+      notices: [],
+    });
+    expect(lines).toContain(
+      'Changed files outside SpecFlow (detected), committed with this attempt:',
+    );
+    expect(lines.at(-1)).toMatch(/^It is applied once this Turn ends/);
+  });
+
+  it('says an escalating proposal suspends the Task and commits nothing before the owner decides', () => {
+    const lines = proposalLines({
+      kind: 'recorded',
+      transition: 'blocked-by-specification',
+      escalates: true,
+      changes,
+      notices: [],
+    });
+    expect(lines).toContain('Changed files outside SpecFlow (detected), not committed now:');
+    expect(lines.join(' ')).toContain('the Task is suspended and escalated to the Specification');
+    expect(lines.join(' ')).toContain('nothing is committed yet');
+    expect(lines.join(' ')).not.toContain('committed with this attempt');
   });
 });

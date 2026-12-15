@@ -129,6 +129,11 @@ export const colorTokens = [
     cssVariable: '--color-workspace-edge',
   },
   { stableId: 'Color/divider', name: 'Border/Divider', cssVariable: '--color-divider' },
+  {
+    stableId: 'Color/divider-section',
+    name: 'Border/Section divider',
+    cssVariable: '--color-divider-section',
+  },
   { stableId: 'Color/border-error', name: 'Border/Error', cssVariable: '--color-border-error' },
   {
     stableId: 'Color/scrollbar-thumb',

@@ -6,7 +6,7 @@ import {
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { ServerResponse } from 'node:http';
 
-import { Type } from 'typebox';
+import { Type, type TObject } from 'typebox';
 
 import type { FastifyInstance, FastifyRequest, RawServerBase } from 'fastify';
 
@@ -45,6 +45,11 @@ export interface OperationEventsRoute {
   readonly kind: string;
   /** The OpenAPI summary of the stream (its group is `Operations`). */
   readonly summary: string;
+  /**
+   * The path parameters when the path names more than `:operationId` (for example the subject the
+   * operation belongs to); they must include `operationId`. Default: `operationId` only.
+   */
+  readonly params?: TObject;
   /**
    * Same authentication and authorization as the feature's inspection endpoint. Runs before
    * anything about the operation is revealed; throws an auth error (rendered by the Runtime).
@@ -113,7 +118,7 @@ export function registerOperationEventsRoute<RawServer extends RawServerBase>(
         summary: route.summary,
         description:
           'Best-effort progress stream for an operation owned by this feature. The stream is not the source of truth: use the operation request and inspection endpoint for outcomes. It starts with a snapshot, then step updates and a terminal completed, failed or recovery-required event; each frame is SSE with event, JSON data and an optional monotonic per-operation id. Reconnection with Last-Event-ID replays newer events, or produces a snapshot after retention/restart. Progress state is in memory; clients fall back to inspection if SSE is unavailable. An unknown id may wait briefly; closed streams do not imply the operation failed.',
-        params: OperationProgressParamsSchema,
+        params: route.params ?? OperationProgressParamsSchema,
         response: {
           401: contractRef(AuthenticationRequiredErrorResponseSchema),
           403: contractRef(AuthorizationForbiddenErrorResponseSchema),
@@ -132,7 +137,7 @@ export function registerOperationEventsRoute<RawServer extends RawServerBase>(
       },
     },
     async (request, reply) => {
-      const { operationId } = request.params;
+      const { operationId } = request.params as { readonly operationId: string };
       const lastEventId = parseLastEventId(request.headers['last-event-id']);
 
       const principal = principalOf(request as unknown as FastifyRequest);

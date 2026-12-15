@@ -13,6 +13,18 @@ export interface ProviderTelemetryBinding {
   accountScope: string;
   credentialGeneration: string;
 }
+/**
+ * The provider answered a read-only refresh with no reading now (for example Claude's
+ * `rate_limits: null` before the account's first request). Not a failed read: nothing is observed,
+ * nothing is marked failed, and the previous observation stays.
+ */
+export class ProviderObservationUnavailable extends Error {
+  constructor() {
+    super('The provider reported no observation now.');
+    this.name = 'ProviderObservationUnavailable';
+  }
+}
+
 export interface ProviderTelemetry {
   readonly refreshableGroups: readonly TelemetryGroup[];
   /** Read-only identity checks, bounded with refresh by the caller's shared deadline. */
@@ -25,6 +37,17 @@ export interface ProviderTelemetry {
     },
     signal: AbortSignal,
   ): Promise<MeasurementFact[]>;
+  /**
+   * Automatic refresh: the binding of the provider's last successful check, read without any
+   * inspection (no credential is read). `undefined` while there is none.
+   */
+  checkedBinding?(): ProviderTelemetryBinding | undefined;
+  /**
+   * Automatic refresh: reads the account limits with the installation of the last successful
+   * check while it still has `binding`, without inspecting it again; the caller verifies the
+   * binding once, before it publishes. The same restrictions as `refresh`.
+   */
+  readLimits?(binding: ProviderTelemetryBinding, signal: AbortSignal): Promise<MeasurementFact[]>;
 }
 
 export interface Invocation {
@@ -53,6 +76,22 @@ export interface Invocation {
         admission: { operationId: string; scope: 'project'; workspace: string };
       };
   providerContext?: { nativeSessionId: string; resume: boolean; scope?: string };
+  /**
+   * Per-invocation entries of the provider process environment: the write Turn's Git configuration
+   * (`GIT_CONFIG_*`, no automatic housekeeping) and, for an agent attempt, its `NEVO_*` broker
+   * endpoint and invocation capability (D11); and the values its diagnostics must redact. A writable
+   * driver merges `values` into the environment of the process it launches for this invocation.
+   */
+  runtimeEnvironment?: {
+    readonly values: Readonly<Record<string, string>>;
+    readonly secrets: readonly string[];
+  };
+  /**
+   * The provider's own allowlist for this Turn (agent step execution, D20): tool rules it may use without a
+   * prompt, already limited to the rules the Runtime recognises. Never merged with owner or project
+   * permissions. Read only by a driver with `supportsPermissionAllowlist`.
+   */
+  permissions?: { readonly allow: readonly string[] };
   beforeDispatch?: () => Promise<void>;
   /**
    * Durably records the native-stop evidence of the invocation's provider process; a driver passes
@@ -69,12 +108,23 @@ export const ProviderTimeouts = {
 } as const;
 export interface ProviderOperation {
   done: Promise<void>;
-  /** Positive liveness evidence from the process owner; required for a writable driver. */
+  /**
+   * Positive liveness evidence from the process owner; required for a writable driver.
+   * `host-stopped`: SpecFlow stopped the process itself (it refused the provider's output) and
+   * proved its tree ended; `result` is the interrupted outcome SpecFlow's own stop gives it.
+   */
   settlement?: Promise<{
     process: 'stopped' | 'unknown';
-    source: 'native-result' | 'not-started' | 'forced-stop' | 'unverified';
+    source: 'native-result' | 'not-started' | 'forced-stop' | 'host-stopped' | 'unverified';
     result?: Extract<DriverFact, { kind: 'outcome' }>;
   }>;
+  /**
+   * Writes an owner message into the running Turn (`SessionDriver.supportsTurnInput`): the agent
+   * reads it at its next step, and the driver reports an `owner-message` fact with `messageId` as
+   * its key when it did. Resolves once the message crossed the native transport; refused
+   * (`TURN_CONFLICT`, reason `turn-input-closed`) once the Turn takes no more input (it is ending, or ended).
+   */
+  input?(message: { readonly messageId: string; readonly text: string }): Promise<void>;
   /** Keys whose answers crossed the native transport, possibly an entire question group. */
   respond(key: string, response: RespondInteraction): Promise<{ deliveredKeys: readonly string[] }>;
 }
@@ -86,7 +136,14 @@ export interface SessionDriver {
   readonly nativeContextMode?: 'reserved' | 'provider-assigned';
   supportsManagedWrites?: boolean;
   /**
-   * The driver runs a read-only invocation in the verified workspace its execution context names
+   * A running Turn takes an owner message (`ProviderOperation.input`), read by the agent at its next
+   * step without stopping it.
+   */
+  supportsTurnInput?: boolean;
+  /** The driver turns `Invocation.permissions` into its provider's native allowlist. */
+  supportsPermissionAllowlist?: boolean;
+  /**
+   * The driver runs invocations in the verified workspace its execution context names
    * (a Specification's worktree), not only in the Runtime's own checkout.
    */
   supportsSessionWorkspaces?: boolean;
@@ -94,6 +151,11 @@ export interface SessionDriver {
   /** `recheck`: discover the executable again from scratch and probe again (an explicit recheck). */
   refresh?(signal: AbortSignal, options?: { recheck?: boolean }): Promise<ProviderDescriptor>;
   contextScope?(): string;
+  /**
+   * Ends the driver's own background work (a discovery the Runtime started at start or behind a
+   * read): aborts it and resolves once its provider processes have settled. Later reads start none.
+   */
+  close?(): Promise<void>;
   validate(selection: Invocation['selection'], signal?: AbortSignal): void | Promise<void>;
   start(invocation: Invocation, emit: EmitFact, signal: AbortSignal): ProviderOperation;
 }

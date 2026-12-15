@@ -19,11 +19,13 @@ export function createRecordingMemoryWorkflowStore(): ReturnType<
     ...store,
     applied,
     async apply(specId, change) {
-      await store.apply(specId, change);
+      const result = await store.apply(specId, change);
       const { verifySnapshot: _verifySnapshot, ...writes } = change;
       if (!isDeepStrictEqual(writes, {})) {
         applied.push(structuredClone(writes));
       }
+
+      return result;
     },
   };
 }

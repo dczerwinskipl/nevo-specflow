@@ -35,26 +35,24 @@ choices are: **Current project checkout** (primary), **Existing workspace**, or 
 (managed Git worktree when available). A field being optional in the API does not itself mandate
 a corresponding visible control in UI.
 
-The **Create** action and the one reason it is unavailable (or the note about what Create does)
+The **Create** action and the one reason it is unavailable (or essential operation status)
 stay visible at the bottom of the screen at every width, on one line (the hint first, the action at
 the end), in a bar as high as the navigation's account row; only the form above them scrolls. What
 went wrong after a submit is explained at the end of the form, above that action.
 
-**Layout.** The form is shown in the Focused frame (the design-system Bounded workspace rule). It is
-one column below a 992 px form column (`62rem`) and two columns from it. The threshold is a container
-query on the form column, never a viewport breakpoint: whether the navigation is open or closed,
-at any window width or zoom, the form is two columns exactly when its column is at least 992 px
-wide (a phone or 200% zoom is always one column). The left
-column holds what is created: the name, the goal and the archetype with its documents. The right
-column holds where it is created: the workspace place and its Git settings. DOM order is the reading
-and keyboard order: Tab moves through the whole left column, then the right column, then the Create
-button. Below the threshold the form keeps its reading column (`content-form`, left-aligned); from it
-the form grows to at most two control widths and the gap between them (72rem), left-aligned, and the
-Create button still ends on the form's edge. There is no preview panel and no Secondary. Controls
-keep their maximum widths however wide the frame is: text inputs and text areas, the Git rows and
-their fields, and the agent's provider cards and fields stop at about 34rem. In two columns each
-column is at most 34rem, so everything in it, the workspace tiles included, shares one edge; in one
-column the workspace tiles span the reading column (three side by side when it is wide enough).
+**Layout (owner acceptance #228, 2026-12-13).** The Focused form is a sequence of
+independent sections: Name above the multiline optional Goal, Archetype and documents, Workspace
+and its settings, then Agent on the agent path, then Create. The workspace title stays visible; the body
+keeps one screen-reader H1 as its focus target, without repeating the title or introductory copy. Reading and keyboard order follow
+that sequence. The form remains left aligned and at most 72rem wide; Name and Goal keep a readable
+measure. Archetype/documents and workspace/settings each own their local split from a 56rem form
+container, stacking below it. There is no global pair of columns, preview panel or Secondary.
+The Manual path has no Agent section and reserves no empty space for it. Agent configuration stays
+available before an archetype is chosen and independent of archetype/workspace changes. First-step
+information and an owner-first/no-workflow remedy belong with Archetype and documents. The shared
+AgentConfiguration owns provider presentation across Create, New Session and Run with agent;
+its accepted compact-row/wide and card/narrow composition follows the shared
+[Starting a Session](ui/full-session.md#starting-a-session) contract.
 
 **When Create is blocked.** A Create blocked by the form's own values stays a focusable submit button
 marked `aria-disabled="true"` (it is announced as unavailable, never `disabled`). Activating it
@@ -64,7 +62,7 @@ form's order (the name, the archetype, then the workspace and Git fields: the ti
 workspace, Start from, Merge into, the slug, the branch name), brought into view with its message.
 The pinned footer sits under the scrolling form, never over it, so a field in view is never
 covered.
-The footer hint has a quiet **Go to the field** action that does the same. With several problems at
+The blocking reason itself is one quiet action that leads to the field; it does not repeat a second instruction. With several problems at
 once it always leads to the first one in that order. Fields validate inline with `aria-invalid` and
 a message tied to them by `aria-describedby`; a missing value (the empty name, an empty picker) is
 flagged only once the owner typed and left the field empty, or tried Create, never before. A reason
@@ -218,6 +216,65 @@ repository folder) and a `path`; the UI shows the name instead of a generic "Cur
 "Workspace" label wherever a workspace is referred to. The new-workspace summary shows the effective
 `worktreesRoot` as a read-only "Worktree folder" row, with a quiet note when it does not exist yet.
 
+## Ways to start and Create with an agent
+
+**New specification** first opens the start screen, **How do you want to start?**: one whole-tile
+action per way to start, **Manually** first and **With an agent** second (owner, 2026-11-26). A tap
+on the whole tile opens that way's form; there is no radio, no selection state and no Continue, and
+the form does not repeat the choice. Its Back, **Back to ways to start**, is the only reference to
+it. The tiles are a data-driven list (`start/entryPoints.ts`): a later way to start ("From an
+idea") is one more entry and its own form. Wide: two columns; narrow: stacked; the icon is
+vertically centred in the tile.
+
+**Shared agent configuration (#288, owner acceptance 2026-12-06).** The Agent section uses the same
+provider cards and paired compact Model/Effort controls as New Session and Run with agent. Their
+presentation, catalogue capabilities and distinct entry policies are owned by
+[Starting a Session](ui/full-session.md#starting-a-session). Create retains its initial provider/model,
+omitted default effort, Runtime-owned work mode and existing submission/admission rules. Sharing the
+component does not choose an archetype, alter the workflow or change Create semantics. The full-form
+composition is a separate #228 acceptance boundary: the previous complete A/B mock layouts were
+rejected, and are not an implementation target for #288.
+
+- **No agent can start.** The **With an agent** tile is disabled and greyed out, with one short line
+  under it naming each agent and what stops it, then **How to fix** (the Session start screen's
+  diagnosis panel) and **Check again**. Manually stays usable.
+- **Manually** is the project Create form described above.
+- **With an agent** is the same form with one extra **Agent** section after Workspace, with the shared agent configuration of Run with agent (a new Session; no work
+  mode to choose, nothing is said to be preselected), with the sentence naming the work mode the
+  agent's Session starts in (**The agent works in the Auto mode.**, the Runtime's `workModeFor`
+  rule, as Run with agent says it). Other agents that cannot start show their state only in their
+  tiles: the availability note (with **How to fix**) appears only when the chosen agent cannot
+  start (`agentCanStart`). The button reads **Create and run with agent**
+  without a redundant valid-state footer note. An archetype whose first step only the
+  owner can do shows "The first step is yours." with **Use Manually** beside its documents, which switches to the
+  manual form and keeps the draft; Create is blocked with the same line. Its Agent controls remain available while on the agent path.
+- **The project's limit of agents at once.** The form asks the Runtime whether a new agent could
+  start now (`GET /api/agent-execution/check`, the same judgement Run with agent and the start use).
+  While as many agents as `sessions.maxConcurrentAgents` allows already work, the Agent section
+  shows the Run with agent blocker (**As many agents as the project allows are working**, why in
+  the UI's own words, the hint, the setting a maintainer changes on a secondary line, and **Check
+  again**) and Create is blocked with "As many agents as the
+  project allows are working. Wait until one of them stops, then check again in the Agent
+  section." Nothing is created for an agent that would not start. A check that fails blocks
+  nothing: the Agent section says the limit could not be checked (an info note with **Check
+  again**), the start judges the limit itself, and the progress page explains a refusal.
+- **Going back keeps the draft.** Back to ways to start and the other way (or Use Manually) keep the
+  name, goal, archetype, workspace and agent. Leaving Create altogether still asks first.
+- **Progress.** The checklist ends with **Starting the agent on <step>**. The Runtime owns the start
+  ([ADR 0026, D22](../../architecture/decisions/0026-agent-step-execution.md#d22--create-can-start-the-first-step-with-an-agent-supersedes-dogfood-d5)),
+  so the page says it can be left. When the agent started, its Session opens with a toast. When the
+  specification files stay uncommitted (Git disabled), the page stays instead, so the note about them
+  is read first, and offers **Open session** (main: the agent is already working) beside **Open
+  specification**.
+- **The agent did not start.** The page stays: the specification exists, the agent row reads **The
+  agent did not start <step>** with an attention marker, the alert says why and how to fix it (the
+  Run with agent blocker copy), and the actions are **Run with agent…** (the existing dialog, with
+  the chosen agent preselected; it checks again and sends a new request) and **Open
+  specification**. The Configuration list names the Agent (`agentDisplayName` with the chosen
+  effort, "Claude Code · Opus 5.5 · high") and the First step.
+
+This replaces dogfood decision D5 (the UI chaining Create and Run with agent).
+
 ## Demo mode
 
 A Runtime started with `--demo` serves Create through the bounded in-memory
@@ -226,20 +283,16 @@ provider execution. The project Runtime never receives these capabilities. The d
 layout rules here and the linked [admission/error](specification-create-admission-and-errors.md) and
 [submission/progress](specification-create-progress.md) contracts, and adds a method choice and a first Session.
 
-The method choice, and with it **Create with an agent**, exists **only in demo mode**. The project
-Create form has no method step and no agent fields, and the project Create operation allocates no
-Session: a project Specification gets its first Session from New Session afterwards. Create with an
-agent on a project Runtime is an open item in the
-[SpecFlow UI ideas backlog](../../ideas/specflow-ui/README.md#open-items-without-their-own-document).
+The demo uses the same start screen and the same agent picker, over its own catalogue. Its
+Create with an agent still allocates an idle first Session instead of starting a workflow step (the
+demo runs no agent), so its tile says so.
 
-- **Method choice.** The first step (**Creation method**) is two fully active cards, **With an
-  agent** (start a Spec Writer session) and **On my own** (create the archetype's documents and edit
-  them). Wide: equal columns; narrow: stacked. No segments, radios or selects. **Change the way of
-  working** returns to the choice and keeps the name, archetype, workspace choice and the last agent
-  setup. Leaving the method choice returns to the Specifications list.
+- **Ways to start.** The start screen above (Manually, With an agent). **Back to ways to start**
+  keeps the name, archetype, workspace choice and the agent. Leaving the start screen returns to the
+  Specifications list.
 - **Form.** Name, archetype and the workspace place as in project mode; with an agent also the
-  **first Session**: provider tiles and the labelled Model, Effort and Work mode fields (the Session
-  start form groups the same fields, [Full Session](ui/full-session.md)). The agent applies to the first
+  **first Session**: the agent and model picker of Run with agent, with the work mode it starts in
+  said as a sentence (the provider's default when the model runs it). The agent applies to the first
   Session only; a Specification can later have many Sessions with other agents. Provider facts
   (availability, limits) come only from a confirmed source; unknown stays unknown. No prompt is sent
   from the form: the first message is written in the opened Session.

@@ -1,0 +1,335 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import { CircleStop } from 'lucide-react';
+import {
+  Button,
+  IconButton,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+  cn,
+  type ButtonProps,
+} from '@nevo/ui';
+import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import { productIcons } from '../../../../shared/product-icons';
+import { agentNameParts, type AgentNameSource } from '../../../../shared/agents/agentDisplayName';
+import {
+  formatDuration,
+  formatRelativeTime,
+  useNow,
+} from '../../../../shared/operations/panel/relativeTime';
+import { personLabel } from '../presentation';
+import { useViewer } from '../useViewer';
+import { NowFacts, NowRow, nowToneText, runningMark, type NowMark } from './NowRows';
+import { NOW_STALE_REASON_ID } from './nowStale';
+
+/**
+ * Each state's mark and tone, as the Specification's NOW has always shown open attempts
+ * (interaction-model.md "Visual conventions"): working spins in the info tone, stopping in the
+ * neutral tone; the states that need the owner are in the attention tone with the product's own
+ * mark; an unknown outcome is the danger tone; a person working on it is the person mark, no motion.
+ */
+export const activeWorkLook: Record<
+  ActiveWorkState,
+  { readonly mark: NowMark; readonly tone: keyof typeof nowToneText }
+> = {
+  working: { mark: runningMark, tone: 'info' },
+  stopping: {
+    mark: {
+      icon: 'loader',
+      className: cn(nowToneText.neutral, 'animate-spin motion-reduce:animate-none'),
+    },
+    tone: 'neutral',
+  },
+  'waiting-for-owner': {
+    mark: { icon: productIcons.session.item, className: nowToneText.attention },
+    tone: 'attention',
+  },
+  'awaiting-confirmation': {
+    mark: { icon: productIcons.review, className: nowToneText.attention },
+    tone: 'attention',
+  },
+  interrupted: {
+    mark: { icon: 'circle-pause', className: nowToneText.attention },
+    tone: 'attention',
+  },
+  'outcome-unknown': {
+    mark: { icon: 'circle-alert', className: nowToneText.danger },
+    tone: 'danger',
+  },
+  'owner-working': {
+    mark: { icon: productIcons.ownerWorking, className: nowToneText.info },
+    tone: 'info',
+  },
+};
+
+/** The commands a row offers; each says whether it changes state (disabled on a stale page). */
+export interface RowCommand {
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: ButtonProps['leadingIcon'];
+  readonly onPress: () => void;
+  /** Changes state: disabled while the page is stale. Navigation stays live. */
+  readonly act: boolean;
+  readonly disabled?: boolean;
+  readonly busy?: boolean;
+  /** A less important operation (Stop agent): in the row's `⋯`, never a button of its own. */
+  readonly inMenu?: boolean;
+  /** Why a disabled command waits, when one shared line above the rows says it (its id). */
+  readonly describedBy?: string;
+}
+
+/** A row's commands as buttons, then its `⋯`: the primary filled, never a disabled one. */
+export function RowCommands({
+  commands,
+  primary,
+  stale,
+  subject,
+}: {
+  readonly commands: readonly RowCommand[];
+  /** This row holds the page's one primary: its first available command is filled. */
+  readonly primary: boolean;
+  readonly stale: boolean;
+  /** The row's Task, so its `⋯` is named after it ("More for ‹title›"), not alike on every row. */
+  readonly subject?: string;
+}) {
+  const { t } = useTranslation();
+  const available = (command: RowCommand) => command.disabled !== true && !(command.act && stale);
+  const buttons = commands.filter((command) => command.inMenu !== true);
+  const menu = commands.filter((command) => command.inMenu === true);
+  const filled = primary ? buttons.find(available) : undefined;
+
+  return (
+    <>
+      {buttons.map((command) => (
+        <Button
+          key={command.id}
+          size="sm"
+          variant={command === filled ? 'primary' : 'secondary'}
+          {...(command.icon ? { leadingIcon: command.icon } : {})}
+          disabled={!available(command) || command.busy === true}
+          aria-busy={command.busy === true ? true : undefined}
+          // A command the stale page disabled points at the notice that says why.
+          aria-describedby={
+            command.act && stale ? NOW_STALE_REASON_ID : (command.describedBy ?? undefined)
+          }
+          onClick={command.onPress}
+        >
+          {command.label}
+        </Button>
+      ))}
+      {menu.length > 0 ? (
+        // The row's own `⋯` (`NowRow` keeps it in the row's top-right corner).
+        <span className="flex" data-now-row-menu="">
+          <Menu modal={false}>
+            <MenuTrigger asChild>
+              <IconButton
+                icon="ellipsis"
+                size="sm"
+                variant="ghost"
+                aria-label={
+                  subject
+                    ? t('workflowExecution.now.rowOperations', { title: subject })
+                    : t('workflowExecution.now.operations')
+                }
+              />
+            </MenuTrigger>
+            <MenuContent align="end">
+              {menu.map((command) => (
+                <MenuItem
+                  key={command.id}
+                  disabled={!available(command) || command.busy === true}
+                  onSelect={command.onPress}
+                >
+                  {command.label}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** Whether a row has a button the primary rule may take (a `⋯` operation never is the primary). */
+export const hasAvailableCommand = (commands: readonly RowCommand[], stale: boolean) =>
+  commands.some(
+    (command) => command.inMenu !== true && command.disabled !== true && !(command.act && stale),
+  );
+
+/**
+ * The commands of a Task's open attempt on the Specification, by its `activeWorks` state: the
+ * existing operations (Stop agent, Check outcome) act here; the decisions that need the Task's own
+ * facts (Review result, Resume agent, Take over…, Finish ‹step›…) open the Task at its NOW, where
+ * the dialog is; Open session and Answer the question open the Session.
+ */
+export function taskWorkCommands(
+  work: ActiveWork,
+  t: TFunction,
+  handlers: {
+    readonly openTask: () => void;
+    readonly openSession?: (() => void) | undefined;
+    readonly stop: () => void;
+    readonly stopping: boolean;
+    readonly checkOutcome: () => void;
+    readonly checking: boolean;
+  },
+): readonly RowCommand[] {
+  const session = (label: string): RowCommand[] =>
+    handlers.openSession
+      ? [
+          {
+            id: 'session',
+            label,
+            icon: productIcons.session.item,
+            onPress: handlers.openSession,
+            act: false,
+          },
+        ]
+      : [];
+  const stop: RowCommand = {
+    id: 'stop',
+    label: t('workflowExecution.nowGrammar.stopAgent'),
+    icon: CircleStop,
+    onPress: handlers.stop,
+    act: true,
+    busy: handlers.stopping,
+    // Stopping is the rare operation: the row's `⋯` (owner, 2026-12-11).
+    inMenu: true,
+  };
+  const onTask = (id: string, label: string): RowCommand => ({
+    id,
+    label,
+    onPress: handlers.openTask,
+    act: false,
+  });
+
+  switch (work.state) {
+    case 'working':
+      return [...session(t('workflowExecution.nowGrammar.openSession')), stop];
+    case 'stopping':
+      return session(t('workflowExecution.nowGrammar.openSession'));
+    case 'waiting-for-owner':
+      return [...session(t('workflowExecution.nowGrammar.answerQuestion')), stop];
+    case 'awaiting-confirmation':
+      return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
+    case 'interrupted':
+      return [
+        onTask('resume', t('workflowExecution.nowGrammar.resumeAgent')),
+        onTask('take-over', t('workflowExecution.nowGrammar.takeOver')),
+      ];
+    case 'outcome-unknown':
+      return [
+        {
+          id: 'check',
+          label: t('workflowExecution.nowGrammar.checkOutcome'),
+          icon: 'refresh',
+          onPress: handlers.checkOutcome,
+          // It records the outcome it finds: a state change, disabled on a stale page.
+          act: true,
+          busy: handlers.checking,
+        },
+        ...session(t('workflowExecution.nowGrammar.openSession')),
+      ];
+    case 'owner-working':
+      return [
+        onTask('finish', t('workflowExecution.nowGrammar.finishStep', { step: work.step.title })),
+      ];
+  }
+}
+
+/**
+ * The time phrase of an attempt: how long a running one runs, short ("6 min", owner reference), or
+ * when it asked, finished or stopped, with the one relative-time formatter every list uses.
+ */
+function useTimeText() {
+  const { i18n } = useTranslation();
+  const now = useNow();
+
+  return (work: Pick<ActiveWork, 'activityAt'>) => ({
+    duration: formatDuration(work.activityAt, now, i18n.language) ?? '',
+    ago: formatRelativeTime(work.activityAt, now, i18n.language) ?? '',
+  });
+}
+
+/** What an agent-work row reads: an `activeWorks` entry, or the Task's own attempt in its terms. */
+export type WorkRowSource = Pick<ActiveWork, 'state' | 'activityAt' | 'step' | 'taskTitle'> & {
+  readonly actor: ActiveWork['actor'] | (AgentNameSource & { readonly provider: string });
+};
+
+/**
+ * One Task's open attempt as a NOW row: the one agent-work row of both screens (owner, 2026-12-11).
+ * On the Specification the Task is the row's link and its line `step · state · time` (a running
+ * agent names its tool instead of the state). On the Task's own NOW (`own`, the step is the
+ * heading) the state leads in its tone and the line is `tool · time` ("Agent working", "Claude
+ * Code · 6 min"). The commands are the caller's.
+ */
+export function TaskWorkRow({
+  work,
+  own = false,
+  href,
+  onOpenTask,
+  commands,
+  detail,
+  notice,
+}: {
+  readonly work: WorkRowSource;
+  readonly own?: boolean;
+  readonly href?: string;
+  readonly onOpenTask?: () => void;
+  readonly commands: ReactNode;
+  /** One sentence under the facts (what an unknown outcome holds). */
+  readonly detail?: ReactNode;
+  readonly notice?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const viewer = useViewer();
+  const timeOf = useTimeText();
+  const look = activeWorkLook[work.state];
+  const person = 'actorId' in work.actor ? personLabel(t, work.actor.actorId, viewer) : undefined;
+  const state =
+    person === undefined || person === t('workflowExecution.actor.you')
+      ? t(`workflowExecution.now.activeWorks.state.${work.state}`)
+      : t('workflowExecution.now.activeWorks.personWorking', { actor: person });
+  // One facts line (owner, 2026-12-11): a result waiting for confirmation says no time, so the row
+  // reads like the others and stays one line on a phone.
+  const time =
+    work.state === 'awaiting-confirmation'
+      ? undefined
+      : t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
+  const agent = 'actorId' in work.actor ? undefined : work.actor;
+  const tool = agent ? agentNameParts(agent).provider : undefined;
+  // Agent working is what the In progress group already says: the provider names who works.
+  const running = work.state === 'working';
+
+  return (
+    <NowRow
+      data={work.state}
+      mark={look.mark}
+      title={own ? state : work.taskTitle}
+      {...(own ? { titleTone: look.tone } : {})}
+      {...(!own && href && onOpenTask ? { open: { href, onOpen: onOpenTask } } : {})}
+      facts={
+        <NowFacts
+          parts={
+            own
+              ? [tool, time]
+              : [
+                  work.step.title,
+                  // One line (owner, 2026-12-11): a running attempt names its tool (never the
+                  // model, the Session's detail), any other state names itself.
+                  running ? tool : { text: state, tone: look.tone },
+                  time,
+                ]
+          }
+        />
+      }
+      detail={detail}
+      notice={notice}
+      commands={commands}
+    />
+  );
+}

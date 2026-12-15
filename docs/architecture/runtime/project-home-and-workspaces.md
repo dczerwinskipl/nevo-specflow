@@ -52,7 +52,7 @@ For healthy attached workspaces and regular configuration files this is
 Registry-only, canonical overview, workspace and document reads still start no Git processes,
 and Git-disabled reads never run these inherent fact queries either.
 
-A workflow mutation (a step start, finish, return or abandon, a Task change, together with the
+A workflow mutation (a step start, a whole agent start or Continue request from its first check to its Turn, finish, return or abandon, a Task change, together with the
 post actions of a finish) proves the Project Home **once per operation**: its first control-lock
 admission resolves it with Git, and the rest of the operation reuses those answers instead of
 resolving the Project Home again for every Specification lookup. A later lock section of the same
@@ -62,6 +62,50 @@ difference, including the stale proof of a lock retry, discards everything the o
 and proves the home with Git again. A checkout's verification (membership, linked identity marker
 and its ignore rules) is reused only within one lock section: it is discarded when a section ends
 and at every admission, because a checkout can change without changing the pinned home evidence.
+Nothing an operation verified outlives it: a continuation it started that runs after the operation
+settled (a timer, a stream handler) verifies in full, and a mutation it starts then has its own
+scope. While the operation is still running, such work (an agent's claim admitted while its Turn
+starts) joins the operation; every lock admission still compares the pinned evidence and verifies
+the checkouts again. Work after an agent request's last lock section, such as rendering the brief,
+reuses the request's Project Home answers and decides nothing under the lock.
+
+Outside an operation (Create's reservation and planning, a mutation preflight), each Specification
+lookup is one verification scope of its own: the registry read, every workspace inspection and the
+final registry re-read prove each checkout once and share the Project Home answers, so another linked
+checkout costs its own `rev-parse` pair and identity-marker ignore check, not a full resolution. The
+registry file is read afresh each time, so a binding changed during the scan is still refused, and
+the next lookup or admission verifies everything again.
+
+Each step of Create's journal runs its checks (the planned Git effect, the target checkout's
+membership and identity, the pinned integration destination, the scaffold bytes) as one such scope:
+together they prove the repository once. The step's effect (the worktree, the identity marker, the
+scaffold, the commit, the registry binding) and its journal transition stay outside the scope, so
+every step verifies afresh after the previous step's effect, including on resume or recovery. A
+lock admission inside a step's checks (the completed step's journal read) proves the home again. A
+Create into an existing workspace with Git disabled keeps the disk checks of a read, not memoised.
+
+Create's admission scans every bound linked checkout (slug and key uniqueness, an unavailable
+source refuses). Its Git verification runs **before** the control lock, with the physical evidence
+every answer depends on pinned (`specs/admission-evidence.ts`): the checkout's `.git` file and
+worktree admin files (`gitdir`, `commondir`, `config.worktree`, `HEAD`, and the `index` by identity,
+size and modification time, since a tracked path is never ignored), its `.nevo` directories,
+identity marker and every `.gitignore` on the marker's path, the absence of a Project Home marker,
+the repository `config` and `info/exclude`, every configuration file Git reports as a source,
+include targets (absent ones too) and the global excludes file. Each checkout's own configuration is
+listed and pinned unless the Project Home's listing proves it is every checkout's: no `includeIf`
+(also from included files), no `extensions.worktreeConfig` or `core.worktree`, and a global excludes
+file that is absent, absolute or home-relative (`HOME` as Git resolves it); a configuration path it
+cannot resolve (`~user/`, `%(prefix)/`) is not pinned at all. Under the lock the evidence is read
+again with filesystem calls and one `git config --list --show-origin` of the Project Home, which also
+catches a system or global configuration file created meanwhile; the manifests are listed and the
+uniqueness rules applied under the lock as before. Evidence that changed under the lock refuses the
+pin before the admission decides anything, and the admission pins again; after two such attempts,
+or when pinning itself fails, it verifies every checkout with Git under the lock. A checkout that
+could not be pinned (unavailable, or an existing linked target) is verified with Git under the
+lock. With every bound checkout pinned, the lock is held for a number of Git processes independent
+of the number of Specifications. Not covered by the evidence, as for the Project Home proof: a
+replaced Git executable, the Runtime process's own environment and file ownership (Git's
+`safe.directory`).
 
 A stale open-time identity can only cause the following on a read, never a write: a deleted or
 moved workspace is reported `workspace_unavailable` by the filesystem check; a replaced or

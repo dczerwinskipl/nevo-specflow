@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { it } from 'vitest';
@@ -9,6 +9,7 @@ import { openSpecFlowEngine } from '../../src/testing';
 import { applyDocumentChange } from '../../src/specs/documents/api';
 import { SettleLedger } from '../../src/specs/documents/queue/settle-ledger';
 import { runQueueOnce } from '../../src/specs/documents/queue/worker';
+import { writeProcessMarker } from '../support/process-worker';
 
 const enabled = process.env.NEVO_DOC_CONTENTION === '1';
 
@@ -77,7 +78,7 @@ it.skipIf(!enabled)(
       }
     }
 
-    await writeFile(result, JSON.stringify(outcome));
+    await writeProcessMarker(result, JSON.stringify(outcome));
   },
   240000,
 );

@@ -147,7 +147,7 @@ it('blocks new Create and Close reservations while a native CLI owns the project
   await abandonWorkspaceExecutionAdmission(engine, intent);
 });
 // B1: the refusal names the real holder (the agent Session's Turn), not a Create or Close.
-it('refuses a Task change while an agent Turn holds the project, naming its Session', async () => {
+it('refuses a Task change while an agent Turn holds the Specification checkout, its Session in the details', async () => {
   const { engine, intent } = await fixture();
   await installProjectDefinitions(engine);
   const spec = await createSpecificationForTesting(engine, {
@@ -165,12 +165,32 @@ it('refuses a Task change while an agent Turn holds the project, naming its Sess
     type: 'implementation',
     actor: { class: 'human', details: { actorId: 'local:owner', trust: 'local' } },
   });
+  // The kernel admission refuses before the commit admission (F05), the Session in its details.
   await expect(refused).rejects.toMatchObject({
-    code: 'SPEC_BUSY',
-    details: { reason: 'busy', cause: 'agent-turn' },
+    code: 'WORKFLOW_SPECIFICATION_BUSY',
+    busy: { cause: 'agent-turn', sessionId: intent.ownerId },
   });
-  await expect(refused).rejects.toThrow(`agent Session Turn (Session ${intent.ownerId})`);
-  await abandonWorkspaceExecutionAdmission(engine, intent);
+  await expect(refused).rejects.toThrow(
+    'An agent Session Turn holds the write claim of this checkout',
+  );
+
+  // With Git on, the owning Turn's write passes both the kernel and the commit admission (D11).
+  await markWorkspaceExecutionDispatched(engine, intent);
+  const own = await openWorkflow(engine, { ownedExecution: { operationId: intent.operationId } });
+  await expect(
+    createTask(own, {
+      specId: spec.specId,
+      taskId: 'docs',
+      title: 'Document it',
+      type: 'implementation',
+      actor: { class: 'human', details: { actorId: 'local:owner', trust: 'local' } },
+    }),
+  ).resolves.toMatchObject({ task: { taskId: 'docs' } });
+  await settleWorkspaceExecution(engine, intent, {
+    invocationId: intent.operationId,
+    process: 'stopped',
+    outcome: 'completed',
+  });
 }, 240_000);
 it('does not admit an external writer while an interrupted Create retains resources', async () => {
   const { engine, intent, create } = await fixture();
@@ -256,7 +276,7 @@ it('fails closed on altered footprint or settlement identity rather than ignorin
   ).rejects.toMatchObject({ code: 'EXECUTION_CORRUPT' });
 });
 
-it('claims a Specification worktree for an agent: the project stays exclusive, the default checkout unchanged', async () => {
+it('claims a Specification worktree for an agent: that checkout is exclusive, other checkouts stay free', async () => {
   const { engine, intent, create } = await fixture();
   const linked = await createSpecificationForTesting(engine, {
     ...create('Agent in worktree'),
@@ -277,20 +297,18 @@ it('claims a Specification worktree for an agent: the project stays exclusive, t
     workspaceId: linked.workspaceId,
     root: linked.workspaceRoot,
   });
-  expect(admitted.resources).toEqual([`project-write:${engine.context.project.projectId}`]);
-  // The claim is not the default checkout's, and every other writer is refused while it is held.
+  expect(admitted.resources).toEqual([`checkout:${linked.workspaceId}`]);
+  // The claim is not the default checkout's: the same identity cannot move there.
   await expect(admitWorkspaceExecution(engine, intent)).rejects.toMatchObject({
     code: 'EXECUTION_CONFLICT',
   });
   await expect(markWorkspaceExecutionDispatched(engine, intent)).rejects.toMatchObject({
     code: 'EXECUTION_CONFLICT',
   });
+  // The worktree is exclusive: a second agent there and a Close of its Specification are refused.
   await expect(
-    admitWorkspaceExecution(engine, { ...intent, operationId: randomUUID() }),
+    admitWorkspaceExecution(engine, { ...intent, operationId: randomUUID() }, target),
   ).rejects.toMatchObject({ code: 'RESOURCE_CONFLICT' });
-  await expect(
-    createSpecificationForTesting(engine, create('Concurrent create')),
-  ).rejects.toMatchObject({ code: 'CREATE_CONFLICT' });
   await expect(
     reserveCloseOperation(engine, {
       kind: 'specification-close',
@@ -298,6 +316,19 @@ it('claims a Specification worktree for an agent: the project stays exclusive, t
       operationId: randomUUID(),
     }),
   ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+  // Another checkout is not: an agent in the default checkout and a Create there are admitted, up to
+  // the project's limit of agents at once.
+  const beside = { ...intent, operationId: randomUUID() };
+  await expect(
+    admitWorkspaceExecution(engine, beside, {}, { maxConcurrent: 1 }),
+  ).rejects.toMatchObject({ code: 'EXECUTION_LIMIT' });
+  expect(
+    (await admitWorkspaceExecution(engine, beside, {}, { maxConcurrent: 2 })).resources,
+  ).toEqual([`checkout:${engine.workspace.workspaceId}`]);
+  await abandonWorkspaceExecutionAdmission(engine, beside);
+  await expect(
+    createSpecificationForTesting(engine, create('Create beside the agent')),
+  ).resolves.toMatchObject({ workspaceId: engine.workspace.workspaceId });
 
   await markWorkspaceExecutionDispatched(engine, intent, target);
   const settled = await settleWorkspaceExecution(

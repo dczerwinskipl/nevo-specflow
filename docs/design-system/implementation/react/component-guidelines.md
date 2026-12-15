@@ -200,11 +200,13 @@ exception is a link inside a sentence or paragraph.
 Rules:
 
 - The pseudo-element belongs to the control, so a click on it activates the control; layout and the
-  visual size do not change. The recipe makes the element `relative`; do not add `absolute`/`fixed`
-  to the same element (`cn` does not merge Tailwind conflicts).
+  visual size do not change. The recipe defaults to `relative`; a consumer may replace it with
+  `absolute`/`fixed` through `cn` while retaining the same owned hit area.
 - Already applied: `Checkbox`, `RadioGroupItem`, `Switch`, every `IconButton` size, the label of
   `SwitchField`/`CheckboxField`/`RadioGroupOption` (`SwitchField` label also spans the row), and
-  `Link layout="standalone"`. `Link` defaults to `layout="inline"` (exempt, unchanged).
+  `Link layout="standalone"`, and `Button size="sm"` (its 32px visual stays). `Link` defaults to
+  `layout="inline"` (exempt, unchanged). In SpecFlow UI, `TextAction` and `DisclosureToggle` use
+  `hitAreaClassName` (a short label is narrower than the target too).
 - An unavailable `SwitchField` (nothing to switch to) is `aria-disabled`, not `disabled`: it stays
   reachable, the label and the control are muted, and the description holds the reason at normal
   strength. Never fade the whole field with an opacity class; that also fades the reason. The owner

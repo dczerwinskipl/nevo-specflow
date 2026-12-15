@@ -1,5 +1,7 @@
 import { CATALOGUE_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 import { parse } from 'yaml';
+import type { DocumentAuthoringRecord } from '@nevo/specflow-contracts/documents';
+import { isDocumentAuthoringRecord } from './document-authoring';
 
 import {
   MANIFEST_MAX_BYTES,
@@ -45,6 +47,7 @@ export interface ManifestArchetype {
 
 /** One registry entry: stable id, path relative to the Specification directory and document type id. */
 export interface ManifestDocument {
+  readonly authoring?: DocumentAuthoringRecord;
   readonly id: string;
   readonly path: string;
   readonly type: string;
@@ -58,7 +61,9 @@ export interface ManifestDocument {
 }
 
 /**
- * A manifest is the only authority for canonical Spec metadata, status and the document registry.
+ * A manifest is the only authority for canonical Spec metadata and the document registry. It has no
+ * status: where the work stands is the workflow run, and active/archived is `location` (the folder).
+ * A `status` key of an older manifest is ignored on read and dropped when the manifest is rewritten.
  * The generated indexes and the Runtime Overview are projections, never stores.
  */
 export interface SpecificationManifest {
@@ -71,7 +76,6 @@ export interface SpecificationManifest {
   readonly documents: readonly ManifestDocument[];
   /** Explicit folders that may hold no file (empty when the manifest declares none). */
   readonly folders: readonly string[];
-  readonly status: string;
   readonly location: SpecificationLocation;
   readonly priority?: number;
   readonly created?: string;
@@ -137,7 +141,7 @@ export function specificationSlugFromTitle(title: string, specId: string): strin
 /** Keys of each strict manifest object. Unknown top-level keys are tolerated; these are not. */
 const ARCHETYPE_KEYS: readonly string[] = ['id', 'version', 'requirements'];
 const REQUIREMENT_KEYS: readonly string[] = ['documentType', 'minCount'];
-const DOCUMENT_KEYS: readonly string[] = ['id', 'path', 'type', 'baselineRevision'];
+const DOCUMENT_KEYS: readonly string[] = ['id', 'path', 'type', 'baselineRevision', 'authoring'];
 const BASELINE_REVISION = /^[0-9a-f]{64}$/u;
 
 /**
@@ -192,10 +196,6 @@ export function parseSpecificationManifest(
     throw sourceInvalid(slug, 'title', 'must be a non-empty string');
   }
 
-  if (typeof source.status !== 'string' || !source.status.trim()) {
-    throw sourceInvalid(slug, 'status', 'must be a non-empty string');
-  }
-
   if (
     source.priority !== undefined &&
     (typeof source.priority !== 'number' || !Number.isFinite(source.priority))
@@ -223,7 +223,6 @@ export function parseSpecificationManifest(
     archetype,
     documents,
     folders,
-    status: source.status,
     location,
     ...(source.priority !== undefined ? { priority: source.priority } : {}),
     ...(source.created !== undefined ? { created: source.created } : {}),
@@ -343,7 +342,12 @@ function parseDocuments(value: unknown, slug: string): ManifestDocument[] {
       throw sourceInvalid(slug, `${field}.baselineRevision`, 'must be a sha256 hex digest');
     }
 
+    if (entry.authoring !== undefined && !isDocumentAuthoringRecord(entry.authoring)) {
+      throw sourceInvalid(slug, `${field}.authoring`, 'must be a valid authoring declaration');
+    }
+
     return {
+      ...(entry.authoring !== undefined ? { authoring: entry.authoring } : {}),
       id: entry.id,
       path: entry.path,
       type: entry.type,

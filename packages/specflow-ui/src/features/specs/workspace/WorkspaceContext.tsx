@@ -1,7 +1,8 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { FeedbackRef } from '../../tasks';
 
 /** A Full Task section an action lands on (its heading takes focus). */
-export type TaskSection = 'context' | 'dependencies';
+export type TaskSection = 'context' | 'dependencies' | 'now';
 
 /**
  * Where the Tasks page opens: only the Tasks blocking the Specification (`?blocking=specification`,
@@ -21,9 +22,17 @@ export interface WorkspaceRuntime {
   readonly openSessionsView: () => void;
   readonly openDoc: (docId: string, origin?: 'work' | 'documents') => void;
   readonly openDocumentsView: () => void;
+  /** Opens the Specification's Notes page on the open notes (or on `noteId`), where offered. */
+  readonly openNotes?: (noteId?: string) => void;
+  /** A note's address on the Notes page (a real link; activation goes through `openNotes`). */
+  readonly noteHref?: (noteId: string) => string;
   readonly openRepository: () => void;
   readonly openChanges: (source?: 'base' | 'uncommitted' | 'mr') => void;
   readonly openHistory: () => void;
+  /** Opens the Specification's Workflow inspector (NOW's "Workflow", Details' workflow line). */
+  readonly openWorkflow: () => void;
+  /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"); a Task's with `taskId`. */
+  readonly openFeedback: (ref: FeedbackRef, taskId?: string) => void;
   /** Opens the Specification's New Session; its entry points are gated by `startSession`. */
   readonly openNewSession: () => void;
   readonly refresh: () => void | Promise<void>;
@@ -73,6 +82,8 @@ export function createFakeWorkspaceRuntime(
     openRepository: noop,
     openChanges: noop,
     openHistory: noop,
+    openWorkflow: noop,
+    openFeedback: noop,
     openNewSession: noop,
     refresh: noop,
     fullTaskHref: (taskId) => `/specs/fake/tasks/${encodeURIComponent(taskId)}`,

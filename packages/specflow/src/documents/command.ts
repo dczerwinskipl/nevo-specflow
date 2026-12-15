@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
+import { splitSectionReference } from '@nevo/specflow-engine';
 import { Command, InvalidArgumentError } from 'commander';
 
+import type { AgentBrokerTransport } from '../agent-broker/client';
+import { refuse, runBrokeredDocumentWrite } from '../agent-broker/routing';
 import { ReportedFailure } from '../exit-code';
 import { engineDocumentsApi, type DocumentsEngineApi, type DocumentWriteRequest } from './api';
 import { readContentInput } from './content-input';
 import { drainDocumentQueueAtExit } from './drain';
 import {
   contentLines,
+  sectionRead,
   statusLines,
   taskTreeLines,
   treeLines,
@@ -28,6 +32,11 @@ export interface DocumentsCommandContext {
   readonly api?: DocumentsEngineApi;
   /** How long the drain at exit may take (default 10 s, the shutdown deadline of the queue). */
   readonly exitFlushDeadlineMs?: number;
+  /**
+   * Inside an agent Turn: the Runtime's broker, to which `add`, `save`, `classify`, `accept-initial`
+   * and `authoring` send their write.
+   */
+  readonly broker?: AgentBrokerTransport;
 }
 
 /** The longest `flush` waits when no `--wait-ms` is given. */
@@ -136,6 +145,34 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
 
   const usage = (command: Command, message: string): never => command.error(message);
 
+  /**
+   * Inside an agent Turn the write goes to the broker and the Engine is never opened. What the broker
+   * protocol cannot carry (a Task scope, waiting for the commit) is refused, not done locally.
+   */
+  const viaBroker = async (
+    options: WriteOptions,
+    unsupported: readonly (string | undefined)[],
+    action: 'create' | 'save' | 'classify' | 'authoring' | 'accept-initial',
+    operation: Parameters<typeof runBrokeredDocumentWrite>[4],
+  ): Promise<void> => {
+    const found = unsupported.find((reason) => reason !== undefined);
+    if (found !== undefined) {
+      refuse(output, options.json, 'specs documents', found);
+    }
+
+    await runBrokeredDocumentWrite(output, context.broker!, options, action, operation);
+  };
+
+  /** The Task whose documents a brokered write names (`--task`); the broker checks the scope. */
+  const taskOf = (options: WriteOptions) =>
+    options.task !== undefined ? { taskId: options.task } : {};
+
+  const noWait = (options: WriteOptions): (string | undefined)[] => [
+    options.wait || options.waitMs !== undefined
+      ? '--wait is not available to an agent in this Turn; the Runtime commits the documents.'
+      : undefined,
+  ];
+
   /** Exactly one of `--document` and `--folder`. */
   const targetOf = (command: Command, options: TargetOptions) => {
     if ((options.document === undefined) === (options.folder === undefined)) {
@@ -229,12 +266,19 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
   scoped(
     documents
       .command('read')
-      .description('Print the text of a document of a Specification (or of a Task)')
+      .description(
+        'Print the text of a document of a Specification (or of a Task), or of one of its sections',
+      )
       .argument('<spec-id>', 'Specification UUID')
-      .argument('<document-id>', 'Document id'),
-  ).action(async (specId: string, documentId: string, options: ScopeOptions) => {
+      .argument(
+        '<document-id>',
+        'Document id, or <document-id>#<section> for one section with its subsections (a section id, or its last slug when only one section ends in it)',
+      ),
+  ).action(async (specId: string, reference: string, options: ScopeOptions) => {
     await run(options, async ({ engine }) => {
-      const document = await api.readContent(engine, specId, documentId, options.task);
+      const { document: documentId, section } = splitSectionReference(reference);
+      const read = await api.readContent(engine, specId, documentId, options.task);
+      const document = section === undefined ? read : sectionRead(read, section);
       emit(options, document, contentLines(document));
     });
   });
@@ -257,9 +301,14 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
   writing(
     documents
       .command('add')
-      .description('Create a document from text (--content-file or --stdin) or from a template')
+      .description(
+        'Create a document from text (--content-file or --stdin) or from a template; an observation for the owner is an agent note ("notes add"), not a document',
+      )
       .argument('<spec-id>', 'Specification UUID')
-      .option('--path <path>', 'Path in the Specification (required without --template)')
+      .option(
+        '--path <path>',
+        'Path relative to the Specification folder (the Task folder with --task), e.g. architecture.md, never specs/active/...; required without --template',
+      )
       .option(
         '--type <typeId>',
         'Document type id; omitted: unclassified (a template brings its own)',
@@ -301,6 +350,35 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
 
       if (options.template === undefined && options.catalogueRevision !== undefined) {
         usage(command, '--catalogue-revision applies to --template only.');
+      }
+
+      if (context.broker !== undefined) {
+        const template = options.template;
+        if (template !== undefined && options.path === undefined) {
+          refuse(
+            output,
+            options.json,
+            'specs documents add',
+            'Give --path with --template: an agent in this Turn names where the document goes.',
+          );
+        }
+
+        const type = options.type !== undefined ? { type: options.type } : {};
+        const entry =
+          template !== undefined
+            ? { path: options.path!, templateId: template, ...type }
+            : { path: options.path!, content: await readContentInput(options, context), ...type };
+        await viaBroker(options, noWait(options), 'create', {
+          name: 'documents.create',
+          specId,
+          ...taskOf(options),
+          documents: [entry],
+          ...(options.catalogueRevision !== undefined
+            ? { catalogueRevision: options.catalogueRevision }
+            : {}),
+        });
+
+        return;
       }
 
       await run(options, async (session) => {
@@ -369,6 +447,19 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
     ) => {
       if ((options.contentFile === undefined) === (options.stdin !== true)) {
         usage(command, 'Give exactly one of --content-file and --stdin.');
+      }
+
+      if (context.broker !== undefined) {
+        await viaBroker(options, noWait(options), 'save', {
+          name: 'documents.save',
+          specId,
+          ...taskOf(options),
+          documentId,
+          content: await readContentInput(options, context),
+          expectedRevision: options.expectedRevision,
+        });
+
+        return;
       }
 
       await run(options, async (session) => {
@@ -473,12 +564,122 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
       documentId: string,
       options: WriteOptions & { type: string; expectedRevision: string },
     ) => {
+      if (context.broker !== undefined) {
+        await viaBroker(options, noWait(options), 'classify', {
+          name: 'documents.classify',
+          specId,
+          ...taskOf(options),
+          documentId,
+          type: options.type,
+          expectedRevision: options.expectedRevision,
+        });
+
+        return;
+      }
+
       await run(options, (session) =>
         write(session, options, specId, {
           action: 'classify',
           documentId,
           type: options.type,
           expectedRevision: options.expectedRevision,
+        }),
+      );
+    },
+  );
+
+  writing(
+    documents
+      .command('accept-initial')
+      .description(
+        'Accept the initial content of a document as it is (a short task.md that says enough): its text does not change, it no longer counts as initial content',
+      )
+      .argument('<spec-id>', 'Specification UUID')
+      .argument(
+        '<document-id>',
+        'Document id ("task" is the task.md of the Task given with --task)',
+      )
+      .requiredOption('--expected-revision <revision>', 'Revision of the document you read'),
+  ).action(
+    async (
+      specId: string,
+      documentId: string,
+      options: WriteOptions & { expectedRevision: string },
+    ) => {
+      if (context.broker !== undefined) {
+        await viaBroker(options, noWait(options), 'accept-initial', {
+          name: 'documents.accept-initial',
+          specId,
+          ...taskOf(options),
+          documentId,
+          expectedRevision: options.expectedRevision,
+        });
+
+        return;
+      }
+
+      await run(options, (session) =>
+        write(session, options, specId, {
+          action: 'accept-initial',
+          documentId,
+          expectedRevision: options.expectedRevision,
+        }),
+      );
+    },
+  );
+
+  writing(
+    documents
+      .command('authoring')
+      .description('Declare saved Specification text Draft or Ready; Save retains the declaration')
+      .argument('<spec-id>', 'Specification UUID')
+      .argument('<document-id>', 'Document id')
+      .requiredOption('--state <state>', 'draft or ready', (value: string) => {
+        if (value !== 'draft' && value !== 'ready') {
+          throw new InvalidArgumentError('Must be draft or ready.');
+        }
+
+        return value;
+      })
+      .requiredOption('--expected-revision <revision>', 'Saved document revision you read')
+      .requiredOption(
+        '--expected-authoring-revision <revision>',
+        'Authoring metadata revision you read',
+      ),
+  ).action(
+    async (
+      specId: string,
+      documentId: string,
+      options: WriteOptions & {
+        state: 'draft' | 'ready';
+        expectedRevision: string;
+        expectedAuthoringRevision: string;
+      },
+    ) => {
+      if (options.task !== undefined) {
+        throw new InvalidArgumentError('Task documents have no authoring declarations.');
+      }
+
+      if (context.broker) {
+        await viaBroker(options, noWait(options), 'authoring', {
+          name: 'documents.authoring',
+          specId,
+          documentId,
+          state: options.state,
+          expectedRevision: options.expectedRevision,
+          expectedAuthoringRevision: options.expectedAuthoringRevision,
+        });
+
+        return;
+      }
+
+      await run(options, (session) =>
+        write(session, options, specId, {
+          action: 'authoring',
+          documentId,
+          state: options.state,
+          expectedRevision: options.expectedRevision,
+          expectedAuthoringRevision: options.expectedAuthoringRevision,
         }),
       );
     },
@@ -623,6 +824,7 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
         if (operationId === undefined) {
           const result = await api.takeOver(session.engine);
           emit(options, result, [
+            `Control lock breaker: ${result.breaker}`,
             `Control lock: ${result.lock.status}`,
             ...result.writes.map((item) => `Write ${item.operationId}: ${item.outcome}`),
             ...result.manualCommits.map(

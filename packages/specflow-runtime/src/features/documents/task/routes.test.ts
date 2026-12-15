@@ -56,6 +56,7 @@ function fakeSource(calls: string[], fail?: () => Error): TaskDocumentSource {
             classification: 'registered',
             required: false,
             contentState: 'baseline',
+            actions: { acceptInitial: { available: false, reason: 'busy', retryAfterMs: 1000 } },
             file: {
               kind: 'text',
               mediaType: 'text/markdown',
@@ -110,10 +111,11 @@ describe('Task document routes', () => {
     const tree = await app.inject(`${base}/document-tree`);
     expect(tree.statusCode, tree.body).toBe(200);
     expect(tree.json()).toMatchObject({ taskId: 'build', registryRevision: 'registry-1' });
-    // The content state is served as the source read it.
+    // The content state and what may be done now are served as the source read them.
     expect(tree.json<{ documents: unknown[] }>().documents[1]).toMatchObject({
       id: 'behaviour',
       contentState: 'baseline',
+      actions: { acceptInitial: { available: false, reason: 'busy', retryAfterMs: 1000 } },
     });
     const again = await app.inject({
       url: `${base}/document-tree`,
@@ -146,7 +148,19 @@ describe('Task document routes', () => {
       },
     });
     expect(deleted.statusCode, deleted.body).toBe(200);
-    expect(calls).toEqual(['save', 'operate']);
+    const accepted = await app.inject({
+      method: 'POST',
+      url: `${base}/document-operations`,
+      payload: {
+        operationId: OPERATION,
+        action: 'accept-initial',
+        kind: 'document',
+        documentId: 'task',
+        expectedRevision: 'r1',
+      },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    expect(calls).toEqual(['save', 'operate', 'operate']);
 
     const refusing = await listen(
       'developer',

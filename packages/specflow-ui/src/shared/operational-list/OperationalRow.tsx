@@ -26,6 +26,7 @@ export function OperationalRow({
   factsLayout = 'tracked',
   supporting,
   metadata,
+  details,
   trailing,
   leading,
   interactive = false,
@@ -120,23 +121,25 @@ export function OperationalRow({
 
   const renderInlineFact = (fact: CompactFactItem) => {
     const text = typeof fact === 'string' ? fact : fact.text;
-    const details = typeof fact === 'object' ? fact : undefined;
+    const factDetails = typeof fact === 'object' ? fact : undefined;
 
     return (
       <span
         className={cn(
           'min-w-0 text-content-muted',
           // A capped fact truncates; any other fact never breaks inside itself.
-          details?.maxWidth ? 'truncate' : 'whitespace-nowrap',
-          details?.mono && 'font-mono',
+          factDetails?.maxWidth ? 'truncate' : 'whitespace-nowrap',
+          factDetails?.mono && 'font-mono',
         )}
-        style={details?.maxWidth ? { maxWidth: `min(${details.maxWidth}, 100%)` } : undefined}
-        {...details?.dataAttributes}
+        style={
+          factDetails?.maxWidth ? { maxWidth: `min(${factDetails.maxWidth}, 100%)` } : undefined
+        }
+        {...factDetails?.dataAttributes}
       >
-        {details?.accessibleText ? (
+        {factDetails?.accessibleText ? (
           <>
             <span aria-hidden="true">{text}</span>
-            <span className="sr-only">{details.accessibleText}</span>
+            <span className="sr-only">{factDetails.accessibleText}</span>
           </>
         ) : (
           text
@@ -190,8 +193,8 @@ export function OperationalRow({
   const leadingSlot =
     (leading != null && leading !== false) || list?.selectable ? (
       <InformationList.Leading
-        // Inline: a line-height box on the title line, at the top of a multi-line row.
-        align={inline ? 'first-line' : 'top'}
+        // Inline: a short row (the title and one line of facts) with its mark centred on it.
+        align={inline ? 'center' : 'top'}
         className={cn(
           // Outside a selectable list a click on the mark falls through to the primary action.
           inline && !list?.selectable && 'pointer-events-none',
@@ -270,10 +273,16 @@ export function OperationalRow({
                 )}
               </Typography>
             ) : null}
+            {details ? (
+              // Under the row's lines at every width, and clickable (the row's content is not).
+              <div className="pointer-events-auto mt-1 min-w-0" data-row-details="true">
+                {details}
+              </div>
+            ) : null}
           </div>
           {metadata ? (
             <div
-              className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-content-secondary [overflow-wrap:anywhere]"
+              className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-content-muted [overflow-wrap:anywhere]"
               data-spec-metadata="true"
             >
               {metadata}

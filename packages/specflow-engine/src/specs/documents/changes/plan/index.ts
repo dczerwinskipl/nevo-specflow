@@ -1,5 +1,7 @@
 import { documentChangeError } from '../errors';
 import { planCreate, planFolder } from './create';
+import { planAcceptInitial } from './accept-initial';
+import { planAuthoring } from './authoring';
 import type { PlanResult } from './draft';
 import type { DocumentChangeRequest } from './request';
 import { planSave, planSaveAll } from './save';
@@ -28,6 +30,10 @@ export function planDocumentChange(
   }
 
   switch (request.action) {
+    case 'authoring':
+      return planAuthoring(snapshot, request, options);
+    case 'accept-initial':
+      return planAcceptInitial(snapshot, request);
     case 'save':
       return planSave(snapshot, request);
     case 'save-all':
@@ -50,13 +56,15 @@ export function planDocumentChange(
 }
 
 /**
- * A Task container has no folders (T5): save, batch save, create of typed documents, and rename or
- * delete of a document. Everything else is refused before any plan exists.
+ * A Task container has no folders (T5): save, batch save, create of typed documents, rename or
+ * delete of a document, and accepting a document's initial content. Everything else is refused
+ * before any plan exists.
  */
 function assertTaskAction(request: DocumentChangeRequest): void {
   switch (request.action) {
     case 'save':
     case 'save-all':
+    case 'accept-initial':
       return;
     case 'create':
       if (request.folders.length > 0) {
@@ -78,6 +86,11 @@ function assertTaskAction(request: DocumentChangeRequest): void {
     case 'folder':
     case 'move':
       throw documentChangeError('operation-invalid', 'A Task has no folders.');
+    case 'authoring':
+      throw documentChangeError(
+        'operation-invalid',
+        'Task documents do not have authoring declarations.',
+      );
     case 'classify':
       throw documentChangeError(
         'operation-invalid',

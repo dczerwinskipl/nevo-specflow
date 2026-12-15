@@ -5,9 +5,9 @@ title: Input selection and overlay patterns
 status: current
 scope: nevo-ui
 read_when:
-  - implementing or reviewing choice surfaces, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets
+  - implementing or reviewing choice surfaces, SegmentedControl layouts, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets
 summary: >-
-  Component contracts for choice surfaces, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets.
+  Component contracts for choice surfaces, SegmentedControl layouts, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets.
 related:
   - design-system.implementation.react.component-guidelines
   - design-system.implementation.react.component-authoring-contract
@@ -25,21 +25,48 @@ General component ownership, accessibility and authoring rules remain in
 `button`, an `aria-checked` radio, or a `label` containing one native radio). There is no
 `SelectableCard` component: the consumer owns semantics, layout and content. SpecFlow UI composes the
 single-choice case once in `shared/controls/ChoiceTile.tsx` (`ChoiceTileGroup` + `ChoiceTile`: native
-radio in a `label`, title/description wired with `aria-labelledby`/`aria-describedby`, always-rendered
-check, `disabled` for a skipped option and `blocked` for one whose reason must stay readable);
+radio in a `label`, title/description wired with `aria-labelledby`/`aria-describedby`,
+`disabled` for a skipped option and `blocked` for one whose reason must stay readable);
 Create's workspace place and agent provider use it. A command tile that is a `button` (the Create method
 choice) is not a radio and keeps the recipe directly.
 
-- Display/layout is composition-owned. Use `choiceSurfaceTracksClassName` for the standard
-  icon / text / trailing-check tracks (`var(--spacing-icon-md)` · `minmax(0,1fr)` ·
-  `var(--spacing-icon-md)`). Always render the trailing slot and toggle the check with `invisible`, so
-  selected and unselected cards keep the same geometry.
+- Display/layout is composition-owned. `choiceSurfaceTracksClassName` provides icon / text /
+  trailing-content tracks when that content exists. SpecFlow's `ChoiceTile` uses two tracks:
+  icon and flexible content, with no trailing check glyph, placeholder or reserved column
+  (owner decision, 2026-12-06). Selection uses the existing fill and border. Native radio state and
+  visible keyboard focus remain. Agent providers are always one card per row (owner decision,
+  2026-12-12); only the selected card owns a separate Model/Effort line, so it can be taller.
+- A card with editable configuration uses a stable noninteractive frame with the choice surface
+  recipe. Its native radio and label hit area are siblings of the configuration region; controls
+  MUST NOT be nested inside a label, button or radio. Selecting another card preserves each
+  native radio's DOM identity and focus. Configuration is associated with its provider title.
 - Keyboard focus reuses the global focus ring (`focus-ring-within` for the label case); do not add
   local outline classes.
 - Disabled is token-only: `bg-surface-subtle` + `border-border-subtle`, no hover and no opacity. The
   name and the unavailable reason keep readable text roles (reason in `text-content-secondary`; the
   name may step down to `text-content-secondary` and the icon to `text-content-muted`). Use native
   `disabled` (or `aria-disabled` plus prevented interaction).
+
+## SegmentedControl layout
+
+`SegmentedControl` is one row sized by its content (`layout="row"`, the default). `layout="fit"` is
+opt-in for a control whose labels (with counts, or in a longer language) may not fit its container:
+it takes the full width in segments of equal width, and stays one row while the widest label fits
+its segment at its natural width; otherwise it uses two columns (2×2 for four options), and when the
+widest label does not fit a column either, one column. Labels are never truncated or shortened: a
+label wider than the whole control wraps inside its one-column segment.
+
+- The choice comes from the measured widest item (its label's natural width plus the item's padding
+  and border) against the control's content width: `k` equal segments fit when
+  `widest × k + gap × (k − 1) ≤ content width`. Never a locale or a breakpoint, and never the sum of
+  the labels (equal segments make the widest label decide). A label's natural width is read with
+  wrapping held off, so it does not depend on the layout in use: the result is the same whichever
+  layout measured it and the control cannot oscillate at a threshold. It is measured before paint and
+  again when the control or a label is resized.
+- Keyboard: the radiogroup's one linear order in both layouts (Right/Down next, Left/Up previous,
+  wrapping; Home/End), as the WAI-ARIA radio group pattern defines it; Up/Down do not move between
+  rows. In two columns and in one column the group drops `aria-orientation`.
+- Existing consumers keep `row`; adopt `fit` per surface (first: the Notes list filter).
 
 ## Select items
 
@@ -220,6 +247,11 @@ Nothing converts automatically; existing `Select` consumers stay as they are. AP
   projection.
 
 ## Menu notes and labels
+
+- `MenuContent` and `ContextMenuContent` keep one fixed material surface, capped to the available
+  viewport. Their inner items viewport scrolls; the material host and its rim do not. This matches
+  the existing Select viewport and Popover content pattern. The scrolling child has no material
+  fill, rim or shadow of its own. Preserve the shared Glass recipes and palette tokens.
 
 - `MenuLabel` is a short truncating caption (uppercase `section-label`, about 21 characters at `w-56`).
   Entity or scope titles are truncated by contract; keep `OverflowMenu label` to about 20 characters or omit

@@ -53,9 +53,9 @@ const type = (id: string, title: string, defaultFilename?: string, icon?: string
 const catalogue: ArchetypeCatalogue = {
   revision: 'catalogue-1',
   documentTypes: [
-    type('overview', 'Overview', 'overview.md', 'book-open'),
+    type('overview', 'Overview', 'overview.md', 'telescope'),
     type('ux', 'UX', 'ux.md', 'panels-top-left'),
-    type('decisions', 'Decisions', 'decisions.md', 'file-check'),
+    type('decisions', 'Decisions', 'decisions.md', 'scale'),
     type('backend', 'Backend', 'backend.md', 'server'),
     type('note', 'Note'),
   ],
@@ -101,9 +101,49 @@ const protectedAction = { available: false, reason: 'protected' } as const;
  * the listing limit. `plain`: that tree without the notes (the usual tree).
  */
 type Scenario =
-  'states' | 'read-only' | 'conflict' | 'project' | 'tree-notes' | 'plain' | 'long-tree';
+  | 'states'
+  | 'read-only'
+  | 'conflict'
+  | 'project'
+  | 'tree-notes'
+  | 'plain'
+  | 'long-tree'
+  | 'initial-content'
+  | 'authoring-recovery';
 
 function treeFor(scenario: Scenario): DocumentTree {
+  if (scenario === 'authoring-recovery') {
+    const tree = treeFor('plain');
+
+    return {
+      ...tree,
+      documents: tree.documents.map((doc) =>
+        doc.id === 'ux'
+          ? {
+              ...doc,
+              authoring: { state: 'draft', revision: '1'.repeat(64) },
+              actions: { ...doc.actions, authoring: { available: true } },
+            }
+          : doc,
+      ),
+    };
+  }
+
+  if (scenario === 'initial-content') {
+    const tree = treeFor('plain');
+
+    return {
+      ...tree,
+      documents: tree.documents.map((doc) => ({
+        ...doc,
+        ...(doc.id === 'ux-2'
+          ? { path: 'architecture/research-for-the-initial-content-indicator.md' }
+          : {}),
+        contentState: doc.id === 'ux-2' || doc.id === 'overview' ? 'baseline' : 'authored',
+      })),
+    };
+  }
+
   if (scenario === 'long-tree') {
     return {
       ...treeFor('plain'),
@@ -265,6 +305,7 @@ function record(tree: DocumentTree, id: string): DocumentContent {
     ...(document.type ? { type: document.type } : { type: undefined }),
     kind: document.kind,
     mediaType: document.mediaType,
+    ...(document.authoring ? { authoring: document.authoring } : {}),
     size: document.size,
     editable: document.editable,
     ...(document.kind === 'text' && id !== 'huge'
@@ -301,6 +342,7 @@ function Workspace({
     let tree = treeFor(scenario);
     // The first create is refused (another change runs); a second attempt goes through.
     let creates = 0;
+    let authoringAttempts = 0;
     const defaults = createSpecFlowAppServices();
     const authStore = createAuthStore(defaults.authApi, {
       authenticationRequired: false,
@@ -386,6 +428,37 @@ function Workspace({
         },
         operateDocument: (_spec, input) => {
           calls.operateDocument(input);
+          if (scenario === 'authoring-recovery' && input.action === 'authoring') {
+            // The server applied it, but the first response of each operation is lost.
+            authoringAttempts++;
+            tree = {
+              ...tree,
+              documents: tree.documents.map((doc) =>
+                doc.id === input.documentId
+                  ? {
+                      ...doc,
+                      authoring: {
+                        state: input.state!,
+                        revision: String(authoringAttempts).padStart(64, '0'),
+                      },
+                    }
+                  : doc,
+              ),
+            };
+            if (authoringAttempts % 2 === 1) {
+              return Promise.reject(new Error('Connection lost after applying'));
+            }
+
+            return Promise.resolve({
+              operationId: input.operationId,
+              revision: String(authoringAttempts),
+              documents: [],
+              removedDocumentIds: [],
+              folders: [],
+              commit: { state: 'not-applicable' },
+            });
+          }
+
           if (input.action === 'classify' && input.documentId) {
             const id = input.type!;
             tree = {
@@ -432,8 +505,18 @@ function Workspace({
 
           return Promise.reject(new Error('Not part of this story'));
         },
-        save: () => {
+        save: (_spec, documentId) => {
           calls.save();
+
+          if (scenario === 'initial-content') {
+            tree = {
+              ...tree,
+              documents: tree.documents.map((document) =>
+                document.id === documentId ? { ...document, contentState: 'authored' } : document,
+              ),
+            };
+          }
+
           const code =
             saveRefusal ?? (scenario === 'conflict' ? 'DOCUMENT_REVISION_CONFLICT' : undefined);
 
@@ -502,7 +585,16 @@ export const Default: Story = {
   argTypes: {
     scenario: {
       control: 'inline-radio',
-      options: ['states', 'tree-notes', 'plain', 'long-tree', 'read-only', 'conflict', 'project'],
+      options: [
+        'states',
+        'tree-notes',
+        'plain',
+        'long-tree',
+        'initial-content',
+        'read-only',
+        'conflict',
+        'project',
+      ],
     },
     path: {
       control: 'select',
@@ -526,7 +618,7 @@ export const NarrowTreeEntry: Story = {
   play: async ({ userEvent }) => {
     await settleViewport(390, 844);
     const screen = body();
-    const filter = await screen.findByRole('button', { name: 'Filter by type' });
+    const filter = await screen.findByRole('button', { name: 'Filters' });
     await expect(filter).toBeVisible();
     await expect(screen.queryByRole('button', { name: 'Back to Documents' })).toBeNull();
 
@@ -540,9 +632,7 @@ export const NarrowTreeEntry: Story = {
     const back = await screen.findByRole('button', { name: 'Back to Documents' });
     back.focus();
     await userEvent.keyboard('{Enter}');
-    await expect(
-      await screen.findByRole('button', { name: 'Filter by type: 1 chosen' }),
-    ).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Filters: 1 active' })).toBeVisible();
     await waitFor(() => expect(row()).toHaveFocus());
     await expect(screen.queryByRole('button', { name: /^overview\.md/ })).toBeNull();
   },
@@ -705,6 +795,96 @@ export const TreeSearchPinsWithFiles: Story = {
   },
 };
 
+/** Inspectable state, independent actions, type/content composition and native Back. */
+export const InitialContentIndicators: Story = {
+  args: { scenario: 'initial-content' },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 700);
+  },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    await screen.findByRole('searchbox', { name: 'Search files' });
+    await settleViewport(390, 700);
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (2)' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^UX$/ }));
+    await expect(
+      await screen.findByRole('checkbox', { name: 'Initial content only (1)' }),
+    ).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+    await expect(screen.getByRole('button', { name: 'Filters: 2 active' })).toBeVisible();
+    await expect(screen.queryByRole('button', { name: /^overview.md/ })).toBeNull();
+    const name = 'research-for-the-initial-content-indicator.md';
+    const row = () =>
+      screen.getByRole('button', { name: new RegExp('^' + name + ' UX Initial content only$') });
+    const glyphMark = row().querySelector<HTMLElement>('[data-tree-glyph-mark]')!;
+    await expect(glyphMark).toBeVisible();
+    await userEvent.click(glyphMark);
+    const fact = () =>
+      screen.getByText('Initial content only', { selector: '[data-document-content-state] p' })
+        .parentElement!;
+    await waitFor(() =>
+      expect(
+        within(fact()).getByText('This document still contains its initial content.'),
+      ).toBeVisible(),
+    );
+    await expect(within(fact()).getByText('This does not block workflow progress.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
+    await waitFor(() => expect(row()).toHaveFocus());
+    await userEvent.click(screen.getByRole('button', { name: 'Actions: ' + name }));
+    await expect(
+      within(await screen.findByRole('menu')).queryByText('Initial content only'),
+    ).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters (2)' }));
+    await expect(screen.getByRole('button', { name: 'Filters' })).toBeVisible();
+    await settleViewport();
+  },
+};
+
+export const InitialContentLastMatchSaved: Story = {
+  args: { scenario: 'initial-content' },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 700);
+  },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    const search = await screen.findByRole('searchbox', { name: 'Search files' });
+    await settleViewport(390, 700);
+    await userEvent.type(search, 'research-for-the-initial');
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (1)' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: /^research-for-the-initial-content-indicator.md UX Initial content only$/,
+      }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit document' }));
+    const editor = await screen.findByRole('textbox', { name: /Content of/ });
+    await userEvent.click(editor);
+    await userEvent.keyboard('{Control>}{End}{/Control} Authored content.');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(await screen.findByText('Saved')).toBeVisible();
+    await waitFor(() => expect(document.querySelector('[data-document-content-state]')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
+    const filters = await screen.findByRole('button', { name: 'Filters: 1 active' });
+    await waitFor(() => expect(filters).toHaveFocus());
+    await expect(await screen.findByText('No matching files')).toBeVisible();
+    await userEvent.click(filters);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (0)' }));
+    await userEvent.keyboard('{Escape}');
+    await expect(
+      await screen.findByRole('button', {
+        name: /^research-for-the-initial-content-indicator.md UX$/,
+      }),
+    ).toBeVisible();
+    await settleViewport();
+  },
+};
+
 /**
  * A project Runtime: the tree, the document and the save go through the project adapter (the demo
  * adapter must stay unused); a save is acknowledged with "Saved", never with a commit promise.
@@ -749,7 +929,7 @@ export const NewDocument: Story = {
       dialog.getByRole('radio', { name: /Decisions/ }).getAttribute('aria-checked'),
     ).toBe('true');
     await expect(dialog.getByText('Suggested by Team feature')).toBeTruthy();
-    const name = dialog.getByRole<HTMLInputElement>('textbox', { name: 'File name' });
+    const name = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Path' });
     await expect(name.value).toBe('decisions.md');
     await userEvent.click(dialog.getByRole('radio', { name: /Note/ }));
     await expect(name.value).toBe('note.md');
@@ -759,12 +939,12 @@ export const NewDocument: Story = {
       dialog.getByText('This path already exists. Choose a different name or folder.'),
     ).toBeTruthy();
     await userEvent.clear(name);
-    await userEvent.type(name, 'meeting-notes');
+    await userEvent.type(name, 'research/api/meeting-notes');
     await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
     await waitFor(() =>
       expect(calls.addDocuments).toHaveBeenCalledWith(
         expect.objectContaining({
-          documents: [{ path: 'meeting-notes.md', type: 'note', content: '' }],
+          documents: [{ path: 'research/api/meeting-notes.md', type: 'note', content: '' }],
         }),
       ),
     );
@@ -772,7 +952,7 @@ export const NewDocument: Story = {
     await expect(
       await dialog.findByText(/Another change to this specification is in progress/),
     ).toBeTruthy();
-    await expect(name.value).toBe('meeting-notes');
+    await expect(name.value).toBe('research/api/meeting-notes');
     // Trying again succeeds: the dialog closes and a toast confirms what was added.
     await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
     await expectToast('meeting-notes.md added (Note)');
@@ -1256,5 +1436,90 @@ export const DanglingTabWithUnsavedChanges: Story = {
     );
     await expect(confirm.getByText('Your unsaved changes to ux.md will be lost.')).toBeTruthy();
     await expect(confirm.getByRole('button', { name: 'Remove and discard changes' })).toBeTruthy();
+  },
+};
+
+/** Full router/workspace integration: recovery is independent of the selected document and tabs. */
+export const AuthoringRecoveryAcrossTabs: Story = {
+  args: { scenario: 'authoring-recovery', path: `/specs/${SPEC}/documents/ux` },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(1440, 900);
+  },
+  play: async ({ userEvent, canvasElement }) => {
+    await settleViewport(1440, 900);
+    const screen = within(canvasElement.ownerDocument.body);
+    calls.operateDocument.mockClear();
+    for (const destination of ['unsupported', 'close-tab', 'close-all']) {
+      if (destination !== 'unsupported') {
+        await userEvent.click(await screen.findByRole('button', { name: /^ux\.md\s*UX/ }));
+      }
+
+      const selector = await screen.findByRole('button', {
+        name: /^Document status: (Draft|Ready)$/,
+      });
+      await waitFor(() => expect(selector).toBeEnabled());
+      const next = selector.textContent?.includes('Draft') ? 'Ready' : 'Draft';
+      selector.focus();
+      await userEvent.keyboard('{ArrowDown}');
+      await waitFor(() => expect(screen.getByRole('menu')).toBeVisible());
+      await userEvent.keyboard(next === 'Ready' ? '{End}{Enter}' : '{Home}{Enter}');
+      await screen.findByRole('button', { name: 'Check outcome' }, { timeout: 10000 });
+      if (destination === 'unsupported') {
+        await userEvent.click(screen.getByRole('button', { name: /^huge-log\.md$/ }));
+        await expect(screen.queryByRole('button', { name: /^Document status:/ })).toBeNull();
+      } else {
+        const menus = screen.getAllByRole('button', { name: 'More actions' });
+        await userEvent.click(menus[menus.length - 1]!);
+        await userEvent.click(
+          await screen.findByRole('menuitem', {
+            name: destination === 'close-tab' ? 'Close tab' : 'Close all documents',
+          }),
+        );
+      }
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Check outcome' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Check outcome' })).toBeNull(),
+      );
+      const sent = calls.operateDocument.mock.calls;
+      await expect(sent[sent.length - 1]![0]).toEqual(sent[sent.length - 2]![0]);
+    }
+
+    await userEvent.click(await screen.findByRole('button', { name: /^ux\.md\s*UX/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Document status: Ready' })).toBeEnabled(),
+    );
+  },
+};
+
+export const AuthoringRecoveryFromMobileTree: Story = {
+  args: { scenario: 'authoring-recovery', path: `/specs/${SPEC}/documents/ux` },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 844);
+  },
+  play: async ({ userEvent, canvasElement }) => {
+    await settleViewport(390, 844);
+    const screen = within(canvasElement.ownerDocument.body);
+    calls.operateDocument.mockClear();
+    const selector = await screen.findByRole('button', { name: 'Document status: Draft' });
+    await waitFor(() => expect(selector).toBeEnabled());
+    await settleViewport(390, 844, () => selector);
+    selector.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(() => expect(screen.getByRole('menu')).toBeVisible());
+    await userEvent.keyboard('{End}{Enter}');
+    await screen.findByRole('button', { name: 'Check outcome' }, { timeout: 10000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
+    await screen.findByRole('button', { name: 'Check outcome' }, { timeout: 10000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Check outcome' })).toBeNull());
+    await expect(calls.operateDocument.mock.calls[1]![0]).toEqual(
+      calls.operateDocument.mock.calls[0]![0],
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^ux\.md\s*UX/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Document status: Ready' })).toBeEnabled(),
+    );
   },
 };

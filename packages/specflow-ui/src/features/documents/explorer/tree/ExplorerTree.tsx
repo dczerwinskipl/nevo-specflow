@@ -104,6 +104,7 @@ export function ExplorerTree({
           {(tree.documents.length > 0 || tree.dangling.length > 0) && (
             <TreeFilterBar
               filter={filter}
+              initialContentMatches={filtered.initialContentMatches}
               working={working}
               types={treeTypes(rows)}
               typeTitle={typeTitle}
@@ -138,6 +139,11 @@ export function ExplorerTree({
         // A filter never hides a missing file without saying so.
         <InlineNote tone="attention" className={treePaneTextClassName}>
           {t('documents.tree.filter.hiddenMissing', { count: filtered.hiddenMissing })}
+        </InlineNote>
+      )}
+      {filtering && filtered.hiddenBlockers > 0 && (
+        <InlineNote tone="attention" className={treePaneTextClassName}>
+          {t('documents.tree.filter.hiddenBlockers', { count: filtered.hiddenBlockers })}
         </InlineNote>
       )}
       {tree.skippedEntries > 0 && (

@@ -23,9 +23,7 @@ export interface DiagramViewerLabels {
   diagramClose: string;
 }
 
-/** Mermaid's shapes carry drop-shadow filters (sequence actors); the document's blocks have none. */
-const drawingClassName =
-  '[&_svg]:block [&_svg]:size-full [&_svg]:max-w-none [&_svg_*]:filter-none!';
+const drawingClassName = '[&_svg]:block [&_svg]:size-full [&_svg]:max-w-none';
 
 function DiagramControls({
   labels,
@@ -139,10 +137,10 @@ function FullScreenDiagram({ svg, labels }: { svg: string; labels: DiagramViewer
   return (
     <DialogContent
       aria-describedby={undefined}
-      className="h-[calc(100dvh-2rem)]! w-[calc(100vw-2rem)]! gap-3! p-3!"
+      className="h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] gap-3 p-3"
       closeLabel={labels.diagramClose}
     >
-      <DialogHeader className="flex! min-h-control-height-compact items-center justify-between gap-3 pr-10">
+      <DialogHeader className="flex min-h-control-height-compact items-center justify-between gap-3 pr-10">
         <DialogTitle className="pl-2">{labels.diagram}</DialogTitle>
         <DiagramControls labels={labels} zoom={zoom} />
       </DialogHeader>

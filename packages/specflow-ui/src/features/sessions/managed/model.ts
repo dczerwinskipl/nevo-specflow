@@ -44,9 +44,17 @@ export function applySessionEvent(
 
   if ('projection' in event.changes && event.changes.projection) {
     const p = event.changes.projection;
-    next.session = p.session;
+    // The Session's step attempts come from the Session read only (the workflow's, not live
+    // activity): a live change keeps the ones read last.
+    const { stepAttempts } = snapshot.session;
+    next.session = stepAttempts ? { ...p.session, stepAttempts } : p.session;
     if (p.activeTurn) {
       next.activeTurn = p.activeTurn;
+      // If this Session's Turn actually acquired workspace-write, any earlier checkout write-lock
+      // hint from another writer is stale.
+      if (p.activeTurn.mode === 'workspace-write') {
+        delete next.checkoutWriteLock;
+      }
     } else {
       delete next.activeTurn;
     }

@@ -5,8 +5,10 @@
  */
 export { type SpecificationApi, createRuntimeSpecificationApi } from './api';
 export { invalidateSpecificationWorkspace, specificationKeys, specsOverviewKeys } from './queries';
+export { mapAttentionItem } from './mapWorkspaceResponse';
 export { sessionActivityLabel } from './status-labels';
 export { useSpecificationWorkspace } from './useSpecificationWorkspace';
+export { useRefreshFailed } from './staleness';
 export type { UseSpecificationWorkspaceResult } from './useSpecificationWorkspace';
 export type {
   ActivityEvent,
@@ -22,3 +24,4 @@ export type {
   StartSessionAction,
   TaskProgressData,
 } from './model';
+export { specificationOperationsUrl } from './operations';

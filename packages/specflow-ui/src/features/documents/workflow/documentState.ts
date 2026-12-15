@@ -1,6 +1,8 @@
 import type { DocumentContentState } from '@nevo/specflow-contracts/documents';
 import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
+import type { IconGlyph } from '@nevo/ui';
 import { message, type Message } from '../../../i18n/message';
+import { productIcons } from '../../../shared/product-icons';
 import { gateLabel } from './gateLabel';
 
 /*
@@ -15,6 +17,14 @@ import { gateLabel } from './gateLabel';
 export type DocumentStateTone = 'muted' | 'secondary' | 'attention';
 
 export interface DocumentStateLabel {
+  /** The content fact, independent of any relation that also applies. */
+  readonly content?: Message;
+  /** A workflow relation remains a separate inspectable control in the tree. */
+  readonly workflow?: {
+    readonly summary: Message;
+    /** The attention glyph when the gate blocks now, else the workflow step's product icon. */
+    readonly icon: IconGlyph;
+  };
   /** The label where the row has room. */
   readonly text: Message;
   /** The label in a narrow row: the relation without its step ("Needed to finish"). */
@@ -98,10 +108,14 @@ export function documentStateLabel(
   if (!relation) {
     return baseline
       ? {
+          content: initialContent,
           text: initialContent,
           short: initialContentShort,
           tone: 'muted',
-          details: [],
+          details: [
+            message('documents.state.initialContentDescription'),
+            message('documents.state.initialContentNonBlocking'),
+          ],
           contentOnly: true,
         }
       : undefined;
@@ -129,11 +143,25 @@ export function documentStateLabel(
     : message(keepThisStep ? keys.thisStep : keys.short);
 
   return {
+    ...(baseline ? { content: initialContent } : {}),
+    workflow: {
+      summary: relation.blocksNow ? message('documents.state.blocksStep') : message(keys.short),
+      icon: relation.blocksNow ? 'triangle-alert' : productIcons.workflowStep,
+    },
     text: full,
     short,
     tone: relationTone(relation),
     // The full label first: a narrow row shows only the short one.
-    details: [full, ...gateDetails(relation)],
+    details: [
+      full,
+      ...gateDetails(relation),
+      ...(baseline
+        ? [
+            message('documents.state.initialContentDescription'),
+            message('documents.state.initialContentNonBlocking'),
+          ]
+        : []),
+    ],
     contentOnly: false,
   };
 }

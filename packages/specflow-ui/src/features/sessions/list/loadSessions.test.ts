@@ -9,6 +9,7 @@ const row = (sessionId: string): SessionListItem => ({
   readiness: 'ready',
   createdAt: '2026-11-08T10:00:00Z',
   updatedAt: '2026-11-08T10:00:00Z',
+  lastActivityAt: '2026-11-08T10:00:00Z',
   association: { kind: 'specification', specId: 'spec', taskIds: [] },
 });
 
@@ -22,25 +23,28 @@ function api(...pages: SessionListPage[]) {
 }
 
 describe('loadSessions', () => {
-  it('reads one page when it holds rows, mapping the collection to the archived filter', async () => {
+  it('reads one page by activity when it holds rows, mapping the collection to the archived filter', async () => {
     const source = api({ items: [row('a')], nextCursor: 'c1' });
 
     await expect(loadSessions(source, 'spec', 'archive', undefined)).resolves.toEqual({
       items: [row('a')],
       nextCursor: 'c1',
     });
-    expect(source.list).toHaveBeenCalledWith({ specId: 'spec', archived: 'only' }, undefined);
+    expect(source.list).toHaveBeenCalledWith(
+      { specId: 'spec', archived: 'only', order: 'activity' },
+      undefined,
+    );
   });
 
-  it('follows the cursor past empty pages until a row arrives', async () => {
+  it('follows the cursor past empty pages until a row arrives, keeping the activity order', async () => {
     const source = api({ items: [], nextCursor: 'c2' }, { items: [row('b')] });
 
     await expect(loadSessions(source, 'spec', 'current', 'c1')).resolves.toEqual({
       items: [row('b')],
     });
     expect(source.list.mock.calls.map(([query]) => query)).toEqual([
-      { specId: 'spec', archived: 'exclude', cursor: 'c1' },
-      { specId: 'spec', archived: 'exclude', cursor: 'c2' },
+      { specId: 'spec', archived: 'exclude', order: 'activity', cursor: 'c1' },
+      { specId: 'spec', archived: 'exclude', order: 'activity', cursor: 'c2' },
     ]);
   });
 

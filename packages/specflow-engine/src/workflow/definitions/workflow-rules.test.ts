@@ -2,17 +2,24 @@ import {
   WorkflowDefinitionFileSchema,
   type WorkflowDefinitionFile,
 } from '@nevo/specflow-contracts/documents';
+import { canonicalJson } from '@nevo/workflow';
+import { createHash } from 'node:crypto';
 import { Value } from 'typebox/value';
 import { describe, expect, it } from 'vitest';
 
-import { parseWorkflowFile } from './kinds';
+import type { DefinitionIssue, ReferenceLookup } from '../../specs/definitions/kind-registry';
+import { parseWorkflowFile, workflowKind } from './kinds';
 import type {
   SpecFlowAnnotations,
   WorkflowDefinition,
   WorkflowStep,
   WorkflowTransition,
 } from './model';
-import { checkWorkflow } from './workflow-rules';
+import { checkWorkflow, sessionGroupIssues } from './workflow-rules';
+
+/** The revision of a compiled definition: sha256 of its canonical JSON (`@nevo/workflow`). */
+const revisionOf = (definition: unknown) =>
+  createHash('sha256').update(canonicalJson(definition), 'utf8').digest('hex');
 
 const workflowFile = (): WorkflowDefinitionFile => ({
   kind: 'workflow',
@@ -75,6 +82,111 @@ const [implement, review] = base().steps as [
   Extract<WorkflowStep, { kind: 'work' }>,
 ];
 
+describe('session groups and owner confirmation', () => {
+  const grouped = (implementGroup: string, reviewGroup?: string): WorkflowDefinition =>
+    withSteps([
+      { ...implement, annotations: { ...implement.annotations, sessionGroup: implementGroup } },
+      {
+        ...review,
+        annotations: {
+          ...review.annotations,
+          ...(reviewGroup !== undefined ? { sessionGroup: reviewGroup } : {}),
+        },
+      },
+    ]);
+  const policies =
+    (reviewer: 'any' | 'own' | 'fresh') =>
+    (id: string): 'any' | 'own' | 'fresh' | undefined =>
+      id === 'reviewer' ? reviewer : 'any';
+
+  it('refuses a group on a step whose archetype always starts a new Session', () => {
+    expect(sessionGroupIssues(grouped('main', 'review'), policies('fresh'))).toEqual([
+      expect.objectContaining({ location: '/steps/1/sessionGroup' }),
+    ]);
+  });
+
+  it('refuses an own archetype in a group with another archetype', () => {
+    expect(sessionGroupIssues(grouped('main', 'main'), policies('own'))).toEqual([
+      expect.objectContaining({ location: '/steps/1/sessionGroup' }),
+    ]);
+  });
+
+  it('accepts a group of its own for an own archetype, and any mix of any archetypes', () => {
+    expect(sessionGroupIssues(grouped('main', 'review'), policies('own'))).toEqual([]);
+    expect(sessionGroupIssues(grouped('main', 'main'), policies('any'))).toEqual([]);
+    expect(sessionGroupIssues(base(), policies('fresh'))).toEqual([]);
+  });
+
+  it('refuses a group on a human-only step', () => {
+    expect(
+      checkWorkflow(
+        withSteps([
+          implement,
+          {
+            ...review,
+            executors: ['human'],
+            annotations: { interaction: 'autonomous', sessionGroup: 'main' },
+          },
+        ]),
+      ).map((issue) => issue.location),
+    ).toEqual(['/steps/1/sessionGroup']);
+  });
+
+  it('the workflow kind judges the group only for a valid archetype', () => {
+    const check = (lookup: ReferenceLookup) =>
+      workflowKind.check(grouped('main', 'main'), { lookup: () => lookup }) as DefinitionIssue[];
+    const own = { state: 'valid', entity: { id: 'reviewer', sessionPolicy: 'own' } } as const;
+
+    expect(check(own)).toEqual([
+      expect.objectContaining({ location: '/steps/0/sessionGroup' }),
+      expect.objectContaining({ location: '/steps/1/sessionGroup' }),
+    ]);
+    expect(check({ state: 'valid', entity: { id: 'reviewer' } })).toEqual([]);
+    expect(check({ state: 'missing' })).toEqual([]);
+    expect(check({ state: 'invalid' })).toEqual([]);
+  });
+
+  it('parses the session group and omits it when absent', () => {
+    const file = workflowFile();
+    file.steps[0] = { ...file.steps[0]!, sessionGroup: 'implementation' } as (typeof file.steps)[0];
+    const parsed = parseWorkflowFile(file);
+
+    expect(parsed.steps[0]!.kind === 'work' && parsed.steps[0]!.annotations.sessionGroup).toBe(
+      'implementation',
+    );
+    expect(parsed.steps[1]!.kind === 'work' && parsed.steps[1]!.annotations).not.toHaveProperty(
+      'sessionGroup',
+    );
+  });
+
+  it('parses the confirmation marker and omits it when absent', () => {
+    const file = workflowFile();
+    file.steps[0]!.transitions = [{ id: 'done', to: { step: 'review' }, confirmation: 'owner' }];
+    const parsed = parseWorkflowFile(file);
+
+    expect(parsed.steps[0]!.transitions[0]!.annotations.confirmation).toBe('owner');
+    expect(checkWorkflow(parsed)).toEqual([]);
+    expect(review.transitions[0]!.annotations).not.toHaveProperty('confirmation');
+  });
+
+  it('refuses the confirmation marker on a wait step transition', () => {
+    const wait: WorkflowStep = {
+      kind: 'wait',
+      id: 'wait',
+      title: 'Wait',
+      purpose: 'Wait.',
+      annotations: {},
+      transitions: [
+        annotated(review.transitions[0]!, { confirmation: 'owner' }, { on: 'tasks-finished' }),
+      ],
+    };
+
+    expect(checkWorkflow(specificationWith([implement, wait]))).toContainEqual(
+      expect.objectContaining({ location: '/steps/1/transitions/0/confirmation' }),
+    );
+  });
+});
+
 describe('checkWorkflow', () => {
   it('accepts a coherent workflow', () => {
     expect(checkWorkflow(base())).toEqual([]);
@@ -135,6 +247,15 @@ describe('checkWorkflow', () => {
       '/steps/0/produces',
     ],
     [
+      "a Specification workflow step that lets its agent change a Task's scope",
+      () =>
+        specificationWith([
+          { ...implement, annotations: { ...implement.annotations, taskScope: 'edit' } },
+          review,
+        ]),
+      '/steps/0/taskScope',
+    ],
+    [
       'a Task workflow that waits for Tasks',
       () =>
         withSteps([
@@ -149,18 +270,6 @@ describe('checkWorkflow', () => {
           },
         ]),
       '/steps/1/kind',
-    ],
-    [
-      'a reused Session for a human-only step',
-      () =>
-        withSteps([
-          {
-            ...implement,
-            transitions: [annotated(implement.transitions[0]!, { session: 'reuse' })],
-          },
-          { ...review, executors: ['human'], annotations: { interaction: 'autonomous' } },
-        ]),
-      '/steps/0/transitions/0/session',
     ],
     [
       'a return to an unknown step',
@@ -222,8 +331,182 @@ describe('checkWorkflow', () => {
         ]),
       '/steps/1/transitions/0/escalate',
     ],
+    [
+      // Rule B never takes an escalation without its result, so it must have one to be taken.
+      'an escalation of a work step without a result',
+      () =>
+        withSteps([
+          {
+            ...implement,
+            transitions: [
+              annotated(
+                implement.transitions[0]!,
+                { escalate: true },
+                { feedback: 'required', target: { kind: 'step', step: 'implement' } },
+              ),
+            ],
+          },
+          review,
+        ]),
+      '/steps/0/transitions/0/result',
+    ],
   ])('rejects %s', (_name, build, location) => {
     expect(checkWorkflow(build()).map((issue) => issue.location)).toContain(location);
+  });
+
+  describe('a drafts gate', () => {
+    const draftsGate = {
+      id: 'scoped',
+      type: 'document' as const,
+      documentType: 'task',
+      scope: 'drafts' as const,
+      requiredSections: [],
+      content: 'non-baseline' as const,
+    };
+    const producing = {
+      ...implement,
+      annotations: { ...implement.annotations, produces: 'tasks' as const },
+    };
+    const locations = (definition: WorkflowDefinition) =>
+      checkWorkflow(definition).map((issue) => issue.location);
+
+    it('is valid as an exit gate of a step that produces Tasks', () => {
+      expect(
+        locations(
+          specificationWith([
+            { ...producing, annotations: { ...producing.annotations, exitGates: [draftsGate] } },
+            review,
+          ]),
+        ),
+      ).toEqual([]);
+    });
+
+    it.each([
+      [
+        'an entry gate of a producing step',
+        specificationWith([
+          { ...producing, annotations: { ...producing.annotations, entryGates: [draftsGate] } },
+          review,
+        ]),
+        '/steps/0/entryGates/0/scope',
+      ],
+      [
+        'an exit gate of a step that produces nothing',
+        specificationWith([
+          { ...implement, annotations: { ...implement.annotations, exitGates: [draftsGate] } },
+          review,
+        ]),
+        '/steps/0/exitGates/0/scope',
+      ],
+      [
+        'an exit gate of a Task workflow step',
+        withSteps([
+          { ...implement, annotations: { ...implement.annotations, exitGates: [draftsGate] } },
+          review,
+        ]),
+        '/steps/0/exitGates/0/scope',
+      ],
+    ])('is a definition error in %s', (_name, definition, location) => {
+      expect(locations(definition)).toContain(location);
+    });
+
+    it('parses content: non-baseline, and omits it when absent (the revision stays)', () => {
+      const file = workflowFile();
+      file.subject = 'specification';
+      file.steps[0] = {
+        ...file.steps[0]!,
+        produces: 'tasks',
+        exitGates: [
+          { type: 'document', documentType: 'task', scope: 'drafts', content: 'non-baseline' },
+        ],
+      } as unknown as (typeof file.steps)[0];
+      expect(Value.Check(WorkflowDefinitionFileSchema, file)).toBe(true);
+      const step = parseWorkflowFile(file).steps[0]!;
+
+      expect(step.kind === 'work' && step.annotations.exitGates).toEqual([
+        {
+          id: 'exit-1',
+          type: 'document',
+          documentType: 'task',
+          scope: 'drafts',
+          requiredSections: [],
+          content: 'non-baseline',
+        },
+      ]);
+      expect(
+        Value.Check(WorkflowDefinitionFileSchema, {
+          ...file,
+          steps: [
+            {
+              ...file.steps[0],
+              exitGates: [{ type: 'document', documentType: 'task', content: 'authored' }],
+            },
+            file.steps[1],
+          ],
+        }),
+      ).toBe(false);
+
+      // Absent: no `content` key at all, so a gate that does not declare it compiles as before and
+      // its workflow keeps its revision; declaring it is a new revision.
+      const absent = parseWorkflowFile({
+        ...file,
+        steps: [
+          {
+            ...file.steps[0],
+            exitGates: [{ type: 'document', documentType: 'task', scope: 'drafts' }],
+          },
+          file.steps[1],
+        ],
+      } as WorkflowDefinitionFile);
+      const absentStep = absent.steps[0]!;
+      const absentGate =
+        absentStep.kind === 'work' ? absentStep.annotations.exitGates?.[0] : undefined;
+      expect(absentGate).not.toHaveProperty('content');
+      expect(canonicalJson(absentGate)).toBe(
+        canonicalJson({
+          id: 'exit-1',
+          type: 'document',
+          documentType: 'task',
+          scope: 'drafts',
+          requiredSections: [],
+        }),
+      );
+      expect(revisionOf(absent)).not.toBe(revisionOf(parseWorkflowFile(file)));
+      expect(revisionOf(absent)).toBe(
+        revisionOf(
+          parseWorkflowFile({
+            ...file,
+            steps: [
+              {
+                ...file.steps[0],
+                exitGates: [{ type: 'document', documentType: 'task', scope: 'drafts' }],
+              },
+              file.steps[1],
+            ],
+          } as WorkflowDefinitionFile),
+        ),
+      );
+    });
+  });
+
+  it("parses a Task step's taskScope: edit, accepts it, and omits it when absent (the revision stays)", () => {
+    const file = workflowFile();
+    file.steps[0] = { ...file.steps[0]!, taskScope: 'edit' } as (typeof file.steps)[0];
+    expect(Value.Check(WorkflowDefinitionFileSchema, file)).toBe(true);
+    const parsed = parseWorkflowFile(file);
+
+    expect(parsed.steps[0]!.kind === 'work' && parsed.steps[0]!.annotations.taskScope).toBe('edit');
+    expect(checkWorkflow(parsed)).toEqual([]);
+    // Absent, not `read`: a workflow that does not declare it keeps its revision.
+    expect(Object.keys(implement.annotations)).not.toContain('taskScope');
+    expect(JSON.stringify(parseWorkflowFile(workflowFile()))).not.toContain('taskScope');
+    // Only `edit` exists: read-only is the default, never declared.
+    expect(
+      Value.Check(WorkflowDefinitionFileSchema, {
+        ...file,
+        steps: [{ ...file.steps[0], taskScope: 'read' }, file.steps[1]],
+      }),
+    ).toBe(false);
   });
 
   it('accepts an escalation with feedback to a step of a Task workflow', () => {
@@ -238,6 +521,27 @@ describe('checkWorkflow', () => {
         withSteps([implement, { ...review, transitions: [...review.transitions, escalation] }]),
       ),
     ).toEqual([]);
+  });
+
+  it('accepts a work delegation only on an escalating transition (#328)', () => {
+    const delegated = { delegated: ['commit' as const] };
+    const escalation = annotated(
+      review.transitions[1]!,
+      { escalate: true, work: delegated },
+      { id: 'escalated', result: 'spec' },
+    );
+    expect(
+      checkWorkflow(
+        withSteps([implement, { ...review, transitions: [...review.transitions, escalation] }]),
+      ),
+    ).toEqual([]);
+
+    const plain = annotated(review.transitions[1]!, { work: delegated });
+    expect(
+      checkWorkflow(withSteps([implement, { ...review, transitions: [plain] }])).map(
+        (issue) => issue.location,
+      ),
+    ).toContain('/steps/1/transitions/0/work');
   });
 
   describe('wait steps', () => {
@@ -272,11 +576,6 @@ describe('checkWorkflow', () => {
 
     it.each<[string, WorkflowTransition[], string]>([
       ['a result', [{ ...finished, result: 'pass' }], '/steps/2/transitions/0'],
-      [
-        'a reused Session',
-        [annotated(finished, { session: 'reuse' })],
-        '/steps/2/transitions/0/session',
-      ],
       ['no trigger', [{ ...finished, on: undefined }], '/steps/2/transitions/0/on'],
       [
         'feedback on tasks-finished',

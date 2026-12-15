@@ -20,6 +20,7 @@ import {
 } from '@nevo/ui';
 import { referenceKey, type TaskContextEntry } from './contextModel';
 import { ProjectDocumentPicker } from './ProjectDocumentPicker';
+import { ItemPicker } from '../picker/ItemPicker';
 
 /** The kinds the add menu offers (Task documents are added as documents of the Task). */
 export type AddContextKind =
@@ -83,11 +84,28 @@ function AddContextForm({
   const [required, setRequired] = useState('required');
   const [note, setNote] = useState('');
   const [value, setValue] = useState('');
+  const [section, setSection] = useState('');
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const added = new Set(existing.map(referenceKey));
   const named = kind === 'path' || kind === 'instructions' || artifact;
-  const missing = named ? value.trim() === '' : picked.length === 0;
+  // A section names a part of one document: the Engine checks that it resolves when the list is saved.
+  const sectioned = kind === 'specification-document' || kind === 'project-document';
+  const sectionFor = sectioned && section.trim() !== '' ? section.trim() : undefined;
+  // A document is already added only for the exact reference this adds: the whole document without
+  // a section, `<id>#<section>` with one, so a section of a listed document can still be added.
+  const isAdded = (id: string) =>
+    added.has(
+      referenceKey({
+        kind: kind === 'project-document' ? kind : 'specification-document',
+        id,
+        required: true,
+        ...(sectionFor !== undefined ? { section: sectionFor } : {}),
+      }),
+    );
+  const adding = picked.filter((id) => !isAdded(id));
+  const missing = named ? value.trim() === '' : adding.length === 0;
+  const sectionOfMany = sectionFor !== undefined && !named && adding.length > 1;
 
   const entryFor = (reference: string): TaskContextEntry => {
     const common = {
@@ -100,18 +118,24 @@ function AddContextForm({
       case 'path':
         return { kind, path: reference, ...common, ...(artifact ? { artifact } : {}) };
       default:
-        return { kind, id: reference, ...common, ...(artifact ? { artifact } : {}) };
+        return {
+          kind,
+          id: reference,
+          ...(sectionFor !== undefined ? { section: sectionFor } : {}),
+          ...common,
+          ...(artifact ? { artifact } : {}),
+        };
     }
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (missing || pending) {
+    if (missing || sectionOfMany || pending) {
       return;
     }
 
-    onAdd(named ? [entryFor(value.trim())] : picked.map(entryFor));
+    onAdd(named ? [entryFor(value.trim())] : adding.map(entryFor));
   };
 
   const togglePicked = (id: string, checked: boolean) =>
@@ -182,39 +206,49 @@ function AddContextForm({
               )}
             </Field>
           ) : kind === 'specification-document' ? (
-            <fieldset className="grid gap-3">
-              <legend className="mb-3 text-label-sm text-content-primary">
-                {t('taskAuthoring.context.specificationLegend', { spec: specTitle })}
-              </legend>
-              {specificationDocuments.map((document) => {
-                const inContext = added.has(`specification-document:${document.id}`);
-
-                return (
-                  <CheckboxField
-                    key={document.id}
-                    label={document.title}
-                    description={[
-                      document.filename,
-                      inContext ? t('taskAuthoring.context.alreadyInContext') : undefined,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    checked={inContext || picked.includes(document.id)}
-                    disabled={inContext}
-                    onCheckedChange={(checked) => togglePicked(document.id, checked === true)}
-                  />
-                );
-              })}
-            </fieldset>
-          ) : (
-            <ProjectDocumentPicker
+            <ItemPicker
+              items={specificationDocuments.map((document) => ({
+                id: document.id,
+                title: document.title,
+                ...(document.filename
+                  ? { description: document.filename, searchText: document.filename }
+                  : {}),
+                ...(isAdded(document.id)
+                  ? { unavailable: t('taskAuthoring.context.alreadyInContext'), added: true }
+                  : {}),
+              }))}
               picked={picked}
-              added={(id) => added.has(`project-document:${id}`)}
               onToggle={togglePicked}
+              labels={{
+                available: t('taskAuthoring.context.specificationLegend', { spec: specTitle }),
+                unavailable: t('taskAuthoring.picker.unavailableDocuments'),
+                noneAvailable: t('taskAuthoring.context.noneAvailable'),
+                search: t('taskAuthoring.picker.searchDocuments'),
+              }}
             />
+          ) : (
+            <ProjectDocumentPicker picked={picked} added={isAdded} onToggle={togglePicked} />
           )}
           {submitted && missing && !named ? (
             <InlineNote tone="danger">{t('taskAuthoring.context.nothingChosen')}</InlineNote>
+          ) : null}
+          {sectioned ? (
+            <Field invalid={submitted && sectionOfMany}>
+              <Field.Label>{t('taskAuthoring.context.sectionLabel')}</Field.Label>
+              <TextInput
+                className="font-mono"
+                value={section}
+                spellCheck={false}
+                onChange={(event) => setSection(event.target.value)}
+              />
+              {submitted && sectionOfMany ? (
+                <Field.Error>{t('taskAuthoring.context.sectionOneDocument')}</Field.Error>
+              ) : (
+                <Field.Description>
+                  {t('taskAuthoring.context.sectionDescription')}
+                </Field.Description>
+              )}
+            </Field>
           ) : null}
           <div className="grid gap-2">
             <Typography as="p" variant="label-sm" id={`${formId}-required`}>
@@ -248,7 +282,9 @@ function AddContextForm({
           {t('common.cancel')}
         </Button>
         <Button type="submit" form={formId} disabled={pending}>
-          {t('taskAuthoring.context.confirm')}
+          {named || adding.length === 0
+            ? t('taskAuthoring.context.confirm')
+            : t('taskAuthoring.context.confirmCount', { count: adding.length })}
         </Button>
       </DialogFooter>
     </>

@@ -153,7 +153,7 @@ export function LoginScreenView({
                 <Button
                   key={provider.id}
                   aria-busy={providerPending}
-                  className="!h-auto min-h-control-height-default py-control-padding-compact"
+                  className="h-auto min-h-control-height-default py-control-padding-compact"
                   disabled={busy}
                   variant={oidcButtonVariant(loginMethods)}
                   width="full"

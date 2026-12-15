@@ -8,6 +8,7 @@ import type {
 import { useAppServices } from '../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../authoring/queries';
 import type { WorkflowSubjectRef } from './api';
+import { commitResultKey } from './commitResult';
 
 /**
  * The workflow commands of one subject (start, finish, return). Each carries the subject it was
@@ -35,10 +36,12 @@ export function useWorkflowCommands(subject: WorkflowSubjectRef) {
     onSettled: refresh,
   });
   const finish = useMutation({
+    mutationKey: commitResultKey(target, 'finish'),
     mutationFn: (input: FinishWorkflowRequest) => workflowExecutionApi.finish(target, input),
     onSettled: refresh,
   });
   const returnTo = useMutation({
+    mutationKey: commitResultKey(target, 'return'),
     mutationFn: (input: ReturnWorkflowRequest) => workflowExecutionApi.returnTo(target, input),
     onSettled: refresh,
   });

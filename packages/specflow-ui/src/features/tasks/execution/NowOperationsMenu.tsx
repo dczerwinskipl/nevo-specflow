@@ -19,23 +19,22 @@ export interface NowOperation {
 }
 
 /**
- * The Now block's ⋯ menu on the Specification Overview: the workflow operations that are not its
- * main action (Return to an earlier step, an unavailable Finish step), Workflow history, and one
- * note with why an operation is unavailable and the step id and workflow revision.
+ * The Now block's ⋯ menu: the workflow operations that are not its main action (an unavailable
+ * Finish step, Hand to agent beside another secondary) and one note with why an operation is
+ * unavailable. Return, the step id and the revision are in the Workflow inspector; the Workflow
+ * history is the page header's (spec §5.3).
  */
 export function NowOperationsMenu({
   operations,
-  onOpenHistory,
   note,
 }: {
   readonly operations: readonly NowOperation[];
-  readonly onOpenHistory?: () => void;
-  /** The menu's one note: lines of reason and technical detail. */
+  /** The menu's one note: lines of reason. */
   readonly note: readonly string[];
 }) {
   const { t } = useTranslation();
   const noteId = useId();
-  if (operations.length === 0 && !onOpenHistory && note.length === 0) {
+  if (operations.length === 0 && note.length === 0) {
     return null;
   }
 
@@ -55,9 +54,6 @@ export function NowOperationsMenu({
             {operation.label}
           </MenuItem>
         ))}
-        {onOpenHistory ? (
-          <MenuItem onSelect={onOpenHistory}>{t('workflowExecution.now.history')}</MenuItem>
-        ) : null}
         {note.length > 0 ? (
           <>
             <MenuSeparator />

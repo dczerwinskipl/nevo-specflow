@@ -1,0 +1,34 @@
+import { useQuery } from '@tanstack/react-query';
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import { useAppServices } from '../../../app/useAppServices';
+import { isApiError } from '../../../api';
+
+export const checkoutGitKey = (specId: string) => ['git', 'state', specId] as const;
+
+/** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
+const REFRESH_MS = 20_000;
+
+/**
+ * The Git state of a Specification's checkout. `hidden`: Git is off, or this Runtime has no
+ * checkout to read (the demo); then nothing about the repository is shown.
+ */
+export function useCheckoutGitState(specId: string) {
+  const { checkoutGitApi } = useAppServices();
+  const query = useQuery({
+    queryKey: checkoutGitKey(specId),
+    queryFn: ({ signal }) => checkoutGitApi.state(specId, signal),
+    retry: false,
+    refetchInterval: REFRESH_MS,
+    refetchOnWindowFocus: true,
+  });
+  // Shown only once it answered: before that, and when no Runtime answered (no code), nothing.
+  const code = isApiError(query.error) ? query.error.code : undefined;
+  const data: CheckoutGitState | undefined = query.data;
+  const unanswered = data === undefined && (query.isPending || code === undefined);
+
+  return {
+    ...query,
+    hidden: unanswered || code === 'SPEC_SOURCE_UNAVAILABLE' || data?.git === 'off',
+    state: data?.git === 'on' ? data : undefined,
+  };
+}

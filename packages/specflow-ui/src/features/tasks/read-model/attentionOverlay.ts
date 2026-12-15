@@ -1,3 +1,4 @@
+import { attentionPlacementOf } from '@nevo/specflow-contracts/specs/workspace';
 import type { TFunction } from 'i18next';
 
 /** At most this many Tasks are named on the overlay line; the rest is `(+N)`. */
@@ -27,6 +28,8 @@ export interface TaskAttentionSource {
   readonly specificationTitle?: string;
   /** The escalation's feedback (the hold reason of an escalated Task), where the surface has it. */
   readonly feedback?: string;
+  /** Names the Tasks it holds up by title where the surface leaves keys out (the Overview). */
+  readonly titleOf?: (taskId: string) => string | undefined;
 }
 
 /** The Requires attention overlay: a line added under the row's status, never replacing it. */
@@ -36,8 +39,15 @@ export interface TaskAttentionOverlay {
   readonly tone: 'attention';
 }
 
-function named(ids: readonly string[], t: TFunction): string {
-  const shown = ids.slice(0, NAMED_TASKS).join(', ');
+function named(
+  ids: readonly string[],
+  t: TFunction,
+  titleOf?: (taskId: string) => string | undefined,
+): string {
+  const shown = ids
+    .slice(0, NAMED_TASKS)
+    .map((id) => titleOf?.(id) ?? id)
+    .join(', ');
   const more = ids.length - NAMED_TASKS;
 
   return more > 0
@@ -64,7 +74,7 @@ function reasonOf(item: TaskAttentionFacts, source: TaskAttentionSource, t: TFun
       }
 
       return item.blocks?.taskIds && item.blocks.taskIds.length > 0
-        ? named(item.blocks.taskIds, t)
+        ? named(item.blocks.taskIds, t, source.titleOf)
         : item.message;
     default:
       return item.message;
@@ -72,12 +82,30 @@ function reasonOf(item: TaskAttentionFacts, source: TaskAttentionSource, t: TFun
 }
 
 /**
- * Whether a Task row requires attention: the Engine reported it (an item about the Task, a
- * Specification item that names it, or broken files). The one predicate behind the overlay and
- * every surface that marks such a row; the UI never decides attention from a status.
+ * The Task's own item when it needs a person (`attentionPlacementOf` is `needs-you`). A ready step
+ * a Next row offers (`owner-action`, `human-step`) or an agent launch configuration item the start
+ * dialog resolves (`model-missing`, ...) is no attention while browsing Tasks: the row's status
+ * ("Ready to continue") already says it, and the overlay would only alarm.
+ */
+function needsYouItem(source: TaskAttentionSource): TaskAttentionFacts | undefined {
+  const { item } = source;
+
+  return item !== undefined && attentionPlacementOf({ code: item.reason }) === 'needs-you'
+    ? item
+    : undefined;
+}
+
+/**
+ * Whether a Task row requires attention: the Engine reported it (an item about the Task that needs
+ * a person, a Specification item that names it, or broken files). The one predicate behind the
+ * overlay and every surface that marks such a row; the UI never decides attention from a status.
  */
 export function taskRequiresAttention(source: TaskAttentionSource): boolean {
-  return source.item !== undefined || source.blocksSpecification === true || source.broken === true;
+  return (
+    needsYouItem(source) !== undefined ||
+    source.blocksSpecification === true ||
+    source.broken === true
+  );
 }
 
 /**
@@ -91,7 +119,7 @@ export function taskAttentionOverlay(
   source: TaskAttentionSource,
   t: TFunction,
 ): TaskAttentionOverlay | undefined {
-  const { item } = source;
+  const item = needsYouItem(source);
   if (!taskRequiresAttention(source) || source.broken === true || item?.reason === 'task-broken') {
     return undefined;
   }

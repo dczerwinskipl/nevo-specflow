@@ -6,6 +6,8 @@ import type {
 } from '@nevo/specflow-contracts/documents';
 import {
   DocumentError,
+  authoringOf,
+  initialDocumentAuthoring,
   OVERVIEW_DOCUMENT_TYPE,
   TEXT_CONTENT_MAX_BYTES,
   allocateDocumentId,
@@ -140,8 +142,11 @@ function register(
   registry: DemoRegistryEntry[],
   path: string,
   type: string,
+  operationId = documents.allocationId,
+  applicable = true,
 ) {
   registry.push({
+    ...(applicable ? { authoring: initialDocumentAuthoring(operationId + ':' + path) } : {}),
     id: allocateDocumentId({
       specId: documents.allocationId,
       type,
@@ -205,7 +210,7 @@ export function planSave(
 export function planCreate(
   documents: DemoSpecDocuments,
   catalogue: ResolvedCatalogue,
-  input: Pick<CreateDocumentsInput, 'documents' | 'folders'>,
+  input: Pick<CreateDocumentsInput, 'documents' | 'folders'> & { operationId?: string },
 ): PlannedWrite {
   const folders = input.folders ?? [];
   if (
@@ -274,7 +279,14 @@ export function planCreate(
 
     files.set(path, textFile(content));
     if (type !== undefined) {
-      register(documents, registry, path, documentType(catalogue, type));
+      register(
+        documents,
+        registry,
+        path,
+        documentType(catalogue, type),
+        input.operationId,
+        observe(path, files.get(path)!).kind === 'text',
+      );
     }
 
     affectedPaths.push(path);
@@ -293,7 +305,17 @@ function assertOperationShape(input: DocumentOperationInput) {
     ((input.action === 'delete' || input.action === 'classify') &&
       (input.name !== undefined || input.targetFolder !== undefined)) ||
     (input.action === 'classify') !== (input.type !== undefined) ||
-    (input.action === 'classify' && input.kind !== 'document');
+    (input.action === 'classify' && input.kind !== 'document') ||
+    (input.action === 'authoring' &&
+      (input.kind !== 'document' ||
+        input.state === undefined ||
+        input.expectedAuthoringRevision === undefined ||
+        input.name !== undefined ||
+        input.targetFolder !== undefined)) ||
+    (input.action !== 'authoring' &&
+      (input.state !== undefined || input.expectedAuthoringRevision !== undefined)) ||
+    (input.action === 'accept-initial' &&
+      (input.kind !== 'document' || input.name !== undefined || input.targetFolder !== undefined));
   if (invalid) {
     throw refuse('DOCUMENT_OPERATION_INVALID', 'Malformed operation.');
   }
@@ -360,7 +382,7 @@ function planDocumentOperation(
     if (located.entry) {
       throw refuse('DOCUMENT_ALREADY_CLASSIFIED', 'The document is already registered.');
     }
-  } else if (isProtected) {
+  } else if (isProtected && input.action !== 'authoring' && input.action !== 'accept-initial') {
     throw refuse('DOCUMENT_PROTECTED', 'The overview cannot be deleted, renamed or moved.', {
       reason: 'protected',
     });
@@ -370,9 +392,60 @@ function planDocumentOperation(
     throw refuse('DOCUMENT_REVISION_CONFLICT', 'The document changed since it was read.');
   }
 
+  // The demo records no initial content (no baseline): every document is past it already, so
+  // accepting it changes nothing, as the Engine's accept of such a document.
+  if (input.action === 'accept-initial') {
+    if (!located.entry) {
+      throw refuse('DOCUMENT_NOT_FOUND', 'A registered document is required.');
+    }
+
+    return {
+      registry: documents.registry,
+      files: documents.files,
+      folders: documents.folders,
+      affectedPaths: [],
+      removedDocumentIds: [],
+    };
+  }
+
+  if (input.action === 'authoring') {
+    if (!located.entry || observe(located.path, located.file).kind !== 'text') {
+      throw refuse('DOCUMENT_OPERATION_INVALID', 'A registered text document is required.');
+    }
+
+    if (authoringOf(located.entry.authoring).revision !== input.expectedAuthoringRevision) {
+      throw refuse('DOCUMENT_REVISION_CONFLICT', 'The author declaration changed.');
+    }
+
+    const record =
+      located.entry.authoring?.state === input.state
+        ? located.entry.authoring
+        : {
+            ...initialDocumentAuthoring(input.operationId + ':' + located.id),
+            state: input.state!,
+          };
+
+    return {
+      registry: documents.registry.map((entry) =>
+        entry.id === located.id ? { ...entry, authoring: record } : entry,
+      ),
+      files: documents.files,
+      folders: documents.folders,
+      affectedPaths: [located.path],
+      removedDocumentIds: [],
+    };
+  }
+
   if (input.action === 'classify') {
     const registry = [...documents.registry];
-    register(documents, registry, located.path, documentType(catalogue, input.type!));
+    register(
+      documents,
+      registry,
+      located.path,
+      documentType(catalogue, input.type!),
+      input.operationId,
+      observe(located.path, located.file).kind === 'text',
+    );
 
     return {
       registry,

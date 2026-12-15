@@ -136,8 +136,23 @@ async function renderDiagram(source: string): Promise<string> {
   const mermaid = await loadMermaid();
   mermaid.initialize(diagramConfig());
   const { svg } = await mermaid.render(nextDiagramId(), source);
+  // Mermaid adds filters in attributes, inline styles and its scoped stylesheet. Remove them at
+  // the drawing boundary: diagrams are flat, including in the full-screen copy, without requiring
+  // consumers to overpower the generated SVG's ID selectors with important CSS.
+  const drawing = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  for (const element of drawing.querySelectorAll('[filter]')) {
+    element.removeAttribute('filter');
+  }
 
-  return svg;
+  for (const element of drawing.querySelectorAll<SVGElement>('[style]')) {
+    element.style.removeProperty('filter');
+  }
+
+  for (const style of drawing.querySelectorAll('style')) {
+    style.textContent = style.textContent?.replace(/(^|[;{])\s*filter\s*:[^;}]+/g, '$1') ?? '';
+  }
+
+  return new XMLSerializer().serializeToString(drawing.documentElement);
 }
 
 export type DiagramState =

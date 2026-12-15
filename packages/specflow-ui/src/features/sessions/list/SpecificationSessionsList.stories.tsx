@@ -28,6 +28,7 @@ function row(
     readiness: 'ready',
     createdAt: minutesAgo(90),
     updatedAt: minutesAgo(12),
+    lastActivityAt: minutesAgo(12),
     association: {
       kind: 'specification',
       specId: 'auth',
@@ -50,7 +51,7 @@ const currentRows: SessionListItem[] = [
     modelTitle: 'Opus 4.1',
     readiness: 'requiresAttention',
     taskCount: 3,
-    updatedAt: minutesAgo(5),
+    lastActivityAt: minutesAgo(5),
   }),
   row('b', {
     ...codex,
@@ -58,7 +59,7 @@ const currentRows: SessionListItem[] = [
     modelId: 'gpt-5.2-codex',
     modelTitle: 'GPT-5.2-Codex',
     readiness: 'busy',
-    updatedAt: minutesAgo(12),
+    lastActivityAt: minutesAgo(12),
   }),
   row('c', {
     ...claude,
@@ -66,33 +67,33 @@ const currentRows: SessionListItem[] = [
     modelId: 'claude-sonnet-4-5',
     modelTitle: 'Sonnet 4.5',
     readiness: 'authenticationRequired',
-    updatedAt: minutesAgo(120),
+    lastActivityAt: minutesAgo(120),
   }),
   row('d', {
     ...antigravity,
     title: 'Raport z testów e2e',
     modelId: 'gemini-3-pro',
     modelTitle: 'Gemini 3 Pro',
-    updatedAt: minutesAgo(60 * 30),
+    lastActivityAt: minutesAgo(60 * 30),
   }),
 ];
 
-/** Each row's leading mark is on its title line, at the top of the row at any height. */
-async function expectMarksOnTitleLine(canvasElement: HTMLElement) {
+/** Each row's leading mark is centred on the row: its title and the lines under it. */
+async function expectMarksCentred(canvasElement: HTMLElement) {
   const rows = canvasElement.querySelectorAll<HTMLElement>('[data-session-row]');
   await expect(rows.length).toBeGreaterThan(0);
   for (const rowElement of rows) {
     // The row's first slot is the leading box; the mark is its only child.
     const mark = rowElement.firstElementChild!.firstElementChild!.firstElementChild!;
     await expect(mark.getAttribute('aria-hidden')).toBe('true');
-    const title = rowElement.querySelector('[data-spec-title]')!;
+    // The title and the lines under it (facts, a status on its own line).
+    const text = rowElement.querySelector('[data-spec-title]')!.parentElement!;
     const markBox = mark.getBoundingClientRect();
-    const titleBox = title.getBoundingClientRect();
+    const textBox = text.getBoundingClientRect();
     const centre = (box: DOMRect) => box.top + box.height / 2;
-    // The title's first line is 20 px high; a wrapped title only grows below it.
     await expect(
-      Math.abs(centre(markBox) - (titleBox.top + 10)),
-      `mark of ${rowElement.dataset.sessionRow} on its title line`,
+      Math.abs(centre(markBox) - centre(textBox)),
+      `mark of ${rowElement.dataset.sessionRow} centred on the row`,
     ).toBeLessThanOrEqual(1.5);
   }
 }
@@ -281,7 +282,7 @@ const factText = (fact: HTMLElement) =>
 
 /**
  * Rows (specification-sessions.md "Rows"): the provider mark, the title (or the untitled
- * label), then age · agent · Tasks and the effective status as the last inline item at Wide. The
+ * label), then kind · agent · age and the effective status as the last inline item at Wide. The
  * agent's provider reaches assistive technology with the model; a provider sign-in names the
  * provider and is muted.
  */
@@ -293,15 +294,15 @@ export const CurrentSessions: Story = {
     ).toBeVisible();
     await expect(canvas.getByRole('radio', { name: 'Bieżące' })).toBeChecked();
     const first = rowParts(canvasElement, 'a');
-    await expect(first.facts.map(factText)).toEqual(['5 minut temu', 'Opus 4.1', '3 zadania']);
-    await expect(first.row).toHaveTextContent('Claude, model Opus 4.1');
+    await expect(first.facts.map(factText)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
     await expect(canvas.getByText('Powiązana z 3 zadaniami')).toBeInTheDocument();
+    await expect(first.row).toHaveTextContent('Claude, model Opus 4.1');
     await expect(canvas.getByText('Wymaga uwagi')).toBeVisible();
     await expect(canvas.getByText('Aktywna')).toBeVisible();
     const signIn = canvas.getByText('Claude: wymagane ponowne logowanie');
     await expect(signIn).toBeVisible();
     await expect(signIn.closest('.text-content-muted')).not.toBeNull();
-    await expect(canvas.queryByText('Stan sesji nieznany')).toBeNull();
+    await expect(canvas.queryByText(/SpecFlow nie potwierdził/)).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Sesja bez nazwy' })).toBeVisible();
     // The quiet Antigravity row: no status at all.
     await expect(rowParts(canvasElement, 'd').status).toBeNull();
@@ -310,7 +311,7 @@ export const CurrentSessions: Story = {
     const status = first.status!.getBoundingClientRect();
     await expect(Math.abs(status.top - age.top)).toBeLessThanOrEqual(0.5);
     await expect(status.left).toBeGreaterThan(first.facts.at(-1)!.getBoundingClientRect().right);
-    await expectMarksOnTitleLine(canvasElement);
+    await expectMarksCentred(canvasElement);
     await expectNoLineStartsWithSeparator(canvasElement);
     await expect(canvas.queryByRole('button', { name: 'Pokaż więcej' })).toBeNull();
     await expectMarkOpensSession(canvasElement, 'a');
@@ -325,19 +326,24 @@ export const CurrentSessions: Story = {
 };
 
 /**
- * Mixed list (specification-sessions.md "Rows", inline facts): with and without Tasks, every age
- * starts under the title start and an absent fact takes no space; an age or a count never wraps
- * inside itself.
+ * Mixed list (specification-sessions.md "Rows", inline facts): with and without Tasks, what the
+ * Session works on starts under the title start and an absent fact takes no space; an age never
+ * wraps inside itself.
  */
-export const AgeLeadsEveryRow: Story = {
+export const KindLeadsEveryRow: Story = {
   args: {
     pages: {
       current: [
         {
           items: [
-            row('p', { ...claude, modelTitle: 'Opus 4.1', taskCount: 3, updatedAt: minutesAgo(1) }),
-            row('q', { ...codex, modelId: 'gpt-5.1', updatedAt: minutesAgo(60 * 12) }),
-            row('r', { ...antigravity, readiness: 'busy', updatedAt: minutesAgo(60 * 12) }),
+            row('p', {
+              ...claude,
+              modelTitle: 'Opus 4.1',
+              taskCount: 3,
+              lastActivityAt: minutesAgo(1),
+            }),
+            row('q', { ...codex, modelId: 'gpt-5.1', lastActivityAt: minutesAgo(60 * 12) }),
+            row('r', { ...antigravity, readiness: 'busy', lastActivityAt: minutesAgo(60 * 12) }),
           ],
         },
       ],
@@ -348,21 +354,27 @@ export const AgeLeadsEveryRow: Story = {
     await canvas.findByRole('button', { name: 'Sesja p' });
     for (const sessionId of ['p', 'q', 'r']) {
       const parts = rowParts(canvasElement, sessionId);
-      const age = parts.facts[0]!.lastElementChild!;
-      const box = age.getBoundingClientRect();
-      await expect(Math.abs(box.left - parts.title.left)).toBeLessThan(1);
-      await expect(box.height).toBeLessThan(parseFloat(getComputedStyle(age).lineHeight) * 1.5);
+      const kind = parts.facts[0]!.lastElementChild!.getBoundingClientRect();
+      await expect(Math.abs(kind.left - parts.title.left)).toBeLessThan(1);
+      const age = parts.facts.at(-1)!.lastElementChild!;
+      await expect(age.getBoundingClientRect().height).toBeLessThan(
+        parseFloat(getComputedStyle(age).lineHeight) * 1.5,
+      );
     }
 
-    await expect(rowParts(canvasElement, 'p').facts).toHaveLength(3);
+    const withTasks = rowParts(canvasElement, 'p').facts.map(factText);
+    await expect(withTasks.slice(0, 2)).toEqual(['3 zadania', 'Opus 4.1']);
+    await expect(withTasks).toHaveLength(3);
     await expect(rowParts(canvasElement, 'q').facts.map(factText)).toEqual([
-      '12 godzin temu',
+      'Specyfikacja',
       'gpt-5.1',
+      '12 godzin temu',
     ]);
     // A provider only: the provider names the agent, visibly and for assistive technology.
     await expect(rowParts(canvasElement, 'r').facts.map(factText)).toEqual([
-      '12 godzin temu',
+      'Specyfikacja',
       'Antigravity',
+      '12 godzin temu',
     ]);
   },
 };
@@ -377,13 +389,17 @@ export const UnlistedProvider: Story = {
       current: [
         {
           items: [
-            row('u', { providerId: 'retired-cli', modelId: 'model-x', updatedAt: minutesAgo(3) }),
-            row('v', { providerId: 'retired-cli', updatedAt: minutesAgo(4) }),
+            row('u', {
+              providerId: 'retired-cli',
+              modelId: 'model-x',
+              lastActivityAt: minutesAgo(3),
+            }),
+            row('v', { providerId: 'retired-cli', lastActivityAt: minutesAgo(4) }),
             row('w', {
               ...claude,
               modelTitle:
                 'A very long model title that the provider names without any abbreviation',
-              updatedAt: minutesAgo(5),
+              lastActivityAt: minutesAgo(5),
             }),
           ],
         },
@@ -394,12 +410,17 @@ export const UnlistedProvider: Story = {
   play: async ({ canvasElement, canvas }) => {
     await canvas.findByRole('button', { name: 'Sesja u' });
     const unlisted = rowParts(canvasElement, 'u');
-    await expect(unlisted.facts.map(factText)).toEqual(['3 minuty temu', 'model-x']);
+    await expect(unlisted.facts.map(factText)).toEqual([
+      'Specyfikacja',
+      'model-x',
+      '3 minuty temu',
+    ]);
     await expect(unlisted.row).toHaveTextContent('retired-cli, model model-x');
     await expect(unlisted.row.querySelector('svg')).not.toBeNull();
     await expect(rowParts(canvasElement, 'v').facts.map(factText)).toEqual([
-      '4 minuty temu',
+      'Specyfikacja',
       'retired-cli',
+      '4 minuty temu',
     ]);
     const long = rowParts(canvasElement, 'w').facts[1]!.lastElementChild as HTMLElement;
     const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -665,7 +686,7 @@ export const SessionsDisabledByListRead: Story = {
 
 /**
  * Narrow (specification-sessions.md "Rows"): the title and facts wrap, the status takes its own
- * line under the facts, the mark stays on the title line, no horizontal overflow; a click on
+ * line under the facts, the mark is centred on the row, no horizontal overflow; a click on
  * the mark opens the Session.
  */
 export const Mobile: Story = {
@@ -687,7 +708,7 @@ export const Mobile: Story = {
     }
 
     await expectNoLineStartsWithSeparator(canvasElement);
-    await expectMarksOnTitleLine(canvasElement);
+    await expectMarksCentred(canvasElement);
     await expectMarkOpensSession(canvasElement, 'b');
   },
 };
@@ -707,7 +728,7 @@ export const WrappedFactsAt390: Story = {
               modelTitle: 'Opus 4.1 with an extended context window preview',
               readiness: 'requiresAttention',
               taskCount: 12,
-              updatedAt: minutesAgo(60 * 24 * 21),
+              lastActivityAt: minutesAgo(60 * 24 * 21),
             }),
           ],
         },
@@ -730,7 +751,7 @@ export const WrappedFactsAt390: Story = {
     const tops = new Set(parts.facts.map((fact) => Math.round(fact.getBoundingClientRect().top)));
     await expect(tops.size, 'the facts wrap at 390').toBeGreaterThan(1);
     await expectNoLineStartsWithSeparator(canvasElement);
-    await expectMarksOnTitleLine(canvasElement);
+    await expectMarksCentred(canvasElement);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   },
 };

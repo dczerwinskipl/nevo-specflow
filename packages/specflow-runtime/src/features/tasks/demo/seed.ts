@@ -1,4 +1,5 @@
 import {
+  createTask,
   finishStep,
   setTaskStatus,
   startSpecificationExecution,
@@ -231,17 +232,27 @@ async function seedSpecification(
       throw new Error(`The demo seed of "${seed.specId}" expected the step "${step}".`);
     }
 
+    // The breakdown's drafts gate (#361) refuses a finish whose list creates Tasks (they would hold
+    // only their generated task.md): the owner adds the Tasks by hand, then finishes with an empty list.
+    if (step === 'breakdown') {
+      for (const { state: _state, ...proposal } of seed.tasks ?? []) {
+        tick();
+        await createTask(workflow, {
+          specId: seed.specId,
+          taskId: proposal.id,
+          ...proposal,
+          actor: owner,
+        });
+      }
+    }
+
     tick();
     await finishStep(workflow, {
       subject,
       step,
       attempt: started.context.attempt,
       input:
-        step === 'breakdown'
-          ? { tasks: (seed.tasks ?? []).map(({ state: _state, ...proposal }) => proposal) }
-          : step === 'breakdown-review'
-            ? REVIEW_PASSED
-            : {},
+        step === 'breakdown' ? { tasks: [] } : step === 'breakdown-review' ? REVIEW_PASSED : {},
       actor: owner,
     });
   }

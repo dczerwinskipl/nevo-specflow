@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WorkflowDefinition } from '../definitions/model';
-import { outlineOf } from './outline';
+import { outlineOf, type WorkflowOutline } from './outline';
 
-const to = (step: string) => ({ target: { kind: 'step', step } });
-const end = { target: { kind: 'terminal', outcome: 'completed' } };
+/** The outline without its declared steps (covered on their own below). */
+const positionOf = ({ steps: _steps, ...position }: WorkflowOutline) => position;
+
+const to = (step: string, escalate = false) => ({
+  target: { kind: 'step', step },
+  annotations: { escalate },
+});
+const end = {
+  target: { kind: 'terminal', outcome: 'completed' },
+  annotations: { escalate: false },
+};
 
 /** Only what the outline reads: the steps in declared order, their transitions and annotations. */
 const definition = (producing?: string) =>
@@ -68,8 +77,38 @@ const loop = {
 } as unknown as WorkflowDefinition;
 
 describe('outlineOf', () => {
+  it('lists every declared step with its kind and position, whatever the run position', () => {
+    const steps = [
+      { step: 'draft', title: 'Draft', kind: 'work', position: 1 },
+      { step: 'plan', title: 'Plan', kind: 'work', position: 2 },
+      { step: 'wait', title: 'Wait', kind: 'wait', position: 3 },
+    ];
+    expect(outlineOf(definition(), { kind: 'not-started' }).steps).toEqual(steps);
+    expect(outlineOf(definition(), { kind: 'at', step: 'plan' }).steps).toEqual(steps);
+    expect(outlineOf(definition(), { kind: 'ended' }).steps).toEqual(steps);
+  });
+
+  it('lists no wait step, or two, as declared', () => {
+    const kinds = (outline: WorkflowOutline) => outline.steps.map((step) => step.kind);
+    expect(kinds(outlineOf(loop, { kind: 'not-started' }))).toEqual(['work', 'work', 'work']);
+
+    const twoWaits = {
+      entryStep: 'draft',
+      steps: [
+        { id: 'draft', title: 'Draft', kind: 'work', annotations: {}, transitions: [to('first')] },
+        { id: 'first', title: 'First', kind: 'wait', annotations: {}, transitions: [to('second')] },
+        { id: 'second', title: 'Second', kind: 'wait', annotations: {}, transitions: [end] },
+      ],
+    } as unknown as WorkflowDefinition;
+    expect(outlineOf(twoWaits, { kind: 'at', step: 'first' }).steps).toEqual([
+      { step: 'draft', title: 'Draft', kind: 'work', position: 1 },
+      { step: 'first', title: 'First', kind: 'wait', position: 2 },
+      { step: 'second', title: 'Second', kind: 'wait', position: 3 },
+    ]);
+  });
+
   it('names the entry step as next before the first start', () => {
-    expect(outlineOf(definition('plan'), { kind: 'not-started' })).toEqual({
+    expect(positionOf(outlineOf(definition('plan'), { kind: 'not-started' }))).toEqual({
       stepCount: 3,
       next: { step: 'draft', title: 'Draft', position: 1 },
       tasksStep: { step: 'plan', title: 'Plan', position: 2 },
@@ -77,7 +116,7 @@ describe('outlineOf', () => {
   });
 
   it('gives the current step and the declared successor its transitions lead to', () => {
-    expect(outlineOf(definition('plan'), { kind: 'at', step: 'plan' })).toEqual({
+    expect(positionOf(outlineOf(definition('plan'), { kind: 'at', step: 'plan' }))).toEqual({
       stepCount: 3,
       current: { step: 'plan', title: 'Plan', position: 2 },
       next: { step: 'wait', title: 'Wait', position: 3 },
@@ -86,11 +125,11 @@ describe('outlineOf', () => {
   });
 
   it('has no next after the last step, no step once ended and no Tasks step when none produces', () => {
-    expect(outlineOf(definition(), { kind: 'at', step: 'wait' })).toEqual({
+    expect(positionOf(outlineOf(definition(), { kind: 'at', step: 'wait' }))).toEqual({
       stepCount: 3,
       current: { step: 'wait', title: 'Wait', position: 3 },
     });
-    expect(outlineOf(definition(), { kind: 'ended' })).toEqual({ stepCount: 3 });
+    expect(positionOf(outlineOf(definition(), { kind: 'ended' }))).toEqual({ stepCount: 3 });
   });
 
   it('names next only when every transition leads to the same step', () => {
@@ -113,6 +152,17 @@ describe('outlineOf', () => {
       step: 'plan',
       title: 'Plan',
       position: 2,
+    });
+
+    // An escalation puts the Task on hold instead of moving it on: it leaves the next step alone.
+    const escalating = {
+      ...loop,
+      steps: loop.steps.map((step) =>
+        step.id === 'plan' ? { ...step, transitions: [to('review'), to('plan', true)] } : step,
+      ),
+    } as unknown as WorkflowDefinition;
+    expect(outlineOf(escalating, { kind: 'at', step: 'plan' }).next).toMatchObject({
+      step: 'review',
     });
   });
 
@@ -138,7 +188,7 @@ describe('outlineOf', () => {
       ],
     } as unknown as WorkflowDefinition;
 
-    expect(outlineOf(review, { kind: 'at', step: 'review' })).toEqual({
+    expect(positionOf(outlineOf(review, { kind: 'at', step: 'review' }))).toEqual({
       stepCount: 2,
       current: { step: 'review', title: 'Review', position: 2 },
     });

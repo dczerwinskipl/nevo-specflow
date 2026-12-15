@@ -41,6 +41,7 @@ export interface AntigravityOperationOptions {
   ): Promise<{ owner: AntigravityProcess; interactions?: AntigravityInteractions }>;
   beforeInput(init: AntigravityInit, signal: AbortSignal): Promise<void>;
   beforeDispatch?(signal: AbortSignal): Promise<void>;
+  onRejected?: (reason: string) => void;
 }
 
 /** One native invocation. CLI outcomes and stopped-tree receipts remain separate;
@@ -225,6 +226,9 @@ export function createAntigravityOperation(
       nativeQuiesced = true;
     } catch (error) {
       failure = error;
+      options.onRejected?.(
+        `Antigravity operation failed (dispatched=${String(dispatched)}, nativeQuiesced=${String(nativeQuiesced)}): ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
     } finally {
       clearTimeout(deadline);
       interactions?.disableContinuation();

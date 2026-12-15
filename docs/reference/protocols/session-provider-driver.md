@@ -89,21 +89,22 @@ Runtime stamps every emitted fact with its invocationId and an invocation-local 
 increasing driverSeq. It deduplicates identical sequence/fingerprint, rejects changed duplicates and fences all
 facts by owner epoch, active invocation and terminal state before canonical mutation.
 
-| Fact                | Required neutral input / interpretation                                                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| correlation         | opaque providerSessionId; late delivery cannot rebind a settled or replaced invocation                                                                                                           |
-| work-open           | native key, Work kind, safe title (<=2 KiB); Runtime allocates identity and order                                                                                                                |
-| work-update         | native key, neutral queued/active/waiting/completed/failed/cancelled/interrupted state                                                                                                           |
-| action-open         | native key, parent tool Work key, safe title, optional closed `operation` mapped only from the provider's own tool identity (unmapped -> `other`); never inferred from command text or arguments |
-| action-update       | native key, neutral ToolAction state                                                                                                                                                             |
-| text                | native content key, channel commentary/reasoning/answer/tool-input/tool-output, bounded UTF-8 chunk                                                                                              |
-| interaction         | native key, typed question (prompt, allowText, options, maxSelections) or permission (prompt, actionSummary, optional command action)                                                            |
-| interaction-expired | native key of an interaction the native side withdrew or expired                                                                                                                                 |
-| usage               | sampleId, basis delta/turn-total/session-cumulative, nonnegative counters, optional `baseline`; no inferred price                                                                                |
-| measurement         | sampleId, metric cost/context/limits and strict neutral value; money has explicit currency/scope/basis; limits may declare windowUpdate                                                          |
-| progress            | positive semantic activity (`waiting`/`responding`) with a bounded label, distinct from a decorative thinking flag                                                                               |
-| outcome             | completed/failed/cancelled/interrupted, structured `{code, message}` error if relevant                                                                                                           |
-| lost                | operation liveness/correlation cannot be established; Runtime enters unknown if settlement is unproven                                                                                           |
+| Fact                | Required neutral input / interpretation                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| correlation         | opaque providerSessionId; late delivery cannot rebind a settled or replaced invocation                                                                                                                                   |
+| work-open           | native key, Work kind, safe title (<=2 KiB); Runtime allocates identity and order                                                                                                                                        |
+| work-update         | native key, neutral queued/active/waiting/completed/failed/cancelled/interrupted state                                                                                                                                   |
+| action-open         | native key, parent tool Work key, safe title, optional closed `operation` mapped only from the provider's own tool identity (unmapped -> `other`); never inferred from command text or arguments                         |
+| action-update       | native key, neutral ToolAction state                                                                                                                                                                                     |
+| text                | native content key, channel commentary/reasoning/answer/tool-input/tool-output, bounded UTF-8 chunk                                                                                                                      |
+| interaction         | native key, typed question (prompt, allowText, options, maxSelections) or permission (prompt, actionSummary, optional command action)                                                                                    |
+| interaction-expired | native key of an interaction the native side withdrew or expired                                                                                                                                                         |
+| usage               | sampleId, basis delta/turn-total/session-cumulative, the provider's native nonnegative counters, optional `baseline`; no inferred price. Counter meaning is declared in `providers/usage.ts`, never normalized in the UI |
+| measurement         | sampleId, metric cost/context/limits and strict neutral value; money has explicit currency/scope/basis; limits may declare windowUpdate                                                                                  |
+| progress            | positive semantic activity (`waiting`/`responding`) with a bounded label, distinct from a decorative thinking flag                                                                                                       |
+| outcome             | completed/failed/cancelled/interrupted, structured `{code, message}` error if relevant                                                                                                                                   |
+| lost                | operation liveness/correlation cannot be established; Runtime enters unknown if settlement is unproven                                                                                                                   |
+| context-compacted   | the provider compacted (summarised) the native conversation (Claude `system/compact_boundary`, Codex completed `contextCompaction` item); Runtime forgets the Session's brief delivery registry                          |
 
 Process settlement is not a fact: it arrives through `ProviderOperation.settlement`.
 
@@ -166,7 +167,12 @@ platform base (Windows: PATH, PATHEXT, SYSTEMROOT, WINDIR, USERPROFILE, APPDATA,
 ```
 
 - `NEVO_*` names are reserved for Runtime values; neither inheritance nor configuration may supply
-  or override them.
+  or override them. A write Turn of a Specification-associated Session carries the per-invocation
+  runtime entries `NEVO_AGENT_BROKER` (the broker endpoint) and `NEVO_AGENT_CAPABILITY` (the Turn's
+  capability) in `Invocation.runtimeEnvironment`; every writable driver merges `values` into the
+  process it launches and adds `secrets` to its redactor
+  ([agent step execution](../../architecture/runtime/agent-step-execution.md)). The environment never
+  carries the user's login session or any other credential the Runtime issues.
 - Names must be portable identifiers; values reject NUL, are at most 32 KiB each and 128 KiB in
   total. On Windows names are normalized to upper case, and inherited names whose differently cased
   host entries carry different values are rejected as ambiguous rather than picking one.

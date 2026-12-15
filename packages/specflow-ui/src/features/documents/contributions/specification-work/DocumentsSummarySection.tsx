@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Button, EmptyState, MenuItem, OverflowMenu, TooltipProvider } from '@nevo/ui';
+import { Button, EmptyState, TooltipProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useDocumentsSummaryExpanded } from '../../../specs';
 import { useSpecificationActions } from '../../../tasks/read-model';
@@ -14,6 +14,7 @@ import {
   sharedContentLabel,
 } from '../../workflow/documentState';
 import { useDocumentStateRow } from '../../workflow/useDocumentStateRow';
+import { productIcons } from '../../../../shared/product-icons';
 
 /** Documents the section lists before "Show all" (the accepted Overview: a whole archetype set). */
 const OVERVIEW_DOCUMENTS = 8;
@@ -68,22 +69,13 @@ export function DocumentsSummarySection({
       <WorkspaceSection.Header
         id="documents-summary-heading"
         title={t('specification.documentsHeading')}
-        icon="file"
+        icon={productIcons.document.collection}
         count={
           shared
             ? t('documents.state.allInitialContent', { count: documents.length })
             : documents.length
         }
-        actions={
-          <OverflowMenu
-            triggerLabel={t('specification.documentsHeading')}
-            label={t('specification.documentsHeading')}
-          >
-            <MenuItem onSelect={onOpenDocumentsView}>
-              {t('specification.allDocumentsLink')}
-            </MenuItem>
-          </OverflowMenu>
-        }
+        viewAll={{ label: t('specification.allDocumentsLink'), onPress: onOpenDocumentsView }}
       />
       {documents.length === 0 ? (
         <EmptyState variant="inline" title={t('specification.documentsEmptyTitle')} />

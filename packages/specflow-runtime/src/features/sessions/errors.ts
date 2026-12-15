@@ -7,8 +7,10 @@ export class SessionError extends Error {
     code: SessionErrorCode,
     message: string,
     details?: { turnId?: string; reason?: string; field?: string; capability?: string },
+    /** The underlying failure, for the Runtime's log only (never sent to a client). */
+    options?: { readonly cause?: unknown },
   ) {
-    super(message);
+    super(message, options);
     this.name = 'SessionError';
     this.code = code;
     this.details = details;

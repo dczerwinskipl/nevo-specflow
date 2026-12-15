@@ -1,4 +1,5 @@
 import type { TaskListEntry, TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
+import type { TaskListResponse } from '@nevo/specflow-contracts/tasks';
 import { SPEC } from '../../execution/projections.stories-support';
 
 /*
@@ -171,3 +172,50 @@ export const tasksPreviewFixtures = {
 } satisfies Record<string, TaskOverview>;
 
 export type TasksPreviewFixture = keyof typeof tasksPreviewFixtures;
+
+/**
+ * The Tasks page read (`GET /api/specs/:specId/tasks`) of a worked example: every Task of every
+ * group, the example's rows first and placeholders for the rest; only Done starts collapsed (the
+ * default grouping). The Overview's Tasks list it in full.
+ */
+export function taskListOf(overview: TaskOverview): TaskListResponse {
+  const filler = (groupId: string, from: number, count: number, status: StatusId) =>
+    Array.from({ length: count }, (_, index) =>
+      previewRow(
+        `${groupId}-${from + index + 1}`,
+        `${GROUP_NAMES[groupId as GroupId]} task ${from + index + 1}`,
+        'Backend',
+        status,
+      ),
+    );
+  const rowGroups = overview.rows.map((group) => ({
+    id: group.groupId,
+    name: group.name,
+    summary: 'row' as const,
+    collapsed: false,
+    tasks: [...group.tasks, ...filler(group.groupId, group.tasks.length, group.more, 'waiting')],
+  }));
+  const compactGroups = overview.compact.map((group) => ({
+    id: group.groupId,
+    name: group.name,
+    summary: 'compact' as const,
+    collapsed: group.groupId === 'done',
+    tasks: filler(group.groupId, 0, group.count, 'ready'),
+  }));
+  const groups = [...rowGroups, ...compactGroups];
+  const count = (id: string) => groups.find((group) => group.id === id)?.tasks.length ?? 0;
+  const total = groups.reduce((sum, group) => sum + group.tasks.length, 0);
+
+  return {
+    specId: SPEC,
+    groups,
+    progress: {
+      completed: count('done'),
+      total: total - count('cancelled'),
+      cancelled: count('cancelled'),
+      ended: 0,
+      onHold: count('on-hold'),
+    },
+    attention: [],
+  };
+}

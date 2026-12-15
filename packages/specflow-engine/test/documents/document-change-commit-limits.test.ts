@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { onPosix } from '../support/platform';
 
@@ -249,34 +249,47 @@ describe.skipIf(!onPosix)('a read-only Git process that has to end (real Git)', 
   it('is asked to end with SIGTERM before it is killed', async () => {
     const { root } = await project();
     const pidFile = join(root, '.git', 'read.pid');
-    const trapFile = join(root, '.git', 'read.trap');
-    // The alias traps SIGTERM (records it) and keeps running: only the escalation can end it.
-    // SIGTERM ends git at once and the reader then sweeps the group with SIGKILL, so the trap must
-    // run as soon as the signal arrives: `wait` is interrupted by it, a foreground `sleep` is not.
-    // The trap is installed before the pid is written, and the timeout leaves a loaded runner
-    // time to start git and sh, so SIGTERM cannot arrive before the trap exists.
+    // The helper ignores SIGTERM and keeps running: only the SIGKILL that follows can end it. Git
+    // itself ends at once on SIGTERM and the reader then sweeps the group with SIGKILL, so whether
+    // a trap in the helper gets to run in between is up to the scheduler: the order is read from
+    // the signals the reader sends to the group, not from the helper. The trap is set before the
+    // pid is written, and the timeout leaves a loaded runner time to start git and sh.
     const script = join(root, '.git', 'slow-read.sh');
     await writeFile(
       script,
-      `trap 'echo term > "${trapFile}"' TERM\necho $$ > "${pidFile}"\nwhile true; do sleep 0.1 & wait $!; done\n`,
+      `trap '' TERM\necho $$ > "${pidFile}"\nwhile true; do sleep 0.1 & wait $!; done\n`,
     );
-    await expect(
-      executeGit(root, ['-c', `alias.hang=!sh "${script}"`, 'hang'], { timeoutMs: 2000 }),
-    ).rejects.toMatchObject({ code: 'GIT_UNAVAILABLE' });
-
-    const pid = Number((await readFile(pidFile, 'utf8')).trim());
-    const deadline = Date.now() + 8000;
-    let alive = true;
-    while (alive && Date.now() < deadline) {
-      const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' });
-      alive =
-        state.status === 0 && state.stdout.trim() !== '' && !state.stdout.trim().startsWith('Z');
-      if (alive) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
+    const signals: (string | number | undefined)[] = [];
+    const kill = process.kill.bind(process);
+    const spy = vi.spyOn(process, 'kill').mockImplementation((target, signal) => {
+      if (target < 0) {
+        signals.push(signal);
       }
-    }
 
-    expect(alive).toBe(false);
-    expect(existsSync(trapFile)).toBe(true);
+      return kill(target, signal);
+    });
+    try {
+      await expect(
+        executeGit(root, ['-c', `alias.hang=!sh "${script}"`, 'hang'], { timeoutMs: 2000 }),
+      ).rejects.toMatchObject({ code: 'GIT_UNAVAILABLE' });
+
+      const pid = Number((await readFile(pidFile, 'utf8')).trim());
+      const deadline = Date.now() + 8000;
+      let alive = true;
+      while (alive && Date.now() < deadline) {
+        const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' });
+        alive =
+          state.status === 0 && state.stdout.trim() !== '' && !state.stdout.trim().startsWith('Z');
+        if (alive) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }
+
+      expect(alive).toBe(false);
+      expect(signals[0]).toBe('SIGTERM');
+      expect(signals).toContain('SIGKILL');
+    } finally {
+      spy.mockRestore();
+    }
   }, 30_000);
 });

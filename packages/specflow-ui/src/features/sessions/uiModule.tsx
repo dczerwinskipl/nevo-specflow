@@ -10,26 +10,25 @@ import { SessionsSection } from './contributions/specification-work/SessionsSect
 import { SessionProviderIcon } from './shared/SessionProviderIcon';
 import { sessionsDisabled } from './navigation/summary';
 import { startSessionOffered } from './associations/startSessionGate';
+import { productIcons } from '../../shared/product-icons';
 
-/** Sessions the Overview lists (UX contract: at most three). */
-const OVERVIEW_SESSIONS = 3;
+/** Sessions the Overview lists (spec §5.5: the newest four). */
+export const OVERVIEW_SESSIONS = 4;
 
 /**
- * The Overview's Sessions: the recommended Session first, then the other Sessions of the read, at
- * most three. A Session waiting for the person is in Requires attention instead, never twice.
+ * The Overview's Sessions: the newest four by last activity, in the workspace read's order. A
+ * Session waiting for the person is a NOW row (Needs you) or in Requires attention instead, never
+ * twice.
  */
 export function overviewSessions(data: SpecificationWorkspaceData): readonly SessionSummary[] {
   const attention = data.featureAttention?.sessions;
   const inAttention = new Set(
     attention?.state === 'available' ? attention.items.map((item) => item.targetId) : [],
   );
-  const recommended = data.resumeSession;
-  const ordered = [
-    ...(recommended ? [recommended] : []),
-    ...data.sessions.filter((session) => session.id !== recommended?.id),
-  ];
 
-  return ordered.filter((session) => !inAttention.has(session.id)).slice(0, OVERVIEW_SESSIONS);
+  return data.sessions
+    .filter((session) => !inAttention.has(session.id))
+    .slice(0, OVERVIEW_SESSIONS);
 }
 
 /**
@@ -76,6 +75,7 @@ export const sessionsUiModule: UiModule = {
   contributions: [
     contributeTo(specificationWorkSections, {
       id: 'specflow.sessions.resume',
+      // Main, under NOW and before Tasks (spec §5.1).
       slot: 'resume',
       // Independent of Tasks; without a Session to list, an empty state while Sessions answer.
       isVisible: ({ data }) => overviewSessionsVisible(data),
@@ -103,7 +103,7 @@ export const sessionsUiModule: UiModule = {
 
           return {
             item,
-            icon: 'chat',
+            icon: productIcons.session.item,
             ...(session?.providerId
               ? { leading: <SessionProviderIcon providerId={session.providerId} /> }
               : {}),
@@ -111,7 +111,7 @@ export const sessionsUiModule: UiModule = {
               message('specification.attentionSession'),
               ...(session?.providerTitle ? [session.providerTitle] : []),
             ],
-            reasonIcon: 'chat',
+            reasonIcon: productIcons.session.item,
             action: item.targetId
               ? {
                   label: message(

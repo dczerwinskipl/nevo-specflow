@@ -11,10 +11,11 @@ import {
   validateTelemetryContextUsage,
   validateTelemetrySnapshot,
   type TelemetrySnapshot,
+  type TelemetryTokenUsage,
 } from './telemetry';
 
 const id = '10000000-0000-4000-8000-000000000001';
-const coverage = { complete: true, observedTurns: 1, totalTurns: 1 };
+const coverage = { complete: true, observedTurns: 1, pendingTurns: 0, totalTurns: 1 };
 const unavailable = {
   status: 'unavailable',
   freshness: 'unknown',
@@ -61,22 +62,54 @@ describe('Session telemetry wire contract', () => {
       refreshable: false,
       observedAt: '2026-10-31T00:00:00.000Z',
       value: {
-        inputTokens: 0,
+        inputTokens: 12,
         cacheWriteTokens: 12,
-        coverage: { complete: false, observedTurns: 1, totalTurns: 2 },
-        relationships: {
-          cacheReadToInput: 'unknown',
-          cacheWriteToInput: 'excluded',
-          reasoningToOutput: 'included',
-        },
+        coverage: { complete: false, observedTurns: 1, pendingTurns: 0, totalTurns: 2 },
+        relationships: { reasoningToOutput: 'included' },
       },
     };
     expect(validateTelemetrySnapshot(value)).toBe(true);
     value.usage.session.value.coverage.complete = true;
     expect(validateTelemetrySnapshot(value)).toBe(false);
+    // A running Turn that has not reported yet is awaited: the reading can still be complete.
+    value.usage.session.value.coverage.pendingTurns = 1;
+    expect(validateTelemetrySnapshot(value)).toBe(true);
+    value.usage.session.value.coverage.pendingTurns = 2;
+    expect(validateTelemetrySnapshot(value)).toBe(false);
     value.usage.session.value.coverage = coverage;
     value.usage.session.value.inputTokens = Number.MAX_SAFE_INTEGER + 1;
     expect(validateTelemetrySnapshot(value)).toBe(false);
+  });
+
+  it('rejects input components above the total input and included reasoning above output', () => {
+    const value = snapshot();
+    const usage: TelemetryTokenUsage = {
+      inputTokens: 454_319,
+      uncachedInputTokens: 20,
+      cacheReadTokens: 402_819,
+      cacheWriteTokens: 51_480,
+      outputTokens: 15_800,
+      reasoningTokens: 15_801,
+      coverage,
+      relationships: { reasoningToOutput: 'unknown' },
+    };
+    const valid = (tokens: TelemetryTokenUsage) => {
+      value.usage.session = {
+        status: 'available',
+        freshness: 'fresh',
+        refreshable: false,
+        value: tokens,
+      };
+
+      return validateTelemetrySnapshot(value);
+    };
+
+    expect(valid(usage)).toBe(true);
+    expect(valid({ ...usage, inputTokens: 454_318 })).toBe(false);
+    // Without a published total the components stand alone.
+    const { inputTokens: _total, ...components } = usage;
+    expect(valid(components)).toBe(true);
+    expect(valid({ ...usage, relationships: { reasoningToOutput: 'included' } })).toBe(false);
   });
 
   it('requires exact decimal money with explicit currency, meaning and coverage', () => {

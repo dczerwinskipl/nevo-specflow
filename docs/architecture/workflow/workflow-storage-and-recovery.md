@@ -14,6 +14,7 @@ related:
   - architecture.workflow.workflow-kernel
   - architecture.workflow.workflow-runs-and-handoffs
   - architecture.runtime.document-commit-policy
+  - architecture.workflow.workflow-agent-attempts
   - engineering.shared.specflow-git-recovery
 ---
 
@@ -21,12 +22,15 @@ related:
 
 ## State and storage
 
-| What                                    | Where                                                  | Belongs to                 |
-| --------------------------------------- | ------------------------------------------------------ | -------------------------- |
-| Specification run                       | `<specification>/.execution/specification.yaml`        | Git (committed, see below) |
-| Task runs (created at the first start)  | `<specification>/.execution/tasks/<taskId>.yaml`       | Git (committed, see below) |
-| Task resources (index, manifests, docs) | `<specification>/tasks/`                               | Git (committed, see below) |
-| Change journal                          | `<stateRoot>/engine/operations/workflow/<specId>.json` | local                      |
+| What                                      | Where                                                   | Belongs to                  |
+| ----------------------------------------- | ------------------------------------------------------- | --------------------------- |
+| Specification run                         | `<specification>/.execution/specification.yaml`         | Git (committed, see below)  |
+| Task runs (created at the first start)    | `<specification>/.execution/tasks/<taskId>.yaml`        | Git (committed, see below)  |
+| Task resources (index, manifests, docs)   | `<specification>/tasks/`                                | Git (committed, see below)  |
+| Change journal                            | `<stateRoot>/engine/operations/workflow/<specId>.json`  | local                       |
+| Agent attempt journal                     | `<stateRoot>/engine/operations/agent-attempt/<id>.json` | local                       |
+| Agent notes (create only, ADR 0031)       | `<spec>/.execution/notes/<id>.yaml`                     | committed (not in snapshot) |
+| Agent note events (append only, ADR 0032) | `<spec>/.execution/notes/<id>.<event-id>.yaml`          | committed (not in snapshot) |
 
 ### Storage layout and revisions
 
@@ -65,7 +69,7 @@ related:
 
 - **Preconditions:** each journal target records its prior SHA-256 (or absence). Before any fresh/replayed write, require the expected old state or already-published new state; check again immediately before replacement.
 - **Conflict:** external edits/branch changes yield `WORKFLOW_STATE_CONFLICT` and leave the journal pending; reads fail likewise. Operator may remove the named local journal to retain disk state.
-- **Partial risk:** removing a journal after a mid-publish external race can preserve a partially applied change. This cannot be fully prevented until external writers participate in [workspace claims](../runtime/workspace-execution-claims.md) (F05).
+- **Partial risk:** removing a journal after a mid-publish external race can preserve a partially applied change. Engine writers are kept out by the writer admission: no change is applied while an agent execution claim other than the caller's own is unsettled (F05, [workspace execution claims](../runtime/workspace-execution-claims.md#the-checkout-is-the-claim)); a writer outside the Engine (a hand edit, Git) is not.
 - **Temp files:** readers ignore `.<record>.<uuid>.tmp`. Next mutation cleans only temp files for known record names; unrelated dot-files remain untouched.
 
 ### Foreign files and recovery
@@ -98,10 +102,12 @@ documents ([documents layer](../runtime/document-commit-policy.md#commits-of-wor
   cut (a form that fits is chosen whole, see
   [commits of workflow state](../runtime/document-commit-policy.md#commits-of-workflow-state)).
 - **Auto-commit off.** The paths go to the uncommitted-changes ledger.
-  - Finishing a step ("Next") runs the post action `commit-execution-state` (`operations/post-actions.ts`): a manual commit of the Specification's ledger entries below `.execution/` and `tasks/` (closed under shared operation ids) with the subject `spec(workflow): finish "<step title>"[ of task <id>] in <slug>`, reported in `FinishStepResult.postActions`, apart from the finish.
+  - Finishing a step ("Next") runs the post action `commit-execution-state` (`operations/post-actions.ts`): a manual commit of only the ledger entries the finish's own store operations wrote (`StepFinishedEvent.operationIds`, closed under shared operation ids over the Specification's entries, documents included; #259) with the subject `spec(workflow): finish "<step title>"[ of task <id>] in <slug>`, reported in `FinishStepResult.postActions`, apart from the finish. Another subject's records and other operations' changes stay uncommitted for the owner to commit from Repository; the shared Task index and Specification run record go only without another uncommitted operation's change (else `held.shared`).
   - Execution state edited since the Engine wrote it is held out of that commit with its operations, never refusing it (`held`, see [commits of workflow state](../runtime/document-commit-policy.md#commits-of-workflow-state)).
-  - A failed post action does not fail the finish; a repeated finish runs it again.
-  - The post-action hook is the seam where E6 adds the push of an agent step's work (not implemented).
+  - A failed post action does not fail the finish. A repeated finish (and a repeated Confirm or Reject the attempt journal has no ids for) commits again only what its first publication left pending (`recovered`), and only when that pending change provably was its own: the store reports the recovered change's summary (`recoveredSummary`), which names the subject, step and attempt, and an attempt is finished or decided once. A change published before, or another operation's pending change, names no operation and commits nothing (`skipped`, `no-operation`): its files, if still uncommitted, are the owner's to commit from Repository.
+- **Agent attempts.** A finalized agent attempt runs the post action `attempt-commit` instead of
+  `commit-execution-state`, whatever `git.commits.auto.documents` says
+  ([attempt commit](workflow-agent-attempts.md#attempt-commit)).
 - **Close and Abandon.** Abandon is a workflow change like the others. A Specification Close takes
   whatever execution state of that Specification is still uncommitted (in the ledger, or dirty
   without a record, for example a hand edit) into its archive commit; anything else that is dirty still refuses

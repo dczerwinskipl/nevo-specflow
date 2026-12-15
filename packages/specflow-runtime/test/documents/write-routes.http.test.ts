@@ -323,6 +323,24 @@ const ROUTES: readonly RouteCase[] = [
     schema: ManualCommitResultSchema,
     limit: 256 * KIB,
   },
+  {
+    name: 'authoring declaration',
+    method: 'POST',
+    url: `${base}/document-operations`,
+    body: {
+      operationId: OPERATION,
+      action: 'authoring',
+      kind: 'document',
+      documentId: 'notes',
+      state: 'ready',
+      expectedRevision: 'r0',
+      expectedAuthoringRevision: 'a'.repeat(64),
+    },
+    capability: 'manage',
+    call: 'operate',
+    schema: DocumentOperationResultSchema,
+    limit: 256 * KIB,
+  },
 ];
 
 const send = (
@@ -522,7 +540,7 @@ describe('errors of the write routes', () => {
 });
 
 describe('the manual commit request', () => {
-  const route = ROUTES[ROUTES.length - 1]!;
+  const route = ROUTES.find((entry) => entry.name === 'manual commit')!;
 
   it.each([
     ['an operationId that is not a UUID', { operationId: 'abc' }],

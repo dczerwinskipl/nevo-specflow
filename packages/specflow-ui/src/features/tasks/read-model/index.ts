@@ -7,6 +7,13 @@
 export { mapFullTaskResponse } from './model';
 export { specificationActionsKey, useSpecificationActions } from './specificationActions';
 export {
+  taskStepPositionOf,
+  taskStepTitlesOf,
+  useTaskStepTitles,
+  type TaskStepPosition,
+  type TaskStepTitle,
+} from './taskStepTitles';
+export {
   getTaskStatePresentation,
   taskStatusSupporting,
   TASK_STATUS_IDS,

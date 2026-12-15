@@ -77,6 +77,8 @@ Use the repository's actual task schema and conventions when present. Provide:
 - acceptance scenarios and verification at the correct boundary;
 - principal work kind and recommended implementation profile as planning metadata or in the report until supported by the task model.
 
+In SpecFlow the task handoff lives in the Task's `task.md` (its scope), not in its one-line `summary`. Write `task.md` when you draft the Task (`tasks create ... --content-file <file>`) or afterwards (`specs documents save <spec-id> task --task <task-id> ... --content-file <file>`). When the `task.md` SpecFlow generates from the title and summary already says enough, accept it as it is (`specs documents accept-initial <spec-id> task --task <task-id> ...`) instead of rewriting it. A Task that only a finish's `--tasks-file` creates gets just the generated `task.md`; if the step's finish requires each draft's scope to be written or accepted, draft such Tasks first. The agent brief states the step's conditions.
+
 Do not repeat entire specs, copy contract schemas, or require every task to read unrelated areas. Make a task large enough to produce a meaningful reviewable result; fold trivial setup into the task that uses it.
 
 ### 6. Validate the complete plan
@@ -183,5 +185,7 @@ Do not invent repository-specific guidance when the index has no applicable docu
 **Requirement:** Required when applicable.
 
 Before adding durable guidance, query the documentation index for the concept and its owner area. Prefer one authoritative home for each rule and link to it from routing or instruction material instead of copying the same normative requirement into multiple documents.
+
+When you substantially change a current document, or review such a change, apply the maintenance checks in `engineering.repository.documentation-maintenance` (keep/shorten/split, contract still current, links, retrieval metadata, no duplication) to the changed documents. Do not audit untouched documents, but report a document that the change makes inconsistent; record other documentation defects in the existing issue that owns the area.
 
 Preserve stable document IDs when the concept remains the same. Follow the documentation taxonomy and validation rules for new or moved authored documents.

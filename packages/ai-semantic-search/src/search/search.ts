@@ -6,6 +6,11 @@ import { createBm25Index } from '../ranking/bm25';
 import { compareIds } from '../compare';
 import { reciprocalRankFusion } from '../ranking/rrf';
 
+/** BM25F field weights for a chunk: leaf heading, ancestor headings and section body. */
+export const BM25_LEAF_HEADING_WEIGHT = 2.0;
+export const BM25_ANCESTOR_HEADING_WEIGHT = 1.0;
+export const BM25_BODY_WEIGHT = 1.0;
+
 /**
  * Why a search ran lexical-only. Consumers pass their own codes (for example "not configured");
  * the engine detects the `SEARCH_REASON` codes itself.
@@ -52,6 +57,16 @@ export interface SearchRequest {
   readonly query: string;
   /** Opt into bounded completion of an unknown single-word query (at least four characters). */
   readonly lexicalPrefixes?: boolean;
+  /**
+   * Opt into stripping conversational question frames and pure function words from multi-word
+   * lexical queries. Does not alter the query passed to the embedding provider.
+   */
+  readonly filterQueryTerms?: boolean;
+  /**
+   * Include separate unit-level lexical and vector rankings (`rankings`) for consumers that perform
+   * a single-stage fusion with their own rankings instead of fusing on top of `hits`.
+   */
+  readonly includeUnitRankings?: boolean;
   /** Maximum number of units returned. */
   readonly limit: number;
   readonly vectors: SearchVectors;
@@ -84,23 +99,43 @@ export interface UnitHit {
   readonly lexical: boolean;
 }
 
+export interface UnitRankings {
+  /** Unique unit ids ordered by their best BM25 chunk (at most `limit`). */
+  readonly lexicalUnitIds: readonly string[];
+  /** Unique unit ids ordered by their best vector chunk (at most `limit`); present in hybrid mode. */
+  readonly vectorUnitIds?: readonly string[];
+  /** Candidate units referenced by `lexicalUnitIds` or `vectorUnitIds`, with their best chunks. */
+  readonly candidateUnits: readonly UnitHit[];
+}
+
 export type SearchResult =
-  | { readonly mode: 'hybrid'; readonly hits: readonly UnitHit[] }
-  | { readonly mode: 'lexical'; readonly reason: SearchReason; readonly hits: readonly UnitHit[] };
+  | {
+      readonly mode: 'hybrid';
+      readonly hits: readonly UnitHit[];
+      readonly rankings?: UnitRankings;
+    }
+  | {
+      readonly mode: 'lexical';
+      readonly reason: SearchReason;
+      readonly hits: readonly UnitHit[];
+      readonly rankings?: UnitRankings;
+    };
 
 export interface SearchEngine {
   search(request: SearchRequest): Promise<SearchResult>;
 }
 
 /**
- * Builds a search engine over the current chunks of a corpus. Lexical ranking is BM25 over each
- * chunk's heading path and text. With vectors, the query embedding is ranked against one snapshot of
- * the store (at most `limit * VECTOR_CANDIDATES_PER_RESULT` matches) and both lists are fused by
- * reciprocal rank fusion. The request filter, and stored vectors whose chunk no longer exists or
- * whose content hash differs from the current chunk, are excluded before that cut; vector matches
- * with a non-positive similarity, or below the vectors' `minSimilarity`, are ignored. Without
- * usable vectors the same call returns BM25 results with `mode: 'lexical'` and a reason; it never
- * fails because embeddings or the index are unavailable.
+ * Builds a search engine over the current chunks of a corpus. Lexical ranking is field-weighted
+ * BM25F over each chunk's leaf heading, ancestor headings and section body (with the leading ATX
+ * heading line stripped from the body so the section's own heading is not double-counted). With
+ * vectors, the query embedding is ranked against one snapshot of the store (at most
+ * `limit * VECTOR_CANDIDATES_PER_RESULT` matches) and both lists are fused by reciprocal rank
+ * fusion. The request filter, and stored vectors whose chunk no longer exists or whose content hash
+ * differs from the current chunk, are excluded before that cut; vector matches with a non-positive
+ * similarity, or below the vectors' `minSimilarity`, are ignored. Without usable vectors the same
+ * call returns BM25 results with `mode: 'lexical'` and a reason; it never fails because embeddings
+ * or the index are unavailable.
  */
 export function createSearchEngine(chunks: readonly Chunk[]): SearchEngine {
   const byId = new Map<string, Chunk>();
@@ -115,7 +150,7 @@ export function createSearchEngine(chunks: readonly Chunk[]): SearchEngine {
   const lexical = createBm25Index(
     chunks.map((chunk) => ({
       id: chunk.id,
-      text: `${chunk.headingPath.join(' ')}\n${chunk.text}`,
+      fields: chunkBm25Fields(chunk),
     })),
   );
 
@@ -135,26 +170,150 @@ export function createSearchEngine(chunks: readonly Chunk[]): SearchEngine {
       const accepted = (chunk: Chunk) => !request.filter || request.filter(chunk);
       const lexicalRanking = lexical.search(request.query, {
         prefixes: request.lexicalPrefixes === true,
+        filterQueryTerms: request.filterQueryTerms === true,
         accept: (id) => accepted(byId.get(id)!),
       });
       const lexicalIds = new Set(lexicalRanking.map((entry) => entry.id));
+      const lexicalGrouped = groupAll(lexicalRanking, byId, lexicalIds);
+      const lexicalTop = lexicalGrouped.slice(0, request.limit);
+      const lexicalUnitIds = lexicalTop.map((unit) => unit.unitId);
       const vectorRanking = await rankByVectors(request, byId, accepted);
       if ('reason' in vectorRanking) {
         return {
           mode: 'lexical',
           reason: vectorRanking.reason,
-          hits: group(lexicalRanking, byId, lexicalIds, request.limit),
+          hits: lexicalTop,
+          ...(request.includeUnitRankings
+            ? { rankings: { lexicalUnitIds, candidateUnits: lexicalTop } }
+            : {}),
         };
       }
 
+      const vectorUnitIds = uniqueUnitIds(vectorRanking.ids, byId, request.limit);
       const fused = reciprocalRankFusion([
         lexicalRanking.map((entry) => entry.id),
         vectorRanking.ids,
       ]);
+      const grouped = groupAll(fused, byId, lexicalIds);
+      const candidateSet = new Set([...lexicalUnitIds, ...vectorUnitIds]);
 
-      return { mode: 'hybrid', hits: group(fused, byId, lexicalIds, request.limit) };
+      return {
+        mode: 'hybrid',
+        hits: grouped.slice(0, request.limit),
+        ...(request.includeUnitRankings
+          ? {
+              rankings: {
+                lexicalUnitIds,
+                vectorUnitIds,
+                candidateUnits: grouped.filter((unit) => candidateSet.has(unit.unitId)),
+              },
+            }
+          : {}),
+      };
     },
   };
+}
+
+function chunkBm25Fields(chunk: Chunk) {
+  const leafHeading = chunk.headingPath.at(-1) ?? '';
+  const ancestorHeadings = chunk.headingPath.slice(0, -1).join(' ');
+  const body = stripSectionHeading(chunk, leafHeading);
+
+  return [
+    { text: leafHeading, weight: BM25_LEAF_HEADING_WEIGHT },
+    { text: ancestorHeadings, weight: BM25_ANCESTOR_HEADING_WEIGHT },
+    { text: body, weight: BM25_BODY_WEIGHT },
+  ];
+}
+
+/**
+ * Removes the section's own ATX heading line from the body field so it is not double-counted with
+ * `headingPath`. Only applies to the first part of a section (never `:2`, `:3`, ...) and only when
+ * the leading ATX line's text actually matches the leaf heading, so a `# comment` at the top of a
+ * split code block is preserved in `body`.
+ */
+function stripSectionHeading(chunk: Chunk, leafHeading: string): string {
+  if (chunk.headingPath.length === 0) {
+    return chunk.text;
+  }
+
+  const partSuffix = /:(\d+)$/u.exec(chunk.id);
+  if (partSuffix !== null && partSuffix[1] !== '1') {
+    return chunk.text;
+  }
+
+  const newline = chunk.text.indexOf('\n');
+  const firstLine = newline === -1 ? chunk.text : chunk.text.slice(0, newline);
+  const headingText = parseAtxHeadingText(firstLine);
+  if (headingText === undefined || headingText !== leafHeading) {
+    return chunk.text;
+  }
+
+  return newline === -1 ? '' : chunk.text.slice(newline + 1);
+}
+
+/** Linear-time ATX heading text parser (avoids polynomial regex backtracking). */
+function parseAtxHeadingText(line: string): string | undefined {
+  let index = 0;
+  while (index < line.length && index < 3 && line[index] === ' ') {
+    index += 1;
+  }
+
+  const hashStart = index;
+  while (index < line.length && line[index] === '#') {
+    index += 1;
+  }
+
+  const level = index - hashStart;
+  if (level < 1 || level > 6) {
+    return undefined;
+  }
+
+  if (index < line.length && line[index] !== ' ' && line[index] !== '\t') {
+    return undefined;
+  }
+
+  let end = line.length;
+  while (end > index && (line[end - 1] === ' ' || line[end - 1] === '\t')) {
+    end -= 1;
+  }
+
+  let closing = end;
+  while (closing > index && line[closing - 1] === '#') {
+    closing -= 1;
+  }
+
+  if (
+    closing < end &&
+    (closing === index || line[closing - 1] === ' ' || line[closing - 1] === '\t')
+  ) {
+    end = closing;
+  }
+
+  return line.slice(index, end).trim();
+}
+
+function uniqueUnitIds(
+  chunkIds: readonly string[],
+  byId: ReadonlyMap<string, Chunk>,
+  limit: number,
+): string[] {
+  const seen = new Set<string>();
+  const units: string[] = [];
+  for (const chunkId of chunkIds) {
+    const unitId = byId.get(chunkId)!.unitId;
+    if (seen.has(unitId)) {
+      continue;
+    }
+
+    seen.add(unitId);
+    units.push(unitId);
+    if (units.length === limit) {
+      break;
+    }
+  }
+
+  return units;
 }
 
 async function rankByVectors(
@@ -242,11 +401,10 @@ function describeMismatch(stored: IndexIdentity, expected: IndexIdentity): strin
 }
 
 /** Chunks of the ranking per unit; `lexicalIds` are the chunks of the lexical ranking. */
-function group(
+function groupAll(
   ranking: readonly { readonly id: string; readonly score: number }[],
   byId: ReadonlyMap<string, Chunk>,
   lexicalIds: ReadonlySet<string>,
-  limit: number,
 ): UnitHit[] {
   const units = new Map<string, { metadata: UnitMetadata; chunks: ChunkHit[]; lexical: boolean }>();
   for (const { id, score } of ranking) {
@@ -270,6 +428,5 @@ function group(
       chunks: unit.chunks,
       lexical: unit.lexical,
     }))
-    .sort((a, b) => b.score - a.score || compareIds(a.unitId, b.unitId))
-    .slice(0, limit);
+    .sort((a, b) => b.score - a.score || compareIds(a.unitId, b.unitId));
 }

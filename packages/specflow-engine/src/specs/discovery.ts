@@ -4,10 +4,16 @@ import {
   type RegisteredWorkspaceInspection,
   type WorkspaceRegistry,
 } from '../project/workspace/registry/registry';
-import { runReadRequest } from '../project/request-verification-memo';
+import {
+  isReadRequest,
+  memoizeVerification,
+  runReadRequest,
+  runVerifiedMutation,
+} from '../project/request-verification-memo';
 import { READ_GIT_CONCURRENCY, mapBounded } from '../concurrency';
 import { isValidSpecificationId, SpecificationError } from './model';
 import { listWorkspaceSpecifications, type WorkspaceSpecification } from './repository';
+import { admitPinnedCheckouts, type PinnedCheckouts } from './admission-evidence';
 
 /**
  * The workstation-local registry selects WHERE a spec is authoritative.
@@ -58,11 +64,54 @@ export async function discoverSpecifications(
 export async function discoverSpecificationsForCreateAdmission(
   engine: SpecFlowEngine,
   writingSlugsByWorkspace: ReadonlyMap<string, ReadonlySet<string>>,
+  /**
+   * Checkouts proved with Git before the lock (`pinBoundCheckouts`): confirmed by their evidence
+   * instead of Git; refused with `PinnedCheckoutsStaleError` when any of it changed.
+   */
+  pinned?: PinnedCheckouts,
 ): Promise<readonly DiscoveredSpecification[]> {
-  return discoverWithAdmission(engine, undefined, writingSlugsByWorkspace);
+  return discoverWithAdmission(engine, undefined, writingSlugsByWorkspace, pinned);
 }
 
-async function discoverWithAdmission(
+/**
+ * The manifests of a checkout, listed once per read request: a request that resolves many
+ * Specifications (the Specs list reads each one's execution) would otherwise list every manifest of
+ * the checkout again for each of them. Never remembered outside a read request (a mutation lists
+ * afresh) nor while slugs are being written.
+ */
+function listedInRequest(
+  root: string,
+  writingSlugs: ReadonlySet<string> | undefined,
+): Promise<readonly WorkspaceSpecification[]> {
+  if (writingSlugs || !isReadRequest()) {
+    return listWorkspaceSpecifications(root, writingSlugs);
+  }
+
+  return memoizeVerification('specifications:' + root, () => listWorkspaceSpecifications(root));
+}
+
+/**
+ * One lookup verifies each checkout once: the registry read, the workspace inspections and the final
+ * registry re-read share the Git answers of this lookup (or of the operation or read request it runs
+ * in). The registry file itself is read afresh each time, so a binding changed during the scan is
+ * still refused.
+ */
+function discoverWithAdmission(
+  engine: SpecFlowEngine,
+  isIncluded?: (specId: string) => boolean,
+  writingSlugsByWorkspace?: ReadonlyMap<string, ReadonlySet<string>>,
+  pinned?: PinnedCheckouts,
+): Promise<readonly DiscoveredSpecification[]> {
+  return runVerifiedMutation(async () => {
+    if (pinned) {
+      await admitPinnedCheckouts(engine, pinned);
+    }
+
+    return discoverInScope(engine, isIncluded, writingSlugsByWorkspace);
+  });
+}
+
+async function discoverInScope(
   engine: SpecFlowEngine,
   isIncluded?: (specId: string) => boolean,
   writingSlugsByWorkspace?: ReadonlyMap<string, ReadonlySet<string>>,
@@ -80,7 +129,7 @@ async function discoverWithAdmission(
     );
   }
 
-  const primarySpecifications = await listWorkspaceSpecifications(
+  const primarySpecifications = await listedInRequest(
     primary.root,
     writingSlugsByWorkspace?.get(primary.root),
   );
@@ -139,10 +188,7 @@ async function discoverWithAdmission(
       const inspection = await inspectRegisteredWorkspace(engine.context, registry, workspaceId);
       const listed =
         inspection.status === 'available'
-          ? await listWorkspaceSpecifications(
-              inspection.root,
-              writingSlugsByWorkspace?.get(inspection.root),
-            )
+          ? await listedInRequest(inspection.root, writingSlugsByWorkspace?.get(inspection.root))
           : undefined;
 
       return { inspection, listed } satisfies LinkedOutcome;

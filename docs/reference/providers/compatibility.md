@@ -73,6 +73,8 @@ handshake proves neither native hook execution nor OS isolation.
   Authentication and policy sources are rechecked before the cache is consulted. Changing the
   account or relevant configuration, or an authoritative authentication failure, invalidates
   availability. Native bookkeeping and routine token refresh do not require a catalogue change.
+- One Turn's lost, failed or timed-out process does not invalidate availability: the provider
+  keeps its last readiness and models, and its next discovery and next Turn start probe again.
 - Installation identity is reinspected between probing and dispatch. Claude and Codex discard an
   executable change seen during discovery and probe the current build, at most two attempts;
   Antigravity refuses an identity change during discovery or immediately before invocation and

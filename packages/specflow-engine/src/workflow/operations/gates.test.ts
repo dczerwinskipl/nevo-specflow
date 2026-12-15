@@ -144,6 +144,8 @@ describe('exit gates', () => {
           },
         ],
       }),
+      // The step's exit gates hold for every transition out of it.
+      expect.objectContaining({ id: 'blocked-by-specification', unavailable: 'gate-unsatisfied' }),
     ]);
 
     dependencies.references.gateDocuments.push(research(undefined));
@@ -151,6 +153,8 @@ describe('exit gates', () => {
 
     dependencies.references.gateDocuments.splice(0, 1, research('# Notes\n'));
     const applied = dependencies.store.applied.length;
+    // Rule B: a finish without a result takes the ordinary transition, refused by its gate; the
+    // escalating transition beside it is never taken instead.
     await expect(finishImplement(dependencies)).rejects.toMatchObject({
       code: 'WORKFLOW_GATE_UNSATISFIED',
       phase: 'exit',
@@ -487,19 +491,20 @@ describe('process artifacts in the context', () => {
     });
     dependencies.references.paths.clear();
 
+    // Positions in the effective list, which reads task.md first (#359).
     expect((await inspectActions(dependencies, task('api'))).position).toMatchObject({
       kind: 'blocked',
       blockers: [
-        { kind: 'context-unresolved', entries: [{ index: 1, kind: 'path', reason: 'not-found' }] },
-        { kind: 'context-awaited', entries: [{ index: 0, kind: 'specification-document' }] },
+        { kind: 'context-unresolved', entries: [{ index: 2, kind: 'path', reason: 'not-found' }] },
+        { kind: 'context-awaited', entries: [{ index: 1, kind: 'specification-document' }] },
       ],
     });
     await expect(
       startTaskExecution(dependencies, { specId: SPEC, taskId: 'api', actor: owner }),
     ).rejects.toMatchObject({
       code: 'WORKFLOW_TASK_CONTEXT_UNRESOLVED',
-      unresolved: [{ index: 1, key: 'path:packages/specflow-engine/src', reason: 'not-found' }],
-      awaited: [{ index: 0, key: 'specification-document:findings' }],
+      unresolved: [{ index: 2, key: 'path:packages/specflow-engine/src', reason: 'not-found' }],
+      awaited: [{ index: 1, key: 'specification-document:findings' }],
     });
 
     dependencies.references.paths.add('packages/specflow-engine/src');

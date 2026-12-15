@@ -9,6 +9,7 @@ describe('product navigation model', () => {
       'sessions',
       'tasks',
       'documents',
+      'notes',
       'changes',
       'repository',
     ]);
@@ -22,6 +23,7 @@ describe('product navigation model', () => {
       'sessions',
       'tasks',
       'documents',
+      'notes',
     ]);
   });
   it('marks Sessions active on a Session of the Specification, off its own route', () => {
@@ -53,8 +55,8 @@ describe('product navigation model', () => {
   it('does not render Git destinations until navigation metadata has settled', () => {
     const ids = (settled: boolean, hasGit?: boolean) =>
       productNavigationItems('a', '/specs/a', hasGit, settled).map((item) => item.id);
-    expect(ids(false)).toEqual(['overview', 'sessions', 'tasks', 'documents']);
-    expect(ids(false, true)).toEqual(['overview', 'sessions', 'tasks', 'documents']);
+    expect(ids(false)).toEqual(['overview', 'sessions', 'tasks', 'documents', 'notes']);
+    expect(ids(false, true)).toEqual(['overview', 'sessions', 'tasks', 'documents', 'notes']);
     // Settled unknown (source_unavailable) is not absent; settled unsupported hides.
     expect(ids(true)).toContain('changes');
     expect(ids(true, false)).not.toContain('changes');

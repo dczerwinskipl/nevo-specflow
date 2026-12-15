@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { DocumentAuthoringRecord } from '@nevo/specflow-contracts/documents';
 import type { PolicyReason } from '@nevo/specflow-engine';
 
 /** One file of a demo Specification directory. */
@@ -10,6 +11,7 @@ export interface DemoFile {
 
 /** One registry entry of the manifest: stable id, path and document type. */
 export interface DemoRegistryEntry {
+  readonly authoring?: DocumentAuthoringRecord;
   readonly id: string;
   readonly path: string;
   readonly type: string;

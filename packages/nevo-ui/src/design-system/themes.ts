@@ -33,7 +33,10 @@ export const colorRoles = [
   'border-subtle',
   /* Boundary of state-bearing glyphs (unchecked Checkbox/Radio, OFF Switch): >= 3:1 non-text. */
   'border-control',
+  /* A divider inside a section (between a section's groups or rows). */
   'divider',
+  /* A divider between page sections: clearly stronger than any divider inside them. */
+  'divider-section',
   'content-primary',
   'content-secondary',
   'content-muted',
@@ -54,6 +57,9 @@ export const colorRoles = [
   'scroll-edge-indicator',
   /* The edge shadow on workspace surfaces, which keep the global scrollbar thumb. */
   'scroll-edge-indicator-workspace',
+  /* The empty part of a progress track (continuous track, pending segments): a step above
+     surface-control so the track reads as a whole bar on the workspace surface. */
+  'progress-track',
 ] as const;
 export type ColorRole = (typeof colorRoles)[number];
 
@@ -77,6 +83,7 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
     'border-subtle': 'rgba(255, 255, 255, 0.045)',
     'border-control': 'rgba(255, 255, 255, 0.35)',
     divider: 'var(--color-border-default)',
+    'divider-section': 'var(--color-border-strong)',
     'content-primary': '#f0f0f2',
     'content-secondary': '#b3b5bb',
     'content-muted': '#a0a3ab',
@@ -96,6 +103,7 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
     'scrollbar-thumb-hover': 'rgba(255, 255, 255, 0.26)',
     'scroll-edge-indicator': 'color-mix(in srgb, var(--color-content-primary) 8%, transparent)',
     'scroll-edge-indicator-workspace': 'rgba(0, 0, 0, 0.34)',
+    'progress-track': 'rgba(255, 255, 255, 0.08)',
   },
   light: {
     canvas: '#f0f1f3',
@@ -116,6 +124,7 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
     'border-subtle': 'rgba(35, 39, 47, 0.05)',
     'border-control': 'rgba(35, 39, 47, 0.55)',
     divider: 'var(--color-border-default)',
+    'divider-section': 'var(--color-border-strong)',
     'content-primary': '#24272d',
     'content-secondary': '#555a63',
     'content-muted': '#636973',
@@ -135,6 +144,7 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
     'scrollbar-thumb-hover': 'rgba(35, 39, 47, 0.34)',
     'scroll-edge-indicator': 'color-mix(in srgb, var(--color-content-primary) 8%, transparent)',
     'scroll-edge-indicator-workspace': 'rgba(35, 39, 47, 0.12)',
+    'progress-track': 'rgba(35, 39, 47, 0.1)',
   },
 };
 

@@ -19,6 +19,8 @@ import {
   type GitWorktreePolicy,
 } from '../../../version-control/worktrees/policy';
 import { runReadRequest } from '../../../project/request-verification-memo';
+import { listExecutionJournals } from '../../../execution/journal';
+import { holdsCheckout } from '../../../execution/model';
 
 export type CreateWorkspaceState = 'available' | 'unavailable' | 'detached' | 'dirty';
 type DefaultBaseConfig =
@@ -35,7 +37,12 @@ export type CreateOptionsReason =
   /** Only with `git.enabled`: `git.commits.allowedBranches` is set and the branch matches none. */
   | 'branch-not-allowed'
   /** The Git section of the configuration is invalid: no Git fact and no policy value is served. */
-  | 'git-policy-invalid';
+  | 'git-policy-invalid'
+  /**
+   * An agent works in the checkout (its execution claim is unsettled, ADR 0028): a Create into it
+   * and a Create that names it as the integration destination are refused until the agent stops.
+   */
+  | 'agent-working';
 
 export interface CreateWorkspaceOption {
   readonly workspaceId: string;
@@ -218,12 +225,28 @@ async function inspectCreateOptionsInRequest(
       ? { ...common, state: 'dirty', selectable: true, branch, reason: 'dirty' }
       : { ...common, state: 'available', selectable: true, branch };
   });
+  // A checkout an agent works in takes no Create and is no integration destination now: said before
+  // the owner submits, not as a refusal after.
+  const held: string[] = [];
+  for await (const execution of listExecutionJournals(engine.context)) {
+    held.push(
+      ...workspaces
+        .filter((item) => holdsCheckout(execution, item.workspaceId))
+        .map((item) => item.workspaceId),
+    );
+  }
+
+  const agentHeld = (item: CreateWorkspaceOption): CreateWorkspaceOption =>
+    held.includes(item.workspaceId) && item.selectable
+      ? { ...item, selectable: false, reason: 'agent-working' }
+      : item;
+  const workspacesNow = workspaces.map(agentHeld);
   const checkedOut = new Map(
     workspaces
       .filter((item) => (item.state === 'available' || item.state === 'dirty') && item.branch)
       .map((item) => ['refs/heads/' + item.branch, item.workspaceId]),
   );
-  const integrationChoices = workspaces.map((item) => {
+  const integrationChoices = workspacesNow.map((item) => {
     const registration = registry.workspaces.find(
       (candidate) => candidate.workspaceId === item.workspaceId,
     );
@@ -231,7 +254,9 @@ async function inspectCreateOptionsInRequest(
     return {
       ...item,
       integrationSelectable:
-        item.state === 'available' && (item.kind === 'primary' || item.managed),
+        item.state === 'available' &&
+        !held.includes(item.workspaceId) &&
+        (item.kind === 'primary' || item.managed),
       ...(registration?.kind === 'linked' && registration.integrationDestination
         ? {
             integrationDestination: {

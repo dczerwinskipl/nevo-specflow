@@ -20,12 +20,23 @@ function parseSessionCollection(search: Record<string, unknown>): {
   return search.sessionCollection === 'archive' ? { sessionCollection: 'archive' } : {};
 }
 
+/**
+ * The Task filter of the list (`taskId`, the Task screen's "All sessions"): kept in the URL, so
+ * Back and reload keep it; absent lists every Session of the Specification.
+ */
+function parseTaskFilter(search: Record<string, unknown>): { taskId?: string } {
+  return typeof search.taskId === 'string' && search.taskId.length > 0
+    ? { taskId: search.taskId }
+    : {};
+}
+
 export const sessionsRoute = createRoute({
   getParentRoute: () => specificationRoute,
   path: 'sessions',
   validateSearch: (search: Record<string, unknown>) => ({
     collection: parseSpecificationCollection(search),
     ...parseSessionCollection(search),
+    ...parseTaskFilter(search),
   }),
   component: SessionsRouteScreen,
 });
@@ -56,11 +67,17 @@ function SessionsListScreen({
   /** The workspace read, once it is there: until then no New Session is offered. */
   data?: SpecificationWorkspaceData;
 }) {
-  const { collection, sessionCollection = 'current' } = sessionsRoute.useSearch();
+  const { t } = useTranslation();
+  const { collection, sessionCollection = 'current', taskId } = sessionsRoute.useSearch();
   const navigate = sessionsRoute.useNavigate();
   const disabled = data ? sessionsDisabled(data) : false;
   // Sessions turned off (the workspace says so): the list read is not even sent.
-  const state = useSpecificationSessionList(specId, sessionCollection, disabled);
+  const state = useSpecificationSessionList(specId, sessionCollection, disabled, taskId);
+  // The Task by its title, as the workspace lists it; its id until the workspace is read.
+  const taskTitle = taskId
+    ? (data?.taskGroups.flatMap((group) => group.tasks).find((task) => task.id === taskId)?.title ??
+      taskId)
+    : undefined;
 
   return (
     <SpecificationSessionsList
@@ -71,17 +88,37 @@ function SessionsListScreen({
           search: (previous) => ({
             collection: previous.collection,
             ...(next === 'archive' ? { sessionCollection: next } : {}),
+            ...(previous.taskId ? { taskId: previous.taskId } : {}),
           }),
           replace: true,
         })
       }
+      {...(taskTitle
+        ? {
+            filter: {
+              text: t('sessions.list.taskFilter', { title: taskTitle }),
+              clearLabel: t('sessions.list.clearTaskFilter'),
+              onClear: () =>
+                void navigate({
+                  search: (previous) => ({
+                    collection: previous.collection,
+                    ...(previous.sessionCollection
+                      ? { sessionCollection: previous.sessionCollection }
+                      : {}),
+                  }),
+                  replace: true,
+                }),
+            },
+          }
+        : {})}
       onNewSession={
         startSessionOffered(data?.startSession)
           ? () =>
               void navigate({
                 to: '/specs/$specId/sessions/new',
                 params: { specId },
-                search: { collection },
+                // From a Task's Sessions, the new Session is that Task's.
+                search: { collection, ...(taskId ? { taskId } : {}) },
               })
           : undefined
       }

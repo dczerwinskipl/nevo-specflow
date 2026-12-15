@@ -7,7 +7,18 @@ import { SessionError } from '../errors';
 import { createStreamWakeup } from './wakeup';
 import { authorizeSession, authorizedIdentity } from './authorization';
 import { effectiveEvent } from './projection';
+import type { AgentTurnAdmission } from '../effects/engine';
+import type { AgentStepOf } from './agent-step';
 import { telemetryAccess } from './telemetry';
+
+/**
+ * A subscriber further behind than this many events takes one fresh snapshot (`resync-required`)
+ * instead of the replay: the client applies and renders every replayed event, so a long backlog
+ * (a Turn's streamed text and Work after the stream was away) would build up slowly. An open
+ * stream that falls this far behind resyncs too; the new snapshot starts at the latest event, so it
+ * cannot loop.
+ */
+export const replayEventLimit = 200;
 
 export function createSessionStreams<RawServer extends RawServerBase>(
   app: FastifyInstance<RawServer>,
@@ -64,6 +75,8 @@ export function createSessionStreams<RawServer extends RawServerBase>(
       sid: string,
       principal: string,
       suppliedAfter?: string,
+      agentStepOf?: AgentStepOf,
+      attemptMessaging?: AgentTurnAdmission['attemptMessaging'],
     ) {
       const header = request.headers['last-event-id'];
       if (
@@ -86,6 +99,14 @@ export function createSessionStreams<RawServer extends RawServerBase>(
 
       // Immutable for the Session's life: the home Specification never changes.
       const identity = authorizedIdentity(request, sid);
+      let agentStep: ReturnType<AgentStepOf> | undefined;
+      /**
+       * The Session's open agent attempt, read again whenever a Turn or the Session changes (it may
+       * open or end) and at most every 2 s otherwise (its waiting messages change without an event).
+       */
+      let agentAttempt: ReturnType<NonNullable<typeof attemptMessaging>> | undefined;
+      let agentAttemptReadAt = 0;
+      /** The Session's step attempts: an attempt ends with a Turn or the Session's change. */
       const initialAccess = telemetryAccess(request, identity).accessRevision;
       const admission = admit(principal);
       if (!admission) {
@@ -134,7 +155,11 @@ export function createSessionStreams<RawServer extends RawServerBase>(
             sessionId: sid,
             after,
           });
-          if (after < batch.oldest - 1 || raw.writableLength > SessionLimits.subscriberBytes) {
+          if (
+            batch.expired ||
+            batch.latest - after > replayEventLimit ||
+            raw.writableLength > SessionLimits.subscriberBytes
+          ) {
             raw.write('event: resync-required\ndata: {}\n\n');
             break;
           }
@@ -146,11 +171,45 @@ export function createSessionStreams<RawServer extends RawServerBase>(
               break;
             }
 
+            const change = effectiveEvent(event, request, coordinator.provider, identity);
+            const projected =
+              'projection' in change.changes ? change.changes.projection : undefined;
+            if (projected && agentStepOf) {
+              // Read once per stream: the attempt a Session was made for does not change.
+              agentStep ??= agentStepOf(request, identity);
+              const origin = await agentStep;
+              // The Session's step attempts (`stepAttempts`) are the workflow's, not live activity:
+              // only the Session read carries them; the client reads them again when the workflow
+              // changes.
+              if (origin) {
+                projected.session.agentStep = origin;
+              }
+            }
+
+            if (projected && attemptMessaging && identity.specId !== undefined) {
+              if (
+                agentAttempt === undefined ||
+                event.kind === 'turn' ||
+                event.kind === 'session' ||
+                Date.now() - agentAttemptReadAt > 2000
+              ) {
+                agentAttemptReadAt = Date.now();
+                agentAttempt = attemptMessaging(identity.specId, identity.sessionId).catch(
+                  () => undefined,
+                );
+              }
+
+              const attempt = await agentAttempt;
+              if (attempt) {
+                projected.session.agentAttempt = attempt;
+              }
+            }
+
             const frame =
               'id: ' +
               event.eventSeq +
               '\nevent: session-change\ndata: ' +
-              JSON.stringify(effectiveEvent(event, request, coordinator.provider, identity)) +
+              JSON.stringify(change) +
               '\n\n';
             if (!raw.write(frame)) {
               await once(raw, 'drain', { signal: controller.signal });

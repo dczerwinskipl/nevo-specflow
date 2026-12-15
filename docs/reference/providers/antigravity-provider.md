@@ -5,15 +5,16 @@ title: Antigravity Session provider
 status: current
 scope: specflow
 areas: [ai, runtime, security, configuration]
-tags: [antigravity, providers, sessions, mcp, hooks]
+tags: [antigravity, providers, sessions, mcp, hooks, limits, telemetry]
 read_when:
   - enabling or reviewing the Antigravity Session adapter
   - checking account binding, private configuration or file guards
   - changing Antigravity hooks, MCP questions, workspace discovery or Stop handling
+  - changing how Antigravity plan limits are read (`agy usage --json`)
 summary: >
   Antigravity adapter enablement, consumer keyring login, native modes, private profile,
   hook-enforced file and command permissions, private MCP questions and workspace discovery,
-  Stop continuation, settlement and durable limits.
+  Stop continuation, settlement and durable limits, and plan limits read with `agy usage --json`.
 related:
   - reference.providers.compatibility
   - reference.protocols.session-provider-driver
@@ -74,8 +75,18 @@ from model names.
   keyring-failure markers in the private profile are rejected. Environment projection excludes
   ambient authentication overrides.
 - Stable account scope derives from native OAuth identity metadata (affinity evidence, not JWT
-  validation); rotating token fingerprints are separate. The CLI alone performs login and refresh.
-  No credential is copied, exported, logged or returned.
+  validation); rotating token fingerprints are separate. Whenever `id_token` is present, Runtime
+  validates its consumer Google OAuth claims (`iss`, `aud`, `azp`, `sub`) and derives `accountScope`
+  from `sub`. Starting with Antigravity CLI `1.5.25`, the native keyring entry stores
+  `id_token_email` instead of `id_token`; for CLI versions `>= 1.5.25` when `id_token` is absent,
+  Runtime derives `accountScope` from the normalized `id_token_email` (an invalid `id_token` never
+  falls back to `id_token_email`). Unlike OAuth `sub`, an email address is not guaranteed immutable
+  (for example, on organizational accounts where an email may be renamed or reassigned). Upgrading
+  from a JWT-based keyring entry to an email-only `>= 1.5.25` entry therefore changes `accountScope`
+  for the same user: existing Antigravity Sessions cannot resume (`SESSION_RECOVERY_REQUIRED`),
+  private native history binds to a new account directory, and limit telemetry tracks the new scope
+  rather than silently migrating prior Sessions without proof of account equivalence. The CLI alone
+  performs login and refresh. No credential is copied, exported, logged or returned.
 - Installation and account identity are checked at discovery, launch, before native correlation and
   immediately before input. An account switch cannot resume the old account's context. The
   read-to-launch window is not atomic.
@@ -86,6 +97,13 @@ from model names.
   UTF-16 code units; longer homes are rejected before creation.
 - Workspace `.agents` hooks, MCP configuration, plugins, sidecars and project customizations are
   rejected, not deleted. Global user configuration is untouched; the updater is disabled.
+- Separate Specification Git worktrees (`supportsSessionWorkspaces: true`) are supported: each
+  invocation inspects and validates the target Specification worktree (`outsideWorkspace`,
+  `.agents` restrictions, per-workspace installation fingerprint and `.specflow-profile.json`
+  binding), launches the CLI and discovery/permission bridges against that worktree, and verifies
+  `init.cwd` against it. Provider discovery and readiness still run against the Runtime's primary
+  checkout, so a forbidden customization or invalid state in the primary checkout makes Antigravity
+  unavailable even for a separate worktree.
 
 ## Native context and transcript
 
@@ -98,7 +116,66 @@ The stream adapter handles `step_update` and `result` frames: message text, comm
 reasoning text, tool Work/Actions and session-cumulative usage. Numeric thinking-token usage is not
 reasoning text. Conflicting tool identities or arguments and unsupported frames fail closed. A
 failed tool stays failed even if the Turn reports success. Bare numeric cost has no proven currency
-and stays unavailable.
+and stays unavailable. Usage is conversation-cumulative: native input excludes cache reads, output
+includes thinking tokens (`total_tokens` = input + output) and no cache-write counter exists.
+
+## Account limits
+
+Antigravity plans have a 5-hour and a weekly limit per model group (for example `Gemini Models`,
+`Claude and GPT models`). There is no native limit event: the only source is the CLI's own
+read-only command `agy usage --json` (Antigravity CLI 1.5.22 and later; the Antigravity terms permit
+running the unmodified CLI headless). Nevo runs it through the shared account limits refresh (the
+automatic schedule and the explicit Session refresh, see
+[Session telemetry](../../architecture/ai/session-telemetry-observations.md#automatic-account-limits-refresh));
+it calls no endpoint itself and reads no credential beyond the one binding verification that follows
+each read.
+
+- **When it runs.** Only for a checked installation whose executable reported version 1.5.22 or later
+  (`agy --version` of discovery); an older CLI or one of unknown version is never asked, because an
+  older CLI could read `usage` as something else. An installation whose last checked executable is
+  older has no `limits` group (`NOT_SUPPORTED` when nothing is stored) and is never refreshed. While
+  Antigravity is unchecked (before the first check, after a Runtime restart, a login expiry or a failed
+  check) the group stays, as for Claude and Codex: `NOT_OBSERVED`, never `NOT_SUPPORTED`. Stored
+  windows of the account stay visible (stale) whatever the provider can read now, in a Session and in
+  the agent picker alike; only the read stops.
+- **How.** One process `agy usage --json`, in a disposable private profile under the Runtime's
+  Antigravity home (prepared as for discovery: Nevo's settings, no hooks or MCP servers, updater off),
+  from an empty folder of its own, bounded by 10 seconds, read to its end and disposed with its
+  process tree (Windows job); the profile is removed afterwards. When the process settlement is
+  unknown (its tree could not be proven ended) the read fails and its profile folder
+  (`invocation-*` under the Antigravity home) is kept for diagnosis and never reused; it is not swept
+  automatically, because a process of unknown settlement may still use it. It runs with the
+  installation of the provider's last successful check.
+- **What is read.** The structured `command.data.groups[].buckets[]`, never the tab-separated
+  `response` text. Each bucket is one window: `windowId` is an opaque hash of the provider and the
+  bucket `id`, `scope: 'model'` with the group's name in `modelGroup` (trimmed; a name the contract
+  cannot carry, over 128 UTF-16 code units or with control or invisible formatting characters, is
+  dropped and the window kept without a label), `unit: 'percent'` with
+  `used` = 100 minus `remaining_fraction` as a percentage (exact decimal arithmetic on the native
+  number's text, the fraction truncated at its 12th fractional digit so the used share is never
+  understated; `used`, as Claude and Codex report, so readers need no provider logic), `windowSeconds` 18000 for `5h` and 604800 for `weekly`. A
+  bucket of another `window`, or without a remaining fraction, is skipped (unknown now, not zero). A
+  `reset_time` at the Unix epoch (`1970-01-01T00:00:00Z`, what the CLI reports for a window that has
+  not started) means the reset is unknown: `resetsAt` is omitted.
+- **Window update, not a snapshot.** The answer updates only the windows it reports; a bucket it
+  omits keeps its last observation and turns stale, exactly as a Claude `get_usage` read (a missing
+  bucket is unknown, not gone).
+- **Degradation.** A non-zero exit, a `status` other than `SUCCESS` or an answer over 256 KiB (in
+  all, or in one line) is a failed read (backoff, `REFRESH_FAILED` on a stale reading). An answer that
+  is not JSON, has another shape, or reports a conversation or a Turn (`conversation_id` not empty,
+  `num_turns` not 0) makes the read unavailable for that executable (`limits.refreshable: false`,
+  no further read) until the executable changes or the Runtime restarts (the mark is kept in memory
+  by the executable's hash); the last observation is kept and turns stale. Neither is ever a provider or
+  Session failure. An answer without any window is no reading now.
+- **Binding.** A renewed access token of the same account and installation (the CLI renews it itself)
+  renews the checked binding at the read's verification, as the cached check of a Turn start accepts
+  it; a read fenced by the previous token publishes nothing and the next one uses the renewed binding.
+  Another account or installation fails until a full check.
+- **Measured cost** (Windows, Antigravity CLI 1.5.25, 2026-12-05): 2.1-2.4 s per read through the
+  managed launch in a fresh private profile (3.1 s with the user's own profile), exit 0, all token
+  counters 0, `num_turns: 0`, `conversation_id: ""`; the profile's conversation folder stayed empty and
+  the process tree ended (`group-exited`). The CLI's startup housekeeping touches only its own caches,
+  logs and summary store, inside the disposable profile.
 
 ## Permissions
 
@@ -111,7 +188,10 @@ outstanding file operations per Turn.
   holds directory/target handles without delete sharing until the matching `PostToolUse` or proven
   tree termination. Existing hardlinked targets, outside-root and customization-control paths are
   denied. New targets are reserved atomically and only that reservation receives native
-  `Overwrite=true`. An interrupted reservation can leave an empty file or parent directories; it is
+  `Overwrite=true` (`write_to_file` and `write_file`). Modern CLI file-tool aliases (`read_file`,
+  `write_file`, `edit_file`) are admitted under the same workspace and schema guards when their
+  legacy counterparts (`view_file`, `write_to_file`, `replace_file_content`) are declared by `init`.
+  An interrupted reservation can leave an empty file or parent directories; it is
   an admitted partial effect, not rolled back.
 - **Native recursive listing/search** (`list_dir`, `find_by_name`, `grep_search`) is denied; use the
   workspace discovery tools below.

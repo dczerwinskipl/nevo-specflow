@@ -105,7 +105,7 @@ function columns(container: HTMLElement) {
 }
 
 function documentRow(container: HTMLElement) {
-  const context = container.querySelector<HTMLElement>('[data-overview-column="context"]');
+  const context = container.querySelector<HTMLElement>('[data-overview-column="secondary"]');
   expect(context).not.toBeNull();
 
   return within(context!).getByRole('button', { name: /^Specyfikacja/u });
@@ -120,13 +120,13 @@ describe('Specification Overview focus across the column change', () => {
     fireEvent.click(opener);
     await settle();
 
-    // The preview narrows the Overview to one column: Documents remount.
+    // The preview narrows the Overview to one column: Secondary moves without remounting.
     resizeOverview(1000);
     expect(columns(container)).toBe('1');
-    expect(opener.isConnected).toBe(false);
+    expect(opener.isConnected).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /Close secondary content/i }));
-    // Closed: two columns again, Documents remount once more before focus is restored.
+    // Closed: two columns again; focus returns to the row that opened the preview.
     resizeOverview(1600);
     await settle();
 
@@ -134,7 +134,7 @@ describe('Specification Overview focus across the column change', () => {
     expect(document.activeElement).toBe(documentRow(container));
   });
 
-  it('keeps focus on a side-column row whose section remounts while it is focused', () => {
+  it('keeps focus on a Secondary row while the arrangement changes', () => {
     const { container } = render(<Workspace />);
     documentRow(container).focus();
 
@@ -149,7 +149,7 @@ describe('Specification Overview focus across the column change', () => {
   it('keeps the expanded Documents list and focus on a row past the first eight', async () => {
     const { container } = render(<Workspace extraDocuments={5} />);
     const context = () =>
-      within(container.querySelector<HTMLElement>('[data-overview-column="context"]')!);
+      within(container.querySelector<HTMLElement>('[data-overview-column="secondary"]')!);
     fireEvent.click(context().getByRole('button', { name: 'Show all (10)' }));
     const tenth = () => screen.getByRole('button', { name: /^Extra 5/u });
     const opener = tenth();
@@ -159,8 +159,8 @@ describe('Specification Overview focus across the column change', () => {
 
     resizeOverview(1000);
     expect(columns(container)).toBe('1');
-    // Still expanded after the remount: the tenth row exists in one column.
-    expect(tenth()).not.toBe(opener);
+    // Still expanded in one column: the same tenth row, not remounted.
+    expect(tenth()).toBe(opener);
 
     fireEvent.click(screen.getByRole('button', { name: /Close secondary content/i }));
     resizeOverview(1600);
@@ -181,13 +181,15 @@ describe('Specification Overview focus across the column change', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('does not restore focus after a pointer press inside the Overview', () => {
+  it('leaves focus where it is after a pointer press inside the Overview', () => {
     const { container } = render(<Workspace />);
-    documentRow(container).focus();
+    const row = documentRow(container);
+    row.focus();
     fireEvent.pointerDown(container.querySelector('[data-overview-columns]')!);
 
     resizeOverview(1000);
 
-    expect(document.activeElement).toBe(document.body);
+    // Secondary moved without remounting: the focused row is still the same element.
+    expect(document.activeElement).toBe(row);
   });
 });

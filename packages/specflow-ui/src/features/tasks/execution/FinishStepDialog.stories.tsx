@@ -17,17 +17,23 @@ function Fixture({
   artifactOptions = documents,
   locale = 'en',
   onSubmit,
+  artifacts = [],
+  uncommitted,
+  onCommitFirst,
 }: {
   artifactOptions?: readonly ArtifactOption[];
   locale?: 'en' | 'pl';
   onSubmit: (draft: FinishDraft) => void;
+  artifacts?: readonly string[];
+  uncommitted?: readonly string[];
+  onCommitFirst?: () => void;
 }) {
   const [open, setOpen] = useState(true);
   const [draft, setDraft] = useState<FinishDraft>({
     attemptKey: 'review#1',
     transitionId: 'approved',
     feedback: '',
-    artifacts: [],
+    artifacts,
     droppedDrafts: [],
   });
 
@@ -47,6 +53,8 @@ function Fixture({
         pending={false}
         error={null}
         onSubmit={() => onSubmit(draft)}
+        {...(uncommitted ? { uncommitted } : {})}
+        {...(onCommitFirst ? { onCommitFirst } : {})}
       />
     </StoryLocalization>
   );
@@ -130,7 +138,7 @@ export const LastAttachmentAndLongPath: Story = {
       await expect(restored).toHaveFocus();
       await expect(restored).toHaveValue('');
       await userEvent.type(restored, 'evidence');
-      await expect(await page.findByRole('option')).toBeVisible();
+      await waitFor(() => expect(page.getByRole('option')).toBeVisible());
       await userEvent.keyboard('{Escape}');
       await waitFor(() => expect(page.queryByRole('listbox')).not.toBeInTheDocument());
     } finally {
@@ -146,8 +154,35 @@ export const Polish: Story = {
     const lookup = await page.findByRole('combobox', { name: 'Dołącz dokument' });
     await expect(lookup).toHaveAttribute('placeholder', 'Znajdź po tytule lub nazwie pliku');
     await userEvent.type(lookup, 'verification');
-    await expect(await page.findByRole('option', { name: /verification\.md/ })).toBeVisible();
+    await waitFor(() =>
+      expect(page.getByRole('option', { name: /verification\.md/ })).toBeVisible(),
+    );
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(page.queryByRole('listbox')).not.toBeInTheDocument());
+  },
+};
+
+/** An attached document is an uncommitted file: Finish warns (never refuses) and offers Commit first. */
+export const UncommittedArtifact: Story = {
+  args: { artifacts: ['overview.md'], uncommitted: ['overview.md'], onCommitFirst: fn() },
+  play: async () => {
+    const page = within(document.body);
+    const note = await page.findByText(/overview\.md is an uncommitted file/);
+    await expect(note).toHaveTextContent('finishing does not commit it.');
+    await expect(page.getByRole('button', { name: 'Finish step' })).toBeEnabled();
+    // Opening focuses the form, never the warning's action.
+    await waitFor(() =>
+      expect(page.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement),
+    );
+    await expect(page.getByRole('button', { name: 'Commit first' })).not.toHaveFocus();
+  },
+};
+
+export const UncommittedArtifactCommitFirst: Story = {
+  args: { artifacts: ['overview.md'], uncommitted: ['overview.md'], onCommitFirst: fn() },
+  play: async ({ args }) => {
+    const page = within(document.body);
+    await userEvent.click(await page.findByRole('button', { name: 'Commit first' }));
+    await expect(args.onCommitFirst).toHaveBeenCalledOnce();
   },
 };

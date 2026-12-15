@@ -35,3 +35,18 @@ export async function invalidateAfterTaskChange(queryClient: QueryClient, specId
     invalidateSpecificationWorkspace(queryClient, specId),
   ]);
 }
+
+/**
+ * After a Task document is saved: exit gates and process artifacts read the Task's documents, so
+ * its projection and document tree are refreshed. So is the Specification's projection: its
+ * breakdown's drafts gate reads each draft's task.md (the Overview's "Done when").
+ */
+export async function invalidateAfterTaskDocumentSave(queryClient: QueryClient, specId: string) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: taskAuthoringKeys.all(specId) }),
+    queryClient.invalidateQueries({
+      queryKey: taskAuthoringKeys.specificationActions(specId),
+      exact: true,
+    }),
+  ]);
+}

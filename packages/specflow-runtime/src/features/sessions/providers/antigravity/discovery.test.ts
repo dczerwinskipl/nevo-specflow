@@ -20,7 +20,8 @@ describe('Antigravity native selection', () => {
       { nativeSessionId: 'original-context', resume: true },
     );
     expect(args).toContain('--disable-slash-commands');
-    expect(args).toContain('--sandbox');
+    expect(args).toContain('--disable-slash-commands');
+    expect(args).not.toContain('--sandbox');
     expect(args.slice(-6)).toEqual([
       '--conversation',
       'original-context',

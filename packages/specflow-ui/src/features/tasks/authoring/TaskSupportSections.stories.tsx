@@ -112,8 +112,11 @@ interface Scenario {
   readonly documents: number;
   readonly own: boolean;
   readonly editable: boolean;
-  /** A short own list whose third entry is missing (required) or an awaited process artifact. */
-  readonly problem?: 'missing-required' | 'awaited';
+  /**
+   * A short own list whose third entry is missing (required), an awaited process artifact, or (with
+   * `sections`) a section of a document that several sections end in.
+   */
+  readonly problem?: 'missing-required' | 'awaited' | 'sections';
   /** Inside the application shell: Wide at a wide viewport (sections always expanded). */
   readonly shell?: boolean;
   /** The documents carry their content state and the Task's workflow relations. */
@@ -132,7 +135,19 @@ const findings: Entry = {
   artifact: true,
 };
 
+const policySection: Entry = {
+  kind: 'specification-document',
+  id: 'overview',
+  section: 'architecture/policy-resolution',
+  required: true,
+};
+const ambiguousSection: Entry = { ...ux, section: 'storage' };
+
 function entriesOf({ own, problem }: Scenario): Entry[] {
+  if (problem === 'sections') {
+    return [taskMd, policySection, ambiguousSection];
+  }
+
   if (problem) {
     return [taskMd, overview, problem === 'awaited' ? findings : ux];
   }
@@ -147,10 +162,12 @@ function authoring(scenario: Scenario): TaskAuthoring {
       entries: entriesOf(scenario).map((entry) =>
         entry === findings
           ? { entry, state: 'awaited' as const }
-          : (entry.kind === 'specification-document' && entry.id === 'old-flow') ||
-              (entry === ux && scenario.problem === 'missing-required')
-            ? { entry, state: 'unresolved' as const, reason: 'not-found' as const }
-            : { entry, state: 'resolved' as const },
+          : entry === ambiguousSection
+            ? { entry, state: 'unresolved' as const, reason: 'section-ambiguous' as const }
+            : (entry.kind === 'specification-document' && entry.id === 'old-flow') ||
+                (entry === ux && scenario.problem === 'missing-required')
+              ? { entry, state: 'unresolved' as const, reason: 'not-found' as const }
+              : { entry, state: 'resolved' as const },
       ),
       defaultEntries,
     },
@@ -425,6 +442,35 @@ export const MissingRequiredEntry: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Not found · required')).toBeVisible();
     await expect(canvas.getByText('1 required entry is missing: ux.md.')).toBeVisible();
+  },
+};
+
+/**
+ * Sections of documents: a row names the document and the section; a section that several
+ * sections end in is a problem like a missing document.
+ */
+export const SectionEntries: Story = {
+  args: { problem: 'sections' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Section ambiguous · required')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Show all 3 entries in order' }));
+    await expect(
+      await canvas.findByText('overview.md › architecture/policy-resolution'),
+    ).toBeVisible();
+  },
+};
+
+/** Adding a Specification document: an optional section names one part of it. */
+export const SectionAddDialog: Story = {
+  args: { problem: 'sections' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add context' }));
+    await userEvent.click(await page.findByRole('menuitem', { name: 'Specification document' }));
+    const dialog = await page.findByRole('dialog');
+    await expect(within(dialog).getByText('Section (optional)')).toBeVisible();
   },
 };
 

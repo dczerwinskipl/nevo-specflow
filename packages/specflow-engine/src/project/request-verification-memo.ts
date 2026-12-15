@@ -21,10 +21,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  *
  * The scope memoises each verification once, including in-flight (coalesced) work.
  * It lives in an AsyncLocalStorage scope owned by exactly one request, so concurrent
- * requests never share results and nothing outlives the request. Callers that do not
- * enter a scope (create, close/integrate, archive, registry writes) always run the
- * full Git-backed verification at every step; `runGitFreeMutation` (existing-workspace
- * create with Git disabled) uses the read checks without a memo. Engines keep their own
+ * requests never share results and nothing outlives the request. Create proves the
+ * repository once per journal step (its checks share one scope, its effects and transitions
+ * stay outside) and once per Specification lookup; close/integrate, archive and registry
+ * writes run the full Git-backed verification at every step; `runGitFreeMutation`
+ * (existing-workspace create with Git disabled) uses the read checks without a memo. Engines keep their own
  * `readRegistry`, so wrapped/instrumented engines behave unchanged.
  */
 interface VerificationScope {
@@ -34,6 +35,11 @@ interface VerificationScope {
   readonly gitBacked?: true;
   /** Evidence a workflow mutation proved with Git, by kind (the control-lock home proof). */
   readonly proven?: Map<string, unknown>;
+  /**
+   * The workflow mutation's work settled. A continuation that outlives it (a timer or a stream
+   * handler it started) still sees this scope, but remembers nothing and verifies in full.
+   */
+  ended?: true;
 }
 const scope = new AsyncLocalStorage<VerificationScope>();
 
@@ -56,7 +62,8 @@ export function runReadRequest<T>(work: () => Promise<T>): Promise<T> {
  * memoised: each admission step re-checks the disk.
  */
 export function runGitFreeMutation<T>(work: () => Promise<T>): Promise<T> {
-  if (scope.getStore()) {
+  const current = scope.getStore();
+  if (current && current.ended === undefined) {
     return work();
   }
 
@@ -68,11 +75,22 @@ export function runGitFreeMutation<T>(work: () => Promise<T>): Promise<T> {
  * existing scope (a read, or the same mutation) the work keeps that scope.
  */
 export function runVerifiedMutation<T>(work: () => Promise<T>): Promise<T> {
-  if (scope.getStore()) {
+  const current = scope.getStore();
+  if (current && current.ended === undefined) {
     return work();
   }
 
-  return scope.run({ memo: new Map(), gitBacked: true, proven: new Map() }, work);
+  const operation: VerificationScope = { memo: new Map(), gitBacked: true, proven: new Map() };
+
+  return scope.run(operation, async () => {
+    try {
+      return await work();
+    } finally {
+      operation.ended = true;
+      operation.memo?.clear();
+      operation.proven?.clear();
+    }
+  });
 }
 
 /** True while verification must not use Git (read request or Git-free mutation). */
@@ -91,7 +109,8 @@ export function memoizeVerification<T>(
   compute: () => Promise<T>,
   options: { readonly refresh?: boolean } = {},
 ): Promise<T> {
-  const memo = scope.getStore()?.memo;
+  const current = scope.getStore();
+  const memo = current?.ended ? undefined : current?.memo;
   if (!memo) {
     return compute();
   }
@@ -108,16 +127,33 @@ export function memoizeVerification<T>(
 }
 
 /**
+ * Record `value` as what `key` verifies for the rest of the current verified operation, without
+ * running its check: the caller proved it another way (evidence pinned when the check ran with Git).
+ * No-op outside a running verified operation.
+ */
+export function seedVerification<T>(key: string, value: T): void {
+  const current = scope.getStore();
+  if (current?.gitBacked && current.ended === undefined) {
+    current.memo?.set(key, Promise.resolve(value));
+  }
+}
+
+/**
  * What the current workflow mutation last proved with Git under `key` (`undefined` outside one).
  * The caller decides whether that proof still applies (it compares fresh on-disk evidence with it).
  */
 export function provenInOperation<T>(key: string): T | undefined {
-  return scope.getStore()?.proven?.get(key) as T | undefined;
+  const current = scope.getStore();
+
+  return current?.ended ? undefined : (current?.proven?.get(key) as T | undefined);
 }
 
 /** Record evidence just proved with Git for the rest of the workflow mutation (no-op outside one). */
 export function rememberProvenInOperation(key: string, value: unknown): void {
-  scope.getStore()?.proven?.set(key, value);
+  const current = scope.getStore();
+  if (current?.ended === undefined) {
+    current?.proven?.set(key, value);
+  }
 }
 
 /**

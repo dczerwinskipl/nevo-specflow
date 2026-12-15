@@ -156,6 +156,19 @@ async function assertPersistedPrimaryIdentity(
   );
 }
 
+/** The verification memo key of a workspace root as `verifyWorkspaceRoot` checks it. */
+export function workspaceVerificationKey(
+  root: string,
+  registration?: WorkspaceRegistration,
+): string {
+  return JSON.stringify([
+    root,
+    registration?.kind,
+    registration?.workspaceId,
+    registration?.kind === 'linked' ? registration.instanceId : undefined,
+  ]);
+}
+
 /** Validate membership *before* registration or acting upon a stored root. */
 export async function verifyWorkspaceRoot(
   context: ResolvedProjectHome,
@@ -164,14 +177,7 @@ export async function verifyWorkspaceRoot(
 ): Promise<string> {
   // Request-scoped read contexts verify each physical workspace once; every
   // other caller (mutations, first read) has no memo and verifies in full.
-  const key = JSON.stringify([
-    root,
-    registration?.kind,
-    registration?.workspaceId,
-    registration?.kind === 'linked' ? registration.instanceId : undefined,
-  ]);
-
-  return memoizeVerification(key, async () => {
+  return memoizeVerification(workspaceVerificationKey(root, registration), async () => {
     const canonical = await verifyWorkspaceMembership(context, root);
     if (registration?.kind === 'linked') {
       await verifyLinkedWorkspaceIdentity(context, registration);

@@ -48,6 +48,10 @@ const schemas: Record<string, { required: readonly string[]; fields: Record<stri
     required: ['AbsolutePath'],
     fields: { ...metadata, ...lineRange, AbsolutePath: text, ContentOffset: integer },
   },
+  read_file: {
+    required: ['Path'],
+    fields: { ...metadata, ...lineRange, Path: text, ByteOffset: integer },
+  },
   list_dir: { required: ['DirectoryPath'], fields: { ...metadata, DirectoryPath: text } },
   find_by_name: {
     required: ['SearchDirectory', 'Pattern'],
@@ -85,6 +89,16 @@ const schemas: Record<string, { required: readonly string[]; fields: Record<stri
       Append: boolean,
     },
   },
+  write_file: {
+    required: ['Path', 'Content'],
+    fields: {
+      ...metadata,
+      Path: text,
+      Content: text,
+      Overwrite: boolean,
+      Append: boolean,
+    },
+  },
   replace_file_content: {
     required: ['TargetFile', 'TargetContent', 'ReplacementContent'],
     fields: {
@@ -106,6 +120,15 @@ const schemas: Record<string, { required: readonly string[]; fields: Record<stri
       ReplacementChunks: chunks,
       Description: text,
       Instruction: text,
+    },
+  },
+  edit_file: {
+    required: ['Path', 'Target', 'Replacement'],
+    fields: {
+      ...metadata,
+      Path: text,
+      Target: text,
+      Replacement: text,
     },
   },
 };

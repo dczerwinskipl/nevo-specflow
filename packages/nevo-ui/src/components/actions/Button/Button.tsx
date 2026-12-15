@@ -4,6 +4,7 @@ import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
 import {
   actionVariantClasses,
   fastColorTransitionClassName,
+  hitAreaClassName,
 } from '../../../design-system/interactionRecipes';
 import { cn } from '../../../lib';
 import { Icon, type IconGlyph } from '../../foundations/Icon';
@@ -19,7 +20,8 @@ export const buttonVariants = tv({
     },
     size: {
       // One line equals the control height exactly: min height minus border and label line, split evenly.
-      sm: 'min-h-control-height-compact gap-1.5 rounded-control px-control-padding-compact py-[calc((var(--spacing-control-height-compact)_-_2px_-_var(--text-label-sm--line-height))/2)]',
+      // The compact height is below the touch target: the hit area reaches it, the visual stays.
+      sm: `${hitAreaClassName} min-h-control-height-compact gap-1.5 rounded-control px-control-padding-compact py-[calc((var(--spacing-control-height-compact)_-_2px_-_var(--text-label-sm--line-height))/2)]`,
       md: 'min-h-control-height-default gap-2 rounded-control px-control-padding-default py-[calc((var(--spacing-control-height-default)_-_2px_-_var(--text-label-md--line-height))/2)]',
     },
     width: {

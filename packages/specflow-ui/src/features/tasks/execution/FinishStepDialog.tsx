@@ -20,16 +20,18 @@ import {
   TextArea,
   Typography,
 } from '@nevo/ui';
+import { TASK_STATUS_REASON_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import {
   closableInFinishDialog,
   FinishTasksOpenNote,
   stillOpenAfterFinish,
 } from './FinishTasksOpen';
-import { GateList, type GateAction } from './GateList';
+import { GateList, type GateAction, type GateTaskLink } from './GateList';
 import { transitionLabel } from './presentation';
 import { workflowRefusalOf } from './refusal';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
+import { TextAction } from '../../../shared/actions';
 
 type Finish = NonNullable<WorkflowActionProjection['actions']['finish']>;
 export type FinishTransition = Finish['transitions'][number];
@@ -53,6 +55,41 @@ export interface ArtifactOption {
 export const attemptKeyOf = (finish: Pick<Finish, 'step' | 'attempt'>) =>
   `${finish.step}#${finish.attempt}`;
 
+/**
+ * A gate as a finish that cancels `droppedDrafts` leaves it: an unmet `drafts` gate without those
+ * drafts (the Engine judges only the drafts the finish keeps), met once none is left. A `drafts`
+ * gate is unmet only through its failing drafts; any other gate is returned as it is (a `notes`
+ * gate included: the Engine judges it on the notes as the finish leaves them, and refuses the
+ * finish when a cancelled draft leaves an open note about the whole Specification).
+ */
+export function gateAfterFinish(gate: GateStatus, droppedDrafts: readonly string[]): GateStatus {
+  if (gate.type !== 'document') {
+    return gate;
+  }
+
+  const failing = gate.drafts ?? [];
+  if (gate.status !== 'unsatisfied' || gate.scope.kind !== 'drafts' || failing.length === 0) {
+    return gate;
+  }
+
+  const kept = failing.filter((entry) => !droppedDrafts.includes(entry.taskId));
+  if (kept.length === failing.length) {
+    return gate;
+  }
+
+  const {
+    reason: _reason,
+    drafts: _drafts,
+    documentId: _documentId,
+    missingSections: _missing,
+    ...facts
+  } = gate;
+
+  return kept.length === 0
+    ? { ...facts, status: 'satisfied' }
+    : { ...facts, status: 'unsatisfied', reason: kept[0]!.reason, drafts: kept };
+}
+
 export interface FinishStepDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -65,11 +102,19 @@ export interface FinishStepDialogProps {
   readonly artifactOptions: readonly ArtifactOption[];
   readonly gateActionFor?: (gate: GateStatus) => GateAction | undefined;
   readonly gateDocument?: (gate: GateStatus) => string | undefined;
+  /** Opens a draft Task an unmet `drafts` gate names (the draft is kept, as for a gate action). */
+  readonly gateTask?: GateTaskLink;
   /** The step produces Tasks: its own earlier drafts are listed; Tasks made by hand stay. */
   readonly producesTasks: boolean;
   readonly pending: boolean;
   readonly error: unknown;
   readonly onSubmit: () => void;
+  /**
+   * The chosen artifacts that are uncommitted files (ADR 0029): Finish warns, never refuses, and
+   * never commits them; `onCommitFirst` opens the Commit panel (the draft is kept).
+   */
+  readonly uncommitted?: readonly string[];
+  readonly onCommitFirst?: () => void;
 }
 
 /**
@@ -90,10 +135,13 @@ export function FinishStepDialog({
   artifactOptions,
   gateActionFor,
   gateDocument,
+  gateTask,
   producesTasks,
   pending,
   error,
   onSubmit,
+  uncommitted = [],
+  onCommitFirst,
 }: FinishStepDialogProps) {
   const { t } = useTranslation();
   const formId = useId();
@@ -104,20 +152,30 @@ export function FinishStepDialog({
   const focusArtifactPicker = useRef(false);
   const selected = finish.transitions.find((transition) => transition.id === draft.transitionId);
   const feedbackRequired = selected?.feedback === 'required';
-  const feedbackMissing = feedbackRequired && draft.feedback.trim() === '';
-  const gates = selected?.gates ?? [];
+  const feedbackLength = draft.feedback.trim().length;
+  const feedbackMissing = feedbackRequired && feedbackLength === 0;
+  const feedbackTooLong = feedbackLength > TASK_STATUS_REASON_MAX_LENGTH;
+  // The gates as this finish leaves them: a `drafts` gate no longer waits for the drafts the owner
+  // unticked, since the finish cancels them and the Engine does not judge them.
+  const gates = (selected?.gates ?? []).map((gate) => gateAfterFinish(gate, draft.droppedDrafts));
   const gatesUnmet = gates.some((gate) => gate.status === 'unsatisfied');
   // The Engine says whether the result can be taken now; the gates are shown, not re-evaluated. A
   // result waiting for open Tasks that this finish closes itself (its unticked drafts) is taken
   // once no Task stays open after them and its gates hold (open Tasks win over gates in the
-  // projection, so a gate is only checked here); the Engine still decides.
+  // projection, so a gate is only checked here); a result waiting only for its gates is taken once
+  // they hold without the unticked drafts. The Engine still decides: a refusal is shown.
   const unavailable = selected?.unavailable;
   const closedHere =
     selected !== undefined &&
     closableInFinishDialog(selected) &&
     stillOpenAfterFinish(selected, draft.droppedDrafts).length === 0 &&
     !gatesUnmet;
-  const blocked = !selected || feedbackMissing || (unavailable !== undefined && !closedHere);
+  const gatesMetHere = unavailable === 'gate-unsatisfied' && !gatesUnmet;
+  const blocked =
+    !selected ||
+    feedbackMissing ||
+    feedbackTooLong ||
+    (unavailable !== undefined && !closedHere && !gatesMetHere);
   // Why Finish is disabled, next to it: the detail stays where the form shows it.
   const blockedReason = (() => {
     if (!selected) {
@@ -126,6 +184,13 @@ export function FinishStepDialog({
 
     if (feedbackMissing) {
       return t('workflowExecution.finish.blocked.feedback');
+    }
+
+    if (feedbackTooLong) {
+      return t('workflowExecution.finish.feedbackTooLong', {
+        max: TASK_STATUS_REASON_MAX_LENGTH,
+        current: feedbackLength,
+      });
     }
 
     if (gatesUnmet) {
@@ -234,6 +299,7 @@ export function FinishStepDialog({
                   })}
                   actionFor={gateActionFor}
                   {...(gateDocument ? { documentFor: gateDocument } : {})}
+                  {...(gateTask ? { taskLink: gateTask } : {})}
                 />
                 {gatesUnmet ? (
                   <Typography as="p" variant="body-sm" className="text-content-secondary">
@@ -254,7 +320,7 @@ export function FinishStepDialog({
                 {t('workflowExecution.finish.documentChangePending')}
               </Typography>
             ) : null}
-            <Field invalid={feedbackMissing}>
+            <Field invalid={feedbackMissing || feedbackTooLong}>
               <Field.Label>
                 {feedbackRequired
                   ? t('workflowExecution.finish.feedbackRequired')
@@ -270,6 +336,13 @@ export function FinishStepDialog({
               {feedbackMissing ? (
                 <Field.Error role="alert">
                   {t('workflowExecution.finish.feedbackNeeded')}
+                </Field.Error>
+              ) : feedbackTooLong ? (
+                <Field.Error role="alert">
+                  {t('workflowExecution.finish.feedbackTooLong', {
+                    max: TASK_STATUS_REASON_MAX_LENGTH,
+                    current: feedbackLength,
+                  })}
                 </Field.Error>
               ) : (
                 <Field.Description>{t('workflowExecution.finish.feedbackHint')}</Field.Description>
@@ -321,6 +394,22 @@ export function FinishStepDialog({
                   {t('workflowExecution.finish.artifactsHint')}
                 </Typography>
               )}
+              {uncommitted.length > 0 ? (
+                <InlineNote tone="attention" data-finish-uncommitted="">
+                  {t('git.finish.uncommitted', {
+                    count: uncommitted.length,
+                    names: uncommitted
+                      .map((path) => path.slice(path.lastIndexOf('/') + 1))
+                      .join(', '),
+                  })}
+                  {onCommitFirst ? (
+                    <>
+                      {' '}
+                      <TextAction onClick={onCommitFirst}>{t('git.finish.commitFirst')}</TextAction>
+                    </>
+                  ) : null}
+                </InlineNote>
+              ) : null}
               {remaining.length > 0 ? (
                 <Combobox
                   inputRef={(node) => {

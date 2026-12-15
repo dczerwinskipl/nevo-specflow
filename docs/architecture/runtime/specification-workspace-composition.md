@@ -41,8 +41,12 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
 - Unknown valid Specifications return 404 `specification_not_found`; unavailable canonical
   checkout, manifest, registry or source returns 503 `specification_source_unavailable`.
   The latter cannot distinguish an outage from an unconfigured source. No mock data is substituted.
-- Section states are `available`, `unavailable` (reason `not_implemented` or
-  `source_unavailable`) and `forbidden`. An available empty list means **no items**, not
+- Section states are `available`, `unavailable` (reason `not_implemented`, `source_unavailable`, or
+  `source_busy` while another writer holds the project control lock longer than a read waits, so a
+  retry soon can succeed, or `source_recovery` while the lock is held by a process nothing proves
+  stopped, or is corrupt, so only an operator's recovery helps) and `forbidden`. The Task and Task
+  list reads answer the same lock with 503 `specification_source_unavailable` and the code
+  `CONTROL_LOCK_RECOVERY_REQUIRED`, and the Specs list marks the row `unreadable: recovery`. An available empty list means **no items**, not
   missing integration. An independent read failure degrades only its own section.
 - Repository and changes are explicitly `unavailable/not_implemented` until their owner exposes
   a verified projection. Do not fabricate repository state from manifest data.
@@ -80,13 +84,56 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   compact-group totals, and a `stuck` explanation of blocking Tasks only when appropriate.
   `preparationState` is `empty` without Tasks, `preparing` if any Task is draft, otherwise
   `prepared`; when the Tasks source cannot be read, it stays `empty`.
+- `activeWorks` lists the Tasks' open attempts (an agent's or a person's) and the agent results
+  that wait for the owner, one per Task, from the same Engine reading as the Tasks attention: an
+  attempt whose result waits is listed exactly when its Task has the `awaiting-confirmation` item; an active agent
+  attempt is `working`, `stopping`, `outcome-unknown` or `interrupted` by agent step
+  execution's reading of its current Turn (its journal, execution claim and Session; a proposed
+  result being applied is still working; a process SpecFlow cannot tell has ended is
+  `outcome-unknown`, never said to have stopped; ended without a result or never started is
+  interrupted), and each interrupted or unknown one adds its Task's `attempt-interrupted` or
+  `attempt-outcome-unknown` attention item unless the Engine already has an item on that Task.
+  An active attempt a person works on themself (started in person, or taken over from the agent)
+  is `owner-working` since the attempt started, with the person's actor id instead of an agent and
+  no Session: active work that needs no one (`needsOwner` false) and adds no attention item.
+  The Specification's own active agent attempt (its run at a step an agent works on) is read the
+  same way and adds a `specification` item with the same codes, unless the Engine already has a
+  Specification item for that step; the Turn it reads must be of the same step and attempt. The
+  Specifications list row reads these same items, so the row and the Overview agree. The workspace composition then makes a working attempt whose Session has the Sessions
+  section's `session-input` item `waiting-for-owner`, and orders them: `needsOwner` first, then
+  the most recent `activityAt`, then Task id. So an entry that needs the owner always has its
+  Requires attention item, and the reverse. Each entry carries the step id and title, the attempt,
+  the agent as the attempt recorded it (provider, model, their titles, the effort) and the
+  attempt's Session; a Session the caller may not view is not linked (and not said to wait). Turns
+  are read per Task, in parallel (checkout-scoped claims, up to the project's concurrent agents);
+  a person's attempt is not listed.
+- `recentResults` (`{ items, hasMore }`, at most **10** items) lists the newest completed results
+  of the Specification and every readable Task, composed by the Engine's record rule
+  (`recentResultsOf`) from the runs the same Engine reading already holds: no other store read, so
+  Last completed never disagrees with the rest of the section. An item is an attempt of a work
+  step that ended with a transition whose confirmation is absent, `confirmed` or `rejected`;
+  pending confirmations (a NOW row), wait-step attempts, `returned`, `abandoned` and
+  `taken-over` attempts and owner returns are not items. Order: `at` (the decision time when a
+  confirmation was decided, else the attempt's end) descending; ties: the Specification before
+  Tasks, then Task id ascending, then the run's `sequence` descending. Each item carries its
+  subject, step, attempt and sequence, the transition (id, label, recorded `result`; no tone),
+  its target (the step with its title or the end; for a rejection, the attempt's own step), the
+  decided confirmation, the actor (agent as recorded, or the person's actor id), the agent
+  attempt's Session and `hasFeedback`. While the pinned definition is missing or changed, titles
+  are step ids, the transition has no label and the target comes from the run's next record.
+  A Session the caller may not view is dropped from its item; the item stays.
+- The workspace makes **one** Engine reading per request whatever the Task count; the Overview's
+  10 s refresh therefore reads the Specification snapshot once for the workspace (plus once for
+  the Specification's workflow actions), and recent results add Runtime work but no snapshot
+  read. A Runtime test guards the one reading.
 - A busy lock or unreadable Task execution degrades only the Tasks section. Full Task reads,
   documents and revision/lease protocols live in their respective feature operations.
 
 ## Sessions, capability and attention
 
-- Session contribution consists of non-archived associated Sessions, newest-created first, at
-  most **100** records; `hasMore` indicates additional rows. The full archive-aware list is
+- Session contribution consists of non-archived associated Sessions, most recent activity first
+  (`lastActivityAt`, ties newest-created first; [activity order](../ai/session-association-and-list.md#activity-order)),
+  at most **100** records; `hasMore` indicates additional rows. The full archive-aware list is
   `GET /api/sessions?specId=...`.
 - Effective provider readiness maps to Workspace status:
   `busy -> active`, `requiresAttention -> attention`, `ready -> quiet`,
@@ -109,8 +156,8 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
 - Activity is a bounded **partial** history, newest first, at most **50** after per-Session
   authorization. Current events are `specification_created` (valid manifest date only,
   stable id `specification-created`, sorted at UTC start of day) and `session_started`
-  (associated, visible and non-archived; id `session-started.<sessionId>`, title and creation
-  time, Session provenance). Same-day Session events sort before Specification creation.
+  (associated, visible and non-archived, the **100** newest by creation whatever their activity;
+  id `session-started.<sessionId>`, title and creation time, Session provenance). Same-day Session events sort before Specification creation.
   When Sessions are unavailable, the Specification creation event remains; demo may be empty.
 - An event's `event` code is localizable and its text is fallback; absent code means source
   text is displayed as delivered. Event time may be an ISO instant or `YYYY-MM-DD` date.

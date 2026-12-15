@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import type {
   SessionChange,
   TelemetrySnapshot,
-  TelemetryTokenUsage,
   TelemetryMoneyUsage,
   TelemetryReading,
   TelemetryContextUsage,
@@ -12,8 +11,16 @@ import type {
 import type { StoreDatabase } from './database';
 import type { StoredSession, StoredTurn, DriverFact } from './protocol';
 import { fail, stable } from './encoding';
+import { createProviderLimits } from './provider-limits';
+import {
+  normalizeTokenUsage,
+  usageSemantics,
+  type NativeTokens,
+  type UsageSemantics,
+} from '../providers/usage';
 
-type Tokens = Omit<TelemetryTokenUsage, 'coverage' | 'relationships'>;
+/** Stored counters keep the provider's native meaning; `read` normalizes them. */
+type Tokens = NativeTokens;
 type Money = Omit<TelemetryMoneyUsage, 'coverage'>;
 type Measurement = Extract<DriverFact, { kind: 'measurement' }>;
 interface TurnLedger {
@@ -27,6 +34,10 @@ interface TurnLedger {
   costIncomplete?: boolean;
   costAt?: string;
   costBasis?: 'delta' | 'turn-total' | 'session-cumulative';
+  /** Started and not yet settled (terminal or unknown): its usage and cost are still awaited. */
+  running?: boolean;
+  /** An empty Turn total (a reopened round) left the earlier cost short until a new cost sample. */
+  costAwaited?: boolean;
 }
 interface Ledger {
   baselineReady?: boolean;
@@ -36,6 +47,10 @@ interface Ledger {
   observedCost: number;
   incompleteUsage: number;
   incompleteCost: number;
+  /** Running Turns, and those of them with usage (cost) so far; absent in older ledgers. */
+  runningTurns?: number;
+  runningUsage?: number;
+  runningCost?: number;
   usage: Tokens;
   usageDimensions: Partial<Record<keyof Tokens, number>>;
   cost?: Money;
@@ -45,10 +60,8 @@ interface Ledger {
   latest?: TurnLedger;
   context?: TelemetryReading<TelemetryContextUsage>;
   contextScope?: string;
-  limits?: TelemetryReading<TelemetryLimitsUsage>;
-  limitsScope?: string;
-  limitsGeneration?: string;
-  limitWindowTimes?: Record<string, string>;
+  /** This Session's last limits refresh failed at; a later account observation supersedes it. */
+  limitsRefreshFailedAt?: string;
   observationFence?: { scope: string; generation: string };
   refresh: TelemetrySnapshot['refresh'];
   refreshOwner?: string;
@@ -60,11 +73,6 @@ const tokenKeys = [
   'cacheWriteTokens',
   'reasoningTokens',
 ] as const;
-const relationships = {
-  cacheReadToInput: 'unknown',
-  cacheWriteToInput: 'unknown',
-  reasoningToOutput: 'unknown',
-} as const;
 const scale = 1_000_000_000_000n;
 const PUBLICATION_WINDOW_MS = 500;
 const PUBLICATION_BATCH_SIZE = 32;
@@ -101,6 +109,15 @@ function sameMoney(a: Money, b: Money) {
   return a.currency === b.currency && a.basis === b.basis && a.meaning === b.meaning;
 }
 
+/** One Turn's native counters: each observed counter was observed in that single Turn. */
+function turnUsage(native: Tokens, semantics: UsageSemantics) {
+  const dimensions = Object.fromEntries(
+    tokenKeys.filter((key) => native[key] !== undefined).map((key) => [key, 1]),
+  );
+
+  return normalizeTokenUsage(native, { dimensions, observedTurns: 1 }, semantics);
+}
+
 function unavailable(
   reason: TelemetryReading<never>['reason'] = 'NOT_OBSERVED',
 ): TelemetryReading<never> {
@@ -118,6 +135,7 @@ export function createSessionTelemetry(
   },
 ) {
   const { get, all, run, now, emit } = deps;
+  const sharedLimits = createProviderLimits({ get, all, run, now });
   const readJson = <T>(sql: string, ...args: string[]): T | undefined => {
     const row = get(sql, ...args);
 
@@ -165,18 +183,47 @@ export function createSessionTelemetry(
 
   function nextPublicationAt(): number | undefined {
     const row = get('SELECT due FROM telemetry_publications ORDER BY due,session LIMIT 1');
+    const due = row ? Number(row.due) : undefined;
+    const expiry = sharedLimits.nextExpiry();
 
-    return row ? Number(row.due) : undefined;
+    return due === undefined || expiry === undefined ? (due ?? expiry) : Math.min(due, expiry);
+  }
+
+  /**
+   * Account limits changed (or turned stale) for every Session that may project them: those bound
+   * to the account and those not bound to any account yet, which project the provider's current
+   * account. Archived Sessions are skipped: they show the current reading when opened. Each gets a
+   * deferred publication; authorization stays with each Session's read.
+   */
+  function invalidateLimits(provider: string, account: string) {
+    const due = Date.parse(now()) + PUBLICATION_WINDOW_MS;
+    const sessions = all(
+      'SELECT s.id FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.provider=? AND s.archived_at IS NULL AND (c.scope IS NULL OR c.scope=?)',
+      provider,
+      account,
+    );
+    for (const row of sessions) {
+      run('INSERT OR IGNORE INTO telemetry_publications VALUES(?,?)', String(row.id), due);
+    }
+
+    if (sessions.length) {
+      deps.schedulePublication(due);
+    }
   }
 
   function publishDue(nowMs: number) {
+    for (const { provider, account } of sharedLimits.takeExpired(nowMs)) {
+      invalidateLimits(provider, account);
+    }
+
     for (const row of all(
       'SELECT session FROM telemetry_publications WHERE due<=? ORDER BY due,session LIMIT ?',
       nowMs,
       PUBLICATION_BATCH_SIZE,
     )) {
       const sid = String(row.session);
-      publish(deps.session(sid), load(sid).revision);
+      // Every publication is a new revision: shared account limits change without a ledger write.
+      save(deps.session(sid), load(sid));
     }
   }
 
@@ -202,6 +249,11 @@ export function createSessionTelemetry(
       data.totalTurns = safe(data.totalTurns + 1);
     }
 
+    const running = (turn: TurnLedger | undefined, metric?: 'usage' | 'cost') =>
+      Number(!!turn?.running && (!metric || !!turn[metric]));
+    data.runningTurns = (data.runningTurns ?? 0) + running(next) - running(old);
+    data.runningUsage = (data.runningUsage ?? 0) + running(next, 'usage') - running(old, 'usage');
+    data.runningCost = (data.runningCost ?? 0) + running(next, 'cost') - running(old, 'cost');
     data.observedUsage += Number(!!next.usage) - Number(!!old?.usage);
     data.incompleteUsage += Number(!!next.usageIncomplete) - Number(!!old?.usageIncomplete);
     data.usageDimensions ??= {};
@@ -256,7 +308,7 @@ export function createSessionTelemetry(
   }
 
   function start(s: StoredSession, t: StoredTurn) {
-    update(s, ledger(t));
+    update(s, { ...ledger(t), running: true });
     const data = load(s.snapshot.session.sessionId);
     if (data.context?.value) {
       data.context = unavailable('NOT_OBSERVED');
@@ -288,7 +340,14 @@ export function createSessionTelemetry(
         t.invocationId,
         name,
       ) ?? {};
-    const aggregate = basis(f.basis);
+    // A Turn total is the Turn's complete current state: a counter it omits is no longer known.
+    const aggregate = f.basis === 'turn-total' ? {} : basis(f.basis);
+    // An empty Turn total announces more work (a reopened round): the cost so far is short of the
+    // Turn's cost until the Turn reports cost again.
+    if (f.basis === 'turn-total' && !Object.keys(f.counters).length && old.cost) {
+      old.costAwaited = true;
+    }
+
     const sid = s.snapshot.session.sessionId;
     const baseline =
       f.basis === 'session-cumulative'
@@ -298,6 +357,17 @@ export function createSessionTelemetry(
             'usage',
           )
         : undefined;
+
+    if (f.basis === 'session-cumulative') {
+      // A counter an earlier sample reported and this one omits is unknown from here on: its
+      // earlier difference is no longer this Turn's value, and the new baseline lacks it.
+      for (const key of Object.keys({ ...baseline, ...aggregate }) as (keyof Counters)[]) {
+        if (f.counters[key] === undefined) {
+          delete aggregate[key];
+          old.usageIncomplete = true;
+        }
+      }
+    }
 
     for (const key of Object.keys(f.counters) as (keyof Counters)[]) {
       const value = f.counters[key];
@@ -362,61 +432,25 @@ export function createSessionTelemetry(
       old.usageAt = now();
     } else {
       delete t.summary.usage;
+      delete old.usage;
     }
 
     update(s, old, true);
   }
 
+  /** A native push updates only its windows; a full read snapshot also drops absent older ones. */
   function limitsObservation(
-    data: Ledger,
+    s: StoredSession,
     fact: Extract<Measurement, { metric: 'limits' }>,
     observedAt: string,
-    scope?: string,
-    generation?: string,
+    account: string,
   ) {
-    const windows = new Map<
-      string,
-      { window: TelemetryLimitsUsage['windows'][number]; at: string }
-    >();
-    const previous = data.limits;
+    const provider = s.snapshot.session.providerId;
     if (
-      fact.windowUpdate &&
-      scope !== undefined &&
-      data.limitsScope === scope &&
-      data.limitsGeneration === generation &&
-      previous?.value &&
-      previous.observedAt
+      sharedLimits.observe(provider, account, fact.value.windows, observedAt, !fact.windowUpdate)
     ) {
-      for (const window of previous.value.windows) {
-        windows.set(window.windowId, {
-          window,
-          at: data.limitWindowTimes?.[window.windowId] ?? previous.observedAt,
-        });
-      }
+      invalidateLimits(provider, account);
     }
-
-    for (const window of fact.value.windows) {
-      windows.set(window.windowId, { window, at: observedAt });
-    }
-
-    if (windows.size > 16) {
-      fail('SESSION_PAYLOAD_TOO_LARGE', 'Too many telemetry limit windows.');
-    }
-
-    const oldest = [...windows.values()].map((item) => item.at).sort()[0] ?? observedAt;
-    const staleAt = new Date(Date.parse(oldest) + 60_000).toISOString();
-    data.limits = {
-      status: 'available',
-      freshness: staleAt <= now() ? 'stale' : 'fresh',
-      observedAt: oldest,
-      staleAt,
-      source: 'provider-reported',
-      refreshable: false,
-      value: { windows: [...windows.values()].map((item) => item.window) },
-    };
-    data.limitWindowTimes = Object.fromEntries([...windows].map(([id, item]) => [id, item.at]));
-    data.limitsScope = scope;
-    data.limitsGeneration = generation;
   }
 
   function measurement(s: StoredSession, t: StoredTurn, f: Measurement) {
@@ -464,31 +498,28 @@ export function createSessionTelemetry(
         return;
       }
 
-      const reading = {
-        status: 'available' as const,
-        freshness: 'fresh' as const,
-        observedAt: now(),
-        source: 'provider-reported' as const,
+      if (f.metric === 'limits') {
+        // Limits belong to the account the native invocation is bound to.
+        if (typeof scope === 'string' && scope) {
+          limitsObservation(s, f, now(), scope);
+        }
+
+        return;
+      }
+
+      const observedAt = now();
+      // A native occupancy gauge is an observation, not a perpetual claim
+      // that the external context remains unchanged after EOF or Runtime exit.
+      data.context = {
+        status: 'available',
+        freshness: 'fresh',
+        observedAt,
+        staleAt: new Date(Date.parse(observedAt) + 60_000).toISOString(),
+        source: 'provider-reported',
         refreshable: false,
         value: f.value,
       };
-      if (f.metric === 'context') {
-        // A native occupancy gauge is an observation, not a perpetual claim
-        // that the external context remains unchanged after EOF or Runtime exit.
-        data.context = {
-          ...reading,
-          staleAt: new Date(Date.parse(reading.observedAt) + 60_000).toISOString(),
-        } as TelemetryReading<TelemetryContextUsage>;
-        data.contextScope = typeof scope === 'string' ? scope : undefined;
-      } else {
-        limitsObservation(
-          data,
-          f,
-          reading.observedAt,
-          typeof scope === 'string' ? scope : undefined,
-        );
-      }
-
+      data.contextScope = typeof scope === 'string' ? scope : undefined;
       save(s, data, true);
 
       return;
@@ -502,6 +533,7 @@ export function createSessionTelemetry(
     }
 
     next.costBasis = f.basis;
+    delete next.costAwaited;
     if (f.basis !== 'session-cumulative') {
       // An intervening noncumulative Turn supplies no continuation baseline.
       // Reusing an older native total could count that Turn a second time.
@@ -564,9 +596,12 @@ export function createSessionTelemetry(
   ): Omit<TelemetrySnapshot, 'accessRevision'> {
     const data = load(s.snapshot.session.sessionId);
     const ready = data.baselineReady === true;
-    const coverage = (observed: number, incomplete: number) => ({
-      complete: ready && !incomplete && observed === data.totalTurns,
+    // Running Turns are awaited (pending), whatever they reported so far; settled Turns are
+    // observed when they reported and missing otherwise.
+    const coverage = (observed: number, pending: number, incomplete: number) => ({
+      complete: ready && !incomplete && observed + pending === data.totalTurns,
       observedTurns: observed,
+      pendingTurns: pending,
       totalTurns: data.totalTurns,
     });
     const reading = <T>(
@@ -587,17 +622,31 @@ export function createSessionTelemetry(
             ...(!complete ? { reason: 'BASELINE_MISSING' as const } : {}),
           };
     const missingDimensions = Object.values(data.usageDimensions).some(
-      (count) => count > 0 && count !== data.totalTurns,
+      (count) => count > 0 && count !== data.observedUsage,
+    );
+    const semantics = usageSemantics(s.snapshot.session.providerId);
+    const sessionUsage = normalizeTokenUsage(
+      data.usage,
+      { dimensions: data.usageDimensions, observedTurns: data.observedUsage },
+      semantics,
     );
     const usageCoverage = coverage(
-      data.observedUsage,
-      data.incompleteUsage + Number(missingDimensions),
+      data.observedUsage - (data.runningUsage ?? 0),
+      data.runningTurns ?? 0,
+      data.incompleteUsage + Number(missingDimensions) + Number(sessionUsage.incomplete),
     );
     const costCoverage = coverage(
-      data.observedCost,
+      data.observedCost - (data.runningCost ?? 0),
+      data.runningTurns ?? 0,
       data.incompleteCost + Number(data.incompatibleCost),
     );
     const latest = data.latest;
+    const latestUsage = latest?.usage && turnUsage(latest.usage, semantics);
+    const latestUsageComplete = !latest?.usageIncomplete && !latestUsage?.incomplete;
+    // The latest Turn may still be running: what it reported so far is awaited, not final.
+    const turnCoverage = latest?.running
+      ? { observedTurns: 0, pendingTurns: 1, totalTurns: 1 }
+      : { observedTurns: 1, pendingTurns: 0, totalTurns: 1 };
     const projectGauge = <T>(value: TelemetryReading<T> | undefined): TelemetryReading<T> => {
       if (!value) {
         return unavailable('NOT_SUPPORTED');
@@ -613,7 +662,7 @@ export function createSessionTelemetry(
       usage: {
         session: reading(
           ready && data.observedUsage
-            ? { ...data.usage, relationships, coverage: usageCoverage }
+            ? { ...sessionUsage.usage, coverage: usageCoverage }
             : undefined,
           usageCoverage.complete,
           'runtime-aggregate',
@@ -624,18 +673,16 @@ export function createSessionTelemetry(
               turn: {
                 turnId: latest.turnId,
                 reading: reading(
-                  latest.usage
+                  latestUsage
                     ? {
-                        ...latest.usage,
-                        relationships,
+                        ...latestUsage.usage,
                         coverage: {
-                          complete: !latest.usageIncomplete,
-                          observedTurns: 1,
-                          totalTurns: 1,
+                          complete: latestUsageComplete,
+                          ...turnCoverage,
                         },
                       }
                     : undefined,
-                  !latest.usageIncomplete,
+                  latestUsageComplete,
                   'provider-reported',
                   latest.usageAt,
                 ),
@@ -660,8 +707,7 @@ export function createSessionTelemetry(
                         ...latest.cost,
                         coverage: {
                           complete: !latest.costIncomplete,
-                          observedTurns: 1,
-                          totalTurns: 1,
+                          ...turnCoverage,
                         },
                       }
                     : undefined,
@@ -677,12 +723,57 @@ export function createSessionTelemetry(
         expectedScope === undefined || data.contextScope !== expectedScope
           ? unavailable('NOT_OBSERVED')
           : projectGauge(data.context),
-      limits:
-        expectedScope === undefined || data.limitsScope !== expectedScope
-          ? unavailable('NOT_OBSERVED')
-          : projectGauge(data.limits),
+      limits: limitsReading(s, data, expectedScope),
       refresh: data.refresh,
     };
+  }
+
+  /**
+   * A Session reads the shared limits of the provider's current account (`expectedScope`), unless
+   * it is bound to another account: then it has none, never the other account's windows.
+   */
+  function limitsReading(
+    s: StoredSession,
+    data: Ledger,
+    expectedScope: string | undefined,
+  ): TelemetryReading<TelemetryLimitsUsage> {
+    const bound = get(
+      'SELECT scope FROM provider_contexts WHERE session=?',
+      s.snapshot.session.sessionId,
+    )?.scope;
+    if (!expectedScope || (bound !== undefined && bound !== expectedScope)) {
+      return unavailable('NOT_OBSERVED');
+    }
+
+    return accountLimits(s.snapshot.session.providerId, expectedScope, data.limitsRefreshFailedAt);
+  }
+
+  /**
+   * The shared limits of an account as one reading, for a Session or without one (the agent
+   * picker). `sessionFailedAt`: the Session's own explicit refresh failed then.
+   */
+  function accountLimits(
+    provider: string,
+    account: string,
+    sessionFailedAt?: string,
+  ): TelemetryReading<TelemetryLimitsUsage> {
+    const shared = sharedLimits.read(provider, account);
+    // This Session's explicit refresh, or the account's automatic one, whichever failed last.
+    const failures = [sessionFailedAt, sharedLimits.failedAt(provider, account)].filter(
+      (value): value is string => value !== undefined,
+    );
+    const failedAt = failures.sort().at(-1);
+    if (!shared) {
+      return failedAt ? unavailable('REFRESH_FAILED') : unavailable('NOT_OBSERVED');
+    }
+
+    const { latestAt, ...reading } = shared;
+
+    // A failed refresh explains a stale reading only: a fresh shared reading stays
+    // fresh, and any later account observation supersedes the failure.
+    return reading.freshness === 'stale' && failedAt && latestAt <= failedAt
+      ? { ...reading, reason: 'REFRESH_FAILED' }
+      : reading;
   }
 
   function migrate(): { done: boolean } {
@@ -791,6 +882,7 @@ export function createSessionTelemetry(
     return { done: false };
   }
 
+  /** Settles a Turn's telemetry once it is terminal or unknown: nothing more is awaited. */
   function terminal(s: StoredSession, t: StoredTurn) {
     const sid = s.snapshot.session.sessionId;
     for (const metric of ['usage', 'cost']) {
@@ -807,6 +899,44 @@ export function createSessionTelemetry(
           metric + '-turn',
         );
       }
+    }
+
+    // A settled Turn awaits nothing: usage or cost it never reported is missing from now on. An
+    // unknown Turn may have consumed more than it reported: what it reported is a lower bound.
+    // So may a Turn that did not complete: a session-cumulative total is only a running sample,
+    // and without the completed Turn nothing guarantees it was the final one (a Codex Turn
+    // interrupted after an interim total, a reopened Claude round that never reached its result).
+    const settled = readJson<TurnLedger>(
+      'SELECT data FROM telemetry_turns WHERE turn=?',
+      t.summary.turnId,
+    );
+    const unknown = t.summary.state === 'unknown';
+    const unfinished =
+      unknown || (t.summary.state === 'terminal' && t.summary.outcome !== 'completed');
+    if (settled && (settled.running || unknown)) {
+      delete settled.running;
+      if (unknown) {
+        settled.usageIncomplete = true;
+        settled.costIncomplete = true;
+      } else if (unfinished) {
+        const bases = all('SELECT basis FROM usage_basis WHERE invocation=?', t.invocationId).map(
+          (row) => String(row.basis),
+        );
+        if (bases.length && bases.every((basis) => basis === 'session-cumulative')) {
+          settled.usageIncomplete = true;
+        }
+
+        if (settled.costBasis === 'session-cumulative') {
+          settled.costIncomplete = true;
+        }
+      }
+
+      if (settled.costAwaited) {
+        delete settled.costAwaited;
+        settled.costIncomplete = true;
+      }
+
+      update(s, settled, true); // published once, below
     }
 
     // Measurements are already durable before terminal publication, in this transaction path.
@@ -841,75 +971,91 @@ export function createSessionTelemetry(
 
     data.refresh = { state, groups: state === 'idle' ? [] : groups };
     data.refreshOwner = deps.owner;
+    if (state === 'queued' && groups.includes('limits')) {
+      delete data.limitsRefreshFailedAt; // A failure describes this Session's previous refresh.
+    }
+
     if (failed) {
-      for (const group of groups) {
-        if (group === 'context' || group === 'limits') {
-          const value = data[group];
-          if (group === 'context') {
-            data.context = {
-              ...(data.context ?? unavailable()),
-              freshness: value?.value ? 'stale' : 'unknown',
-              reason: 'REFRESH_FAILED',
-            };
-          } else {
-            data.limits = {
-              ...(data.limits ?? unavailable()),
-              freshness: value?.value ? 'stale' : 'unknown',
-              reason: 'REFRESH_FAILED',
-            };
-          }
-        }
+      if (groups.includes('context')) {
+        data.context = {
+          ...(data.context ?? unavailable()),
+          freshness: data.context?.value ? 'stale' : 'unknown',
+          reason: 'REFRESH_FAILED',
+        };
+      }
+
+      if (groups.includes('limits')) {
+        data.limitsRefreshFailedAt = now();
       }
     }
 
     save(s, data);
   }
 
-  function observations(
-    s: StoredSession,
+  /**
+   * The Sessions that may project an account's limits (the fan-out set of
+   * {@link invalidateLimits}), as a SQL condition on `s`. An automatic refresh runs only for an
+   * account that has one.
+   */
+  const LIMITS_VIEWERS =
+    'FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.provider=? AND s.archived_at IS NULL AND (c.scope IS NULL OR c.scope=?)';
+
+  /**
+   * What an automatic refresh of the account is planned from; nothing is written. `active`: one
+   * of its Sessions is open in a telemetry view (`watched`) or runs a Turn.
+   */
+  function limitsRefreshPlan(provider: string, account: string, watched: readonly string[] = []) {
+    const eligible = get(`SELECT 1 AS found ${LIMITS_VIEWERS} LIMIT 1`, provider, account);
+    const active =
+      eligible !== undefined &&
+      get(
+        `SELECT 1 AS found ${LIMITS_VIEWERS} AND (s.id IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM turns t WHERE t.session=s.id AND t.state NOT IN ('terminal','unknown'))) LIMIT 1`,
+        provider,
+        account,
+        JSON.stringify(watched),
+      ) !== undefined;
+
+    return {
+      eligible: eligible !== undefined,
+      active,
+      windows: sharedLimits.windows(provider, account),
+    };
+  }
+
+  /**
+   * An automatic, account-scoped read: a full snapshot of the account's windows, or, when the
+   * provider's read reports only some of them (`windowUpdate`), an update of those windows.
+   */
+  function accountObservations(
+    provider: string,
+    account: string,
     measurements: readonly Measurement[],
-    expectedScope?: string,
-    observedAt = now(),
-    expectedGeneration?: string,
+    observedAt: string,
   ) {
     if (
+      !account ||
+      account.length > 1024 ||
       !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(observedAt) ||
       !Number.isFinite(Date.parse(observedAt)) ||
       Date.parse(observedAt) > Date.parse(now())
     ) {
-      fail('SESSION_INPUT_INVALID', 'Invalid telemetry observation timestamp.');
-    }
-
-    const fence = load(s.snapshot.session.sessionId).observationFence;
-    if (
-      (fence || expectedGeneration) &&
-      (fence?.scope !== expectedScope || fence?.generation !== expectedGeneration)
-    ) {
-      fail('PROVIDER_UNAVAILABLE', 'Telemetry credential generation changed.');
+      fail('SESSION_INPUT_INVALID', 'Invalid account limits observation.');
     }
 
     for (const f of measurements) {
-      if (f.metric === 'cost') {
-        fail('CAPABILITY_UNSUPPORTED', 'Cost refresh requires a native Turn.');
+      if (f.metric !== 'limits') {
+        fail('SESSION_INPUT_INVALID', 'An account refresh reports account limits only.');
       }
 
-      const data = load(s.snapshot.session.sessionId);
-      const reading = {
-        status: 'available' as const,
-        freshness: 'fresh' as const,
-        observedAt,
-        source: 'provider-reported' as const,
-        refreshable: false,
-        value: f.value,
-      };
-      if (f.metric === 'context') {
-        data.context = reading as TelemetryReading<TelemetryContextUsage>;
-        data.contextScope = expectedScope;
-      } else {
-        limitsObservation(data, f, observedAt, expectedScope, expectedGeneration);
+      if (sharedLimits.observe(provider, account, f.value.windows, observedAt, !f.windowUpdate)) {
+        invalidateLimits(provider, account);
       }
+    }
+  }
 
-      save(s, data);
+  function accountRefreshFailed(provider: string, account: string) {
+    if (sharedLimits.fail(provider, account)) {
+      invalidateLimits(provider, account);
     }
   }
 
@@ -923,13 +1069,10 @@ export function createSessionTelemetry(
       return;
     }
 
+    // Shared account limits are keyed by account: a new binding retires nothing of them.
     data.observationFence = { scope, generation };
     if (data.contextScope !== scope) {
       data.context = unavailable('NOT_OBSERVED');
-    }
-
-    if (data.limitsScope !== scope || data.limitsGeneration !== generation) {
-      data.limits = unavailable('NOT_OBSERVED');
     }
 
     save(s, data);
@@ -959,31 +1102,26 @@ export function createSessionTelemetry(
     return true;
   }
 
+  /** The context gauge's expiry; shared account limits expire through `publishDue`. */
   function expiryDeadline(s: StoredSession): number | undefined {
-    const { context, limits } = load(s.snapshot.session.sessionId);
-    const deadlines = [context, limits].flatMap((reading) =>
-      reading?.freshness === 'fresh' && reading.staleAt ? [Date.parse(reading.staleAt)] : [],
-    );
+    const { context } = load(s.snapshot.session.sessionId);
 
-    return deadlines.length ? Math.min(...deadlines) : undefined;
+    return context?.freshness === 'fresh' && context.staleAt
+      ? Date.parse(context.staleAt)
+      : undefined;
   }
 
   function expire(s: StoredSession) {
     const data = load(s.snapshot.session.sessionId);
-    let changed = false;
-    for (const key of ['limits', 'context'] as const) {
-      const reading = data[key];
-      if (reading?.freshness === 'fresh' && reading.staleAt && reading.staleAt <= now()) {
-        reading.freshness = 'stale';
-        changed = true;
-      }
+    const context = data.context;
+    if (context?.freshness !== 'fresh' || !context.staleAt || context.staleAt > now()) {
+      return false;
     }
 
-    if (changed) {
-      save(s, data);
-    }
+    context.freshness = 'stale';
+    save(s, data);
 
-    return changed;
+    return true;
   }
 
   return {
@@ -995,9 +1133,12 @@ export function createSessionTelemetry(
     migrate,
     terminal,
     refreshState,
-    observations,
     observationFence,
     observationBinding,
+    limitsRefreshPlan,
+    accountLimits,
+    accountObservations,
+    accountRefreshFailed,
     retireObservations,
     expire,
     expiryDeadline,

@@ -1,5 +1,6 @@
-import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
+import { isWholeTaskDocumentEntry, TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
 import { OVERVIEW_DOCUMENT_ID } from '../../specs/document-rules/protection';
+import { describeSectionCandidates } from '../../specs/documents/sections';
 import { contextKey } from '../../tasks/resource/codec';
 import type { TaskContextEntry, TaskManifest } from '../../tasks/resource/model';
 import { validateTaskContext, type TaskContextIssue } from '../../tasks/resource/validate';
@@ -30,7 +31,7 @@ export async function effectiveTaskTypesOf(
   return effectiveTaskTypes(binding ? { binding } : {});
 }
 
-/** The context a Task's steps read: its explicit list, or the default one. */
+/** The context a Task's steps read: its explicit list (`task.md` first), or the default one. */
 export interface EffectiveContext {
   readonly entries: readonly TaskContextEntry[];
   /** No explicit list: the default context (an edit writes it out). */
@@ -38,8 +39,9 @@ export interface EffectiveContext {
 }
 
 /**
- * The effective context of a Task: its explicit list, or else the default one
- * (`defaultContextOf`). Every start, gate and projection reads this list.
+ * The effective context of a Task: its explicit list with `task.md` first
+ * ({@link withTaskDocumentFirst}), or else the default one (`defaultContextOf`, which starts with
+ * it). Every start, gate and projection reads this list.
  */
 export async function effectiveContextOf(
   dependencies: Pick<WorkflowDependencies, 'references'>,
@@ -47,8 +49,46 @@ export async function effectiveContextOf(
   manifest: Pick<TaskManifest, 'documents' | 'context'>,
 ): Promise<EffectiveContext> {
   return manifest.context
-    ? { entries: manifest.context, isDefault: false }
+    ? { entries: withTaskDocumentFirst(manifest.context), isDefault: false }
     : { entries: await defaultContextOf(dependencies, specId, manifest), isDefault: true };
+}
+
+/**
+ * `task.md` is the Task's scope (#359): a context list reads the whole document first, required,
+ * exactly once, whatever the list says. A list that lacks it gets it in front; one that names it
+ * elsewhere, optional or twice gets it moved to the front as one required entry (a note it had is
+ * kept; an `artifact` mark is dropped, the main document always exists). Entries naming a section of
+ * `task.md` stay where they are, and every other entry is kept as the same object. A rule of reading:
+ * a stored list is never rewritten for it. A list that already holds it so is returned as it is.
+ * The entry is outside the budget of explicit entries (`TASK_CONTEXT_ENTRIES_MAX`), so a list at the
+ * budget without it reads as one entry longer, and an edit may write that effective list back.
+ */
+export function withTaskDocumentFirst(
+  entries: readonly TaskContextEntry[],
+): readonly TaskContextEntry[] {
+  const listed = entries.filter(isWholeTaskDocumentEntry);
+  const [first] = entries;
+  if (
+    first !== undefined &&
+    listed.length === 1 &&
+    first === listed[0] &&
+    first.required &&
+    !(first.kind === 'task-document' && first.artifact === true)
+  ) {
+    return entries;
+  }
+
+  const note = listed.find((entry) => entry.note !== undefined)?.note;
+
+  return [
+    {
+      kind: 'task-document',
+      id: TASK_MAIN_DOCUMENT.id,
+      required: true,
+      ...(note !== undefined ? { note } : {}),
+    },
+    ...entries.filter((entry) => !isWholeTaskDocumentEntry(entry)),
+  ];
 }
 
 /**
@@ -89,23 +129,47 @@ export async function defaultContextOf(
 }
 
 /**
- * The entries of a Task's effective context whose reference does not resolve now, in list order
- * (indexes into the effective list); `entries` narrows the check to some of them.
+ * The entries of a Task's effective context whose reference (or section) does not resolve now, in
+ * list order (indexes into the effective list); `entries` narrows the check to some of them.
+ * `pendingTexts`: Task documents about to be written (a create), by id.
  */
 export async function unresolvedContext(
   dependencies: Pick<WorkflowDependencies, 'references'>,
   specId: string,
+  taskId: string,
   manifest: Pick<TaskManifest, 'documents' | 'context'>,
   entries?: readonly TaskContextEntry[],
+  pendingTexts?: ReadonlyMap<string, string>,
 ): Promise<TaskContextIssue[]> {
   const list = (await effectiveContextOf(dependencies, specId, manifest)).entries;
   const checkedEntries = entries ?? list;
-  const lookup = await contextLookupFor(dependencies.references, specId, checkedEntries);
+  const lookup = await contextLookupFor(
+    dependencies.references,
+    specId,
+    { taskId, documents: manifest.documents, ...(pendingTexts ? { pendingTexts } : {}) },
+    checkedEntries,
+  );
   const checked = new Set(checkedEntries);
 
   return validateTaskContext({ documents: manifest.documents, context: list }, lookup).filter(
     (issue) => checked.has(issue.entry),
   );
+}
+
+/**
+ * The issues of a create or an edit by their position in the list it writes (`listed`), not in the
+ * effective list, which may have `task.md` put first ({@link withTaskDocumentFirst} keeps every other
+ * entry as it is). An issue of an entry the list does not hold keeps its position.
+ */
+export function atListedPositions(
+  listed: readonly TaskContextEntry[] | undefined,
+  issues: readonly TaskContextIssue[],
+): TaskContextIssue[] {
+  return issues.map((issue) => {
+    const index = listed?.indexOf(issue.entry) ?? -1;
+
+    return index < 0 ? issue : { ...issue, index };
+  });
 }
 
 function describeEntry(issue: TaskContextIssue): string {
@@ -115,11 +179,44 @@ function describeEntry(issue: TaskContextIssue): string {
       ? `path "${entry.path}"`
       : entry.kind === 'instructions'
         ? 'instructions'
-        : `${entry.kind} "${entry.id}"`;
+        : `${entry.kind} "${entry.id}${entry.section !== undefined ? `#${entry.section}` : ''}"`;
 
   return isAwaited(issue)
     ? `${String(issue.index + 1)} (${what})`
-    : `${String(issue.index + 1)} (${what}: ${issue.reason})`;
+    : `${String(issue.index + 1)} (${what}: ${issue.reason}; ${
+        issue.candidates !== undefined
+          ? sectionFormOf(issue.reason, issue.candidates)
+          : acceptedFormOf(issue.entry)
+      })`;
+}
+
+/**
+ * A section that does not resolve: the full ids it could mean (`ambiguous`) or the document's
+ * sections (`not-found`), so the one who wrote it can pick one without reading the document.
+ */
+function sectionFormOf(reason: TaskContextIssue['reason'], candidates: readonly string[]): string {
+  return reason === 'section-ambiguous'
+    ? `field "section" matches several sections; give the full id of one: ${describeSectionCandidates(candidates)}`
+    : `field "section" takes a section id of the document or its last slug (<kind>:<id>#<section>); sections: ${describeSectionCandidates(candidates)}`;
+}
+
+/**
+ * B7: the field of an entry that does not resolve and the form it accepts, so the one who wrote it
+ * can correct it without reading the schema (the CLI shorthand is `<kind>:<value>`).
+ */
+function acceptedFormOf(entry: TaskContextEntry): string {
+  switch (entry.kind) {
+    case 'task-document':
+      return 'field "id" takes a document id registered in the Task, such as "task" (task-doc:task, or task-doc:task#<section> for one section)';
+    case 'specification-document':
+      return 'field "id" takes a document id registered in the Specification, such as "overview" (spec-doc:overview, or spec-doc:overview#<section> for one section)';
+    case 'project-document':
+      return 'field "id" takes the stable id of an active project documentation document, such as "architecture.workflow.workflow-kernel" (project-doc:<id>, or project-doc:<id>#<section> for one section)';
+    case 'path':
+      return 'field "path" takes a repository-relative file, folder or glob, such as "packages/**/*.ts", without a leading "/" or ".." (path:<path>)';
+    case 'instructions':
+      return 'field "text" takes the instructions themselves';
+  }
 }
 
 /**
@@ -189,9 +286,11 @@ export function assertContextInputs(
 export interface UnresolvedContextEntry {
   /** Position in the context list, from 0. */
   readonly index: number;
-  /** The entry's identity in the list (`contextKey`: `<kind>:<id>` or `path:<path>`). */
+  /** The entry's identity in the list (`contextKey`: `<kind>:<id>[#<section>]` or `path:<path>`). */
   readonly key: string;
   readonly reason: TaskContextIssue['reason'];
+  /** A section that does not resolve: the section ids it could mean, in document order. */
+  readonly candidates?: readonly string[];
 }
 
 /** One required process artifact that does not exist yet, as a refusal names it. */
@@ -230,6 +329,7 @@ export class TaskContextUnresolvedError extends WorkflowError {
       index: issue.index,
       key: contextKey(issue.entry),
       reason: issue.reason,
+      ...(issue.candidates !== undefined ? { candidates: issue.candidates } : {}),
     }));
     this.awaited = awaited.map((issue) => ({ index: issue.index, key: contextKey(issue.entry) }));
   }

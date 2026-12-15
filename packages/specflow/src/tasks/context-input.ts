@@ -13,14 +13,18 @@ const SHORTHAND_KINDS = {
   instructions: 'instructions',
 } as const;
 
+/** `<kind>:<id>#<section>`: one section of a document (not for `path` and `instructions`). */
+const SECTION_SEPARATOR = '#';
+
 /** `artifact:<kind>:<value>` marks a process artifact: awaited while missing, not refused. */
 const ARTIFACT_PREFIX = 'artifact:';
 
 /**
  * One `--context <kind>:<value>` entry; it is always required. The kinds are `task-doc`, `spec-doc`,
- * `project-doc` (a document id), `path` and `instructions` (the text). The prefix `artifact:` marks a
- * reference as a process artifact (`artifact: true`; not for `instructions`). An optional entry or
- * one with a note comes from `--context-file`. The Engine validates the entry and that it resolves.
+ * `project-doc` (a document id, optionally `<id>#<section>` for one section of it), `path` and
+ * `instructions` (the text). The prefix `artifact:` marks a reference as a process artifact
+ * (`artifact: true`; not for `instructions`). An optional entry or one with a note comes from
+ * `--context-file`. The Engine validates the entry and that it (and its section) resolves.
  */
 export function parseContextShorthand(text: string): TaskContextEntry {
   const artifact = text.startsWith(ARTIFACT_PREFIX);
@@ -45,9 +49,24 @@ export function parseContextShorthand(text: string): TaskContextEntry {
 
   const marker = artifact ? { artifact: true } : {};
 
-  return mapped === 'path'
-    ? { kind: mapped, path: value, required: true, ...marker }
-    : { kind: mapped, id: value, required: true, ...marker };
+  if (mapped === 'path') {
+    return { kind: mapped, path: value, required: true, ...marker };
+  }
+
+  const at = value.indexOf(SECTION_SEPARATOR);
+  if (at < 0) {
+    return { kind: mapped, id: value, required: true, ...marker };
+  }
+
+  const id = value.slice(0, at);
+  const section = value.slice(at + 1);
+  if (id.trim() === '' || section.trim() === '') {
+    throw new InvalidArgumentError(
+      `"${text}" is not ${kind}:<id>#<section>: both the document id and the section are needed.`,
+    );
+  }
+
+  return { kind: mapped, id, section, required: true, ...marker };
 }
 
 export function collectContext(value: string, previous: TaskContextEntry[]): TaskContextEntry[] {

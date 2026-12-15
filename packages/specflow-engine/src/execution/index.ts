@@ -1,4 +1,4 @@
-export { WorkspaceExecutionError, executionResources } from './model';
+export { WorkspaceExecutionError, executionResources, holdsCheckout } from './model';
 export type {
   WorkspaceExecutionIntent,
   WorkspaceExecutionReceipt,
@@ -12,5 +12,6 @@ export {
   markWorkspaceExecutionUnknown,
   abandonWorkspaceExecutionAdmission,
   settleWorkspaceExecution,
+  settleWorkspaceExecutionInSection,
 } from './operations';
 export type { WorkspaceExecutionTarget } from './operations';

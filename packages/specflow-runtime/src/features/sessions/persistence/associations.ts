@@ -98,23 +98,28 @@ export function createSessionAssociations({ get, all, run }: StoreDatabase) {
   }
 
   return {
-    /** Runs inside the create transaction, after the Session row exists. */
+    /**
+     * Runs inside the create transaction, after the Session row exists. `activityAt` copies the
+     * Session's `activity_at` (its creation time), which the Worker keeps in step afterwards.
+     */
     write(
       sessionId: string,
       createdSeq: number,
+      activityAt: string,
       actor: string,
       association: AssociationWrite,
       at: number,
     ): void {
       valid(association);
       run(
-        'INSERT INTO session_associations VALUES(?,?,?,?,?,?)',
+        'INSERT INTO session_associations(session,spec,created_seq,origin,actor,created,activity_at) VALUES(?,?,?,?,?,?,?)',
         sessionId,
         association.specId,
         createdSeq,
         association.origin,
         actor,
         at,
+        activityAt,
       );
       insertTasks(sessionId, association.taskIds, association.origin, at);
     },

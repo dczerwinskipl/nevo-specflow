@@ -1,7 +1,9 @@
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type {
+  AgentOption,
+  DocumentGateStatus,
   ExitBlocker,
-  GateStatus,
+  NotesGateStatus,
   WorkflowActionProjection,
   WorkflowActor,
 } from '@nevo/specflow-contracts/workflow';
@@ -83,10 +85,13 @@ export const buildWorkflow = {
 export type TaskWorkflowScenario =
   | 'first-start'
   | 'on-hold'
+  | 'dependencies'
   | 'review'
   | 'rework'
   | 'implement-gate'
   | 'review-agent'
+  | 'ready-agent'
+  | 'hand-agent'
   | 'spike-gate'
   | 'spike-gate-met';
 
@@ -107,7 +112,7 @@ function lifecycle(started: boolean, held = false): NonNullable<WorkflowActionPr
   };
 }
 
-const findingsGate = (met: boolean): GateStatus => ({
+const findingsGate = (met: boolean): DocumentGateStatus => ({
   id: 'findings',
   type: 'document',
   label: 'A findings document',
@@ -140,16 +145,46 @@ const taskAuthoring: NonNullable<WorkflowActionProjection['taskAuthoring']> = {
 /** A Task's workflow projection in one of the mock's positions. */
 export function taskWorkflowProjection(
   scenario: TaskWorkflowScenario,
-  options: { readonly version?: number } = {},
+  options: { readonly version?: number; readonly agent?: AgentOption } = {},
 ): WorkflowActionProjection {
   return withExits(taskFixture(scenario, options));
 }
 
 function taskFixture(
   scenario: TaskWorkflowScenario,
-  options: { readonly version?: number },
+  options: { readonly version?: number; readonly agent?: AgentOption },
 ): FixtureProjection {
   const subject = { kind: 'task' as const, specId: SPEC, taskId: TASK };
+  if (scenario === 'ready-agent') {
+    return readyForAgent(options.agent ?? unavailable('provider-not-chosen'));
+  }
+
+  if (scenario === 'hand-agent') {
+    // The owner's own rework attempt of a step an agent may do: Hand to agent is offered.
+    const rework = taskFixture('rework', options);
+    const position = rework.position as Omit<ActivePosition, 'exits'>;
+
+    return {
+      ...rework,
+      // The viewer's own attempt (the trusted local owner), so Now says "you".
+      position: {
+        ...position,
+        attempt: {
+          ...position.attempt,
+          actor: { class: 'human', details: { actorId: 'runtime:trusted-local', trust: 'local' } },
+        },
+      },
+      actions: {
+        ...rework.actions,
+        handToAgent: {
+          step: 'implement',
+          attempt: 2,
+          agent: options.agent ?? unavailable('provider-not-chosen'),
+        },
+      },
+    };
+  }
+
   if (scenario === 'review-agent') {
     return reviewByAgent();
   }
@@ -197,6 +232,20 @@ function taskFixture(
     };
   }
 
+  if (scenario === 'dependencies') {
+    // Approved, never started, held by two dependencies that are still open.
+    const held = taskFixture('on-hold', options);
+
+    return {
+      ...held,
+      position: {
+        ...(held.position as Extract<FixtureProjection['position'], { kind: 'blocked' }>),
+        blockers: [{ kind: 'dependencies', waitingFor: ['t-01', 't-02'], unsatisfiable: [] }],
+      },
+      task: lifecycle(false),
+    };
+  }
+
   if (scenario === 'on-hold') {
     const preview = {
       ...buildWorkflow,
@@ -232,7 +281,12 @@ function taskFixture(
     // The accepted mock's Implement: one exit gate on task.md, its Verification section missing.
     return {
       subject,
-      workflow: { ...buildWorkflow, title: 'Standard Task', version: 1, revision: 'rev-std-1' },
+      workflow: {
+        ...buildWorkflow,
+        title: 'Standard Task',
+        version: 1,
+        revision: '5c924f70e1b3a9d27c4f8e6b0a1d3c5e7f9b2468',
+      },
       position: {
         kind: 'active',
         step: {
@@ -350,7 +404,7 @@ function taskFixture(
           },
           transition: 'changes-requested',
           label: 'Changes requested',
-          result: 'changes-requested',
+          result: 'fail',
           feedback:
             'The refresh path drops the original return URL when the cookie expires mid-request. Keep it in the state parameter and add a test for the expiry case.',
           artifacts: [],
@@ -386,14 +440,14 @@ function taskFixture(
           : [
               {
                 id: 'approved',
-                result: 'approved',
+                result: 'pass',
                 label: 'Approved',
                 target: { kind: 'terminal', outcome: 'completed' },
                 feedback: 'optional',
               },
               {
                 id: 'changes-requested',
-                result: 'changes-requested',
+                result: 'fail',
                 label: 'Changes requested',
                 target: { kind: 'step', step: 'implement' },
                 targetTitle: 'Implementation',
@@ -410,6 +464,61 @@ function taskFixture(
             ],
       },
     },
+    task: lifecycle(true),
+    taskAuthoring,
+  };
+}
+
+/**
+ * Implementation ready to start its second attempt after a review asked for changes: the Start step
+ * action, and the agent option the Runtime offers for it (Run with agent).
+ */
+function readyForAgent(agent: AgentOption): FixtureProjection {
+  const review = agent.launch?.archetype === 'reviewer';
+
+  return {
+    subject: { kind: 'task', specId: SPEC, taskId: TASK },
+    workflow: buildWorkflow,
+    position: {
+      kind: 'ready',
+      next: {
+        step: review ? step('review', 'Review') : step('implement', 'Implementation'),
+        human: true,
+        agent,
+      },
+    },
+    handoff: review
+      ? {
+          kind: 'transition',
+          from: {
+            step: 'implement',
+            attempt: 2,
+            title: 'Implementation',
+            at: '2026-11-14T09:10:00Z',
+            actor: dominik,
+          },
+          transition: 'done',
+          label: 'Done',
+          result: 'done',
+          artifacts: [],
+        }
+      : {
+          kind: 'transition',
+          from: {
+            step: 'review',
+            attempt: 1,
+            title: 'Review',
+            at: '2026-11-13T11:40:00Z',
+            actor: dominik,
+          },
+          transition: 'changes-requested',
+          label: 'Changes requested',
+          result: 'fail',
+          feedback:
+            'The refresh path drops the original return URL when the cookie expires mid-request. Keep it in the state parameter and add a test for the expiry case.',
+          artifacts: [],
+        },
+    actions: { start: { step: review ? 'review' : 'implement', firstStart: false } },
     task: lifecycle(true),
     taskAuthoring,
   };
@@ -440,7 +549,7 @@ function reviewByAgent(): WorkflowActionProjection {
       exits: [
         {
           id: 'approved',
-          result: 'approved',
+          result: 'pass',
           label: 'Approved',
           target: { kind: 'terminal', outcome: 'completed' },
           feedback: 'optional',
@@ -462,7 +571,7 @@ function reviewByAgent(): WorkflowActionProjection {
         },
         {
           id: 'changes-requested',
-          result: 'changes-requested',
+          result: 'fail',
           label: 'Changes requested',
           target: { kind: 'step', step: 'implement' },
           targetTitle: 'Implementation',
@@ -481,7 +590,11 @@ function reviewByAgent(): WorkflowActionProjection {
 /** The Task resource facts that match a projection scenario. */
 export function taskResourceFor(scenario: TaskWorkflowScenario): TaskResourceFacts {
   const held = scenario === 'on-hold';
-  const started = scenario !== 'first-start' && !held;
+  const started =
+    scenario !== 'first-start' &&
+    scenario !== 'ready-agent' &&
+    scenario !== 'dependencies' &&
+    !held;
   const spike = scenario === 'spike-gate' || scenario === 'spike-gate-met';
   const position: TaskResourceFacts['position'] = started
     ? {
@@ -580,7 +693,13 @@ export function specificationWorkflowProjection(
         ? { kind: 'terminal', outcome: 'completed' }
         : {
             kind: 'waiting',
-            step: { id: 'wait-for-tasks', title: 'Waiting for tasks', kind: 'wait', purpose: '' },
+            step: {
+              id: 'wait-for-tasks',
+              title: 'Waiting for tasks',
+              kind: 'wait',
+              purpose:
+                'Wait until every Task is finished. An escalated Task returns to the design step for fixes within the approved model.',
+            },
             blockingTasks: { count: 4, ids: ['t-02', TASK, 't-07', 't-03'] },
             totalTasks: 5,
           },
@@ -625,7 +744,13 @@ function tasksOpenProjection(): FixtureProjection {
     workflow: specWorkflow,
     position: {
       kind: 'active',
-      step: { id: 'acceptance', title: 'Acceptance', kind: 'work', purpose: '' },
+      step: {
+        id: 'acceptance',
+        title: 'Acceptance',
+        kind: 'work',
+        purpose:
+          'Check that the delivered change meets the approved specification and is safe to close.',
+      },
       attempt: { number: 1, startedAt: '2026-11-14T09:30:00Z', actor: dominik },
     },
     actions: {
@@ -654,4 +779,190 @@ function tasksOpenProjection(): FixtureProjection {
       exit: { close: { kind: 'blocked', blockers: [...closeBlockers] }, abandon: allowed },
     },
   };
+}
+
+/** Draft Tasks of a breakdown, in Task id order (the Engine's order of a drafts gate). */
+export const BREAKDOWN_DRAFTS = [
+  { taskId: 'cutoff-calibration', title: 'Calibrate and document the cutoff' },
+  { taskId: 'fusion-cutoff', title: 'Drop vector-only hits below minSimilarity' },
+  { taskId: 'nonsense-queries', title: 'Return nothing for nonsense queries' },
+  {
+    taskId: 'ranking-evaluation',
+    title:
+      'Re-run the ranking evaluation on the reference queries and record the top 10 of each one before and after',
+  },
+  { taskId: 'search-telemetry', title: 'Count empty results in search telemetry' },
+] as const;
+
+/**
+ * The breakdown's exit gate on its drafts (`scope: drafts`, `content: non-baseline`, as the
+ * specification-standard workflow declares it): unmet while the first `failing` drafts hold only
+ * their initial content; met with none.
+ */
+export function draftsGate(failing: number): DocumentGateStatus {
+  const drafts = BREAKDOWN_DRAFTS.slice(0, failing).map((draft) => ({
+    ...draft,
+    documentId: 'task',
+    reason: 'content-baseline' as const,
+  }));
+
+  return {
+    id: 'draft-scopes',
+    type: 'document',
+    label: "Each draft Task's task.md is written, or its initial content accepted",
+    labelDeclared: true,
+    documentType: 'task',
+    requiredSections: [],
+    content: 'non-baseline',
+    scope: { kind: 'drafts', specId: SPEC },
+    ...(drafts.length > 0
+      ? { status: 'unsatisfied', reason: 'content-baseline', drafts }
+      : { status: 'satisfied' }),
+  };
+}
+
+/**
+ * The Task scope gate of `drafts` drafts where only the last one still holds its initial content:
+ * the others have their scope (the Finish dialog's "untick the failing draft" case).
+ */
+export function lastDraftFails(drafts: number): DocumentGateStatus {
+  const gate = draftsGate(drafts);
+
+  return { ...gate, reason: 'content-baseline', drafts: gate.drafts!.slice(drafts - 1) };
+}
+
+/**
+ * A drafts gate on a document type other than the Task scope, as the Engine reports it for
+ * `{ id: test-plan, type: document, documentType: test-plan, scope: drafts, content: non-baseline,
+ * requiredSections: [Verification] }` (no declared label): each draft needs its own Test plan
+ * document with a Verification section, past its initial content. Of the first `failing` drafts,
+ * the first has no such document yet and the others hold one at its initial content.
+ */
+export function testPlanDraftsGate(failing: number): DocumentGateStatus {
+  const drafts = BREAKDOWN_DRAFTS.slice(0, failing).map((draft, index) =>
+    index === 0
+      ? { ...draft, reason: 'no-document' as const }
+      : { ...draft, documentId: 'test-plan', reason: 'content-baseline' as const },
+  );
+
+  return {
+    id: 'test-plan',
+    type: 'document',
+    label:
+      'Each draft Task has a "test-plan" document with Verification, written or its initial content accepted',
+    labelDeclared: false,
+    documentType: 'test-plan',
+    requiredSections: ['Verification'],
+    content: 'non-baseline',
+    scope: { kind: 'drafts', specId: SPEC },
+    ...(drafts.length > 0
+      ? { status: 'unsatisfied', reason: drafts[0]!.reason, drafts }
+      : { status: 'satisfied' }),
+  };
+}
+
+/** Open agent notes a `notes` gate names, oldest first (the first fell back from a cancelled Task). */
+const OPEN_SPECIFICATION_NOTES = [
+  {
+    noteId: '3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b',
+    kind: 'issue' as const,
+    title: 'SAML metadata is fetched over plain HTTP',
+    fallback: {
+      reason: 'task-cancelled' as const,
+      taskId: 'T-06',
+      taskTitle: 'SAML fallback for legacy tenants',
+    },
+  },
+  {
+    noteId: '6b7c8d9e-0f1a-4b2c-8d3e-4f5a6b7c8d9e',
+    kind: 'idea' as const,
+    title: 'Show the identity provider’s name on the sign-in button',
+  },
+  {
+    noteId: '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d',
+    kind: 'idea' as const,
+    title: 'Share one token refresh helper between the web and CLI clients',
+  },
+];
+
+/**
+ * The breakdown's exit gate on the notes about the whole Specification (`type: notes`, `scope:
+ * specification`, as the specification-standard workflow declares it; no declared label): unmet
+ * while `open` notes are open, the first of them about a cancelled Task; met with none.
+ */
+export function specificationNotesGate(open: number): NotesGateStatus {
+  const notes = OPEN_SPECIFICATION_NOTES.slice(0, open);
+
+  return {
+    id: 'specification-notes',
+    type: 'notes',
+    label: 'No agent note about the whole Specification is open',
+    labelDeclared: false,
+    noteScope: 'specification',
+    scope: { kind: 'specification', specId: SPEC },
+    ...(notes.length > 0
+      ? { status: 'unsatisfied', openCount: notes.length, notes }
+      : { status: 'satisfied' }),
+  };
+}
+
+/**
+ * The drafts a breakdown owns, as its finish lists them. The Engine takes the drafts gate's drafts
+ * and the finish's owned drafts from the same ownership, so a gate on drafts never comes without
+ * them.
+ */
+export function ownedBreakdownDrafts(owned: number) {
+  return BREAKDOWN_DRAFTS.slice(0, owned).map((draft) => ({
+    id: draft.taskId,
+    title: draft.title,
+    type: 'backend',
+  }));
+}
+
+/**
+ * The breakdown at work with its drafts gate: Finish step waits for it (`gate-unsatisfied`) while
+ * `failing` of its `owned` drafts fail it (`gateOf`: the Task scope gate, or {@link testPlanDraftsGate});
+ * New task stays allowed.
+ */
+export function breakdownWithDraftsGate(
+  failing: number,
+  owned = Math.max(failing, 2),
+  gateOf: (failing: number) => DocumentGateStatus = draftsGate,
+): WorkflowActionProjection {
+  const gate = gateOf(failing);
+
+  return withExits({
+    subject: { kind: 'specification', specId: SPEC },
+    workflow: specWorkflow,
+    position: {
+      kind: 'active',
+      step: {
+        id: 'breakdown',
+        title: 'Break the solution down',
+        kind: 'work',
+        purpose: 'Draft Tasks that together cover the solution, each one verifiable.',
+        produces: 'tasks',
+      },
+      attempt: { number: 1, startedAt: '2026-11-14T09:30:00Z', actor: dominik },
+    },
+    actions: {
+      finish: {
+        step: 'breakdown',
+        attempt: 1,
+        transitions: [
+          {
+            id: 'proposed',
+            label: 'Breakdown proposed',
+            target: { kind: 'step', step: 'breakdown-review' },
+            targetTitle: 'Review the breakdown',
+            feedback: 'optional',
+            gates: [gate],
+            ...(failing > 0 ? { unavailable: 'gate-unsatisfied' as const } : {}),
+          },
+        ],
+        drafts: ownedBreakdownDrafts(owned),
+      },
+    },
+    specification: { createTask: allowed, taskTypes: [] },
+  });
 }

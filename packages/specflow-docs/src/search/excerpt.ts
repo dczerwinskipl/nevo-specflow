@@ -2,7 +2,7 @@
 // section says about the question, as plain text taken from its own text (no generated summary),
 // with the query's words located in it.
 
-import { tokenize } from '@nevo/ai-semantic-search';
+import { filterLexicalQueryTerms, tokenize } from '@nevo/ai-semantic-search';
 import type { DocsSearchTextRange } from '@nevo/specflow-contracts/docs';
 
 import { fragments, type Fragment, type Sentence } from './excerpt-fragments';
@@ -48,7 +48,7 @@ export interface Excerpt {
  */
 export function excerpt(section: string, query: string): Excerpt {
   const all = fragments(section);
-  const terms = [...new Set(tokenize(query))];
+  const terms = [...new Set(filterLexicalQueryTerms(tokenize(query)))];
   const anchor = bestSentence(all, terms);
   const text =
     anchor === undefined

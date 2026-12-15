@@ -13,8 +13,10 @@ import { typographyTextStyleRef } from '../../../design-system/resources';
 import { useKeyboardAvoidance } from '../../behaviors/useVisualViewportInset';
 import { IconButton } from '../../actions/IconButton';
 import { ScrollArea } from '../../layout/ScrollArea';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
+import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
 
-export const Drawer = Dialog.Root;
+export const Drawer = withPortalOpenState(Dialog.Root);
 export const DrawerTrigger = Dialog.Trigger;
 export const DrawerClose = Dialog.Close;
 
@@ -62,8 +64,8 @@ const drawerSheetMaxHeightClassNames: Record<DrawerSize, string> = {
 /** Lets `DrawerHeader` reserve room for the built-in close action only when it is rendered. */
 const DrawerCloseContext = createContext(true);
 
-const drawerCloseClassName = 'absolute! right-4 top-4';
-const drawerTopCloseClassName = 'absolute! right-4 top-[calc(1rem+env(safe-area-inset-top))]';
+const drawerCloseClassName = 'absolute right-4 top-4';
+const drawerTopCloseClassName = 'absolute right-4 top-[calc(1rem+env(safe-area-inset-top))]';
 
 export type DrawerContentProps = ComponentPropsWithoutRef<typeof Dialog.Content> & {
   container?: HTMLElement | null;
@@ -96,38 +98,47 @@ export const DrawerContent = forwardRef<ComponentRef<typeof Dialog.Content>, Dra
       maxHeightCap: size === 'compact' ? '65dvh' : '100dvh - 3rem',
       margin: 48,
     });
+    const scope = usePortalScope(keyboard.ref, { forceMount: props.forceMount });
 
     return (
-      <Dialog.Portal container={container}>
-        <DrawerOverlay className={overlayClassName} />
-        <Dialog.Content
-          ref={keyboard.ref}
-          className={cn(
-            drawerPanelBaseClassName,
-            drawerSideClassNames[side],
-            (side === 'top' || side === 'bottom') && drawerSheetMaxHeightClassNames[size],
-            className,
-          )}
-          data-side={side}
-          style={{ ...style, ...keyboard.style }}
-          {...props}
-          {...capture}
-        >
-          <DrawerCloseContext.Provider value={showClose}>{children}</DrawerCloseContext.Provider>
-          {showClose ? (
-            <Dialog.Close asChild>
-              <IconButton
-                aria-label={closeLabel!}
-                className={side === 'top' ? drawerTopCloseClassName : drawerCloseClassName}
-                icon="close"
-                size="sm"
-                variant="ghost"
-                {...designSlot('Drawer', 'closeAction')}
-              />
-            </Dialog.Close>
-          ) : null}
-        </Dialog.Content>
-      </Dialog.Portal>
+      <>
+        {scope.source}
+        {scope.ready && (
+          <Dialog.Portal container={container}>
+            <DrawerOverlay {...scope.attributes} style={scope.style} className={overlayClassName} />
+            <Dialog.Content
+              {...scope.attributes}
+              ref={scope.ref}
+              className={cn(
+                drawerPanelBaseClassName,
+                drawerSideClassNames[side],
+                (side === 'top' || side === 'bottom') && drawerSheetMaxHeightClassNames[size],
+                className,
+              )}
+              data-side={side}
+              style={{ ...scope.style, ...style, ...keyboard.style }}
+              {...props}
+              {...capture}
+            >
+              <DrawerCloseContext.Provider value={showClose}>
+                {children}
+              </DrawerCloseContext.Provider>
+              {showClose ? (
+                <Dialog.Close asChild>
+                  <IconButton
+                    aria-label={closeLabel!}
+                    className={side === 'top' ? drawerTopCloseClassName : drawerCloseClassName}
+                    icon="close"
+                    size="sm"
+                    variant="ghost"
+                    {...designSlot('Drawer', 'closeAction')}
+                  />
+                </Dialog.Close>
+              ) : null}
+            </Dialog.Content>
+          </Dialog.Portal>
+        )}
+      </>
     );
   },
 );

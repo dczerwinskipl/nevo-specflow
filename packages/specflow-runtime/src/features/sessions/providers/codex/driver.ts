@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../../errors';
 import { ProviderTitles } from '../titles';
@@ -14,7 +15,8 @@ import {
   withExecutableFields,
   type ExecutableResolution,
 } from '../executable';
-import { projectProviderEnvironment } from '../process';
+import { projectProviderEnvironment, withRuntimeEntries } from '../process';
+import { productCliGuard, withAbsolutePath, type ProductCliTrust } from '../claude/cli-path';
 import { installationUnavailable, ProviderUnavailableError } from '../unavailable';
 import { codexExecutable } from './executable';
 import { admitProvider } from '../compatibility/admission';
@@ -35,8 +37,12 @@ export function createCodexDriver(
     managedWrites?: boolean;
   },
   dependencies: {
-    inspect?: (signal: AbortSignal) => ReturnType<typeof inspectCodexInstallation>;
+    inspect?: (
+      signal: AbortSignal,
+      workspace?: string,
+    ) => ReturnType<typeof inspectCodexInstallation>;
     probe?: typeof probeCodex;
+    launch?: typeof launchOwnedProcess;
     readLimits?: typeof readCodexLimits;
   } = {},
 ): SessionDriver {
@@ -50,16 +56,20 @@ export function createCodexDriver(
   let resolution: ExecutableResolution | undefined;
   const inspect =
     dependencies.inspect ??
-    (async (signal: AbortSignal) => {
+    (async (signal: AbortSignal, workspace: string = options.workspace) => {
       resolution = undefined;
       const found = await locator.resolve(signal);
       resolution = found;
 
-      return inspectCodexInstallation({ ...options, executable: found.path, signal }).catch(
-        installationUnavailable,
-      );
+      return inspectCodexInstallation({
+        ...options,
+        workspace,
+        executable: found.path,
+        signal,
+      }).catch(installationUnavailable);
     });
   const probe = dependencies.probe ?? probeCodex;
+  const launch = dependencies.launch ?? launchOwnedProcess;
   let descriptor: ProviderDescriptor = {
     providerId: 'codex',
     title: ProviderTitles.codex,
@@ -79,6 +89,8 @@ export function createCodexDriver(
     checkedFingerprint = '',
     scope = '';
   let discovery: Promise<ProviderDescriptor> | undefined;
+  /** The installation of the last successful check: what an automatic limits read runs. */
+  let checkedInstallation: Awaited<ReturnType<typeof inspect>> | undefined;
   const authentication = createProviderAuthentication();
   function invalidate(
     error?: unknown,
@@ -231,6 +243,7 @@ export function createCodexDriver(
           }
 
           checkedFingerprint = installation.fingerprint;
+          checkedInstallation = installation;
           authentication.verified(installation.authenticationFingerprint);
           checkedAt = Date.now();
           scope = installation.accountScope;
@@ -372,9 +385,48 @@ export function createCodexDriver(
           },
         ];
       },
+      checkedBinding() {
+        return descriptor.readiness === 'ready' && checkedInstallation && scope
+          ? {
+              accountScope: checkedInstallation.accountScope,
+              credentialGeneration: checkedInstallation.authenticationFingerprint,
+            }
+          : undefined;
+      },
+      async readLimits(binding, signal) {
+        const installation = checkedInstallation;
+        if (
+          descriptor.readiness !== 'ready' ||
+          !installation ||
+          !scope ||
+          installation.accountScope !== binding.accountScope ||
+          installation.authenticationFingerprint !== binding.credentialGeneration
+        ) {
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Codex account binding changed.');
+        }
+
+        requireAuthentication(installation.authenticationFingerprint);
+        const windows = await (dependencies.readLimits ?? readCodexLimits)({
+          ...installation,
+          workspace: options.workspace,
+          temporaryRoot: options.temporaryRoot,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        });
+
+        return [
+          {
+            kind: 'measurement',
+            metric: 'limits',
+            sampleId: 'codex-account-limits',
+            value: { windows },
+          },
+        ];
+      },
     },
     nativeContextMode: 'provider-assigned',
     supportsManagedWrites: options.managedWrites === true,
+    supportsSessionWorkspaces: true,
+    supportsPermissionAllowlist: true,
     describe: () => structuredClone(descriptor),
     refresh,
     contextScope: () => scope,
@@ -390,10 +442,13 @@ export function createCodexDriver(
       const context = invocation.executionContext;
       if (
         (context.kind !== 'read-only' && context.kind !== 'workspace-write') ||
-        context.workspace !== options.workspace ||
+        !isAbsolute(context.workspace) ||
+        context.workspace.includes('\0') ||
         context.kind !== invocation.selection.mode ||
         (context.kind === 'workspace-write' &&
-          (!options.managedWrites || context.admission.operationId !== invocation.invocationId))
+          (!options.managedWrites ||
+            context.admission.operationId !== invocation.invocationId ||
+            resolve(context.admission.workspace) !== resolve(context.workspace)))
       ) {
         throw new SessionError(
           'CAPABILITY_UNSUPPORTED',
@@ -401,9 +456,11 @@ export function createCodexDriver(
         );
       }
 
+      const workspace = context.workspace;
       let fingerprint: string | undefined;
       let launchAuthentication: string | undefined;
       let nativeHome: string | undefined;
+      let checkProductCli: (() => Promise<ProductCliTrust>) | undefined;
       let dispatched = false;
       const beforeDispatch = invocation.beforeDispatch;
 
@@ -425,27 +482,31 @@ export function createCodexDriver(
         },
         async (fact) => {
           if (
-            fact.kind === 'lost' ||
-            (fact.kind === 'outcome' &&
-              fact.error &&
-              ['PROVIDER_UNAVAILABLE', 'PROVIDER_AUTH_REQUIRED', 'TIMEOUT'].includes(
-                fact.error.code,
-              ))
+            fact.kind === 'outcome' &&
+            fact.error &&
+            ['PROVIDER_UNAVAILABLE', 'PROVIDER_AUTH_REQUIRED'].includes(fact.error.code)
           ) {
             invalidate(
-              fact.kind === 'outcome' && fact.error?.code === 'PROVIDER_AUTH_REQUIRED'
+              fact.error.code === 'PROVIDER_AUTH_REQUIRED'
                 ? new SessionError('PROVIDER_AUTH_REQUIRED', fact.error.message)
                 : undefined,
               dispatched ? launchAuthentication : undefined,
               dispatched ? 'operation' : 'discovery',
             );
+          } else if (
+            fact.kind === 'lost' ||
+            (fact.kind === 'outcome' && fact.error?.code === 'TIMEOUT')
+          ) {
+            // One Turn's lost or timed-out process is no evidence about Codex itself: the last
+            // answer stays readable and the next Turn start or catalogue read probes again.
+            checkedAt = 0;
           }
 
           await emit(fact);
         },
         signal,
         {
-          workspace: options.workspace,
+          workspace,
           home() {
             if (!nativeHome) {
               throw new CodexRpcError('protocol');
@@ -453,8 +514,18 @@ export function createCodexDriver(
 
             return nativeHome;
           },
+          // Codex's shell is POSIX sh on Linux/macOS; on Windows Codex does not confirm whether
+          // `commandExecution/requestApproval` runs under PowerShell, cmd.exe or bash, so fail closed.
+          ...(process.platform === 'win32' ? {} : { commandShell: 'posix' as const }),
+          productCli: () =>
+            checkProductCli
+              ? checkProductCli()
+              : Promise.resolve({
+                  trusted: false,
+                  reason: 'SpecFlow has no product CLI trust information for this Turn.',
+                }),
           async beforeInput(operationSignal) {
-            const current = await inspect(operationSignal);
+            const current = await inspect(operationSignal, workspace);
             if (
               current.fingerprint !== fingerprint ||
               current.accountScope !== invocation.providerContext?.scope
@@ -468,8 +539,26 @@ export function createCodexDriver(
             requireAuthentication(current.authenticationFingerprint);
           },
           async launch(operationSignal) {
-            const installation = await readyInstallation(operationSignal);
+            const base = await readyInstallation(operationSignal);
             validateSelection(invocation.selection);
+            let installation = base;
+            if (resolve(workspace) !== resolve(options.workspace)) {
+              const target = await inspect(operationSignal, workspace);
+              requireAuthentication(target.authenticationFingerprint);
+              if (
+                target.sha256 !== base.sha256 ||
+                target.home !== base.home ||
+                target.accountScope !== scope
+              ) {
+                throw new SessionError(
+                  'PROVIDER_UNAVAILABLE',
+                  'Codex installation changed before invocation.',
+                );
+              }
+
+              installation = target;
+            }
+
             if (installation.accountScope !== invocation.providerContext?.scope) {
               throw new SessionError(
                 'SESSION_RECOVERY_REQUIRED',
@@ -485,12 +574,30 @@ export function createCodexDriver(
               invocation.invocationId,
             );
 
-            return launchOwnedProcess({
+            const mergedEnvironment = withRuntimeEntries(
+              installation.environment,
+              invocation.runtimeEnvironment?.values,
+            );
+            const environment = {
+              ...mergedEnvironment,
+              values: withAbsolutePath(mergedEnvironment.values, process.platform),
+            };
+            checkProductCli = productCliGuard({
+              pathValue: Object.entries(environment.values).find(
+                ([name]) => name.toUpperCase() === 'PATH',
+              )?.[1],
+              platform: process.platform,
+              workspace,
+            });
+
+            return launch({
               ...installation,
+              environment,
+              secrets: [...installation.secrets, ...(invocation.runtimeEnvironment?.secrets ?? [])],
               invocationId: invocation.invocationId,
               scope: temporary,
-              cwd: options.workspace,
-              args: codexArguments(options.workspace, false, invocation.selection),
+              cwd: workspace,
+              args: codexArguments(workspace, false, invocation.selection),
               signal: operationSignal,
               ...(invocation.recordProcess ? { record: invocation.recordProcess } : {}),
             });

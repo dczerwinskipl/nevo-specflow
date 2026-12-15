@@ -26,6 +26,12 @@ export interface MarkdownDocumentProps {
   /** Semantic offset when embedded below a view title; visual styles remain unchanged. */
   headingOffset?: 0 | 1 | 2 | 3 | 4 | 5;
   /**
+   * Opt-in: the source's shallowest heading becomes the first level below `headingOffset` (a body
+   * that starts at `##` under an h3 gets h4, not h5), so an embedded body never skips a level after
+   * the heading it sits under. Off by default: other callers keep the source's levels.
+   */
+  relativeHeadings?: boolean;
+  /**
    * Product-owned link/reference renderer. Return null/undefined to keep the shared default link,
    * which opens `href` in a new tab: a product that blocks a link MUST return a safe element (for
    * example inert text), not null.
@@ -56,6 +62,19 @@ export interface MarkdownDocumentProps {
    * message), whose fences are not edits a person pauses on.
    */
   diagrams?: boolean;
+  /**
+   * The size of the body text (paragraphs, lists, table cells, quotes). `document` (default) reads
+   * as a document; `compact` matches the small body text around Markdown embedded in a dense row,
+   * such as a history entry's feedback, and spaces its paragraphs, lists and quotes by 8 px instead
+   * of 12 px. Headings and code keep their sizes.
+   */
+  textSize?: 'document' | 'compact';
+  /**
+   * The size of the headings. `document` (default) keeps the document's heading scale; `compact`
+   * draws every heading at most `label-md` and without the level-2 divider, so headings inside a
+   * dense row never outsize the row's own title. Opt-in: other callers are unchanged.
+   */
+  headingSize?: 'document' | 'compact';
 }
 
 export interface MarkdownDocumentLabels {
@@ -218,13 +237,49 @@ function sourceLine(props: object): { 'data-source-line'?: number } {
   return line === undefined ? {} : { 'data-source-line': line };
 }
 
+/** The shallowest ATX heading level in `source` outside fenced code; 1 when it has none. */
+function shallowestHeading(source: string): number {
+  let fence: string | undefined;
+  let shallowest = 6;
+  let found = false;
+  for (const line of source.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker !== undefined) {
+      if (fence === undefined) {
+        fence = marker[0];
+      } else if (marker.startsWith(fence)) {
+        fence = undefined;
+      }
+
+      continue;
+    }
+
+    const depth =
+      fence === undefined ? /^ {0,3}(#{1,6})(?:\s|$)/.exec(line)?.[1]?.length : undefined;
+    if (depth !== undefined) {
+      found = true;
+      shallowest = Math.min(shallowest, depth);
+    }
+  }
+
+  return found ? shallowest : 1;
+}
+
 function markdownComponents(
   labels: MarkdownDocumentLabels,
   renderLink?: (props: MarkdownDocumentLinkProps) => ReactNode,
   headingOffset = 0,
   renderImage?: (props: MarkdownDocumentImageProps) => ReactNode,
   diagrams = false,
+  textSize: 'document' | 'compact' = 'document',
+  headingSize: 'document' | 'compact' = 'document',
 ): Components {
+  const compactHeadings = headingSize === 'compact';
+  const body = textSize === 'compact' ? 'body-sm' : 'body-lg';
+  const cell = textSize === 'compact' ? 'body-sm' : 'body-md';
+  // Paragraphs, lists and quotes are spaced for their text: half a line of compact text (8 px)
+  // instead of the document's 12 px, so they never sit further apart than a heading from its text.
+  const block = textSize === 'compact' ? 'my-2' : 'my-3';
   const heading = (level: number) =>
     `h${Math.min(6, level + headingOffset)}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 
@@ -233,8 +288,12 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as={heading(1)}
-        className="mb-3 mt-8 text-content-primary first:mt-0"
-        variant="title-lg"
+        className={
+          compactHeadings
+            ? 'mb-2 mt-4 text-content-primary first:mt-0'
+            : 'mb-3 mt-8 text-content-primary first:mt-0'
+        }
+        variant={compactHeadings ? 'label-md' : 'title-lg'}
       >
         {children}
       </Typography>
@@ -243,8 +302,12 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as={heading(2)}
-        className="mb-3 mt-6 border-b border-divider pb-2 text-content-primary first:mt-0"
-        variant="title-md"
+        className={
+          compactHeadings
+            ? 'mb-2 mt-4 text-content-primary first:mt-0'
+            : 'mb-3 mt-6 border-b border-divider pb-2 text-content-primary first:mt-0'
+        }
+        variant={compactHeadings ? 'label-md' : 'title-md'}
       >
         {children}
       </Typography>
@@ -253,8 +316,12 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as={heading(3)}
-        className="mb-2 mt-5 text-content-primary first:mt-0"
-        variant="title-sm"
+        className={
+          compactHeadings
+            ? 'mb-2 mt-4 text-content-primary first:mt-0'
+            : 'mb-2 mt-5 text-content-primary first:mt-0'
+        }
+        variant={compactHeadings ? 'label-md' : 'title-sm'}
       >
         {children}
       </Typography>
@@ -293,8 +360,8 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as="p"
-        className="my-3 text-content-secondary first:mt-0 last:mb-0"
-        variant="body-lg"
+        className={cn(block, 'text-content-secondary first:mt-0 last:mb-0')}
+        variant={body}
       >
         {children}
       </Typography>
@@ -304,10 +371,11 @@ function markdownComponents(
         {...sourceLine(rest)}
         as="ul"
         className={cn(
-          'my-3 list-disc pl-6 text-content-secondary first:mt-0 last:mb-0 [li_&]:my-1',
+          block,
+          'list-disc pl-6 text-content-secondary first:mt-0 last:mb-0 [li_&]:my-1',
           className?.includes('contains-task-list') && 'list-none pl-0',
         )}
-        variant="body-lg"
+        variant={body}
       >
         {children}
       </Typography>
@@ -316,8 +384,11 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as="ol"
-        className="my-3 list-decimal pl-6 text-content-secondary first:mt-0 last:mb-0 [li_&]:my-1"
-        variant="body-lg"
+        className={cn(
+          block,
+          'list-decimal pl-6 text-content-secondary first:mt-0 last:mb-0 [li_&]:my-1',
+        )}
+        variant={body}
       >
         {children}
       </Typography>
@@ -339,7 +410,11 @@ function markdownComponents(
     blockquote: ({ children, ...rest }) => (
       <blockquote
         {...sourceLine(rest)}
-        className="my-3 border-l-2 border-border-strong pl-4 text-content-muted first:mt-0 last:mb-0 [&_p]:text-body-md [&_p]:text-content-muted"
+        className={cn(
+          block,
+          'border-l-2 border-border-strong pl-4 text-content-muted first:mt-0 last:mb-0 [&_p]:text-content-muted',
+          textSize === 'compact' ? '[&_p]:text-body-sm' : '[&_p]:text-body-md',
+        )}
       >
         {children}
       </blockquote>
@@ -422,7 +497,7 @@ function markdownComponents(
         className="min-w-40 px-3 py-2 text-left align-top [overflow-wrap:break-word]"
         style={{ textAlign: style?.textAlign }}
       >
-        <Typography as="span" className="text-content-secondary" variant="body-md">
+        <Typography as="span" className="text-content-secondary" variant={cell}>
           {children}
         </Typography>
       </td>
@@ -438,7 +513,10 @@ export function MarkdownDocument({
   source,
   sourceLines = false,
   headingOffset = 0,
+  relativeHeadings = false,
   diagrams = false,
+  textSize = 'document',
+  headingSize = 'document',
 }: MarkdownDocumentProps) {
   const {
     completedTask,
@@ -456,6 +534,9 @@ export function MarkdownDocument({
     ...defaultMarkdownDocumentLabels,
     ...labelsProp,
   };
+  const effectiveHeadingOffset = relativeHeadings
+    ? headingOffset - (shallowestHeading(source) - 1)
+    : headingOffset;
   // Stable renderer types preserve mounted links, selection and reading DOM on ordinary refresh.
   const components = useMemo(
     () =>
@@ -474,9 +555,11 @@ export function MarkdownDocument({
           diagramClose,
         },
         renderLink,
-        headingOffset,
+        effectiveHeadingOffset,
         renderImage,
         diagrams,
+        textSize,
+        headingSize,
       ),
     [
       completedTask,
@@ -491,9 +574,11 @@ export function MarkdownDocument({
       diagramFullScreen,
       diagramClose,
       renderLink,
-      headingOffset,
+      effectiveHeadingOffset,
       renderImage,
       diagrams,
+      textSize,
+      headingSize,
     ],
   );
 

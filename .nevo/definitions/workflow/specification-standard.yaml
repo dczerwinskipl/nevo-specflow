@@ -12,6 +12,7 @@ steps:
     title: Gather requirements
     executors: [agent, human]
     archetype: spec-writer
+    sessionGroup: specification
     interaction: interactive
     purpose: A shared, owner-confirmed picture of the goal, scope and acceptance.
     transitions:
@@ -19,12 +20,12 @@ steps:
         label: Requirements agreed
         to: { step: specification }
         continuation: auto
-        session: reuse
   - id: specification
     kind: work
     title: Write the Specification
     executors: [agent, human]
     archetype: spec-writer
+    sessionGroup: specification
     purpose: Documents that state what to build and how to tell it is done.
     transitions:
       - id: written
@@ -49,6 +50,16 @@ steps:
     archetype: task-planner
     purpose: Draft Tasks that together cover the solution, each one verifiable.
     produces: tasks
+    exitGates:
+      - id: draft-scopes
+        label: Each draft Task's task.md is written, or its initial content accepted
+        type: document
+        documentType: task
+        scope: drafts
+        content: non-baseline
+      - id: specification-notes
+        type: notes
+        scope: specification
     transitions:
       - id: proposed
         label: Breakdown proposed
@@ -92,6 +103,10 @@ steps:
     title: Acceptance
     executors: [human]
     purpose: Confirmation that the delivered work does what the owner asked for.
+    exitGates:
+      - id: all-notes
+        type: notes
+        scope: all
     transitions:
       - id: accepted
         label: Specification accepted

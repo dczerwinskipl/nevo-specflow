@@ -82,19 +82,47 @@ export function InteractionPrompt({
         </>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {interaction.options?.map((option) => (
-              <Button
-                key={option.id}
-                className="max-w-full whitespace-normal text-left"
-                disabled={busy}
-                variant="secondary"
-                onClick={() => question([option.id], '')}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
+          {interaction.options?.some((option) => option.description) ? (
+            // Options the provider explains: one per row, its explanation under its own button,
+            // never one block of every explanation (dogfood 4b).
+            <ul className="grid gap-3" aria-labelledby={promptId}>
+              {interaction.options.map((option) => (
+                <li key={option.id} className="grid justify-items-start gap-1">
+                  <Button
+                    className="max-w-full whitespace-normal text-left"
+                    disabled={busy}
+                    variant="secondary"
+                    aria-describedby={option.description ? `${promptId}-${option.id}` : undefined}
+                    onClick={() => question([option.id], '')}
+                  >
+                    {option.label}
+                  </Button>
+                  {option.description ? (
+                    <p
+                      id={`${promptId}-${option.id}`}
+                      className="whitespace-pre-wrap break-words text-body-sm text-content-secondary"
+                    >
+                      {option.description}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {interaction.options?.map((option) => (
+                <Button
+                  key={option.id}
+                  className="max-w-full whitespace-normal text-left"
+                  disabled={busy}
+                  variant="secondary"
+                  onClick={() => question([option.id], '')}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+          )}
           {interaction.allowText && (
             <>
               <label htmlFor="managed-answer" className="text-body-sm">
@@ -173,6 +201,7 @@ function MultiSelectQuestion({
             <CheckboxField
               key={option.id}
               label={option.label}
+              {...(option.description ? { description: option.description } : {})}
               checked={checked}
               disabled={busy}
               aria-disabled={capped || undefined}

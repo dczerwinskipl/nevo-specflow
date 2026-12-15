@@ -165,7 +165,7 @@ describe('docs command', () => {
     const run = await runDocs(root, ['list']);
     rmSync(join(root, '.nevo'), { recursive: true });
     expect(run.exitCode).toBe(1);
-    expect(run.stderr.join('\n')).toMatch(/project-owned and cannot be set locally/);
+    expect(run.stderr.join('\n')).toMatch(/only 'docs\.search\.semantic' can be set locally/);
   });
 
   it('fails with exit 1 when the documentation root does not exist', async () => {

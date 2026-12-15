@@ -14,7 +14,13 @@ import type { PlanningSnapshot } from '../changes/plan/snapshot';
 import { isLoadedSpecification, type DocumentContainerRef } from '../loaded-specification';
 import type { DocumentReadOptions } from '../read-options';
 import { folderRevisionOf } from './folder-revision';
-import { admitGitCommit, type GitAdmission, type GitPreflightOptions } from './git-preflight';
+import {
+  admitGitCommit,
+  isAgentAttemptExecution,
+  type GitAdmission,
+  type GitPreflightOptions,
+} from './git-preflight';
+import { assertTaskScopeWritable } from './task-scope';
 import { findManifestBaseline, assertManifestNotDirty } from './manifest-dirty';
 import { nodeDocumentFileOps } from './file-effects';
 import { assertPlanFitsWindows, type WindowsPathBoundOptions } from './path-bound';
@@ -29,6 +35,7 @@ import {
 } from './template-port';
 
 export interface DocumentAdmissionOptions {
+  readonly operationId?: string;
   /** Filesystem, memo and clock seams of the readers. */
   readonly read?: DocumentReadOptions;
   readonly windows?: WindowsPathBoundOptions;
@@ -42,6 +49,11 @@ export interface DocumentAdmissionOptions {
   /** The commit port (defaults to the Engine's own). */
   readonly commits?: CommitPort;
   readonly git?: GitPreflightOptions;
+  /**
+   * The agent execution whose Turn makes the write (the writer's own option): a Turn of an agent
+   * attempt records its write uncommitted for the attempt commit, whatever the commit policy (D15).
+   */
+  readonly ownedExecution?: { readonly operationId: string };
 }
 
 /**
@@ -59,7 +71,7 @@ export interface AdmittedDocumentChange extends ContainerSnapshot, PlanResult {
  * claim). Authorization is the Runtime's. In order: the Specification is resolved and read once,
  * `archive/` is refused, the request is planned against that read (input, limits, content rules,
  * path rules, collisions, protection of `overview`, every `expectedRevision`), the Windows path bound
- * holds, `SPEC_MANIFEST_DIRTY` is judged for a registry-changing plan, and with Git enabled the commit
+ * holds, a Task attempt changes its Task's `task.md` only when its step allows it (`./task-scope.ts`), `SPEC_MANIFEST_DIRTY` is judged for a registry-changing plan, and with Git enabled the commit
  * port's preflight passes (cached for 2 s while the stat signatures hold).
  *
  * Git processes: none with Git disabled; none on a cache hit; a miss costs the preflight (five, six
@@ -106,10 +118,13 @@ export async function admitDocumentChange(
   }
 
   const result = planDocumentChange(snapshot, planned, {
+    ...(options.operationId ? { operationId: options.operationId } : {}),
     folderRevision: (folder) => folderRevisionOf(folder, snapshot.files, snapshot.manifest),
     ...(catalogueRevision !== undefined ? { currentCatalogueRevision: catalogueRevision } : {}),
   });
   assertPlanFitsWindows(loaded.workspaceRoot, result.plan, options.windows);
+  // A Task attempt's step decides whether it may change the Task's scope (`task.md`).
+  await assertTaskScopeWritable(engine, target, result.plan, options.ownedExecution);
   // The file system, not the platform, decides whether a removed path is another planned path (a
   // case-only rename on a volume that ignores case): refused before any journal or file exists.
   const specDir = join(loaded.workspaceRoot, ...result.plan.directory.split('/'));
@@ -127,7 +142,17 @@ export async function admitDocumentChange(
   const changesManifest = result.plan.paths.some((path) => path.path === manifestPath);
   const paths = result.plan.paths.map((path) => path.path);
 
-  const git = await admitGitCommit(engine, commits, loaded.workspaceRoot, paths, options.git);
+  const git =
+    result.plan.paths.length === 0
+      ? ({ enabled: false } as const)
+      : await admitGitCommit(
+          engine,
+          commits,
+          loaded.workspaceRoot,
+          paths,
+          options.git,
+          await isAgentAttemptExecution(engine.context, options.ownedExecution?.operationId),
+        );
   // A Task's `task.yaml` is also written by the Specification execution store, whose writes are
   // committed as `workflow` operations (`./execution-state.ts`) and may be uncommitted (auto-commit
   // off, or a stop before they were recorded): it is not judged dirty. The whole-file revision checked
@@ -184,6 +209,8 @@ function pathsNeedingContentHash(
   switch (request.action) {
     case 'save':
     case 'classify':
+    case 'authoring':
+    case 'accept-initial':
       return document(request.documentId);
     case 'save-all':
       return request.documents.flatMap((entry) => document(entry.documentId));

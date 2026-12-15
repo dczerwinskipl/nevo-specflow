@@ -9,6 +9,53 @@
 /** The run records, next to the Specification (the leading dot keeps it out of the document tree). */
 export const EXECUTION_DIRECTORY = '.execution';
 
+/** The Specification run record in {@link EXECUTION_DIRECTORY}. */
+export const EXECUTION_SPECIFICATION_FILE = 'specification.yaml';
+/** The folder of the Task run records (`<taskId>.yaml`) in {@link EXECUTION_DIRECTORY}. */
+export const EXECUTION_RUNS_DIRECTORY = 'tasks';
+
+/**
+ * The folder of the agent notes (`<noteId>.yaml`, ADR 0031) in {@link EXECUTION_DIRECTORY}: one
+ * immutable file per note, created by an agent's Turn and never rewritten, and the create-only
+ * events of their lifecycle beside them (`<noteId>.<eventId>.yaml`, ADR 0032). Every predicate
+ * below covers both: each file is written by exactly one operation.
+ */
+export const EXECUTION_NOTES_DIRECTORY = 'notes';
+
+/**
+ * Whether a checkout-relative path is an agent note of some Specification: a `.yaml` file directly
+ * in a `.execution/notes/` folder (no Specification document lives below `.execution/`).
+ */
+export function isAgentNotePath(path: string): boolean {
+  const segments = path.split('/');
+
+  return (
+    segments.length >= 3 &&
+    segments.at(-3) === EXECUTION_DIRECTORY &&
+    segments.at(-2) === EXECUTION_NOTES_DIRECTORY &&
+    (segments.at(-1) ?? '').endsWith('.yaml')
+  );
+}
+
+/** Whether a checkout-relative path is an agent note of the Specification in `directory`. */
+export function isAgentNotePathOf(directory: string, path: string): boolean {
+  const prefix = `${directory}/${EXECUTION_DIRECTORY}/${EXECUTION_NOTES_DIRECTORY}/`;
+
+  return (
+    path.startsWith(prefix) && path.endsWith('.yaml') && !path.slice(prefix.length).includes('/')
+  );
+}
+
+/**
+ * The run record of a workflow subject, relative to the Specification directory: the Specification
+ * run (`.execution/specification.yaml`) or a Task run (`.execution/tasks/<taskId>.yaml`).
+ */
+export function runRecordPath(subject: { readonly taskId?: string | undefined }): string {
+  return subject.taskId === undefined
+    ? `${EXECUTION_DIRECTORY}/${EXECUTION_SPECIFICATION_FILE}`
+    : `${EXECUTION_DIRECTORY}/${EXECUTION_RUNS_DIRECTORY}/${subject.taskId}.yaml`;
+}
+
 /** The top-level folders of the execution state below the Specification directory. */
 export const EXECUTION_STATE_FOLDERS: readonly string[] = [EXECUTION_DIRECTORY, 'tasks'];
 

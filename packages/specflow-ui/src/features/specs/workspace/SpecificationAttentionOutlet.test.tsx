@@ -1,11 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AppShell } from '@nevo/ui';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
+import { createSpecFlowAppServices } from '../../../services';
+import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { contributeTo, type UiModule } from '../../../app/ui-modules/contracts';
 import { createUiRegistry } from '../../../app/ui-modules/registry';
+import { createSpecFlowUiRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecificationWorkspaceFixture } from '../../../../test-support/specs/workspace/fixtures';
 import { specificationAttentionItems } from '../extensions/specificationAttentionItems';
@@ -53,24 +56,31 @@ describe('Specification Attention source isolation', () => {
         }),
       ],
     };
-    const registry = createUiRegistry(
-      [specificationAttentionItems, specificationWorkSections],
-      [faulty, healthy, tasksUiModule, gitUiModule, specsUiModule],
-    );
+    // The application's own extension points: the real modules contribute to all of them.
+    const registry = createSpecFlowUiRegistry([
+      faulty,
+      healthy,
+      tasksUiModule,
+      gitUiModule,
+      specsUiModule,
+    ]);
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       // The Tasks section reads the Runtime mode (a query; no Runtime here, so it never runs).
       const markup = renderToStaticMarkup(
         <QueryClientProvider client={createSpecFlowQueryClient()}>
-          <UiModulesProvider modules={registry}>
-            <LocalizationProvider instance={createSpecFlowI18n('en')}>
-              <AppShell navigation={<div>Navigation</div>}>
-                <WorkspaceProvider runtime={createFakeWorkspaceRuntime()}>
-                  <WorkView data={data} />
-                </WorkspaceProvider>
-              </AppShell>
-            </LocalizationProvider>
-          </UiModulesProvider>
+          {/* The Repository block reads the checkout's Git through the app services. */}
+          <TestServicesRouterContext services={createSpecFlowAppServices({})}>
+            <UiModulesProvider modules={registry}>
+              <LocalizationProvider instance={createSpecFlowI18n('en')}>
+                <AppShell navigation={<div>Navigation</div>}>
+                  <WorkspaceProvider runtime={createFakeWorkspaceRuntime()}>
+                    <WorkView data={data} />
+                  </WorkspaceProvider>
+                </AppShell>
+              </LocalizationProvider>
+            </UiModulesProvider>
+          </TestServicesRouterContext>
         </QueryClientProvider>,
       );
       expect(log).toHaveBeenCalledOnce();

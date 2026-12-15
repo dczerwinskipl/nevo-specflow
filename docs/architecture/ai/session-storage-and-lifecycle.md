@@ -121,7 +121,35 @@ same statement as the JSON snapshot, so a list never decodes a snapshot per row:
 decodes only the rows it returns. The 2 -> 3 migration runs in one transaction and backfills the
 four columns by decoding each existing snapshot once (`created_seq` in `createdAt` order, ties by
 rowid). Version 3 also creates the association tables ([association persistence](session-association-and-list.md#authorization-and-associations)), empty: Sessions created before it
-are standalone. Versions 0-3 are accepted; a later version is refused.
+are standalone. Schema version 4 adds the indexed `provider` column. Schema version 5 adds
+`activity_at` (the last meaningful activity, ISO time) to `sessions` and copies it into
+`session_associations`, with `sessions_activity(project, activity_at, created_seq)` and
+`session_associations_activity(spec, activity_at, created_seq)` for the `activity` list order
+([activity order](session-association-and-list.md#activity-order)); the 4 -> 5 migration starts
+each Session at its `updated_at`. Versions 0-5 are accepted; a later version is refused.
+
+**Brief delivery registry** (`brief_deliveries`, `persistence/brief-deliveries.ts`; created with
+the other tables, no version bump): for agent step execution's incremental brief, per Session and
+correlated native conversation (`sessions.native`), the last version of each brief section SpecFlow
+delivered and that is still in effect (`section`, `sha256`, the `turn` and `delivered_at`). Only the
+current state is kept (A, then B, then A again counts A as changed), and a withdrawn section is
+deleted. The next Turn reads it (`brief-deliveries`) only when it will resume that native
+conversation (a confirmed provider context, the admission's own rule); otherwise it reads nothing
+and gets the full brief. The read returns a `basis` digest; a start carrying `briefDelivery` composed
+against another basis is refused `TURN_CONFLICT`. The Turn keeps its delivery pending
+(`StoredTurn.briefDelivery`) and records it only at the first fact that is the model's answer to the
+request (its own text, a tool Work, a question or permission), never at admission, dispatch or
+correlation (Codex and Antigravity correlate before the input is sent): a refused or failed
+dispatch, a Turn a Runtime restart settles `interrupted`, or a process stopped before the model
+answered records nothing. A Turn that reached dispatch (`provider_contexts.dispatched`) on the
+resumed native conversation and settles with its delivery still pending may or may not have delivered it, so
+its settle stores `uncertain` (`UNCERTAIN_DELIVERY`, a value no digest equals) for every section the
+pending entry has differently from the registry (changed, added or withdrawn) and keeps the ones it
+sent unchanged: the next Turn sends an uncertain section again, or withdraws it again when it no
+longer applies, and a confirmed delivery replaces the value. A `context-compacted` fact (the provider summarised the conversation)
+deletes the Session's registry and the Turn's pending delivery: the epoch of the key is "since the
+last reported compaction". Providers and their signals are in
+[agent step execution](../runtime/agent-step-execution.md#incremental-brief).
 
 Session create allocates an ID and configuration before provider execution. Native correlation
 may arrive later and must pass the same epoch/invocation fence. A stale callback never binds or
@@ -239,6 +267,17 @@ settled first through the claim lifecycle (a `native-result` receipt with proces
 `interrupted`), and the Turn becomes interrupted with `PROCESS_STOPPED`, with commentary saying its
 output after the last persisted fact is unavailable and the workspace needs review. The common case,
 a Runtime that crashed and took its provider with it, therefore needs no click: startup settles it.
+A write Turn that ends unknown while its Runtime keeps running is asked the same way as soon as its
+invocation detaches, so an outcome the evidence already proves (for example a claim admission that
+failed with an Engine error before any provider process existed: retired as not dispatched) needs no
+click or restart either. Without that proof the Turn stays unknown; nothing retries it on a timer.
+A Turn whose process SpecFlow stopped itself, because it refused the provider's output, is settled
+the same way once its process tree is proven ended (settlement `host-stopped`, outcome
+`interrupted`; [Claude provider](../../reference/providers/claude-provider.md)); a tree that cannot
+be proven stopped keeps it unknown. A Runtime that is closing skips this check and leaves it to
+startup recovery. Why a Turn ended
+unknown, and why a check at its end or at startup could not settle it, is logged as a warning
+with the underlying Engine error (the Runtime's log, on stderr at level `warn`).
 A live identity or an OS answer that cannot be established keeps the Turn unknown and the claim
 held; a PID now used by a process created at another time does not count as alive. A read-only
 Turn with a recorded identity settles the same way, without a claim.
@@ -275,6 +314,7 @@ Delete is a hard delete inside one Worker transaction. It refuses with SESSION_D
 a detached nonterminal Turn carries an unsettled Engine effect binding, and with TURN_CONFLICT
 while any other Turn is nonterminal or unknown or the coordinator still holds a live invocation for
 the Session. Otherwise it removes every Session-owned row: the Session record, provider context,
+brief delivery registry,
 Turns, conversation entries, Work, actions, content with its chunks and revisions, text keys,
 interactions, idempotency records scoped to the Session (the project-scoped create record is kept
 on purpose), fact/usage/telemetry deduplication rows of its invocations, Session usage, telemetry
@@ -296,8 +336,12 @@ observed event sequence; clients merge by stable ID/revision. A new live entry d
 cursor's older membership. No offset paging. Large single Turns are independently pageable.
 
 Outbox retention is 24 hours or the latest 10,000 events per Session, whichever retains fewer.
+A replay whose next required event is older than 24 hours is treated as expired. Rows are deleted when the Session writes its next
+event (older than 24 hours, or more than 10,000 behind it), so an idle Session keeps its last
+10,000 events until it writes again or is deleted; there is no separate cleanup job.
 Expiry is independent of persisted conversation history. Replay reads indexed bounded batches;
-if the next required sequence was pruned, send resync-required and obtain a new bounded snapshot.
+if the next required sequence was pruned, or the subscriber is more than 200 events behind, send
+resync-required and obtain a new bounded snapshot.
 Never synthesize complete history from an incomplete event log.
 
 ## Schema migration

@@ -106,15 +106,14 @@
     "sectionRenderFailedDescription": "This section encountered a rendering error. Try displaying it again.",
     "attentionSourceFailedTitle": "Some attention items could not be loaded",
     "attentionSourceFailedDescription": "An attention source failed. Other available items are still shown.",
-    "unavailableTitle": "Specification is unavailable",
-    "unavailableDescription": "The specification workspace is not supported by Runtime yet or could not be loaded.",
     "notFoundTitle": "Specification not found",
     "notFoundDescription": "Specification {{id}} could not be found.",
+    "tasksUnreadableTitle": "Tasks can't be read right now",
     "noChangesNotice": "No changed files recorded for this view.",
     "viewOverview": "Overview",
     "viewDocuments": "Documents",
+    "viewNotes": "Notes",
     "viewSessions": "Sessions",
-    "viewChanges": "View changes",
     "viewRepository": "Repository",
     "historyAriaLabel": "Activity history",
     "activityHistory": "Activity history",
@@ -126,6 +125,7 @@
     "activityHistoryForbiddenDescription": "You don't have permission to view this specification's history.",
     "activitySpecificationCreated": "Specification created",
     "activitySessionStarted": "Session started",
+    "activityFirstStepNotStarted": "The agent did not start {{step}}",
     "documentPreviewTitle": "Document preview",
     "markdownTable": "Table",
     "markdownCodeBlock": "Code block",
@@ -144,15 +144,9 @@
     "taskNotFoundTitle": "Task not found",
     "taskNotFoundDescription": "The requested task \"{{taskId}}\" could not be found in this specification.",
     "repositoryHeading": "Repository",
-    "baseBranchLabel": "base {{base}}",
     "gitLocalChangesUnknown": "Local changes: no data",
     "uncommittedFilesCount": "{{count}} uncommitted files",
     "gitSyncUnknown": "Sync: no data",
-    "gitConflictsUnknown": "Local conflicts: unknown",
-    "prReviewLink": "Review PR",
-    "gitRefreshFailed": "Failed to refresh repository status",
-    "gitStaleData": "Stale data · last checked 30 min ago",
-    "sessionActions": "Session actions",
     "openSessionAction": "Open session",
     "allSessionsLink": "All sessions",
     "activityHistoryLink": "Activity history",
@@ -214,7 +208,18 @@
     "sessionsHeading": "Sessions",
     "requiresAttentionHeading": "Requires attention",
     "attentionShowMore_few": "Show {{count}} more",
-    "attentionShowMore_many": "Show {{count}} more"
+    "attentionShowMore_many": "Show {{count}} more",
+    "staleReadTitle": "Shown as read {{ago}}",
+    "staleReadTitleRecent": "Shown as read moments ago",
+    "staleReadBody": "The Runtime did not answer the last refresh, so everything on this page may have changed since.",
+    "staleCommandsOff": "Commands are off until the page is read again.",
+    "details": {
+      "title": "Details",
+      "workflow": "Workflow",
+      "revision": "Revision",
+      "revisionValue": "Version {{version}} · {{revision}}",
+      "key": "Key"
+    }
   },
   "playground": {
     "title": "UI Playground",
@@ -235,8 +240,7 @@
     "moreActions": "Specification actions",
     "search": "Search specifications",
     "loading": "Loading specifications",
-    "unavailable": "Specifications are unavailable",
-    "unavailableDescription": "The specification overview is not available from this Runtime yet.",
+    "unavailable": "Couldn't load specifications",
     "refreshFailed": "Could not refresh specifications",
     "refreshFailedDescription": "Showing the last loaded collection. Try again to get the latest state.",
     "emptyCurrent": "No current specifications",
@@ -247,13 +251,12 @@
     "noResultsDescription": "Try another title or clear the search to see this collection.",
     "openSpec": "Open specification: {{title}}",
     "openPullRequest": "PR #{{number}}: Open pull request — {{title}}",
-    "progress": "{{completed}} / {{total}} Tasks",
     "updated": "Updated {{date}}",
     "sections": {
       "requiresAttention": "Requires attention",
-      "active": "Active",
-      "ready": "Ready",
-      "draft": "Draft",
+      "inProgress": "In progress",
+      "notStarted": "Not started",
+      "ended": "Ended",
       "unknown": "Status unavailable"
     },
     "collapseSection": "Collapse {{label}} section",
@@ -273,15 +276,22 @@
       "active_other": "{{count}} active sessions",
       "active_few": "{{count}} active sessions",
       "active_many": "{{count}} active sessions",
-      "ready": "Ready to start",
-      "draft": "In preparation",
+      "attentionItems_one": "1 item requires attention",
+      "attentionItems_few": "{{count}} items require attention",
+      "attentionItems_many": "{{count}} items require attention",
+      "attentionItems_other": "{{count}} items require attention",
       "unavailable": "Steering information unavailable",
       "concurrent_one": "1 session active",
       "concurrent_other": "{{count}} sessions active",
       "concurrent_few": "{{count}} sessions active",
       "concurrent_many": "{{count}} sessions active",
       "attention": "Human attention required",
-      "unknown": "Work status not available yet"
+      "unknown": "Work status not available yet",
+      "moreAttention_one": "{{count}} more item requires attention",
+      "moreAttention_other": "{{count}} more items require attention",
+      "moreAttention_few": "{{count}} more items require attention",
+      "moreAttention_many": "{{count}} more items require attention",
+      "attentionOnTask": "{{action}} · {{task}}"
     },
     "forbidden": {
       "title": "Access denied",
@@ -292,8 +302,8 @@
     "invalidProgress": "Progress unavailable",
     "progressLabel": "Task completion for {{title}}",
     "specificationColumn": "Specification",
-    "situationColumn": "Situation",
-    "progressColumn": "Progress",
+    "workflowColumn": "Workflow",
+    "tasksColumn": "Tasks",
     "updatedColumn": "Updated",
     "milestoneColumn": "Milestone",
     "pullRequestColumn": "PR",
@@ -302,6 +312,17 @@
     "milestone": {
       "completed": "Completed",
       "archived": "Archived"
+    },
+    "unreadable": {
+      "title": "Could not read this Specification",
+      "busyTitle": "State unavailable · busy",
+      "reason": {
+        "invalid": "Its workflow files are not valid.",
+        "filesystem": "Its workflow files could not be read.",
+        "busy": "SpecFlow is busy or recovering from a stop. Refresh the list in a moment. If it keeps happening, restart SpecFlow.",
+        "unexpected": "Something unexpected went wrong; the Runtime log has the details.",
+        "recovery": "The project lock needs a recovery. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped."
+      }
     }
   },
   "taskWorkspace": {
@@ -432,14 +453,17 @@
     "noSpecificationSelectedTitle": "Select a specification",
     "noSpecificationSelectedDescription": "Open a specification from the list to see its documents and sessions.",
     "activeCount_few": "{{count}} active",
-    "activeCount_many": "{{count}} active"
+    "activeCount_many": "{{count}} active",
+    "taskPage": "Task",
+    "notePage": "Note"
   },
   "operations": {
     "progress": {
       "status": {
         "pending": "waiting",
         "running": "in progress",
-        "done": "done"
+        "done": "done",
+        "notDone": "not done"
       }
     },
     "panel": {
@@ -474,6 +498,7 @@
       "recoveryRequired": "Needs a check",
       "failed": "Failed",
       "completed": "Completed",
+      "agentNotStarted": "Agent did not start",
       "queued": "Queued",
       "scheduled": "Scheduled",
       "unknown": "Status unknown"
@@ -484,10 +509,16 @@
       "step": "Step {{current}} of {{total}}: {{title}}",
       "interrupted": "No activity for {{minutes}} min. Check the result",
       "started": "Started {{time}}",
-      "updated": "Updated {{time}}"
+      "updated": "Updated {{time}}",
+      "gitUnsettled": "Stopped while Git was working. Open it for the recovery command",
+      "lockRecovery": "The project lock needs a recovery. Open it for the command",
+      "createInterrupted": "Stopped with the Runtime. Nothing was created",
+      "resumeForbidden": "Not continued: you may no longer create here",
+      "agentNotStarted": "The specification was created, but its agent did not start. Open it to see why"
     },
     "announce": {
       "completed": "{{name}} is done",
+      "agentNotStarted": "{{name}} was created, but its agent did not start",
       "attention": "{{name}} needs a check",
       "failed": "{{name}} failed"
     }
@@ -506,24 +537,15 @@
     "loadError": "Unable to load the configuration",
     "sessionReady": "Session ready",
     "specificationCreated": "Specification created",
-    "withAI": "With an agent",
-    "manual": "On my own",
     "nameLabel": "Specification name",
     "namePlaceholder": "E.g. SSO sign-in",
     "providerDefault": "Executor default",
-    "changeMethod": "Change the way of working",
     "formRegion": "Specification creation",
     "method": {
-      "title": "Creation method",
-      "intro": "Choose whether to start with a conversation with the Spec Writer or with the document skeleton from the archetype.",
-      "aiText": "Start a Spec Writer session. Later stages can use other agents.",
-      "manualText": "Create the documents of an archetype and edit them yourself."
+      "aiText": "Start a Spec Writer session. Later stages can use other agents."
     },
     "heading": {
       "specification": "New specification"
-    },
-    "subheading": {
-      "withArchetype": "Name the work, choose the archetype that matches it and where it lives."
     },
     "agent": {
       "initialTitle": "Initial agent session",
@@ -542,7 +564,7 @@
       "workspaceError": "Unable to load the workspace options.",
       "forbidden": "You do not have permission to create specifications.",
       "refreshConfiguration": "Refresh the configuration before creating.",
-      "title": "Enter a specification name.",
+      "title": "Enter a name to create the specification.",
       "provider": "Choose an available agent.",
       "model": "Choose a model.",
       "effort": "Choose an effort this model supports.",
@@ -571,7 +593,11 @@
         "place": "Place of work",
         "branch": "Branch",
         "step": "Stage",
-        "attempt": "Last attempt"
+        "attempt": "Last attempt",
+        "specificationId": "Specification identifier",
+        "workspaceId": "Workspace identifier",
+        "started": "Started",
+        "code": "Recorded code"
       }
     },
     "leave": {
@@ -586,9 +612,7 @@
       "refresh": "Refresh configuration"
     },
     "footer": {
-      "operationKept": "The operation is kept under the same identifier.",
-      "aiNote": "You will write the message in the opened session. The agent does not start automatically.",
-      "manualNote": "After creation we will open the documents for editing."
+      "operationKept": "The operation is kept under the same identifier."
     },
     "submit": {
       "checking": "Checking…",
@@ -629,13 +653,18 @@
       "readOnlyForm": "The form is read-only.",
       "uncertain": {
         "title": "We are checking the creation result",
-        "body": "We have no confirmed result. Check it with the same operation — we will not create a second specification or a second branch."
+        "body": "We have no confirmed result. Check it with the same operation — we will not create a second specification or a second branch.",
+        "bodyLost": "Retry sends the same request again under the same identifier. It cannot create a second specification or a second branch. Or go back to Create: your entries are kept.",
+        "titleLost": "This operation is gone"
       },
       "recovery": {
         "title": "Creation needs to be completed",
         "body": "Nevo started preparing the workspace but did not confirm the result. Do not create the specification again — it could duplicate the branch and folder. The form is locked until the check is done.",
         "inProgress": "The operation is still in progress.",
-        "pending": "The operation still needs to be completed."
+        "pending": "The operation still needs to be completed.",
+        "git": "The Runtime stopped while Git was working on this specification. Make sure no Git process of it still runs (and remove a leftover .git/index.lock), then finish it from the command line.",
+        "lock": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then clear the lock from the command line.",
+        "nextStep": "Next step:"
       },
       "branchExistsAutomatic": {
         "title": "Nevo could not choose a free branch name",
@@ -714,12 +743,15 @@
         "title": "The archetypes changed while you were filling the form",
         "body": "The specification was not created. Your entries are kept: refresh the archetypes and check your choice."
       },
-      "refreshArchetypes": "Refresh archetypes"
+      "refreshArchetypes": "Refresh archetypes",
+      "interrupted": {
+        "title": "Creation stopped with the Runtime",
+        "body": "The Runtime stopped before this specification was created and did not continue it. Nothing was created. Try again with the same settings, or go back to the form."
+      }
     },
     "workspace": {
       "heading": "Workspace",
       "enableGit": "New workspace requires Git. A project maintainer can set git.enabled: true in the Project Home’s .nevo/config.yaml, commit the configuration, then refresh the options.",
-      "intro": "Choose where the specification and its changes will live.",
       "refreshOptions": "Refresh workspace options",
       "refreshOptionsAction": "Refresh options",
       "refreshing": "Refreshing options…",
@@ -762,7 +794,8 @@
         "other": "Unavailable",
         "branch-protected": "Protected branch: Nevo does not commit there",
         "branch-not-allowed": "Branch is not on the project's list for commits",
-        "git-policy-invalid": "The project's Git configuration is invalid"
+        "git-policy-invalid": "The project's Git configuration is invalid",
+        "agent-working": "An agent is working in this checkout: wait until it stops"
       },
       "reasonInline": {
         "dirty": "has uncommitted Git changes",
@@ -774,7 +807,8 @@
         "other": "unavailable",
         "branch-protected": "is on a protected branch (Nevo does not commit there)",
         "branch-not-allowed": "is on a branch outside the project's list for commits",
-        "git-policy-invalid": "the project's Git configuration is invalid"
+        "git-policy-invalid": "the project's Git configuration is invalid",
+        "agent-working": "an agent is working in this checkout (wait until it stops)"
       },
       "specCount_one": "{{count}} specification",
       "specCount_few": "{{count}} specifications",
@@ -814,8 +848,7 @@
         "commit": "Commit"
       },
       "main": {
-        "onBranch": "The specification will be created on branch <branch/>. We do not create a new branch or worktree and do not switch the current branch.",
-        "noBranch": "The specification will be created in the current folder. We do not create a new branch or worktree."
+        "noBranch": "The specification will be created in the current folder, without a new branch, worktree or branch switch."
       },
       "inherited": {
         "pinned": "Merges into the workspace on <branch/>, set when this workspace was created.",
@@ -829,8 +862,6 @@
         "placeholder": "Choose a workspace",
         "unmanaged": "Not managed by Nevo",
         "outside": "Outside Nevo",
-        "joins": "The specification will join <branch/>.",
-        "joinsNoBranch": "The specification will join this workspace.",
         "unmanagedNote": "This workspace was added outside Nevo and is not managed by it."
       },
       "errors": {
@@ -925,9 +956,6 @@
         "noteNoTarget": "No project target is configured, so closing the work will need one. Creation is not blocked."
       },
       "folderWillBeCreated": "Created together with the workspace.",
-      "commit": {
-        "willCommit": "The specification files will be committed to branch <branch/>."
-      },
       "protectedSuggestion": {
         "text": "A new workspace is not affected by protected branches.",
         "action": "Use New workspace"
@@ -971,7 +999,6 @@
     "project": {
       "goalLabel": "Goal (optional)",
       "goalPlaceholder": "What should this specification achieve?",
-      "footNote": "After creation we will open the specification.",
       "goalHelp": "Saved in the specification overview and shown shortened on the progress page."
     },
     "monitoring": {
@@ -1012,6 +1039,14 @@
           "title": "Next step",
           "running": "In progress",
           "done": "Finished"
+        },
+        "starting-agent": {
+          "title": "Starting the agent",
+          "running": "Opening its session",
+          "done": "Agent started",
+          "titleNamed": "Starting the agent on {{step}}",
+          "pending": "After the specification is ready",
+          "notStarted": "The agent did not start {{step}}"
         }
       },
       "neutral": {
@@ -1045,7 +1080,9 @@
         "goal": "Goal",
         "committedTo": "The specification files are committed to <branch/>",
         "archetype": "Archetype",
-        "documents": "Documents"
+        "documents": "Documents",
+        "agent": "Agent",
+        "firstStep": "First step"
       },
       "status": {
         "sending": "Sending the request…",
@@ -1054,16 +1091,26 @@
         "reading": "Reading the operation…",
         "completed": "Done. Opening the specification…",
         "workingNew": "Preparing a new workspace and the specification.",
-        "completedUncommitted": "Done, but the files are not committed yet."
+        "completedUncommitted": "Done, but the files are not committed yet.",
+        "agentStarted": "The agent started {{step}}. Opening its session…",
+        "agentStartedUncommitted": "The agent started {{step}}, but the files are not committed yet.",
+        "agentNotStarted": "The specification exists. The agent is not running.",
+        "unconfirmed": {
+          "busy": "SpecFlow was busy or recovering from a stop and did not confirm the result.",
+          "lost": "SpecFlow has no record of this operation: it may have stopped before starting it.",
+          "noAnswer": "SpecFlow did not answer in time.",
+          "unknown": "SpecFlow did not confirm the result."
+        }
       },
       "leaveNote": "You can leave this page. Creation continues on the server, and you can return to check its status from the specification list.",
       "openSpecification": "Open specification",
+      "openSession": "Open session",
       "backToForm": "Back to form",
       "tryAgain": "Try again",
       "backToCreate": "Back to Create",
       "notFound": {
         "title": "This operation does not exist",
-        "body": "The server has no record of it. The link may be wrong or the operation may have expired. Nothing is being created."
+        "body": "SpecFlow has no record of it: it may have been lost when SpecFlow stopped, or the link is wrong. Nothing is being created."
       },
       "configuration": "Configuration",
       "details": {
@@ -1076,13 +1123,56 @@
       "uncommitted": {
         "title": "The specification files are not committed",
         "body": "Git is disabled in this project (git.enabled in .nevo/config.yaml), so Nevo wrote the files without committing them. Commit them with Git yourself: Close refuses while they are uncommitted."
+      },
+      "leaveNoteAgent": "You can leave this page. SpecFlow finishes creating and starts the agent without it; the operations list shows how it went.",
+      "agentStarted": "The agent started {{step}}",
+      "agentNotStarted": {
+        "title": "The agent did not start",
+        "body": "Something went wrong while starting it. Run {{step}} with an agent again, or open the specification and go on from there."
       }
     },
     "operations": {
       "kind": "Creating a specification"
     },
     "guide": {
-      "goToField": "Go to the field"
+      "goToField": "Go to the field",
+      "enterName": "Enter the name"
+    },
+    "start": {
+      "title": "How do you want to start?",
+      "agent": {
+        "title": "With an agent",
+        "text": "Fill in the basics. An agent then starts the first step and works on it in a session."
+      },
+      "manual": {
+        "title": "Manually",
+        "text": "Create the documents from an archetype and write them yourself."
+      },
+      "agentUnavailable": {
+        "none": "No agent can start: {{reasons}}.",
+        "empty": "No agent can start: this server lists no agents.",
+        "failed": "Could not check which agents can start."
+      },
+      "backToStart": "Back to ways to start"
+    },
+    "agentStep": {
+      "title": "Agent",
+      "intro": "Right after the specification is created, an agent starts its first step. You review the result before anything moves on.",
+      "firstStep": "First step: <step>{{step}}</step>",
+      "ownerFirst": "The first step is yours.",
+      "noWorkflow": "This archetype starts no workflow, so an agent has no step to start.",
+      "useManual": "Use Manually",
+      "goalHelp": "Saved in the specification overview. The agent reads it first.",
+      "submit": "Create and run with agent",
+      "admissionFailed": "Could not check the project’s limit of agents at once. Create is not blocked: the start checks it again, and the page after Create says if the agent could not start.",
+      "prerequisite": {
+        "ownerFirst": "The first step is yours. Use Manually.",
+        "noWorkflow": "No agent can start this archetype. Use Manually.",
+        "agentsLoading": "Checking which agents can start…",
+        "agentsFailed": "Could not check which agents can start. Check again in the Agent section.",
+        "noAgent": "No agent can start right now. Fix one above, or go back and create it manually.",
+        "agentLimit": "As many agents as the project allows are working. Wait until one of them stops, then check again in the Agent section."
+      }
     }
   },
   "documents": {
@@ -1137,6 +1227,9 @@
     },
     "state": {
       "initialContent": "Initial content only",
+      "blocksStep": "Blocks step",
+      "initialContentDescription": "This document still contains its initial content.",
+      "initialContentNonBlocking": "This does not block workflow progress.",
       "initialContentShort": "Initial content",
       "withContent": "{{content}} · {{relation}}",
       "allInitialContent": "{{count}} · initial content only",
@@ -1265,10 +1358,6 @@
       "filter": {
         "search": "Search files",
         "types": "Filter by type",
-        "typesActive_one": "Filter by type: {{count}} chosen",
-        "typesActive_few": "Filter by type: {{count}} chosen",
-        "typesActive_many": "Filter by type: {{count}} chosen",
-        "typesActive_other": "Filter by type: {{count}} chosen",
         "noType": "No type",
         "reset_one": "Clear filters ({{count}})",
         "reset_few": "Clear filters ({{count}})",
@@ -1276,7 +1365,15 @@
         "reset_other": "Clear filters ({{count}})",
         "clear": "Clear filters",
         "noResults": "No matching files",
-        "noResultsDescription": "Change the search or the chosen types.",
+        "noResultsDescription": "Change the search or the filters.",
+        "initialContent": "Initial content only ({{count}})",
+        "title": "Filters",
+        "active": "Filters: {{count}} active",
+        "content": "Content",
+        "hiddenBlockers_one": "The filters hide {{count}} document blocking workflow progress.",
+        "hiddenBlockers_few": "The filters hide {{count}} documents blocking workflow progress.",
+        "hiddenBlockers_many": "The filters hide {{count}} documents blocking workflow progress.",
+        "hiddenBlockers_other": "The filters hide {{count}} documents blocking workflow progress.",
         "hiddenMissing_one": "The filters hide {{count}} missing file.",
         "hiddenMissing_few": "The filters hide {{count}} missing files.",
         "hiddenMissing_many": "The filters hide {{count}} missing files.",
@@ -1341,8 +1438,7 @@
     },
     "newDocument": {
       "title": "New document",
-      "inFolder": "In {{folder}}",
-      "inRoot": "In the main folder of {{specification}}.",
+      "inSpecification": "In specification {{specification}}.",
       "typeLabel": "Document type",
       "suggestedBy": "Suggested by {{archetype}}",
       "otherTypes": "Other types",
@@ -1350,9 +1446,11 @@
       "present": "{{count}} in this specification",
       "noType": "No type",
       "noTypeHelp": "Counts as no type. You can assign one later.",
-      "fileName": "File name",
-      "fileNameHelp": "The type decides what the document counts as; the name is free.",
-      "nameRequired": "Enter a file name.",
+      "path": "Path",
+      "pathHelp": "Relative to this specification, e.g. research/api/notes.md. Missing folders are created. The type determines classification.",
+      "nameRequired": "Enter a document path.",
+      "pathInvalid": "Use a relative path with /, up to 8 folders and 500 characters. Empty segments and the reserved tasks folder are not allowed.",
+      "segmentTooLong": "Each path segment can be at most 200 UTF-8 bytes long.",
       "guidance": "How to write a {{type}} document",
       "create": "Create",
       "created": "{{name}} added ({{type}})",
@@ -1388,13 +1486,15 @@
       "gitPolicyInvalid": "the project's Git settings are invalid.",
       "busy": "another change to this specification is in progress.",
       "notEditable": "this file type can be viewed but not edited here.",
-      "dangling": "The file is missing; only its registration can be removed."
+      "dangling": "The file is missing; only its registration can be removed.",
+      "attemptCommit": "an agent's work here is not committed yet."
     },
     "remedy": {
       "branch": "To edit, open the specification in a workspace on an allowed branch.",
       "commitBlocked": "Finish or abort the merge or rebase in this workspace, then try again.",
       "gitPolicy": "Fix the Git settings in the project configuration.",
-      "notEditable": "Download the file to edit it elsewhere."
+      "notEditable": "Download the file to edit it elsewhere.",
+      "attemptCommit": "Retry the commit of the agent's work, then try again."
     },
     "save": {
       "saving": "Saving…",
@@ -1408,7 +1508,8 @@
       "tryAgain": "Try again",
       "recoveryTitle": "The save did not finish",
       "recoveryBody": "Finish the save before editing further.",
-      "resume": "Resume"
+      "resume": "Resume",
+      "attemptCommit": "Not saved: the agent's work on this document is not committed yet"
     },
     "conflict": {
       "title": "Not saved: {{name}} changed on disk",
@@ -1433,6 +1534,27 @@
     },
     "image": {
       "actualSize": "Actual size"
+    },
+    "attemptCommit": {
+      "held": "The agent's work on this document in {{step}} is not committed yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
+      "pending": "SpecFlow is committing it; if that does not finish, Retry commit makes it now.",
+      "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
+      "retryFailed": "The commit did not run; see why in the workflow of the specification.",
+      "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step."
+    },
+    "authoring": {
+      "unspecified": "Not specified",
+      "accessible": "Document status: {{state}}",
+      "draftDescription": "Draft — the author considers this document in progress",
+      "changing": "Changing document status…",
+      "unknown": "The outcome is unknown. Reconcile this request before another declaration; your editor text is kept.",
+      "conflict": "The saved content or document status changed. Inspect the current version and choose again; your editor text is kept.",
+      "refused": "The document status was not changed. Your editor text is kept.",
+      "unavailable": "Unavailable",
+      "reconcile": "Check outcome",
+      "draft": "Draft",
+      "ready": "Ready",
+      "permission": "You do not have permission to change the document status. Your editor text is kept."
     }
   },
   "sessions": {
@@ -1488,6 +1610,9 @@
         "costLabel": "Cost",
         "tokensStatLabel": "Input / output tokens",
         "tokenBreakdownLabel": "Additional token stats",
+        "incompleteDataNote": "Incomplete data",
+        "updatingNote": "Updating…",
+        "uncachedInputTokens": "{{value}} uncached input",
         "cacheReadTokens": "{{value}} cache read",
         "cacheWriteTokens": "{{value}} cache write",
         "reasoningTokens": "{{value}} reasoning",
@@ -1511,7 +1636,6 @@
         "rateLimitWindowDays_many": "{{count}} days",
         "rateLimitWindowDays_other": "{{count}} days",
         "rateLimitUsedPercent": "{{value}}% used",
-        "rateLimitUsedOfLimit": "{{used}}/{{limit}} {{unit}}",
         "moreLimitWindows": "+{{value}} more",
         "stale": "Stale",
         "staleExplanation": "Observed earlier and not yet confirmed current. May be out of date."
@@ -1561,7 +1685,7 @@
       "emptyArchive": "No archived sessions",
       "failed": "Couldn’t load sessions.",
       "forbiddenSpecification": "You don’t have access to this specification’s sessions.",
-      "statusUnknown": "Session state unknown",
+      "statusUnknown": "SpecFlow has not confirmed that {{provider}} can run it; open the session to check",
       "statusAttention": "Requires attention",
       "statusActive": "Active",
       "statusAuthentication": "{{provider}}: sign-in required",
@@ -1577,7 +1701,27 @@
       "taskCount_few": "{{count}} tasks",
       "taskCount_many": "{{count}} tasks",
       "associatedTasks_few": "Associated with {{count}} tasks",
-      "associatedTasks_many": "Associated with {{count}} tasks"
+      "associatedTasks_many": "Associated with {{count}} tasks",
+      "emptyTask": "No sessions for this task yet",
+      "taskFilter": "Task: {{title}}",
+      "clearTaskFilter": "Show all sessions",
+      "kind": {
+        "task": "Task",
+        "specification": "Specification",
+        "adHoc": "Ad hoc"
+      },
+      "stepAttempt": "{{step}} · attempt {{attempt}}"
+    },
+    "limits": {
+      "windowShortHours": "{{count}} h",
+      "windowShortDays": "{{count}} d",
+      "windowShortMinutes": "{{count}} min",
+      "groupWindow": "{{group}} · {{window}}",
+      "percent": "{{value}}%",
+      "spokenWindow": "Limit {{window}}: {{value}}% used",
+      "spokenGroupWindow": "{{group}}, {{window}}",
+      "spokenResets": ", resets {{time}}",
+      "spokenStale": ", out of date"
     }
   },
   "apiErrors": {
@@ -1641,6 +1785,28 @@
     "description": "The connected server does not provide this part of SpecFlow yet. The rest of the product keeps working.",
     "back": "Go back"
   },
+  "unreadable": {
+    "busy": {
+      "title": "SpecFlow is busy",
+      "description": "SpecFlow is busy or recovering from a stop, so this can't be read right now. Try again in a moment. If it keeps happening, restart SpecFlow."
+    },
+    "source": {
+      "title": "Can't be read right now",
+      "description": "SpecFlow is busy or recovering from a stop, or couldn't read its files. Try again in a moment. If it keeps happening, restart SpecFlow."
+    },
+    "unreachable": {
+      "title": "SpecFlow isn't responding",
+      "description": "SpecFlow Runtime did not answer. Make sure it is running, then try again."
+    },
+    "failed": {
+      "title": "Something went wrong",
+      "description": "SpecFlow could not read this because of an unexpected error. Try again; if it keeps happening, the Runtime log has the details."
+    },
+    "recovery": {
+      "title": "SpecFlow needs a recovery",
+      "description": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock, so this cannot be read. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped in the project."
+    }
+  },
   "routeError": {
     "title": "Something went wrong",
     "description": "This screen could not be displayed. You can try again or go back to the specifications.",
@@ -1693,9 +1859,41 @@
     "failed": "Could not load this part of the session.",
     "historyFailed": "Older messages could not be loaded.",
     "commandFailed": "The request was not confirmed. Retry with the same request.",
+    "sending": "Sending…",
+    "sendFailure": {
+      "unconfirmed": "SpecFlow got no answer, so it does not know whether the message arrived. Retry sends the same message; it will not run twice.",
+      "too-long": "The message is too long. Shorten it and send again.",
+      "TURN_CONFLICT": "An agent or a specification change is writing to this checkout right now. Your message is kept; send it again when that work finishes.",
+      "checkout-write-locked-no-readonly": "Another agent is writing to this checkout, and this provider does not support read-only mode. Your message is kept; send it again when that work finishes.",
+      "PROVIDER_UNAVAILABLE": "The agent's provider is not available right now. Your message is kept; send it again once the provider is available.",
+      "PROVIDER_AUTH_REQUIRED": "The provider needs you to sign in again (for Claude, in the Claude CLI). Your message is kept; send it again after signing in.",
+      "MODEL_UNSUPPORTED": "The chosen model is not available. Pick another model and send again.",
+      "CAPABILITY_UNSUPPORTED": "This Session cannot run in the chosen work mode. Pick another work mode and send again.",
+      "SESSION_RECOVERY_REQUIRED": "The outcome of the last Turn must be checked first. Check it above, then send again.",
+      "SESSION_RECOVERY_REQUIRED_SESSION": "SpecFlow cannot safely continue this Session's agent conversation. Start a new Session to go on; this one stays readable.",
+      "mode-model-unsupported": "The chosen work mode does not run this model. Pick another model or work mode and send again.",
+      "agent-attempt-closed": "The agent's attempt ended before your message reached it, so nothing was sent. Your message is kept.",
+      "agent-attempt-refused": "The agent cannot continue this attempt now, so nothing was sent. Your message is kept; the specification's Now says why.",
+      "agent-outcome-unknown": "SpecFlow cannot tell whether the agent's last Turn is still running, so nothing was sent. Use Check outcome in the specification's Now first, then send again. Your message is kept.",
+      "refused": "The message was not sent. Your message is kept; try again, or change the model or work mode."
+    },
+    "checkoutWriteLock": {
+      "readOnly": "Read-only mode for next message: another agent is modifying this checkout. You can continue the conversation, but file changes are temporarily unavailable.",
+      "activeTurnReadOnly": "This turn is running in read-only mode. File changes are disabled for this turn.",
+      "noReadOnly": "Writes temporarily locked: another agent is modifying this checkout, and this provider does not support read-only mode."
+    },
     "savedRequestUnreadable": "Saved request can't be read",
     "savedRequestUnreadableBody": "This browser kept a request that could not be read. It may already have been applied. Discarding it lets you send a new one.",
     "discardSavedRequest": "Discard saved request",
+    "unconfirmedCheck": "Check the Session",
+    "unconfirmedCheckBody": "Or check the Session: if the message arrived, SpecFlow confirms it; if not, you can edit it and send again. If it still arrives later, it shows in the conversation.",
+    "modeModelUnsupported": "{{mode}} does not run {{model}}. Pick another model or work mode to send.",
+    "notice": {
+      "source": "SpecFlow:",
+      "error": "SpecFlow error.",
+      "warning": "SpecFlow warning.",
+      "info": "SpecFlow note."
+    },
     "responseRequired": "Response required",
     "selectionCount": "Selected {{count}} of at most {{max}}.",
     "commandDirectory": "Directory relative to the workspace: {{cwd}}",
@@ -1720,14 +1918,16 @@
       "default": "Default model",
       "triggerLabel": "Model: {{value}}",
       "sectionLabel": "Model",
-      "effortSectionLabel": "Reasoning effort"
+      "effortSectionLabel": "Reasoning effort",
+      "modeUnsupported": "Not in the selected work mode"
     },
     "intent": {
       "label": "Work mode — next Turn",
       "placeholder": "Select work mode",
       "triggerLabel": "Work mode: {{value}}",
       "sectionLabel": "Work mode",
-      "unavailable": "Unavailable"
+      "unavailable": "Unavailable",
+      "modelUnsupported": "Not for the selected model"
     },
     "attach": {
       "action": "Add attachment",
@@ -1772,17 +1972,33 @@
     "actions_many": "Tool actions",
     "actions_other": "Tool actions",
     "newer": "Newer activity",
-    "outcome": {
-      "completed": "Completed",
-      "failed": "Failed",
-      "cancelled": "Cancelled",
-      "interrupted": "Interrupted"
-    },
     "workKind": {
       "commentary": "Progress",
       "reasoning": "Thinking",
-      "interaction": "User interaction",
+      "interaction": "Question or permission request",
       "tool": "Tool"
+    },
+    "toolVerb": {
+      "read": "Read file",
+      "edit": "Edited file",
+      "write": "Wrote file",
+      "list": "Listed files",
+      "search": "Searched",
+      "command": "Ran command",
+      "test": "Ran tests",
+      "web": "Fetched from the web",
+      "other": "Tool call",
+      "question": "Asked you a question",
+      "andMore": "{{label}} and {{count}} more"
+    },
+    "failureReason": {
+      "outside-worktree": "Outside the worktree: the agent can read and write files only inside the worktree."
+    },
+    "permissionState": {
+      "allowed": "Allowed",
+      "denied": "Denied",
+      "waiting": "Waiting for you",
+      "answered": "Answered"
     },
     "workState": {
       "queued": "Queued",
@@ -1795,6 +2011,16 @@
       "expired": "Expired"
     },
     "workInspector": {
+      "command": "Command",
+      "fileContent": "Content",
+      "before": "Before",
+      "after": "After",
+      "rawParameters": "Raw parameters",
+      "copyCommand": "Copy command",
+      "copyContent": "Copy content",
+      "copyBefore": "Copy text before the edit",
+      "copyAfter": "Copy text after the edit",
+      "wrapLines": "Wrap lines",
       "copy": "Copy",
       "copyInput": "Copy parameters",
       "copyOutput": "Copy tool response",
@@ -1829,13 +2055,9 @@
       "emptyTurn": "No Work yet for this Turn.",
       "noActions": "No tool actions yet.",
       "input": "Parameters",
-      "output": "Tool response",
+      "output": "Result",
       "errorCode": "Error code: {{code}}",
       "counts": {
-        "total_one": "{{count}} work item",
-        "total_few": "{{count}} work items",
-        "total_many": "{{count}} work items",
-        "total_other": "{{count}} work items",
         "inProgress": "{{count}} in progress",
         "commentary_one": "{{count}} progress note",
         "commentary_few": "{{count}} progress notes",
@@ -1845,10 +2067,30 @@
         "reasoning_few": "{{count}} thinking steps",
         "reasoning_many": "{{count}} thinking steps",
         "reasoning_other": "{{count}} thinking steps",
-        "interaction_one": "{{count}} user interaction",
-        "interaction_few": "{{count}} user interactions",
-        "interaction_many": "{{count}} user interactions",
-        "interaction_other": "{{count}} user interactions"
+        "interaction_one": "{{count}} question or permission request",
+        "interaction_few": "{{count}} questions and permission requests",
+        "interaction_many": "{{count}} questions and permission requests",
+        "interaction_other": "{{count}} questions and permission requests",
+        "notices_one": "{{count}} SpecFlow note",
+        "notices_few": "{{count}} SpecFlow notes",
+        "notices_many": "{{count}} SpecFlow notes",
+        "notices_other": "{{count}} SpecFlow notes"
+      },
+      "question": {
+        "answer": "{{question}} → {{answer}}",
+        "ownText": "your own answer",
+        "asked": "Question",
+        "chosen": "Chosen",
+        "yourText": "Your words: {{text}}"
+      },
+      "detailedView": "Show every operation",
+      "authorization": {
+        "title": "Authorization",
+        "answered": "Permission request · who decided is not recorded"
+      },
+      "interaction": {
+        "permission": "Permission request",
+        "question": "Question"
       }
     },
     "workSummary": {
@@ -1905,7 +2147,20 @@
       },
       "live": {
         "tool": "{{label}}",
+        "toolOngoing": "{{verb}}…",
+        "toolOn": "{{verb}} · {{subject}}",
         "toolUnnamed": "Running a tool…",
+        "operation": {
+          "read": "Reading a file",
+          "edit": "Editing a file",
+          "write": "Writing a file",
+          "list": "Listing files",
+          "search": "Searching",
+          "command": "Running a command",
+          "test": "Running tests",
+          "web": "Fetching from the web",
+          "question": "Asking you a question"
+        },
         "reasoning": "Thinking…",
         "responding": "Writing the answer",
         "commentary": "Describing progress…",
@@ -1919,13 +2174,21 @@
       "actionsAtLeast_many": "at least {{count}} tool actions"
     },
     "outcomeReason": {
-      "TURN_CONFLICT": "Another agent or a specification change is still writing to this project. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
-      "PROCESS_STOPPED": "The agent stopped while SpecFlow could not record its result. Review the changes in the workspace before you continue."
+      "claude-policy-check-failed": "SpecFlow could not check Claude's settings on this computer. Try again; if it keeps failing, restart the Runtime.",
+      "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
+      "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
+      "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
+      "TURN_CONFLICT": "Another agent or a specification change is still writing to this checkout. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
+      "PROCESS_STOPPED": "The agent process stopped before SpecFlow could record how the Turn ended.",
+      "failed": "The agent could not finish this Turn.",
+      "cancelled": "The agent was stopped before it finished.",
+      "interrupted": "The agent stopped before it finished."
     },
     "turnUnknown": "Turn outcome unknown",
     "reconcile": {
       "title": "It is not known how the last Turn ended",
       "body": "SpecFlow did not receive the outcome from the provider. The request may have run — it will not be sent again.",
+      "sendBlocked": "Nothing can be sent until the outcome is checked. You can keep typing; your message stays here.",
       "action": "Check outcome",
       "checking": "Checking…",
       "noManage": "Someone who manages this session can check the outcome.",
@@ -1938,7 +2201,65 @@
       "description": "This session's history is no longer available.",
       "action": "Go to specifications"
     },
-    "messageActions": "Message actions"
+    "messageActions": "Message actions",
+    "brief": {
+      "title": "What the agent received",
+      "subject": "{{step}} · attempt {{attempt}}",
+      "subjectTask": "{{step}} of {{task}} · attempt {{attempt}}",
+      "intro": "What SpecFlow asked the agent to do when this attempt started.",
+      "source": {
+        "stepPurpose": "Step purpose",
+        "stepInstructions": "Step instructions",
+        "agentProfile": "Agent profile",
+        "handoff": "Hand-off from the previous step",
+        "task": "Task"
+      },
+      "generated": "Generated by SpecFlow",
+      "titleTask": "{{step}} of {{task}}",
+      "openFull": "View brief sent",
+      "ownerNote": "Your note for the agent",
+      "resumed": "Execution resumed",
+      "continue": "Continue attempt {{attempt}}",
+      "openContinuation": "View continuation brief",
+      "introContinuation": "What SpecFlow asked the agent to do when this attempt continued.",
+      "handoff": {
+        "from": "From {{step}} · attempt {{attempt}}",
+        "returned": "Returned to this step",
+        "artifacts": "Handed-over files",
+        "fromUnnamed": "From the previous step · attempt {{attempt}}"
+      },
+      "fullText": "Full text sent to the agent",
+      "fullTextNote": "Exactly as the agent received it, with SpecFlow's rules and references."
+    },
+    "turnOutcome": {
+      "consequence": "Some workspace changes may already have been made.",
+      "reviewChanges": "Review workspace changes",
+      "details": "View technical details",
+      "changesLeft_one": "{{count}} file is uncommitted in the workspace now.",
+      "changesLeft_few": "{{count}} files are uncommitted in the workspace now.",
+      "changesLeft_many": "{{count}} files are uncommitted in the workspace now.",
+      "changesLeft_other": "{{count}} files are uncommitted in the workspace now.",
+      "noChangesLeft": "The workspace has no uncommitted changes now."
+    },
+    "composerPlaceholder": "Message {{agent}}…",
+    "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "composerPlaceholderContinue": "Chat with {{agent}} – it does not resume the step…",
+    "continueAttempt": "Resume with a message",
+    "attemptMessage": {
+      "state": {
+        "queued": "Queued",
+        "delivered": "Delivered",
+        "not-delivered": "Not delivered"
+      },
+      "help": {
+        "queuedLive": "{{agent}} gets it at its next step.",
+        "queuedAfterStep": "{{agent}} gets it when it finishes the current step.",
+        "queuedStopped": "{{agent}} gets it when the attempt continues.",
+        "delivered": "Given to the agent in this attempt. This does not show whether it acted on it.",
+        "notDelivered": "The attempt ended before this message could be delivered."
+      },
+      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue."
+    }
   },
   "sessionStart": {
     "heading": "New session",
@@ -1954,10 +2275,6 @@
     "prerequisite": {
       "noProvider": "No agent is available right now."
     },
-    "footer": {
-      "nameLater": "The session opens without a message. You can name it later.",
-      "ready": "The session opens without a message, with your name."
-    },
     "submit": {
       "start": "Start session"
     },
@@ -1966,7 +2283,8 @@
       "starting": "Starting…",
       "failedTitle": "The session could not be started",
       "failedBody": "Your choices were kept. Try again.",
-      "configurationBody": "Your choices are kept. Refresh the configuration before starting the session."
+      "configurationBody": "Your choices are kept. Refresh the configuration before starting the session.",
+      "forTask": "The session is created for the task “{{title}}”: it appears in that task’s sessions."
     },
     "fields": {
       "effort": "Effort",
@@ -2109,16 +2427,22 @@
       "titleRequired": "Enter a title.",
       "typeRequired": "Choose a task type.",
       "summaryLabel": "Summary",
-      "summaryDescription": "One or two sentences for the task list. The task document (task.md) holds the detail.",
+      "summaryDescription": "One or two sentences for the task list. Write the detail in Task scope.",
       "dependsOnLegend": "Depends on (optional)",
-      "create": "Create draft"
+      "create": "Create draft",
+      "scopeLabel": "Task scope (optional)",
+      "scopeDescription": "Markdown, saved as the task document (task.md). Leave it empty to start from the title and summary; you can write it later."
     },
     "page": {
       "draft": "Draft",
       "draftNotice": "needs approval before it can start",
       "onHold": "On hold",
       "cancelled": "Cancelled",
-      "loadFailed": "What can be done with this task could not be loaded."
+      "loadFailed": "What can be done with this task could not be loaded.",
+      "kind": "Task",
+      "copyKey": "Copy task key",
+      "keyCopied": "Task key copied",
+      "keyCopyFailed": "Could not copy the task key"
     },
     "lifecycle": {
       "approve": "Approve",
@@ -2209,6 +2533,8 @@
       "awaitedLabel": "Awaited · needed to start",
       "notFoundLabel": "Not found",
       "notRegisteredLabel": "Not registered",
+      "sectionNotFoundLabel": "Section not found",
+      "sectionAmbiguousLabel": "Section ambiguous",
       "blocking_one": "{{count}} required entry is missing: {{names}}.",
       "blocking_few": "{{count}} required entries are missing: {{names}}.",
       "blocking_many": "{{count}} required entries are missing: {{names}}.",
@@ -2217,6 +2543,10 @@
       "blockingBody_few": "The next step cannot start until they are replaced or removed.",
       "blockingBody_many": "The next step cannot start until they are replaced or removed.",
       "blockingBody_other": "The next step cannot start until they are replaced or removed.",
+      "blockingAttention_one": "{{count}} required entry needs attention: {{names}}.",
+      "blockingAttention_few": "{{count}} required entries need attention: {{names}}.",
+      "blockingAttention_many": "{{count}} required entries need attention: {{names}}.",
+      "blockingAttention_other": "{{count}} required entries need attention: {{names}}.",
       "kind": {
         "task-document": "Task document",
         "specification-document": "Specification document",
@@ -2226,11 +2556,13 @@
       },
       "required": "Required",
       "optional": "Optional",
-      "alwaysFirst": "Always first",
       "processArtifact": "Process artifact",
       "awaited": "Awaited: {{ref}} is created earlier in the process. Needed when the step starts.",
       "notFound": "Not found: {{ref}} was moved or deleted. Required, so the next step cannot start until you replace or remove it.",
       "notRegistered": "Not registered: {{ref}} is not a document of this task. Required, so the next step cannot start until you replace or remove it.",
+      "sectionNotFound": "Section not found: {{ref}} names no section of the document (its heading may have changed). Required, so the next step cannot start until you correct or remove it.",
+      "sectionAmbiguous": "Section ambiguous: several sections of the document end in {{section}}. Required, so the next step cannot start until you give the full section id or remove it.",
+      "sectionOptional": "Section not found: {{ref}} does not name exactly one section of the document. Optional, so the next step skips it.",
       "showAll": "Show all {{count}} entries in order",
       "showProblems": "Show only entries that need attention",
       "add": "Add context",
@@ -2253,9 +2585,12 @@
       "artifactLabel": "Created earlier in the process (for example by another task)",
       "artifactDescription": "Needed before this task starts. It may not exist yet; until then it shows as awaited, without a warning. What this task produces is not context: it is an exit gate of the step that produces it.",
       "specificationLegend": "Documents of {{spec}}",
-      "alreadyInContext": "already in context",
+      "alreadyInContext": "Already in context",
       "documentIdLabel": "Document id",
       "documentIdDescription": "The id it will be registered with. Until then it shows as awaited.",
+      "sectionLabel": "Section (optional)",
+      "sectionDescription": "Leave empty for the whole document. A section id, or its last part when only one section ends in it, for example policy-resolution.",
+      "sectionOneDocument": "Choose one document to name a section of it.",
       "searchLabel": "Search project documentation",
       "searching": "Searching…",
       "noResults": "No documents match.",
@@ -2276,7 +2611,14 @@
       "ownArtifactBody": "Context lists what the task needs before it starts. {{ref}} is produced by this task, so it belongs to an exit gate of the step that produces it, for example “a findings document exists” before finishing.",
       "notFoundOptional": "Not found: {{ref}} was moved or deleted. Optional, so the next step skips it.",
       "requiredShort": "required",
-      "optionalShort": "optional"
+      "optionalShort": "optional",
+      "confirmCount_one": "Add {{count}} document to context",
+      "confirmCount_other": "Add {{count}} documents to context",
+      "confirmCount_few": "Add {{count}} documents to context",
+      "confirmCount_many": "Add {{count}} documents to context",
+      "noneAvailable": "Every document is in the context already.",
+      "resultsInContext": "Every result is already in the context.",
+      "showFewer": "Show fewer"
     },
     "dependencies": {
       "none": "No dependencies: the task can start as soon as it is approved.",
@@ -2284,18 +2626,22 @@
       "fixed": "Dependencies are fixed once the task has started.",
       "remove": "Remove dependency",
       "actionsFor": "Actions for {{id}}",
-      "dialogTitle": "Add dependencies to {{id}}",
-      "dialogDescription": "{{id}} becomes ready only when these tasks are done.",
-      "existing": "Already a dependency",
-      "confirm": "Add dependencies",
-      "legend": "Tasks",
+      "dialogTitle": "Add dependencies",
+      "dialogDescription": "Choose the tasks that must be done before “{{title}}” can start.",
       "noCandidates": "There are no other tasks in this specification.",
       "missingTask": "{{id}} is not a task of this specification any more.",
       "unavailable": {
-        "would-create-cycle": "{{other}} already depends on {{id}}; adding it would create a cycle",
+        "dependency": "Already a dependency",
+        "would-create-cycle": "Depends on this task already; adding it would create a cycle",
         "cancelled": "Cancelled; it would never be done",
         "broken": "Broken; restore its files first"
-      }
+      },
+      "confirmNone": "Add dependencies",
+      "confirm_one": "Add {{count}} dependency",
+      "confirm_other": "Add {{count}} dependencies",
+      "confirm_few": "Add {{count}} dependencies",
+      "confirm_many": "Add {{count}} dependencies",
+      "noneAvailable": "No task can be added now."
     },
     "refusal": {
       "generic": "The change was not saved. Try again.",
@@ -2313,12 +2659,181 @@
       "documentPathConflict": "A document with this name exists already.",
       "documentPathInvalid": "This file name is not allowed.",
       "documentRevisionConflict": "The document changed since you opened it. Reload and try again.",
-      "documentProtected": "task.md is the task's main document: it cannot be renamed or deleted."
+      "documentProtected": "task.md is the task's main document: it cannot be renamed or deleted.",
+      "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped."
+    },
+    "picker": {
+      "availableTasks": "Available tasks",
+      "unavailableTasks": "Unavailable tasks",
+      "unavailableDocuments": "Unavailable documents",
+      "searchTasks": "Search tasks",
+      "searchDocuments": "Search documents",
+      "noMatches": "Nothing matches the search."
+    },
+    "scope": {
+      "label": "Task scope",
+      "edit": "Edit task scope",
+      "show": "Show task scope",
+      "hide": "Hide task scope",
+      "useAsScope": "Use as scope",
+      "useAsScopeHint": "Keep the initial content as this task's scope, without changing it.",
+      "using": "Saving…",
+      "neededToFinish": "Initial content only · needed for {{step}}",
+      "neededToStart": "Initial content only · needed to start {{step}}",
+      "useUnavailable": "Use as scope is not available now: {{reason}}"
     }
   },
   "workflowExecution": {
     "actor": {
       "you": "you"
+    },
+    "agent": {
+      "title": "Run with agent: {{step}}",
+      "descriptionTask": "The agent does this step of {{task}} on its own: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
+      "descriptionSpecification": "The agent does this step of this specification on its own: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
+      "checking": "Checking whether an agent can run this step…",
+      "checkFailedTitle": "SpecFlow could not check the agent",
+      "checkFailedBody": "The check did not finish, so nothing was started.",
+      "checkAgain": "Check again",
+      "checkingAgain": "Checking…",
+      "submit": "Run with agent",
+      "submitting": "Starting…",
+      "progress": {
+        "label": "What the start is doing",
+        "checking": "Checking the agent and the checkout",
+        "recording": "Saving the workflow state and recording the attempt",
+        "opening-session": "Opening a new session",
+        "starting-agent": "Starting the agent"
+      },
+      "role": "{{name}} agent",
+      "roleFallback": "agent",
+      "blocker": {
+        "dirty": {
+          "title": "Commit or undo these changes first",
+          "body": "These files changed outside SpecFlow and are not committed. The agent starts from a committed checkout, so that everything that changes afterwards is its own work. (Documents and tasks SpecFlow saved itself do not block it.)",
+          "more": "and {{count}} more",
+          "hint": "Commit them, or undo the ones you do not need, then check again.",
+          "bodyTakenOver": "These files are what the agent left uncommitted in <subject>{{title}}</subject> before you took its step over. The agent starts from a committed checkout, so that everything that changes afterwards is its own work.",
+          "bodyStopped": "These files are what the agent of <subject>{{title}}</subject> left uncommitted when it stopped without a result. The agent starts from a committed checkout, so that everything that changes afterwards is its own work."
+        },
+        "ownerWork": {
+          "title": "Commit or undo your changes first",
+          "body": "These files have changes that are not committed. If the agent took the step over now, its attempt would count them as its own work and commit them as the agent’s.",
+          "hint": "Commit your work, or undo what you do not need, then check again. The agent then goes on from what you committed. Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over."
+        },
+        "ownerState": {
+          "title": "Commit the other workflow changes first",
+          "body": "SpecFlow’s workflow files of this specification hold changes that are not committed yet and are not this step’s own. Before an agent starts, SpecFlow commits only the workflow state of this step; the agent must not start on top of other uncommitted changes.",
+          "hint": "Commit these files in Repository → Commit, then check again."
+        },
+        "noAgent": {
+          "title": "No agent is chosen for {{step}}",
+          "body": "{{step}} is done by the {{role}}, and the project names no agent and model for it yet, so SpecFlow cannot tell which one to start.",
+          "hint": "Choose them for the {{role}} in the project’s agent settings, then check again.",
+          "bodyUnnamed": "{{step}} is done by an agent, and the project names no agent and model for it yet, so SpecFlow cannot tell which one to start.",
+          "hintUnnamed": "Choose them in the project’s agent settings, then check again."
+        },
+        "providerNotReady": {
+          "title": "The agent is not ready",
+          "body": "The agent the workflow chose cannot start now.",
+          "hint": "Fix that, then check again.",
+          "bodyRefused": "SpecFlow did not start the agent: the agent or model chosen below cannot run now.",
+          "bodySessionsDisabled": "Agent sessions are turned off in this project, so no agent can start.",
+          "hintSessionsDisabled": "A project maintainer can turn them on and restart Nevo SpecFlow, then check again.",
+          "settingSessionsDisabled": "Setting: <code>sessions.enabled: true</code> in <code>.nevo/config.yaml</code>",
+          "bodyNotEnabled": "The agent the workflow chose is not turned on in this Nevo SpecFlow."
+        },
+        "providerChecking": {
+          "title": "SpecFlow is still checking the agent",
+          "body": "SpecFlow has just started and has not finished checking that the agent the workflow chose can run.",
+          "hint": "Nothing needs fixing. It takes a few seconds, and this page checks again by itself."
+        },
+        "sessionUnavailable": {
+          "title": "The session to continue is gone",
+          "body": "This step continues the session of an earlier step, and that session no longer exists. SpecFlow does not start a new one in its place, because this step is meant to build on what that session knows.",
+          "hint": "Do the step yourself with {{startLabel}}, or have the workflow changed so this step may start a new session."
+        },
+        "checkoutBusy": {
+          "title": "Another agent works in this checkout",
+          "body": "An agent is already working in the checkout this step works in (another task of this specification, or a specification that shares the checkout), so a second one cannot start there now. Agents of specifications in their own worktrees do not block this one.",
+          "hint": "Wait until it stops, then check again.",
+          "bodyHeld": "The agent working on <subject>{{title}}</subject> is already working in this checkout, so a second one cannot start here now. Agents of specifications in their own worktrees do not block this one.",
+          "bodyHeldUnknown": "SpecFlow cannot tell whether the agent working on <subject>{{title}}</subject> is still running, so nothing can be saved in this checkout until that is known.",
+          "hintUnknown": "Open its session and use Check outcome there, then check again.",
+          "bodyOwnAttempt": "The agent is still working on this attempt, so it cannot be continued yet.",
+          "bodyUnknown": "SpecFlow cannot tell whether the agent is still running, so nothing can be saved in this checkout until that is known.",
+          "bodyHolderUnknown": "SpecFlow cannot tell whether the agent that holds this checkout is still working, so nothing can be saved here until that is known.",
+          "hintHolderUnknown": "Check again in a moment."
+        },
+        "agentLimit": {
+          "title": "As many agents as the project allows are working",
+          "body": "Agents of other specifications are working right now, as many as this project runs at once. Each one runs its own provider process, so the project limits how many run together.",
+          "hint": "Wait until one of them stops, then check again. A project maintainer can raise the limit.",
+          "setting": "Setting: <code>sessions.maxConcurrentAgents</code> in <code>.nevo/config.yaml</code>"
+        },
+        "profileMissing": {
+          "title": "The agent cannot read its profile in this checkout",
+          "body": "The agent role names a profile file the agent must read before it starts, and the specification's checkout does not have it.",
+          "hint": "Fix it as described, then check again."
+        },
+        "demo": {
+          "title": "Agents do not run in the demo",
+          "body": "The demo runs no agents.",
+          "hint": "Do the step yourself with {{startLabel}}."
+        },
+        "other": {
+          "title": "An agent cannot run this step now",
+          "body": "The step changed since you opened it, or no agent does it.",
+          "hint": "Check again to read it once more."
+        },
+        "heldSuspension": {
+          "title": "An agent’s suspension waits for your decision",
+          "body": "An agent proposed to suspend its step with unfinished work in this checkout. Until you confirm or reject it, no agent starts here and its files stay as they are.",
+          "hint": "Confirm or reject the suspension in that step, then check again."
+        }
+      },
+      "session": {
+        "newSession": "New session",
+        "label": "Session",
+        "keepsHistory": "The agent keeps the history of this conversation.",
+        "originTitle": "{{step}} · attempt {{attempt}}",
+        "earlier": "Earlier session",
+        "gone": "This session no longer exists.",
+        "notChosen": "Agent and model not chosen",
+        "preselected": "Preselected from the {{role}} settings. Your choice applies to this attempt only.",
+        "catalogueFailed": "The agents could not be listed, so the attempt starts with {{agent}} from the {{role}} settings.",
+        "catalogueFailedUnassigned": "The agents and their models could not be listed, and the {{role}} settings leave the choice to you, so this start cannot be prepared. Close the dialog and try again.",
+        "loadingAgents": "Loading the agents…",
+        "chooseModel": "Choose a model",
+        "agentUnassigned": "The {{role}} settings name no agent. Choose one and its model for this start.",
+        "modelUnassigned": "No model {{provider}} offers is set for the {{role}}. Choose one for this start.",
+        "workMode": "The agent works in the {{mode}} mode.",
+        "agentAndModel": "Agent and model",
+        "option": {
+          "fresh": "New session",
+          "here": "Continue here",
+          "latest": "Latest session",
+          "earlier": "Earlier session"
+        },
+        "unavailable": {
+          "sessionPolicy": "The {{role}} settings do not let this step continue this session: an agent of another role worked in it.",
+          "providerNotAllowed": "The {{role}} settings do not include the agent of this session.",
+          "sessionBusy": "A turn is running in this session now. It can be continued once the turn ends.",
+          "providerNotReady": "The agent of this session cannot run now.",
+          "notOffered": "This step can no longer continue this session.",
+          "freshInstead": "Choose New session to start the step in a new session instead.",
+          "segment": "{{session}}: {{why}}"
+        }
+      },
+      "commit": "When the agent finishes, SpecFlow commits its work on <code>{{branch}}</code> as one commit; changes of others are never included.",
+      "commitNoBranch": "When the agent finishes, SpecFlow commits its work on the specification’s branch as one commit; changes of others are never included.",
+      "hand": {
+        "title": "Hand to agent: {{step}}",
+        "descriptionTask": "Your attempt {{attempt}} of this step of {{task}} ends here, and the agent goes on with the step in a new attempt: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
+        "descriptionSpecification": "Your attempt {{attempt}} of this step ends here, and the agent goes on with the step in a new attempt: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
+        "submit": "Hand to agent",
+        "submitting": "Handing over…"
+      }
     },
     "now": {
       "heading": "Now",
@@ -2331,11 +2846,20 @@
       "ready": "Ready to start",
       "active": "In progress since {{since}} · started by {{actor}}",
       "activeAttempt": "Attempt {{attempt}} · in progress since {{since}} · started by {{actor}}",
+      "takenOverFrom": "taken over from the agent",
       "starting": "Starting…",
       "track": {
         "current": "Step {{position}} of {{total}}: {{title}}",
         "notStarted": "Not started, {{total}} steps. First step: {{title}}",
-        "completed": "All {{total}} steps · completed"
+        "completed": "All {{total}} steps · completed",
+        "steps_one": "{{count}} step",
+        "steps_other": "{{count}} steps",
+        "allSteps_one": "{{count}} step done",
+        "allSteps_other": "All {{count}} steps done",
+        "steps_few": "{{count}} steps",
+        "steps_many": "{{count}} steps",
+        "allSteps_few": "All {{count}} steps done",
+        "allSteps_many": "All {{count}} steps done"
       },
       "newTask": "New task",
       "addSectionsToFinish_one": "Add the {{sections}} section to {{name}} to finish.",
@@ -2359,8 +2883,6 @@
         "abandoned": "Abandoned"
       },
       "abandonedBy": "{{at}} by {{actor}}",
-      "goal": "Goal",
-      "showMore": "Show more",
       "showLess": "Show less",
       "doneWhen": "Done when",
       "doneWhenWith": "Done with {{result}} when",
@@ -2369,29 +2891,97 @@
       "returned": "Returned to this step",
       "start": "Start {{step}}",
       "finish": "Finish step",
-      "return": "Return to earlier step",
       "finishKept": "Your finish is kept: result, feedback and artifacts stay as you left them. Finish step continues it.",
-      "postActionFailed": "The step is finished. Its workflow state was not committed ({{code}}): it stays uncommitted, and Close includes it.",
-      "postActionHeld": "The step is finished. {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files with Git; otherwise Close includes them.",
-      "lastPrefix": "Last: {{step}} · ",
-      "handoffFrom": "{{step}} · ",
+      "operationCommitFailed": "{{done}} Its commit failed ({{reason}}): the change is saved, but not committed, and the specification cannot be closed until it is. Retry the commit with “nevo-specflow specs documents retry {{operationId}}”.",
+      "operationCommitRecovery": "{{done}} Its commit failed ({{reason}}) and needs recovery: the change is saved, but not committed, and the specification cannot be closed until it is. A retry is not possible. Check the operation with “nevo-specflow specs documents status {{operationId}}”, then recover it with “nevo-specflow specs documents recover {{operationId}}” and --resume, --adopt or --abandon.",
+      "postActionFailed": "{{done}} Its workflow state was not committed ({{code}}): it stays uncommitted. Commit it in Repository → Commit; otherwise Close includes it.",
+      "postActionAttemptCommit": "The change is saved, but its commit waits for the agent’s work in this specification to be committed first. Retry that commit; the next commit then takes this change too.",
+      "postActionHeld": "{{done}} {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files in Repository → Commit; otherwise Close includes them.",
+      "postActionHeldShared": "{{done}} The shared workflow files stay uncommitted because they also hold other uncommitted workflow changes, and so do the files of any Task this change adds or removes ({{paths}}). Commit them in Repository → Commit.",
+      "postActionNoOperation": "{{done}} SpecFlow made no commit now, because this change was already recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.",
+      "postActionInseparable": "{{done}} The workflow files of this change also hold earlier changes that cannot be separated from it, so SpecFlow made no commit (files: {{paths}}). Commit them together in Repository → Commit.",
+      "postActionNothingCommitted": "{{done}} Nothing was left to commit, so no new commit was made.",
+      "postActionDone": {
+        "finish": "The step is finished.",
+        "return": "The run is back at the earlier step.",
+        "confirm": "The result is confirmed.",
+        "reject": "The result is rejected.",
+        "retry": "The commit was tried again."
+      },
       "alreadyFinished": "This step was already finished. What you can do now is shown below.",
+      "firstStepNotStarted": "The agent did not start {{step}} after the specification was created.",
+      "firstStepNotStartedWhy": "{{why}}.",
+      "firstStepNotStartedNext": "Nothing was started. Run with agent to try again, or start the step yourself.",
       "reevaluateWait": "End wait",
       "retryWait": "Retry ending wait",
       "waitTransitionMissing": "The pinned workflow is missing a transition for when all tasks close. Editing the definition does not update this run.",
       "waitReadyToSettle": "All tasks are closed. You can end the wait.",
       "startWorkflow": "Start workflow",
       "operations": "Workflow operations",
-      "history": "Workflow history",
-      "returnTo": "Return to {{step}}",
-      "restart": "Restart {{step}}",
+      "rowOperations": "More for {{title}}",
       "finishAfterGate": "Finish step becomes available once this is met.",
       "finishAfterTasks": "Finish step becomes available once every task is done or cancelled.",
       "tasksOpen": "To finish with {{result}}, every task must be done or cancelled. Open: {{tasks}}.",
       "tasksOpenDrafts": "To finish with {{result}}, leave out the open drafts of this step: untick {{tasks}} when you finish.",
-      "technicalStep": "Step {{step}} · {{title}} rev {{version}}",
-      "technical": "{{title}} rev {{version}}",
-      "openDocument": "Open {{name}}"
+      "openDocument": "Open {{name}}",
+      "openNotes": "Open notes",
+      "notesToFinishSpecification": "To finish, resolve or reject each open note, or move it to a task that will handle it.",
+      "notesToFinishAll": "To finish, resolve or reject each open note.",
+      "runWithAgent": "Run with agent",
+      "handToAgent": "Hand to agent",
+      "readFailed": "SpecFlow could not read what can be done in this step now.",
+      "readStale": "SpecFlow could not refresh this step; it shows what was read last, which may be out of date.",
+      "readRetry": "Try again",
+      "youAct": "You are doing this step: do the work, then finish it.",
+      "youActCanHand": "You are doing this step: do the work and finish it, or hand it to the agent to go on.",
+      "youActTakenOver": "You took this step over from the agent, so it is yours now: do the rest yourself and finish it.",
+      "youActTakenOverCanHand": "You took this step over from the agent, so it is yours now: do the rest yourself and finish it, or hand it back to the agent in a new attempt.",
+      "handUnavailable": "Hand to agent cannot run now: {{why}}.",
+      "personActs": "{{actor}} is doing this step; you can follow it here.",
+      "handoffCommittedAll": "Work committed",
+      "sessionGone": "Session deleted",
+      "activityAgentWorking": "Agent working · {{step}}",
+      "activityAgentStopping": "Stopping the agent · {{step}}",
+      "waitingForDependencies": "Waiting for dependencies",
+      "dependenciesRemaining_one": "{{count}} dependency remaining",
+      "dependenciesRemaining_few": "{{count}} dependencies remaining",
+      "dependenciesRemaining_many": "{{count}} dependencies remaining",
+      "dependenciesRemaining_other": "{{count}} dependencies remaining",
+      "viewDependencies": "View dependencies",
+      "activeWorks": {
+        "state": {
+          "working": "Agent working",
+          "waiting-for-owner": "Waiting for your answer",
+          "awaiting-confirmation": "Ready for your confirmation",
+          "interrupted": "Interrupted, needs your decision",
+          "stopping": "Stopping the agent",
+          "outcome-unknown": "The agent’s outcome is unknown",
+          "owner-working": "You’re working on it"
+        },
+        "personWorking": "{{actor}} is working on it",
+        "time": {
+          "working": "{{duration}}",
+          "waiting-for-owner": "asked {{ago}}",
+          "interrupted": "stopped {{ago}}",
+          "stopping": "{{duration}}",
+          "outcome-unknown": "started {{ago}}",
+          "owner-working": "started {{ago}}"
+        }
+      },
+      "draftsScopeToFinish_one": "To finish, write the scope of the listed task or use its initial content as scope.",
+      "draftsScopeToFinish_other": "To finish, write the scope of each listed task or use its initial content as scope.",
+      "draftsScopeToFinish_few": "To finish, write the scope of each listed task or use its initial content as scope.",
+      "draftsScopeToFinish_many": "To finish, write the scope of each listed task or use its initial content as scope.",
+      "prepareScope": "Prepare scope",
+      "openFirstTask": "Open task",
+      "draftsNeedToFinish": "To finish, each listed task needs {{what}}.",
+      "needScope": "a scope",
+      "needDocument": "a {{type}} document",
+      "needWithSection": "{{subject}} with a {{sections}} section",
+      "needWithSectionVowel": "{{subject}} with an {{sections}} section",
+      "needWithSections": "{{subject}} with the {{sections}} sections",
+      "needWritten": "{{subject}}, written or its initial content accepted",
+      "needWrittenScope": "{{subject}}, written or its initial content used as scope"
     },
     "blocker": {
       "dependencies_one": "Waiting for {{count}} dependency",
@@ -2412,6 +3002,10 @@
       "contextUnresolved_few": "{{count}} required context entries are missing",
       "contextUnresolved_many": "{{count}} required context entries are missing",
       "contextUnresolved_other": "{{count}} required context entries are missing",
+      "contextAttention_one": "{{count}} required context entry needs attention",
+      "contextAttention_few": "{{count}} required context entries need attention",
+      "contextAttention_many": "{{count}} required context entries need attention",
+      "contextAttention_other": "{{count}} required context entries need attention",
       "contextAwaited_one": "{{count}} required process artifact is awaited; it is created earlier in the process.",
       "contextAwaited_few": "{{count}} required process artifacts are awaited; they are created earlier in the process.",
       "contextAwaited_many": "{{count}} required process artifacts are awaited; they are created earlier in the process.",
@@ -2431,7 +3025,34 @@
       "hasSections": "{{subject}} has the {{sections}} sections",
       "metHidden": " (met)",
       "unmetHidden": " (not met)",
-      "createDocument": "Create {{type}} document"
+      "createDocument": "Create {{type}} document",
+      "draftsSubject": "Each draft task's {{type}} document",
+      "draftsScopeSubject": "Each draft task's scope",
+      "draftsHaveDocument": "Each draft task has a {{type}} document",
+      "isWritten": "{{subject}} is written",
+      "isWrittenHasSection": "{{subject}} is written and has a {{sections}} section",
+      "isWrittenHasSectionVowel": "{{subject}} is written and has an {{sections}} section",
+      "isWrittenHasSections": "{{subject}} is written and has the {{sections}} sections",
+      "initialContentOnly": "not yet · initial content only",
+      "draftsInitialContent_one": "not yet · {{count}} task has initial content only:",
+      "draftsInitialContent_other": "not yet · {{count}} tasks have initial content only:",
+      "draftsNotMet_one": "not yet · {{count}} task does not meet it:",
+      "draftsNotMet_other": "not yet · {{count}} tasks do not meet it:",
+      "draftsShowMore_one": "Show {{count}} more",
+      "draftsShowMore_other": "Show {{count}} more",
+      "draftsShowLess": "Show less",
+      "draftsInitialContent_few": "not yet · {{count}} tasks have initial content only:",
+      "draftsInitialContent_many": "not yet · {{count}} tasks have initial content only:",
+      "draftsNotMet_few": "not yet · {{count}} tasks do not meet it:",
+      "draftsNotMet_many": "not yet · {{count}} tasks do not meet it:",
+      "draftsShowMore_few": "Show {{count}} more",
+      "draftsShowMore_many": "Show {{count}} more",
+      "notesSpecification": "No agent note about the whole specification is open",
+      "notesAll": "No agent note of the specification is open",
+      "notesOpen_one": "not yet · {{count}} note is open:",
+      "notesOpen_few": "not yet · {{count}} notes are open:",
+      "notesOpen_many": "not yet · {{count}} notes are open:",
+      "notesOpen_other": "not yet · {{count}} notes are open:"
     },
     "finish": {
       "blocked": {
@@ -2459,6 +3080,7 @@
       "feedbackRequired": "Feedback (required)",
       "feedbackOptional": "Feedback (optional)",
       "feedbackNeeded": "This result needs feedback for the next step.",
+      "feedbackTooLong": "Feedback cannot exceed {{max}} characters (currently {{current}}). Save long notes as a document and attach it below.",
       "feedbackHint": "Shown to whoever works on the next step.",
       "artifacts": "Artifacts (optional)",
       "artifactsHint": "Documents that show the result, such as a review note.",
@@ -2480,6 +3102,7 @@
       "to": "Return to",
       "reasonRequired": "Reason (required)",
       "reasonOptional": "Reason (optional)",
+      "reasonTooLong": "Reason cannot exceed {{max}} characters (currently {{current}}).",
       "reasonHint": "Handed to the earlier step as its feedback.",
       "submit": "Return to {{step}}"
     },
@@ -2594,6 +3217,8 @@
         "workflowStateUncommittedStep": "Task and step changes of another specification in this checkout are not committed yet. Commit them with Git, or finish the step in progress there (finishing it commits them), then check again.",
         "uncommittedAbandoned": "Changes in this checkout whose commit was abandoned are not committed. Commit them with Git, then check again.",
         "uncommittedGit": "Files SpecFlow wrote in this checkout are not committed. Commit them with Git, then check again.",
+        "agentCommitFailed": "An agent finished its work, but its commit failed. Retry the commit below, then check again.",
+        "agentAndOthers": "Some files in this checkout are not committed: an agent's work whose commit failed, and files of other specifications. Each group below says how to commit its files, then check again.",
         "documentsFailed": "A document commit failed. Retry or resolve it in Documents, then check again."
       },
       "repository": {
@@ -2686,9 +3311,21 @@
       "archiveNote": "Closing archives the specification; it cannot be reopened.",
       "submitting": "Closing…",
       "heldBy": {
+        "mixed": "files in its checkout are not committed",
         "other": "another specification has uncommitted changes in this checkout",
         "own": "it has uncommitted changes in its checkout",
         "checkout": "files SpecFlow wrote in this checkout are not committed"
+      },
+      "agentCommit": {
+        "title": "Agent work whose commit failed",
+        "lead": "An agent finished its step, but Git did not accept its commit. The files stay uncommitted until the commit is made.",
+        "stepTask": "{{step}} of {{task}}, attempt {{attempt}}",
+        "stepSpecification": "{{step}} of this specification, attempt {{attempt}}",
+        "reason_one": "the commit failed: {{reason}} ({{code}}). {{count}} file.",
+        "reason_few": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
+        "reason_many": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
+        "reason_other": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
+        "retryLabel": "Retry commit of {{step}}"
       }
     },
     "abandon": {
@@ -2727,7 +3364,13 @@
       "localConfigModified": "The worktree's local configuration (.nevo/local/config.yaml) was changed, added by hand or cannot be read. Move or delete it, then close again.",
       "busy": "The specification is busy with another change. Try again in a moment.",
       "draftConflict": "A draft you keep depends on a draft you unticked. Keep both, or untick both.",
-      "tasksOpen": "The specification cannot complete while tasks are open: {{tasks}}. Finish or cancel them first."
+      "tasksOpen": "The specification cannot complete while tasks are open: {{tasks}}. Finish or cancel them first.",
+      "confirmationChanged": "What Confirm would apply changed since you opened this. Read the summary again, then confirm.",
+      "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so nothing in its workflow can change. Retry its commit (shown above), then try again.",
+      "agentUnavailable": "The agent cannot continue now. Refresh the page to see why.",
+      "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped.",
+      "suspensionHeld": "An agent proposed to suspend its step in this checkout and waits for your decision, so nothing else starts here. Confirm or reject the suspension in that step, then try again.",
+      "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue."
     },
     "time": {
       "today": "Today {{time}}",
@@ -2739,11 +3382,512 @@
       "removed": "Removes step {{step}}",
       "renamed": "Renames step {{from}} to {{to}}",
       "transitions": "Changes where {{step}} leads"
+    },
+    "agentAttempt": {
+      "sessionFallback": "the agent’s session",
+      "checkOutcome": "Check outcome",
+      "continue": "Resume agent",
+      "retryStart": "Retry start",
+      "line": {
+        "working": "Agent working since {{since}}"
+      },
+      "stoppingNote": "Asked the agent to stop. {{step}} stays locked until SpecFlow sees its process has ended; then you can continue or return.",
+      "unknown": {
+        "title": "SpecFlow cannot tell whether the agent is still working.",
+        "body": "Its process may still be running, so nothing can be saved in the checkout it works in until that is known: steps, documents and tasks of this specification, and of other specifications in the same checkout, wait, and so do changes to the project’s workflow definitions. Specifications in their own worktrees go on. Check outcome asks the machine running SpecFlow again. If it still cannot tell, end the agent’s process there, then check again."
+      },
+      "missing": {
+        "title": "The agent did not start.",
+        "body": "Its session could not be created, so it has done nothing yet. Retry start asks again."
+      },
+      "noResult": {
+        "title": "The agent stopped without proposing a result.",
+        "body": "Resume agent lets it go on in the same session. Take over to finish the step yourself."
+      },
+      "applying": "The agent proposed {{result}}. SpecFlow is applying it.",
+      "refused": {
+        "title": "The agent proposed {{result}}, and SpecFlow did not accept it:",
+        "undeclared": "<code>{{path}}</code> does not match what the agent listed as its changes.",
+        "unregistered": "<code>{{path}}</code> has no document type. Give it a type or delete it.",
+        "engineFile": "<code>{{path}}</code> is a file SpecFlow wrote, and it was edited outside SpecFlow.",
+        "nested": "<code>{{path}}</code> is a Git repository inside this checkout.",
+        "gate": "A condition for this result is not met.",
+        "tasksOpen": "Tasks are still open.",
+        "other": "SpecFlow did not accept it",
+        "next": "Resume agent lets the agent fix this in the same session. Take over to fix it yourself."
+      },
+      "changed": {
+        "title_one": "The agent cannot resume: {{count}} file changed since it stopped.",
+        "title_few": "The agent cannot resume: {{count}} files changed since it stopped.",
+        "title_many": "The agent cannot resume: {{count}} files changed since it stopped.",
+        "title_other": "The agent cannot resume: {{count}} files changed since it stopped.",
+        "body": "SpecFlow never counts someone else’s edits as the agent’s work. Undo these changes, or commit them yourself (they become your commit, not the agent’s), then resume the agent. Or take over and finish the step yourself."
+      },
+      "gone": {
+        "title": "The agent cannot resume: its session no longer exists.",
+        "body": "SpecFlow does not start another session in its place. Take over to finish the step yourself, or return to an earlier step from Workflow."
+      },
+      "takeOver": "Take over",
+      "takingOver": "Taking over…",
+      "keptLead": "Kept so far:",
+      "seeAttempt": "See the attempt",
+      "keptFiles_one": " and {{count}} changed file",
+      "keptFiles_few": " and {{count}} changed files",
+      "keptFiles_many": " and {{count}} changed files",
+      "keptFiles_other": " and {{count}} changed files",
+      "keptFilesOnly_one": "{{count}} changed file",
+      "keptFilesOnly_few": "{{count}} changed files",
+      "keptFilesOnly_many": "{{count}} changed files",
+      "keptFilesOnly_other": "{{count}} changed files",
+      "returning": "Returning…",
+      "stopAgain": "Stop again",
+      "returnNote": "You asked to return to {{target}}. SpecFlow is stopping the agent first: the step goes back to {{target}} only once its process has ended, so nothing it still writes is lost or mixed into the next attempt.",
+      "returnStopFailed": "SpecFlow could not stop the agent, so it may still be working. The return to {{target}} waits until the agent has stopped.",
+      "returnNextAction": "The agent has stopped. Your return to {{target}} applies when you next act on this step: choose Return… in Workflow.",
+      "returnRefused": "The return to {{target}} was not applied: {{reason}} ({{code}}). The attempt stays as it is.",
+      "continueDialog": {
+        "title": "Continue {{step}}",
+        "description": "The agent goes on with attempt {{attempt}} in the same session, with this attempt's own scope.",
+        "noteLabel": "Note for the agent (optional)",
+        "noteHint": "For example what to do differently. It is sent with SpecFlow's continuation message, in the same Turn.",
+        "tooLong": "The note can be at most {{max}} characters.",
+        "withNote": "Continue with the note"
+      },
+      "takeOverDialog": {
+        "title": "Take over {{step}}",
+        "description": "The agent’s attempt ends as taken over, and your own attempt {{attempt}} starts. You then finish the step yourself.",
+        "stays": "The agent’s work stays",
+        "staysFiles_one": "The agent’s work stays: {{count}} file",
+        "staysFiles_few": "The agent’s work stays: {{count}} files",
+        "staysFiles_many": "The agent’s work stays: {{count}} files",
+        "staysFiles_other": "The agent’s work stays: {{count}} files",
+        "staysBody": "Nothing is undone. These files stay as the agent left them, uncommitted until you commit them; finishing the step does not commit them, and Close lists them until they are committed.",
+        "staysBodyUnlisted": "Nothing is undone. The agent’s files stay as it left them, uncommitted until you commit them; finishing the step does not commit them, and Close lists them until they are committed.",
+        "noFiles": "The agent left no uncommitted files.",
+        "session": "The session <session/> stays open to read; it no longer works on this step.",
+        "sessionGone": "The session <session/> no longer exists, so there is nothing to read."
+      },
+      "earlierStep": "an earlier step",
+      "waiting": {
+        "title": {
+          "question": "The agent is waiting for you: it asked a question.",
+          "permission": "The agent is waiting for you: it asks for permission to go on.",
+          "input": "The agent is waiting for you in its session."
+        },
+        "body": "It does nothing more until you answer it there.",
+        "open": {
+          "question": "Answer the question",
+          "permission": "Answer the permission request",
+          "input": "Open the session"
+        }
+      }
+    },
+    "sessionNotice": {
+      "state": {
+        "stopped": "Attempt {{attempt}} · Interrupted",
+        "refused": "Attempt {{attempt}} · Result not accepted",
+        "missing": "Attempt {{attempt}} · Did not start"
+      },
+      "withMessage": "You can also resume with a message.",
+      "blocked": {
+        "title": "The agent cannot resume",
+        "changed_one": "{{count}} file changed since it stopped.",
+        "changed_few": "{{count}} files changed since it stopped.",
+        "changed_many": "{{count}} files changed since it stopped.",
+        "changed_other": "{{count}} files changed since it stopped.",
+        "gone": "Its session no longer exists.",
+        "details": "Blocker details"
+      },
+      "composerBlocked": "Resume is blocked — see above.",
+      "next": {
+        "agentFinished": "The agent finished",
+        "alsoApproves_one": "It also approves {{count}} task.",
+        "alsoApproves_few": "It also approves {{count}} tasks.",
+        "alsoApproves_many": "It also approves {{count}} tasks.",
+        "alsoApproves_other": "It also approves {{count}} tasks.",
+        "alsoRecords_one": "It also records a decision on {{count}} task.",
+        "alsoRecords_few": "It also records decisions on {{count}} tasks.",
+        "alsoRecords_many": "It also records decisions on {{count}} tasks.",
+        "alsoRecords_other": "It also records decisions on {{count}} tasks.",
+        "saving": "Saving the result",
+        "saveFailed": "The result was not saved",
+        "confirmLabel": "Result to confirm:",
+        "openResult": "{{result}} – preview the result",
+        "whoYou": "You do this step.",
+        "roleFallback": "Agent",
+        "completedTask": "Task workflow completed",
+        "completedSpecification": "Specification workflow completed",
+        "abandonedTask": "Task workflow abandoned",
+        "abandonedSpecification": "Specification workflow abandoned",
+        "openTask": "Open the Task",
+        "openSpecification": "Open the Specification",
+        "stale": {
+          "laterAttempt": "A later attempt of {{step}} is in progress (attempt {{attempt}}).",
+          "laterAttemptConfirm": "A later attempt of {{step}} (attempt {{attempt}}) waits for your confirmation.",
+          "returned": "{{step}} was returned and runs again.",
+          "again": "{{step}} runs again in a new attempt.",
+          "at": "The workflow moved on — now at {{step}}.",
+          "next": "The workflow moved on — next: {{step}}.",
+          "confirm": "The workflow moved on — {{step}} waits for your confirmation.",
+          "blocked": "The workflow moved on and cannot go on yet.",
+          "completed": "The workflow moved on and is completed.",
+          "abandoned": "The workflow moved on and was abandoned."
+        },
+        "then": "Next:",
+        "openPreview": "{{step}} – preview the next step",
+        "heldPending": "Waiting for another agent’s work to be saved",
+        "heldFailed": "Another agent’s work was not saved – retry it from its step",
+        "runFresh": "Run in a new session",
+        "newSession": "New session",
+        "continueHere": "Continue here",
+        "continueEarlier": "Run the step in the earlier session",
+        "earlierSession": "Earlier",
+        "whoAgentOrManual": "{{role}} or manually",
+        "heldSuspension": "Waiting for your decision on an agent’s suspension"
+      },
+      "preview": {
+        "title": "Next step",
+        "purpose": "Purpose",
+        "previous": "Previous step",
+        "previousResult": "{{step}} – result: {{result}}",
+        "notNext": "{{step}} is no longer the workflow’s next step.",
+        "execution": {
+          "title": "How it runs",
+          "fresh": "By default, {{role}} starts in a new session and does not see this conversation. It receives the step’s brief: its purpose, the Task, the previous step’s hand-off (its result and files) and the Task’s context.",
+          "freshSpecification": "By default, {{role}} starts in a new session and does not see this conversation. It receives the step’s brief: its purpose, the previous step’s hand-off (its result and files) and the Specification’s documents.",
+          "here": "By default, {{role}} continues this conversation and receives the step’s brief.",
+          "reuse": "By default, {{role}} continues its earlier session, sees that conversation and receives the step’s brief.",
+          "orYou": "You can also do it yourself from the step."
+        }
+      },
+      "history": {
+        "label": "{{step}}, attempt {{attempt}}",
+        "ended": "Attempt {{attempt}} ended",
+        "handedTo": "Handed off to: {{step}}",
+        "handedToYou": "Handed back to you: {{step}}",
+        "goesOnElsewhere": "This attempt goes on in another session.",
+        "inThisSession": "In this session",
+        "openSession": "Open session"
+      },
+      "result": {
+        "title": "Result",
+        "notWaiting": "This result no longer waits for your confirmation.",
+        "artifacts": "Files it hands over",
+        "decision": "Your decision",
+        "rejectLeads": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off.",
+        "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off; the agent’s draft tasks and documents stay."
+      }
+    },
+    "confirmation": {
+      "line": "Waiting for your confirmation · the agent finished {{at}}",
+      "applies": "Confirming {{what}}.",
+      "movesTo": "moves to {{step}}",
+      "ends": {
+        "completed": "completes the workflow",
+        "abandoned": "ends the workflow as abandoned"
+      },
+      "approvesDrafts_one": "approves the draft task {{first}}",
+      "approvesDrafts_few": "approves the {{count}} draft tasks ({{first}} to {{last}})",
+      "approvesDrafts_many": "approves the {{count}} draft tasks ({{first}} to {{last}})",
+      "approvesDrafts_other": "approves the {{count}} draft tasks ({{first}} to {{last}})",
+      "recordsDecisions_one": "records the agent’s decision on {{count}} task",
+      "recordsDecisions_few": "records the agent’s decisions on {{count}} tasks",
+      "recordsDecisions_many": "records the agent’s decisions on {{count}} tasks",
+      "recordsDecisions_other": "records the agent’s decisions on {{count}} tasks",
+      "confirm": "Confirm",
+      "confirming": "Confirming…",
+      "reject": "Reject",
+      "rejectTitle": "Reject the agent’s result",
+      "notDelivered_one": "Not delivered to the agent before it finished:",
+      "notDelivered_other": "Not delivered to the agent before it finished ({{count}}):",
+      "notDelivered_few": "Not delivered to the agent before it finished ({{count}}):",
+      "notDelivered_many": "Not delivered to the agent before it finished ({{count}}):",
+      "sendBack": "Send back to the agent with Reject",
+      "rejectDescription": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied.",
+      "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",
+      "feedbackLabel": "What should change (required)",
+      "feedbackHint": "The next attempt reads it first, whether you start it yourself or run it with an agent.",
+      "resultHeading": "The agent's result"
+    },
+    "attemptCommit": {
+      "committed": "The agent finished {{step}}. Its work is committed.",
+      "committedOn": "The agent finished {{step}}. Its work is committed on <code>{{branch}}</code>.",
+      "committedSha": "The agent finished {{step}}. Committed <code>{{sha}}</code>{{list}}.",
+      "committedShaOn": "The agent finished {{step}}. Committed <code>{{sha}}</code> on <code>{{branch}}</code>{{list}}.",
+      "countDocuments_one": "{{count}} document",
+      "countDocuments_few": "{{count}} documents",
+      "countDocuments_many": "{{count}} documents",
+      "countDocuments_other": "{{count}} documents",
+      "countFiles_one": "{{count}} file",
+      "countFiles_few": "{{count}} files",
+      "countFiles_many": "{{count}} files",
+      "countFiles_other": "{{count}} files",
+      "and": " and ",
+      "pending": "The agent finished {{step}}. SpecFlow is committing its work…",
+      "failed": "<strong>{{step}} is finished, but its commit failed: {{reason}} (<code>{{code}}</code>).</strong>",
+      "reason": {
+        "branchProtected": "the branch is protected",
+        "blocked": "a Git hook or rule in this repository refused it",
+        "other": "Git could not complete it"
+      },
+      "staysOn_one": "This file stays uncommitted on <code>{{branch}}</code>, and Close lists it until it is committed.",
+      "staysOn_few": "These {{count}} files stay uncommitted on <code>{{branch}}</code>, and Close lists them until they are committed.",
+      "staysOn_many": "These {{count}} files stay uncommitted on <code>{{branch}}</code>, and Close lists them until they are committed.",
+      "staysOn_other": "These {{count}} files stay uncommitted on <code>{{branch}}</code>, and Close lists them until they are committed.",
+      "stays_one": "This file stays uncommitted, and Close lists it until it is committed.",
+      "stays_few": "These {{count}} files stay uncommitted, and Close lists them until they are committed.",
+      "stays_many": "These {{count}} files stay uncommitted, and Close lists them until they are committed.",
+      "stays_other": "These {{count}} files stay uncommitted, and Close lists them until they are committed.",
+      "blocksNext": "Until then Run with agent cannot start {{next}}: an agent starts only from a committed checkout.",
+      "blocksAgent": "Until then Run with agent cannot start the next step: an agent starts only from a committed checkout.",
+      "blocksConfirm": "Confirm and Reject become possible once the agent’s work is committed: Retry commit makes the commit again after you fix the cause.",
+      "stalled": "The commit has not finished. If it does not finish by itself, Retry commit makes it now; Confirm and Reject wait for it.",
+      "blocksWorkflow": "Until it is committed, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it.",
+      "blocksWorkflowFailed": "Until it is committed, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it. Fix the cause, then Retry commit.",
+      "stalledWorkflow": "The commit has not finished. If it does not finish by itself, Retry commit makes it now.",
+      "stepOfTask": "{{step}} of task {{task}}",
+      "retry": "Retry commit",
+      "retrying": "Retrying…"
+    },
+    "checkoutHold": {
+      "session": "Session:",
+      "unknown": {
+        "title": "Nothing can be saved in this checkout right now.",
+        "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in",
+        "sessionTurn": "SpecFlow cannot tell whether a session’s agent turn is still running in this checkout. Check it in its session."
+      },
+      "working": {
+        "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on",
+        "sessionTurn": "A session’s agent turn is running in this checkout. Until it ends, starting, finishing or returning a step here is refused; this page updates by itself when it ends."
+      }
+    },
+    "attemptHistory": {
+      "truncated": "Older attempts are not shown.",
+      "stopped": "The agent stopped without a result · {{at}}.",
+      "outcome": {
+        "takenOverBy": "Taken over by {{who}}",
+        "takenOver": "Taken over",
+        "abandoned": "Abandoned",
+        "returned": "Returned to {{step}}",
+        "active": "The agent is working on it",
+        "handedToAgent": "Handed to the agent",
+        "completed": "Completed",
+        "awaitingConfirmation": "Waiting for your confirmation",
+        "rejected": "Result rejected",
+        "commitFailed": "Finished, but not committed"
+      },
+      "ownerNote": "Your note for the agent: {{note}}",
+      "ownerNoteQueued": "Your note for the agent (queued): {{note}}",
+      "ownerNoteNotDelivered": "Your note for the agent (not delivered): {{note}}",
+      "event": {
+        "started": "Started",
+        "handed-over": "Handed to the agent",
+        "turn-started": "The agent started working",
+        "owner-message": "Owner note",
+        "turn-ended": "The agent stopped",
+        "proposal-refused": "Result not accepted",
+        "return-requested": "Return requested",
+        "returned": "Returned to an earlier step",
+        "finished": "Finished with a result",
+        "committed": "Work committed",
+        "commit-failed": "Commit failed: {{reason}} ({{code}})",
+        "taken-over": "Taken over",
+        "abandoned": "Abandoned",
+        "awaiting-confirmation": "Waiting for confirmation",
+        "confirmed": "Result confirmed",
+        "rejected": "Result rejected",
+        "suspension-held": "Suspension proposed",
+        "suspension-confirmed": "Suspension confirmed – work in progress committed",
+        "suspension-rejected": "Suspension rejected – the attempt continues"
+      },
+      "changes": {
+        "tasks_one": "{{count}} task",
+        "tasks_other": "{{count}} tasks",
+        "tasks_few": "{{count}} tasks",
+        "tasks_many": "{{count}} tasks",
+        "files_one": "{{count}} changed file",
+        "files_other": "{{count}} changed files",
+        "files_few": "{{count}} changed files",
+        "files_many": "{{count}} changed files",
+        "moreTasks_one": "{{count}} more task",
+        "moreTasks_other": "{{count}} more tasks",
+        "moreTasks_few": "{{count}} more tasks",
+        "moreTasks_many": "{{count}} more tasks",
+        "truncated": "The commit held more files than are listed here."
+      },
+      "committed": "Committed",
+      "notCommitted": "Kept in the checkout, not committed",
+      "day": {
+        "today": "Today",
+        "yesterday": "Yesterday"
+      },
+      "openSession": "Open session",
+      "confirmedBy": "Confirmed by {{who}} · {{at}}",
+      "rejectedBy": "Rejected by {{who}} · {{at}}",
+      "committedByOwner": "Committed by you",
+      "committedSuspended": "Committed as work in progress (unfinished, not verified)",
+      "ownerUncommitted_one": "{{count}} changed file is not committed yet: commit it from Repository.",
+      "ownerUncommitted_few": "{{count}} changed files are not committed yet: commit them from Repository.",
+      "ownerUncommitted_many": "{{count}} changed files are not committed yet: commit them from Repository.",
+      "ownerUncommitted_other": "{{count}} changed files are not committed yet: commit them from Repository.",
+      "ownerNothingUncommitted": "Nothing is left uncommitted."
+    },
+    "feedback": {
+      "view": "View feedback",
+      "label": "Feedback",
+      "copy": "Copy feedback",
+      "copied": "Copied",
+      "failed": "The feedback could not be read.",
+      "missing": "This feedback is no longer in the history.",
+      "resultSection": "Result",
+      "rejectionSection": "Why the result was rejected",
+      "loading": "Loading feedback…"
+    },
+    "nowGrammar": {
+      "groups": {
+        "needs-you": "Needs you",
+        "in-progress": "In progress",
+        "next": "Next"
+      },
+      "showMore_one": "Show {{count}} more",
+      "showMore_few": "Show {{count}} more",
+      "showMore_many": "Show {{count}} more",
+      "showMore_other": "Show {{count}} more",
+      "hiddenNeedYou_one": "({{count}} needs you)",
+      "hiddenNeedYou_few": "({{count}} need you)",
+      "hiddenNeedYou_many": "({{count}} need you)",
+      "hiddenNeedYou_other": "({{count}} need you)",
+      "changesRequested": "Changes requested",
+      "creatingSession": "Creating session…",
+      "starting": "Starting…",
+      "stopAgent": "Stop agent",
+      "checkOutcome": "Check outcome",
+      "reviewResult": "Review result",
+      "answerQuestion": "Answer the question",
+      "finishStep": "Finish {{step}}…",
+      "resumeAgent": "Resume agent",
+      "takeOver": "Take over…",
+      "runWithAgent": "Run with agent",
+      "openSession": "Open session",
+      "waitsForOutcome": "Waits until {{subject}}’s outcome is known",
+      "checkoutBlocker": "Agents wait for a clean checkout",
+      "checkoutFiles_one": "{{count}} uncommitted file",
+      "checkoutFiles_few": "{{count}} uncommitted files",
+      "checkoutFiles_many": "{{count}} uncommitted files",
+      "checkoutFiles_other": "{{count}} uncommitted files",
+      "commitChanges": "Commit changes…",
+      "lastCompleted": "Last completed",
+      "earlierResults_one": "{{count}} earlier result",
+      "earlierResults_few": "{{count}} earlier results",
+      "earlierResults_many": "{{count}} earlier results",
+      "earlierResults_other": "{{count}} earlier results",
+      "hideEarlier": "Hide earlier results",
+      "rejectedBy": "Rejected by {{actor}}",
+      "specification": "Specification",
+      "phases": {
+        "preparation": "Preparation",
+        "execution": "Execution",
+        "finish": "Finish"
+      },
+      "ofTasksDone_one": "of {{count}} task done",
+      "ofTasksDone_few": "of {{count}} tasks done",
+      "ofTasksDone_many": "of {{count}} tasks done",
+      "ofTasksDone_other": "of {{count}} tasks done",
+      "attentionUnreadable": "Some items that may need you could not be read.",
+      "nextUnreadable": "The ready tasks could not be read.",
+      "allSettled": "All tasks settled",
+      "movedOn": "This task moved on since this page was read, so that cannot be done from here any more.",
+      "openTask": "Open task",
+      "startOnTask": "Start on the task…",
+      "unknownDetail": "Nothing can be saved in this checkout until its outcome is known. Check outcome asks the machine running SpecFlow again.",
+      "viewAll": "View all",
+      "viewResult": "View result",
+      "viewFeedback": "View feedback",
+      "session": "Session",
+      "startHeld": "Start available after the current execution finishes."
+    },
+    "inspector": {
+      "title": "Workflow",
+      "open": "Workflow",
+      "unavailable": "The workflow could not be read.",
+      "stepsUnavailable": "The steps of this workflow could not be read.",
+      "stepsLabel": "Steps",
+      "attempt": "Attempt {{attempt}}",
+      "earlierAttempts": "Earlier attempts {{count}}",
+      "possibleOutcomes": "Possible outcomes",
+      "you": "You",
+      "agentWorking": "Agent working",
+      "youWorking": "You’re working on it",
+      "personWorking": "{{actor}} is working on it",
+      "awaitingConfirmation": "Result waits for your confirmation",
+      "upcoming": "Next to start",
+      "tasksOpen_one": "{{count}} task still open",
+      "tasksOpen_few": "{{count}} tasks still open",
+      "tasksOpen_many": "{{count}} tasks still open",
+      "tasksOpen_other": "{{count}} tasks still open",
+      "continuesWhenDone": "Continues when all tasks are done or cancelled.",
+      "proposal": "The agent finished with",
+      "decideInNow": "Confirm or reject it in Now.",
+      "finish": "Finish",
+      "returnedHere": "Returned to this step",
+      "inPreviousAttempt": "{{result}} in previous attempt",
+      "arrivedAfter": "After {{result}} in {{step}}",
+      "arrivedReturnFrom": "After a return from {{step}}",
+      "arrivedReturn": "After a return",
+      "arrivedRejected": "After the result was rejected",
+      "endReturned": "Returned to {{step}}",
+      "endAbandoned": "Ended without a result",
+      "endTakenOver": "Taken over",
+      "endEnded": "Ended",
+      "returnTo": "Return to {{step}}…",
+      "returnEarlier": "Return to an earlier step…",
+      "startAgain": "Start {{step}} again…",
+      "returnHeld": {
+        "stale": "Not available now: waits until the page can be read again.",
+        "attempt-commit": "Not available now: waits until the agent’s work is committed.",
+        "agent-stopping": "Not available now: waits until the agent has stopped.",
+        "outcome-unknown": "Not available now: waits until the agent’s outcome is known.",
+        "return-requested": "A return is already requested; it applies once the agent has stopped."
+      },
+      "attemptsFailed": "The attempts could not be read.",
+      "attemptsTruncated": "The oldest attempts are left out.",
+      "history": "Execution history",
+      "details": "Technical details",
+      "detailsIdentifier": "Identifier",
+      "detailsVersion": "Version",
+      "detailsRevision": "Revision",
+      "detailsCopyRevision": "Copy revision",
+      "detailsRevisionCopied": "Revision copied",
+      "detailsRevisionCopyFailed": "Could not copy the revision"
+    },
+    "suspension": {
+      "title": "The agent proposes to suspend this step: {{result}}.",
+      "body_one": "Confirm commits its unfinished work ({{count}} file) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_few": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_many": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_other": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "reason": "The agent’s reason: {{reason}}",
+      "files_one": "Unfinished work, {{count}} file:",
+      "files_few": "Unfinished work, {{count}} files:",
+      "files_many": "Unfinished work, {{count}} files:",
+      "files_other": "Unfinished work, {{count}} files:",
+      "more_one": "and {{count}} more",
+      "more_few": "and {{count}} more",
+      "more_many": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "confirm": "Confirm and suspend",
+      "rejectTitle": "Reject the suspension",
+      "rejectDescription": "The agent proposed to suspend {{step}} ({{result}}). Nothing is committed: the agent continues this attempt with your reason.",
+      "feedbackHint": "What the agent should do instead. It reads this first when it continues.",
+      "rejectAndContinue": "Reject and continue",
+      "details": "What Confirm and Reject do"
     }
   },
   "taskOverview": {
     "attention": {
       "action": {
+        "open-decision": "Decide",
+        "carry-out-decision": "Carry out in a session",
         "review-tasks": "Review tasks",
         "edit-context": "Edit context",
         "edit-dependencies": "Edit dependencies",
@@ -2754,7 +3898,9 @@
         "resume-task": "Resume",
         "start-step": "Start step",
         "reevaluate-wait": "Go to current step",
-        "return-to-step": "Return to earlier step"
+        "return-to-step": "Return to earlier step",
+        "confirm-result": "Review result",
+        "reject-result": "Reject result"
       },
       "specification": "Specification",
       "stuckTitle_one": "Resolve {{count}} blocking task",
@@ -2764,15 +3910,27 @@
       "resumeFailed": "The task could not be resumed. Open the task to see what you can do now.",
       "startNamed": "Start {{step}}",
       "stuckTitle_few": "Resolve {{count}} blocking tasks",
-      "stuckTitle_many": "Resolve {{count}} blocking tasks"
+      "stuckTitle_many": "Resolve {{count}} blocking tasks",
+      "reason": {
+        "decisionRequired": "Waits for your decision",
+        "decisionRequiredMore": "Waits for your decision · {{count}} more",
+        "decisionUnexecuted": "No step carries out your decision",
+        "holdsTasks": "It is on hold and holds up {{tasks}}: resume it, or cancel it.",
+        "holdsFinish": "It is on hold and keeps {{step}} from finishing: resume it, or cancel it.",
+        "holdsTasksAndFinish": "It is on hold, holds up {{tasks}} and keeps {{step}} from finishing: resume it, or cancel it.",
+        "theStep": "the step",
+        "dependsOnBroken": "It depends on broken tasks: {{tasks}}. Restore their files from Git, or edit its dependencies.",
+        "dependsOnEnded": "It depends on tasks that can no longer complete: {{tasks}}. Edit its dependencies or cancel it.",
+        "escalated": "Escalated to the specification: {{tasks}}. Decide each task, or return the specification to an earlier step.",
+        "broken": "The files of the task are inconsistent: restore them from Git.",
+        "interrupted": "The agent stopped without a result: continue it, take it over or return the step.",
+        "outcomeUnknown": "SpecFlow cannot tell whether the agent is still working: check its outcome on the task.",
+        "outcomeUnknownSpecification": "SpecFlow cannot tell whether the agent is still working: check its outcome in its session.",
+        "sessionInput": "{{session}} waits for your input"
+      }
     },
     "summary": {
-      "allTasks": "All tasks",
-      "moreIn_one": "{{count}} more in {{group}}",
-      "moreIn_other": "{{count}} more in {{group}}",
-      "moreIn_few": "{{count}} more in {{group}}",
-      "moreIn_many": "{{count}} more in {{group}}",
-      "moreActions": "Tasks: more actions"
+      "allTasks": "All tasks"
     },
     "progress": {
       "tasksDone": "{{completed}} of {{total}} tasks done",
@@ -2783,14 +3941,37 @@
       "ended_other": "{{count}} ended",
       "onHold_one": "{{count}} on hold",
       "onHold_other": "{{count}} on hold",
-      "barNote": "The bar counts every task except cancelled ones.",
-      "barNoteEnded": "The bar counts every task except cancelled and ended ones.",
       "cancelled_few": "{{count}} cancelled",
       "cancelled_many": "{{count}} cancelled",
       "ended_few": "{{count}} ended",
       "ended_many": "{{count}} ended",
       "onHold_few": "{{count}} on hold",
-      "onHold_many": "{{count}} on hold"
+      "onHold_many": "{{count}} on hold",
+      "readyToStart_one": "{{count}} ready to start",
+      "readyToStart_other": "{{count}} ready to start",
+      "readyToStart_few": "{{count}} ready to start",
+      "readyToStart_many": "{{count}} ready to start",
+      "inProgress_one": "{{count}} in progress",
+      "inProgress_other": "{{count}} in progress",
+      "inProgress_few": "{{count}} in progress",
+      "inProgress_many": "{{count}} in progress",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting",
+      "waiting_few": "{{count}} waiting",
+      "waiting_many": "{{count}} waiting",
+      "summary": "{{done}}: {{parts}}",
+      "running_one": "{{count}} running",
+      "running_few": "{{count}} running",
+      "running_many": "{{count}} running",
+      "running_other": "{{count}} running",
+      "ready_one": "{{count}} ready",
+      "ready_few": "{{count}} ready",
+      "ready_many": "{{count}} ready",
+      "ready_other": "{{count}} ready",
+      "started_one": "{{count}} started",
+      "started_few": "{{count}} started",
+      "started_many": "{{count}} started",
+      "started_other": "{{count}} started"
     },
     "terminal": {
       "allDone_one": "The task is done",
@@ -2830,7 +4011,12 @@
       "holdsUpMore": "holds up {{ids}} (+{{more}})",
       "holdsFinish": "{{step}} cannot finish while this task is on hold",
       "holdsFinishUnnamed": "the step cannot finish while this task is on hold",
-      "waitingFor": "Waiting for {{ids}}"
+      "readyToContinue": "Ready to continue",
+      "waitingFor": "Waiting for {{ids}}",
+      "waitingForCount_one": "Waiting for {{count}} other task",
+      "waitingForCount_few": "Waiting for {{count}} other tasks",
+      "waitingForCount_many": "Waiting for {{count}} other tasks",
+      "waitingForCount_other": "Waiting for {{count}} other tasks"
     },
     "page": {
       "loading": "Loading tasks",
@@ -2847,8 +4033,6 @@
       "clearGroupUnnamed": "Clear group filter",
       "shown": "{{matched}} of {{total}} shown",
       "noMatch": "No task matches the filter.",
-      "taskColumn": "Task",
-      "statusColumn": "Status",
       "blocking_few": "Blocking specification · {{count}} tasks",
       "blocking_many": "Blocking specification · {{count}} tasks"
     }
@@ -3008,7 +4192,8 @@
     },
     "entry": {
       "specification": {
-        "label": "Documentation"
+        "label": "Documentation",
+        "open": "Open the documentation"
       }
     }
   },
@@ -3028,6 +4213,374 @@
       "checkout-mismatch": "Folder is no longer this workspace",
       "git-unavailable": "Git unavailable",
       "git-membership-mismatch": "No longer a Git worktree of this project"
+    }
+  },
+  "git": {
+    "repository": {
+      "heading": "Repository",
+      "upToDate": "All changes committed",
+      "branch": "Branch",
+      "base": "Base",
+      "uncommitted_one": "{{count}} uncommitted file",
+      "uncommitted_other": "{{count}} uncommitted files",
+      "waitsConfirm": "Commit required to confirm or reject",
+      "waitsRunAndClose": "Commit required to run with an agent and to close",
+      "waitsClose": "Commit required to close",
+      "incomplete": "SpecFlow cannot tell these files apart. Commit them with Git.",
+      "commit": "Commit",
+      "failed": "The repository could not be read.",
+      "viewChanges": "View changes",
+      "uncommitted_few": "{{count}} uncommitted files",
+      "uncommitted_many": "{{count}} uncommitted files",
+      "byAgent_one": "{{count}} by the agent",
+      "byAgent_few": "{{count}} by the agent",
+      "byAgent_many": "{{count}} by the agent",
+      "byAgent_other": "{{count}} by the agent",
+      "bySpecFlow_one": "{{count}} saved by SpecFlow",
+      "bySpecFlow_few": "{{count}} saved by SpecFlow",
+      "bySpecFlow_many": "{{count}} saved by SpecFlow",
+      "bySpecFlow_other": "{{count}} saved by SpecFlow",
+      "outside_one": "{{count}} changed outside SpecFlow",
+      "outside_few": "{{count}} changed outside SpecFlow",
+      "outside_many": "{{count}} changed outside SpecFlow",
+      "outside_other": "{{count}} changed outside SpecFlow"
+    },
+    "commit": {
+      "title": "Commit changes",
+      "find": "Find files",
+      "selectAll": "Select all",
+      "count": "{{selected}} of {{total}}",
+      "message": "Commit message",
+      "defaultMessage_one": "{{title}}: update {{count}} file",
+      "defaultMessage_other": "{{title}}: update {{count}} files",
+      "cancel": "Cancel",
+      "submit_one": "Commit {{count}} file",
+      "submit_other": "Commit {{count}} files",
+      "committing": "Committing…",
+      "noMatch": "No files match.",
+      "files": "Files",
+      "failedTitle": "Nothing was committed",
+      "kept": "Your files and message are kept.",
+      "tryAgain": "Try again",
+      "locked": "Can’t commit here",
+      "folder": "Choose every file in {{name}}",
+      "file": "Choose {{path}}",
+      "close": "Close",
+      "errorStale": "The files changed since you opened this. Check the list and try again.",
+      "errorTogether": "Files saved together are committed together. Choose all of them.",
+      "errorBusy": "Something else is working in this checkout. Try again in a moment.",
+      "errorConflict": "A file changed while it was being committed. Check the list and try again.",
+      "errorBlocked": "A check in this repository refused the commit.",
+      "errorProtected": "SpecFlow does not commit on this branch.",
+      "errorGeneric": "The commit failed.",
+      "defaultMessage_few": "{{title}}: update {{count}} files",
+      "defaultMessage_many": "{{title}}: update {{count}} files",
+      "submit_few": "Commit {{count}} files",
+      "submit_many": "Commit {{count}} files",
+      "back": "Back",
+      "fileCount_one": "{{count}} file",
+      "fileCount_few": "{{count}} files",
+      "fileCount_many": "{{count}} files",
+      "fileCount_other": "{{count}} files",
+      "savedWith": "Saved together with {{names}}",
+      "registers": "Registers {{names}} in the specification",
+      "followedOn": "{{names}} is chosen too: files saved together are committed together.",
+      "followedOff": "{{names}} is left out too: files saved together are committed together."
+    },
+    "finish": {
+      "uncommitted_one": "{{names}} is an uncommitted file; finishing does not commit it.",
+      "uncommitted_other": "{{names}} are uncommitted files; finishing does not commit them.",
+      "commitFirst": "Commit first",
+      "uncommitted_few": "{{names}} are uncommitted files; finishing does not commit them.",
+      "uncommitted_many": "{{names}} are uncommitted files; finishing does not commit them."
+    }
+  },
+  "agentNotes": {
+    "title": "Agent notes",
+    "kind": {
+      "issue": "Issue",
+      "idea": "Idea"
+    },
+    "status": {
+      "open": "Open",
+      "openAgain": "Open again",
+      "conflict": "Conflict",
+      "done": "Done",
+      "rejected": "Rejected"
+    },
+    "filter": {
+      "open": "Open",
+      "done": "Done",
+      "rejected": "Rejected",
+      "all": "All"
+    },
+    "resolution": {
+      "implemented": "Implemented",
+      "task-created": "Task created",
+      "task-updated": "Task updated",
+      "already-addressed": "Already addressed"
+    },
+    "page": {
+      "filter": "Show notes",
+      "specification": "Specification",
+      "sourceSessionUntitled": "Agent conversation",
+      "sourceStepAttempt": "{{step}} · attempt {{attempt}}",
+      "sourceStepAttemptTask": "{{task}} · {{step}} · attempt {{attempt}}",
+      "sourceFiles": "Source files",
+      "bySession": "Agent in a conversation",
+      "byYou": "You",
+      "byAt": "{{author}}, {{time}}",
+      "emptyAll": "No agent notes yet",
+      "emptyAllHelp": "Agents record a note when they notice an issue or have an idea outside their work. Notes appear here.",
+      "emptyFilter": {
+        "open": "No open notes.",
+        "done": "No done notes.",
+        "rejected": "No rejected notes."
+      },
+      "showAll_one": "Show all ({{count}})",
+      "showAll_few": "Show all ({{count}})",
+      "showAll_many": "Show all ({{count}})",
+      "showAll_other": "Show all ({{count}})",
+      "noteTitle": "Note",
+      "noNoteTitle": "No note selected",
+      "noNoteHelp": "Choose a note in the list to see it here.",
+      "observation": "Observation",
+      "relatedTo": "Related to",
+      "fallbackTarget": "Specification (recorded about {{task}})",
+      "source": "Source",
+      "recorded": "Recorded",
+      "resolution": "Resolution",
+      "history": "History",
+      "outcome": "Outcome",
+      "outcomeDone": "Done: {{resolution}}",
+      "reason": "Reason",
+      "task": "Task",
+      "by": "By",
+      "loadFailed": "The notes could not be loaded.",
+      "loading": "Loading notes"
+    },
+    "reopened": {
+      "title": "Needs handling again",
+      "cancelled": "Task “{{task}}” was cancelled, so the resolution that relied on it no longer holds.",
+      "removed": "Task {{task}} was removed, so the resolution that relied on it no longer holds.",
+      "was": "Earlier: {{resolution}} by {{by}}."
+    },
+    "fallback": {
+      "title": "About the whole specification now",
+      "removed": "It was recorded about task {{task}}, which was removed, so no agent of that task will handle it.",
+      "cancelled": "It was recorded about task “{{task}}”, which was cancelled, so no agent of that task will handle it.",
+      "finished": "It was recorded about task “{{task}}”, which has finished, so no agent of that task will handle it.",
+      "next": "Resolve or reject it, or change its target to a task that will handle it."
+    },
+    "conflict": {
+      "title": "Changed in two places",
+      "body": "This note was changed independently in two places, and the two changes were later merged:",
+      "decision": "The note needs a new decision."
+    },
+    "history": {
+      "recorded": "Recorded",
+      "resolved": "Resolved: {{resolution}}",
+      "rejected": "Rejected",
+      "reopened": "Reopened",
+      "retargeted": "Moved to {{target}}"
+    },
+    "actions": {
+      "label": "Note actions",
+      "resolve": "Resolve",
+      "reject": "Reject",
+      "reopen": "Reopen",
+      "retarget": "Change target",
+      "specificationEnded": "The specification has ended; its notes can no longer be changed."
+    },
+    "dialog": {
+      "note": "Note: {{title}}",
+      "resolve": {
+        "title": "Resolve note",
+        "description": "Say how the note was handled. Agents working on its target see the resolution.",
+        "submit": "Resolve"
+      },
+      "reject": {
+        "title": "Reject note",
+        "description": "The note is closed without action, and agents no longer see it. You can reopen it later.",
+        "submit": "Reject"
+      },
+      "reopen": {
+        "title": "Reopen note",
+        "description": "The note becomes open again, and agents working on what it is about see it again.",
+        "submit": "Reopen"
+      },
+      "retarget": {
+        "title": "Change target",
+        "description": {
+          "open": "Moving a note does not close it. It stays open, and agents working on what it is about then see it.",
+          "done": "The note stays done. Only what it is about changes.",
+          "rejected": "The note stays rejected. Only what it is about changes."
+        },
+        "submit": "Change target"
+      },
+      "kindLabel": "How was it handled?",
+      "kinds": {
+        "implemented": "Fixed in code.",
+        "task-created": "A new Task was created to address it.",
+        "task-updated": "An existing Task's scope was updated to cover it.",
+        "already-addressed": "Nothing more to do: it was handled already."
+      },
+      "noTasks": "Not available: the specification has no Task that is not cancelled.",
+      "taskLabel": "Task",
+      "taskPlaceholder": "Choose a Task",
+      "taskCreatedHint": "The Task created to address this note.",
+      "taskUpdatedHint": "The Task whose scope now covers this note.",
+      "targetLabel": "Related to",
+      "wholeSpecification": "Whole specification",
+      "reason": "Reason",
+      "reasonOptional": "Reason (optional)",
+      "reasonHint": "Required. Kept in the note's history and shown to agents.",
+      "reasonHintOptional": "Kept in the note's history.",
+      "kindRequired": "Choose how the note was handled.",
+      "taskRequired": "Choose the Task.",
+      "sameTarget": "The note is already related to this. Choose another target.",
+      "reasonRequired": "Enter a reason.",
+      "cancelledHint": "Cancelled Tasks cannot be chosen.",
+      "failed": {
+        "stateChanged": "The note changed in the meantime.",
+        "stateChangedHelp": "Its current status is shown again. Close this dialog and check it before you change it.",
+        "notFound": "The note or the Task no longer exists.",
+        "unconfirmed": "The change could not be confirmed; it may have been saved. You can press the button again safely: the same change is repeated, never made twice.",
+        "generic": "The note could not be changed.",
+        "taskNotOpen": "The change was not accepted: the chosen Task is no longer open (it was cancelled or removed after this dialog opened), or the note cannot take any more changes.",
+        "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so its notes cannot change. Retry that commit on the specification’s Overview, then try again."
+      }
+    },
+    "decision": {
+      "marker": "Decision request",
+      "rowSupporting": "Decision request · {{target}}",
+      "phase": {
+        "awaiting-owner": "Waits for your decision",
+        "awaiting-execution": "Not carried out yet",
+        "left-open": "Left open when abandoned"
+      },
+      "section": "Decision",
+      "toDecide": "To decide",
+      "recommended": "Recommended",
+      "returnTo": "Return to {{step}}",
+      "yourDecision": "Your decision",
+      "route": "Route",
+      "inPlace": "In place",
+      "returnedTo": "Returned to {{step}}, {{time}}",
+      "carriedOutBy": "Carried out by",
+      "executorStep": "The agent of {{step}}, or a specification session you start",
+      "noExecutor": {
+        "title": "No step carries out your decision",
+        "body": "No specification step runs before {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyEnd": "No specification step runs before the workflow ends, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now and none gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyPersonWorking": "A person works on {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step."
+      },
+      "busy": "Notes cannot change now: an agent turn is running in this specification’s checkout ({{work}}). Wait until it ends, or stop it.",
+      "busyUnknown": "Notes cannot change now: an agent turn is running in this specification’s checkout. Wait until it ends, or stop it.",
+      "openSession": "Open its session",
+      "conflict": {
+        "body": "Two different decisions were recorded in two places and later merged. Neither is carried out: decide again."
+      },
+      "carryOut": "Carry out in a session",
+      "decide": "Decide",
+      "changeDecision": "Change decision",
+      "askDecision": "Ask for my decision",
+      "superseded": "Replaced by a later decision",
+      "history": {
+        "escalated": "Asked for your decision",
+        "created": "Decision requested",
+        "recommended": "Recommended: return to {{step}}",
+        "decidedInPlace": "Decided: in place",
+        "decidedReturn": "Decided: return to {{step}}",
+        "conflicted": "Conflicting decision, not carried out"
+      },
+      "resolve": {
+        "title": "Resolve decision request",
+        "awaiting": "You decide and settle it yourself: say what was decided and done. No agent acts on it, and completion no longer waits for it.",
+        "decided": "Settle it yourself: say how your decision was carried out. No agent acts on it any more, and completion no longer waits for it."
+      },
+      "reject": {
+        "title": "Reject decision request",
+        "description": "No decision is needed. A decision you gave is cleared and no agent carries it out; completion no longer waits for it. You can reopen it later."
+      },
+      "escalate": {
+        "title": "Ask for my decision",
+        "description": "The note becomes a decision request about the whole specification. The specification cannot complete until it is settled.",
+        "reasonLabel": "What to decide",
+        "reasonHint": "Required. Agents see it with the note.",
+        "reasonRequired": "Say what is to be decided.",
+        "submit": "Ask for my decision"
+      },
+      "dialog": {
+        "title": "Decide",
+        "description": "The request stays open until your decision is carried out; until then the specification cannot complete.",
+        "changeDescription": "The agent that carries out the decision gets the new instruction in its next brief.",
+        "instruction": "Your instruction",
+        "instructionHint": "Required. The agent that carries out the decision gets it as written.",
+        "instructionRequired": "Enter your instruction.",
+        "routeLabel": "Where it is carried out",
+        "alreadyReturned": "Already done: returned to {{step}}, {{time}}.",
+        "inPlace": "In place",
+        "inPlaceStep": "The workflow stays where it is. The agent of {{step}} carries it out.",
+        "inPlaceNoStep": "No specification step runs before {{step}}: after deciding, carry it out in a session.",
+        "inPlaceNoStepEnd": "No specification step runs before the workflow ends: after deciding, carry it out in a session.",
+        "inPlaceAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now: after deciding, carry it out in a session.",
+        "inPlacePersonWorking": "A person works on {{step}}, so no agent does: after deciding, carry it out in a session.",
+        "inPlaceChange": "The workflow stays where it is; only the instruction changes.",
+        "returnTo": "Return to {{step}}",
+        "returnsCommon": "Returning keeps existing Task statuses. The next agent receives your instruction.",
+        "recommended": "Recommended",
+        "returnConfirmation": "Returns are not possible while the result of {{step}} waits for your confirmation. Confirm or reject it on the Overview first. In place can be decided now.",
+        "returnAgentAttempt": "Returns are not possible while the agent’s attempt of {{step}} is open. Take it over on the Overview first. In place can be decided now.",
+        "routeRequired": "Choose where it is carried out.",
+        "submit": "Decide",
+        "submitReturn": "Decide and return"
+      },
+      "newNote": {
+        "action": "New note",
+        "title": "New note",
+        "description": "Record an observation for the agents of this specification.",
+        "kindLabel": "Kind",
+        "titleLabel": "Title",
+        "titleRequired": "Enter a title.",
+        "bodyLabel": "Observation",
+        "bodyHint": "Markdown. Agents working on what it is about see it.",
+        "bodyRequired": "Describe the observation.",
+        "decisionLabel": "Needs my decision",
+        "decisionHint": "The specification cannot complete until it is settled.",
+        "targetForced": "A decision request is about the whole specification.",
+        "submit": "Add note"
+      },
+      "now": {
+        "more": "{{count}} more",
+        "openDecisions": "To finish with “{{result}}”, every decision request must be settled first. Open:",
+        "finishAfterDecisions": "“{{result}}” becomes available once every decision request is settled."
+      },
+      "session": {
+        "purpose": "This session carries out your decision on “{{title}}”: its first message is prepared in the composer, and you send it.",
+        "message": "Carry out the owner’s decision on decision request {{noteId}} (“{{title}}”), decision {{decisionId}}:\n\n{{instruction}}\n\nWhen it is done, resolve the note with `notes resolve {{specId}} {{noteId}} --as … --decision {{decisionId}} --reason …`.",
+        "messageRead": "Carry out the owner’s decision on decision request {{noteId}} (“{{title}}”). Read it with `notes read {{specId}} {{noteId}}`; when it is done, resolve the note naming the decision you carried out (`--decision`)."
+      }
+    },
+    "preview": {
+      "counts_one": "{{count}} open · {{total}} total",
+      "counts_few": "{{count}} open · {{total}} total",
+      "counts_many": "{{count}} open · {{total}} total",
+      "counts_other": "{{count}} open · {{total}} total",
+      "all": "All notes"
+    },
+    "done": {
+      "escalate": "The note is now a decision request.",
+      "decide": "Your decision is recorded.",
+      "add": "The note is added.",
+      "resolve": "The note is resolved.",
+      "reject": "The note is rejected.",
+      "reopen": "The note is open again.",
+      "retarget": "The note’s target is changed."
+    },
+    "task": {
+      "title": "Notes"
     }
   }
 }

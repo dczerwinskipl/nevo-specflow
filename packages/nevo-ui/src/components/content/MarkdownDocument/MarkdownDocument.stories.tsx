@@ -51,6 +51,38 @@ export const Narrow: Story = {
   ),
 };
 
+/** Body text at the small size of a dense row around it (a history entry's feedback). */
+export const CompactText: Story = {
+  args: { textSize: 'compact' },
+  render: (args) => (
+    <div className="w-[26rem] max-w-full text-body-sm">
+      <p className="text-content-muted">Today, 12:35 · Attempt 1</p>
+      <MarkdownDocument {...args} />
+    </div>
+  ),
+  play: ({ canvasElement }) => {
+    const paragraph = canvasElement.querySelector('p + div p');
+    assert(paragraph?.className.includes('text-body-sm'), 'Paragraphs use the small body text.');
+    const cell = canvasElement.querySelector('td span');
+    assert(cell?.className.includes('text-body-sm'), 'Table cells use the small body text.');
+  },
+};
+
+/** Headings inside a dense row (an agent note's body): never larger than the row's title. */
+export const CompactHeadings: Story = {
+  args: { textSize: 'compact', headingSize: 'compact' },
+  render: (args) => (
+    <div className="w-[26rem] max-w-full text-body-sm">
+      <p className="text-title-sm text-content-primary">A row title</p>
+      <MarkdownDocument {...args} />
+    </div>
+  ),
+  play: ({ canvasElement }) => {
+    const h2 = canvasElement.querySelector('h2');
+    assert(h2 && !h2.className.includes('border-b'), 'A compact level-2 heading has no divider.');
+  },
+};
+
 export const RawHtmlIsNotEnabled: Story = {
   args: {
     source: '<script>alert("nope")</script>\n\n<strong>Raw HTML is not enabled.</strong>',

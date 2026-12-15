@@ -90,7 +90,10 @@ state lives, and that it is committed). Builds on
 - Close can no longer archive unfinished work; Abandon is the only way to end it undelivered.
 - A completed Specification has no open Task, so Close after a completion is held only by pending
   writes, never by unfinished Tasks.
-- Context resolution for agents and path hints remain open
+- The agent context resolves a Task's effective context into references with digests
+  ([agent step execution](../runtime/agent-step-execution.md)); the whole `task.md`, the Task's
+  scope, is always its first required entry (#359,
+  [effective context](../workflow/workflow-tasks.md#effective-context)). Path hints remain open
   ([E6 idea](../../ideas/specflow-engine/reusable-workflow-manual-execution/agent-assisted-execution.md)).
 
 ## Rejected

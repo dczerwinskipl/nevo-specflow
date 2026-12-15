@@ -25,6 +25,7 @@ import {
 import { defaultSpecFlowServices } from '../services';
 import { taskAppRoutes, specificationTaskRoute } from '../features/tasks/routes';
 import { documentsAppRoutes } from '../features/documents/routes';
+import { notesAppRoutes } from '../features/notes/routes';
 import { sessionsAppRoutes } from '../features/sessions/routes';
 import { managedSessionAppRoutes } from '../features/sessions/managed/routes';
 import { gitAppRoutes } from '../features/git/routes';
@@ -72,6 +73,7 @@ export const routeTree = rootRoute.addChildren([
       specificationIndexRoute,
       ...taskAppRoutes,
       ...documentsAppRoutes,
+      ...notesAppRoutes,
       ...sessionsAppRoutes,
       newSessionRoute,
       ...gitAppRoutes,
@@ -118,6 +120,13 @@ declare module '@tanstack/react-router' {
      * there (the visit returns as it was left) instead of pushing a new Overview.
      */
     specflowDocumentReturnIndex?: number;
+    /** The screen a Task page was opened from: its Back and its trail's parent name it. */
+    specflowTaskReturnTo?: 'overview' | 'tasks';
+    /**
+     * The history index of that visit: a Back that finds it as the previous entry steps there (the
+     * Overview at its scroll, the Tasks page with its filter) instead of pushing a new one.
+     */
+    specflowTaskReturnIndex?: number;
     /** A Back reached this screen by navigating: its title takes the focus. */
     specflowFocusTitle?: boolean;
   }

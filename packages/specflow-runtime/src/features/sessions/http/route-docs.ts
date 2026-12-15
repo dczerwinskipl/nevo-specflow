@@ -113,6 +113,7 @@ export function sessionBodyErrors(
 export const sessionRouteErrors = {
   /** `?sessionId=` looks the Session up; `?specId=` and `?sessionId=` together are refused. */
   providers: sessionErrors(...SESSION_ROUTE_REFUSALS, 'SESSION_NOT_FOUND'),
+  providerLimits: sessionErrors(...SESSION_ROUTE_REFUSALS),
   /** The list cursor, and an unfiltered list for a caller with only Specification grants. */
   list: sessionErrors(
     ...SESSION_ROUTE_REFUSALS,
@@ -239,6 +240,12 @@ export const sessionReadDocs = {
     description:
       "Read provider/model/mode availability for a standalone Session, a Specification or an existing Session. Query selects authorization context: session.create project-wide, spec.start-session plus session.create for a Specification, or session.manage at store-derived Session scope. A provider whose model/CLI is unsupported remains unavailable with a typed reason; catalog is advisory, not a Turn-start grant. Explicit recheck reprobes installed executables. A worktree-bound provider is unavailable when it cannot run outside Runtime's checkout. Cold discovery may take up to 30 seconds.",
   },
+  providerLimits: {
+    tags: ['Session Providers'],
+    summary: 'Read the account limits of the agent providers',
+    description:
+      "Read the shared account limits (quota windows) of each enabled provider's current account without a Session, for choosing an agent: the same reading a Session of that account shows, with its availability, freshness, observation and stale times. Authorized like the provider catalogue read for the same start (session.create project-wide, or spec.start-session plus session.create for a Specification); limit values additionally require session.view-provider-limits at that start's scope, and without it every reading is unavailable NOT_AUTHORIZED with no values, timestamps or window IDs. A provider without account limits reads NOT_SUPPORTED; no reading of the current account yet reads NOT_OBSERVED. Reads stored state only and never asks a provider itself. A read whose caller sees the values counts as an open agent picker for 2 minutes: the Runtime's automatic refresh then reads those providers' current accounts at the active 5-minute cadence, also without a Session (an account without a reading promptly); read at least every minute while the picker is open. Cache-Control: no-store.",
+  },
   snapshot: {
     tags: ['Sessions'],
     summary: 'Read a Session',
@@ -279,7 +286,7 @@ export const sessionReadDocs = {
     tags: ['Sessions'],
     summary: 'Stream the events of a Session',
     description:
-      'Stream committed Session changes as SSE after a snapshot eventSeq, or Last-Event-ID. Stream reauthorizes each replay/live batch and at intervals no longer than one second while idle; a revocation closes without leaking more events. Events carry bounded projections/invalidation, not full content. Each id is a committed monotonically increasing event sequence; replay gaps/queue overflow send resync-required and close rather than skipping events. Heartbeats about 15 seconds do not advance eventSeq. Clients fetch a new bounded snapshot on a gap.',
+      'Stream committed Session changes as SSE after a snapshot eventSeq, or Last-Event-ID. Stream reauthorizes each replay/live batch and at intervals no longer than one second while idle; a revocation closes without leaking more events. Events carry bounded projections/invalidation, not full content. Each id is a committed monotonically increasing event sequence; replay gaps/queue overflow send resync-required and close rather than skipping events, and so does a backlog of more than 200 events (one new snapshot catches up faster than the replay). Heartbeats about 15 seconds do not advance eventSeq. Clients fetch a new bounded snapshot on a gap.',
   },
 };
 

@@ -75,7 +75,7 @@ the Create form order.
 - **Dialogs:** focus starts on the selected radio; Escape and Cancel return focus to the opener
   (menu item → the row's menu trigger; Add → the Add button; header menu → the tree, as today). Arrow
   keys move within the radio group (Radix); the type description is the radio's `aria-describedby`.
-  Enter in the File name submits.
+  Enter in the Path field submits.
 
 ### Focus after mutation
 

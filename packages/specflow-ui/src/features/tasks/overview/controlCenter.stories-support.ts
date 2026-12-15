@@ -27,7 +27,14 @@ import {
  */
 
 export type ControlCenterScenario =
-  'waiting' | 'blocked' | 'stuck' | 'empty' | 'completed' | 'abandoned' | 'no-task-workflow';
+  | 'waiting'
+  | 'changes-requested'
+  | 'blocked'
+  | 'stuck'
+  | 'empty'
+  | 'completed'
+  | 'abandoned'
+  | 'no-task-workflow';
 
 type Status = WorkspaceTask['status'];
 type Group =
@@ -74,8 +81,8 @@ const GROUPS: Readonly<
   'cannot-start': { name: 'Cannot start', summary: 'row', collapsed: false },
   waiting: { name: 'Waiting', summary: 'row', collapsed: false },
   'on-hold': { name: 'On hold', summary: 'row', collapsed: false },
-  done: { name: 'Done', summary: 'compact', collapsed: false },
-  cancelled: { name: 'Cancelled', summary: 'compact', collapsed: true },
+  done: { name: 'Done', summary: 'compact', collapsed: true },
+  cancelled: { name: 'Cancelled', summary: 'compact', collapsed: false },
 };
 
 const t = (task: FixtureTask) => task;
@@ -146,6 +153,7 @@ function tasksOf(scenario: ControlCenterScenario): readonly FixtureTask[] {
     case 'waiting':
       return [T01, T02, T03, T04, T05, T06, T07];
     case 'blocked':
+    case 'changes-requested':
       return [
         { ...T04, group: 'ready', status: status.ready },
         { ...T07, status: status.broken, broken: true },
@@ -307,7 +315,8 @@ function facts(task: FixtureTask, attention?: WorkflowAttentionItem): TaskFacts 
         : task.group === 'in-progress'
           ? { state: 'ready', step: 'implement' }
           : { state: 'not-started' },
-    startable: task.group === 'ready',
+    // A ready continuation (in progress, its next step ready) can start as a fresh Task can.
+    startable: task.group === 'ready' || task.group === 'in-progress',
     startBlockers: [],
     ...(task.waitingFor
       ? { dependencyWait: { waitingFor: [...task.waitingFor], unsatisfiable: [] } }
@@ -367,6 +376,7 @@ const sessions = {
     providerId: 'codex',
     providerTitle: 'Codex',
     updatedAt: '2026-11-14T09:00:00Z',
+    lastActivityAt: '2026-11-14T09:00:00Z',
   },
   draft: {
     id: 'session-spec',
@@ -376,6 +386,7 @@ const sessions = {
     providerId: 'claude',
     providerTitle: 'Claude',
     updatedAt: '2026-11-13T15:00:00Z',
+    lastActivityAt: '2026-11-13T15:00:00Z',
   },
   review: {
     id: 'session-review',
@@ -385,14 +396,30 @@ const sessions = {
     providerId: 'claude',
     providerTitle: 'Claude',
     updatedAt: '2026-11-14T09:40:00Z',
+    lastActivityAt: '2026-11-14T09:40:00Z',
+  },
+  // The agent's Session of the breakdown review: named by its step, the attempt in its facts.
+  reviewBreakdown: {
+    id: 'session-review-breakdown',
+    title: 'Review the breakdown · attempt 1',
+    agentStep: { stepId: 'review-breakdown', stepTitle: 'Review the breakdown', attempt: 1 },
+    taskIds: [],
+    status: 'quiet',
+    providerId: 'claude',
+    providerTitle: 'Claude',
+    modelId: 'claude-opus-5-5',
+    modelTitle: 'Opus 5.5',
+    updatedAt: '2026-11-14T01:12:00Z',
+    lastActivityAt: '2026-11-14T01:12:00Z',
   },
 } as const satisfies Record<string, WorkspaceSession>;
 
 function sessionsOf(scenario: ControlCenterScenario): readonly WorkspaceSession[] {
   switch (scenario) {
     case 'waiting':
-      return [sessions.implement, sessions.draft, sessions.review];
+      return [sessions.reviewBreakdown, sessions.implement, sessions.draft, sessions.review];
     case 'blocked':
+    case 'changes-requested':
       return [sessions.draft, sessions.review];
     case 'stuck':
       return [sessions.draft];
@@ -477,6 +504,8 @@ export async function controlCenterWorkspace(
       tasks: {
         state: 'available',
         data: {
+          activeWorks: [],
+          recentResults: { items: [], hasMore: false },
           groups: groups.map((group) => ({
             id: group.id,
             name: group.name,
@@ -598,9 +627,46 @@ const workStep = (id: string, title: string) => ({
   id,
   title,
   kind: 'work' as const,
-  purpose: '',
+  purpose: `Do the ${title.toLowerCase()} work and record its result for the next step.`,
   executors: ['agent' as const, 'human' as const],
 });
+
+/** The agent that worked the Specification's steps (its model as the provider titles it). */
+const claude = {
+  class: 'agent' as const,
+  details: { provider: 'claude', model: 'Opus 5.5', archetype: 'reviewer' },
+};
+
+/** The Specification workflow's seven steps, as the outline names them (one wait step). */
+const OUTLINE_STEPS = [
+  { step: 'requirements', title: 'Requirements' },
+  { step: 'specification', title: 'Specification' },
+  { step: 'solution', title: 'Solution' },
+  { step: 'breakdown', title: 'Break the solution down' },
+  { step: 'review-breakdown', title: 'Review the breakdown' },
+  { step: 'wait-for-tasks', title: 'Waiting for tasks' },
+  { step: 'close', title: 'Close' },
+].map((entry, index) => ({ ...entry, position: index + 1 }));
+
+const outlineStep = (position: number) => OUTLINE_STEPS[position - 1]!;
+
+const outlineAt = (position: number) => ({
+  stepCount: 7,
+  steps: OUTLINE_STEPS.map((entry) => ({
+    ...entry,
+    kind: entry.step === 'wait-for-tasks' ? ('wait' as const) : ('work' as const),
+  })),
+  current: outlineStep(position),
+  ...(position < 7 ? { next: outlineStep(position + 1) } : {}),
+});
+
+const PARAGRAPH_BREAK = '\n\n';
+
+/** The review that requested changes: the breakdown goes back with what to change. */
+const changesRequestedFeedback = [
+  'The breakdown misses the token refresh path: when the cookie expires mid-request the refresh drops the original return URL. Add a task for it, with the expiry case in its acceptance.',
+  'T-04 and T-07 overlap on the rate-limit rules; merge them or say which one owns the limits.',
+].join(PARAGRAPH_BREAK);
 
 /** The Specification's workflow projection of the scenario. */
 export function controlCenterProjection(scenario: ControlCenterScenario): WorkflowActionProjection {
@@ -629,6 +695,37 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
           },
         },
         actions: { start: { step: 'requirements', firstStart: false } },
+        specification: running(),
+      };
+    case 'changes-requested':
+      return {
+        subject,
+        workflow: specWorkflow,
+        outline: outlineAt(4),
+        position: {
+          kind: 'ready',
+          next: {
+            step: workStep('breakdown', 'Break the solution down'),
+            human: true,
+            agent: { kind: 'unavailable', reason: 'provider-not-chosen' },
+          },
+        },
+        handoff: {
+          kind: 'transition',
+          from: {
+            step: 'review-breakdown',
+            attempt: 1,
+            title: 'Review the breakdown',
+            at: '2026-11-14T15:12:00Z',
+            actor: claude,
+          },
+          transition: 'changes-requested',
+          label: 'Changes requested',
+          result: 'fail',
+          feedback: changesRequestedFeedback,
+          artifacts: [],
+        },
+        actions: { start: { step: 'breakdown', firstStart: false } },
         specification: running(),
       };
     case 'blocked':
@@ -732,9 +829,36 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
       return {
         subject,
         workflow: specWorkflow,
+        outline: outlineAt(6),
+        handoff: {
+          kind: 'transition',
+          from: {
+            step: 'review-breakdown',
+            attempt: 1,
+            title: 'Review the breakdown',
+            at: '2026-11-14T01:12:00Z',
+            actor: claude,
+          },
+          transition: 'approved',
+          label: 'Breakdown approved',
+          result: 'pass',
+          // Longer than the preview's few lines, so Open full feedback leads to the rest.
+          feedback:
+            'No gaps or conflicts between the specification, the solution and the tasks. Coverage: every acceptance criterion maps to a task.\n\n' +
+            '1. The SSO callback and the token refresh each have a task with its own tests.\n' +
+            '2. The session store migration is ordered before the login screen changes.\n' +
+            '3. Logout clears both the access and the refresh token.',
+          artifacts: [],
+        },
         position: {
           kind: 'waiting',
-          step: { id: 'wait-for-tasks', title: 'Waiting for tasks', kind: 'wait', purpose: '' },
+          step: {
+            id: 'wait-for-tasks',
+            title: 'Waiting for tasks',
+            kind: 'wait',
+            purpose:
+              'Wait until every Task is finished. An escalated Task returns to the design step for fixes within the approved model.',
+          },
           blockingTasks: stuck
             ? { count: 2, ids: ['T-04', 'T-05'] }
             : { count: 5, ids: ['T-02', 'T-03', 'T-04', 'T-05', 'T-07'] },
@@ -753,10 +877,111 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
             : {}),
         },
         actions: {
-          return: { targets: [{ step: 'breakdown', title: 'Breakdown', feedback: 'optional' }] },
+          return: {
+            targets: [
+              { step: 'breakdown', title: 'Break the solution down', feedback: 'optional' },
+            ],
+          },
         },
         specification: running(),
       };
     }
   }
+}
+
+/**
+ * The Specification's workflow history as far as the Now reads it: the agent's attempt that made the
+ * last hand-off, with its result and feedback and the commit it made when it finished (its documents
+ * and the commit id).
+ */
+export function controlCenterHistory(scenario: ControlCenterScenario) {
+  const projection = controlCenterProjection(scenario);
+  const handoff = projection.handoff;
+  const from = handoff?.kind === 'transition' ? handoff.from : undefined;
+  // The steps before the hand-off, oldest first (sequence 1 on), and the step the run waits at.
+  const done = (sequence: number) => {
+    const step = outlineStep(sequence);
+
+    return {
+      kind: 'attempt' as const,
+      sequence,
+      step: step.step,
+      stepTitle: step.title,
+      attempt: 1,
+      startedAt: `2026-11-1${String(sequence)}T09:00:00Z`,
+      endedAt: `2026-11-1${String(sequence)}T15:00:00Z`,
+      actor: claude,
+    };
+  };
+
+  const waiting = projection.position.kind === 'waiting' ? projection.position.step : undefined;
+  const path = from?.step === 'review-breakdown' ? [1, 2, 3, 4].map(done) : [];
+  const now = waiting
+    ? [
+        {
+          kind: 'attempt' as const,
+          sequence: 6,
+          step: waiting.id,
+          stepTitle: waiting.title,
+          attempt: 1,
+          startedAt: '2026-11-14T00:45:00Z',
+        },
+      ]
+    : [];
+
+  return {
+    subject: { kind: 'specification' as const, specId: SPEC },
+    items: from
+      ? [
+          ...now,
+          {
+            kind: 'attempt' as const,
+            sequence: 5,
+            step: from.step,
+            stepTitle: from.title,
+            attempt: from.attempt,
+            startedAt: '2026-11-14T00:40:00Z',
+            actor: claude,
+            // The result the hand-off reads, with its feedback (Open full feedback lands on it).
+            ...(handoff?.kind === 'transition'
+              ? {
+                  outcome: {
+                    kind: 'transition' as const,
+                    transition: handoff.transition,
+                    artifacts: [],
+                    ...(handoff.result ? { result: handoff.result } : {}),
+                    ...(handoff.feedback ? { feedback: handoff.feedback } : {}),
+                  },
+                  ...(handoff.label ? { transitionLabel: handoff.label } : {}),
+                }
+              : {}),
+            agent: {
+              attemptId: 'attempt-review-breakdown-1',
+              provider: 'claude',
+              sessionId: 'session-review-breakdown',
+              turns: 1,
+              ended: 'finished' as const,
+              events: [],
+              work: {
+                documents: [
+                  'specs/active/single-sign-on/decisions.md',
+                  'specs/active/single-sign-on/architecture.md',
+                  'specs/active/single-sign-on/overview.md',
+                  'specs/active/single-sign-on/tasks/t-04/task.md',
+                ],
+                mixed: [],
+                tasks: [],
+                declared: [],
+                commit: {
+                  state: 'committed' as const,
+                  sha: '05f9d80c4e2a',
+                  documents: 4,
+                },
+              },
+            },
+          },
+          ...path.reverse(),
+        ]
+      : [],
+  };
 }

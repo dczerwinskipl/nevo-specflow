@@ -5,6 +5,7 @@ import {
   closureOf,
   editedSince,
   fingerprintOfRequest,
+  operationsRevisionOf,
   revisionOfScope,
   selectEntries,
   type ScopeEntry,
@@ -14,6 +15,16 @@ import {
 const A = 'a'.repeat(64);
 const B = 'b'.repeat(64);
 const C = 'c'.repeat(64);
+
+/** The closure's paths; a refusal fails the test. */
+function pathsOf(...args: Parameters<typeof closureOf>): string[] {
+  const closure = closureOf(...args);
+  if (!closure.ok) {
+    throw new Error(`closure unprovable: ${closure.truncated.join(', ')}`);
+  }
+
+  return closure.paths;
+}
 
 function entry(path: string, operationIds: string[], post: string | null = A): ScopeEntry {
   return {
@@ -37,18 +48,18 @@ describe('closureOf', () => {
   ];
 
   it('adds every path that shares an operation with a selected one, transitively', () => {
-    expect(closureOf(entries, ['a.md'])).toEqual(['a.md', 'b.md', 'c.md']);
-    expect(closureOf(entries, ['c.md'])).toEqual(['a.md', 'b.md', 'c.md']);
+    expect(pathsOf(entries, ['a.md'])).toEqual(['a.md', 'b.md', 'c.md']);
+    expect(pathsOf(entries, ['c.md'])).toEqual(['a.md', 'b.md', 'c.md']);
   });
 
   it('leaves independent paths alone', () => {
-    expect(closureOf(entries, ['d.md'])).toEqual(['d.md']);
-    expect(closureOf(entries, ['e.md'])).toEqual(['e.md']);
-    expect(closureOf(entries, ['d.md', 'e.md'])).toEqual(['d.md', 'e.md']);
+    expect(pathsOf(entries, ['d.md'])).toEqual(['d.md']);
+    expect(pathsOf(entries, ['e.md'])).toEqual(['e.md']);
+    expect(pathsOf(entries, ['d.md', 'e.md'])).toEqual(['d.md', 'e.md']);
   });
 
   it('is sorted and does not depend on the order of the seed', () => {
-    expect(closureOf(entries, ['c.md', 'a.md'])).toEqual(closureOf(entries, ['a.md']));
+    expect(pathsOf(entries, ['c.md', 'a.md'])).toEqual(pathsOf(entries, ['a.md']));
   });
 });
 
@@ -63,17 +74,17 @@ describe('closureOf with an unlinked registry', () => {
   const unlinked = new Set(['tasks/index.yaml']);
 
   it('joins no operations through it, and takes it only when asked for', () => {
-    expect(closureOf(entries, ['tasks/a/task.md'])).toEqual([
+    expect(pathsOf(entries, ['tasks/a/task.md'])).toEqual([
       'tasks/a/task.md',
       'tasks/a/task.yaml',
       'tasks/b/task.yaml',
       'tasks/index.yaml',
     ]);
-    expect(closureOf(entries, ['tasks/a/task.md'], unlinked)).toEqual([
+    expect(pathsOf(entries, ['tasks/a/task.md'], unlinked)).toEqual([
       'tasks/a/task.md',
       'tasks/a/task.yaml',
     ]);
-    expect(closureOf(entries, ['tasks/b/task.yaml', 'tasks/index.yaml'], unlinked)).toEqual([
+    expect(pathsOf(entries, ['tasks/b/task.yaml', 'tasks/index.yaml'], unlinked)).toEqual([
       'tasks/b/task.yaml',
       'tasks/index.yaml',
     ]);
@@ -84,7 +95,7 @@ describe('closureOf with an unlinked registry', () => {
 
   it('does not count its forgotten operation ids', () => {
     const truncated = [{ ...entries[0]!, operationCount: 80 }, ...entries.slice(1)];
-    expect(closureOf(truncated, ['tasks/b/task.yaml'], unlinked)).toEqual(['tasks/b/task.yaml']);
+    expect(pathsOf(truncated, ['tasks/b/task.yaml'], unlinked)).toEqual(['tasks/b/task.yaml']);
   });
 
   it('keeps the request key of a request without one', () => {
@@ -97,16 +108,32 @@ describe('closureOf with an unlinked registry', () => {
 });
 
 describe('closureOf with forgotten operation ids', () => {
-  it('returns the whole scope when an entry kept fewer ids than operations', () => {
-    const truncated = { ...entry('a.md', ['op-51']), operationCount: 51 };
-    const entries = [truncated, entry('b.md', ['op-51']), entry('c.md', ['op-9'])];
-    expect(closureOf(entries, ['c.md'])).toEqual(['a.md', 'b.md', 'c.md']);
+  const truncated = { ...entry('a.md', ['op-51']), operationCount: 51 };
+  const entries = [truncated, entry('b.md', ['op-51']), entry('c.md', ['op-9'])];
+
+  it('refuses with the truncated paths instead of widening to the scope', () => {
+    expect(closureOf(entries, ['c.md'])).toEqual({
+      ok: false,
+      kind: 'unprovable',
+      truncated: ['a.md'],
+    });
     expect(selectEntries(entries, ['c.md'])).toEqual({
       ok: false,
-      kind: 'not-closed',
-      paths: ['a.md', 'b.md', 'c.md'],
+      kind: 'closure-unprovable',
+      paths: ['a.md'],
     });
-    expect(selectEntries(entries, ['a.md', 'b.md', 'c.md'])).toMatchObject({ ok: true });
+    expect(selectEntries(entries, ['a.md', 'b.md'])).toMatchObject({
+      ok: false,
+      kind: 'closure-unprovable',
+    });
+  });
+
+  it('selects every entry of the scope together, which splits nothing', () => {
+    expect(selectEntries(entries, ['c.md', 'a.md', 'b.md'])).toEqual({
+      ok: true,
+      selected: entries,
+    });
+    expect(selectEntries(entries, undefined)).toEqual({ ok: true, selected: entries });
   });
 });
 
@@ -233,5 +260,19 @@ describe('the fingerprint of a request', () => {
     expect(fingerprintOfRequest({ ...base, paths: undefined })).not.toBe(
       fingerprintOfRequest({ ...base, paths: [] }),
     );
+  });
+});
+
+describe('operationsRevisionOf', () => {
+  it('changes when an operation lands on a path after planning, even with the same content', () => {
+    const run = { ...entry('specs/active/s/.execution/specification.yaml', ['op-a']), owner: 'x' };
+    const planned = operationsRevisionOf([run]);
+    // Another operation rewrites the shared run record with the same bytes: the content revision
+    // stays, the operations revision does not, so the stale plan is refused.
+    const landed = { ...run, operationIds: ['op-a', 'op-b'], operationCount: 2 };
+
+    expect(revisionOfScope([landed])).toBe(revisionOfScope([run]));
+    expect(operationsRevisionOf([landed])).not.toBe(planned);
+    expect(operationsRevisionOf([{ ...run }])).toBe(planned);
   });
 });

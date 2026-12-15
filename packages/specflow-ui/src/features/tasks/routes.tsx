@@ -1,9 +1,13 @@
-import { createRoute } from '@tanstack/react-router';
+import { createRoute, useRouter, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage } from '../specs';
 import { specificationRoute } from '../specs/routes';
 import { parseSpecificationCollection } from '../../app/router/search';
-import { specificationParentTarget } from '../../app/navigation/backParent';
+import {
+  backByHistory,
+  specificationParentTarget,
+  taskBackParent,
+} from '../../app/navigation/backParent';
 import { useSpecificationTask } from './useSpecificationTask';
 import { SpecificationTaskPage } from './pages/SpecificationTaskPage';
 import { TasksScreen } from './list/TasksScreen';
@@ -53,6 +57,7 @@ function SpecificationTasksRouteScreen() {
   const { specId } = specificationTasksRoute.useParams();
   const { collection, blocking, group } = specificationTasksRoute.useSearch();
   const navigate = specificationTasksRoute.useNavigate();
+  const router = useRouter();
   const fullTaskHref = (taskId: string) =>
     `/specs/${encodeURIComponent(specId)}/tasks/${encodeURIComponent(taskId)}?collection=${collection}`;
 
@@ -75,6 +80,11 @@ function SpecificationTasksRouteScreen() {
               to: '/specs/$specId/tasks/$taskId',
               params: { specId, taskId },
               search: { collection },
+              // The Task's Back steps back to this visit, its filter included (spec §5.7).
+              state: {
+                specflowTaskReturnTo: 'tasks',
+                specflowTaskReturnIndex: router.state.location.state.__TSR_index,
+              },
             })
           }
           // Clearing the filter replaces the entry Review tasks or "N more" pushed.
@@ -90,12 +100,43 @@ function SpecificationTaskRouteScreen() {
   const { collection } = specificationTaskRoute.useSearch();
   const { services } = specificationTaskRoute.useRouteContext();
   const navigate = specificationTaskRoute.useNavigate();
+  const router = useRouter();
   const taskState = useSpecificationTask(specId, taskId, services.taskApi);
-  // A Task's parent is the Specification's Tasks, also when the page was opened from a deep link.
-  const onBack = () => void navigate(specificationParentTarget('tasks', specId, collection));
+  // The Task's parent is where it was opened from: the Overview or the Tasks page (this visit's
+  // router state), else the Tasks page, a deep link included.
+  const parent = taskBackParent(
+    useRouterState({ select: (state) => state.location.state.specflowTaskReturnTo }),
+  );
+  // Back steps back when the previous entry is that visit (the Overview returns at its scroll with
+  // focus on its title, the Tasks page with its filter), also after a reload; otherwise it
+  // navigates to the parent, unfiltered (a deep link, a later push such as another Task).
+  const onBack = () => {
+    const state = router.state.location.state;
+    if (
+      backByHistory({
+        parentIndex: state.specflowTaskReturnIndex,
+        currentIndex: state.__TSR_index,
+      })
+    ) {
+      router.history.back();
+
+      return;
+    }
+
+    void navigate({
+      ...specificationParentTarget(parent, specId, collection),
+      ...(parent === 'overview' ? { state: { specflowFocusTitle: true } } : {}),
+    });
+  };
 
   return (
-    <SpecificationTaskPage specId={specId} taskId={taskId} taskState={taskState} onBack={onBack} />
+    <SpecificationTaskPage
+      specId={specId}
+      taskId={taskId}
+      taskState={taskState}
+      parent={parent}
+      onBack={onBack}
+    />
   );
 }
 

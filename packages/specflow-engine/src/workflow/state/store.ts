@@ -1,3 +1,5 @@
+import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+
 import type { TaskIndex, TaskManifest } from '../../tasks/resource/model';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
@@ -61,10 +63,28 @@ export interface ExecutionChange {
   readonly runs?: readonly (RecordWrite<TaskRunRecord> & { readonly taskId: string })[];
   readonly documents?: readonly TaskDocumentWrite[];
   /**
+   * Agent notes to create (`.execution/notes/<id>.yaml`, ADR 0031). Create-only: a note is never
+   * rewritten or removed, so a note whose file exists already is refused (`WORKFLOW_STATE_CONFLICT`).
+   * Notes are not part of the {@link ExecutionSnapshot}; {@link WorkflowStore.readNotes} reads them.
+   */
+  readonly notes?: readonly AgentNote[];
+  /**
+   * Events of the notes' lifecycle to create (`.execution/notes/<noteId>.<eventId>.yaml`, ADR 0032).
+   * Create-only like a note: an event whose file exists already is refused
+   * (`WORKFLOW_STATE_CONFLICT`). Read with {@link WorkflowStore.readNotes}.
+   */
+  readonly noteEvents?: readonly AgentNoteEvent[];
+  /**
    * What the change does, in words (`create task api`, `finish step review (attempt 1)`): the
    * subject of its commit (`ExecutionStateCommits`). Not stored in the records.
    */
   readonly summary?: string;
+  /**
+   * The change's operation id (a UUID), also the id of its document operation and commit; absent: a
+   * new random one. An agent note's change takes the note id, so the note's commit can be read by
+   * the note (`readDocumentOperationStatus`), on a replay too. Only for an id no other change took.
+   */
+  readonly operationId?: string;
 }
 
 /** The content of a file: its sha256 and size, or `null` when it does not exist. */
@@ -102,6 +122,47 @@ export const NO_EXECUTION_STATE_COMMITS: ExecutionStateCommits = {
   admit: () => Promise.resolve({ record: () => Promise.resolve() }),
 };
 
+/**
+ * What one `apply` published, by the commit operation ids its changes are recorded under
+ * (`ExecutionStateCommits`): an owner's commit takes the ledger entries that carry them.
+ */
+export interface AppliedExecutionChange {
+  /** This change's id; absent when it wrote nothing. */
+  readonly operationId?: string;
+  /** The id of a pending change (a publication a crash interrupted) published before it. */
+  readonly recovered?: string;
+  /**
+   * The summary that pending change was recorded with (`ExecutionChange.summary`); absent when its
+   * journal named none. Whose change it was is known only by it (`recoveredOperationIds`).
+   */
+  readonly recoveredSummary?: string;
+}
+
+/**
+ * The recovered change's id when it provably was the caller's own (a replay whose first publication
+ * crashed): its summary is one of `summaries`, which name the operation's subject, step and attempt,
+ * and an attempt is finished or decided once. Any other pending change (another operation's, or one
+ * whose journal named no summary) is not the caller's: no id, so nothing is committed in its name.
+ */
+export function recoveredOperationIds(
+  applied: AppliedExecutionChange,
+  summaries: readonly string[],
+): string[] {
+  return applied.recovered !== undefined &&
+    applied.recoveredSummary !== undefined &&
+    summaries.includes(applied.recoveredSummary)
+    ? [applied.recovered]
+    : [];
+}
+
+/**
+ * The ids an operation names for the change it applied itself (post actions' `operationIds`): its
+ * own, never a `recovered` one (that change was another operation's).
+ */
+export function ownOperationIds(applied: AppliedExecutionChange): string[] {
+  return applied.operationId === undefined ? [] : [applied.operationId];
+}
+
 export interface WorkflowStore {
   read(specId: string): Promise<ExecutionSnapshot>;
   /**
@@ -111,7 +172,7 @@ export interface WorkflowStore {
    * record, or one that would add a Task resource issue, is refused with `WORKFLOW_STATE_CORRUPT`
    * before anything is written. An empty change only finishes a pending change.
    */
-  apply(specId: string, change: ExecutionChange): Promise<void>;
+  apply(specId: string, change: ExecutionChange): Promise<AppliedExecutionChange>;
   /**
    * The files of one Task folder (its manifest included), as POSIX paths relative to the folder in
    * name order, with a pending change laid over; stage files of an interrupted write are left out.
@@ -124,6 +185,27 @@ export interface WorkflowStore {
    * folder of `api` on a case-insensitive filesystem), also one the snapshot does not list.
    */
   taskFolderExists(specId: string, taskId: string): Promise<boolean>;
+  /**
+   * The Specification's agent notes (oldest first) and the events of their lifecycle, with a pending
+   * change laid over. Separate from {@link read}: no workflow operation plans against them (#333). A
+   * note or an event that does not read back fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is
+   * read: the limits are refusals on write only, and merged checkouts may hold more.
+   *
+   * With `only: 'decision-requests'` (#328 S2) the read may leave out every note that is not a
+   * decision request (no event in the decision vocabulary, `isDecisionEventChange`, the fold's
+   * definition too), and their events: a store reads the event files first and the note files of
+   * decision requests only, nothing more when the folder holds no event file. Every decision request
+   * (with all its events) is still read, from the files as they are now (no cache), and one that does
+   * not read back fails closed the same way.
+   */
+  readNotes(specId: string, only?: 'decision-requests'): Promise<AgentNoteFiles>;
+}
+
+/** What {@link WorkflowStore.readNotes} reads: the notes, oldest first, and every event of them. */
+export interface AgentNoteFiles {
+  readonly notes: readonly AgentNote[];
+  /** In no particular order; the fold (`workflow/state/note-fold.ts`) orders them. */
+  readonly events: readonly AgentNoteEvent[];
 }
 
 /** Enough to name what is in a Task folder besides its registered documents. */

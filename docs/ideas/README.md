@@ -81,6 +81,7 @@ rationale whose premise no longer holds is marked superseded or removed.
 - [SpecFlow Runtime / Session backend gaps](specflow-runtime/session-v10-backend-readiness.md)
 - [Session recovery and work continuation](specflow-runtime/session-recovery-and-continuation.md)
 - [SpecFlow Runtime / server-side Work history filter](specflow-runtime/work-history-server-filter.md)
+- [SpecFlow Runtime / agent access policy](specflow-runtime/agent-access-policy.md) (deferred from PR #169)
 - [Developer workspace / code inspection and IDE integration](developer-workspace/README.md)
 - [SpecFlow UI / open screen and component ideas](specflow-ui/README.md)
 - [Semantic documentation search follow-ups](semantic-docs/README.md)

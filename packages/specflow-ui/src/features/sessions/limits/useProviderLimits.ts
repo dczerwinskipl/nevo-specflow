@@ -1,0 +1,84 @@
+import { useQuery } from '@tanstack/react-query';
+import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
+import { isApiError } from '../../../api';
+import type { LimitsReading } from './limitWindows';
+
+/**
+ * Where an agent picker reads its providers' account limits for one start
+ * (`GET /api/session-providers/limits`): the read and its query key, the start's query (`{specId}`
+ * or `{}`), so pickers of the same start share one cache entry. Whoever owns the start's provider
+ * catalogue builds it for the same start; a picker without one (the demo) shows no limits.
+ */
+export interface ProviderLimitsSource {
+  readonly queryKey: readonly unknown[];
+  readonly read: (signal?: AbortSignal) => Promise<ProviderLimits>;
+}
+
+/**
+ * How often an open picker reads the limits again. The Runtime counts a read as an open picker for
+ * 2 minutes (it then keeps those accounts' readings current), so a picker reads at least every
+ * minute while it is shown; the read stops when the picker unmounts.
+ */
+export const providerLimitsRefetchMs = 60_000;
+
+/** Query lifecycle, separate from the freshness carried by each provider reading.
+ * Ready with an empty map means a successful read returned no provider readings, never 0% usage.
+ * Refused reads expose no retained values, including while another read is in flight.
+ */
+export type ProviderLimitsState =
+  | {
+      readonly status: 'no-source' | 'pending' | 'initial-error' | 'denied';
+      readonly readings?: undefined;
+    }
+  | {
+      readonly status: 'ready' | 'refreshing' | 'refresh-error';
+      readonly readings: ReadonlyMap<string, LimitsReading>;
+    };
+
+/** The one query owner for both lifecycle-aware presentation and the legacy readings accessor. */
+export function useProviderLimitsState(
+  source: ProviderLimitsSource | undefined,
+): ProviderLimitsState {
+  const query = useQuery({
+    queryKey: ['session-provider-limits', ...(source?.queryKey ?? [])],
+    queryFn: ({ signal }) => source!.read(signal),
+    enabled: source !== undefined,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: providerLimitsRefetchMs,
+    select: (data) => new Map(data.items.map((item) => [item.providerId, item.limits] as const)),
+  });
+
+  if (!source) {
+    return { status: 'no-source' };
+  }
+
+  const denied =
+    isApiError(query.error) &&
+    (query.error.kind === 'forbidden' || query.error.kind === 'unauthenticated');
+  if (denied) {
+    return { status: 'denied' };
+  }
+
+  if (query.data !== undefined) {
+    return {
+      status: query.isFetching ? 'refreshing' : query.isError ? 'refresh-error' : 'ready',
+      readings: query.data,
+    };
+  }
+
+  return { status: query.isError ? 'initial-error' : 'pending' };
+}
+
+/**
+ * The providers' limit readings by provider id while the picker is mounted. A pending read leaves
+ * the tiles without limits: they are information, never a reason to block a choice. When a later
+ * read fails the last answer stays, and its readings turn stale by their own `staleAt`
+ * (`selectLimitWindows`); when it is refused (no longer signed in or allowed), nothing read before
+ * is shown again.
+ */
+export function useProviderLimits(
+  source: ProviderLimitsSource | undefined,
+): ReadonlyMap<string, LimitsReading> | undefined {
+  return useProviderLimitsState(source).readings;
+}

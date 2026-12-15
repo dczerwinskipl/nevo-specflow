@@ -36,6 +36,15 @@ related:
 Turbo test graph into independent package jobs; `verify tests` is their stable aggregate status.
 `build` runs affected builds.
 
+A package listed in `tools/ci-package-shards.mjs` runs as several jobs, one per part
+(`vitest run --shard=<part>/<parts>`): the Runtime suite runs as `test (@nevo/specflow-runtime 1/2)`
+and `test (@nevo/specflow-runtime 2/2)`, since in one job it took 14-19 minutes against the
+20-minute limit. Vitest assigns every test file to exactly one part, and
+`node tools/ci-package-shards.mjs --audit` (run by `plan tests`) fails when the parts do not
+partition the package's test files. Both parts are matrix entries of the same job, so
+`verify tests` fails when either part fails. Run one part locally with
+`pnpm exec turbo run test --filter=@nevo/specflow-runtime -- --shard=1/2`.
+
 The quality job also runs the lightweight Python tests for the documentation retrieval-cost
 benchmark, using its pinned tokenizer dependency in a temporary virtual environment. These tests
 use controlled CLI responses; they never build historical worktrees or query a model endpoint.
@@ -178,6 +187,10 @@ Ubuntu and macOS, the eight Windows shards (two hot, six rest) (`tools/ci-engine
 `tools/ci-engine-rest-shard.mjs`), the Engine unit tests next to the sources, and the Runtime and
 CLI suites on Windows, on `main`, nightly and with the `ci:full-platform` label. A test that was
 only verified on Linux therefore breaks `main`: every platform-dependent test is gated explicitly.
+
+On Unix, the jobs use an OS × suite matrix: Ubuntu/macOS × Engine/Runtime/CLI. Each suite runs
+independently and builds its required workspace dependencies, so a slow suite does not serialize
+the other two. The existing commands and platform gates are unchanged.
 
 **One helper.** `packages/specflow-engine/test/support/platform.ts` is the only place that reads
 the platform for gating (`packages/specflow/test/support/platform.ts` repeats the two constants the

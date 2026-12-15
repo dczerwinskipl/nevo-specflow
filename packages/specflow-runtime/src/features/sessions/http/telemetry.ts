@@ -2,12 +2,15 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import {
+  ProviderLimitsQuerySchema,
+  ProviderLimitsSchema,
   SessionCapabilities,
   SessionIdSchema,
   TelemetrySnapshotSchema,
   RefreshTelemetrySchema,
   RefreshTelemetryReceiptSchema,
   validateTelemetrySnapshot,
+  type ProviderLimits,
   type RefreshTelemetry,
   type TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
@@ -18,6 +21,7 @@ import { authorizeSession, authorizedIdentity } from './authorization';
 import { capabilityRefusal, sessionReadDocs, sessionRouteErrors } from './route-docs';
 import type { SessionIdentity } from '../persistence/protocol';
 import { resolveSessionPermissions, sessionScope } from '../scope';
+import { authorizeProviderCatalogue } from './catalogue-authorization';
 
 const accessKey = randomBytes(32);
 
@@ -58,6 +62,62 @@ export function projectTelemetry(
   }
 
   return result;
+}
+
+/**
+ * `GET /api/session-providers/limits`: the providers' shared account limits for choosing an agent,
+ * without a Session. Authorized as the catalogue read for the same start; the values additionally
+ * require `session.view-provider-limits` at that start's scope (`{projectId}`, or
+ * `{projectId, specId}` for a Specification's Session), else every reading is `NOT_AUTHORIZED`.
+ * Project mode reads the coordinator's store, demo mode its own catalogue.
+ */
+export function registerProviderLimitsRoute(
+  feature: FastifyInstance,
+  projectId: () => string,
+  /** `viewer`: the caller sees the values, so an open picker counts as a viewer of them. */
+  read: (viewer: boolean) => Promise<ProviderLimits['items']>,
+  identity: Parameters<typeof authorizeProviderCatalogue>[2],
+) {
+  feature.get(
+    '/api/session-providers/limits',
+    {
+      config: { openApiResponses: sessionRouteErrors.providerLimits },
+      schema: {
+        ...sessionReadDocs.providerLimits,
+        querystring: ProviderLimitsQuerySchema,
+        response: { 200: ProviderLimitsSchema, ...capabilityRefusal },
+      },
+    },
+    async (request, reply) => {
+      request.authz.requireAccess();
+      const project = projectId();
+      await authorizeProviderCatalogue(request, project, identity);
+      const { specId } = request.query as { specId?: string };
+      const visible = request.authz.can({
+        resource: SessionCapabilities,
+        capability: SessionCapabilities.capabilities.ViewProviderLimits,
+        scope: specId !== undefined ? { projectId: project, specId } : { projectId: project },
+      });
+      const items = await read(visible);
+      reply.header('Cache-Control', 'no-store');
+
+      return {
+        items: items.map((item) =>
+          visible
+            ? item
+            : {
+                providerId: item.providerId,
+                limits: {
+                  status: 'unavailable' as const,
+                  freshness: 'unknown' as const,
+                  reason: 'NOT_AUTHORIZED' as const,
+                  refreshable: false,
+                },
+              },
+        ),
+      };
+    },
+  );
 }
 
 export function registerTelemetryRoutes(
@@ -132,7 +192,7 @@ export function registerTelemetryRoutes(
         tags: ['Session Telemetry'],
         summary: 'Refresh the telemetry of a Session',
         description:
-          'Schedule a bounded read-only native telemetry refresh for selected groups. Requires session.manage; limits additionally require session.view-provider-limits. Exactly the requested authorized, supported groups are admitted, otherwise 403 or 422 CAPABILITY_UNSUPPORTED (never silently omitted). A 202 receipt means queued/running, not a completed measurement. Deduplicate the same requestId/body per actor and Session for 24 hours; changed body gives 409 IDEMPOTENCY_CONFLICT. Current scheduler supports account-scoped limits only. Account cooldown 30 seconds yields 429 and Retry-After; at most 10 seconds native work and one read per binding. Refresh never sends prompts or resumes a Turn.',
+          'Schedule a bounded read-only native telemetry refresh for selected groups. Requires session.manage; limits additionally require session.view-provider-limits. Exactly the requested authorized, supported groups are admitted, otherwise 403 or 422 CAPABILITY_UNSUPPORTED (never silently omitted). A 202 receipt means queued/running, not a completed measurement. Deduplicate the same requestId/body per actor and Session for 24 hours; changed body gives 409 IDEMPOTENCY_CONFLICT. Current scheduler supports account-scoped limits only, shared by every Session of the provider account. Within the 30-second account cooldown no new native read starts: after a successful read the request is still accepted and the Session sees the shared account limits; after a failed read, or when refresh capacity is exhausted, 429 and Retry-After. At most 10 seconds native work and one read per binding. Refresh never sends prompts or resumes a Turn.',
         params,
         body: RefreshTelemetrySchema,
         response: {

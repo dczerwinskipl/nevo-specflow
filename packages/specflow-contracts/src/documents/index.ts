@@ -4,16 +4,23 @@ import { SpecIdSchema } from '../identifiers';
 import { IdSchema } from './vocabulary';
 
 export * from '../identifiers';
+export * from './authoring';
 export * from './catalogue';
 export * from './definition';
 export * from './definition-files';
 export * from './errors';
 export * from './operations';
 export * from './task-resource-files';
+export * from './agent-note-files';
 export * from './tree';
 export * from './uncommitted';
+export * from './checkout-git';
 export * from './vocabulary';
 export * from './workflow-definition-files';
+export * from './agent-permission-rules';
+export * from './agent-shell-command';
+export * from './agent-commands';
+export * from './agent-command-usage';
 
 export const SpecificationDocumentParamsSchema = Type.Object(
   { specId: SpecIdSchema, documentId: IdSchema },

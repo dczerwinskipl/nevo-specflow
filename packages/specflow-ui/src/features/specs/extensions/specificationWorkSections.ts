@@ -16,17 +16,23 @@ export interface SpecificationWorkSectionContext {
 }
 
 /**
- * Where a section sits on Specification Overview:
- * - `resume`: the entry back into work (Continue session), first among the context sections;
- * - `context`: other context about the Specification (repository);
- * - `main`: the work itself (Tasks);
- * - `related`: related material (Documents).
+ * Where a section sits on Specification Overview (Overview redesign, 2026-12-11):
+ * - Main, under the identity and NOW:
+ *   - `resume`: the Sessions, the way back into work;
+ *   - `main`: the work itself (Tasks);
+ * - Secondary:
+ *   - `related`: related material (Documents, Documentation);
+ *   - `context`: what was observed while working (Agent notes);
+ *   - `status`: the checkout's state (the Repository block); it may render nothing (Git off) and
+ *     then leaves no band;
+ *   - `details`: technical metadata (workflow, revision, key).
  *
- * One column reads `resume`, `context`, preparation, `main`, `related`. Two columns put `main` in
- * the work column and `resume`, `related`, `context` in the context column, in that order.
+ * One column reads NOW, `resume`, `main`, then `related`, `context`, `status`, `details`. Two
+ * columns put NOW, `resume` and `main` in Main and the others in Secondary, in that order. Inside a
+ * slot, sections follow the modules' registration order.
  */
 export interface SpecificationWorkSectionContribution extends UiContribution {
-  readonly slot: 'resume' | 'context' | 'main' | 'related';
+  readonly slot: 'status' | 'resume' | 'context' | 'main' | 'related' | 'details';
   readonly isVisible?: (context: SpecificationWorkSectionContext) => boolean;
   readonly Component: ComponentType<SpecificationWorkSectionContext>;
 }

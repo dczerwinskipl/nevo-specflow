@@ -1,5 +1,7 @@
 import { openEngineBoundary, type SpecFlowEngine } from './application';
 import type { ResolveProjectHomeOptions } from './project/home/home';
+import { readAttemptCommitHolds } from './workflow/agent/finalize/attempt-commit/holds';
+import { judgeAgentTaskScopeWrite } from './workflow/agent/scope';
 import { specificationCloseBlockers, specificationStepInProgress } from './workflow/composition';
 
 /**
@@ -10,5 +12,8 @@ export function openSpecFlowEngine(options: ResolveProjectHomeOptions): Promise<
   return openEngineBoundary(options, {
     specificationExit: (engine) => (specId) => specificationCloseBlockers(engine, specId),
     stepInProgress: (engine) => (specId) => specificationStepInProgress(engine, specId),
+    attemptCommitHolds: (engine) => (workspaceId) => readAttemptCommitHolds(engine, workspaceId),
+    agentTaskScopeWrite: (engine) => (executionId, target) =>
+      judgeAgentTaskScopeWrite(engine, executionId, target),
   });
 }

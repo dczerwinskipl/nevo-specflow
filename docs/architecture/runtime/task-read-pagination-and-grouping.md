@@ -122,7 +122,7 @@ HTTP methods, parameters, response and errors are generated from TypeBox in
   and between steps), Ready to start (ready/not started/startable),
   Cannot start (blocked or broken), Waiting (solvable dependency/artifact),
   On hold, Done, Cancelled and Ended. Done/Cancelled/Ended are compact;
-  Cancelled/Ended collapsed by default. Group predicates may eventually be
+  only Done collapsed by default. Group predicates may eventually be
   configured differently; current labels are not Engine invariants.
 - `progress.total` excludes cancelled or ended-without-completion Tasks,
   includes broken and on-hold. `completed`, `cancelled`, `ended` and
@@ -140,6 +140,14 @@ HTTP methods, parameters, response and errors are generated from TypeBox in
   A held Task needing intervention has an item only when a dependent/open
   completion actually waits on it; neutral `facts.attention` differs from
   the row's derived display attention.
+- Blocker and dependency lines are **structured facts**: the item's
+  `reason` with `blocks`, `taskIds`, `brokenTaskIds` or `blocking`, and a
+  row's `dependsOn`
+  and `facts.dependencyWait`, all Task ids. The list and the Overview
+  summary add `taskTitles` (id to title of every readable Task those facts
+  and the attention items name, also one not listed), so a client words "holds up <title>" in its
+  own language. The item's `message` is the English text the CLI shows,
+  composed by the Engine from the same facts.
 
 ## Task commands and inputs
 

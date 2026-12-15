@@ -141,6 +141,32 @@ Engine checks the shape of the finish input (`result`, `feedback`, `artifacts`, 
 `taskDecisions`) and of a `setTaskStatus` decision (`input-schema.ts`): a value of the wrong type is
 `WORKFLOW_INPUT_INVALID`. A breakdown may also draft no Task at all.
 
+#### Draft scope readiness
+
+A Task the list creates gets a `task.md` that SpecFlow generates from its title and summary; its
+registry entry records that text as the initial content (content state `baseline`). The summary is a
+one-line label, not the scope. A producing step may require each draft's scope to be past that first
+text with an exit gate `type: document`, `documentType: task`, `scope: drafts`,
+`content: non-baseline` ([gates](workflow-definitions-and-gates.md#document-and-section-gates),
+issue 361). The `specification-standard` Breakdown declares it, in this repository's definitions
+and in the Engine's shipped seed (installed projects are not migrated). Its drafts then need a
+`task.md` that was written (the draft created with `tasks create --content-file`, or saved with
+`specs documents save <spec-id> task --task <task-id>`) or whose initial content was accepted as it
+is (`specs documents accept-initial <spec-id> task --task <task-id>`). The gate is judged on the
+state the finish would leave and refuses it whole (nothing of it is applied).
+
+The gate judges only the drafts the step itself produced: the Tasks its attempts create and the
+Tasks its finish's list creates. A manual Task (created by hand, New task or `tasks create` by the
+owner) is never judged, also when it is created while the Breakdown runs, so in practice the gate
+applies to the drafts the step's attempts make. A finish whose list creates a new Task can
+therefore not pass that gate, and the fix depends on who finishes:
+
+- An agent planner creates the draft first, with its scope (`tasks create --content-file`, or writes
+  or accepts its `task.md` afterwards), then lists it in the `--tasks-file`.
+- An owner adds the Task by hand (New task, or `tasks create`, optionally with `--content-file`) and
+  leaves it out of the `--tasks-file` list: a list entry naming a Task created by hand is refused
+  (a breakdown cannot revise it), and Tasks created by hand are not judged.
+
 ### Status
 
 Each Task has a preparation status, separate from its run position (`TaskRecord.status`, with the
@@ -191,12 +217,82 @@ Task whose direct dependency ended `abandoned` or was cancelled fails with
 be returned. A Task that is not `ready` after its own finish gets the continuation `none {on-hold}`
 and no attention.
 
+#### Effective context
+
+- The context a Task's steps read is its explicit list (`context` in `task.yaml`), else the default:
+  `task.md`, the Task's other registered documents and the Specification overview when the
+  Specification registers it, each required (`defaultContextOf`; `context: null` returns to it).
+- **`task.md` always first (#359).** `task.md` is the Task's scope (the summary is only its one-line
+  label), so the effective list always holds the whole `task.md` exactly once, first and required
+  (`withTaskDocumentFirst`): an explicit list without it gets it in front; one that names it
+  elsewhere, optional or twice gets one required entry in front (a note it had is kept, an `artifact`
+  mark dropped). Entries naming a section of `task.md` stay where they are.
+- It is a rule of reading, not a migration: create and edit store the list as sent and never refuse
+  one without `task.md`. Every start, gate, projection (`taskAuthoring.context`), `unresolvedContext`
+  check and agent context reads the effective list, so the context digest always covers `task.md`.
+- **Budget.** An explicit list holds at most `TASK_CONTEXT_ENTRIES_MAX` (50) entries besides the
+  whole `task.md`, which is outside the budget because the effective list always holds it: a list
+  may name it on top (at most 51 entries in all; a second one is a duplicate). A list at the budget
+  without `task.md` therefore reads as 51 entries, and an edit that sends that effective list back
+  (the UI context editor does) is stored as sent. Create, edit and the `task.yaml` read refuse more
+  than 50 other entries (`taskManifestProblems`); nothing is dropped.
+- Positions: start blockers, the authoring states and the agent context count in the effective list;
+  a create or an edit names a refused entry by its position in the list it sent
+  (`atListedPositions`).
+
+#### Who changes the scope
+
+The scope is the whole `task.md` (document id `task`), never a heading in it. The owner changes it
+at any time. A Task's own agent attempt changes it only when its step declares `taskScope: edit`
+(issue 360); without it `task.md` is read-only for the attempt and its results go to other Task
+documents, new Task documents and agent notes, which stay writable. The Engine's Task document write
+refuses the save itself (`DOCUMENT_PROTECTED`, cause `task-scope-read-only`; another Task's
+`task.md` is never an agent attempt's to change, cause `task-scope-not-own`), the broker earlier, and
+the brief says which applies ([agent step execution](../runtime/agent-step-execution.md#scope)). A
+`produces: tasks` step keeps
+writing its own drafts' `task.md`, and accepting their initial content: that right comes from
+`produces: tasks`, not from `taskScope`. Accepting the initial content (`accept-initial`) is a change
+of the scope and is judged by the same rule: a Task attempt without `taskScope: edit` cannot accept
+its read-only `task.md`. The
+repository's Task workflows (`task-standard`, `task-ui`) declare no `taskScope`, so their implement
+and review attempts read the scope and never change it.
+
 #### Context admission
 
 - The entry gate of every Task step is its own context: a required context entry that does not resolve refuses the start (`WORKFLOW_TASK_CONTEXT_UNRESOLVED`).
 - A reference entry may be marked as a **process artifact** (`artifact: true` in `task.yaml`; not for `instructions`): something another step or Task produces.
 - While it is missing it is `awaited`, not stale: create and edit accept it, the projection reports it as the blocker `context-awaited` (apart from `context-unresolved`, so a surface shows no warning on Approve), and a required one still refuses the start, listed apart in the refusal (`awaited`).
 - There is no producer link; the artifact simply has to exist when the step starts.
+
+#### Context sections
+
+A `task-document`, `specification-document` or `project-document` entry may name one section of its
+document (`section` in `task.yaml`; `<kind>:<id>#<section>` on the CLI; never on `path`). Its identity
+is `<kind>:<id>#<section>` (`contextKey`), so the whole document and each of its sections are separate
+entries.
+
+- **Outline.** Sections are those of `docs get <id>#<section>`: the semantic search chunker's
+  `splitMarkdownSections` (`@nevo/ai-semantic-search/markdown-sections`, allowed to the Engine by
+  [ADR 0012](../decisions/0012-product-package-topology-and-dependency-direction.md)). A section id is
+  the heading slugs on its path joined by `/`, `~<n>` for a repeated sibling slug, `_top` for the text
+  before the first heading; a leading frontmatter block is not a section, but lines count the whole file.
+  The grammar and the length bound are in the contract (`TASK_CONTEXT_SECTION_PATTERN`).
+- **Resolution** (`resolveSection`, `specs/documents/sections.ts`; one rule for context and
+  `specs documents read`): the section whose full id equals the reference; else the only section whose
+  last slug (without `~<n>`) equals it; none is `section-not-found`, several are `section-ambiguous`. Both
+  name candidates (the document's sections, or the matching full ids; at most 50).
+- **Where it is checked.** At the same three points as the document itself, and only when the document
+  resolves: create and edit refuse with `WORKFLOW_TASK_CONTEXT_UNRESOLVED` (`details.unresolved[].reason`
+  and `candidates`, also in the message); the start gate and the projection report the reasons in
+  `context-unresolved` and the authoring states; the agent context refuses a required one and marks an
+  optional one missing. A create checks a `task-document` section against the `task.md` it is about to
+  write. The texts are read through `TaskReferences.documentText`: a project document needs the file the
+  documentation names (`ProjectDocumentHit.path`, which the CLI and the Runtime supply). An awaited
+  `artifact` entry behaves as before: while its document is missing it is awaited, not a section problem.
+- **Brief.** The entry stays a reference: `ContextReference` carries `section` (the full id),
+  `startLine`, `endLine`, and `bytes` and `sha256` of the section's bytes (subsections included). The
+  context digest leaves the lines out, so an edit elsewhere in the file (even one that moves the section)
+  does not change it; an edit of the section does.
 
 #### Context and gates
 
@@ -214,8 +310,11 @@ id, title, summary, type, dependencies, status, last status change, position sta
 kind), so the spec writer sees drafts, holds and escalations and new Tasks can depend on existing
 ones.
 
-The step context also exposes the bound archetype (profile and instructions), the Task's type
-instructions and the step instructions. Together these are the custom instructions per step.
+The step context also exposes the bound archetype (its profile path and instructions), the
+Task's type instructions and the step instructions. Together these are the custom instructions per
+step. For an agent attempt the Engine resolves the profile file in the attempt's checkout (path,
+size, sha256); the brief names it in a "Your role" section the agent must read and follow, never
+inlined (ADR 0026 D13).
 
 ### Escalation
 
@@ -264,3 +363,36 @@ A Specification cannot reach `terminal {completed}` with **any open Task**, rega
 - `resolvableByFinish:true` and `closableTasks [{taskId, by: left-out | decision}]` appear only if omitting owned drafts and permitted `taskDecisions` can close **all** remaining Tasks. `approve-draft-tasks` never closes Tasks.
 - Active/broken Tasks or pending document changes (`WORKFLOW_TASK_BUSY`) cannot be silently resolved; pending ones appear in `documentChangePending`. Mutation still performs authoritative checks, using the same rules as projection.
 - Normally open Tasks do **not** produce Specification attention: they are progress. Only a blocking on-hold Task produces `on-hold-blocking` with `blocks.finish`; see [Continuation and attention](workflow-continuation-and-attention.md) and [Now UI](../../product/specflow/ui/workflow-execution.md#dialogs).
+
+### Decision requests and the completion guard
+
+A decision request ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)) is
+an agent note an agent escalated, or the owner created, because only the owner may decide it (#328
+scenario 2: an implementing agent finds that the approved design cannot hold for two tenants). It is
+always about the whole Specification. While **any** decision request is open, waiting for the owner
+or decided and not carried out, no transition reaches `terminal {completed}`:
+
+- **Where it applies.** The owner's finish, an agent's proposal at submit and again at finalize, and
+  Confirm of an agent's result are refused `WORKFLOW_DECISIONS_OPEN` (`DecisionsOpenError`) with
+  `openDecisions: [{noteId, title, phase}]`, waiting for the owner first, oldest first. The check runs
+  after the open-Tasks check and before exit gates; it reads the decisions as the change would leave
+  them, and fails closed when they were not loaded.
+- **What it never blocks.** A Task's finish, an independent Task, Return, Abandon of the run (a
+  never-started Specification included) and a step that does not complete the Specification.
+- **A wait that would complete.** A wait step whose `tasks-finished` transition goes to
+  `terminal completed` stays in place while decision requests are open: the last Task's finish
+  succeeds, settling the wait answers `none: decisions-open`, `reevaluate-wait` is refused, and the
+  wait settles once the last request is settled. The wait's `wait-ready-to-settle` item is not raised
+  meanwhile.
+- **Projection.** A finish transition to `completed` reads `unavailable: decisions-open` with the
+  same `openDecisions`; `tasks-open` wins over it, and it wins over `gate-unsatisfied`.
+- **Settling.** An agent of a Specification step or of a Specification Session carries out the owner's
+  decision and resolves the note naming it; the owner may resolve or reject it at any time. Decision
+  requests are not counted by `notes` gates.
+
+**Scheduler requirement (future).** A decision with a return needs the Specification's checkout free
+of agent Turns: while a Turn runs, the owner's write is refused BUSY with the Session that holds it,
+and nothing is queued. A scheduler that starts Tasks continuously in the same checkout must leave room
+for the owner's Specification operations (decide with a return, Return, Confirm): it must not start
+the next Task Turn while an owner operation on the Specification waits, so that owner operations are
+never starved. There is no queue or scheduler now; this is a requirement on the one that comes.

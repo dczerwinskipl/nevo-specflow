@@ -3,7 +3,9 @@ import { join } from 'node:path';
 
 import { loadDefinitions } from '../../specs/definitions/loader';
 import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
-import { locateSeedDirectory, openSeedSource } from '../../definitions/seed';
+import { locateSeedDirectory } from '../../definitions/seed';
+import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { withoutWorkflowGates } from '../../definitions/testing-gates';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import { createRecordingMemoryWorkflowStore } from '../state/memory-store.test-support';
 import type { OwnerActor, WorkflowActor, WorkflowSubject } from '../state/model';
@@ -12,19 +14,78 @@ import { inspectExecution } from './inspect';
 import type { ExecutionHolds, WorkflowDependencies } from './loaded-execution';
 import { startSpecificationExecution, startTaskExecution } from './start';
 import type { GateDocument, GateScopeRef } from '../gates/evaluate';
-import type { TaskReferences } from './task-references';
+import type { DocumentTextRef, TaskReferences } from './task-references';
 
-/** The execution catalogue of the shipped seed definitions. */
+/**
+ * The execution catalogue of the shipped seed definitions, without the Breakdown's drafts gate
+ * ({@link seedDefinitionFiles}).
+ */
 export async function seedExecutionCatalogue(): Promise<ExecutionCatalogue> {
-  const seeds = await openSeedSource();
-
   return resolveExecutionCatalogue(
-    await loadDefinitions(seeds.source, createDefaultDefinitionRegistry()),
+    await loadDefinitions(
+      new MemoryDefinitionSource(await seedDefinitionFiles()),
+      createDefaultDefinitionRegistry(),
+    ),
   );
 }
 
-/** Every shipped seed file by its path relative to the definitions folder, to copy and edit. */
+/**
+ * The archetype {@link restrictTaskTypes} restricts, and the one task type it still allows. No
+ * shipped Specification archetype restricts its task types, so a test of the task-type policy
+ * restricts one itself instead of depending on what a shipped archetype allows.
+ */
+export const RESTRICTED_ARCHETYPE = 'architecture';
+const RESTRICTED_ARCHETYPE_TASK_TYPE = 'implementation';
+
+/** The catalogue with {@link RESTRICTED_ARCHETYPE} allowing only `implementation` Tasks. */
+export function restrictTaskTypes(catalogue: ExecutionCatalogue): ExecutionCatalogue {
+  return {
+    ...catalogue,
+    specificationExecution: (archetypeId) => {
+      const execution = catalogue.specificationExecution(archetypeId);
+
+      return execution && archetypeId === RESTRICTED_ARCHETYPE
+        ? { ...execution, taskTypes: [RESTRICTED_ARCHETYPE_TASK_TYPE] }
+        : execution;
+    },
+  };
+}
+
+/**
+ * Every shipped seed file by its path relative to the definitions folder, to copy and edit, without
+ * the gates of the Specification workflow (drafts #361, notes #374), which their own tests cover.
+ */
 export async function seedDefinitionFiles(): Promise<Record<string, string>> {
+  const files = await shippedSeedDefinitionFiles();
+  files[SEED_BREAKDOWN_WORKFLOW] = withoutWorkflowGates(
+    files[SEED_BREAKDOWN_WORKFLOW] ?? '',
+    SEED_GATE_IDS,
+  );
+
+  return files;
+}
+
+/**
+ * The ids of the shipped Specification workflow's gates that {@link seedDefinitionFiles} leaves out:
+ * the Breakdown's drafts gate (#361) and the `notes` gates of the Breakdown and Acceptance (#374).
+ */
+export const SEED_GATE_IDS = ['draft-scopes', 'specification-notes', 'all-notes'] as const;
+
+/** The seed's Specification workflow and its Breakdown's drafts gate (#361), as shipped. */
+export const SEED_BREAKDOWN_WORKFLOW = 'workflow/specification-standard.yaml';
+export const SEED_DRAFTS_GATE = [
+  '    exitGates:',
+  '      - id: draft-scopes',
+  "        label: Each draft Task's task.md is written, or its initial content accepted",
+  '        type: document',
+  '        documentType: task',
+  '        scope: drafts',
+  '        content: non-baseline',
+  '',
+].join('\n');
+
+/** The shipped seed definition files, as they are (`path` relative to the seed directory). */
+export async function shippedSeedDefinitionFiles(): Promise<Record<string, string>> {
   const directory = await locateSeedDirectory();
   const files: Record<string, string> = {};
   for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
@@ -53,6 +114,10 @@ export function fakeReferences(): TaskReferences & {
   readonly projectDocuments: Set<string>;
   readonly paths: Set<string>;
   readonly pendingDocuments: Set<string>;
+  /** The document files of each Task by id (`taskDocumentRevisions`); none by default. */
+  readonly taskDocuments: Map<string, { path: string; revision: string | null }[]>;
+  /** Document texts for section references: `<kind>:<id>`, or `task:<taskId>/<path>`. */
+  readonly documentTexts: Map<string, string>;
   /** The typed documents gates read, in registry order; `gateReads` counts the reads. */
   readonly gateDocuments: FakeGateDocument[];
   gateReads: number;
@@ -63,6 +128,8 @@ export function fakeReferences(): TaskReferences & {
     projectDocuments: new Set(['architecture.workflow.workflow-kernel']),
     paths: new Set(['packages/specflow-engine/src', 'packages/**/*.ts']),
     pendingDocuments: new Set<string>(),
+    taskDocuments: new Map<string, { path: string; revision: string | null }[]>(),
+    documentTexts: new Map<string, string>(),
     gateDocuments: [] as FakeGateDocument[],
     gateReads: 0,
     documentsOfType: (scope: GateScopeRef, type: string) => {
@@ -84,9 +151,19 @@ export function fakeReferences(): TaskReferences & {
     projectDocument: (_specId: string, id: string) =>
       Promise.resolve(references.projectDocuments.has(id)),
     path: (_specId: string, path: string) => Promise.resolve(references.paths.has(path)),
+    documentText: (_specId: string, document: DocumentTextRef) =>
+      Promise.resolve(
+        references.documentTexts.get(
+          document.kind === 'task-document'
+            ? `task:${document.taskId}/${document.path}`
+            : `${document.kind}:${document.id}`,
+        ),
+      ),
     pendingDocumentChange: (_specId: string, taskId: string) =>
       Promise.resolve(references.pendingDocuments.has(taskId)),
     pendingDocumentChanges: () => Promise.resolve(new Set(references.pendingDocuments)),
+    taskDocumentRevisions: (_specId: string, taskId: string) =>
+      Promise.resolve([...(references.taskDocuments.get(taskId) ?? [])]),
   };
 
   return references;
@@ -205,7 +282,8 @@ export const TWO_TASKS = [
 
 /**
  * Runs the Specification up to the wait step: the breakdown drafts {@link TWO_TASKS} and the
- * review's pass approves them. Returns the finish of the review.
+ * review's pass (the owner's: an approval is an owner decision) approves them. Returns the finish
+ * of the review.
  */
 export async function specificationWithTasks(dependencies: WorkflowDependencies) {
   await runToBreakdown(dependencies);
@@ -217,7 +295,7 @@ export async function specificationWithTasks(dependencies: WorkflowDependencies)
     actor: claude,
   });
 
-  return work(dependencies, specification, { result: 'pass' }, agent('codex', 'session-r', 'x'));
+  return work(dependencies, specification, { result: 'pass' }, owner);
 }
 
 /** Runs the Specification until `breakdown` is active (worked by {@link claude}). */

@@ -15,6 +15,7 @@ import {
   TaskIdSchema,
   WorkspaceIdSchema,
 } from '@nevo/specflow-contracts/documents';
+import { ChangeAgentNoteResultSchema } from '@nevo/specflow-contracts/notes';
 import {
   OperationIdSchema,
   OperationListResponseSchema,
@@ -43,6 +44,7 @@ import {
 import {
   WorkflowActionProjectionSchema,
   WorkflowErrorSchema,
+  WorkflowHistorySchema,
 } from '@nevo/specflow-contracts/workflow';
 import {
   TaskChangeResultSchema,
@@ -60,6 +62,7 @@ import {
  */
 const SHARED_CONTRACTS: readonly TSchema[] = [
   AuthSessionResponseSchema,
+  ChangeAgentNoteResultSchema,
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
   CloseErrorSchema,
@@ -81,6 +84,7 @@ const SHARED_CONTRACTS: readonly TSchema[] = [
   TaskSnapshotExpiredSchema,
   WorkflowActionProjectionSchema,
   WorkflowErrorSchema,
+  WorkflowHistorySchema,
   WorkspaceDocsErrorSchema,
 ];
 

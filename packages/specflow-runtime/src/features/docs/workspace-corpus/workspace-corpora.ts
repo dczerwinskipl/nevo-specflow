@@ -2,6 +2,7 @@ import {
   DocsError,
   openCorpus,
   readCheckoutDocsSettings,
+  readHomeLocalDocsSemantic,
   type CreateEmbeddingProvider,
   type DocsConfiguration,
   type DocsCorpus,
@@ -211,7 +212,10 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
     const { root, projectHome } = resolution;
     let settings: ReturnType<typeof readCheckoutDocsSettings>;
     try {
-      settings = readCheckoutDocsSettings(root, { rejectLinks: true });
+      const homeLocalSemantic = readHomeLocalDocsSemantic(options.projectHome(), {
+        rejectLinks: true,
+      });
+      settings = readCheckoutDocsSettings(root, { rejectLinks: true, homeLocalSemantic });
     } catch (error) {
       return docsFailure(workspaceId, error);
     }

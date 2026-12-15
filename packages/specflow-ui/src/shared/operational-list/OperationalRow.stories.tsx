@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Checkbox, InformationList, MenuItem, OverflowMenu } from '@nevo/ui';
+import { expect, userEvent, within } from 'storybook/test';
+import { DisclosureToggle } from '../actions';
 import { OperationalRow } from './OperationalRow';
 import { OperationalGroupHeader } from './OperationalGroupHeader';
 
@@ -168,4 +170,43 @@ export const GeometryNarrowPanel: Story = {
   ...GeometryDesktop,
   tags: ['contract'],
   args: { narrowPanel: true },
+};
+
+function RowWithDetails() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <InformationList>
+      <OperationalRow
+        primary="A row that opens in place"
+        factsLayout="inline"
+        compactFacts={['Issue', '5 minutes ago']}
+        supporting="The supporting line wraps when it is long at narrow widths."
+        details={
+          <div className="grid gap-1">
+            <DisclosureToggle expanded={open} onClick={() => setOpen(!open)}>
+              {open ? 'Hide details' : 'Show details'}
+            </DisclosureToggle>
+            {open ? (
+              <p className="text-body-sm">What the disclosure opens, under the row.</p>
+            ) : null}
+          </div>
+        }
+      />
+      <OperationalRow primary="A plain row after it" compactFacts={['Idea']} />
+    </InformationList>
+  );
+}
+
+/**
+ * `details`: content under the row's lines (an in-place disclosure), clickable while the row's own
+ * content is not. Only on a row that is not a link or button itself (the type refuses both).
+ */
+export const WithDetails: StoryObj<typeof RowWithDetails> = {
+  render: () => <RowWithDetails />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Show details' }));
+    await expect(canvas.getByText('What the disclosure opens, under the row.')).toBeVisible();
+  },
 };

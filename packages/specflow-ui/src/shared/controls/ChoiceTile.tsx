@@ -1,16 +1,10 @@
-import { useId, type ReactNode } from 'react';
-import {
-  choiceSurfaceCheckClassName,
-  choiceSurfaceClassName,
-  choiceSurfaceTracksClassName,
-  cn,
-  Icon,
-} from '@nevo/ui';
+import { useId, type CSSProperties, type ReactNode } from 'react';
+import { choiceSurfaceClassName, cn } from '@nevo/ui';
 
 /**
  * A single-choice group of tiles (native radios in `label` cards, the design system's choice
  * surface recipe). The product component the recipe leaves to the consumer: it wires the native
- * radio, its name/description to the tile text and the invisible-check geometry once, so each
+ * radio, its name/description to the tile text and its content geometry once, so each
  * choice of a form (workspace place, agent provider) only supplies content.
  */
 export function ChoiceTileGroup({
@@ -63,11 +57,22 @@ export interface ChoiceTileProps {
   /** Colour of the icon while the tile is available; the muted tone replaces it when not. */
   readonly iconClassName?: string;
   /**
-   * `compact`: one 72 px geometry for a short list of named choices (the start screen's agents): a
-   * 28 px mark centred on the left (greyed out while unavailable), the title over a one-line
-   * description, and the check slot. `meta` and `note` are not shown.
+   * `compact`: a short list of named choices (the agent picker): a 28 px mark centred on the left
+   * (greyed out while unavailable), with title and status sharing the header and no trailing slot.
+   * `meta` and `note` are not shown. Interactive configuration is a sibling of the label.
    */
   readonly size?: 'default' | 'compact';
+  /**
+   * `compact` only: facts below the header across the tile's width (the agent picker's provider
+   * limits). The header keeps one position with or without them.
+   */
+  readonly limits?: ReactNode;
+  /** The element that says `limits` to assistive technology; it also describes the radio. */
+  readonly limitsDescriptionId?: string;
+  /** `compact` only: controls in a separate region inside the card, outside its radio label. */
+  readonly configuration?: ReactNode;
+  /** Compact choices may put their facts beside a measured identity rail when the host fits. */
+  readonly compactIdentityWidth?: number;
 }
 
 export function ChoiceTile({
@@ -84,6 +89,10 @@ export function ChoiceTile({
   blocked = false,
   iconClassName,
   size = 'default',
+  limits,
+  limitsDescriptionId,
+  configuration,
+  compactIdentityWidth,
 }: ChoiceTileProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -99,7 +108,11 @@ export function ChoiceTile({
       disabled={disabled}
       aria-disabled={blocked || undefined}
       aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
+      aria-describedby={
+        [description ? descriptionId : undefined, limits ? limitsDescriptionId : undefined]
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
       onChange={() => {
         if (!blocked && !disabled) {
           onSelect();
@@ -107,59 +120,87 @@ export function ChoiceTile({
       }}
     />
   );
-  const check = (
-    <span className={cn(choiceSurfaceCheckClassName, !checked && 'invisible')} aria-hidden="true">
-      <Icon name="check" size="sm" />
-    </span>
-  );
 
   if (size === 'compact') {
     return (
-      <label
+      <div
         aria-disabled={blocked || undefined}
-        className={cn(
-          choiceSurfaceClassName,
-          'grid grid-cols-[1.75rem_minmax(0,1fr)_var(--spacing-icon-md)] items-center gap-x-2.5 px-3.5 py-3.5',
-        )}
+        data-choice-card=""
+        style={
+          compactIdentityWidth
+            ? ({ '--choice-identity-width': `${compactIdentityWidth}px` } as CSSProperties)
+            : undefined
+        }
+        className={cn(choiceSurfaceClassName, 'grid content-start p-0')}
       >
-        {radio}
-        <span
+        <label
           className={cn(
-            'flex size-7 items-center justify-center',
-            unavailable ? 'text-content-muted opacity-60 grayscale' : iconClassName,
+            'grid min-w-0 cursor-inherit content-start gap-2.5 p-3.5',
+            configuration && 'pb-1',
+            compactIdentityWidth && 'grid-cols-[var(--choice-identity-width)_minmax(0,1fr)]',
           )}
         >
-          {icon}
-        </span>
-        <span className="grid min-w-0 gap-0.5">
+          {radio}
           <span
-            id={titleId}
+            className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] items-center self-start gap-x-2.5"
+            data-choice-header=""
+          >
+            <span
+              className={cn(
+                'flex size-7 items-center justify-center',
+                unavailable ? 'text-content-muted opacity-60 grayscale' : iconClassName,
+              )}
+            >
+              {icon}
+            </span>
+            <span
+              className={cn('flex min-h-7 min-w-0 items-center justify-between gap-x-3 gap-y-1')}
+            >
+              <span
+                id={titleId}
+                className={cn(
+                  'min-w-0 max-w-full truncate text-title-md',
+                  unavailable ? 'text-content-secondary' : 'text-content-primary',
+                )}
+              >
+                {title}
+              </span>
+              {description ? (
+                <span
+                  id={descriptionId}
+                  className="flex shrink-0 items-center gap-1.5 text-body-sm whitespace-nowrap text-content-secondary"
+                >
+                  {description}
+                </span>
+              ) : null}
+            </span>
+          </span>
+          {limits ? <span className="block min-w-0">{limits}</span> : null}
+        </label>
+        {configuration ? (
+          <div
+            role="group"
+            data-choice-configuration=""
+            aria-labelledby={titleId}
             className={cn(
-              'truncate text-title-md',
-              unavailable ? 'text-content-secondary' : 'text-content-primary',
+              'min-w-0 px-3.5 pb-1',
+              compactIdentityWidth && 'pl-[calc(var(--choice-identity-width)+1.5rem)]',
             )}
           >
-            {title}
-          </span>
-          {/* One line by contract: the consumer keeps the description short. */}
-          {description ? (
-            <span
-              id={descriptionId}
-              className="flex h-4 items-center gap-1.5 overflow-hidden text-body-sm whitespace-nowrap text-content-secondary"
-            >
-              {description}
-            </span>
-          ) : null}
-        </span>
-        {check}
-      </label>
+            {configuration}
+          </div>
+        ) : null}
+      </div>
     );
   }
 
   return (
     <label
       aria-disabled={blocked || undefined}
-      className={cn(choiceSurfaceClassName, choiceSurfaceTracksClassName)}
+      className={cn(
+        choiceSurfaceClassName,
+        'grid grid-cols-[var(--spacing-icon-md)_minmax(0,1fr)] items-start gap-3',
+      )}
     >
       {radio}
       <span className={cn(unavailable ? 'text-content-muted' : iconClassName)}>{icon}</span>
@@ -187,7 +228,6 @@ export function ChoiceTile({
           <span className="mt-1 block text-body-sm text-content-secondary">{note}</span>
         ) : null}
       </span>
-      {check}
     </label>
   );
 }

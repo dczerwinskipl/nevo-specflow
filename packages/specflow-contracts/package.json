@@ -50,6 +50,10 @@
       "types": "./dist/tasks/index.d.ts",
       "default": "./dist/tasks/index.js"
     },
+    "./notes": {
+      "types": "./dist/notes/index.d.ts",
+      "default": "./dist/notes/index.js"
+    },
     "./workflow": {
       "types": "./dist/workflow/index.d.ts",
       "default": "./dist/workflow/index.js"
@@ -88,9 +92,9 @@
   },
   "dependencies": {
     "@nevo/authorization": "workspace:*",
-    "typebox": "1.4.7"
+    "typebox": "1.4.9"
   },
   "devDependencies": {
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }

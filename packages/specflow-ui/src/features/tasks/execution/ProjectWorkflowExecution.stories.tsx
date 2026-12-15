@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
-import { WorkflowExecutionFixture } from './ProjectWorkflowExecution.stories-support';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { WorkflowExecutionFixture, findNowBlock } from './ProjectWorkflowExecution.stories-support';
 
 const meta = {
   title: 'SpecFlow/Screens/Manual workflow execution',
@@ -14,6 +14,7 @@ const meta = {
       options: [
         'first-start',
         'on-hold',
+        'dependencies',
         'implement-gate',
         'review-agent',
         'start-drift',
@@ -34,7 +35,8 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * Implement with its one exit gate unmet: Goal, "Done when" (the gate, then Review), and opening
- * task.md as the main action with Finish step beside it. Return and the step id are in ⋯.
+ * task.md as the main action with Finish step beside it. Return and the step id are in the
+ * Workflow inspector.
  */
 export const TaskImplementGate: Story = {
   tags: ['capture'],
@@ -43,7 +45,7 @@ export const TaskImplementGate: Story = {
 /**
  * Review run by an agent: no Finish step for the viewer, yet "Done when" lists the gate that only
  * Approved needs (with its missing section) and no next step, since the results part ways.
- * Starting Review again is in ⋯ as "Restart Review".
+ * Starting Review again is the Workflow inspector's Return to Review.
  */
 export const TaskReviewByAgent: Story = {
   tags: ['capture'],
@@ -51,18 +53,65 @@ export const TaskReviewByAgent: Story = {
 };
 /** Not started and on hold with a reason: neutral status, the first step's Goal and Resume. */
 export const TaskOnHold: Story = { tags: ['capture'], args: { scenario: 'on-hold' } };
-/** Rework after a review asked for changes: the hand-off, Finish step, and Return in ⋯. */
-export const TaskRework: Story = { tags: ['capture'] };
 /**
- * A step without document gates (the shipped workflows): no "Done when" at all, only where the work
- * goes; no document carries a relation ("needed to …").
+ * Approved but held by two open dependencies: the actionable readiness leads ("Waiting for
+ * dependencies"), the lifecycle position is the quiet line, and the count closes the state with
+ * View dependencies (interaction-model.md "Visual conventions", one shared Now).
+ */
+export const TaskWaitingForDependencies: Story = {
+  args: { scenario: 'dependencies' },
+  play: async ({ canvasElement }) => {
+    const now = await findNowBlock(canvasElement);
+    await expect(await within(now).findByText('Waiting for dependencies')).toBeVisible();
+    // The compact heading names the first step; the quiet line says it has not started.
+    await expect(within(now).getByRole('heading', { name: 'Design' })).toBeVisible();
+    await expect(within(now).getByText('Not started')).toBeVisible();
+    await expect(within(now).getByText('2 dependencies remaining')).toBeVisible();
+    await expect(within(now).getByRole('button', { name: 'View dependencies' })).toBeVisible();
+    await expect(within(now).queryByText(/Waiting for 2 dependencies/)).toBeNull();
+  },
+};
+/**
+ * Rework after a review asked for changes: the hand-off, Finish step, and Return in Workflow. Changes
+ * requested reads in the attention tone, in the Last hand-off and in the Feedback view alike.
+ */
+export const TaskRework: Story = {
+  tags: ['capture'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heading = await canvas.findByRole(
+      'heading',
+      { name: 'Last hand-off' },
+      { timeout: 10000 },
+    );
+    const handoff = heading.closest<HTMLElement>('[data-now-handoff]')!;
+    await expect(within(handoff).getByText('Changes requested')).toBeVisible();
+    await expect(handoff.dataset.handoffTone).toBe('blocking');
+    await userEvent.click(within(handoff).getByRole('button', { name: 'View feedback' }));
+    const outcome = await waitFor(() => {
+      const line = document.body.querySelector<HTMLElement>('[data-feedback-outcome]');
+      if (!line) {
+        throw new Error('the Feedback view is not open yet');
+      }
+
+      return line;
+    });
+    await expect(outcome).toHaveTextContent('Changes requested');
+    await expect(outcome).toHaveClass('text-status-attention');
+  },
+};
+/**
+ * A step without document gates (the shipped workflows): no "Done when" at all and no "Then"
+ * line; no document carries a relation ("needed to …").
  */
 export const TaskWithoutGates: Story = {
   args: { scenario: 'rework' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const now = await canvas.findByRole('region', { name: 'Now' }, { timeout: 10000 });
-    await expect(await within(now).findByText('Then: Review')).toBeVisible();
+    const now = await findNowBlock(canvasElement);
+    await expect(await within(now).findByRole('button', { name: 'Finish step' })).toBeVisible();
+    // Where the work goes next is the Workflow panel's: the compact Task NOW has no "Then" line.
+    await expect(within(now).queryByText(/^Then:/)).toBeNull();
     await expect(now.querySelector('[data-now-done-when]')).toBeNull();
     await expect(within(now).queryByText(/Done (with .+ )?when/)).toBeNull();
     await expect(canvas.queryByText(/needed to (finish|start)/i)).toBeNull();

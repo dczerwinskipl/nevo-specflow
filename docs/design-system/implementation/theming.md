@@ -85,6 +85,26 @@ The workspace's own floating controls take the clear recipe by selector, because
 them: `.mobile-floating-navigation > button` and `.workspace-floating-pill` (a product control
 floating over scrolling content, for example a "jump to latest" Button).
 
+Glass is an intentional visual contract, not a defect to remove during UI review. Translucent
+materials (including mobile navigation drawers) let blurred background shapes and colour show
+through to convey depth and continuity. Backdrop blur suppresses background detail; complete
+concealment of the underlying page is not the goal. The mere visibility of blurred content or
+coloured patches is not a finding, including on mobile and over saturated actions.
+
+Preserve the accepted material recipes and their opacity, blur, saturation, rim and shadow tokens.
+Agents MUST NOT retune these values, replace translucent materials with opaque fills, or bypass the
+recipes locally as incidental fixes in feature work. Any intentional departure from the approved
+appearance requires explicit owner approval of the visual change before implementation. Passing
+CI or an independent AI visual review does not constitute that approval.
+
+If a material appears problematic, compare equivalent rendered states with the accepted reference
+in both themes and relevant viewport sizes. Distinguish an observed defect (for example failed
+foreground contrast, obscured controls or incorrect compositing) from a subjective preference.
+Inspect computed styles and measure contrast on the composited backdrop where applicable; a
+screenshot alone does not establish a readability failure. Report the evidence and propose a
+scoped correction for approval rather than changing the shared material autonomously. Preserve
+accessibility requirements and the existing reduced-transparency and unsupported-browser fallbacks.
+
 Every recipe falls back to a solid `surface-raised` fill without backdrop blur when the user asks
 for reduced transparency or the browser has no `backdrop-filter`.
 
@@ -108,10 +128,12 @@ Depth lives in the shared recipes, not in attribute selectors:
 
 Structural surfaces (group headers, progress and segmented tracks) keep `surface-control`.
 
-`cn` is plain `clsx`, not tailwind-merge: a consumer class for the same property as a recipe class
-does not replace it, and the order of the compiled CSS decides. A state that must change a recipe's
-border, fill or shadow uses a variant utility (for example Pagination's selected page,
-`aria-[current=page]:border-border-strong`), which comes after the plain recipe utility.
+`cn` combines conditional classes with `clsx` and resolves conflicting Tailwind utilities with
+`tailwind-merge`, configured for Nevo typography sizes and named geometry tokens. For the same property and
+state, the last utility wins: a consumer's `pb-1` replaces a recipe's `pb-2`. Font size and text
+colour remain independent, as do different responsive and interaction variants. Material classes
+are component recipes, not interchangeable utilities. Express interaction changes through state
+variants; do not use important modifiers to override recipes.
 
 ## Brand scope
 
@@ -135,8 +157,37 @@ A consumer that overrides `--color-action-primary` inline must override
 `--color-action-primary-hover` with it, or hover shows the derived fill of the brand. The ambient
 light belongs to the appearance and never follows the brand.
 
-Portaled overlays (menus, popovers, Select content, dialogs, drawers, toasts) render under
-`<body>`, outside a brand scope: they use the page brand. A local brand does not reach them yet.
+### Portaled overlays
+
+Menus, context menus, popovers, Select, Combobox, tooltips, dialogs, drawers, date/time pickers and
+toasts carry the environment from the DOM location where their content is declared. This includes
+`AppBackground brandPrimary`, inline brand overrides and raw nested `data-nevo-theme` scopes. The
+portal stays under `<body>` or the caller's explicit `container`; its positioning, stacking, focus
+and scroll-lock owners do not change.
+
+The shared environment hook places an inert, non-rendering `template` at the content's source and
+resolves its snapshot before the opening primitive mounts the panel, including `defaultOpen`.
+Radix roots prepare registered sources in a layout phase before opening; React Aria and Toast
+surfaces likewise wait for their snapshot. This avoids starting descendant colour transitions from
+the page brand. Controlled state, change callbacks, focus, exit presence and portal hosts remain
+owned by their existing primitives. While the panel is mounted the hook observes only
+its source ancestors' theme, brand, style and class attributes, then disconnects on unmount. Nested
+overlays inherit the environment of their declaring surface. No application-wide DOM observation or
+polling is needed.
+
+The copied brand inputs are `--color-brand-primary`, `--color-action-primary`,
+`--color-action-primary-hover`, `--color-content-on-primary` and the per-theme
+`--brand-focus-ring-white-*` shares. Ordinary focus-ring, brand-surface, progress and action-glow
+roles are re-derived by the existing CSS on the panel. An effective inline override of one of those
+derived roles is carried as well; an inner theme/brand host that re-declares it ends inheritance of
+an outer override. Explicit attributes and inline styles on the overlay content take precedence over
+the inherited environment, and standard derivations follow an explicitly overridden theme or fill.
+Modal scrims receive the same source scope as their panel.
+
+A Toast inherits where its `Toast` component is declared, even if its `ToastViewport` lies elsewhere.
+A global notification service still uses its notification host's environment; calling `notify()` in
+a locally branded region does not implicitly give that global host the caller's scope. Application
+floating regions keep their explicit `AppFloatingOutlet` and its own environment.
 
 ## Theme API
 

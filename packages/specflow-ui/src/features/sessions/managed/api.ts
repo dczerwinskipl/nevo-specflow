@@ -16,6 +16,8 @@ import {
   type ActionPage,
   type ProviderDescriptor,
   type ProviderCatalogueContext,
+  type ProviderLimits,
+  type ProviderLimitsQuery,
   type CreateSessionResult,
   type StartTurnResult,
   type CancelTurnResult,
@@ -55,6 +57,12 @@ export interface ManagedSessionsApi {
     context: ProviderCatalogueContext,
     signal?: AbortSignal,
   ): Promise<{ items: ProviderDescriptor[] }>;
+  /**
+   * The enabled providers' shared account limits for the same start, without a Session
+   * (`GET /api/session-providers/limits`): `{specId}` for a Session started in that Specification,
+   * `{}` for a standalone start. Values the caller may not see come back as `NOT_AUTHORIZED`.
+   */
+  providerLimits(query: ProviderLimitsQuery, signal?: AbortSignal): Promise<ProviderLimits>;
   create(input: CreateSession): Promise<CreateSessionResult>;
   snapshot(sessionId: string, signal?: AbortSignal): Promise<SessionSnapshot>;
   history(sessionId: string, before: string, signal?: AbortSignal): Promise<HistoryPage>;
@@ -141,6 +149,12 @@ export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessio
         timeoutMs: providerCatalogueTimeoutMs,
         params: context,
         isValid: sessionValidators.providers,
+      }),
+    providerLimits: (query, signal) =>
+      read.get('/api/session-providers/limits', {
+        signal,
+        params: query,
+        isValid: sessionValidators.providerLimits,
       }),
     create: (input) =>
       read.post('/api/sessions', input, { isValid: sessionValidators.createResult }),

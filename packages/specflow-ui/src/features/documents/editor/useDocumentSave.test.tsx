@@ -100,6 +100,21 @@ describe('useDocumentSave for any document', () => {
     });
   });
 
+  it('ends the save once the write is answered, never waiting for the refreshed reads', async () => {
+    const { view, queryClient } = setup();
+    // A slow re-read (the workspace, the gates) must not keep "Saving…" on screen.
+    const slow = vi
+      .spyOn(queryClient, 'invalidateQueries')
+      .mockReturnValue(new Promise<void>(() => undefined));
+    let saved: unknown;
+    await act(async () => {
+      saved = await view.result.current.save('a');
+    });
+    expect(saved).toMatchObject({ ok: true, documentId: 'a' });
+    expect(view.result.current.saving).toBe(false);
+    slow.mockRestore();
+  });
+
   it('defaults to the shown document', async () => {
     const { save, view } = setup();
     await act(async () => void (await view.result.current.save()));

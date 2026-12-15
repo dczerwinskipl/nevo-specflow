@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { BackLink, LocationLink } from './LocationLink';
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { BackLink, flowBackClassName, LocationLink } from './LocationLink';
 import {
   Breadcrumbs,
   BreadcrumbItem,
-  hitAreaClassName,
+  cn,
   Icon,
   Typography,
   WorkspaceHeader,
@@ -18,6 +18,8 @@ import {
   type ValidateLinkOptions,
 } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import type { LucideIcon } from 'lucide-react';
+import { productIcons } from '../../shared/product-icons';
 import { useSpecificationNavigationSource } from '../../features/specs/overview/useSpecificationNavigationMetadata';
 import {
   backParentTitleKey,
@@ -31,13 +33,47 @@ export type ApplicationView =
   | 'sessions'
   | 'tasks'
   | 'documents'
+  | 'notes'
   | 'changes'
   | 'repository'
   | 'task'
   | 'document'
+  | 'note'
   | 'new-specification'
   | 'new-session'
   | 'session';
+
+/**
+ * The icon that says what a screen is (interaction-model.md "Page identity"): an area's own icon, a
+ * peer list's collection icon, a stacked item's item icon. Flows (a new Specification or Session)
+ * have none.
+ */
+const viewIcons: Partial<Record<ApplicationView, LucideIcon>> = {
+  specifications: productIcons.specification.collection,
+  overview: productIcons.overview,
+  sessions: productIcons.session.collection,
+  tasks: productIcons.task.collection,
+  documents: productIcons.document.collection,
+  notes: productIcons.note.collection,
+  changes: productIcons.changes,
+  repository: productIcons.repository,
+  task: productIcons.task.item,
+  document: productIcons.document.item,
+  note: productIcons.note.item,
+  session: productIcons.session.item,
+};
+
+/**
+ * A stacked item the header names by its type ("Task · nevo-2"), never by its own identifier: a Task
+ * (its key is a long technical key; the body carries it as secondary metadata with a copy action,
+ * interaction-model.md "Visual conventions") and a note (its title is the body's heading, so the
+ * header does not repeat it cut to one line).
+ */
+const typeNamedViews: Partial<Record<ApplicationView, 'taskPage' | 'notePage'>> = {
+  task: 'taskPage',
+  note: 'notePage',
+};
+
 export function applicationLocationHeader({
   title,
   view,
@@ -79,11 +115,21 @@ function LocalizedWorkspaceHeader({ labels, ...props }: WorkspaceHeaderProps) {
   );
 }
 
+/**
+ * A screen's parent in its trail when the visit decides it (a Task opened from the Overview or the
+ * Tasks page, spec §5.7): the crumb names that screen and moves as the screen's own Back does.
+ */
+export interface LocationParent {
+  readonly id: 'overview' | 'tasks';
+  readonly onNavigate: () => void;
+}
+
 export function ApplicationLocationIdentity(props: {
   title: string;
   view: ApplicationView;
   specId?: string;
   detailLabel?: string;
+  parent?: LocationParent;
 }) {
   const router = useRouter({ warn: false });
 
@@ -99,37 +145,55 @@ function RoutedIdentity({
   view,
   specId,
   detailLabel,
+  parent: visitParent,
 }: {
   title: string;
   view: ApplicationView;
   specId?: string;
   detailLabel?: string;
+  parent?: LocationParent;
 }) {
   const { t } = useTranslation();
   const { supportsSplit } = useWorkspaceCapabilities();
-  const { collection, identity, specificationKey, contextNotice, parent } =
-    useApplicationLocationModel(specId, view);
+  const model = useApplicationLocationModel(specId, view);
+  const { collection, identity, specificationKey, contextNotice } = model;
+  const parent = visitParent
+    ? {
+        label: t(backParentTitleKey[visitParent.id]),
+        to: specificationParentTarget(visitParent.id, specId ?? '', collection).to,
+        onNavigate: visitParent.onNavigate,
+      }
+    : model.parent;
+  const icon = viewIcons[view];
+  // A Task or note page is named by its type; its key or title stays the trail item's tooltip.
+  const typeKey = typeNamedViews[view];
+  const typeName = typeKey ? t(`applicationNavigation.${typeKey}`) : undefined;
+  const itemLabel = typeName ?? detailLabel;
   if (!supportsSplit) {
-    // Narrow: the header names the screen itself (a stacked detail its own name) with the
-    // Specification's key, and carries the context notice in full (two lines fit the 56 px header),
-    // so a peer area needs no line in its body.
+    // Narrow: the header names the screen with its icon: a peer area, a Task or a note by its name
+    // and the Specification's key ("Task · nevo-2"), another stacked item by its own identifier (as
+    // a document tab names its file). It carries the context notice in full (two lines fit the
+    // 56 px header), so a peer area needs no line in its body.
     return (
-      <span className="grid min-w-0" data-narrow-identity="">
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate text-title-sm text-content-primary">
-            {detailLabel ?? title}
+      <span className="flex min-w-0 items-center gap-2.5" data-narrow-identity="">
+        {icon ? <Icon name={icon} size="md" className="text-content-secondary" /> : null}
+        <span className="grid min-w-0">
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate text-title-sm text-content-primary">
+              {itemLabel ?? title}
+            </span>
+            {specificationKey && (typeName || !detailLabel) ? (
+              <span className="shrink-0 whitespace-nowrap text-body-sm text-content-secondary">
+                · {specificationKey}
+              </span>
+            ) : null}
           </span>
-          {specificationKey ? (
-            <span className="shrink-0 whitespace-nowrap text-body-sm text-content-secondary">
-              · {specificationKey}
+          {contextNotice ? (
+            <span className="line-clamp-2 text-body-sm text-content-secondary" role="status">
+              {contextNotice}
             </span>
           ) : null}
         </span>
-        {contextNotice ? (
-          <span className="line-clamp-2 text-body-sm text-content-secondary" role="status">
-            {contextNotice}
-          </span>
-        ) : null}
       </span>
     );
   }
@@ -148,7 +212,8 @@ function RoutedIdentity({
                 {t('navigation.specifications')}
               </LocationLink>
             ) : (
-              title
+              // The list itself: named with its collection icon, as the Narrow header names it.
+              <LocationItem icon={icon}>{title}</LocationItem>
             )}
           </BreadcrumbItem>,
           ...(specId
@@ -163,7 +228,7 @@ function RoutedIdentity({
                     search={{ collection }}
                   >
                     {/* Truncated inside: the link's own box keeps its hit area unclipped. */}
-                    <span className="block truncate">{identity}</span>
+                    <LocationItem icon={productIcons.specification.item}>{identity}</LocationItem>
                   </LocationLink>
                 </BreadcrumbItem>,
               ]
@@ -172,7 +237,24 @@ function RoutedIdentity({
             ? [
                 <BreadcrumbItem key="parent" current={false}>
                   {parent.to && specId ? (
-                    <LocationLink to={parent.to} params={{ specId }} search={{ collection }}>
+                    <LocationLink
+                      to={parent.to}
+                      params={{ specId }}
+                      search={{ collection }}
+                      {...('onNavigate' in parent
+                        ? {
+                            // The same move as the screen's Back (a step back to that visit).
+                            onClick: (event: MouseEvent) => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey) {
+                                return;
+                              }
+
+                              event.preventDefault();
+                              parent.onNavigate();
+                            },
+                          }
+                        : {})}
+                    >
                       {parent.label}
                     </LocationLink>
                   ) : (
@@ -184,8 +266,10 @@ function RoutedIdentity({
           ...(specId || view === 'new-specification'
             ? [
                 <BreadcrumbItem key="view" current title={detailLabel}>
-                  {detailLabel ? (
-                    <span className="block max-w-40 truncate">{detailLabel}</span>
+                  {itemLabel ? (
+                    <LocationItem icon={icon} className="max-w-56">
+                      {itemLabel}
+                    </LocationItem>
                   ) : (
                     title
                   )}
@@ -195,6 +279,24 @@ function RoutedIdentity({
         ]}
       </Breadcrumbs>
     </RegionalLocation>
+  );
+}
+
+/** One trail item: its type's icon, then its name, cut to one line. */
+function LocationItem({
+  icon,
+  className,
+  children,
+}: {
+  icon?: LucideIcon;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className={cn('flex min-w-0 items-center gap-1.5', className)}>
+      {icon ? <Icon name={icon} size="sm" /> : null}
+      <span className="min-w-0 truncate">{children}</span>
+    </span>
   );
 }
 
@@ -223,7 +325,9 @@ function useApplicationLocationModel(specId: string | undefined, view: Applicati
         ? { label: t('specification.viewSessions'), to: '/specs/$specId/sessions' as const }
         : view === 'task'
           ? { label: t('specification.viewTasks'), to: '/specs/$specId/tasks' as const }
-          : undefined;
+          : view === 'note'
+            ? { label: t('specification.viewNotes'), to: '/specs/$specId/notes' as const }
+            : undefined;
 
   return {
     collection,
@@ -292,11 +396,6 @@ export function ViewPageTitle({
   );
 }
 
-const flowBackButtonClassName = [
-  'inline-flex min-w-0 items-center gap-1.5 text-content-secondary outline-none focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50',
-  hitAreaClassName,
-].join(' ');
-
 function FlowBackContent({ children }: { children: ReactNode }) {
   return (
     // One flex row: the DS Link wraps its children in a label span, so the icon and text must
@@ -335,12 +434,7 @@ export function FlowBack<TLink>({
           <FlowBackContent>{label}</FlowBackContent>
         </BackLink>
       ) : (
-        <button
-          type="button"
-          className={flowBackButtonClassName}
-          disabled={disabled}
-          onClick={onBack}
-        >
+        <button type="button" className={flowBackClassName} disabled={disabled} onClick={onBack}>
           <FlowBackContent>{label}</FlowBackContent>
         </button>
       )}

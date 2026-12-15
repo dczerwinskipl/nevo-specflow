@@ -32,7 +32,14 @@ can optionally be associated with a Specification.
 ## Session list
 
 `GET /api/sessions` returns an authorized, bounded list, with signed cursors and optional
-scope filters. Use `POST /api/sessions` to create a standalone Session and
+scope filters. `order=created` (the default) lists newest created first; `order=activity` lists by
+each item's `lastActivityAt`, most recent first, ties newest created first. `lastActivityAt` moves
+on a Turn, a conversation entry, an interaction and a tool work item, never on rename, archive,
+unarchive or telemetry, and never decreases. Both orders page by keyset with a cursor bound to the
+filter and the order (a cursor of another order or filter: `400 SESSION_CURSOR_INVALID`). Paging by
+activity follows a moving key: a Session that becomes active while a client pages moves above the
+first page, is not repeated on later pages, and shows when the list is read again from its first
+page. Use `POST /api/sessions` to create a standalone Session and
 `POST /api/specs/{specId}/sessions` to create one associated with a Specification.
 
 See [Session association and list rules](../../architecture/ai/session-association-and-list.md)
@@ -66,7 +73,12 @@ Cursors are scoped and expiring; they are not authorization grants.
 ## Work digest
 
 `GET /api/sessions/{sessionId}/work/{workId}/actions` pages recorded ToolActions.
-Work aggregates and counts are not inferred from a single page. For cursor, content and
+Work aggregates and counts are not inferred from a single page. `counts.notices` is the part of
+`counts.byKind.commentary` SpecFlow wrote itself (an automatic approval, a relayed error), so a
+client tells it from the agent's progress notes; it is absent for Turns counted before it existed.
+An interaction Work carries `interaction` (`permission` or `question`), so a client never
+infers the kind from a title. A step brief's request `origin` names its agent archetype (`archetype`) and the hand-off's step and
+result by the workflow definition (`handoff.from.title`, `handoff.label`). For cursor, content and
 ToolAction semantics, see
 [Session history, Work and content](../../architecture/ai/session-history-and-events.md).
 
@@ -80,6 +92,8 @@ See [event stream rules](../../architecture/ai/session-history-and-events.md#eve
 
 `GET /api/session-providers` describes currently available providers, models and modes.
 Selection remains subject to admission checks when starting execution.
+`GET /api/session-providers/limits` reads each enabled provider's shared account limits for the
+same start, without a Session ([Session telemetry](session-telemetry.md)).
 For capability scopes and provider discovery, see
 [Session authorization and providers](../../architecture/ai/session-admission-and-providers.md).
 

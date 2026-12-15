@@ -34,7 +34,7 @@ import {
   updateWorkspaceRegistry,
   workspaceRegistryPath,
 } from '../../specflow-engine/src/testing';
-import crossSpawn from 'cross-spawn';
+import { spawn as crossSpawn, spawnSync as crossSpawnSync } from 'cross-spawn';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPackagingWorkspace } from './packaging/workspace.test-support';
 
@@ -108,7 +108,7 @@ beforeAll(() => {
     JSON.stringify({ name: 'nevo-specflow-smoke-host', version: '0.0.0', private: true }),
   );
   // pnpm run from repoRoot (pinned), directed at the prefix with --dir.
-  const install = crossSpawn.sync('pnpm', ['--dir', prefix, '--ignore-workspace', 'add', tarball], {
+  const install = crossSpawnSync('pnpm', ['--dir', prefix, '--ignore-workspace', 'add', tarball], {
     cwd: repoRoot,
     encoding: 'utf8',
     windowsHide: true,
@@ -147,7 +147,7 @@ interface Run {
 }
 /** Invoke the installed `nevo-specflow` shim from the isolated prefix's .bin/PATH. */
 function nevoSpec(args: string[], input?: string, cwd = prefix): Run {
-  const result = crossSpawn.sync('nevo-specflow', args, {
+  const result = crossSpawnSync('nevo-specflow', args, {
     cwd,
     env: runEnv,
     encoding: 'utf8',
@@ -392,7 +392,7 @@ describe('packaged @nevo/specflow — isolated tarball install', () => {
     },
   );
   it('was packed with the repository-pinned pnpm', () => {
-    const pnpm = crossSpawn.sync('pnpm', ['--version'], {
+    const pnpm = crossSpawnSync('pnpm', ['--version'], {
       cwd: repoRoot,
       encoding: 'utf8',
       windowsHide: true,

@@ -7,19 +7,31 @@ import type {
   TaskListResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentStepExecutionCheck,
+  WorkflowActionProjection,
+  WorkflowHistory,
+} from '@nevo/specflow-contracts/workflow';
+import type { WorkflowSubjectRef } from '../execution/api';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
+import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
+import type { AgentNotesApi } from '../../notes/read-model';
+import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
+import type { CheckoutGitApi } from '../../git/read-model';
+import type { SessionAssociationsApi } from '../../sessions/associations/api';
+import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
 import { authoringApi, taskDocumentApi } from '../pages/ProjectTaskAuthoring.stories-support';
 import {
+  controlCenterHistory,
   controlCenterProjection,
   controlCenterTaskList,
   controlCenterWorkspace,
@@ -37,10 +49,26 @@ export type ControlCenterPage = 'overview' | 'tasks' | 'tasks-blocking' | 'tasks
 export interface ControlCenterSource {
   readonly workspace: () => Promise<SpecificationWorkspaceResponse>;
   readonly projection: () => WorkflowActionProjection;
+  /** The Tasks list read; a throw is the read failing. */
   readonly taskList: (query: TaskListQuery) => TaskListResponse;
+  /** The workflow history (the agent's attempt behind the last hand-off); absent: never answers. */
+  readonly history?: () => WorkflowHistory;
   readonly documents?: DocumentApi;
   /** The document type catalogue (type titles and icons of the rows). */
   readonly catalogue?: ArchetypeCatalogue;
+  /** The checkout's Git (the Repository block); absent: Git is off. */
+  readonly git?: CheckoutGitApi;
+  /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
+  readonly notes?: AgentNotesApi;
+  /** The Session list read (`GET /api/sessions`); absent: the Runtime's own (never answers here). */
+  readonly sessions?: SessionAssociationsApi['list'];
+  /** A Task's projection (an Overview row's command reads it); absent: the authoring fixture's. */
+  readonly taskActions?: (taskId: string) => WorkflowActionProjection;
+  /**
+   * Run with agent's check of a subject, with the providers its dialog offers; a start then stays in
+   * flight ("Creating session…"). Absent: the dialog's check never answers.
+   */
+  readonly agentCheck?: (subject: WorkflowSubjectRef) => AgentStepExecutionCheck;
 }
 
 const never = () => new Promise<never>(() => undefined);
@@ -50,6 +78,7 @@ function scenarioSource(scenario: ControlCenterScenario): ControlCenterSource {
     workspace: () => controlCenterWorkspace(scenario),
     projection: () => controlCenterProjection(scenario),
     taskList: (query) => controlCenterTaskList(scenario, query),
+    history: () => controlCenterHistory(scenario),
   };
 }
 
@@ -68,11 +97,17 @@ function services(source: ControlCenterSource) {
     specificationApi: { getSpecificationWorkspace: source.workspace },
     taskApi: {
       getTask: never,
-      getTaskList: (_specId, query) => Promise.resolve(source.taskList(query)),
+      getTaskList: (_specId, query) => Promise.resolve().then(() => source.taskList(query)),
     },
     taskAuthoringApi: {
       ...authoringApi('started'),
       specificationActions: () => Promise.resolve(source.projection()),
+      ...(source.taskActions
+        ? {
+            taskActions: (_specId: string, taskId: string) =>
+              Promise.resolve(source.taskActions!(taskId)),
+          }
+        : {}),
     },
     workflowExecutionApi: {
       start: never,
@@ -80,11 +115,36 @@ function services(source: ControlCenterSource) {
       returnTo: never,
       reevaluateWait: never,
       abandon: never,
+      checkAgentExecution: source.agentCheck
+        ? (subject) => Promise.resolve(source.agentCheck!(subject))
+        : never,
+      startAgentExecution: never,
       closePreview: never,
+      stopAgentExecution: never,
+      retryAttemptCommit: never,
+      confirmResult: never,
+      takeOverAgentExecution: never,
+      history: source.history ? () => Promise.resolve(source.history!()) : never,
+      rejectResult: never,
       closeOccupancy: never,
       close: never,
     },
     documentApi: source.documents ?? taskDocumentApi,
+    ...(source.git ? { checkoutGitApi: source.git } : {}),
+    agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),
+    ...(source.sessions
+      ? {
+          sessionAssociationsApi: { ...defaults.sessionAssociationsApi, list: source.sessions },
+        }
+      : {}),
+    ...(source.agentCheck
+      ? {
+          managedSessionsApi: {
+            ...defaults.managedSessionsApi,
+            providers: () => Promise.resolve({ items: managedProviders }),
+          },
+        }
+      : {}),
     ...(source.catalogue
       ? {
           projectDocumentsApi: {
@@ -107,38 +167,60 @@ const paths: Record<ControlCenterPage, string> = {
 export function ControlCenterApp({
   scenario,
   page = 'overview',
+  path,
+  locale,
+  notes,
+  sessions,
 }: {
   readonly scenario: ControlCenterScenario;
   readonly page?: ControlCenterPage;
+  /** An address of its own instead of the page's (the Notes page's routes). */
+  readonly path?: string;
+  readonly locale?: AppLocale;
+  /** The agent notes the Runtime answers and changes; absent: none. */
+  readonly notes?: AgentNotesApi;
+  /** The Session list read; absent: never answers. */
+  readonly sessions?: SessionAssociationsApi['list'];
 }) {
-  const source = useMemo(() => scenarioSource(scenario), [scenario]);
+  const source = useMemo(
+    () => ({
+      ...scenarioSource(scenario),
+      ...(notes ? { notes } : {}),
+      ...(sessions ? { sessions } : {}),
+    }),
+    [scenario, notes, sessions],
+  );
 
-  return <RoutedSpecificationApp source={source} page={page} />;
+  return <RoutedSpecificationApp source={source} page={page} path={path} locale={locale} />;
 }
 
 /** The routed application on the Overview or the Tasks page, over a faked Runtime source. */
 export function RoutedSpecificationApp({
   source,
   page = 'overview',
+  path,
+  locale = 'en',
 }: {
   readonly source: ControlCenterSource;
   readonly page?: ControlCenterPage;
+  readonly path?: string;
+  readonly locale?: AppLocale;
 }) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
     query.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     const router = createSpecFlowRouter(
-      createMemoryHistory({ initialEntries: [paths[page]] }),
+      createMemoryHistory({ initialEntries: [path ?? paths[page]] }),
       services(source),
     );
 
     return { query, router };
-  }, [source, page]);
+  }, [source, page, path]);
 
   return (
     <QueryClientProvider client={setup.query}>
       <UiModulesProvider modules={builtInUiModuleRegistry}>
-        <StoryLocalization locale="en">
+        <StoryLocalization locale={locale}>
           <RouterProvider router={setup.router} />
         </StoryLocalization>
       </UiModulesProvider>

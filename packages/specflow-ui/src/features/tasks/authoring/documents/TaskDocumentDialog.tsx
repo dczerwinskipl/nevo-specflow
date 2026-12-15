@@ -19,7 +19,7 @@ import {
   TextInput,
 } from '@nevo/ui';
 import { RefusalAlert } from '../RefusalAlert';
-import { useDocumentTypes, useTaskDocumentOperations } from './useTaskDocumentOperations';
+import { useDocumentTypes, useTaskDocumentOperations } from '../useTaskDocumentOperations';
 
 export type TaskDocumentDialogRequest =
   | { readonly mode: 'new' }

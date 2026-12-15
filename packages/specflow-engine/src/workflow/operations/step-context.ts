@@ -1,5 +1,6 @@
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { TaskType, TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
+import { transitionWithoutResult } from '../definitions/finish-result';
 import {
   handoffOf,
   type ExecutorClass,
@@ -8,6 +9,11 @@ import {
   type TransitionTarget,
   type WorkflowPin,
 } from '@nevo/workflow';
+import { TASK_MAIN_DOCUMENT } from '../../tasks/resource/model';
+import { labelOf } from '../gates/evaluate';
+import type { AgentStepContext } from './agent-step-context';
+import type { StepNotes } from './step-notes';
+import { compilePriorWork, type PriorWork } from './prior-work';
 import { isTaskTypeAllowed, taskReadiness, type TaskReadiness } from '../tasks/tasks';
 import {
   taskPosition,
@@ -40,6 +46,13 @@ export interface TransitionDescription {
   /** The title of the target step (a step target only), so surfaces never show a bare id. */
   readonly targetTitle?: string;
   readonly feedback: 'required' | 'optional';
+  /** The finish takes this transition when it names no result (`transitionWithoutResult`). */
+  readonly withoutResult?: true;
+  /**
+   * An escalating Task transition: the finish suspends the Task and escalates to its
+   * Specification instead of moving on; it is taken only when its result is named.
+   */
+  readonly escalates?: true;
 }
 
 export function describeStep(step: WorkflowStep): StepDescription {
@@ -66,6 +79,8 @@ export function describeTransitions(
   definition: Pick<WorkflowDefinition, 'steps'>,
   step: WorkflowStep,
 ): TransitionDescription[] {
+  const implicit = transitionWithoutResult(step);
+
   return step.transitions.map((transition) => {
     const goal = transition.target.kind === 'step' ? transition.target.step : undefined;
     const target = definition.steps.find((candidate) => candidate.id === goal);
@@ -77,8 +92,117 @@ export function describeTransitions(
       target: transition.target,
       ...(target ? { targetTitle: target.title } : {}),
       feedback: transition.feedback,
+      ...(transition === implicit ? { withoutResult: true as const } : {}),
+      ...(transition.annotations.escalate ? { escalates: true as const } : {}),
     };
   });
+}
+
+/** A `drafts` exit gate of a step that produces Tasks, as the executor reads it before working. */
+export interface DraftGateDescription {
+  /** Display text: the declared label, else derived (`labelOf`). */
+  readonly label: string;
+  readonly documentType: string;
+  readonly requiredSections: readonly string[];
+  readonly content?: 'non-baseline';
+  /** Only for the finishes with these results; absent: every finish. */
+  readonly when?: readonly string[];
+}
+
+/**
+ * What a step's `drafts` gates require, in the one wording the agent brief and the CLI start show
+ * (`draftGates`); none without gates. A gate on the Task scope (`task.md`) says what its generated
+ * text counts as; a gate on another document type says that each draft needs its own document of
+ * that type, with every condition the gate declares, and how to add it. `line` makes a
+ * definition's text safe for its reader (the brief flattens and neutralises it); the default leaves
+ * it as it is.
+ */
+export function draftGateLines(
+  gates: readonly DraftGateDescription[],
+  specId: string,
+  line: (text: string) => string = (text) => text,
+): string[] {
+  if (gates.length === 0) {
+    return [];
+  }
+
+  const conditions = gates.map((gate) => {
+    const when =
+      gate.when !== undefined
+        ? ` (when you finish with ${gate.when.map((result) => `\`--result ${line(result)}\``).join(' or ')})`
+        : '';
+
+    return `- ${line(gate.label)}${when}.`;
+  });
+  const documentTypes = [
+    ...new Set(
+      gates
+        .filter((gate) => gate.documentType !== TASK_MAIN_DOCUMENT.type)
+        .map((gate) => gate.documentType),
+    ),
+  ];
+
+  return [
+    'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
+    ...conditions,
+    ...(gates.some(
+      (gate) => gate.documentType === TASK_MAIN_DOCUMENT.type && gate.content === 'non-baseline',
+    )
+      ? [
+          'A Task that only the `--tasks-file` creates gets just the generated `task.md`, which does not count as written. An agent planner creates such a draft first (`tasks create --content-file`, or write or accept its `task.md`) and then lists it; an owner adds Tasks by hand (New task or `tasks create`) and leaves them out of the `--tasks-file` list, as Tasks created by hand are not judged.',
+        ]
+      : []),
+    ...documentTypes.map((type) => {
+      const name = line(type);
+
+      return `Each draft Task needs its own "${name}" document, with what the conditions above ask of it: add it to the Task (\`specs documents add ${specId} --task <task-id> --type ${name} --path <path> --content-file <file>\`), or write the one it has (\`specs documents save ${specId} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`). A Task that only the \`--tasks-file\` creates has just its generated \`task.md\` and no "${name}" document, so it does not pass. An agent planner creates such a draft first (\`tasks create\`), adds the document and then lists it; an owner adds Tasks by hand (New task or \`tasks create\`) and leaves them out of the \`--tasks-file\` list, as Tasks created by hand are not judged.`;
+    }),
+  ];
+}
+
+/** A `notes` exit gate of a step, as the executor reads it before working. */
+export interface NotesGateDescription {
+  /** Display text: the declared label, else derived (`labelOf`). */
+  readonly label: string;
+  readonly scope: 'specification' | 'all';
+  /** Only for the finishes with these results; absent: every finish. */
+  readonly when?: readonly string[];
+}
+
+/** The `notes` exit gates of a step, in declared order. */
+function notesGatesOf(step: WorkflowStep): NotesGateDescription[] {
+  return step.kind === 'work'
+    ? (step.annotations.exitGates ?? []).flatMap((gate) =>
+        gate.type === 'notes'
+          ? [
+              {
+                label: labelOf(gate),
+                scope: gate.scope,
+                ...(gate.when !== undefined ? { when: [...gate.when] } : {}),
+              },
+            ]
+          : [],
+      )
+    : [];
+}
+
+/** The `drafts` exit gates of a step, in declared order. */
+function draftGatesOf(step: WorkflowStep): DraftGateDescription[] {
+  return step.kind === 'work'
+    ? (step.annotations.exitGates ?? []).flatMap((gate) =>
+        gate.type === 'document' && gate.scope === 'drafts'
+          ? [
+              {
+                label: labelOf(gate),
+                documentType: gate.documentType,
+                requiredSections: [...gate.requiredSections],
+                ...(gate.content !== undefined ? { content: gate.content } : {}),
+                ...(gate.when !== undefined ? { when: [...gate.when] } : {}),
+              },
+            ]
+          : [],
+      )
+    : [];
 }
 
 /**
@@ -92,10 +216,12 @@ export const PRODUCED_TASKS_FINISH_RULE =
 
 /**
  * What the executor of an active attempt works with: the step contract, the results it may finish
- * with, what the previous step handed over and the bound agent archetype. Compiling it is read-only;
- * it never runs a gate or changes state.
+ * with, what the previous step handed over and the bound agent archetype, and the work done before
+ * it ({@link PriorWork}: what the Task's direct dependencies delivered, the step's previous attempt,
+ * the earlier handoff a pass-through record did not supersede). Compiling it is read-only; it never
+ * runs a gate or changes state.
  */
-export interface StepContext {
+export interface StepContext extends PriorWork {
   readonly subject: WorkflowSubject;
   readonly workflow: WorkflowPin;
   readonly step: StepDescription;
@@ -103,9 +229,26 @@ export interface StepContext {
   readonly finish: {
     readonly transitions: readonly TransitionDescription[];
     /** For a step that produces Tasks: the finish needs the complete list of its draft Tasks. */
-    readonly tasks?: { readonly rule: string };
+    readonly tasks?: {
+      readonly rule: string;
+      /**
+       * The step's `drafts` exit gates, as declared: what each draft Task the finish leaves must
+       * have (the finish is refused otherwise). Absent when the step declares none.
+       */
+      readonly draftGates?: readonly DraftGateDescription[];
+    };
+    /**
+     * The step's `notes` exit gates, as declared: the open agent notes the finish requires to be
+     * handled (the finish is refused otherwise). Absent when the step declares none.
+     */
+    readonly notesGates?: readonly NotesGateDescription[];
   };
   readonly handoff?: Handoff;
+  /**
+   * A transition hand-off as people name it, from the pinned definition: the title of the step that
+   * handed over and the display label of the transition it took (when the definition gives one).
+   */
+  readonly handoffNames?: { readonly fromTitle: string; readonly label?: string };
   readonly archetype?: {
     readonly id: string;
     readonly title: string;
@@ -143,9 +286,22 @@ export interface StepContext {
    * `existingTasks`. Nothing can be decided on them until their record is restored from Git.
    */
   readonly broken?: readonly string[];
+  /**
+   * For an agent attempt: the documents, the document types and the resolved Task context as
+   * references with digests (D13).
+   */
+  readonly agent?: AgentStepContext;
+  /**
+   * The agent notes in the subject's scope (`selectStepNotes`, ADR 0032): the open ones and those an
+   * earlier attempt of this run resolved or rejected. Absent when there are none, and in a context
+   * compiled without reading the notes (a person's start).
+   */
+  readonly notes?: StepNotes;
 }
 
 export interface StepContextInput {
+  /** The agent data, read by `gatherAgentContext`; compiling does no I/O. */
+  readonly agent?: AgentStepContext;
   readonly subject: WorkflowSubject;
   readonly run: WorkflowRun;
   /** The definition the run is pinned to (the titles of the steps the transitions lead to). */
@@ -175,6 +331,14 @@ export function compileStepContext(input: StepContextInput): StepContext {
   });
   const task = input.task;
   const type = task ? catalogue.taskType(task.type) : undefined;
+  const handoffStep =
+    handoff?.kind === 'transition'
+      ? input.definition.steps.find((candidate) => candidate.id === handoff.from.step)
+      : undefined;
+  const handoffLabel =
+    handoff?.kind === 'transition' && handoffStep?.kind === 'work'
+      ? handoffStep.transitions.find((transition) => transition.id === handoff.transition)?.label
+      : undefined;
 
   return {
     subject: input.subject,
@@ -184,10 +348,24 @@ export function compileStepContext(input: StepContextInput): StepContext {
     finish: {
       transitions: describeTransitions(input.definition, step),
       ...(step.kind === 'work' && step.annotations.produces === 'tasks'
-        ? { tasks: { rule: PRODUCED_TASKS_FINISH_RULE } }
+        ? {
+            tasks: {
+              rule: PRODUCED_TASKS_FINISH_RULE,
+              ...(draftGatesOf(step).length > 0 ? { draftGates: draftGatesOf(step) } : {}),
+            },
+          }
         : {}),
+      ...(notesGatesOf(step).length > 0 ? { notesGates: notesGatesOf(step) } : {}),
     },
     ...(handoff ? { handoff } : {}),
+    ...(handoffStep
+      ? {
+          handoffNames: {
+            fromTitle: handoffStep.title,
+            ...(handoffLabel !== undefined ? { label: handoffLabel } : {}),
+          },
+        }
+      : {}),
     ...(archetype
       ? {
           archetype: {
@@ -235,5 +413,15 @@ export function compileStepContext(input: StepContextInput): StepContext {
           broken: input.broken,
         }
       : {}),
+    ...compilePriorWork({
+      run: input.run,
+      step: step.id,
+      attempt: input.attempt,
+      catalogue,
+      ...(task ? { task } : {}),
+      tasks: input.tasks,
+      broken: input.broken,
+    }),
+    ...(input.agent ? { agent: input.agent } : {}),
   };
 }

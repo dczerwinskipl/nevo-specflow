@@ -2,6 +2,7 @@ import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../i18n/i18n';
 import { translateMessage, type Message } from '../../../i18n/message';
+import { productIcons } from '../../../shared/product-icons';
 import { documentRelations, documentStateLabel, sharedContentLabel } from './documentState';
 
 const en = createSpecFlowI18n('en').t;
@@ -47,6 +48,22 @@ const onScreen = { stepOnScreen: true };
 const elsewhere = { stepOnScreen: false };
 
 describe('documentStateLabel', () => {
+  it('summarizes the dominant fact while retaining content and gate details for inspection', () => {
+    expect(documentStateLabel('baseline', undefined, elsewhere)).toMatchObject({
+      content: { key: 'documents.state.initialContent' },
+      tone: 'muted',
+    });
+    const blocker = documentStateLabel('baseline', relation('needed-to-finish'), elsewhere)!;
+    expect(renderMessage(blocker.workflow!.summary)).toBe('Blocks step');
+    expect(blocker.workflow!.icon).toBe('triangle-alert');
+    expect(blocker.details.map(renderMessage)).toContain(
+      'This document still contains its initial content.',
+    );
+    const used = documentStateLabel('baseline', relation('used', { blocksNow: false }), elsewhere)!;
+    expect(renderMessage(used.workflow!.summary)).toBe('Used');
+    expect(used.workflow!.icon).toBe(productIcons.workflowStep);
+    expect(used.tone).toBe('secondary');
+  });
   it('says nothing for an authored or unknown document no gate names', () => {
     expect(shown('authored', undefined, onScreen)).toBeUndefined();
     expect(shown(undefined, undefined, onScreen)).toBeUndefined();
@@ -57,7 +74,10 @@ describe('documentStateLabel', () => {
       text: 'Initial content only',
       short: 'Initial content',
       tone: 'muted',
-      details: [],
+      details: [
+        'This document still contains its initial content.',
+        'This does not block workflow progress.',
+      ],
       contentOnly: true,
     });
   });

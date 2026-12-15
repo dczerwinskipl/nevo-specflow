@@ -36,8 +36,11 @@ mode pickers, when they can manage the Session.
 Turn summaries (from Work pages/events) include turnId, state, revision, createdAt, updatedAt,
 optional completedAt/outcome/error, userMessage and finalAnswer TextPreview, and usage.
 outcome/completedAt are required exactly for terminal state; no raw Work array in a summary.
-Usage is optional {inputTokens?, outputTokens?, cachedTokens?, reasoningTokens?}, nonnegative safe
-integers with unknown fields omitted. Adapter provenance/deduplication is internal; no invented cost.
+Usage is optional {inputTokens?, outputTokens?, cachedTokens?, cacheWriteTokens?, reasoningTokens?},
+nonnegative safe integers with unknown fields omitted. They are the provider's native counters, kept
+as raw provenance (whether inputTokens includes cache tokens differs by provider); consumers use the
+Session telemetry projection for total input and other normalized usage. Adapter
+provenance/deduplication is internal; no invented cost.
 Conversation entries reference this canonical data; they do not become another lifecycle authority.
 
 Interaction is a discriminated union:

@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { SpecFlowEngine } from '../application';
-import { withProjectControlLock } from '../project/control-lock';
+import { holdsProjectControlLock, withProjectControlLock } from '../project/control-lock';
 import { readWorkspaceRegistry, verifyWorkspaceRoot } from '../project/workspace/registry/registry';
 import type { WorkspaceRegistry } from '../project/workspace/registry/types';
 import { assertSharedResourcesAvailable } from '../specs/coordination/resources';
-import { publishExecutionJournal, readExecutionJournal } from './journal';
+import { listExecutionJournals, publishExecutionJournal, readExecutionJournal } from './journal';
 import {
   executionResources,
   validateExecutionIntent,
@@ -17,8 +17,8 @@ import {
 
 /**
  * Where the execution runs: the Engine's own checkout by default, or another registered workspace
- * of the project (a Specification's worktree) named by id. The claim's resource is project-wide
- * either way; only the workspace it is bound to differs.
+ * of the project (a Specification's worktree) named by id. The claim is that checkout's
+ * (`executionResources`): executions in different checkouts run concurrently.
  */
 export interface WorkspaceExecutionTarget {
   readonly workspaceId?: string;
@@ -34,6 +34,7 @@ function assertSpecificationBinding(
   registry: WorkspaceRegistry,
   target: WorkspaceExecutionTarget,
   workspace: ClaimWorkspace,
+  code: 'EXECUTION_CONFLICT' | 'EXECUTION_RECOVERY_REQUIRED' = 'EXECUTION_CONFLICT',
 ) {
   if (target.specId === undefined) {
     return;
@@ -44,7 +45,7 @@ function assertSpecificationBinding(
     registry.primaryWorkspaceId;
   if (bound !== workspace.workspaceId) {
     throw new WorkspaceExecutionError(
-      'EXECUTION_CONFLICT',
+      code,
       'The Specification is no longer bound to the execution workspace.',
     );
   }
@@ -108,11 +109,25 @@ function assertSameIncarnation(
   }
 }
 
-/** A durable claim precedes any native process or side effect; retries only read the same claim. */
+/**
+ * A durable claim precedes any native process or side effect; retries only read the same claim.
+ * `admissible` judges, inside the admission's control-lock section and before a new claim is
+ * recorded, whether its owner may still run (an agent attempt's Turn: the attempt is unresolved);
+ * it must not take the lock, and a refusal it throws admits nothing.
+ *
+ * `maxConcurrent` is the host's limit of executions running at once in the project (provider
+ * processes and CPU, not a safety rule): a new claim is refused with `EXECUTION_LIMIT` while that
+ * many others are `admitted` or `dispatched`. A claim in `unknown` does not count: its Turn has
+ * ended, it holds only its checkout. A conflict on the checkout is reported before the limit.
+ */
 export async function admitWorkspaceExecution(
   engine: SpecFlowEngine,
   intent: WorkspaceExecutionIntent,
   target: WorkspaceExecutionTarget = {},
+  options: {
+    readonly admissible?: () => Promise<void>;
+    readonly maxConcurrent?: number;
+  } = {},
 ): Promise<WorkspaceExecutionJournal> {
   validateExecutionIntent(intent);
   const registry = await engine.readRegistry();
@@ -140,15 +155,13 @@ export async function admitWorkspaceExecution(
       return existing;
     }
 
+    await options.admissible?.();
     const latest = await readWorkspaceRegistry(engine.context);
     assertSameIncarnation(engine, latest, target, workspace);
+    // Only this claim's own facts must still hold: the workspace incarnation and the
+    // Specification's binding. Other changes of the registry (a Create or Close in another
+    // checkout while agents run elsewhere, ADR 0028) do not concern it.
     assertSpecificationBinding(latest, target, workspace);
-    if (latest.revision !== registry.revision) {
-      throw new WorkspaceExecutionError(
-        'EXECUTION_CONFLICT',
-        'Workspace registry changed before execution admission.',
-      );
-    }
 
     const record: WorkspaceExecutionJournal = {
       version: 1,
@@ -156,55 +169,87 @@ export async function admitWorkspaceExecution(
       gitInstanceId: engine.context.project.gitInstanceId,
       intent: structuredClone(intent),
       workspace,
-      registryRevision: registry.revision,
-      resources: [...executionResources(engine.context)],
+      registryRevision: latest.revision,
+      resources: [...executionResources(workspace.workspaceId)],
       phase: 'admitted',
     };
     await assertSharedResourcesAvailable(engine.context, record.resources, {
       kind: 'external',
       operationId: intent.operationId,
     });
+    if (options.maxConcurrent !== undefined) {
+      await assertBelowExecutionLimit(engine, options.maxConcurrent);
+    }
+
     await publishExecutionJournal(engine.context, record);
 
     return record;
   });
 }
 
+/** Refuses (`EXECUTION_LIMIT`) while `limit` executions are running. Caller holds the control lock. */
+async function assertBelowExecutionLimit(engine: SpecFlowEngine, limit: number): Promise<void> {
+  let running = 0;
+  for await (const execution of listExecutionJournals(engine.context, true)) {
+    if (execution.phase === 'admitted' || execution.phase === 'dispatched') {
+      running += 1;
+    }
+  }
+
+  if (running >= limit) {
+    throw new WorkspaceExecutionError(
+      'EXECUTION_LIMIT',
+      `${String(running)} agents are already working in this project, its limit ` +
+        `(sessions.maxConcurrentAgents: ${String(limit)}). Start this one when another stops.`,
+    );
+  }
+}
+
+type ExecutionUpdate = (record: WorkspaceExecutionJournal) => WorkspaceExecutionJournal;
+
 async function transition(
   engine: SpecFlowEngine,
   intent: WorkspaceExecutionIntent,
   target: WorkspaceExecutionTarget,
-  update: (record: WorkspaceExecutionJournal) => WorkspaceExecutionJournal,
+  update: ExecutionUpdate,
 ): Promise<WorkspaceExecutionJournal> {
   validateExecutionIntent(intent);
   const workspace = targetWorkspace(engine, await engine.readRegistry(), target);
 
-  return withProjectControlLock(engine.context, async () => {
-    const record = await readExecutionJournal(engine.context, intent.operationId);
-    if (!record) {
-      throw new WorkspaceExecutionError(
-        'EXECUTION_RECOVERY_REQUIRED',
-        'Execution admission is missing.',
-      );
-    }
+  return withProjectControlLock(engine.context, () =>
+    transitionInSection(engine, intent, target, workspace, update),
+  );
+}
 
-    matching(record, intent, workspace);
-    const latest = await readWorkspaceRegistry(engine.context);
-    assertSameIncarnation(engine, latest, target, workspace);
-    if (latest.revision !== record.registryRevision) {
-      throw new WorkspaceExecutionError(
-        'EXECUTION_RECOVERY_REQUIRED',
-        'Registry changed while an execution claim was held.',
-      );
-    }
+/** The lock-held half of {@link transition}: the caller holds the project control lock. */
+async function transitionInSection(
+  engine: SpecFlowEngine,
+  intent: WorkspaceExecutionIntent,
+  target: WorkspaceExecutionTarget,
+  workspace: ClaimWorkspace,
+  update: ExecutionUpdate,
+): Promise<WorkspaceExecutionJournal> {
+  const record = await readExecutionJournal(engine.context, intent.operationId);
+  if (!record) {
+    throw new WorkspaceExecutionError(
+      'EXECUTION_RECOVERY_REQUIRED',
+      'Execution admission is missing.',
+    );
+  }
 
-    const result = update(record);
-    if (!isDeepStrictEqual(result, record)) {
-      await publishExecutionJournal(engine.context, result);
-    }
+  matching(record, intent, workspace);
+  const latest = await readWorkspaceRegistry(engine.context);
+  // A rebind or a new incarnation of the claimed workspace under a running agent is never accepted;
+  // other registry changes (another checkout's Create or Close) are (ADR 0028).
+  assertSameIncarnation(engine, latest, target, workspace);
+  assertSpecificationBinding(latest, target, workspace, 'EXECUTION_RECOVERY_REQUIRED');
 
-    return result;
-  });
+  const result = update(record);
+  if (!isDeepStrictEqual(result, record)) {
+    await publishExecutionJournal(engine.context, result);
+  }
+
+  return result;
 }
 
 /** Runtime must await this boundary BEFORE invoking the provider driver. */
@@ -264,6 +309,35 @@ export function settleWorkspaceExecution(
   receipt: WorkspaceExecutionReceipt,
   target: WorkspaceExecutionTarget = {},
 ) {
+  assertReceiptOf(intent, receipt);
+
+  return transition(engine, intent, target, settlementOf(receipt));
+}
+
+/**
+ * {@link settleWorkspaceExecution} inside a project control-lock section the caller already holds
+ * (the control lock is not re-entrant): the finalize section of an agent attempt publishes its step
+ * state and then settles the claim in one section (`workflow/agent/finalize`). It never takes the
+ * lock; called without it, it refuses before reading anything.
+ */
+export async function settleWorkspaceExecutionInSection(
+  engine: SpecFlowEngine,
+  intent: WorkspaceExecutionIntent,
+  receipt: WorkspaceExecutionReceipt,
+  target: WorkspaceExecutionTarget = {},
+): Promise<WorkspaceExecutionJournal> {
+  if (!holdsProjectControlLock(engine.context)) {
+    throw new Error('The lock-held settlement runs inside a project control-lock section.');
+  }
+
+  validateExecutionIntent(intent);
+  assertReceiptOf(intent, receipt);
+  const workspace = targetWorkspace(engine, await engine.readRegistry(), target);
+
+  return transitionInSection(engine, intent, target, workspace, settlementOf(receipt));
+}
+
+function assertReceiptOf(intent: WorkspaceExecutionIntent, receipt: WorkspaceExecutionReceipt) {
   validateExecutionReceipt(receipt);
   if (receipt.invocationId !== intent.operationId) {
     throw new WorkspaceExecutionError(
@@ -271,8 +345,11 @@ export function settleWorkspaceExecution(
       'Settlement belongs to another invocation.',
     );
   }
+}
 
-  return transition(engine, intent, target, (record) => {
+/** The native-result settlement: idempotent for the same receipt, never of an undispatched claim. */
+function settlementOf(receipt: WorkspaceExecutionReceipt): ExecutionUpdate {
+  return (record) => {
     const settlement = { kind: 'native-result' as const, receipt: structuredClone(receipt) };
     if (record.phase === 'settled') {
       if (!isDeepStrictEqual(record.settlement, settlement)) {
@@ -293,5 +370,5 @@ export function settleWorkspaceExecution(
     }
 
     return { ...record, phase: 'settled', settlement };
-  });
+  };
 }

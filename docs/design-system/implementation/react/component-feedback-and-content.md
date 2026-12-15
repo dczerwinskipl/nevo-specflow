@@ -82,11 +82,12 @@ a Finish dialog).
 ## Progress position mode
 
 `Progress variant="segmented"` counts completed parts out of `total`. With `position` instead of
-`completed` it shows **where a step sits** among `total` workflow steps: one segment per step, and
-it never claims progress (after a return to an earlier step the current segment moves back).
+`completed` it shows **where a step sits** among `total` workflow steps: one segment per step, by
+declared position (after a return to an earlier step the current segment moves back).
 
-- `position` is `{ state: 'current', step }` (steps before it `content-secondary` at 60 %, the
-  current one 40 px wide in `status-info`, the steps after it `surface-control`),
+- `position` is `{ state: 'current', step }` (the steps declared before it done in `status-success`,
+  as the Specification's phase bar draws them, at both sizes (owner, 2026-12-11); the current one
+  40 px wide in `status-info`, the steps after it `surface-control`),
   `{ state: 'not-started' }` (all `surface-control`, the first outlined in info),
   `{ state: 'completed' }` (all `status-success`) or `{ state: 'abandoned', step }` (the steps up to
   the abandoning one `content-muted`, the rest `surface-control`). `step` is 1-based; a step outside
@@ -185,6 +186,11 @@ cells have a minimum width (so many columns scroll instead of crushing), a quiet
 GFM column alignment; ordinary prose, inline code and bare URLs wrap; images are capped to the column.
 Products pass localized `labels` (the defaults are English).
 
+`textSize="compact"` sets the body text (paragraphs, lists, table cells, quotes) to `body-sm`, for Markdown
+embedded in a dense row whose surrounding text is small (a history entry's feedback); headings and code keep
+their sizes. Compact also spaces paragraphs, lists and quotes by 8 px instead of 12 px, so blocks never
+sit further apart than a heading from its text. The default, `document`, is for reading surfaces.
+
 ## MarkdownDocument diagrams
 
 `<MarkdownDocument diagrams />` (opt-in, default off) draws a fenced block whose language is `mermaid` as a
@@ -192,7 +198,7 @@ diagram. Mermaid is loaded with a dynamic `import()` on the first diagram, so a 
 downloads it. It runs with `securityLevel: 'strict'`, no HTML labels, `startOnLoad: false` and suppressed
 error rendering, and each drawing gets a fresh id. The `base` theme takes its colours and font from the
 design-system tokens read when the diagram is drawn (`color-scheme` decides dark mode); shapes have no
-shadows (Mermaid's drop-shadow filters are removed with CSS).
+shadows (Mermaid's filter attributes and filter declarations are removed at the generated SVG boundary).
 
 Size: a diagram opens readable first: fitted to the column but never below 10 px text (scale `10/14`, the
 labels being 14 px); a diagram that fits keeps its natural size and is never enlarged. What does not fit

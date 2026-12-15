@@ -261,7 +261,7 @@ export const MainWorkspace: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('radio', { name: 'Bieżący katalog' }));
     await expect(summary(canvas)).toHaveTextContent(
-      'Specyfikacja powstanie na gałęzi develop. Nie tworzymy nowej gałęzi ani worktree i nie przełączamy aktualnej gałęzi.',
+      'Specyfikacja powstanie w bieżącym katalogu, bez nowej gałęzi, worktree ani przełączania gałęzi.',
     );
     await expect(canvas.queryByRole('group', { name: 'Zacznij od' })).not.toBeInTheDocument();
     await expect(request(canvas)).toBe('null');
@@ -323,7 +323,7 @@ export const ExistingWorkspaceSelection: Story = {
     await userEvent.click(detached!);
     await expect(canvas.getByLabelText('Żądanie')).toHaveTextContent('null');
     await userEvent.click(platform);
-    await expect(summary(canvas)).toHaveTextContent('Specyfikacja dołączy do feature/platform.');
+    await expect(summary(canvas)).not.toHaveTextContent('Specyfikacja dołączy do');
     await expect(summary(canvas)).toHaveTextContent(
       '2 istniejące specyfikacje używają już tego środowiska pracy. Zmiany i historia Git będą wspólne.',
     );
@@ -1042,38 +1042,75 @@ export const LongNamesWrapWithoutOverflow: Story = {
 
 export const ResponsiveColumnsAndNoOverflow: Story = {
   tags: ['contract'],
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    const original = { width: window.innerWidth, height: window.innerHeight };
     const rects = () =>
       tiles(canvas).map((tile) => label(tile).getBoundingClientRect()) as [
         DOMRect,
         DOMRect,
         DOMRect,
       ];
-    for (const width of [320, 390, 600]) {
-      await expectNoOverflow(width);
-      const [a, b, c] = rects();
-      // Single stacked column below the 672 px container threshold.
-      await expect(b.top).toBeGreaterThan(a.bottom - 1);
-      await expect(c.top).toBeGreaterThan(b.bottom - 1);
-      await expect(Math.abs(a.left - c.left)).toBeLessThan(1);
-    }
+    const expectLocalDetails = async (sideBySide: boolean) => {
+      const group = canvas.getByRole('radiogroup', { name: 'Miejsce pracy' });
+      const details = summary(canvas);
+      const choices = group.getBoundingClientRect();
+      const selectedDetails = details.getBoundingClientRect();
+      // One local decision group in reading order, not two independent form streams.
+      await expect(
+        group.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      if (sideBySide) {
+        await expect(selectedDetails.left).toBeGreaterThanOrEqual(choices.right);
+        await expect(Math.abs(selectedDetails.top - choices.top)).toBeLessThan(1);
+      } else {
+        await expect(selectedDetails.top).toBeGreaterThanOrEqual(choices.bottom);
+        await expect(Math.abs(selectedDetails.left - choices.left)).toBeLessThan(1);
+      }
+    };
 
-    for (const width of [768, 884, 1024, 1440, 2560]) {
-      await expectNoOverflow(width);
-      const [a, b, c] = rects();
-      await expect(Math.abs(a.top - b.top)).toBeLessThan(1);
-      await expect(Math.abs(b.top - c.top)).toBeLessThan(1);
-      await expect(Math.abs(a.height - c.height)).toBeLessThan(1);
-    }
+    try {
+      for (const width of [320, 390, 600, 768, 884, 1024, 1440, 2560]) {
+        await expectNoOverflow(width);
+        const [a, b, c] = rects();
+        // Choices stay a vertical list. Only choice → consequence changes from below to beside.
+        await expect(b.top).toBeGreaterThan(a.bottom - 1);
+        await expect(c.top).toBeGreaterThan(b.bottom - 1);
+        await expect(Math.abs(a.left - c.left)).toBeLessThan(1);
+        await expect(Math.abs(a.width - c.width)).toBeLessThan(1);
+        await expectLocalDetails(width >= 1024);
+      }
 
-    // The wide column stops at the standard content width.
-    await settle(2560);
-    await expect(document.querySelector('form')!.getBoundingClientRect().width).toBeLessThanOrEqual(
-      1101,
-    );
-    // Controls inside the summary stay within the narrow measure.
-    await settle(1440);
-    await userEventOpen(canvas);
+      // Changing the selected mode keeps its actual configuration in that same local region.
+      for (const width of [390, 1024]) {
+        await settle(width);
+        await userEvent.click(tiles(canvas)[1]);
+        await expect(summary(canvas)).toHaveTextContent(
+          'bez nowej gałęzi, worktree ani przełączania gałęzi',
+        );
+        await expectLocalDetails(width >= 1024);
+        await userEvent.click(tiles(canvas)[2]);
+        await expect(
+          within(summary(canvas)).getByRole('combobox', { name: 'Środowisko pracy' }),
+        ).toBeVisible();
+        await expectLocalDetails(width >= 1024);
+        await userEvent.click(tiles(canvas)[0]);
+        await expect(rowValue(canvas, 'Nazwa gałęzi')).toHaveTextContent(
+          'feature/limity-platnosci',
+        );
+        await expectLocalDetails(width >= 1024);
+      }
+
+      // The wide column stops at the standard content width.
+      await settle(2560);
+      await expect(
+        document.querySelector('form')!.getBoundingClientRect().width,
+      ).toBeLessThanOrEqual(1101);
+      // Editing remains inside the local configuration column.
+      await settle(1440);
+      await userEventOpen(canvas);
+    } finally {
+      await settle(original.width, original.height);
+    }
   },
 };
 async function userEventOpen(canvas: Context['canvas']) {
@@ -1081,8 +1118,14 @@ async function userEventOpen(canvas: Context['canvas']) {
   const input = await canvas.findByRole('textbox', { name: 'Nazwa nowej gałęzi' });
   const field = input.closest('.field')!;
   const rows = row(canvas, 'Nazwa gałęzi').parentElement!;
-  // The rows and their fields keep the control width (34rem) however wide the section is.
-  await expect(rows.getBoundingClientRect().width).toBeLessThanOrEqual(545);
+  // The label, value, edit action and expanded field all stay in this section's details column.
+  const details = summary(canvas).getBoundingClientRect();
+  await expect(rows.getBoundingClientRect().width).toBeLessThanOrEqual(details.width + 1);
+  await expect(field.getBoundingClientRect().left).toBeGreaterThanOrEqual(details.left);
+  await expect(field.getBoundingClientRect().right).toBeLessThanOrEqual(details.right + 1);
+  await expect(input.getBoundingClientRect().right).toBeLessThanOrEqual(
+    field.getBoundingClientRect().right + 1,
+  );
   await expect(field.getBoundingClientRect().width).toBeLessThan(
     rows.getBoundingClientRect().width,
   );
@@ -1334,13 +1377,13 @@ export const CommitNoteOfTheCurrentFolderAndAnExistingWorkspace: Story = {
   tags: ['contract'],
   play: async ({ canvas, userEvent }) => {
     await expect(summary(canvas)).toHaveTextContent(
-      'Pliki specyfikacji zostaną zapisane w commicie na gałęzi develop.',
+      'Pliki specyfikacji trafią w commicie na tę gałąź.',
     );
     await userEvent.click(label(tiles(canvas)[2]));
     await userEvent.click(canvas.getByRole('combobox', { name: 'Środowisko pracy' }));
     await userEvent.click(await within(document.body).findByRole('option', { name: /platform/ }));
     await expect(summary(canvas)).toHaveTextContent(
-      'Pliki specyfikacji zostaną zapisane w commicie na gałęzi feature/platform.',
+      'Pliki specyfikacji trafią w commicie na tę gałąź.',
     );
   },
 };

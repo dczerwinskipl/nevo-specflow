@@ -23,17 +23,21 @@ related:
 
 After every finish or return, `resolveContinuation` (a pure function) decides one of:
 
-- `continue {step, launch}`, where `launch` is `{archetype, provider, model, effort?, session: fresh |
-reuse(sessionId)}`;
+- `continue {step, launch}`, where `launch` is `{archetype, provider, model, effort?, session: {kind:
+fresh} | {kind: reuse, sessionId}}`;
 - `attention {step, reason, …}`;
 - `none` (the run is terminal, waiting for Tasks, or the Task is not `ready` after its finish:
   `on-hold`).
 
 How a launch is resolved:
 
-- **`session: reuse`.** The provider is the provider of the finishing Session, taken from trusted
-  executor context. The model is the archetype's model for that provider.
-- **`session: fresh`.** The provider is the archetype's `preferredProvider`, with its model.
+- **The group's Session** (`sessionChoices`, ADR 0030): once an agent attempt of a step of the next
+  step's `sessionGroup` started in the run, the launch continues the latest such attempt's Session,
+  with the provider and model that attempt recorded. When the archetype's `sessionPolicy` refuses
+  it, or the archetype does not list its provider, nothing continues on its own and nothing falls
+  back to a fresh Session.
+- **A new Session** otherwise (no group, or no agent attempt in it yet): the archetype's
+  `preferredProvider`, with its model.
 
 Only an `auto` transition whose launch resolves gives `continue`. Otherwise the result is attention.
 An unresolved launch is reported under its own reason (`model-missing`, …) only when an agent
@@ -47,10 +51,19 @@ off) agent configuration is not the owner's problem, so it is `owner-action` wit
 | `human-step`          | The next step is done by a person.                                            |
 | `model-missing`       | The provider to use has no model in the archetype.                            |
 | `provider-not-chosen` | A fresh Session is needed and the archetype has no preferred provider.        |
-| `session-unavailable` | The transition reuses the Session, but the finishing agent reported none.     |
+| `session-unavailable` | The group's Session cannot be continued by the step's archetype (ADR 0030).   |
 | `archetype-missing`   | The step's archetype is not defined, or its file is invalid.                  |
 | `tasks-stuck`         | The Specification waits, but no open Task can progress without the owner.     |
 | `task-escalated`      | Tasks escalated, no declared transition (`taskIds`). Wins over `tasks-stuck`. |
+
+The archetype's provider and model are a suggestion for a person and the decision for automatic
+continuation. `provider-not-chosen` (no preferred provider) and `model-missing` for a fresh Session
+whose provider the archetype lists without a model ("model not chosen yet") never continue on their
+own, but they do not stop a person from starting the agent: the decision carries `unassigned`, the
+fresh launch with what the archetype leaves empty (`provider` and `model`, or only `model`), and the
+step's agent option is `available` with `modelRequired: true` (and `providerRequired: true` without
+a provider), so the owner chooses them for that start. The attention item says so. A `fresh` archetype
+always gets a new Session.
 
 `tasks-stuck` always names the Tasks to resolve (`taskIds`, with `blocking: [{taskId, cause}]`,
 `blockingTasks` in `tasks/tasks.ts`): each draft, each Task on hold, each broken Task, and each
@@ -65,17 +78,19 @@ returns its `ContinuationDecision`.
 **Attention items.** Besides the continuation reasons, an attention item (`AttentionItem`,
 `attention/model.ts`) can come from the state of a subject:
 
-| Reason                     | When                                                                                               |
-| -------------------------- | -------------------------------------------------------------------------------------------------- |
-| `task-broken`              | A broken Task (see "The Task set").                                                                |
-| `definition-changed`       | A run that has not ended (a Task's only while `ready`) is pinned to a missing or changed workflow. |
-| `on-hold-blocking`         | A Task on hold (not escalated) that an open Task waits on, or that keeps the step from finishing.  |
-| `task-escalated` (Task)    | An escalated Task that no Specification item names nor work step decides (see "Held Tasks").       |
-| `context-unresolved`       | An approved Task that has not started has a required entry that is stale.                          |
-| `dependency-unsatisfiable` | It depends on a Task that was cancelled, ended otherwise or is broken.                             |
-| `type-not-allowed`         | Its task type is not allowed by the effective policy any more.                                     |
-| `definition-missing`       | Its task type or that type's workflow is not defined.                                              |
-| `entry-gate-unsatisfied`   | An entry gate of its first step does not hold, and no dependency it waits for can still complete.  |
+| Reason                     | When                                                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `task-broken`              | A broken Task (see "The Task set").                                                                                                      |
+| `definition-changed`       | A run that has not ended (a Task's only while `ready`) is pinned to a missing or changed workflow.                                       |
+| `on-hold-blocking`         | A Task on hold (not escalated) that an open Task waits on, or that keeps the step from finishing.                                        |
+| `task-escalated` (Task)    | An escalated Task that no Specification item names nor work step decides (see "Held Tasks").                                             |
+| `context-unresolved`       | An approved Task that has not started has a required entry that is stale.                                                                |
+| `dependency-unsatisfiable` | It depends on a Task that was cancelled, ended otherwise or is broken.                                                                   |
+| `type-not-allowed`         | Its task type is not allowed by the effective policy any more.                                                                           |
+| `definition-missing`       | Its task type or that type's workflow is not defined.                                                                                    |
+| `entry-gate-unsatisfied`   | An entry gate of its first step does not hold, and no dependency it waits for can still complete.                                        |
+| `decision-required`        | A decision request of the Specification waits for the owner (ADR 0034); `notes` names them.                                              |
+| `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and no Specification agent step will carry it out (`decisions.executor` is `none`). |
 
 Every item carries the required `actor` (`owner`: neither the steps nor the gates the Engine
 derives items from name another actor; `agent` is reserved), the primary `action` it offers and an
@@ -124,6 +139,20 @@ then `tasks-stuck` names it again.
 
 Each of these items offers `resume-task` (`on-hold → ready`) and `cancel-task` as the alternative.
 The surfaces render the item; they never decide from the status whether a hold is attention.
+
+**Decision items (#328 S2).** A Specification has at most one decision item, besides its own
+workflow item (the one exception to one item per subject): `decision-required` while any decision
+request waits for the owner (action `open-decision`; `return-to-step` as its alternative when the run
+has a legal return), else `decision-unexecuted` when a decision is in force and no step will carry it
+out (action `carry-out-decision`: a Specification Session), also while the step the run is at waits
+for its result's confirmation or a person works on it (`decisions.executor.held`). Both carry `notes` (`noteId`, `title`,
+waiting-for-the-owner first, oldest first); the workspace item is `specification-decision`, titled by
+the first request. A decision in force that a step will carry out raises nothing. They are excluded
+from the subject's own `attention` in the action projection. Placement: a Needs you row that does not
+hide the Next row (`isDecisionAttentionCode`); a Specifications list row leads with a blocking item
+before it. Nothing is derived once the run ended. While decision requests are open, a wait that would
+settle to `completed` is not `wait-ready-to-settle` (it stays in place; see
+[workflow-tasks](workflow-tasks.md#decision-requests-and-the-completion-guard)).
 
 **Attention is derived, never stored.** `inspectExecution` computes the attention items
 (`deriveAttention` in `operations/attention.ts`) from the canonical runs, the pinned definitions and

@@ -112,6 +112,25 @@ export function codexLimitWindows(value: unknown): TelemetryLimitWindow[] {
   return windows;
 }
 
+/**
+ * Native `account/rateLimits/updated`: a sparse rolling update of one bucket, named by its
+ * `limitId` (the key of `rateLimitsByLimitId` in the read). A window it omits is unchanged, not
+ * cleared, so its windows update only themselves. An update without a bucket identity or with an
+ * invalid window cannot be attributed and yields no windows; it never fails the Turn.
+ */
+export function codexLimitUpdate(params: unknown): TelemetryLimitWindow[] {
+  try {
+    const snapshot = rpcObject(rpcObject(params).rateLimits);
+    if (typeof snapshot.limitId !== 'string' || !snapshot.limitId) {
+      return [];
+    }
+
+    return codexLimitWindows({ rateLimitsByLimitId: { [snapshot.limitId]: snapshot } });
+  } catch {
+    return [];
+  }
+}
+
 /** Separate bounded app-server account read. Never creates or resumes a thread. */
 export async function readCodexLimits(
   options: Awaited<ReturnType<typeof inspectCodexInstallation>> & {

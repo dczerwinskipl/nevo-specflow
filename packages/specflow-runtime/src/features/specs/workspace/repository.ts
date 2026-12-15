@@ -1,4 +1,12 @@
-import type { WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
+import type {
+  AgentUnavailableCause,
+  AgentUnavailableReason,
+} from '@nevo/specflow-contracts/workflow';
+import type {
+  ActiveWork,
+  RecentResults,
+  WorkspaceAttention,
+} from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
 import type { RequestAuthorization } from '../../auth';
 import type { SessionScopeIdentity } from '../../sessions';
@@ -10,7 +18,10 @@ import type { WorkspaceActivityInput, WorkspaceSessionStart } from './activity';
  */
 export type SourceSection<T> =
   | { readonly state: 'available'; readonly data: T }
-  | { readonly state: 'unavailable'; readonly reason: 'not_implemented' | 'source_unavailable' };
+  | {
+      readonly state: 'unavailable';
+      readonly reason: 'not_implemented' | 'source_unavailable' | 'source_busy' | 'source_recovery';
+    };
 
 export interface WorkspaceTaskRecord {
   readonly id: string;
@@ -33,7 +44,10 @@ export interface WorkspaceSessionRecord {
   readonly providerTitle?: string;
   readonly modelId?: string;
   readonly modelTitle?: string;
+  readonly effort?: string;
   readonly updatedAt: string;
+  /** The last meaningful activity; the section is ordered by it. */
+  readonly lastActivityAt: string;
 }
 export interface WorkspaceAttentionRecord {
   readonly id: string;
@@ -56,12 +70,15 @@ export interface WorkspaceActivityRecord {
   readonly occurredAt: string;
   readonly kind: 'task' | 'session' | 'doc' | 'info';
   /** A known Runtime event that clients localize; `title`/`description` are English fallbacks. */
-  readonly event?: 'specification_created' | 'session_started';
+  readonly event?: 'specification_created' | 'session_started' | 'first_step_not_started';
   readonly title: string;
   readonly description: string;
   readonly targetId?: string;
   /** Mandatory when a generic event contains Session-owned information. */
   readonly relatedSessionId?: string;
+  /** `first_step_not_started`: the agent option's reason and cause, when the refusal names one. */
+  readonly agentReason?: AgentUnavailableReason;
+  readonly agentCause?: AgentUnavailableCause;
 }
 export interface WorkspaceReadModel {
   readonly revision: string;
@@ -95,6 +112,10 @@ export interface WorkspaceReadModel {
       readonly onHold?: number;
       readonly attention: WorkspaceAttentionRecord[];
       readonly overview: TaskOverview;
+      /** The Tasks' active works (see the contract); ordered by the workspace composition. */
+      readonly activeWorks: ActiveWork[];
+      /** The newest completed results (see the contract), from the same reading. */
+      readonly recentResults: RecentResults;
     }>;
     readonly documents: SourceSection<{
       readonly items: {

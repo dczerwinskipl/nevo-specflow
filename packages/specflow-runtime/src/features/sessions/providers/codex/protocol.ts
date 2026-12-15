@@ -383,6 +383,9 @@ export function createCodexProtocol(
         active.delete(id);
         if (kind === 'contextCompaction') {
           contextEpoch = randomUUID();
+          // The thread was compacted: the brief sections SpecFlow delivered are no longer in it
+          // verbatim, so the next Turn gets the full brief.
+          await emit({ kind: 'context-compacted' });
         }
 
         if (kind === 'agentMessage') {

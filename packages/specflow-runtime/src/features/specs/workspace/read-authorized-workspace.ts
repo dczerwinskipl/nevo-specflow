@@ -54,6 +54,14 @@ export async function readAuthorizedWorkspace(
     }
   }
 
+  if (sections.tasks.state === 'available') {
+    for (const work of sections.tasks.data.activeWorks) {
+      if (work.sessionId) {
+        ids.add(work.sessionId);
+      }
+    }
+  }
+
   if (sections.sessions.state === 'available') {
     for (const session of sections.sessions.data.items) {
       ids.add(session.id);

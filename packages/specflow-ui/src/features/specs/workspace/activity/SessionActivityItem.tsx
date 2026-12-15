@@ -15,13 +15,18 @@ export function SessionActivityItem({ event, active, onOpenSession }: SessionAct
     <button
       type="button"
       onClick={() => onOpenSession(event.targetId)}
-      className="text-left text-content-primary hover:text-content-link hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring [overflow-wrap:anywhere]"
+      // Whole words, two lines at most (the full title is the tooltip and the accessible name):
+      // never a word broken mid-way (dogfood 4b: "SpecificationCreatio n" over five lines).
+      className="line-clamp-2 text-left break-words text-content-primary hover:text-content-link hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+      title={event.title}
       aria-label={t('specification.openSessionAria', { title: event.title })}
     >
       {event.title}
     </button>
   ) : (
-    <span className="[overflow-wrap:anywhere]">{event.title}</span>
+    <span className="line-clamp-2 break-words" title={event.title}>
+      {event.title}
+    </span>
   );
 
   return (

@@ -1,0 +1,95 @@
+import type { FastifyRequest } from 'fastify';
+import {
+  SessionLimits,
+  type AgentStepOrigin,
+  type SessionStepAttempt,
+} from '@nevo/specflow-contracts/sessions';
+import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
+
+import { specScope } from '../../specs';
+import type { SessionScopeIdentity } from '../scope';
+
+/**
+ * The agent step attempt each agent step execution Session of a Specification was made for, by
+ * Session id (the agent-execution feature reads it from the committed attempt records).
+ */
+export type AgentStepOrigins = (specId: string) => Promise<ReadonlyMap<string, AgentStepOrigin>>;
+
+/** The `agentStep` of one Session read, bound to the request's caller. */
+export type AgentStepOf = (
+  request: FastifyRequest,
+  identity: SessionScopeIdentity,
+) => Promise<AgentStepOrigin | undefined>;
+
+/**
+ * The agent step attempts that worked in one Session of a Specification, oldest first, each with
+ * the Turn that finished it (the agent-execution feature derives them from the attempt records).
+ */
+export type SessionStepAttempts = (
+  specId: string,
+  sessionId: string,
+) => Promise<readonly SessionStepAttempt[]>;
+
+/** The `stepAttempts` of one Session read, bound to the request's caller. */
+export type StepAttemptsOf = (
+  request: FastifyRequest,
+  identity: SessionScopeIdentity,
+) => Promise<SessionStepAttempt[] | undefined>;
+
+/** The Specification of a Session, when the caller may view it (its step titles are its own). */
+function viewableSpecification(
+  request: FastifyRequest,
+  identity: SessionScopeIdentity,
+): string | undefined {
+  const specId = identity.specId;
+
+  return specId !== undefined &&
+    request.authz.can({
+      resource: SpecCapabilities,
+      capability: SpecCapabilities.capabilities.View,
+      scope: specScope(identity.projectId, specId),
+    })
+    ? specId
+    : undefined;
+}
+
+/**
+ * The `agentStep` of a Session for its reader: only a Session of a Specification, only to a caller
+ * who may view that Specification (the step and Task titles are the Specification's). It is
+ * presentational: an origin that cannot be read is left out, never a failed read.
+ */
+export function agentStepReader(origins: AgentStepOrigins | undefined): AgentStepOf {
+  return async (request, identity) => {
+    const specId = viewableSpecification(request, identity);
+    if (!origins || specId === undefined) {
+      return undefined;
+    }
+
+    try {
+      return (await origins(specId)).get(identity.sessionId);
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+/**
+ * The `stepAttempts` of a Session for its reader, to the same callers as `agentStep` (only a
+ * Session that has one): presentational, left out when they cannot be read.
+ */
+export function stepAttemptsReader(attempts: SessionStepAttempts | undefined): StepAttemptsOf {
+  return async (request, identity) => {
+    const specId = viewableSpecification(request, identity);
+    if (!attempts || specId === undefined) {
+      return undefined;
+    }
+
+    try {
+      const found = await attempts(specId, identity.sessionId);
+
+      return found.length > 0 ? found.slice(-SessionLimits.stepAttempts) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+}

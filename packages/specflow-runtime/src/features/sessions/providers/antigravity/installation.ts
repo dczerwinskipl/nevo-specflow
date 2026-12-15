@@ -119,8 +119,17 @@ async function outsideWorkspace(workspace: string, target: string) {
 }
 
 export async function inspectAntigravityInstallation(
-  /** `executable` is the one executable discovery resolved and verified (`antigravityExecutable`). */
-  options: { workspace: string; homeRoot: string; executable: string; signal: AbortSignal },
+  /**
+   * `executable` is the one executable discovery resolved and verified (`antigravityExecutable`);
+   * `version` is the version that executable reported, carried with the installation it describes.
+   */
+  options: {
+    workspace: string;
+    homeRoot: string;
+    executable: string;
+    version?: string;
+    signal: AbortSignal;
+  },
   dependencies: {
     account?: typeof inspectAntigravityAccount;
     platform?: string;
@@ -174,6 +183,7 @@ export async function inspectAntigravityInstallation(
 
   const account = await (dependencies.account ?? inspectAntigravityAccount)({
     signal: options.signal,
+    ...(options.version !== undefined ? { version: options.version } : {}),
   });
   const sha256 = hash.digest('hex');
   const fingerprint = createHash('sha256')
@@ -191,6 +201,7 @@ export async function inspectAntigravityInstallation(
   return {
     ...account,
     executable,
+    ...(options.version !== undefined ? { version: options.version } : {}),
     sha256,
     fingerprint,
     platform,
@@ -324,7 +335,10 @@ export async function prepareAntigravityProfile(
   await json(join(cli, 'settings.json'), {
     toolPermission: 'proceed-in-sandbox',
     allowNonWorkspaceAccess: false,
-    enableTerminalSandbox: true,
+    // Every command requires an explicit one-shot host approval (no sandbox confinement is
+    // promised); Windows AppContainer terminal sandboxing fails with STATUS_DLL_INIT_FAILED
+    // (-1073741502) under SpecFlow's private USERPROFILE/TEMP directories.
+    enableTerminalSandbox: false,
     useG1Credits: false,
     permissions: {
       allow: [

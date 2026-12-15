@@ -23,8 +23,11 @@ import { associationContext } from '../../associations/associationContext';
 import { sessionAssociationKeys } from '../../associations/queries';
 import type {
   ProviderCatalogueContext,
+  ProviderLimits,
   SessionAssociationRead,
 } from '@nevo/specflow-contracts/sessions';
+
+const noLimits: ProviderLimits = { items: [] };
 import {
   forgetStartedSessions,
   rememberStartedSession,
@@ -210,13 +213,14 @@ export function StartedSessionPreview(props: {
 /** The provider catalogue reads of the current story, with what each asked for. */
 export const catalogueReads: ProviderCatalogueContext[] = [];
 
-function managedApi(providers: ProviderDescriptor[]): ManagedSessionsApi {
+function managedApi(providers: ProviderDescriptor[], limits: ProviderLimits): ManagedSessionsApi {
   return {
     providers: (context: ProviderCatalogueContext) => {
       catalogueReads.push(context);
 
       return Promise.resolve({ items: providers });
     },
+    providerLimits: () => Promise.resolve(limits),
   } as unknown as ManagedSessionsApi;
 }
 
@@ -241,10 +245,13 @@ function associationsApi(outcome: 'ok' | 'failed' | 'never'): SessionAssociation
  */
 export function ManagedStartPreview({
   providers = managedProviders,
+  limits = noLimits,
   outcome = 'ok',
   defaults,
 }: {
   providers?: ProviderDescriptor[];
+  /** The providers' account limits the agent tiles read (none by default). */
+  limits?: ProviderLimits;
   outcome?: 'ok' | 'failed' | 'never';
   defaults?: SessionStartDefaults;
 }) {
@@ -278,6 +285,7 @@ export function ManagedStartPreview({
       <ManagedStartScreen
         owner={owner}
         providers={providers}
+        limits={limits}
         outcome={outcome}
         defaults={defaults}
         onOpenSession={setOpened}
@@ -289,17 +297,19 @@ export function ManagedStartPreview({
 function ManagedStartScreen({
   owner,
   providers,
+  limits,
   outcome,
   defaults,
   onOpenSession,
 }: {
   owner: string;
   providers: ProviderDescriptor[];
+  limits: ProviderLimits;
   outcome: 'ok' | 'failed' | 'never';
   defaults?: SessionStartDefaults;
   onOpenSession: (sessionId: string) => void;
 }) {
-  const api = useMemo(() => managedApi(providers), [providers]);
+  const api = useMemo(() => managedApi(providers, limits), [providers, limits]);
   const associations = useMemo(() => associationsApi(outcome), [outcome]);
   const source = useManagedStartSource(owner, api, associations, storyPinned);
 

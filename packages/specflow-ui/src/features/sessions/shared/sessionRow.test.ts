@@ -41,20 +41,37 @@ describe('Session row facts', () => {
     });
   });
 
-  it('orders age, agent and Tasks, omitting every absent fact', () => {
-    const updatedAt = '2026-11-08T11:55:00.000Z';
-    const facts = sessionRowFacts({ updatedAt, agent: claude, taskCount: 3 }, pl, now, 'pl');
-    expect(facts.map((fact) => (typeof fact === 'string' ? fact : fact.text))).toEqual([
-      '5 minut temu',
-      'Opus 4.1',
-      '3 zadania',
-    ]);
-    expect(facts[2]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
-    expect(sessionRowFacts({ updatedAt, agent: claude, taskCount: 0 }, pl, now, 'pl')).toHaveLength(
-      2,
+  it('orders what it works on, the agent and the age, omitting every absent fact', () => {
+    const lastActivityAt = '2026-11-08T11:55:00.000Z';
+    const text = (facts: ReturnType<typeof sessionRowFacts>) =>
+      facts.map((fact) => (typeof fact === 'string' ? fact : fact.text));
+    expect(
+      text(sessionRowFacts({ lastActivityAt, agent: claude, kind: 'Zadanie' }, pl, now, 'pl')),
+    ).toEqual(['Zadanie', 'Opus 4.1', '5 minut temu']);
+    // Several Tasks: how many, with the association for assistive technology.
+    const several = sessionRowFacts(
+      { lastActivityAt, agent: claude, kind: 'Zadanie', taskCount: 3 },
+      pl,
+      now,
+      'pl',
     );
-    expect(sessionRowFacts({ agent: undefined, taskCount: 1 }, pl, now, 'pl')).toEqual([
-      { text: '1 zadanie', accessibleText: 'Powiązana z 1 zadaniem' },
+    expect(text(several)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
+    expect(several[0]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
+    // A Task's own screen implies the Task: a Session of just this Task gives the agent and the age.
+    expect(
+      text(sessionRowFacts({ lastActivityAt, agent: claude, taskCount: 1 }, pl, now, 'pl')),
+    ).toEqual(['Opus 4.1', '5 minut temu']);
+    // One linked to several Tasks still says how many there, with its accessible text.
+    const ownSeveral = sessionRowFacts(
+      { lastActivityAt, agent: claude, taskCount: 3 },
+      pl,
+      now,
+      'pl',
+    );
+    expect(text(ownSeveral)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
+    expect(ownSeveral[0]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
+    expect(sessionRowFacts({ agent: undefined, kind: 'Doraźna' }, pl, now, 'pl')).toEqual([
+      'Doraźna',
     ]);
   });
 });
@@ -77,7 +94,7 @@ describe('Session row status', () => {
       textClassName: 'text-content-muted',
     });
     expect(sessionRowStatus('unavailable', claude, pl)).toEqual({
-      text: 'Stan sesji nieznany',
+      text: 'SpecFlow nie potwierdził, że Claude może ją prowadzić; otwórz sesję, aby to sprawdzić',
       textClassName: 'text-content-muted',
     });
   });

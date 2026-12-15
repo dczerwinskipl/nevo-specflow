@@ -1,4 +1,4 @@
-import type { DocumentGate, ExitGate, WorkStep } from '../definitions/model';
+import type { DocumentGate, EntryGate, ExitGate, NotesGate, WorkStep } from '../definitions/model';
 import type { WorkflowSubject } from '../state/model';
 
 /**
@@ -13,6 +13,12 @@ export type GateScopeRef =
   | { readonly kind: 'specification'; readonly specId: string }
   | { readonly kind: 'task'; readonly specId: string; readonly taskId: string };
 
+/**
+ * Where a gate looks: one registry ({@link GateScopeRef}), or (`drafts`) the registry of each draft
+ * Task the producing step owns, judged one by one ({@link evaluateDraftsGate}).
+ */
+export type GateStatusScope = GateScopeRef | { readonly kind: 'drafts'; readonly specId: string };
+
 /** One registered document of the looked-up type, as a read found it. */
 export interface GateDocument {
   readonly id: string;
@@ -22,6 +28,11 @@ export interface GateDocument {
   readonly text?: string;
   /** The file exists but could not be read: it never satisfies a gate (fail closed). */
   readonly unreadable?: true;
+  /**
+   * The file holds only the initial content the Engine wrote (content state `baseline`,
+   * `specs/documents/content-state.ts`). Read only for a file that could be read.
+   */
+  readonly baseline?: true;
 }
 
 export const GATE_UNSATISFIED_REASONS = [
@@ -33,11 +44,19 @@ export const GATE_UNSATISFIED_REASONS = [
   'sections-missing',
   /** The only documents of the type with a file could not be read. */
   'unreadable',
+  /**
+   * `content: non-baseline`: no document of the type meets every condition; one has every required
+   * section but still holds only its initial content.
+   */
+  'content-baseline',
 ] as const;
 export type GateUnsatisfiedReason = (typeof GATE_UNSATISFIED_REASONS)[number];
 
-/** A gate as an inspection or a refusal reports it. */
-export interface GateStatus {
+/** A gate as an inspection or a refusal reports it, by its type. */
+export type GateStatus = DocumentGateStatus | NotesGateStatus;
+
+/** A `document` gate as an inspection or a refusal reports it. */
+export interface DocumentGateStatus {
   readonly id: string;
   readonly type: 'document';
   /** Display text: the gate's `label`, else a description derived from it. */
@@ -47,34 +66,110 @@ export interface GateStatus {
   readonly documentType: string;
   /** The section headings the document needs, in declared order (may be empty). */
   readonly requiredSections: readonly string[];
-  readonly scope: GateScopeRef;
+  /** `non-baseline`: the document that satisfies the gate must be past its initial content. */
+  readonly content?: 'non-baseline';
+  readonly scope: GateStatusScope;
   readonly status: 'satisfied' | 'unsatisfied';
   /**
    * Satisfied: the document that satisfies it; `sections-missing`: the closest document;
-   * `unreadable`: the first document that could not be read.
+   * `unreadable`: the first document that could not be read; `content-baseline`: the first document
+   * with every required section still at its initial content. Never set on a `drafts` gate (each draft names its own).
    */
   readonly documentId?: string;
+  /** A `drafts` gate: the reason of its first failing draft. */
   readonly reason?: GateUnsatisfiedReason;
   /** `sections-missing`: the required sections the closest document lacks, in declared order. */
   readonly missingSections?: readonly string[];
+  /** An unsatisfied `drafts` gate: every draft Task that fails it, in the order judged. */
+  readonly drafts?: readonly GateDraftStatus[];
 }
 
-/** Where a gate of a step of the subject's run looks. */
+/** One open note an unsatisfied `notes` gate names. */
+export interface GateNote {
+  readonly noteId: string;
+  readonly kind: 'issue' | 'idea';
+  readonly title: string;
+  /** The effective target Task; absent: the whole Specification. */
+  readonly taskId?: string;
+  /** The note falls back to the Specification from its removed, cancelled or finished Task. */
+  readonly fallback?: {
+    readonly reason: 'task-removed' | 'task-cancelled' | 'task-finished';
+    readonly taskId: string;
+    readonly taskTitle?: string;
+  };
+}
+
+/** A `notes` gate as an inspection or a refusal reports it (`./notes.ts`). */
+export interface NotesGateStatus {
+  readonly id: string;
+  readonly type: 'notes';
+  readonly label: string;
+  readonly labelDeclared: boolean;
+  readonly noteScope: NotesGate['scope'];
+  readonly scope: { readonly kind: 'specification'; readonly specId: string };
+  readonly status: 'satisfied' | 'unsatisfied';
+  /** Unsatisfied: how many open notes are in its scope. */
+  readonly openCount?: number;
+  /** Unsatisfied: the oldest of them (`GATE_NOTES_LISTED` at most). */
+  readonly notes?: readonly GateNote[];
+}
+
+/** One draft Task an unsatisfied `drafts` gate refuses: the gate as judged on that Task alone. */
+export interface GateDraftStatus {
+  readonly taskId: string;
+  /** The Task's title in the judged state (for display). */
+  readonly title: string;
+  readonly documentId?: string;
+  readonly reason: GateUnsatisfiedReason;
+  readonly missingSections?: readonly string[];
+}
+
+/**
+ * Where a gate of a step of the subject's run looks: one registry; a `drafts` gate looks at each
+ * draft of the step instead ({@link evaluateDraftsGate}), so it has none.
+ */
 export function gateScope(subject: WorkflowSubject, gate: DocumentGate): GateScopeRef {
   return subject.kind === 'task' && gate.scope === 'subject'
     ? { kind: 'task', specId: subject.specId, taskId: subject.taskId }
     : { kind: 'specification', specId: subject.specId };
 }
 
-function labelOf(gate: DocumentGate): string {
+/** A gate's display text: its declared `label`, else a description derived from it. */
+export function labelOf(gate: EntryGate): string {
   if (gate.label !== undefined) {
     return gate.label;
   }
 
+  if (gate.type === 'notes') {
+    return gate.scope === 'all'
+      ? 'No agent note of the Specification is open'
+      : 'No agent note about the whole Specification is open';
+  }
+
   const sections =
     gate.requiredSections.length > 0 ? ` with ${gate.requiredSections.join(', ')}` : '';
+  const content =
+    gate.content === 'non-baseline' ? ', written or its initial content accepted' : '';
+  const subject =
+    gate.scope === 'drafts'
+      ? `Each draft Task has a "${gate.documentType}" document`
+      : `A "${gate.documentType}" document`;
 
-  return `A "${gate.documentType}" document${sections}`;
+  return `${subject}${sections}${content}`;
+}
+
+/** The facts every status of `gate` repeats. */
+function statusBase(gate: DocumentGate, scope: GateStatusScope) {
+  return {
+    id: gate.id,
+    type: gate.type,
+    label: labelOf(gate),
+    labelDeclared: gate.label !== undefined,
+    documentType: gate.documentType,
+    requiredSections: [...gate.requiredSections],
+    ...(gate.content !== undefined ? { content: gate.content } : {}),
+    scope,
+  };
 }
 
 /** A code fence line: its marker and what follows it (the info string of an opening fence). */
@@ -151,24 +246,21 @@ export function markdownHeadings(text: string): ReadonlySet<string> {
 
 /**
  * A `document` gate over the documents of its type the scope registers (registry order): satisfied
- * by the first readable document with a file that has every required section as a heading.
- * Otherwise the reason is the furthest any document got (`sections-missing` naming the document that
- * lacks the fewest sections, the first of equals; then `unreadable`; then `file-missing`).
+ * by the first readable document with a file that meets every declared condition together: it has
+ * every required section as a heading and, with `content: non-baseline`, it is past its initial
+ * content (not `baseline`). One document is enough; conditions are never met by different
+ * documents. Otherwise the reason is the furthest any document got: `content-baseline` (a document
+ * with every section, still at its initial content; the first such), then `sections-missing`
+ * (naming the document that lacks the fewest sections, the first of equals), then `unreadable`,
+ * then `file-missing`.
  */
 export function evaluateDocumentGate(
   gate: DocumentGate,
   scope: GateScopeRef,
   documents: readonly GateDocument[],
-): GateStatus {
-  const base = {
-    id: gate.id,
-    type: gate.type,
-    label: labelOf(gate),
-    labelDeclared: gate.label !== undefined,
-    documentType: gate.documentType,
-    requiredSections: [...gate.requiredSections],
-    scope,
-  };
+): DocumentGateStatus {
+  const base = statusBase(gate, scope);
+  let initial: string | undefined;
   let closest: { readonly id: string; readonly missing: readonly string[] } | undefined;
   let unreadable: string | undefined;
   for (const document of documents) {
@@ -185,12 +277,21 @@ export function evaluateDocumentGate(
       document.text === undefined ? new Set<string>() : markdownHeadings(document.text);
     const missing = gate.requiredSections.filter((section) => !headings.has(normalized(section)));
     if (missing.length === 0) {
-      return { ...base, status: 'satisfied', documentId: document.id };
+      if (gate.content !== 'non-baseline' || document.baseline !== true) {
+        return { ...base, status: 'satisfied', documentId: document.id };
+      }
+
+      initial ??= document.id;
+      continue;
     }
 
     if (closest === undefined || missing.length < closest.missing.length) {
       closest = { id: document.id, missing };
     }
+  }
+
+  if (initial !== undefined) {
+    return { ...base, status: 'unsatisfied', reason: 'content-baseline', documentId: initial };
   }
 
   if (closest) {
@@ -214,6 +315,49 @@ export function evaluateDocumentGate(
   };
 }
 
+/** One draft Task a `drafts` gate judges, with the documents of the gate's type it registers. */
+export interface GateDraftDocuments {
+  readonly taskId: string;
+  readonly title: string;
+  readonly documents: readonly GateDocument[];
+}
+
+/**
+ * A `drafts` gate: the same gate judged on each draft Task alone ({@link evaluateDocumentGate} in
+ * the Task's scope). Satisfied when every draft satisfies it, so also when there is none; otherwise
+ * it names every failing draft (`drafts`) and takes the first one's reason.
+ */
+export function evaluateDraftsGate(
+  gate: DocumentGate,
+  specId: string,
+  drafts: readonly GateDraftDocuments[],
+): DocumentGateStatus {
+  const base = statusBase(gate, { kind: 'drafts', specId });
+  const failing: GateDraftStatus[] = [];
+  for (const draft of drafts) {
+    const judged = evaluateDocumentGate(
+      gate,
+      { kind: 'task', specId, taskId: draft.taskId },
+      draft.documents,
+    );
+    if (judged.status === 'unsatisfied') {
+      failing.push({
+        taskId: draft.taskId,
+        title: draft.title,
+        reason: judged.reason!,
+        ...(judged.documentId !== undefined ? { documentId: judged.documentId } : {}),
+        ...(judged.missingSections !== undefined
+          ? { missingSections: judged.missingSections }
+          : {}),
+      });
+    }
+  }
+
+  return failing.length === 0
+    ? { ...base, status: 'satisfied' }
+    : { ...base, status: 'unsatisfied', reason: failing[0]!.reason, drafts: failing };
+}
+
 /** The exit gates of a step that apply to finishing it with a transition of this result. */
 export function exitGatesFor(step: WorkStep, result: string | undefined): readonly ExitGate[] {
   return (step.annotations.exitGates ?? []).filter(
@@ -221,6 +365,6 @@ export function exitGatesFor(step: WorkStep, result: string | undefined): readon
   );
 }
 
-export function entryGatesOf(step: WorkStep): readonly DocumentGate[] {
+export function entryGatesOf(step: WorkStep): readonly EntryGate[] {
   return step.annotations.entryGates ?? [];
 }

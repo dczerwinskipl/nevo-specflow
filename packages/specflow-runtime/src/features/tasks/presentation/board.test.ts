@@ -124,10 +124,12 @@ describe('the default dashboard grouping', () => {
       done: ['done-1'],
       cancelled: ['gone-1'],
     });
+    // Only Done starts collapsed (owner, 2026-12-02).
     expect(list.groups.find((group) => group.id === 'cancelled')).toMatchObject({
       summary: 'compact',
-      collapsed: true,
+      collapsed: false,
     });
+    expect(list.groups.find((group) => group.id === 'done')).toMatchObject({ collapsed: true });
     const row = list.groups.flatMap((group) => group.tasks).find((task) => task.id === 't-07');
     expect(row).toMatchObject({
       status: { id: 'blocked', label: 'Cannot start', lifecycle: 'blocked' },
@@ -180,6 +182,54 @@ describe('the default dashboard grouping', () => {
 });
 
 describe('the Overview tasks section', () => {
+  it("lists the owner's own attempt of an In progress Task as active work (#252)", () => {
+    const { reading } = scenario();
+    const tasks = reading.inspection.tasks.map((entry) =>
+      entry.record.taskId === 'build'
+        ? {
+            ...entry,
+            record: {
+              ...entry.record,
+              run: {
+                workflow: { id: 'implementation', version: '1' },
+                position: { state: 'active', step: 'implement', attempt: 1 },
+                attempts: [
+                  {
+                    step: 'implement',
+                    attempt: 1,
+                    sequence: 1,
+                    startedAt: '2026-12-01T10:00:00.000Z',
+                    actor: { class: 'human', details: { actorId: 'local:ann', trust: 'local' } },
+                  },
+                ],
+                returns: [],
+              },
+            },
+          }
+        : entry,
+    );
+    const section = workspaceTasksOf({
+      reading: { ...reading, inspection: { ...reading.inspection, tasks } } as ExecutionReading,
+      catalogue: {
+        ...catalogue,
+        workflow: () => ({ steps: [{ id: 'implement', title: 'Implement' }] }),
+      } as unknown as ExecutionCatalogue,
+    }).section;
+
+    expect(section).toMatchObject({
+      data: {
+        activeWorks: [
+          {
+            taskId: 'build',
+            state: 'owner-working',
+            needsOwner: false,
+            actor: { actorId: 'local:ann' },
+          },
+        ],
+      },
+    });
+  });
+
   it('summarizes the groups, marks attention rows and explains why the specification is stuck', () => {
     const contribution = workspaceTasksOf(scenario());
     if (contribution.section.state !== 'available') {
@@ -450,6 +500,50 @@ describe('the Overview preview of the A3 examples', () => {
       status: { id: 'on-hold' },
       attention: { reason: 'on-hold-blocking', blocks: { taskIds: ['w-4', 'w-5'] } },
     });
+    // The held Task's line is worded from its facts: the titles of the Tasks it holds up come
+    // with the Overview, though the Overview lists neither.
+    expect(overview.taskTitles).toMatchObject({ 'w-4': 'Title w-4', 'w-5': 'Title w-5' });
+  });
+});
+
+describe('the titles of the Tasks the facts name', () => {
+  it('come with a filtered list for the Tasks it names but does not list, and only those', () => {
+    const tasks = mix(
+      { progress: 1, waiting: 1, hold: 1, done: 1 },
+      { 'w-1': kinds.waiting('h-1') },
+    );
+    const list = taskListOf(basisOf(tasks, [heldBlocking('h-1', ['w-1'])]), { group: 'on-hold' });
+
+    expect(groupIds(list.groups)).toEqual({ 'on-hold': ['h-1'] });
+    expect(list.taskTitles).toEqual({ 'w-1': 'Title w-1' });
+  });
+
+  it("come with the Overview for the Tasks the Specification's attention names", () => {
+    const item: AttentionItem = {
+      subject: { kind: 'task', specId: SPEC, taskId: 'r-1' },
+      reason: 'dependency-unsatisfiable',
+      actor: 'owner',
+      action: 'restore-task',
+      secondaryAction: 'edit-dependencies',
+      message:
+        'It depends on broken tasks: d-1. Restore their files from Git, or edit its dependencies.',
+      taskIds: ['d-1'],
+      brokenTaskIds: ['d-1'],
+    };
+    const section = workspaceTasksOf(basisOf(mix({ ready: 1, done: 1 }), [item])).section;
+    const data = section.state === 'available' ? section.data : undefined;
+
+    expect(data?.attention[0]).toMatchObject({
+      code: 'dependency-unsatisfiable',
+      brokenTaskIds: ['d-1'],
+    });
+    expect(data?.overview.taskTitles).toEqual({ 'd-1': 'Title d-1' });
+  });
+
+  it('are absent when the facts name no Task', () => {
+    const list = taskListOf(basisOf(mix({ done: 2 })), {});
+
+    expect(list.taskTitles).toBeUndefined();
   });
 });
 

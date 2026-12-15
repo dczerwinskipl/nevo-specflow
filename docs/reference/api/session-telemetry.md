@@ -31,6 +31,25 @@ Each reading reports availability, freshness, provenance and coverage independen
 Missing measurements are not zero. Refresh can report that a group is unavailable or
 unsupported; it does not grant access to provider account limits.
 
+Account limits belong to the provider account: every Session of the provider's current
+account reads the same latest windows (a Session bound to another account reads none), and a
+change publishes a `telemetry` event to each non-archived one. A refresh within the account
+cooldown starts no new native read: after a successful read it is accepted and shows the shared
+limits; after a failed one it returns `429` with `Retry-After`. The Runtime also refreshes the
+limits of an account its Sessions could show by itself, once per account: without fresh native
+events about every 5 minutes while one of those Sessions is open or runs a Turn, every 15 minutes
+otherwise, and shortly after a known window reset; a reading renewed with unchanged values is
+published at most every 30 seconds.
+
+The same shared reading of each enabled provider's current account is readable without a Session,
+for choosing an agent: `GET /api/session-providers/limits` (OpenAPI tag `Session Providers`). It is
+authorized like the provider catalogue read for the same start, redacts the values to
+`NOT_AUTHORIZED` without `session.view-provider-limits` at that start's scope, reads stored state
+only. A read by a caller who sees the values counts as an open picker for 2 minutes: the Runtime
+then refreshes those providers' current accounts at the active cadence (5 minutes), also without a
+Session, and reads an account without a reading promptly. A picker reads at least every minute
+while open.
+
 The request and response schemas, bounds, ETags, errors and authorization requirements
 are in [OpenAPI](openapi.md), tag `Session Telemetry`.
 

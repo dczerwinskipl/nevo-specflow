@@ -186,6 +186,16 @@ function PositionGeometryFixture() {
           position={{ state: 'not-started' }}
         />
       </div>
+      <div className="w-[20rem]" data-case="fill">
+        <Progress
+          aria-label="Step 6 of 7: Waiting for Tasks"
+          variant="segmented"
+          size="compact"
+          width="fill"
+          total={7}
+          position={{ state: 'current', step: 6 }}
+        />
+      </div>
       <span data-probe="info" className="bg-status-info" />
     </div>
   );
@@ -259,12 +269,24 @@ export const PositionGeometryContract: Story = {
       throw new Error('The track fits a narrower container.');
     }
 
-    if (Math.round(narrow.track.getBoundingClientRect().height) !== 4) {
-      throw new Error('The compact track is 4 px high.');
+    if (Math.round(narrow.track.getBoundingClientRect().height) !== 3) {
+      throw new Error('The compact track is 3 px high.');
     }
 
     if (narrow.widths[1]! <= narrow.widths[0]!) {
       throw new Error('The current segment stays the widest while shrinking.');
+    }
+
+    const fill = positionGeometryOf(canvasElement, 'fill');
+    if (Math.abs(fill.track.getBoundingClientRect().width - 320) > 0.5) {
+      throw new Error('A fill track spans its container.');
+    }
+
+    // 320 px less six 2 px gaps, in eight shares: 39 px a step, 78 px the current one.
+    if (Math.abs(fill.widths[5]! - 2 * fill.widths[0]!) > 0.5 || fill.widths[0]! < 38.5) {
+      throw new Error(
+        `A fill track keeps the current step twice as wide; got ${fill.widths.join(', ')}.`,
+      );
     }
 
     const notStarted = positionGeometryOf(canvasElement, 'not-started');
@@ -366,7 +388,7 @@ export const GeometryContract: Story = {
 
       if (
         Math.abs(bar.getBoundingClientRect().width - scenario.width) > 0.02 ||
-        bar.getBoundingClientRect().height !== 4
+        bar.getBoundingClientRect().height !== 3
       ) {
         throw new Error('Fallback must preserve track geometry.');
       }

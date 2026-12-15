@@ -12,14 +12,16 @@ export type { ManualCommitRequest } from './commit';
 export {
   MANUAL_COMMIT_CAUSES,
   MANUAL_COMMIT_ERROR_MAP,
+  closureUnprovableError,
   manualCommitError,
   type ManualCommitCause,
 } from './errors';
-export { doneOf, type ManualCommitDone } from './execute';
+export { doneOf, errorOfFailedJournal, type ManualCommitDone } from './execute';
 export {
   findManualCommitJournal,
   listManualCommitJournals,
   readManualCommitJournal,
+  readSnapshot,
 } from './journal-store';
 export {
   MANUAL_COMMIT_FLUSH_WAIT_MS,
@@ -56,7 +58,12 @@ export { readWorkingContents, readWorkingContent } from './working';
 export {
   closureOf,
   editedSince,
+  operationsRevisionOf,
+  type Closure,
+  type ClosureEntry,
   revisionOfScope,
   scopeEntriesOf,
+  type DeclaredCommitPath,
   type ScopeEntry,
 } from './selection';
+export type { StoredMessage } from './payload';

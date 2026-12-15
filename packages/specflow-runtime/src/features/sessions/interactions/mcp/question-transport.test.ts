@@ -231,7 +231,10 @@ describe('invocation-private MCP question transport', () => {
     await expect(
       f.bridge.respond(question.key, { ...answer, answer: { optionIds: [], text: 'Changed' } }),
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
-    expect(f.facts).toHaveLength(1);
+    expect(f.facts).toEqual([
+      { kind: 'work-open', key: question.key, workKind: 'interaction', title: 'Question' },
+      question,
+    ]);
     expect(JSON.stringify(f.facts)).not.toContain(f.config.headers.Authorization);
   });
 

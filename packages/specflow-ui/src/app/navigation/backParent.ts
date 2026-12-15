@@ -62,6 +62,15 @@ export function documentBackParent({
 }
 
 /**
+ * A Task page's parent (spec §5.7 "Task Back to origin"): the Overview it was opened from (the
+ * visit's router state `specflowTaskReturnTo`), else the Tasks page, a deep link and any other
+ * origin included.
+ */
+export function taskBackParent(returnTo: unknown): 'overview' | 'tasks' {
+  return returnTo === 'overview' ? 'overview' : 'tasks';
+}
+
+/**
  * How a Back to the routed parent moves: when the previous history entry is the parent's own visit
  * (its index was recorded when the screen was opened from it), Back steps there, so that visit
  * returns as it was left (its scroll), also after a reload (the history entries and their state

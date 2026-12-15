@@ -26,27 +26,27 @@ related:
 
 Source: [Workflow Plan 06](specflow-engine/execution-plans/06-workflow-kernel/README.md). All **19 numbered follow-ups** (F01–F09 and F11–F20) are individually classified. F10 is not defined in that plan.
 
-| Follow-up | Destination and disposition   | Rationale / remaining evidence                                                                       |
-| --------- | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| F01       | 1.1 candidate → P103          | Automatic continuation after a step, not required by 1.0.                                            |
-| F02       | 1.0 → P102 / T100             | Agent finish via verified CLI/MCP; E6 integration not proven.                                        |
-| F03       | 1.1 candidate → P105          | Command and human verification gates.                                                                |
-| F04       | 1.1 candidate → T102          | Commit/push/finalize after Workflow actions.                                                         |
-| F05       | 1.0 → P102 / I101             | Managed writable claims exist; admission for delegated step remains E6.                              |
-| F06       | 1.0 → P100/P106; Later → L123 | Draft edit/cancel groundwork on main; ready-Task revisions and abandoned-task policy separate.       |
-| F07       | Untriaged → L124              | Re-pinning and definition snapshots, not a 1.0 commitment.                                           |
-| F08       | Later 1.x candidate → P113    | Parallel Tasks and worktree-scoped claims.                                                           |
-| F09       | 1.0 on main → P101 / T100     | Runtime projection, API and manual Workflow UI code exist; full acceptance pending.                  |
-| F11       | Untriaged → L122              | Definition catalogue caching and tooling.                                                            |
-| F12       | 1.1 candidate → P104          | Run selected Task batches and orchestrate dependencies.                                              |
-| F13       | 1.0 → I101 / P102             | Safe native Session stop on return and late-finish refusal (E6).                                     |
-| F14       | 1.0 on main → P101 / P106     | Specification status/Close projections from Workflow state.                                          |
-| F15       | Later 1.x candidate → T110    | Provider/model availability checks; ensure E6 refuses unsupported models.                            |
-| F16       | 1.0 on main → P101 / T100     | Idempotent manual finish and HTTP retry have tests on main; failure/recovery acceptance pending.     |
-| F17       | 1.0 → I101                    | Owner takeover of agent attempt after verified stop; E6 protocol gate.                               |
-| F18       | 1.0 on main → P101 / C004     | Definition kind registration/composition boundary is wired on main; integrated verification pending. |
-| F19       | Untriaged → L125              | Bounded Run history; required before advanced typed input forms (P110).                              |
-| F20       | 1.0 on main → P100            | Task Resource, lifecycle, docs and typed context; cross-layer verification pending.                  |
+| Follow-up | Destination and disposition   | Rationale / remaining evidence                                                                           |
+| --------- | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| F01       | 1.1 candidate → P103          | Automatic continuation after a step, not required by 1.0.                                                |
+| F02       | 1.0 → P102 / T100             | Agent finish through the CLI and the Runtime broker shipped in #169; the MCP transport is open.          |
+| F03       | 1.1 candidate → P105          | Command and human verification gates.                                                                    |
+| F04       | 1.1 candidate → T102          | Commit/push/finalize after Workflow actions.                                                             |
+| F05       | 1.0 → P102 / I101             | Workflow writes are admitted against agent execution claims (#169); writers outside the Engine are open. |
+| F06       | 1.0 → P100/P106; Later → L123 | Draft edit/cancel groundwork on main; ready-Task revisions and abandoned-task policy separate.           |
+| F07       | Untriaged → L124              | Re-pinning and definition snapshots, not a 1.0 commitment.                                               |
+| F08       | Later 1.x candidate → P113    | Claims are per checkout since #169 (ADR 0028); parallel Tasks of one Specification are open.             |
+| F09       | 1.0 on main → P101 / T100     | Runtime projection, API and manual Workflow UI code exist; full acceptance pending.                      |
+| F11       | Untriaged → L122              | Definition catalogue caching and tooling.                                                                |
+| F12       | 1.1 candidate → P104          | Run selected Task batches and orchestrate dependencies.                                                  |
+| F13       | 1.0 → I101 / P102             | A return during an agent Turn stops it and refuses a late finish; shipped in #169.                       |
+| F14       | 1.0 on main → P101 / P106     | Specification status/Close projections from Workflow state.                                              |
+| F15       | Later 1.x candidate → T110    | Provider/model availability checks; ensure E6 refuses unsupported models.                                |
+| F16       | 1.0 on main → P101 / T100     | Idempotent manual finish and HTTP retry have tests on main; failure/recovery acceptance pending.         |
+| F17       | 1.0 → I101                    | Owner Take over of an agent attempt after a verified stop; shipped in #169.                              |
+| F18       | 1.0 on main → P101 / C004     | Definition kind registration/composition boundary is wired on main; integrated verification pending.     |
+| F19       | Untriaged → L125              | Bounded Run history; required before advanced typed input forms (P110).                                  |
+| F20       | 1.0 on main → P100            | Task Resource, lifecycle, docs and typed context; cross-layer verification pending.                      |
 
 ## Numbered provider follow-ups
 
@@ -113,7 +113,7 @@ Each ID represents a distinct possible outcome. **Untriaged means no release dec
 
 ### Additional untriaged outcomes (L131–L147)
 
-- **L131** · Agent-assisted Specification creation in project mode ([source](specflow-ui/README.md)).
+- **L131** · Agent-assisted Specification creation in project mode: shipped in #169 as Create with an agent ([product](../product/specflow/specification-creation.md#ways-to-start-and-create-with-an-agent)).
 - **L132** · Bounded Work-by-ID lookup and deep links ([source](specflow-runtime/session-v10-backend-readiness.md)).
 - **L133** · Session execution Context and event linkage ([source](specflow-runtime/session-v10-backend-readiness.md)).
 - **L134** · Session artifacts, file changes and handovers ([source](specflow-runtime/session-v10-backend-readiness.md)).

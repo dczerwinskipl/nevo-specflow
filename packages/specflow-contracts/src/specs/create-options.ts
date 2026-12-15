@@ -46,6 +46,11 @@ const Reason = Type.Union([
    * about Git is known, so the Git part is unavailable; the cause is logged on the server only.
    */
   Type.Literal('git-policy-invalid'),
+  /**
+   * An agent works in the checkout now (ADR 0028): a Create into it, or one that names it as the
+   * integration destination, is refused until the agent stops.
+   */
+  Type.Literal('agent-working'),
 ]);
 
 /**

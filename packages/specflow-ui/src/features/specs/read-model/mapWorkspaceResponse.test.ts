@@ -41,6 +41,7 @@ describe('Workspace response mapping', () => {
                 status: 'quiet',
                 providerId: 'claude',
                 updatedAt: '2026-11-08T10:00:00.000Z',
+                lastActivityAt: '2026-11-08T10:00:00.000Z',
               },
               {
                 id: 's2',
@@ -51,7 +52,9 @@ describe('Workspace response mapping', () => {
                 providerTitle: 'Claude',
                 modelId: 'claude-opus-4-1',
                 modelTitle: 'Opus 4.1',
+                // Renamed after its last Turn: the update is newer than the activity.
                 updatedAt: '2026-11-08T11:00:00.000Z',
+                lastActivityAt: '2026-11-08T10:30:00.000Z',
               },
             ],
             hasMore: true,
@@ -71,11 +74,13 @@ describe('Workspace response mapping', () => {
     });
     expect(mapped.sessionsHasMore).toBe(true);
     expect(mapped.sessions[0]?.title).toBe('Sesja bez nazwy');
-    // The agent and the update time reach Continue session; a sign-in is no activity.
+    // The agent, the update and the activity time (the row's age) reach Continue session; a
+    // sign-in is no activity.
     expect(mapped.sessions[1]).toMatchObject({
       navigationStatus: 'authenticationRequired',
       taskCount: 2,
       updatedAt: '2026-11-08T11:00:00.000Z',
+      lastActivityAt: '2026-11-08T10:30:00.000Z',
       providerId: 'claude',
       providerTitle: 'Claude',
       modelId: 'claude-opus-4-1',

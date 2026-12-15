@@ -34,7 +34,6 @@ import {
   type CheckoutBusy,
   type DecisionPhase,
 } from '../decisions/decisionRequests';
-import { useResolvedByInterruptedAttempt } from '../../tasks/execution/agent/switchAgent';
 
 export type NoteActionKind = 'resolve' | 'reject' | 'reopen' | 'retarget';
 
@@ -156,6 +155,7 @@ export function NoteDetails({
   busy,
   onDecisionAction,
   commitNote,
+  byInterrupted = false,
 }: {
   readonly entry: AgentNoteEntry;
   readonly text: NoteText;
@@ -173,6 +173,8 @@ export function NoteDetails({
   readonly onDecisionAction?: (kind: DecisionActionKind) => void;
   /** What the owner's commit after a change of this note left to say, under its actions. */
   readonly commitNote?: ReactNode;
+  /** Resolved by an attempt the owner interrupted (ADR 0036): its fix is unverified work in progress. */
+  readonly byInterrupted?: boolean;
 }) {
   const { t } = useTranslation();
   const labels = useMarkdownLabels();
@@ -181,8 +183,6 @@ export function NoteDetails({
   const { note, state, events } = entry;
   const sectionAs = below(titleAs);
   const closedBy = closingEvent(entry);
-  // Resolved by an attempt the owner interrupted (ADR 0036): its fix is unverified work in progress.
-  const byInterrupted = useResolvedByInterruptedAttempt(specId, entry);
   // The escalation recorded with the note (the Engine's link by id, never by time).
   const raisedWith = state.decision?.raisedWith;
   const conflict = isConflict(entry);

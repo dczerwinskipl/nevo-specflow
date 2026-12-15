@@ -29,6 +29,7 @@ import {
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import type { WorkflowExecutionApi } from './api';
 import {
+  AGENT_FILES,
   ATTEMPT_ID,
   STORY_SHA,
   PLAN_SESSION_ID,
@@ -142,6 +143,8 @@ export type WorkflowStoryScenario =
   | AgentStoryScenario
   | 'start-drift'
   | 'spike-gate-round-trip'
+  /** The owner interrupted attempt 2 (Switch agent…, ADR 0036): its work in progress committed. */
+  | 'interrupted-committed'
   | SpecificationWorkflowScenario
   | CloseStoryScenario;
 
@@ -638,6 +641,30 @@ function handoffHistory(projection: WorkflowActionProjection): WorkflowHistory {
 const projectedAgent = (agentCase: AgentCase) =>
   agentOptions[agentCase === 'dirty' || agentCase === 'dirty-taken-over' ? 'fresh' : agentCase];
 
+/** What a stopped attempt's Switch agent… commits as work in progress (the check's paths). */
+const INTERRUPT_PATHS = [
+  'specs/active/single-sign-on/tasks/t-04/screens.md',
+  'specs/active/single-sign-on/tasks/t-04/task.md',
+  ...AGENT_FILES,
+].sort();
+
+/** The Task ready to continue after the owner interrupted attempt 2 (ADR 0036). */
+function interruptedProjection(projection: WorkflowActionProjection): WorkflowActionProjection {
+  return {
+    ...projection,
+    interrupted: {
+      attemptId: ATTEMPT_ID,
+      step: 'implement',
+      attempt: 2,
+      provider: 'claude',
+      model: 'claude-sonnet',
+      at: '2026-12-15T11:40:00Z',
+      work: 'commit',
+      commit: { state: 'committed', sha: STORY_SHA, files: INTERRUPT_PATHS.length },
+    },
+  };
+}
+
 /** The checkout's Git in a story: off unless the story gives one (`features/git` stories). */
 const GIT_OFF: CheckoutGitApi = {
   state: () => Promise.resolve({ git: 'off' }),
@@ -686,13 +713,20 @@ function services(
         )
       : attemptOf()
         ? agentAttemptProjection(attemptOf()!)
-        : scenario === 'history-taken-over'
-          ? ownerAttempt3(taskWorkflowProjection('rework'))
-          : taskWorkflowProjection(taskScenario(), {
-              version: state.version,
-              ...(agentCase ? { agent: projectedAgent(agentCase) } : {}),
-              ...(handOver ? { agent: agentOptions.fresh } : {}),
-            });
+        : scenario === 'interrupted-committed'
+          ? interruptedProjection(
+              taskWorkflowProjection('ready-agent', {
+                version: state.version,
+                agent: agentOptions.fresh,
+              }),
+            )
+          : scenario === 'history-taken-over'
+            ? ownerAttempt3(taskWorkflowProjection('rework'))
+            : taskWorkflowProjection(taskScenario(), {
+                version: state.version,
+                ...(agentCase ? { agent: projectedAgent(agentCase) } : {}),
+                ...(handOver ? { agent: agentOptions.fresh } : {}),
+              });
   const authoring = authoringApi('started');
   const workflowExecutionApi: WorkflowExecutionApi = {
     start: (_subject, input) => {
@@ -732,7 +766,21 @@ function services(
     retryAttemptCommit: never,
     confirmResult: never,
     takeOverAgentExecution: never,
-    checkAgentInterrupt: never,
+    // Switch agent… on a stopped attempt: its five files are committed as work in progress, and
+    // the next attempt would start a new Session with the role's agent.
+    checkAgentInterrupt: () =>
+      scenario.startsWith('attempt-')
+        ? Promise.resolve({
+            interrupt: {
+              kind: 'available' as const,
+              work: 'commit' as const,
+              paths: [...INTERRUPT_PATHS],
+              count: INTERRUPT_PATHS.length,
+              digest: 'a'.repeat(64),
+            },
+            successor: { step: 'implement', agent: agentOptions.fresh },
+          })
+        : never(),
     interruptAgentExecution: never,
     history: (subject) =>
       scenario === 'attempt-confirmation'

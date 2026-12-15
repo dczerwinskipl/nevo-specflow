@@ -47,6 +47,7 @@ import {
 } from '../decisions/decisionRequests';
 import { NoteDetails, type DecisionActionKind, type NoteActionKind } from './NoteDetails';
 import { NoteRow } from './NoteRow';
+import { useResolvedByInterruptedAttempt } from '../../tasks/execution/agent/switchAgent';
 import { NOTE_FILTERS, filterCounts, filterNotes, type AgentNoteFilter } from './noteEntries';
 import { useNoteText, type NoteNames } from './useNoteText';
 
@@ -145,6 +146,8 @@ function NotesWorkspace({
     ? undefined
     : (entries.find((entry) => entry.note.id === noteId) ??
       (supportsSplit ? listed[0] : undefined));
+  // Resolved by an attempt the owner interrupted (ADR 0036): the details say its fix is unverified.
+  const shownByInterrupted = useResolvedByInterruptedAttempt(specId, shown);
   const [request, setRequest] = useState<{
     kind: NoteActionKind | 'decide' | 'escalate';
     noteId: string;
@@ -315,6 +318,7 @@ function NotesWorkspace({
             specId={specId}
             titleAs={titleAs}
             specEnded={specEnded}
+            byInterrupted={shownByInterrupted}
             onAction={openAction}
             {...(decisions ? { decisions } : {})}
             {...(busy ? { busy } : {})}

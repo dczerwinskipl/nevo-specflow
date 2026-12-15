@@ -12,6 +12,9 @@ import { stopCauseText } from '../agent/stopCause';
 import type { SwitchFrom } from '../agent/switchAgent';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { useAgentTitles } from '../agent/modelTitles';
+import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { useResumeBlockedByLimit } from '../agent/switchAgent';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
 
 /**
  * The Task's state moved on since the row was read: the command no longer applies (no attempt to
@@ -50,7 +53,7 @@ interface AgentDialog {
  * closed meanwhile), so the row says "Creating session…" and offers no second launch; `settledAt`
  * keeps it until the workspace read after it shows the attempt.
  */
-export function useTaskRowCommands(specId: string) {
+export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveWork[] = []) {
   const { taskAuthoringApi, workflowExecutionApi, managedSessionsApi } = useAppServices();
   const queryClient = useQueryClient();
   const openSession = useOpenSession();
@@ -60,6 +63,9 @@ export function useTaskRowCommands(specId: string) {
   const [failure, setFailure] = useState<RowFailure>();
   const { t, i18n } = useTranslation();
   const titles = useAgentTitles(specId);
+  const now = useNow();
+  // Resume agent of a stopped row is blocked while its provider limit is still exhausted.
+  const resumeBlockedOf = useResumeBlockedByLimit(specId, activeWorks, t, i18n.language, now);
   // Every command says what happened when it fails (a typed refusal, or that the Task moved on), and
   // the page reads again; sending another clears it (explain before action, spec §5.6).
   const reporting = {
@@ -232,6 +238,8 @@ export function useTaskRowCommands(specId: string) {
     checkOutcome,
     openAgent,
     openSwitch,
+    /** Why a stopped row's Resume agent is blocked now ("Usage limit · 14:20"), if it is. */
+    resumeBlockedOf,
     /**
      * Whether the Task's start is in flight, or settled after `readAt` (the workspace read the row
      * comes from, which then does not show the attempt yet).

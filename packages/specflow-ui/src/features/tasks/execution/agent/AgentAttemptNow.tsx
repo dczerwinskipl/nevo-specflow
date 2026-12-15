@@ -870,7 +870,8 @@ function useAgentAttemptNowParts({
     const canTakeOver = view.takeOver.kind === 'available';
     // The one button follows what can run now (owner, 2026-12-15 round 4): Resume agent unless it
     // is blocked (the limit is still exhausted, or the resume was refused); then Switch agent….
-    const resumeRefused = shownRefusal !== undefined;
+    // A provider the Runtime is still checking passes by itself: Resume agent keeps leading.
+    const resumeRefused = shownRefusal !== undefined && !providerChecking(shownRefusal);
     const limitBlocks = !missing && exhausted !== undefined;
     const lead = applying
       ? undefined
@@ -910,7 +911,7 @@ function useAgentAttemptNowParts({
               }
             },
             act: true,
-            disabled: resumeRefused || limitBlocks,
+            disabled: shownRefusal !== undefined || limitBlocks,
             busy: continuing,
             ...(limitBlocks
               ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
@@ -945,7 +946,7 @@ function useAgentAttemptNowParts({
     const takeOverCommand: RowCommand | undefined = canTakeOver
       ? {
           id: 'take-over',
-          label: t('workflowExecution.agentAttempt.takeOver'),
+          label: t('workflowExecution.nowGrammar.takeOver'),
           icon: productIcons.ownerWorking,
           onPress: () => setTakingOver(true),
           act: true,

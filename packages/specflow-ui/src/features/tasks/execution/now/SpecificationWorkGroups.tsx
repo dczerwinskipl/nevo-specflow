@@ -32,8 +32,6 @@ import {
   type RowCommand,
 } from './TaskWorkRow';
 import { RowMovedOn, useTaskRowCommands } from './useTaskRowCommands';
-import { useResumeBlockedByLimit } from '../agent/switchAgent';
-import { useNow } from '../../../../shared/operations/panel/relativeTime';
 
 /** The one line that says why Next's agent starts wait (their `aria-describedby`). */
 const NEXT_HELD_ID = 'now-next-held';
@@ -84,17 +82,15 @@ export function SpecificationWorkGroups({
   onOpenReadyTasks,
   startHeld = false,
 }: SpecificationWorkGroupsProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const stale = useNowStale();
   const [expanded, setExpanded] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const rows = useTaskRowCommands(specId);
+  const rows = useTaskRowCommands(specId, activeWorks);
   const openSession = useOpenSession();
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
   const blockerFiles = git.state?.waits.runWithAgent ? git.state.files.length : undefined;
-  const now = useNow();
-  const resumeBlockedOf = useResumeBlockedByLimit(specId, activeWorks, t, i18n.language, now);
 
   const unknown = activeWorks.find((work) => work.state === 'outcome-unknown');
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
@@ -119,10 +115,10 @@ export function SpecificationWorkGroups({
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,
-          providerBlocked: resumeBlockedOf(work) !== undefined,
+          providerBlocked: rows.resumeBlockedOf(work) !== undefined,
         }),
       switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
-      resumeBlocked: resumeBlockedOf(work),
+      resumeBlocked: rows.resumeBlockedOf(work),
     });
   const nextCommands = (row: NextRow): readonly RowCommand[] => {
     const starting = rows.starting(row.taskId, readAt);

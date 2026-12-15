@@ -214,9 +214,12 @@ export function useResumeBlockedByLimit(
  * fixes are then unverified work in progress, and Notes marks them so. Read from the workflow
  * history of the attempt's subject, only for a note an agent attempt decided.
  */
-export function useResolvedByInterruptedAttempt(specId: string, entry: AgentNoteEntry): boolean {
+export function useResolvedByInterruptedAttempt(
+  specId: string,
+  entry: AgentNoteEntry | undefined,
+): boolean {
   const { workflowExecutionApi } = useAppServices();
-  const decider = entry.state.status === 'done' ? decidingAttemptOf(entry) : undefined;
+  const decider = entry?.state.status === 'done' ? decidingAttemptOf(entry) : undefined;
   const history = useQuery({
     queryKey: workflowHistoryKey(specId, decider?.taskId),
     queryFn: ({ signal }) =>

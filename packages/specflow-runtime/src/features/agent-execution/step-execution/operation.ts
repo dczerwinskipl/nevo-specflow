@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type {
   AgentStepExecutionCheck,
   AgentStepExecutionResult,
+  AgentTurnEnd,
   StopAgentStepExecutionResult,
 } from '@nevo/specflow-contracts/workflow';
 import {
@@ -43,6 +44,7 @@ import {
   type ReuseFacts,
 } from './availability';
 import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
+import { turnEndOf } from './turn-end';
 import {
   workModeFor,
   type RequestOrigin,
@@ -68,6 +70,7 @@ export type AgentStepSessions = Pick<
   | 'acceptsTurnInput'
   | 'deliver'
   | 'turnEnded'
+  | 'turnEnding'
   | 'hasEntry'
   | 'homeSpecOf'
   | 'runsInvocation'
@@ -596,6 +599,28 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return phase !== undefined && phase !== 'settled' ? 'working' : 'ended';
   }
 
+  /**
+   * Why the attempt's `ended` Turn ended, from its Session's record (`turnEndOf`); `undefined` for
+   * a Turn in another state, one the Session has no outcome for, and without Sessions.
+   */
+  async function turnEnd(
+    active: ActiveAgentAttempt,
+    state: AgentAttemptView['turn']['state'],
+  ): Promise<AgentTurnEnd | undefined> {
+    const sessions = dependencies.sessions();
+    if (!sessions || state !== 'ended') {
+      return undefined;
+    }
+
+    const turn = active.journal.turns.at(-1)!;
+    const ending = await sessions.turnEnding(
+      active.journal.actor.details.sessionId ?? '',
+      turn.turnId,
+    );
+
+    return ending ? turnEndOf(ending, active.journal.proposal !== undefined) : undefined;
+  }
+
   /** The pending question or permission of the attempt's working Turn, if its Session has one. */
   async function ownerWait(
     active: ActiveAgentAttempt,
@@ -677,6 +702,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const actor = journal.actor;
     const state = await turnState(active);
     const waitingForOwner = await ownerWait(active, state);
+    const end = await turnEnd(active, state);
     const proposal = journal.proposal;
 
     return {
@@ -691,6 +717,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         state,
         boundAt: turn.boundAt,
         ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
+        ...(end ? { end } : {}),
         ...(waitingForOwner ? { waitingForOwner } : {}),
       },
       turns: journal.turns.length,
@@ -758,6 +785,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         readonly applying?: boolean;
         readonly startedAt: string;
         readonly endedAt?: string;
+        readonly end?: AgentTurnEnd;
       }
     | undefined
   > {
@@ -767,14 +795,17 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const turn = active.journal.turns.at(-1)!;
+    const state = await turnState(active);
+    const end = await turnEnd(active, state);
 
     return {
       step: active.step,
       attempt: active.attempt,
-      turn: await turnState(active),
+      turn: state,
       ...(active.journal.proposal?.state === 'pending' ? { applying: true } : {}),
       startedAt: turn.boundAt,
       ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
+      ...(end ? { end } : {}),
     };
   }
 

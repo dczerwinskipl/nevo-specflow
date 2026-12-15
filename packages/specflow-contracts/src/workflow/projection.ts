@@ -9,6 +9,7 @@ import {
   TaskContextEntrySchema,
   type TaskStatus,
 } from '../documents';
+import { ProviderLimitSchema } from '../sessions/model';
 
 /**
  * The workflow action projection (`GET .../workflow/actions`): where a Specification or a Task
@@ -500,6 +501,37 @@ export const AgentAttemptWorkSchema = Type.Object({
 });
 export type AgentAttemptWork = Static<typeof AgentAttemptWorkSchema>;
 
+/**
+ * Why an agent attempt's last Turn ended, from the Session's structured record of it (never its
+ * text): `owner-stopped` (the owner stopped it), `runtime-interrupted` (the Runtime shut down while
+ * it ran), `process-stopped` (its process stopped before SpecFlow recorded how it ended),
+ * `provider-limit` (the provider refused it for a limit; `limit` says which, with when it resets
+ * when the provider reported that), `provider-auth` (the provider needs signing in again),
+ * `provider-error` (the provider or its process failed without a finer classification),
+ * `failed` (it failed for a reason that is not the provider's, its Session says which),
+ * `no-result` (the agent finished its Turn without proposing a result; not an error). A Turn whose
+ * outcome is not known has no cause: its state is `unknown`.
+ */
+export const AGENT_TURN_END_CAUSES = [
+  'owner-stopped',
+  'runtime-interrupted',
+  'process-stopped',
+  'provider-limit',
+  'provider-auth',
+  'provider-error',
+  'failed',
+  'no-result',
+] as const;
+export type AgentTurnEndCause = (typeof AGENT_TURN_END_CAUSES)[number];
+export const AgentTurnEndSchema = Type.Object(
+  {
+    cause: literals(AGENT_TURN_END_CAUSES),
+    limit: Type.Optional(ProviderLimitSchema),
+  },
+  { additionalProperties: false },
+);
+export type AgentTurnEnd = Static<typeof AgentTurnEndSchema>;
+
 export const AgentAttemptViewSchema = Type.Object({
   attemptId: Type.String(),
   step: StepIdSchema,
@@ -512,6 +544,12 @@ export const AgentAttemptViewSchema = Type.Object({
     state: literals(['working', 'stopping', 'unknown', 'ended', 'session-missing'] as const),
     boundAt: Type.String(),
     endedAt: Type.Optional(Type.String()),
+    /**
+     * Why the `ended` Turn ended, when its Session recorded that; absent when the agent proposed a
+     * result in it. The cause of that stop only, never whether the provider is available now
+     * (`continue` says that).
+     */
+    end: Type.Optional(AgentTurnEndSchema),
     /**
      * The working Turn waits for the owner: its Session has a pending question or permission
      * (`interactionId` names it in the Session), so the agent does nothing until it is answered.

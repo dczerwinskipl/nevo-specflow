@@ -129,6 +129,23 @@ describe('activeWorksOf', () => {
     },
   );
 
+  it('carries why an interrupted Turn stopped, as its Session recorded it', () => {
+    const end = {
+      cause: 'provider-limit',
+      limit: { kind: 'usage', resetsAt: '2026-12-01T15:00:00.000Z' },
+    } as const;
+    const { works } = activeWorksOf({
+      attempts: [attempt('a')],
+      attention: [],
+      turns: new Map([['a', turn({ turn: 'ended', endedAt: '2026-12-01T10:30:00.000Z', end })]]),
+    });
+
+    expect(works[0]).toMatchObject({ state: 'interrupted', stop: end });
+    // The fixture's Session id is not a UUID: only the stop is checked against the contract.
+    const { sessionId: _sessionId, ...work } = works[0]!;
+    expect(Value.Check(ActiveWorkSchema, work)).toBe(true);
+  });
+
   it('reads a Turn whose process may still run as outcome unknown, never as stopped', () => {
     const { works, attention } = activeWorksOf({
       attempts: [attempt('a')],

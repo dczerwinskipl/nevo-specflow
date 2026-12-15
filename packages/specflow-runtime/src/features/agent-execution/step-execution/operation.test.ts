@@ -124,6 +124,8 @@ function fakes(
     notReady?: readonly string[];
     /** The full brief's sections the Engine renders now (each start and retry). */
     briefSections?: () => BriefSection[];
+    /** How every ended Turn ended, as its Session recorded it (default: no record). */
+    turnEnding?: Awaited<ReturnType<AgentStepSessions['turnEnding']>>;
   } = {},
 ) {
   const live: {
@@ -468,6 +470,7 @@ function fakes(
 
       return Promise.resolve();
     },
+    turnEnding: () => Promise.resolve(options.turnEnding),
     turnEnded: (turnId) =>
       live.running
         ? new Promise((resolve) => {
@@ -1298,6 +1301,31 @@ describe('Hand to agent', () => {
     expect(projected.agentAttempt?.turn).toMatchObject({
       state: 'working',
       waitingForOwner: { kind: 'permission', interactionId: 'interaction-1' },
+    });
+  });
+
+  it('says why the ended Turn stopped, from its Session record, in the view and the activity', async () => {
+    const limit = { kind: 'usage' as const, resetsAt: '2026-12-15T18:00:00.000Z' };
+    const f = fakes({
+      running: true,
+      turnEnding: {
+        outcome: 'failed',
+        error: { code: 'PROVIDER_FAILED', message: 'm', reason: 'provider-limit', limit },
+      },
+    });
+    await f.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f6'));
+    await f.endTurn();
+
+    const projected = await f.execution.decorate(subject, active);
+    expect(projected.agentAttempt?.turn).toMatchObject({
+      state: 'ended',
+      end: { cause: 'provider-limit', limit },
+    });
+    // Continue stays as admission judges it: the stop's cause never blocks it.
+    expect(projected.agentAttempt?.continue.kind).toBe('available');
+    expect(await f.execution.turnActivity(subject)).toMatchObject({
+      turn: 'ended',
+      end: { cause: 'provider-limit', limit },
     });
   });
 

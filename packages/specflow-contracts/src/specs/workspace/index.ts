@@ -8,7 +8,11 @@ import {
 import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
-import { AGENT_UNAVAILABLE_CAUSES, AGENT_UNAVAILABLE_REASONS } from '../../workflow/projection';
+import {
+  AGENT_UNAVAILABLE_CAUSES,
+  AGENT_UNAVAILABLE_REASONS,
+  AgentTurnEndSchema,
+} from '../../workflow/projection';
 
 /** A closed string union of `values`. */
 const literals = <const T extends readonly string[]>(values: T) =>
@@ -298,6 +302,11 @@ export const ActiveWorkSchema = Type.Object(
     activityAt: Type.String({ minLength: 1, maxLength: 40 }),
     /** The attempt's Session; absent when it has none or the caller may not view it. */
     sessionId: Type.Optional(SessionIdSchema),
+    /**
+     * `interrupted` after its Turn ended: why it stopped, as the attempt view says it
+     * (`AgentAttemptView.turn.end`); absent when the Session did not record it.
+     */
+    stop: Type.Optional(AgentTurnEndSchema),
   },
   { additionalProperties: false },
 );

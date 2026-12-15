@@ -1,4 +1,5 @@
 import { agentAttemptBindingOf, type AttentionItem } from '@nevo/specflow-engine';
+import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
 import type {
   ActiveWork,
   ActiveWorkAgent,
@@ -53,6 +54,8 @@ export interface AgentTurnActivity {
   readonly startedAt: string;
   /** When the current Turn ended, once it has. */
   readonly endedAt?: string;
+  /** Why the ended Turn ended, from its Session's record (`AgentAttemptView.turn.end`). */
+  readonly end?: AgentTurnEnd;
 }
 
 /**
@@ -219,7 +222,12 @@ export interface SpecificationAttempt {
 export function activeStateOf(
   attempt: Pick<OpenAgentAttempt, 'step' | 'attempt' | 'startedAt'>,
   turn: AgentTurnActivity | undefined,
-): { readonly state: ActiveWork['state']; readonly at: string } {
+): {
+  readonly state: ActiveWork['state'];
+  readonly at: string;
+  /** `interrupted` after its Turn ended: why it stopped, when its Session recorded that. */
+  readonly stop?: AgentTurnEnd;
+} {
   const current =
     turn?.step === attempt.step.id && turn.attempt === attempt.attempt ? turn : undefined;
   if (!current) {
@@ -234,7 +242,11 @@ export function activeStateOf(
     case 'ended':
       return current.applying
         ? { state: 'working', at: current.endedAt ?? current.startedAt }
-        : { state: 'interrupted', at: current.endedAt ?? current.startedAt };
+        : {
+            state: 'interrupted',
+            at: current.endedAt ?? current.startedAt,
+            ...(current.end ? { stop: current.end } : {}),
+          };
     // Its process may still run: never said to have stopped.
     case 'unknown':
       return { state: 'outcome-unknown', at: current.startedAt };
@@ -352,6 +364,7 @@ export function activeWorksOf(input: {
   for (const attempt of input.attempts) {
     let state: ActiveWork['state'];
     let at: string;
+    let stop: AgentTurnEnd | undefined;
     if (attempt.position === 'awaiting-confirmation') {
       if (!confirming.has(attempt.taskId)) {
         continue;
@@ -365,7 +378,7 @@ export function activeWorksOf(input: {
       state = 'awaiting-confirmation';
       at = turn?.endedAt ?? turn?.startedAt ?? attempt.startedAt;
     } else {
-      ({ state, at } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
+      ({ state, at, stop } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
       // At most one item per Task: one the Engine already has (a hold) stands for it.
       if ((state === 'interrupted' || state === 'outcome-unknown') && !named.has(attempt.taskId)) {
         attention.push(
@@ -389,6 +402,7 @@ export function activeWorksOf(input: {
       actor: { ...attempt.actor },
       activityAt: at,
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),
+      ...(stop ? { stop } : {}),
     });
   }
 

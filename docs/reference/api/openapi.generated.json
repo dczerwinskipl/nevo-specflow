@@ -17175,6 +17175,108 @@
                   "endedAt": {
                     "type": "string"
                   },
+                  "end": {
+                    "type": "object",
+                    "required": [
+                      "cause"
+                    ],
+                    "properties": {
+                      "cause": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "owner-stopped"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "runtime-interrupted"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "process-stopped"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "provider-limit"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "provider-auth"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "provider-error"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "failed"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "no-result"
+                            ]
+                          }
+                        ]
+                      },
+                      "limit": {
+                        "type": "object",
+                        "required": [
+                          "kind"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "usage"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "rate"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "budget"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "unspecified"
+                                ]
+                              }
+                            ]
+                          },
+                          "resetsAt": {
+                            "type": "string",
+                            "maxLength": 40
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
                   "waitingForOwner": {
                     "type": "object",
                     "required": [
@@ -28602,6 +28704,47 @@
                               "reason": {
                                 "type": "string",
                                 "maxLength": 128
+                              },
+                              "limit": {
+                                "type": "object",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "usage"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rate"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "budget"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unspecified"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "resetsAt": {
+                                    "type": "string",
+                                    "maxLength": 40
+                                  }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false
@@ -30311,6 +30454,47 @@
                               "reason": {
                                 "type": "string",
                                 "maxLength": 128
+                              },
+                              "limit": {
+                                "type": "object",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "usage"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rate"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "budget"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unspecified"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "resetsAt": {
+                                    "type": "string",
+                                    "maxLength": 40
+                                  }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false
@@ -35390,6 +35574,47 @@
                                 "reason": {
                                   "type": "string",
                                   "maxLength": 128
+                                },
+                                "limit": {
+                                  "type": "object",
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "usage"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "rate"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "budget"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "unspecified"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "resetsAt": {
+                                      "type": "string",
+                                      "maxLength": 40
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "additionalProperties": false
@@ -35712,6 +35937,47 @@
                                 "reason": {
                                   "type": "string",
                                   "maxLength": 128
+                                },
+                                "limit": {
+                                  "type": "object",
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "usage"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "rate"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "budget"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "unspecified"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "resetsAt": {
+                                      "type": "string",
+                                      "maxLength": 40
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "additionalProperties": false
@@ -36943,6 +37209,47 @@
                               "reason": {
                                 "type": "string",
                                 "maxLength": 128
+                              },
+                              "limit": {
+                                "type": "object",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "usage"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rate"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "budget"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unspecified"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "resetsAt": {
+                                    "type": "string",
+                                    "maxLength": 40
+                                  }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false
@@ -87874,6 +88181,108 @@
                                           },
                                           "sessionId": {
                                             "$ref": "#/components/schemas/SessionId"
+                                          },
+                                          "stop": {
+                                            "type": "object",
+                                            "required": [
+                                              "cause"
+                                            ],
+                                            "properties": {
+                                              "cause": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "owner-stopped"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "runtime-interrupted"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "process-stopped"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "provider-limit"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "provider-auth"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "provider-error"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "failed"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "no-result"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "limit": {
+                                                "type": "object",
+                                                "required": [
+                                                  "kind"
+                                                ],
+                                                "properties": {
+                                                  "kind": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "usage"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "rate"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "budget"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "unspecified"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "resetsAt": {
+                                                    "type": "string",
+                                                    "maxLength": 40
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           }
                                         },
                                         "additionalProperties": false

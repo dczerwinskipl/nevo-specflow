@@ -95,6 +95,26 @@ export const StopCauses: Story = {
   },
 };
 /**
+ * Switch agent… on the Specification NOW (owner round 4): the two rows stopped at Claude's usage
+ * limit, still exhausted by the limits reading, lead with Switch agent…; the one the owner stopped
+ * leads with Resume agent.
+ */
+export const StoppedSwitchAgent: Story = {
+  tags: ['capture'],
+  args: { scenario: 'stoppedSwitch' },
+  beforeEach: pinStoryClock,
+  play: async ({ canvasElement }) => {
+    const needsYou = await findGroup(canvasElement, 'Needs you');
+    await waitFor(
+      () =>
+        expect(within(needsYou).getAllByRole('button', { name: 'Switch agent…' })).toHaveLength(2),
+      { timeout: 10000 },
+    );
+    await expect(within(needsYou).getByRole('button', { name: 'Resume agent' })).toBeVisible();
+  },
+};
+
+/**
  * The owner's own work stays In progress: the person mark in the active tone, "You're working on
  * it", Finish ‹step›…, never counted as needing you.
  */

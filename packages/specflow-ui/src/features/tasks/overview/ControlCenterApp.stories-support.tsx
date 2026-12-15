@@ -29,6 +29,7 @@ import type { CheckoutGitApi } from '../../git/read-model';
 import type { SessionAssociationsApi } from '../../sessions/associations/api';
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
+import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import { authoringApi, taskDocumentApi } from '../pages/ProjectTaskAuthoring.stories-support';
 import {
   controlCenterHistory,
@@ -69,6 +70,8 @@ export interface ControlCenterSource {
    * flight ("Creating session…"). Absent: the dialog's check never answers.
    */
   readonly agentCheck?: (subject: WorkflowSubjectRef) => AgentStepExecutionCheck;
+  /** The provider limits reading (the agent picker's); absent: the default fake's. */
+  readonly providerLimits?: () => Promise<ProviderLimits>;
 }
 
 const never = () => new Promise<never>(() => undefined);
@@ -139,11 +142,12 @@ function services(source: ControlCenterSource) {
           sessionAssociationsApi: { ...defaults.sessionAssociationsApi, list: source.sessions },
         }
       : {}),
-    ...(source.agentCheck
+    ...(source.agentCheck || source.providerLimits
       ? {
           managedSessionsApi: {
             ...defaults.managedSessionsApi,
             providers: () => Promise.resolve({ items: managedProviders }),
+            ...(source.providerLimits ? { providerLimits: source.providerLimits } : {}),
           },
         }
       : {}),

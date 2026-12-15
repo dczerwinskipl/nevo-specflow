@@ -27,6 +27,7 @@ import {
 } from '../../overview/controlCenter.stories-support';
 import { agentOptions } from '../agent/agentStart.stories-support';
 import { limitStop } from '../agent/agentAttempt.stories-support';
+import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 import { SPEC } from '../projections.stories-support';
 
 /*
@@ -581,6 +582,21 @@ export const SCENARIOS = {
         stop: { cause: 'owner-stopped' as const },
       },
       W.token(),
+    ],
+  },
+  // Switch agent… (owner round 4): two Tasks stopped at Claude's usage limit, still exhausted by
+  // the limits reading, and one the owner stopped (Resume agent leads it).
+  stoppedSwitch: {
+    works: () => [
+      { ...W.audit(), stop: limitStop() },
+      {
+        ...work('T-06', 'Session timeout warning', STEP.implement, 'stopped', 20),
+        stop: limitStop(),
+      },
+      {
+        ...work('T-07', 'Remember me on trusted devices', STEP.implement, 'stopped', 35),
+        stop: { cause: 'owner-stopped' as const },
+      },
     ],
   },
   long: {
@@ -1398,6 +1414,9 @@ export function SpecificationNowScreen({
         },
         agent: agentOptions['model-not-offered'],
       }),
+      ...(scenario === 'stoppedSwitch'
+        ? { providerLimits: () => Promise.resolve(providerLimitsScenario('claudeAtLimit')) }
+        : {}),
     };
   }, [scenario]);
 

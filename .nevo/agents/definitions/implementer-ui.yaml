@@ -63,6 +63,14 @@ instructions:
     applies:
       when: performing Git operations, creating commits, changing branches, or preparing pull requests
     delivery: auto
+  - id: docs-authoring
+    title: Documentation authoring
+    description: Rules for authoritative homes, duplicated requirements and maintaining changed documents.
+    source: ../instructions/docs-authoring.md
+    required: true
+    applies:
+      when: creating, changing or restructuring repository documentation
+    delivery: auto
   - id: testing
     title: Testing
     description: Repository testing strategy and verification expectations.

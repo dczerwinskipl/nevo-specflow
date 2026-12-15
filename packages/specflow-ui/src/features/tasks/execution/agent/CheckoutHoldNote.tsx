@@ -86,11 +86,20 @@ export function CheckoutHoldNote({
       <SessionLink sessionId={hold.sessionId} title={title} />
     </>
   );
+  // A Session's own Turn: its claim names the Session only, never which Specification it works on.
+  const turn = hold.sessionTurn === true;
   if (hold.kind === 'agent-outcome-unknown') {
     return (
       <InlineNote tone="attention" role="alert" data-checkout-hold={hold.kind}>
         <span className={STRONG}>{t('workflowExecution.checkoutHold.unknown.title')}</span>{' '}
-        {t('workflowExecution.checkoutHold.unknown.body')} <SubjectLink subject={hold.subject} />.
+        {turn ? (
+          t('workflowExecution.checkoutHold.unknown.sessionTurn')
+        ) : (
+          <>
+            {t('workflowExecution.checkoutHold.unknown.body')}{' '}
+            <SubjectLink subject={hold.subject} />.
+          </>
+        )}
         {session}
       </InlineNote>
     );
@@ -98,7 +107,13 @@ export function CheckoutHoldNote({
 
   return hasAction ? (
     <InlineNote tone="info" role="status" data-checkout-hold={hold.kind}>
-      {t('workflowExecution.checkoutHold.working.body')} <SubjectLink subject={hold.subject} />.
+      {turn ? (
+        t('workflowExecution.checkoutHold.working.sessionTurn')
+      ) : (
+        <>
+          {t('workflowExecution.checkoutHold.working.body')} <SubjectLink subject={hold.subject} />.
+        </>
+      )}
       {session}
     </InlineNote>
   ) : null;

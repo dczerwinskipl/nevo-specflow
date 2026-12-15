@@ -44,6 +44,8 @@ export interface RejectRequest {
   readonly step: string;
   readonly attempt: number;
   readonly feedback: string;
+  /** A held suspension's digest as shown: a Reject decides only the suspension the owner saw. */
+  readonly rejectsDigest?: string;
 }
 
 /**

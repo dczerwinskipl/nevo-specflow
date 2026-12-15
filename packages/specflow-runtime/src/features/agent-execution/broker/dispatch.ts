@@ -492,6 +492,20 @@ export function createBrokerDispatcher(options: {
         break;
       }
 
+      case 'notes.escalate': {
+        const { name: _name, specId: _spec, noteId, ...input } = operation;
+        value = {
+          operation: operation.name,
+          result: await (options.workflow ?? unavailable()).changeNote(
+            binding,
+            operationId,
+            noteId,
+            { kind: 'escalate', ...input },
+          ),
+        };
+        break;
+      }
+
       case 'workflow.finish': {
         const { name: _name, specId: _spec, taskId: _task, stepAttempt, ...input } = operation;
         value = {

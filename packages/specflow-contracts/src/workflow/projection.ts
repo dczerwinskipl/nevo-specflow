@@ -1,7 +1,14 @@
 import { Type, type Static, type TSchema } from 'typebox';
 
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
-import { TASK_CONTEXT_KINDS, TaskContextEntrySchema, type TaskStatus } from '../documents';
+import {
+  AGENT_NOTE_FALLBACK_REASONS,
+  AGENT_NOTE_KINDS,
+  TASK_CONTEXT_KINDS,
+  WORKFLOW_NOTES_GATE_SCOPES,
+  TaskContextEntrySchema,
+  type TaskStatus,
+} from '../documents';
 
 /**
  * The workflow action projection (`GET .../workflow/actions`): where a Specification or a Task
@@ -97,6 +104,17 @@ export const WorkflowTransitionSchema = Type.Object({
   /** The title of the target step (a step target only). */
   targetTitle: Type.Optional(Type.String()),
   feedback: Type.Union([Type.Literal('required'), Type.Literal('optional')]),
+  /**
+   * The finish takes this result when it names none: the step's one transition that does not
+   * escalate, however many escalating ones it has. Absent on every result when the step has two or
+   * more ordinary results, or only escalating ones: then a finish names its result.
+   */
+  withoutResult: Type.Optional(Type.Literal(true)),
+  /**
+   * An escalating Task result: the finish suspends the Task and escalates to its Specification
+   * instead of moving on. It is taken only when its result is named.
+   */
+  escalates: Type.Optional(Type.Literal(true)),
 });
 
 const WorkflowPinSchema = Type.Object({
@@ -152,6 +170,10 @@ export const PinPreviewSchema = Type.Object({
  * And, from the Engine with Git on: `attempt-commit-pending` / `attempt-commit-failed`, an agent
  * attempt of the Specification waits for its own commit (`detail`: the failure's code; the
  * projection's `attemptCommit` names it). No agent starts until it is committed.
+ * `held-suspension`: an agent's suspension with uncommitted work waits for the owner's Confirm or
+ * Reject in this checkout (on the held attempt's own subject the projection's `heldSuspension`
+ * names it; elsewhere the start's `unavailable` wait has reason `held-suspension`); no new attempt
+ * starts there until the owner decided.
  */
 export const AGENT_UNAVAILABLE_REASONS = [
   'not-an-executor',
@@ -170,6 +192,7 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'demo',
   'attempt-commit-pending',
   'attempt-commit-failed',
+  'held-suspension',
 ] as const;
 export type AgentUnavailableReason = (typeof AGENT_UNAVAILABLE_REASONS)[number];
 
@@ -266,6 +289,11 @@ export type SessionOptions = Static<typeof SessionOptionsSchema>;
  * saved in that checkout. Agents in other checkouts (another Specification's worktree) never hold
  * it. `subject` names what it works on (a Task with `taskId`) and its title; `sessionId` its
  * Session. Read from the execution claims and the attempt's journal, without Git.
+ *
+ * A Session's own Turn (no agent attempt, `sessionTurn`, #328 S2) holds the checkout the same way,
+ * also on the read Specification's own projection. Its claim names only the Session, not the
+ * Specification it works on (a checkout may be shared): `subject` is the Specification read, so a
+ * client names the Session and never presents `subject` as the Turn's work.
  */
 export const CheckoutHoldSchema = Type.Object({
   kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
@@ -275,6 +303,8 @@ export const CheckoutHoldSchema = Type.Object({
     title: Type.String(),
   }),
   sessionId: Type.String(),
+  /** A Session's own Turn, not an agent attempt's (#328 S2). */
+  sessionTurn: Type.Optional(Type.Literal(true)),
 });
 export type CheckoutHold = Static<typeof CheckoutHoldSchema>;
 
@@ -455,6 +485,16 @@ export const AgentAttemptWorkSchema = Type.Object({
     files: Type.Optional(Type.Integer({ minimum: 0 })),
     /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
     by: Type.Optional(Type.Literal('owner')),
+    /**
+     * The attempt ended suspended (#328): its commit is work in progress, never finished work;
+     * `work: commit` when it holds the agent's work (absent: only SpecFlow's records).
+     */
+    suspended: Type.Optional(
+      Type.Object({
+        work: Type.Optional(Type.Literal('commit')),
+        by: Type.Optional(literals(['owner', 'definition'] as const)),
+      }),
+    ),
   }),
   changes: Type.Optional(AgentAttemptChangesSchema),
 });
@@ -487,7 +527,7 @@ export const AgentAttemptViewSchema = Type.Object({
   proposal: Type.Optional(
     Type.Object({
       transition: Type.String(),
-      state: literals(['pending', 'refused', 'finalized'] as const),
+      state: literals(['pending', 'refused', 'held', 'finalized'] as const),
       submittedAt: Type.String(),
       refusal: Type.Optional(
         Type.Object({
@@ -574,12 +614,12 @@ export const GateDraftSchema = Type.Object({
 });
 
 /**
- * A declared entry or exit gate of a step with its status now (a `document` gate: a registered
- * document of `documentType` with a file and the `requiredSections` headings). `label` is display
- * text: the definition's own when `labelDeclared`, else derived by the Engine (not to be parsed: the
- * structured facts are `documentType` and `requiredSections`).
+ * A declared `document` entry or exit gate of a step with its status now: a registered document of
+ * `documentType` with a file and the `requiredSections` headings. `label` is display text: the
+ * definition's own when `labelDeclared`, else derived by the Engine (not to be parsed: the structured
+ * facts are `documentType` and `requiredSections`).
  */
-export const GateStatusSchema = Type.Object({
+export const DocumentGateStatusSchema = Type.Object({
   id: Type.String(),
   type: Type.Literal('document'),
   label: Type.String(),
@@ -603,6 +643,49 @@ export const GateStatusSchema = Type.Object({
   /** A `drafts` gate that is unsatisfied: every draft Task that fails it, in Task id order. */
   drafts: Type.Optional(array(GateDraftSchema)),
 });
+export type DocumentGateStatus = Static<typeof DocumentGateStatusSchema>;
+
+/** One open agent note an unsatisfied `notes` gate names (oldest first). */
+export const GateNoteSchema = Type.Object({
+  noteId: Type.String(),
+  kind: literals(AGENT_NOTE_KINDS),
+  title: Type.String(),
+  /** The note's effective target Task; absent: the whole Specification. */
+  taskId: Type.Optional(TaskIdSchema),
+  /** The note is about a Task that was removed, cancelled or finished: it counts as Specification-level. */
+  fallback: Type.Optional(
+    Type.Object({
+      reason: literals(AGENT_NOTE_FALLBACK_REASONS),
+      taskId: TaskIdSchema,
+      taskTitle: Type.Optional(Type.String()),
+    }),
+  ),
+});
+export type GateNote = Static<typeof GateNoteSchema>;
+
+/**
+ * A declared `notes` gate with its status now: satisfied when the Specification has no effectively
+ * open agent note in `noteScope` (`specification`: about the whole Specification, a note that fell
+ * back from a removed, cancelled or finished Task included; `all`: any open note). Judged on every
+ * note. An unsatisfied one counts the open notes (`openCount`) and names the oldest of them (`notes`,
+ * at most 20); it is fixed by resolving, rejecting or retargeting them.
+ */
+export const NotesGateStatusSchema = Type.Object({
+  id: Type.String(),
+  type: Type.Literal('notes'),
+  label: Type.String(),
+  labelDeclared: Type.Boolean(),
+  noteScope: literals(WORKFLOW_NOTES_GATE_SCOPES),
+  /** Where it looked: always the Specification (its notes). */
+  scope: Type.Object({ kind: Type.Literal('specification'), specId: SpecIdSchema }),
+  status: Type.Union([Type.Literal('satisfied'), Type.Literal('unsatisfied')]),
+  openCount: Type.Optional(Type.Integer({ minimum: 0 })),
+  notes: Type.Optional(array(GateNoteSchema)),
+});
+export type NotesGateStatus = Static<typeof NotesGateStatusSchema>;
+
+/** A declared entry or exit gate of a step with its status now, by its `type`. */
+export const GateStatusSchema = Type.Union([DocumentGateStatusSchema, NotesGateStatusSchema]);
 export type GateStatus = Static<typeof GateStatusSchema>;
 
 /** A result of the active step with the exit gates it needs (absent when it needs none). */
@@ -788,6 +871,67 @@ export const OpenTaskSchema = Type.Object({
 export type OpenTask = Static<typeof OpenTaskSchema>;
 
 /**
+ * An open decision request (#328 S2) a completion of the Specification waits for
+ * (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`): the note, its title and its phase.
+ */
+export const OpenDecisionSchema = Type.Object({
+  noteId: Type.String({ minLength: 1, maxLength: 64 }),
+  title: text(200),
+  phase: Type.Union([Type.Literal('awaiting-owner'), Type.Literal('awaiting-execution')]),
+});
+export type OpenDecision = Static<typeof OpenDecisionSchema>;
+
+/**
+ * A checkpoint the owner's decision may return the Specification to (#328 S2): a declared return of
+ * its pinned workflow that its run reached (the rule of a return), with the step's title, the
+ * return's label and whether it needs a reason.
+ */
+export const DecisionReturnSchema = Type.Object({
+  step: StepIdSchema,
+  title: Type.String(),
+  label: Type.Optional(Type.String()),
+});
+export type DecisionReturn = Static<typeof DecisionReturnSchema>;
+
+/**
+ * Who carries out a decision decided in place (#328 S2), from the pinned workflow and where the run
+ * stands, never guessed by a client: `step`, the Specification step an agent may do that the run is
+ * at, or reaches next without an owner step on the way (through a wait step's `tasks-finished`);
+ * `none` when no such step comes before a step only a person does (`until`) or the end of the run
+ * (neither `until` nor `held`), or when the step the run is at is held where no agent works on it
+ * (`held`): its result waits for the owner's confirmation (`awaiting-confirmation`), or a person
+ * works on it (`person-working`). Only a path an agent really takes now names a step. With `none`, a
+ * decision is carried out in a Session of the Specification.
+ */
+export const DECISION_EXECUTOR_HELD_REASONS = ['awaiting-confirmation', 'person-working'] as const;
+export const DecisionExecutorSchema = Type.Union([
+  Type.Object({ kind: Type.Literal('step'), step: StepIdSchema, title: Type.String() }),
+  Type.Object({
+    kind: Type.Literal('none'),
+    until: Type.Optional(Type.Object({ step: StepIdSchema, title: Type.String() })),
+    held: Type.Optional(
+      Type.Object({
+        reason: literals(DECISION_EXECUTOR_HELD_REASONS),
+        step: StepIdSchema,
+        title: Type.String(),
+      }),
+    ),
+  }),
+]);
+export type DecisionExecutor = Static<typeof DecisionExecutorSchema>;
+
+/**
+ * The decision-request facts of the Specification (#328 S2), for every subject of it while its run
+ * has not ended and its pinned workflow is unchanged: the checkpoints a decision may return to
+ * (`returns`, also what an agent may recommend) and who carries out a decision in place (`executor`).
+ */
+export const DecisionFactsSchema = Type.Object({
+  returns: array(DecisionReturnSchema),
+  executor: DecisionExecutorSchema,
+});
+export type DecisionFacts = Static<typeof DecisionFactsSchema>;
+
+/**
  * How a finish's own input closes an open Task: `left-out` (a draft of the producing step its Task
  * list leaves out) or `decision` (a `taskDecisions` entry cancels it). Mirrors the Engine's list.
  */
@@ -819,6 +963,16 @@ export const ATTENTION_ITEM_REASONS = [
   'entry-gate-unsatisfied',
   /** An agent's result waits for the owner's Confirm or Reject (D17): `confirmationAttempt`. */
   'awaiting-confirmation',
+  /**
+   * Decision requests wait for the owner (#328 S2): `notes`, oldest first. At most one decision item
+   * per Specification, beside its workflow item; non-blocking.
+   */
+  'decision-required',
+  /**
+   * Nothing waits for the owner, but a decision is not carried out and no Specification agent step
+   * comes to carry it out (`decisions.executor` is `none`): `notes`, oldest first.
+   */
+  'decision-unexecuted',
 ] as const;
 /** The one action an item offers; a client maps it to its command or page. */
 export const ATTENTION_ACTIONS = [
@@ -839,6 +993,10 @@ export const ATTENTION_ACTIONS = [
   /** Confirm, or reject, the agent's result that waits for the owner (`awaiting-confirmation`). */
   'confirm-result',
   'reject-result',
+  /** Open the decision request the item names first (decide it there). */
+  'open-decision',
+  /** Carry the decision out in a Session of the Specification (no step will). */
+  'carry-out-decision',
 ] as const;
 
 /**
@@ -889,6 +1047,10 @@ export const WorkflowAttentionItemSchema = Type.Object({
   blocking: Type.Optional(array(BlockingTaskSchema)),
   /** `on-hold-blocking`: what the held Task holds up (`step` is then the finish step, if any). */
   blocks: Type.Optional(HeldTaskBlocksSchema),
+  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
+  notes: Type.Optional(
+    array(Type.Object({ noteId: Type.String({ minLength: 1, maxLength: 64 }), title: text(200) })),
+  ),
   archetype: Type.Optional(Type.String()),
   provider: Type.Optional(Type.String()),
   blocker: Type.Optional(literals(LAUNCH_BLOCKERS)),
@@ -1024,6 +1186,11 @@ export const HandoffSchema = Type.Union([
 const ATTEMPT_COMMIT_WAIT_REASON = Type.Union([
   Type.Literal('attempt-commit-pending'),
   Type.Literal('attempt-commit-failed'),
+  /**
+   * An agent's suspension with uncommitted work waits for the owner (#328): on a start (no new
+   * attempt in that checkout) and on the held attempt's Return. Never on Confirm or Reject.
+   */
+  Type.Literal('held-suspension'),
 ]);
 
 /**
@@ -1056,6 +1223,33 @@ export const AttemptCommitHoldSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AttemptCommitHold = Static<typeof AttemptCommitHoldSchema>;
+
+/** Most paths a {@link HeldSuspensionSchema} names (`count` is their total). */
+export const HELD_SUSPENSION_PATHS_MAX = 50;
+
+/**
+ * The agent's suspension of the step with uncommitted work, held for the owner inside its open
+ * attempt (#328): the escalating transition it proposed (`transition`, its `feedback` the reason),
+ * the work its Confirm commits as work in progress (`paths`, sorted, at most
+ * {@link HELD_SUSPENSION_PATHS_MAX}; `count` in all) and `confirmsDigest`, which a Confirm names so
+ * it decides exactly what the owner was shown. Reject refuses it and the same attempt continues.
+ */
+export const HeldSuspensionSchema = Type.Object(
+  {
+    attemptId: Type.String(),
+    step: StepIdSchema,
+    attempt: Type.Integer({ minimum: 1 }),
+    stepTitle: Type.String(),
+    transition: StepExitSchema,
+    feedback: Type.Optional(Type.String()),
+    heldAt: Type.String(),
+    paths: Type.Array(Type.String({ minLength: 1 }), { maxItems: HELD_SUSPENSION_PATHS_MAX }),
+    count: Type.Integer({ minimum: 0 }),
+    confirmsDigest: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+export type HeldSuspension = Static<typeof HeldSuspensionSchema>;
 
 /**
  * Confirm or Reject of an agent's result waiting for the owner, naming the attempt. `unavailable`
@@ -1099,11 +1293,18 @@ export const WorkflowActionsSchema = Type.Object({
               Type.Union([
                 Type.Literal('task-document-change'),
                 Type.Literal('tasks-open'),
+                Type.Literal('decisions-open'),
                 Type.Literal('gate-unsatisfied'),
               ]),
             ),
             /** For `tasks-open`: every open Task and why it is open, in id order. */
             openTasks: Type.Optional(array(OpenTaskSchema)),
+            /**
+             * A transition to `terminal completed` while decision requests are open (#328 S2):
+             * every one of them, in the Notes page's order (waiting for the owner first, oldest
+             * first). Set with `unavailable: decisions-open` (or with `tasks-open`, which wins).
+             */
+            openDecisions: Type.Optional(array(OpenDecisionSchema)),
             /**
              * For `tasks-open`: the finish's own input (its Task list, `taskDecisions`, effects)
              * can close every open Task, so it may still be accepted; absent when a Task stays open
@@ -1414,6 +1615,11 @@ export const WorkflowActionProjectionSchema = Type.Object(
     /** For a Specification subject whose workflow resolves. */
     outline: Type.Optional(WorkflowOutlineSchema),
     /**
+     * The Specification's decision-request facts ({@link DecisionFactsSchema}) for any subject of
+     * it, while its run has not ended and its pinned workflow is unchanged.
+     */
+    decisions: Type.Optional(DecisionFactsSchema),
+    /**
      * The documents the gates of the active and the next step name, one entry each. On the
      * Specification projection and on one Task's own projection whenever the workflow resolves and
      * is unchanged (empty when no gate names a document, for example once the run ended); absent
@@ -1429,6 +1635,11 @@ export const WorkflowActionProjectionSchema = Type.Object(
      * its subjects) whose own commit waits: every action that writes is `unavailable` until it ran.
      */
     attemptCommit: Type.Optional(AttemptCommitHoldSchema),
+    /**
+     * The subject's agent attempt holds its suspension for the owner's Confirm or Reject
+     * ({@link HeldSuspensionSchema}); while it is held no attempt starts in the checkout.
+     */
+    heldSuspension: Type.Optional(HeldSuspensionSchema),
     /**
      * For a Specification whose run has not started: Create was asked to start its first step with
      * an agent and that start was refused ({@link FirstStepNotStartedSchema}). Run with agent is the

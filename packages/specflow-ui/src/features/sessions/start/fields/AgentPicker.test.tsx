@@ -89,9 +89,10 @@ describe('AgentPicker limits', () => {
 
     // Antigravity: the most used group per length, always named by its group.
     const antigravity = within(tile('Antigravity'));
-    expect(antigravity.getByText('Gemini Models · 5 h')).toBeTruthy();
+    expect(antigravity.getAllByText('Gemini Models')).toHaveLength(1);
+    expect(antigravity.getByText('5 h')).toBeTruthy();
     expect(antigravity.getByText('45%')).toBeTruthy();
-    expect(antigravity.getByText('Gemini Models · 7 d')).toBeTruthy();
+    expect(antigravity.getByText('7 d')).toBeTruthy();
     expect(antigravity.queryByText(/Claude and GPT/)).toBeNull();
     expect(description('Antigravity')).toContain('Limit Gemini Models, 5 hours: 45% used.');
   });
@@ -101,21 +102,68 @@ describe('AgentPicker limits', () => {
     await renderScenario('nearAndAtLimit', { onSelect });
 
     const codexWindow = tile('Codex').querySelector('[data-limit-window="codex-5h"]')!;
-    expect(within(codexWindow as HTMLElement).getByText('100%').className).toContain(
-      'text-status-danger',
-    );
+    expect(
+      within(codexWindow as HTMLElement)
+        .getByText('100%')
+        .closest('.text-content-primary')?.className,
+    ).toContain('text-content-primary');
     // The reset time sits on the percent line.
     expect(codexWindow.textContent).toMatch(/\d{2}:\d{2}.*100%/);
     expect(tile('Codex').querySelector('[data-limit-window="codex-7d"]')?.textContent).not.toMatch(
       /\d{2}:\d{2}/,
     );
-    expect(within(tile('Codex')).getByText('71%').className).toContain('text-status-attention');
+    expect(
+      within(tile('Codex')).getByText('71%').closest('.text-content-primary')?.className,
+    ).toContain('text-content-primary');
 
     const codex = screen.getByRole('radio', { name: 'Codex' });
     expect((codex as HTMLInputElement).disabled).toBe(false);
     expect(within(tile('Codex')).getByText('Available')).toBeTruthy();
     fireEvent.click(codex);
     expect(onSelect).toHaveBeenCalledWith('codex');
+  });
+
+  it('renders only actual windows, including reported zero and mixed model groups', async () => {
+    const reading = providerLimitsScenario('typical');
+    for (const item of reading.items) {
+      if (item.limits.status !== 'available') {
+        continue;
+      }
+
+      if (item.providerId === 'claude') {
+        item.limits.value.windows = item.limits.value.windows.filter(
+          (window) => window.windowSeconds === 604800,
+        );
+      }
+
+      if (item.providerId === 'codex') {
+        item.limits.value.windows.push({
+          windowId: 'codex-hour',
+          scope: 'account',
+          unit: 'percent',
+          used: '0',
+          windowSeconds: 3600,
+        });
+      }
+
+      if (item.providerId === 'antigravity') {
+        item.limits.value.windows = item.limits.value.windows.map((window) => ({
+          ...window,
+          modelGroup:
+            window.windowSeconds === 604800 ? 'Independent weekly group' : window.modelGroup,
+        }));
+      }
+    }
+
+    renderPicker(providerLimitsSource(reading));
+    await screen.findByText('0%');
+    expect(tile('Claude').querySelectorAll('[data-limit-window]')).toHaveLength(1);
+    expect(tile('Claude').querySelector('[data-agent-limit-duration="18000"]')).toBeNull();
+    expect(tile('Codex').querySelectorAll('[data-limit-window]')).toHaveLength(3);
+    expect(within(tile('Codex')).getByText('0%')).toBeDefined();
+    expect(within(tile('Antigravity')).getByText('Gemini Models · 5 h')).toBeDefined();
+    expect(within(tile('Antigravity')).getByText('Independent weekly group · 7 d')).toBeDefined();
+    expect(description('Antigravity')).toContain('Independent weekly group');
   });
 
   it('describes the radio by its status and one sentence per window', async () => {
@@ -126,16 +174,10 @@ describe('AgentPicker limits', () => {
     expect(limits).toMatch(/^Limit 5 hours: 48% used\. Limit 7 days: 93% used, resets \S+ .+\.$/);
   });
 
-  it('marks a tile whose every shown window is stale once, else the stale window only', async () => {
+  it('marks each stale window visibly and describes its own stale value', async () => {
     await renderScenario('staleAll');
-    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(1);
-    // The one mark is the tile's, inline on the first window's label row (no row of its own).
-    const tileMark = tile('Claude').querySelectorAll('[data-stale-scope="tile"]');
-    expect(tileMark).toHaveLength(1);
-    expect(tileMark[0]?.closest('[data-limit-window]')?.getAttribute('data-limit-window')).toBe(
-      'claude-5h',
-    );
-    expect(tile('Claude').querySelector('[data-stale-scope="window"]')).toBeNull();
+    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(2);
+    expect(tile('Claude').querySelectorAll('[data-stale-scope="window"]')).toHaveLength(2);
 
     expect(description('Claude')).toContain('Limit 5 hours: 48% used, out of date.');
     expect(within(tile('Codex')).queryByText('Stale')).toBeNull();
@@ -170,19 +212,21 @@ describe('AgentPicker limits', () => {
     expect(tile('Codex').querySelector('[data-limit-window]')).toBeNull();
   });
 
-  it('keeps the header and the check in place with or without limits', async () => {
-    const parts = () =>
-      Array.from(tile('Claude').children)
-        .slice(0, 5)
-        .map((element) => `${element.tagName}.${element.className}`);
+  it('keeps the same named header while account limits arrive, without a trailing check slot', async () => {
     renderPicker(undefined);
-    const without = parts();
-    expect(tile('Claude').children).toHaveLength(5);
-
+    const header = tile('Claude')
+      .querySelector('[data-choice-header]')
+      ?.innerHTML.replace(/id="[^"]+"/g, '');
+    expect(header).toBeTruthy();
+    expect(tile('Claude').querySelector('label > span[aria-hidden=true]')).toBeNull();
     cleanup();
     await renderScenario('typical');
-    expect(parts()).toEqual(without);
-    expect(tile('Claude').children).toHaveLength(6);
+    expect(
+      tile('Claude')
+        .querySelector('[data-choice-header]')
+        ?.innerHTML.replace(/id="[^"]+"/g, ''),
+    ).toBe(header);
+    expect(tile('Claude').querySelector('[data-limit-window]')).toBeTruthy();
   });
 
   it('reads the limits again every minute while shown, and stops once unmounted', async () => {
@@ -233,7 +277,7 @@ describe('AgentPicker limits', () => {
     expect(read.mock.calls.length).toBeGreaterThan(2);
     // Still the last values, now marked: never shown as current after their staleAt.
     expect(within(tile('Claude')).getByText('48%')).toBeTruthy();
-    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(1);
+    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(2);
     expect(description('Claude')).toContain('48% used, out of date.');
   });
 

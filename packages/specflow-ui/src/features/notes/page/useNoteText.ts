@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import {
+  isOwnerNoteSource,
   isSessionNoteSource,
   type AgentNote,
   type AgentNoteEntry,
@@ -63,6 +64,18 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     taskId ? taskName(taskId) : t('agentNotes.page.specification');
 
   /**
+   * What a note is about now, for its row: its Task, the Specification, or the Specification with
+   * the Task it was recorded about when it fell back to it (that Task was removed, cancelled or
+   * finished while the note is open).
+   */
+  const about = (state: AgentNoteEntry['state']) =>
+    state.fallback
+      ? t('agentNotes.page.fallbackTarget', {
+          task: taskName(state.fallback.taskId, state.fallback.taskTitle),
+        })
+      : target(state.target.taskId);
+
+  /**
    * Where the note was recorded, for the details: the Session (with its title while the
    * Specification lists it, so the details can open it) and what in it recorded the note: the step
    * and attempt (with the attempt's Task unless it is the note's own target), or an agent
@@ -73,6 +86,11 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     targetTaskId?: string | null,
   ): { session?: { id: string; title: string }; detail: string } => {
     const { source: from } = note;
+    // A note the owner created (#328 S2): the person, as the histories name them.
+    if (isOwnerNoteSource(from)) {
+      return { detail: person(from.actorId) };
+    }
+
     const title = sessionTitles.get(from.sessionId);
     const session = title ? { session: { id: from.sessionId, title } } : {};
     if (isSessionNoteSource(from)) {
@@ -94,6 +112,14 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     };
   };
 
+  // A person as the sibling histories name them: the viewer, else their id. The shared "you" is
+  // worded to follow "by" ("przez ciebie"); a note names its author on its own ("Ty").
+  const person = (actorId: string) => {
+    const label = personLabel(t, actorId, viewer);
+
+    return label === t('workflowExecution.actor.you') ? t('agentNotes.page.byYou') : label;
+  };
+
   const author = (by: AgentNoteEventAuthor) => {
     switch (by.kind) {
       case 'attempt':
@@ -103,13 +129,8 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
         });
       case 'session':
         return t('agentNotes.page.bySession');
-      case 'owner': {
-        // A person as the sibling histories name them: the viewer, else their id. The shared "you"
-        // is worded to follow "by" ("przez ciebie"); a note names its author on its own ("Ty").
-        const person = personLabel(t, by.actorId, viewer);
-
-        return person === t('workflowExecution.actor.you') ? t('agentNotes.page.byYou') : person;
-      }
+      case 'owner':
+        return person(by.actorId);
     }
   };
 
@@ -119,6 +140,7 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     kind,
     status,
     target,
+    about,
     taskName,
     sourceDetail,
     author,

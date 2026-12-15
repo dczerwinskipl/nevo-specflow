@@ -17,6 +17,7 @@ import {
   SessionSelectionSchema,
   GateStatusSchema,
   OpenTaskSchema,
+  OpenDecisionSchema,
   WorkflowActorSchema,
   WorkflowAttemptRefSchema,
   WorkflowRunPositionSchema,
@@ -212,6 +213,11 @@ export const WorkflowContinuationSchema = Type.Union([
       Type.Literal('on-hold'),
       /** An agent's result waits for the owner's Confirm or Reject (D17). */
       Type.Literal('awaiting-confirmation'),
+      /**
+       * Every Task is closed, but the wait step would complete the Specification while decision
+       * requests are open (#328 S2): it stays on the wait step until they are settled.
+       */
+      Type.Literal('decisions-open'),
     ]),
   }),
   Type.Object({
@@ -373,6 +379,12 @@ export const RejectWorkflowRequestSchema = Type.Object(
     step: StepId,
     attempt: Type.Integer({ minimum: 1 }),
     feedback: Type.String({ minLength: 1, maxLength: 20_000 }),
+    /**
+     * A held suspension's `heldSuspension.confirmsDigest` as shown: required to reject a held
+     * suspension (a retried Reject then never rejects a later suspension of the attempt); not
+     * sent for a result that waits for confirmation.
+     */
+    rejectsDigest: Type.Optional(Type.String({ pattern: '^[0-9a-f]{64}$' })),
   },
   { additionalProperties: false },
 );
@@ -397,7 +409,13 @@ export type ConfirmWorkflowResult = Static<typeof ConfirmWorkflowResultSchema>;
 export const RejectWorkflowResultSchema = Type.Object({
   subject: WorkflowSubjectSchema,
   position: WorkflowRunPositionSchema,
-  continuation: WorkflowContinuationSchema,
+  /** What follows a rejected result; absent for a rejected suspension (`continues`). */
+  continuation: Type.Optional(WorkflowContinuationSchema),
+  /**
+   * A rejected suspension (#328): the attempt `step#attempt` stays open and its agent continues it
+   * (Continue); the owner's feedback is queued for that Turn. Nothing was committed.
+   */
+  continues: Type.Optional(Type.Object({ step: StepId, attempt: Type.Integer({ minimum: 1 }) })),
   replayed: Type.Optional(Type.Literal(true)),
   /** The owner's commit of the Reject (`commit-execution-state`), as after Confirm. */
   postActions: Type.Array(PostActionResultSchema),
@@ -491,6 +509,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_EXIT_BLOCKED',
   'WORKFLOW_GATE_UNSATISFIED',
   'WORKFLOW_TASKS_OPEN',
+  /** A Specification cannot complete while decision requests are open (#328 S2): `openDecisions`. */
+  'WORKFLOW_DECISIONS_OPEN',
   'WORKFLOW_OWNER_DECISION_REQUIRED',
   /**
    * What the owner's Confirm of an agent's result would apply (the drafts it approves, their content,
@@ -503,6 +523,17 @@ export const WORKFLOW_ERROR_CODES = [
    * Confirm or Reject applies.
    */
   'WORKFLOW_ATTEMPT_COMMIT_REQUIRED',
+  /**
+   * An agent's suspension of its step with uncommitted work waits for the owner's Confirm or Reject:
+   * a new attempt in that checkout, a Continue or Return of that attempt and an abandon of its
+   * Specification are refused until then (or until the owner took the attempt over).
+   */
+  'WORKFLOW_SUSPENSION_HELD',
+  /**
+   * Confirm of a held suspension: files of the agent's work changed since it stopped, or cannot be
+   * verified; nothing was committed. The message names them.
+   */
+  'WORKFLOW_SUSPENDED_WORK_CHANGED',
   /**
    * Agent step execution attribution (B3, B6): the checkout has uncommitted changes SpecFlow cannot attribute
    * (`WORKFLOW_DIRTY_BASELINE`, at the start), files changed since the agent's last Turn ended
@@ -629,7 +660,8 @@ export type WorkflowAttribution = Static<typeof WorkflowAttributionSchema>;
  * A refused workflow command. `code` is the stable value clients branch on (`error` repeats it);
  * `message` is display-only text and may change. `details.blockers` lists what holds a Specification
  * (`WORKFLOW_EXIT_BLOCKED`), `details.openTasks` the Tasks a completion waits for
- * (`WORKFLOW_TASKS_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
+ * (`WORKFLOW_TASKS_OPEN`), `details.openDecisions` the decision requests it waits for
+ * (`WORKFLOW_DECISIONS_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
  * (`WORKFLOW_SPECIFICATION_BUSY`).
  */
 export const WorkflowErrorSchema = Type.Object(
@@ -705,6 +737,11 @@ export const WorkflowErrorSchema = Type.Object(
          * Tasks are open; every open Task and why it is open, in id order.
          */
         openTasks: Type.Optional(Type.Array(OpenTaskSchema)),
+        /**
+         * `WORKFLOW_DECISIONS_OPEN`: a Specification transition to `terminal completed` refused
+         * while decision requests are open; every one of them (waiting for the owner first).
+         */
+        openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
         /** An agent step execution attribution refusal: the paths it names ({@link WorkflowAttributionSchema}). */
         attribution: Type.Optional(WorkflowAttributionSchema),
         /** `WORKFLOW_AGENT_UNAVAILABLE`: why an agent cannot do the step now. */
@@ -927,6 +964,14 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   'awaiting-confirmation',
   'confirmed',
   'rejected',
+  /**
+   * The agent proposed to suspend the step with uncommitted work (#328): held for the owner inside
+   * the open attempt, nothing committed; then `suspension-confirmed` (committed as work in progress,
+   * the Task on hold) or `suspension-rejected` (the agent continues the same attempt).
+   */
+  'suspension-held',
+  'suspension-confirmed',
+  'suspension-rejected',
 ] as const;
 
 /**
@@ -962,6 +1007,7 @@ export const AgentAttemptHistorySchema = Type.Object({
       state: Type.Union([
         Type.Literal('pending'),
         Type.Literal('refused'),
+        Type.Literal('held'),
         Type.Literal('finalized'),
       ]),
       submittedAt: Type.String(),

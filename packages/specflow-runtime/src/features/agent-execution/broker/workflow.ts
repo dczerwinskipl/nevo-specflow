@@ -167,6 +167,7 @@ export function createEngineBrokerWorkflow(open: {
       return {
         kind: result.kind,
         transition: result.proposal.transition,
+        ...(result.escalates ? { escalates: true as const } : {}),
         changes: { ...result.changes, paths: [...result.changes.paths] },
         notices: result.notices.map((notice) => ({ ...notice, paths: [...notice.paths] })),
       };

@@ -4,17 +4,23 @@ import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/d
 import { WorkflowError } from '../errors';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
-import { eventsByNote, foldAgentNote, needsTaskStatuses, type AgentNoteTasks } from './state';
+import { eventsByNote, foldAgentNote, needsTaskStatuses, noteTasksOf } from '../state/note-fold';
 
 /**
  * Which notes a list returns: by effective status (default all), and about one Task
  * (`targetTaskId`) or about the whole Specification only (`scope: 'specification'`), never both.
- * The target is the note's effective one (its latest retarget, else its own).
+ * The target is the note's effective one (its latest retarget, else its own; the whole
+ * Specification for an open note whose Task was removed, cancelled or finished, ADR 0032).
  */
 export interface AgentNoteFilter {
   readonly status?: AgentNoteStatus | 'all';
   readonly targetTaskId?: string;
   readonly scope?: 'specification';
+  /**
+   * Decision requests only (#328 S2): open ones in a phase (`awaiting-owner`,
+   * `awaiting-execution`), or every decision request in any status (`any`).
+   */
+  readonly decision?: 'awaiting-owner' | 'awaiting-execution' | 'any';
 }
 
 /** A list read: the matching notes, oldest first, and the counts of the whole Specification. */
@@ -23,26 +29,11 @@ export interface AgentNoteList {
   readonly counts: AgentNoteCounts;
 }
 
-/** The registered Tasks of a snapshot with their status and title. */
-export function noteTasksOf(snapshot: ExecutionSnapshot): AgentNoteTasks {
-  const manifests = new Map(snapshot.manifests.map((entry) => [entry.value.id, entry.value]));
-
-  return new Map(
-    (snapshot.index?.value.tasks ?? []).flatMap(({ id }) => {
-      const manifest = manifests.get(id);
-
-      return manifest === undefined
-        ? []
-        : [[id, { status: manifest.status, title: manifest.title }] as const];
-    }),
-  );
-}
-
 /**
  * Every note of a Specification with its state and history, oldest first. The execution snapshot is
- * read (for the Task statuses a derived reopen needs) only when a note has a resolution naming a
- * Task, so the common read stays apart from the workflow state (#333). `snapshot` reuses one the
- * caller read already.
+ * read (for the Tasks a derived reopen or a target fallback needs) only when a note has a resolution
+ * naming a Task or is about a Task, so a read of Specification-level notes stays apart from the
+ * workflow state (#333). `snapshot` reuses one the caller read already.
  */
 export async function readAgentNoteEntries(
   store: Pick<WorkflowStore, 'read' | 'readNotes'>,
@@ -51,7 +42,7 @@ export async function readAgentNoteEntries(
 ): Promise<readonly AgentNoteEntry[]> {
   const { notes, events } = await store.readNotes(specId);
   const grouped = eventsByNote(events);
-  const tasks = notes.some((note) => needsTaskStatuses(grouped.get(note.id) ?? []))
+  const tasks = notes.some((note) => needsTaskStatuses(note, grouped.get(note.id) ?? []))
     ? noteTasksOf(snapshot ?? (await store.read(specId)))
     : undefined;
 
@@ -65,12 +56,16 @@ function invalidFilter(): never {
   );
 }
 
-/** Whether an entry matches a filter (effective status and target). */
+/** Whether an entry matches a filter (effective status, target and decision phase). */
 export function matchesAgentNoteFilter(entry: AgentNoteEntry, filter: AgentNoteFilter): boolean {
   const status = filter.status ?? 'all';
+  const decision = entry.state.decision;
 
   return (
     (status === 'all' || entry.state.status === status) &&
+    (filter.decision === undefined ||
+      (decision !== undefined &&
+        (filter.decision === 'any' || decision.phase === filter.decision))) &&
     (filter.targetTaskId === undefined || entry.state.target.taskId === filter.targetTaskId) &&
     (filter.scope === undefined || entry.state.target.taskId === undefined)
   );
@@ -93,11 +88,21 @@ export function listAgentNotes(
   return dependencies.serialize(async () => {
     const entries = await readAgentNoteEntries(dependencies.store, specId);
     const counts = { open: 0, done: 0, rejected: 0 };
+    const decisions = { awaitingOwner: 0, awaitingExecution: 0 };
     for (const entry of entries) {
       counts[entry.state.status] += 1;
+      const phase = entry.state.decision?.phase;
+      if (phase === 'awaiting-owner') {
+        decisions.awaitingOwner += 1;
+      } else if (phase === 'awaiting-execution') {
+        decisions.awaitingExecution += 1;
+      }
     }
 
-    return { notes: entries.filter((entry) => matchesAgentNoteFilter(entry, filter)), counts };
+    return {
+      notes: entries.filter((entry) => matchesAgentNoteFilter(entry, filter)),
+      counts: { ...counts, decisions },
+    };
   });
 }
 

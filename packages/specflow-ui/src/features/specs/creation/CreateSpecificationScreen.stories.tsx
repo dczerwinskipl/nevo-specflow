@@ -500,16 +500,22 @@ const providerCards = (canvas: Canvas) =>
   canvas
     .queryAllByRole('radio')
     .filter((element: HTMLElement) => element.getAttribute('name') === 'provider')
-    .map((element: HTMLElement) => element.closest('label')!);
-async function expectEqualRows(canvas: Canvas) {
-  const rows = new Map<number, number[]>();
-  for (const card of providerCards(canvas)) {
-    const rect = card.getBoundingClientRect();
-    rows.set(Math.round(rect.top), [...(rows.get(Math.round(rect.top)) ?? []), rect.height]);
-  }
+    .map((element: HTMLElement) => element.closest<HTMLElement>('[data-choice-card]')!);
+async function expectProviderRows(canvas: Canvas) {
+  const cards = providerCards(canvas);
+  for (let index = 0; index < cards.length; index += 1) {
+    const rect = cards[index]!.getBoundingClientRect();
+    await expect(rect.height).toBeGreaterThanOrEqual(44);
+    if (index > 0) {
+      await expect(rect.top).toBeGreaterThanOrEqual(
+        cards[index - 1]!.getBoundingClientRect().bottom,
+      );
+    }
 
-  for (const heights of rows.values()) {
-    await expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+    const selected = cards[index]!.querySelector<HTMLInputElement>('input')?.checked;
+    await expect(
+      within(cards[index]!).queryByRole('button', { name: /^Wybrany model:/ }) !== null,
+    ).toBe(selected);
   }
 }
 
@@ -547,8 +553,8 @@ export const TwoProviders: Story = {
     const [first, second] = providerCards(canvas).map((card: HTMLElement) =>
       card.getBoundingClientRect(),
     );
-    await expect(Math.abs(first!.top - second!.top)).toBeLessThan(1);
-    await expectEqualRows(canvas);
+    await expect(second!.top).toBeGreaterThanOrEqual(first!.bottom);
+    await expectProviderRows(canvas);
     await settle(390);
     const stacked = providerCards(canvas).map((card: HTMLElement) => card.getBoundingClientRect());
     await expect(stacked[1]!.top).toBeGreaterThan(stacked[0]!.bottom - 1);
@@ -565,10 +571,10 @@ export const ThreeProvidersNoOrphan: Story = {
         Math.round(card.getBoundingClientRect().top),
       ),
     );
-    // No orphan: the capped cards are one full row of three or a stack, never two plus one.
-    await expect([1, 3]).toContain(tops.size);
+    // Every provider owns its own row, including on desktop.
+    await expect(tops.size).toBe(3);
     await expect(canvas.getByText('Adapter nie jest skonfigurowany.')).toBeVisible();
-    await expectEqualRows(canvas);
+    await expectProviderRows(canvas);
     await expectNoOverflow(390);
   },
 };
@@ -578,7 +584,7 @@ export const FiveProvidersLongNames: Story = {
     await openAgentForm(canvas, userEvent);
     for (const width of [320, 390, 768, 1440]) {
       await expectNoOverflow(width);
-      await expectEqualRows(canvas);
+      await expectProviderRows(canvas);
     }
 
     await userEvent.click(canvas.getByRole('radio', { name: /Zewnętrzny wykonawca/ }));
@@ -795,7 +801,7 @@ export const AgentPathKeepsAcceptedSectionOrderAndCta: Story = {
     const agent = canvas.getByText('Początkowa sesja agenta');
     const workspace = await canvas.findByRole('heading', { name: 'Miejsce pracy' });
     await expect(
-      agent.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING,
+      workspace.compareDocumentPosition(agent) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await expect(canvas.getByRole('button', { name: 'Utwórz i otwórz sesję' })).toHaveAttribute(
       'aria-disabled',
@@ -1079,10 +1085,10 @@ export const WorkspaceSectionGeometryInTheForm: Story = {
       ['Nowe środowisko pracy', 'Bieżący katalog', 'Istniejące środowisko pracy'].map((name) =>
         canvas.getByRole('radio', { name }).closest('label')!.getBoundingClientRect(),
       ) as [DOMRect, DOMRect, DOMRect];
-    // One column wide enough (below the two-column threshold): three equal tiles on one row.
+    // Choices stack in their local column at each width, independently of settings.
     await settle(1200);
     const [a, b, c] = tileRects();
-    await expect(Math.abs(a.top - c.top)).toBeLessThan(1);
+    await expect(c.top).toBeGreaterThan(a.bottom - 1);
     await expect(Math.abs(a.width - b.width)).toBeLessThan(1);
     // Two columns: the tiles stack in the right column, which is their own container.
     await settle(1920);
@@ -1518,79 +1524,59 @@ export const RefetchInvalidatingAChangedRowFlagsItsField: Story = {
   },
 };
 
-/* A3 Create: two columns from a 992 px form column, and a blocked Create that leads to its field. */
-const formColumn = (canvas: Canvas) =>
-  canvas
-    .getByRole('heading', { name: 'Nowa specyfikacja' })
-    .closest<HTMLElement>('[class~="@container/app-content"]')!;
-const sideBySide = (canvas: Canvas, rightStart = 'Miejsce pracy') => {
-  const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }).getBoundingClientRect();
-  const place = canvas.getByText(rightStart).getBoundingClientRect();
-
-  return place.left > name.right && place.top < name.bottom + 40;
-};
-
-export const TwoColumnsFromA992PxFormColumn: Story = {
+/** Local splits, with the same independent section order at every width. */
+export const IndependentSectionsWithLocalSplits: Story = {
   render: () => <Fixture />,
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    // The frame follows the window 1:1 below its maximum: find the window of a 992 px form column.
-    for (const [column, columns] of [
-      [992, true],
-      [991, false],
-    ] as const) {
-      // Converge on the window whose form column is exactly this wide.
-      let viewport = 1300;
-      for (let step = 0; step < 6; step++) {
-        await settleViewport(viewport, 900);
-        const width = formColumn(canvas).getBoundingClientRect().width;
-        if (Math.abs(width - column) < 0.6) {
-          break;
-        }
-
-        viewport += Math.round(column - width);
+    for (const width of [390, 1024, 1920]) {
+      await settleViewport(width, 900);
+      const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
+      const archetype = canvas.getByRole('radio', { name: /Feature/ });
+      const workspace = canvas.getByRole('heading', { name: 'Miejsce pracy' });
+      await expect(workspace.getBoundingClientRect().top).toBeGreaterThan(
+        name.getBoundingClientRect().bottom,
+      );
+      const documents = canvas.getByRole('group', { name: 'Dokumenty do utworzenia' });
+      const choices = archetype.closest('[role="radiogroup"]')!;
+      if (width === 1920) {
+        await expect(documents.getBoundingClientRect().left).toBeGreaterThan(
+          choices.getBoundingClientRect().right,
+        );
+      } else if (width === 390) {
+        await expect(documents.getBoundingClientRect().top).toBeGreaterThan(
+          choices.getBoundingClientRect().bottom,
+        );
       }
 
+      const form = name.closest('form')!;
+      const surface = name.closest('[class*="max-w-288"]')!;
       await expect(
-        Math.abs(formColumn(canvas).getBoundingClientRect().width - column),
-      ).toBeLessThan(0.6);
-      await expect(sideBySide(canvas)).toBe(columns);
-      // The Create button ends on the form's edge in both arrangements.
-      const form = canvas
-        .getByRole('heading', { name: 'Nowa specyfikacja' })
-        .closest<HTMLElement>('[class*="max-w-content-form"]')!
-        .getBoundingClientRect();
-      await expect(
-        Math.abs(submit(canvas).getBoundingClientRect().right - form.right),
+        Math.abs(
+          submit(canvas).getBoundingClientRect().right - surface.getBoundingClientRect().right,
+        ),
       ).toBeLessThan(1.5);
-      // One column keeps the reading width; text inputs keep their 34rem cap in both.
-      if (!columns) {
-        await expect(form.width).toBeLessThanOrEqual(880 + 0.5);
-      }
-
-      await expect(
-        canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }).getBoundingClientRect().width,
-      ).toBeLessThanOrEqual(544.5);
+      await expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth + 1);
+      await expect(name.getBoundingClientRect().width).toBeLessThanOrEqual(960.5);
     }
 
     await settleViewport();
   },
 };
 
-export const TabOrderReadsTheLeftColumnThenTheRight: Story = {
+export const TabOrderFollowsIndependentSections: Story = {
   render: () => <Fixture />,
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await settleViewport(1920, 1080);
     await openAgentForm(canvas, userEvent);
-    await expect(sideBySide(canvas, 'Początkowa sesja agenta')).toBe(true);
-    // Name, the archetype, its documents (left), then the agent and the workspace (right).
+    // Name, archetype and documents, workspace and settings, then Agent.
     const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
     const archetype = canvas.getByRole('radio', { name: /Feature/ });
     const provider = canvas.getByRole('radio', { name: /Codex/ });
     const tile = canvas.getByRole('radio', { name: 'Nowe środowisko pracy' });
-    const order = [name, archetype, provider, tile];
+    const order = [name, archetype, tile, provider];
     for (const [index, element] of order.entries()) {
       if (index > 0) {
         await expect(
@@ -1608,8 +1594,8 @@ export const TabOrderReadsTheLeftColumnThenTheRight: Story = {
 
     const at = (element: Element) => seen.indexOf(element);
     await expect(at(archetype)).toBeGreaterThan(-1);
-    await expect(at(provider)).toBeGreaterThan(at(archetype));
-    await expect(at(tile)).toBeGreaterThan(at(provider));
+    await expect(at(tile)).toBeGreaterThan(at(archetype));
+    await expect(at(provider)).toBeGreaterThan(at(tile));
     await settleViewport();
   },
 };
@@ -1647,7 +1633,9 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
     ).toBeVisible();
     // The footer's own action does the same.
     name.focus();
-    await userEvent.click(canvas.getByRole('button', { name: 'Przejdź do pola' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+    );
     await waitFor(() => expect(branch).toHaveFocus());
     await expect(createRequests).toHaveLength(0);
   },
@@ -1670,7 +1658,9 @@ export const LedFieldStaysClearOfThePinnedFooterOnMobile: Story = {
       scroller.getBoundingClientRect().bottom - 1,
     );
     scroller.scrollTop = 0;
-    await userEvent.click(canvas.getByRole('button', { name: 'Przejdź do pola' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+    );
     await waitFor(() => expect(branch).toHaveFocus());
     const error = canvas.getByText(/^Wpisz nazwę gałęzi/, { selector: '.field-error' });
     // The led field and its message are brought into the scroll viewport, which ends above the footer.

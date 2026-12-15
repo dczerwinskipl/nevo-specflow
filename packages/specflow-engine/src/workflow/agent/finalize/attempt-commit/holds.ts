@@ -17,6 +17,7 @@ import {
   filesystemAgentAttemptJournal,
   type AgentAttemptJournalListing,
 } from '../../journal/store';
+import { heldDeclaredOf, heldSuspensionFactsOf } from '../../suspension/held';
 import { attemptInvocations, selectAttemptLedgerEntries } from './selection';
 
 /**
@@ -107,7 +108,10 @@ function holdOf(
   const selected = selectAttemptLedgerEntries(entries, invocations);
   const ledger = [...new Set([...selected.paths, ...selected.mixed])].sort();
   const action = journal.postActions?.find((entry) => entry.kind === 'attempt-commit');
-  const declared = [...new Set((action?.declared ?? []).map((entry) => entry.path))].sort();
+  // A held suspension holds the work its proposal was judged on (what Confirm commits).
+  const declared = [
+    ...new Set((action?.declared ?? heldDeclaredOf(journal)).map((entry) => entry.path)),
+  ].sort();
 
   return {
     wait,
@@ -118,16 +122,12 @@ function holdOf(
   };
 }
 
-/** The named wait of one attempt journal, while its own commit is pending or failed. */
+/**
+ * The named wait of one attempt journal, while its own commit is pending or failed, or while its
+ * suspension waits for the owner (`held-suspension`: the attempt is open, nothing is committed).
+ */
 function namedWaitOf(journal: AgentAttemptJournal): SpecificationAttemptCommitWait | undefined {
-  const wait = attemptCommitWaitOf(journal);
-  const action = journal.postActions?.find((entry) => entry.kind === 'attempt-commit');
-  if (wait === undefined || action === undefined) {
-    return undefined;
-  }
-
-  return {
-    ...wait,
+  const named = {
     attemptId: journal.operationId,
     subject: {
       specId: journal.subject.specId,
@@ -135,6 +135,22 @@ function namedWaitOf(journal: AgentAttemptJournal): SpecificationAttemptCommitWa
     },
     step: journal.step,
     attempt: journal.attempt,
-    stepTitle: action.stepTitle,
   };
+  const suspension = heldSuspensionFactsOf(journal);
+  if (suspension !== undefined) {
+    return {
+      reason: 'held-suspension',
+      ...named,
+      stepTitle: journal.suspension?.stepTitle ?? journal.step,
+      suspension,
+    };
+  }
+
+  const wait = attemptCommitWaitOf(journal);
+  const action = journal.postActions?.find((entry) => entry.kind === 'attempt-commit');
+  if (wait === undefined || action === undefined) {
+    return undefined;
+  }
+
+  return { ...wait, ...named, stepTitle: action.stepTitle };
 }

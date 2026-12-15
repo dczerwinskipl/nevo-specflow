@@ -21,6 +21,15 @@ import {
   TasksOpenError,
 } from '../tasks/tasks';
 import type { ExecutionTask, WorkflowActor, WorkflowRun, WorkflowSubject } from '../state/model';
+import {
+  DecisionsOpenError,
+  assertDecisionRequestsWhole,
+  decisionEntriesOf,
+  openDecisionsOf,
+  type OpenDecision,
+} from '../state/decision-requests';
+import { noteTasksOf } from '../state/note-fold';
+import type { AgentNoteFiles, ExecutionSnapshot, WorkflowStore } from '../state/store';
 import { pinnedDefinitionIfUnchanged } from './loaded-execution';
 import type { ExecutionWorkingSet } from './working-set';
 
@@ -38,6 +47,114 @@ export interface AdvanceContext {
   readonly set: ExecutionWorkingSet;
   readonly catalogue: ExecutionCatalogue;
   readonly at: string;
+  /**
+   * The Specification's agent notes as stored, read in the same `serialize` section when the
+   * operation may end its run `terminal completed` ({@link completionDecisions}): the completion
+   * guard of decision requests (#328 S2) folds them against the planned Tasks. A completion without
+   * them fails closed (`WORKFLOW_STATE_CORRUPT`), never completes unchecked.
+   */
+  readonly decisions?: AgentNoteFiles;
+}
+
+/** Whether a transition's target ends the Specification's run `completed`. */
+export const completes = (target: { readonly kind: string; readonly outcome?: string }): boolean =>
+  target.kind === 'terminal' && target.outcome === 'completed';
+
+/**
+ * Whether an operation on `run` may end it `terminal completed`: a transition of the step it is at,
+ * of a step one of them enters (a wait step settles in the same change), or of one of `also` (a
+ * return's target) completes it.
+ */
+function mayComplete(
+  definition: WorkflowDefinition,
+  run: WorkflowRun,
+  also: readonly string[],
+): boolean {
+  const position = run.position;
+  const start = [
+    ...(position.state === 'terminal' || position.state === 'not-started' ? [] : [position.step]),
+    ...also,
+  ];
+  const steps = new Set(start);
+  for (const id of start) {
+    for (const transition of findStep(definition, id)?.transitions ?? []) {
+      if (transition.target.kind === 'step') {
+        steps.add(transition.target.step);
+      }
+    }
+  }
+
+  return [...steps].some((id) =>
+    (findStep(definition, id)?.transitions ?? []).some((transition) =>
+      completes(transition.target),
+    ),
+  );
+}
+
+/**
+ * The Specification's notes for {@link AdvanceContext.decisions}: read (inside the caller's
+ * `serialize` section) only when an operation on `snapshot` may end the Specification's run
+ * `terminal completed` (`also`: a return's target step), so other operations never read them; and
+ * then only the decision requests (the store's narrow read). A note that does not read back fails
+ * the operation (`WORKFLOW_STATE_CORRUPT`): the guard never completes unchecked.
+ */
+export async function completionDecisions(
+  store: Pick<WorkflowStore, 'readNotes'>,
+  catalogue: ExecutionCatalogue,
+  snapshot: ExecutionSnapshot,
+  also: readonly string[] = [],
+): Promise<AgentNoteFiles | undefined> {
+  const run = snapshot.specification?.value.run;
+  if (run === undefined || run.position.state === 'terminal') {
+    return undefined;
+  }
+
+  const definition = pinnedDefinitionIfUnchanged(catalogue, run);
+
+  return definition !== undefined && mayComplete(definition, run, also)
+    ? store.readNotes(snapshot.specId, 'decision-requests')
+    : undefined;
+}
+
+/**
+ * The open decision requests (#328 S2) of the planned state: the notes of `context.decisions`
+ * folded with the Tasks as the working set leaves them (a cancelled Task reopens a request carried
+ * out as that Task). Fails closed when they were not loaded, or a decision event names a note whose
+ * file is missing (`assertDecisionRequestsWhole`).
+ */
+export function openDecisionsAtCompletion(context: AdvanceContext): OpenDecision[] {
+  if (context.decisions === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      'Internal error: the Specification would complete, but its decision requests were not read; nothing was changed.',
+    );
+  }
+
+  assertDecisionRequestsWhole(context.decisions);
+
+  return openDecisionsOf(
+    decisionEntriesOf(context.decisions, noteTasksOf(context.set.base(), context.set.tasks())),
+  );
+}
+
+/**
+ * Refuse a Specification change that ends its run `terminal completed` while decision requests are
+ * open (`WORKFLOW_DECISIONS_OPEN`, #328 S2), on the planned state. Asked after the open Tasks and
+ * before the exit gates, like {@link assertNoOpenTasksAtCompletion}.
+ */
+export function assertNoOpenDecisionsAtCompletion(
+  context: AdvanceContext,
+  subject: WorkflowSubject,
+  target: Parameters<typeof tasksOpenAtCompletion>[1],
+): void {
+  if (subject.kind !== 'specification' || !completes(target)) {
+    return;
+  }
+
+  const open = openDecisionsAtCompletion(context);
+  if (open.length > 0) {
+    throw new DecisionsOpenError(open);
+  }
 }
 
 /** Apply the declared Task effects of the transitions and returns a decision took. */
@@ -114,6 +231,7 @@ export function advance(
 ): ContinuationDecision {
   if (intent.kind === 'terminal') {
     assertNoOpenTasksAtCompletion(context, subject, intent);
+    assertNoOpenDecisionsAtCompletion(context, subject, intent);
   }
 
   if (intent.kind === 'await-event') {
@@ -296,6 +414,18 @@ export function settleWait(context: AdvanceContext): ContinuationDecision | unde
 
   if (!allTasksClosed(tasks, broken)) {
     return waitDecision(position.step, tasks, broken);
+  }
+
+  // Decision requests hold a wait that would complete the Specification (#328 S2): it stays on the
+  // wait step, and the Task operation that closed the last Task succeeds. `reevaluate-wait` settles
+  // it once they are settled.
+  const finished = waitCompletionTransition(definition, position.step);
+  if (
+    finished !== undefined &&
+    completes(finished.target) &&
+    openDecisionsAtCompletion(context).length > 0
+  ) {
+    return { kind: 'none', reason: 'decisions-open' };
   }
 
   const decision = decide(definition, run, {

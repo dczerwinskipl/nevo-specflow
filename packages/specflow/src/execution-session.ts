@@ -4,6 +4,8 @@ import {
   TaskContextInvalidError,
   TaskContextUnresolvedError,
   TasksOpenError,
+  DecisionsOpenError,
+  type OpenDecision,
   flushAllDocumentCommits,
   openWorkflow,
   type AwaitedContextEntry,
@@ -93,6 +95,8 @@ interface CodedError {
   readonly invalidContext?: readonly InvalidContextEntry[];
   /** `WORKFLOW_TASKS_OPEN`: the open Tasks a completion waits for, with why each is open. */
   readonly openTasks?: readonly OpenTask[];
+  /** `WORKFLOW_DECISIONS_OPEN`: the open decision requests a completion waits for (#328 S2). */
+  readonly openDecisions?: readonly OpenDecision[];
   /** `WORKFLOW_SPECIFICATION_BUSY`: what holds the Specification (an agent Turn names its Session). */
   readonly busy?: SpecificationBusy;
 }
@@ -128,6 +132,7 @@ function workflowRefusal(error: unknown): CodedError | undefined {
         : {}),
       ...(error instanceof TaskContextInvalidError ? { invalidContext: error.invalidContext } : {}),
       ...(error instanceof TasksOpenError ? { openTasks: error.openTasks } : {}),
+      ...(error instanceof DecisionsOpenError ? { openDecisions: error.openDecisions } : {}),
       ...(error instanceof SpecificationBusyError ? { busy: error.busy } : {}),
     };
   }
@@ -156,6 +161,8 @@ const HINTS: Readonly<Record<string, string>> = {
     'The commit of an agent attempt of this Specification has not run or failed, and nothing of its workflow changes until it is committed. Retry it with "nevo-specflow workflow retry-commit <spec-id> [--task <task-id>] --step <step-id> --attempt <n>" (the message and "nevo-specflow workflow actions" name the attempt), then repeat.',
   WORKFLOW_TASKS_OPEN:
     'Finish or cancel the open Tasks (see "nevo-specflow tasks list"), or abandon the Specification, then repeat.',
+  WORKFLOW_DECISIONS_OPEN:
+    'Decide each open decision request ("nevo-specflow notes list <spec-id> --decision any", "nevo-specflow notes decide"), let an agent carry it out and resolve it (or resolve or reject it yourself), then repeat.',
 };
 
 /**
@@ -205,6 +212,12 @@ export async function reportingWorkflowRefusals<T>(
       output.stderr(`  open task ${task.taskId}: ${task.cause}`);
     }
 
+    for (const decision of refusal.openDecisions ?? []) {
+      output.stderr(
+        `  open decision request ${decision.noteId}: ${decision.phase} "${decision.title}"`,
+      );
+    }
+
     // A refused own-document artifact names the gate alternative (the message carries it too).
     const effectiveHint =
       refusal.invalidContext !== undefined
@@ -226,6 +239,7 @@ export async function reportingWorkflowRefusals<T>(
             ...(refusal.awaited && refusal.awaited.length > 0 ? { awaited: refusal.awaited } : {}),
             ...(refusal.invalidContext ? { invalidContext: refusal.invalidContext } : {}),
             ...(refusal.openTasks ? { openTasks: refusal.openTasks } : {}),
+            ...(refusal.openDecisions ? { openDecisions: refusal.openDecisions } : {}),
             ...(refusal.busy ?? {}),
             ...(effectiveHint ? { hint: effectiveHint } : {}),
           },

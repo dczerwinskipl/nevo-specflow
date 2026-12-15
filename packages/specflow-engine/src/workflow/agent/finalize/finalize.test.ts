@@ -21,9 +21,10 @@ import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish, type AgentTurnIdentity } from '../proposal/propose';
 import { readAgentAttemptWork } from '../history/attempt';
 import { startAgentAttempt } from '../start';
+import { addAgentNote } from '../../notes/add';
 import { finalizeAgentAttempt, type FinalizeBoundary } from './finalize';
+import { recoverAgentAttempts } from '../recovery';
 import {
-  recoverAgentAttempts,
   retryAgentAttemptCommit,
   retryAgentPostActions,
   runAgentPostActions,
@@ -837,5 +838,75 @@ describe('finalizeAgentAttempt', () => {
     );
     expect(fixture.events).toEqual(['lock', 'unlock', 'lock', 'unlock', 'lock', 'unlock']);
     expect(await positionOf(fixture.workflow, specification)).toEqual(ACTIVE);
+  });
+});
+
+/** The seed with `requirements` ending the run `completed` (an agent step that completes it). */
+async function completingCatalogue(): Promise<ExecutionCatalogue> {
+  const files = await seedDefinitionFiles();
+  const workflow = files['workflow/specification-standard.yaml'] ?? '';
+  files['workflow/specification-standard.yaml'] = workflow.replace(
+    ['        to: { step: specification }', '        continuation: auto', ''].join('\n'),
+    ['        to: { terminal: completed }', ''].join('\n'),
+  );
+  const loaded = await loadDefinitions(
+    new MemoryDefinitionSource(files),
+    createDefaultDefinitionRegistry(),
+  );
+  expect([...(loaded.invalid.get('workflow') ?? [])]).toEqual([]);
+
+  return resolveExecutionCatalogue(loaded);
+}
+
+describe('the completion guard of decision requests on an agent finish (#328 S2)', () => {
+  /** The agent's own decision request, recorded in its Turn. */
+  const raise = (fixture: Fixture, noteId: string) =>
+    addAgentNote(fixture.dependencies.workflow, {
+      turn: {
+        attemptId: ATTEMPT_ID,
+        subject: specification,
+        sessionId: 'session-a',
+        actor: writer,
+      },
+      noteId,
+      input: { kind: 'issue', title: 'Scope', body: 'Is the export in scope?', decision: {} },
+    });
+
+  it('refuses a completing proposal at submit, and at finalize when the request came after it', async () => {
+    const completing = await completingCatalogue();
+    const submit = memoryAgentDependencies(completing, ATTEMPT_ID);
+    submit.claims.set(INVOCATION_1, { phase: 'dispatched' });
+    await startAgentAttempt(submit.dependencies, {
+      subject: specification,
+      archetype: 'feature',
+      actor: writer,
+      expected: { step: 'requirements' },
+      workspaceId: WORKSPACE,
+      turn: { invocationId: INVOCATION_1, turnId: 'turn-1' },
+    });
+    await raise(submit, '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d');
+    await expect(
+      proposeAgentFinish(submit.dependencies, { turn: turn(), input: {} }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_DECISIONS_OPEN' });
+
+    const finalize = memoryAgentDependencies(completing, ATTEMPT_ID);
+    finalize.claims.set(INVOCATION_1, { phase: 'dispatched' });
+    await startAgentAttempt(finalize.dependencies, {
+      subject: specification,
+      archetype: 'feature',
+      actor: writer,
+      expected: { step: 'requirements' },
+      workspaceId: WORKSPACE,
+      turn: { invocationId: INVOCATION_1, turnId: 'turn-1' },
+    });
+    await proposeAgentFinish(finalize.dependencies, { turn: turn(), input: {} });
+    await raise(finalize, '1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d');
+    finalize.state.claimDispatched = false;
+
+    const result = await finalizeAgentAttempt(finalize.dependencies, finalizeInput());
+    expect(result).toMatchObject({ refusal: { code: 'WORKFLOW_DECISIONS_OPEN' } });
+    expect(await positionOf(finalize.workflow, specification)).not.toMatchObject({
+      state: 'terminal',
+    });
   });
 });

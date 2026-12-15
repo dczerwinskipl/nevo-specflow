@@ -416,6 +416,59 @@ RESULT                        Copy    the original output, verbatim, no gutter
 Every UI start is from a Specification: **New session** opens `/specs/:specId/sessions/new`.
 `/sessions/new` has no UI entry and redirects with `replace` to `/`.
 
+**Shared start configuration (owner acceptance, 2026-12-12, #288).** New Session, Create with an
+agent and Run with agent use one shared visual composition: providers always form a single-column
+list, with separate compact **Model** and **Effort** triggers on their own line inside the selected
+provider card. Unselected cards contain no settings or empty reserved settings region. The accepted
+pattern is the paired controls, without a visible
+model-search field; the combined-panel alternative is not selected. This shares presentation, not
+initialization or launch policy. The Composer's existing compact picker above remains a separate
+context: it never offers provider selection.
+
+**Responsive provider composition (owner accepted, #288).** The shared picker uses compact
+identity/availability rows with limits to the right when its own width fits the known identity rail
+and a readable pair of quota measures. Narrow hosts use the same cards with their facts below the
+header. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
+loading or stale/reset metadata never selects another structural composition. Name and status
+have a predictable gap, without a trailing selection-check gutter.
+The identity rail budgets the finite localized availability vocabulary and its largest status
+glyph before a refresh; another provider's availability result cannot move the active configuration
+or flip the row/card composition at the same host width.
+
+Inside the limit region, the real captions and metadata decide whether windows fit in two columns
+or stack. Short periods and their percentages share a line; a reset can move to a local next line
+when it cannot fit. A common model group is named once; mixed scopes keep their own group names.
+Every stale window is visibly marked and described to assistive technology. Missing readings are
+never 0% or invented windows. Different window counts, scopes and metadata grow naturally; no empty
+duration rows, reserved settings in unselected cards or artificial equal card heights are added.
+The materials, logos, usage thresholds and availability/admission meanings remain unchanged.
+
+Each start retains its own policy:
+
+- **New Session:** first available provider, model deliberately unselected and provider-default
+  effort. A provider's first visit clears the model and resets effort and work mode through the existing
+  catalogue rule. Changing model keeps an offered explicit effort, otherwise uses Default, and keeps the work mode only when supported,
+  otherwise uses the provider's selectable default or first selectable mode.
+- **Create with an agent:** first startable provider and its first listed model, with effort omitted
+  for the provider's default. A provider's first visit uses its first model and omits effort;
+  changing model retains an explicit effort only when the new model offers it.
+- **Run with agent:** the role's launch settings and eligible carried effort for the same
+  subject/provider/model remain authoritative. An unvisited provider uses its first model and omitted
+  effort; a new model retains only an offered explicit effort. A continued Session stays read-only.
+
+Returning to a visited provider restores its form-local Model/Effort (and New Session work mode),
+including an initially displayed role/default choice left before any edit. Restoration uses the
+current catalogue: a removed model remains unchosen rather than silently selecting another; an
+unsupported effort uses Default, and New Session applies its existing selectable-mode rule.
+Temporary provider unavailability does not erase the draft. History belongs to the current form,
+survives Create's method Back and Run's fresh/reuse/fresh choice, and never writes global settings
+or changes a continued Session. It does not carry into unrelated forms or submitted requests.
+
+Changing an unrelated field or refreshing a catalogue does not reset a still-valid active choice. This
+presentation change does not add provider discovery, telemetry fetching, admission rules or a new
+loading/skeleton mechanism. Full Create composition is a separate #228 acceptance boundary; earlier
+full-form alternatives A/B were rejected and are not an implementation target.
+
 - **Start inside the Session shell.** The full Session screen renders at once: header **New
   session**, Context with the Specification pinned, the start form, and the Composer. Regions that
   need a started Session are inactive until Start.
@@ -425,41 +478,52 @@ Every UI start is from a Specification: **New session** opens `/specs/:specId/se
   form's last row, inside the form; on a phone too it stays in the form, never a bar fixed to the
   screen.
 - **Agent picker.** One radio card per catalogue provider, the first available one preselected.
-  Every card has one header geometry in every state: the 28 px logo, the name over a one-line
-  status, and a fixed slot for the check mark (72 px without limits). The layout switches by the
-  picker's container width, at the breakpoint where the cards go side by side (`@lg` for two or
-  four agents, `@2xl` for three): below it a card is a row (the logo beside the name and status,
-  the check centred on them); from it a card is a column (the logo and name as its header with the
-  check at its end, the status under them). The header and the check keep their place whether or
-  not the card shows limits. An unavailable agent is
+  Keep the provider's actual logo, name and availability state. The header uses two icon/content
+  tracks with no check glyph or empty trailing column; the selected fill and border identify the
+  choice. The logo is centred against the whole header. The name is primary, with a quieter status
+  beside it with a consistent gap in compact rows, and at the header's right edge in narrow cards.
+  Providers always remain separate selectable items. Only the selected card
+  owns the Model/Effort line; its additional height is intentional. The card frame stays stable
+  across selection, with a native radio/label hit area and a sibling configuration region.
+  Responsiveness follows the picker's available container, not the viewport alone. Do not reserve
+  artificial gaps between the header and limits to align unrelated content. An unavailable agent is
   disabled, with a grey logo and a short status from a fixed vocabulary per reason code: **Sign-in
   needed**, **CLI not found**, **Needs setup**, **Turned off**, **Fails to start**, **Check
   failed**, **Incompatible version**, **Check didn't finish**, **Not in worktree**, **Not
   checked**. A check that gave no result (**Check didn't finish**, **Check failed**, **Not
   checked**) is undetermined, not an unavailability: it shows a neutral clock instead of the alert.
 - **Provider limits on the cards.** Each available agent's card shows its current account's limits
-  under the header (`GET /api/session-providers/limits` for the same start, read when the picker
+  beside or under the header (`GET /api/session-providers/limits` for the same start, read when the picker
   appears and again every minute while it is shown, which keeps the Runtime refreshing those
   accounts). The windows are chosen as in Context's Session details: for each window length the
-  most used window, shortest first. A model group's window always names its group ("Gemini Models ·
-  5 h"), so one exhausted group never reads as the whole agent's limit, and nothing ties it to the
-  model chosen below; a model window without a group name is not shown. Each window is a short
-  label ("5 h", "7 d"), its percent coloured by tier (from 70% attention, from 90% danger, like the
-  bar) and a compact bar; from 90% the reset time joins the percent line when known ("Sun 09:00
-  93%"; a reset six or more days ahead, or on today's weekday, also names the date). The tier and
-  the reset time follow the shown whole percent. In a row card the bars sit side by side, in a
-  column card they stack across its width. A shown window is stale when the account reading is
+  most used window, shortest first. A model group's window always names its group, once above a
+  wholly shared group or with each mixed-scope window ("Gemini Models · 5 h"), so one exhausted
+  group never reads as the whole agent's limit, and nothing ties it to the
+  model chosen below; a model window without a group name is not shown. Each window has its short
+  label ("5 h", "7 d"), a neutral percentage and a compact bar. Normal usage uses a neutral bar;
+  from 70% the bar uses attention and from 90% danger. These thresholds do not change. From 90% the
+  reset time joins the percentage when the future reset is known
+  ("Sun 09:00 93%"; a reset six or more days ahead, or on today's weekday, also names the date).
+  The tier and reset time follow the shown whole percent. Quota columns align their bars within
+  each local group; extra windows follow in natural order without inventing matching durations on
+  other providers. Actual caption/reset metadata decides whether the whole quota group uses one
+  column or two. When even one column cannot fit the complete cluster, only the reset moves below:
+  the short period and its percent keep their line. A reset time never breaks apart. An absent
+  duration is not 0% and must not borrow another provider's model-group name. Do not reserve an
+  empty row for an unknown reset. A shown window is stale when the account reading is
   stale (the Runtime says so, or its stale time has passed, also while later reads fail and the last
   values stay) or its reset time has passed (it was not read again yet). A window without a stated
   length is not shown (its id is never a label). A refused read (signed out or no longer allowed)
-  removes every value read before. When every shown window is stale
-  the card carries one **Stale** mark, inline at the end of the first window's label (no row of its
-  own, so the bars stay aligned with the other cards); otherwise each stale window carries its own.
+  removes every value read before. Each stale window carries its own visible **Stale** mark beside
+  its label; real metadata can grow naturally without artificial card-height reserves.
   The marks have no tooltip on a card (a tap selects the card): the radio's description says it
   instead, one sentence per window ("Limit 7 days: 93% used, resets Sun 09:00, out of date."). Limits are information only: an exhausted limit never disables
   a card or changes its status. No permission (`NOT_AUTHORIZED`), no data, an unsupported provider,
-  an unavailable agent or a failed read show nothing. Run with agent and Create with an agent show
-  the same cards with the limits of their own start.
+  an unavailable agent or a failed read without a retained reading supply no observed usage values.
+  No alignment placeholder implies measured zero. Retained readings after a temporary failed
+  read follow the staleness rule above. Run with agent and Create with an agent show the same cards with the limits
+  of their own start. Keep brand logos and status meaning; the quieter quota treatment does not
+  retune the shared Glass material or palette.
 - **Diagnostics.** Under the picker one line names the agents that cannot start ("Codex: CLI not
   found", or "Unavailable: Codex and Antigravity") with **How to fix**; when every one is only
   undetermined, the line uses the neutral clock and offers **Check again** and **Details**. The
@@ -480,16 +544,24 @@ Every UI start is from a Specification: **New session** opens `/specs/:specId/se
   **Availability could not be determined** and **Check again** comes first. On a phone the
   workspace sheet steps back (`AppWorkspace.Primary stackedSurface="plain"`), so the short content
   just ends on the workbench background instead of reading as an empty card.
-- **Fields.** Under the picker, the chosen agent's **Model** (required, no preselection), **Effort**
-  (Default plus the model's efforts) and **Work mode** (the catalogue's usable modes: a segmented
-  control for up to 4, a picker beyond) form one group: one row on a wide form, stacked on a narrow
-  one. They follow the provider's capabilities: a provider without a model choice shows Model as
-  the fact **Provider default**, and Effort appears only for a provider whose models have efforts.
-  Effort and Work mode stay disabled until a model is chosen, so choosing one never adds rows.
-  Changing the provider resets everything below it. Then **Session name** (optional), see Naming.
-  Create with an agent uses Run with agent's picker instead
-  ([Ways to start](../specification-creation.md#ways-to-start-and-create-with-an-agent)); the
-  Composer keeps its compact pickers.
+- **Model and Effort.** Inside the selected provider card, on a separate line below its header and
+  quota information, compact ghost-style triggers show
+  both field identities and current values without opening a menu. Values are more prominent than
+  their quiet labels. Both controls share material, typography and hover/pressed/focus treatment,
+  with content-appropriate widths rather than stretched form fields. The embedded row shares the
+  card's content edge: trigger padding contributes to its inset, rather than adding a second inset
+  or padded panel. Compact controls retain their native hit areas and focus treatment. Their menus use the existing
+  menu-radio interaction, bounded scrolling and native keyboard typeahead, without a visible search
+  input. Opening a long model list never buries Effort; Escape returns focus to the trigger and
+  closes the menu before a surrounding Run dialog. Keep keyboard and touch targets usable in short
+  workspaces and retain the standard theme/portal material behavior.
+  The catalogue controls what is offered: a provider without a model choice shows the fact
+  **Provider default**, and no unsupported effort is invented. **Default** is the provider's own
+  behavior, never the first listed effort. In New Session, Effort stays disabled until a model is
+  chosen. **Work mode** remains a separate editable catalogue control there (segmented for up to 4,
+  a picker beyond), disabled until a model decides it; Create and Run keep their informational
+  Runtime-owned mode. Then New Session's **Session name** is optional, see Naming. Initialization
+  and edit behavior remain as defined above, independently of the shared visual component.
 - **Composer before Start.** Split layout: inactive in its final place, placeholder **Start the
   session to send a message**, no pickers, Send disabled. Single-surface (narrow) layout: not shown
   until Start.

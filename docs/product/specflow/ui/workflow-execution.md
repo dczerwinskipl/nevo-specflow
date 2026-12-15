@@ -676,7 +676,12 @@ Title "Run with agent: <step title>". The description says what happens: the age
 what the step needs and proposes a result); decisions that need you stay with you. The dialog checks
 the start when it opens ("Checking whether an agent can run this step…"); a check that did not
 finish says so ("SpecFlow could not check the agent. The check did not finish, so nothing was
-started.") with **Check again** inside the alert. Then, in order:
+started.") with **Check again** inside the alert.
+
+On a short viewport the provider set scrolls inside the existing dialog body; it must not push the
+footer outside the viewport. The compact Model/Effort menus remain reachable without clipping, and
+Escape closes an open menu before the dialog. This changes neither admission nor the dialog's
+action order. Then, in order:
 
 1. **What blocks the start**, only when something does: one attention alert per precondition with
    what, why and what to do, and **Check again** at the bottom of the alert. The footer stays
@@ -740,8 +745,9 @@ started.") with **Check again** inside the alert. Then, in order:
    and **New session** is selected, so the dialog never ends on a disabled start for it. **New
    session** is the owner's explicit start; automatic continuation still never starts one in its
    place.
-   - **New session**: the start screen's agent tiles (with each agent's account limits, full-session.md
-     "Starting a Session") and the model picker, preselected from the
+   - **New session**: the shared provider cards and separate compact Model/Effort triggers
+     ([Starting a Session](full-session.md#starting-a-session)), with each agent's own account limits.
+     The visual component is the same as New Session and Create; the choice is preselected from the
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
    - **A session to continue**: read-only, the selected session itself: its agent (the provider's
@@ -1230,6 +1236,41 @@ Confirm and Reject in its notice, with a preview of the result
   leaves no uncommitted agent work. A required field **What should change (required)** ("The next
   attempt reads it first, whether you start it yourself or run it with an agent"). **Cancel** and
   **Reject** (disabled until the field has text).
+
+### Suspension waiting for the owner
+
+An agent that suspends a Task's step (an escalating result such as "The Specification needs a
+change") with unfinished work does not end its attempt: the suspension waits for the owner
+([ADR 0035](../../../architecture/decisions/0035-held-suspension-of-an-agent-attempt.md)). Without
+unfinished work it takes effect at once, as any finish.
+
+- The agent-work row reads "Ready for your confirmation" with **Confirm and suspend** (main) and
+  **Reject**, the Session in its ⋯. Under it an attention note: "The agent proposes to suspend this
+  step: <result>." and what both do ("Confirm commits its unfinished work (N files) as work in
+  progress and suspends the step. Reject sends your reason to the agent and the same attempt
+  continues. Nothing else starts in this checkout until you decide."), the agent's reason, then a
+  quiet line with the first files of the work and **See the attempt**.
+- **Confirm and suspend** commits the work as work in progress and puts the Task on hold. A Confirm
+  refused because files changed since the agent stopped names them; nothing is committed.
+- **Reject** opens "Reject the suspension" ("Nothing is committed: the agent continues this attempt
+  with your reason."), a required reason field, **Cancel**, **Reject** and **Reject and continue**
+  (main; Enter sends it). Reject and continue starts the same attempt's next Turn once the Reject
+  went through; when that start is refused, the block shows why and the attempt can be continued
+  later.
+- From the CLI, `workflow actions` shows the held suspension and `workflow confirm` and
+  `workflow reject` decide it. The CLI cannot stop a running agent Turn (`workflow stop`); that is a
+  known limitation, followed up in #377.
+- The agent's Session shows the same decision in its notice: the step, the proposal, **Confirm and
+  suspend** and **Reject**, with "What Confirm and Reject do" as its details. The Composer waits.
+- Elsewhere in the checkout a start waits with "Waiting for your decision on an agent's suspension";
+  the Run with agent blocker names it, and a document of the held work cannot be edited (its note
+  says to confirm or reject the suspension in that step).
+- The attempt history lists "Suspension proposed", "Suspension confirmed – work in progress
+  committed" or "Suspension rejected – the attempt continues", and the commit row of a suspended
+  attempt reads "Committed as work in progress (unfinished, not verified)".
+- Known limitation: the Specifications list row does not show **Needs you** for a held suspension
+  (it would need a journal read per Specification); the Task and the start blockers in its checkout
+  show it. Followed up in #378.
 
 ### Feedback
 

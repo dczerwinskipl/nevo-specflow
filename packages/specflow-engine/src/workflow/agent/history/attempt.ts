@@ -38,6 +38,12 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   'awaiting-confirmation',
   'confirmed',
   'rejected',
+  /** The agent proposed to suspend the step with work; it waits for the owner (#328, held). */
+  'suspension-held',
+  /** The owner confirmed the held suspension: the work is committed as work in progress. */
+  'suspension-confirmed',
+  /** The owner rejected the held suspension; the same attempt continues. */
+  'suspension-rejected',
 ] as const;
 
 /**
@@ -87,7 +93,7 @@ export interface AgentAttemptHistory {
   };
   readonly proposal?: {
     readonly transition: string;
-    readonly state: 'pending' | 'refused' | 'finalized';
+    readonly state: 'pending' | 'held' | 'refused' | 'finalized';
     readonly submittedAt: string;
     readonly refusal?: {
       readonly code: string;
@@ -302,6 +308,20 @@ function eventsOf(
     events.push({ kind: 'owner-message', at: message.sentAt, note: message.text, delivery });
   }
 
+  const suspension = journal.suspension;
+  if (suspension) {
+    events.push({ kind: 'suspension-held', at: suspension.heldAt });
+    if (
+      suspension.decision &&
+      (suspension.state === 'confirmed' || suspension.state === 'rejected')
+    ) {
+      events.push({
+        kind: suspension.state === 'confirmed' ? 'suspension-confirmed' : 'suspension-rejected',
+        at: suspension.decision.at,
+      });
+    }
+  }
+
   const returnRequest = journal.returnRequest;
   if (returnRequest) {
     events.push({ kind: 'return-requested', at: returnRequest.requestedAt });
@@ -460,6 +480,7 @@ function workOf(
             ? { ...(made.sha !== undefined ? { sha: made.sha } : {}), ...counts }
             : {}),
           ...(madeBy?.by === 'owner' ? { by: 'owner' as const } : {}),
+          ...(commit.suspended ? { suspended: { ...commit.suspended } } : {}),
         }
       : { state: 'none' },
     ...(changes ? { changes } : {}),

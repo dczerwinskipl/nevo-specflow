@@ -1,3 +1,4 @@
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import {
   activeAttempt,
   awaitingAttempt,
@@ -44,6 +45,11 @@ import {
 } from '../tasks/tasks';
 import { waitDecision } from './advance';
 import { confirmsDigestOf, resultConfirmsOf } from './confirms';
+import {
+  decisionFactsOf,
+  specificationDecisionEntries,
+  type DecisionFacts,
+} from './decision-facts';
 import { deriveAttention, startBlockerAttention } from './attention';
 import type { AttentionItem } from '../attention/model';
 import type { BlockingTask } from '../tasks/tasks';
@@ -57,6 +63,7 @@ import {
 } from './loaded-execution';
 import type {
   AttemptCommitWait,
+  AttemptCommitPathHold,
   SpecificationAttemptCommitWait,
 } from '../../specs/uncommitted/attempts';
 import {
@@ -78,6 +85,8 @@ import {
 } from './task-authoring';
 import { entryGatesOf, exitGatesFor, type GateStatus } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
+import { gateNotesOf, type GateNotes } from '../gates/notes';
+import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import { evaluateGates, type GateDocuments, type GateDrafts } from '../gates/read';
 import type { StartBlocker } from './start-blockers';
 import {
@@ -167,6 +176,8 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
 export const ATTEMPT_COMMIT_AGENT_UNAVAILABLE_REASONS = [
   'attempt-commit-pending',
   'attempt-commit-failed',
+  /** An agent's suspension waits for the owner in this checkout (#328): no new attempt starts. */
+  'held-suspension',
 ] as const;
 export type AgentUnavailableReason =
   | (typeof AGENT_UNAVAILABLE_REASONS)[number]
@@ -317,6 +328,12 @@ export interface AgentAttemptWork {
     readonly files?: number;
     /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
     readonly by?: 'owner';
+    /**
+     * The attempt ended suspended (#328): its commit holds unfinished, unverified work in progress,
+     * never a finished step. `by`: who chose to commit it (the owner's Confirm of a held suspension,
+     * or the definition's `work.delegated`); absent when the attempt left no work to commit.
+     */
+    readonly suspended?: { readonly work?: 'commit'; readonly by?: 'owner' | 'definition' };
   };
   readonly changes?: AgentAttemptChanges;
 }
@@ -372,7 +389,7 @@ export interface AgentAttemptView {
   readonly turns: number;
   readonly proposal?: {
     readonly transition: string;
-    readonly state: 'pending' | 'refused' | 'finalized';
+    readonly state: 'pending' | 'held' | 'refused' | 'finalized';
     readonly submittedAt: string;
     readonly refusal?: {
       readonly code: string;
@@ -565,12 +582,20 @@ export interface WorkflowActions {
       /**
        * Taking it now is refused: an escalating Task transition writes the Task's `task.yaml`
        * while one of its documents has a pending change (`WORKFLOW_TASK_BUSY`), a Specification
-       * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`),
-       * or one of its exit gates does not hold (`WORKFLOW_GATE_UNSATISFIED`).
+       * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
+       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), or one of
+       * its exit gates does not hold (`WORKFLOW_GATE_UNSATISFIED`). In that order of precedence.
        */
-      readonly unavailable?: 'task-document-change' | 'tasks-open' | 'gate-unsatisfied';
+      readonly unavailable?:
+        'task-document-change' | 'tasks-open' | 'decisions-open' | 'gate-unsatisfied';
       /** For `tasks-open`: every open Task and why it is open, in id order. */
       readonly openTasks?: readonly OpenTask[];
+      /**
+       * A Specification transition to `terminal completed` while decision requests are open: every
+       * one of them, waiting for the owner first (`openDecisionsOf`). With `decisions-open`, or with
+       * `tasks-open`, which wins.
+       */
+      readonly openDecisions?: readonly OpenDecision[];
       /**
        * For `tasks-open`: the finish's own input can close every open Task (it judges the state
        * after its Task list, `taskDecisions` and effects, `finishClosingOpenTasks`), so it may
@@ -682,12 +707,14 @@ export interface SpecificationLevelActions {
 
 /**
  * The agent holding the checkout the subject works in, working on another subject
- * (`ActionProjection.checkoutHold`).
+ * (`ActionProjection.checkoutHold`). `sessionTurn` marks a Session's own Turn without an attempt,
+ * named on the Specification's projection, its own included.
  */
 export interface CheckoutHold {
   readonly kind: 'agent-working' | 'agent-outcome-unknown';
   readonly subject: { readonly specId: string; readonly taskId?: string; readonly title: string };
   readonly sessionId: string;
+  readonly sessionTurn?: true;
 }
 
 /**
@@ -718,6 +745,12 @@ export interface ActionProjection {
    */
   readonly outline?: WorkflowOutline;
   /**
+   * The Specification's decision-request facts (#328 S2, `decisionFactsOf`) for any subject of it,
+   * while its run has not ended and its pinned workflow is unchanged: the checkpoints a decision may
+   * return to (also what an agent may recommend) and who carries out a decision decided in place.
+   */
+  readonly decisions?: DecisionFacts;
+  /**
    * The documents the gates of the active and the next step name, one relation each
    * (`documentRelationsOf`). On the Specification projection and on one Task's own projection
    * (`inspectActions`) whenever the subject's workflow resolves and is unchanged; empty once the run
@@ -732,6 +765,12 @@ export interface ActionProjection {
    * until it ran (`withAttemptCommitWait`); Retry commit names its `subject` and `step#attempt`.
    */
   readonly attemptCommit?: SpecificationAttemptCommitWait;
+  /**
+   * The subject's active agent attempt proposed to suspend the step with uncommitted work, and
+   * that waits for the owner (#328 S3a): `actions.confirm` and `actions.reject` decide it
+   * (`withHeldSuspensions`).
+   */
+  readonly heldSuspension?: HeldSuspensionView;
   /**
    * An agent working on another subject holds the checkout this subject works in (its Turn runs, or
    * SpecFlow cannot tell whether its process still runs); only the Runtime adds it. Agents in other
@@ -758,8 +797,126 @@ export type ActionDependencies = Pick<
 > & {
   readonly specificationExit?: SpecificationExitPort;
   /** Whether an agent attempt of the Specification waits for its commit; absent: none waits. */
-  readonly holds?: Pick<ExecutionHolds, 'attemptCommit'>;
+  readonly holds?: Pick<ExecutionHolds, 'attemptCommit' | 'heldSuspensions'>;
 };
+
+/**
+ * A suspension held for the owner (#328 S3a), as the held subject's projection shows it: the
+ * attempt, the escalating result the agent proposed (`transition`, as the step's exits describe
+ * it) with its reason (`feedback`), the uncommitted work Confirm commits as work in progress
+ * (`paths`: the agent's declared files and the documents SpecFlow wrote for it, checkout-relative,
+ * sorted, at most {@link HELD_SUSPENSION_PATHS_MAX}; `count` in all) and the digest a Confirm names.
+ */
+export interface HeldSuspensionView {
+  readonly attemptId: string;
+  readonly step: string;
+  readonly attempt: number;
+  readonly stepTitle: string;
+  readonly transition: StepExit;
+  readonly feedback?: string;
+  readonly heldAt: string;
+  readonly paths: readonly string[];
+  readonly count: number;
+  readonly confirmsDigest: string;
+}
+
+/** Most paths a {@link HeldSuspensionView} names (`count` is their total); the same as the contract's. */
+export const HELD_SUSPENSION_PATHS_MAX = 50;
+
+/**
+ * The projection while agent suspensions are held for the owner in the subject's checkout (#328
+ * S3a): no new attempt starts there (`start`, Hand to agent and the next step's agent are
+ * `unavailable`, `held-suspension`); on the held attempt's own subject Confirm and Reject decide it
+ * (`actions.confirm`, `actions.reject`, `heldSuspension`) and its Return waits for that decision. The
+ * Specification's other workflow writes stay available. Pure.
+ */
+export function withHeldSuspensions<P extends ActionProjection>(
+  projection: P,
+  held: readonly AttemptCommitPathHold[],
+): P {
+  if (held.length === 0) {
+    return projection;
+  }
+
+  const waiting: AttemptCommitWait = { reason: 'held-suspension' };
+  const { actions, position, subject } = projection;
+  const unavailableAgent = (agent: AgentOption): AgentOption =>
+    agent.kind === 'available'
+      ? {
+          kind: 'unavailable',
+          reason: 'held-suspension',
+          launch: agent.launch,
+          ...(agent.session ? { session: agent.session } : {}),
+          ...(agent.providerRequired ? { providerRequired: true as const } : {}),
+          ...(agent.modelRequired ? { modelRequired: true as const } : {}),
+        }
+      : agent;
+  const heldNext = (next: StartableStep): StartableStep => ({
+    ...next,
+    agent: unavailableAgent(next.agent),
+  });
+  const own =
+    position.kind === 'active'
+      ? held.find(
+          ({ wait }) =>
+            wait.subject.specId === subject.specId &&
+            wait.subject.taskId === (subject.kind === 'task' ? subject.taskId : undefined) &&
+            wait.step === position.step.id &&
+            wait.attempt === position.attempt.number,
+        )
+      : undefined;
+  const decision = own ? { step: own.wait.step, attempt: own.wait.attempt } : undefined;
+  const transition =
+    own && position.kind === 'active'
+      ? position.exits.find((exit) => exit.id === own.wait.suspension?.transition)
+      : undefined;
+
+  return {
+    ...projection,
+    position:
+      position.kind === 'not-started' || position.kind === 'ready'
+        ? { ...position, next: heldNext(position.next) }
+        : position.kind === 'blocked' && position.next
+          ? { ...position, next: heldNext(position.next) }
+          : position,
+    actions: {
+      ...actions,
+      ...(actions.start && actions.start.unavailable === undefined
+        ? { start: { ...actions.start, unavailable: waiting } }
+        : {}),
+      ...(actions.handToAgent
+        ? {
+            handToAgent: {
+              ...actions.handToAgent,
+              agent: unavailableAgent(actions.handToAgent.agent),
+            },
+          }
+        : {}),
+      ...(decision ? { confirm: decision, reject: decision } : {}),
+      ...(decision && actions.return && actions.return.unavailable === undefined
+        ? { return: { ...actions.return, unavailable: waiting } }
+        : {}),
+    },
+    ...(own?.wait.suspension && transition
+      ? {
+          heldSuspension: {
+            attemptId: own.wait.attemptId,
+            step: own.wait.step,
+            attempt: own.wait.attempt,
+            stepTitle: own.wait.stepTitle,
+            transition,
+            ...(own.wait.suspension.feedback !== undefined
+              ? { feedback: own.wait.suspension.feedback }
+              : {}),
+            heldAt: own.wait.suspension.heldAt,
+            paths: own.paths.slice(0, HELD_SUSPENSION_PATHS_MAX),
+            count: own.paths.length,
+            confirmsDigest: own.wait.suspension.digest,
+          },
+        }
+      : {}),
+  };
+}
 
 /**
  * The projection while an agent attempt of the Specification waits for its own commit (D15, Git
@@ -863,14 +1020,18 @@ export function inspectActions(
     // One read: every reference lookup is asked once (`readScopedReferences`).
     const dependencies = forOneRead(outer);
     const snapshot = await dependencies.store.read(subject.specId);
-    const derived = deriveAttention(dependencies.catalogue, snapshot);
-
     const wait = await outer.holds?.attemptCommit?.(subject.specId);
+    const held = (await outer.holds?.heldSuspensions?.(subject.specId)) ?? [];
+    const derived = deriveAttention(
+      dependencies.catalogue,
+      snapshot,
+      await specificationDecisionEntries(dependencies.store, snapshot),
+      held.map((hold) => hold.wait),
+    );
+    const settled = <P extends ActionProjection>(projection: P): P =>
+      withHeldSuspensions(withAttemptCommitWait(projection, wait), held);
     if (subject.kind === 'specification') {
-      return withAttemptCommitWait(
-        await specificationProjection(dependencies, snapshot, subject, derived),
-        wait,
-      );
+      return settled(await specificationProjection(dependencies, snapshot, subject, derived));
     }
 
     // The Task detail: the projection every read makes, plus the authoring facts of this Task.
@@ -878,22 +1039,19 @@ export function inspectActions(
     const projection = await taskProjection(dependencies, snapshot, subject, derived, read);
     const task = read.tasks.tasks.find((candidate) => candidate.taskId === subject.taskId);
     if (!task) {
-      return withAttemptCommitWait(projection, wait);
+      return settled(projection);
     }
 
-    return withAttemptCommitWait(
-      {
-        ...projection,
-        taskAuthoring: await taskAuthoringOf(
-          dependencies,
-          snapshot,
-          read.tasks,
-          task,
-          projection.task?.editDependencies.kind === 'allowed',
-        ),
-      },
-      wait,
-    );
+    return settled({
+      ...projection,
+      taskAuthoring: await taskAuthoringOf(
+        dependencies,
+        snapshot,
+        read.tasks,
+        task,
+        projection.task?.editDependencies.kind === 'allowed',
+      ),
+    });
   });
 }
 
@@ -1084,6 +1242,15 @@ interface GateReading {
    * drafts among them. Read on first use.
    */
   readonly tasks?: () => readonly ExecutionTask[];
+  /** The Specification's agent notes now, for a `notes` gate (read on first use). */
+  readonly notes: GateNotes;
+}
+
+/** The notes of `notes`, read once however many gates of the projection judge them. */
+function onceGateNotes(notes: GateNotes): GateNotes {
+  let read: Promise<readonly AgentNoteEntry[]> | undefined;
+
+  return { entries: () => (read ??= notes.entries()) };
 }
 
 /** The drafts a `drafts` gate of `step` judges now; none for a step that produces no Tasks. */
@@ -1109,7 +1276,12 @@ async function withEntryGates(
     return next;
   }
 
-  return { ...next, entryGates: await evaluateGates(gates.documents, gates.subject, declared) };
+  return {
+    ...next,
+    entryGates: await evaluateGates(gates.documents, gates.subject, declared, {
+      notes: gates.notes,
+    }),
+  };
 }
 
 /** The unsatisfied entry gates of the next step, as a start blocker. */
@@ -1249,7 +1421,7 @@ async function stepExits(
         input.gates.documents,
         input.gates.subject,
         step.annotations.exitGates ?? [],
-        gateDraftsFor(input.gates, step),
+        { drafts: gateDraftsFor(input.gates, step), notes: input.gates.notes },
       )
     ).map((status) => [status.id, status] as const),
   );
@@ -1295,9 +1467,19 @@ async function finishTransitions(
     }
   }
 
+  // The open decision requests a Specification completion waits for, read once when one may complete.
+  const completing = (target: StepExit['target']) =>
+    input.gates.subject.kind === 'specification' &&
+    target.kind === 'terminal' &&
+    target.outcome === 'completed';
+  const decisions = exits.some((transition) => completing(transition.target))
+    ? openDecisionsOf(await input.gates.notes.entries())
+    : [];
+
   return exits.map((transition, index) => {
     const declared = step.transitions[index];
     const gates = transition.gates ?? [];
+    const openDecisions = completing(transition.target) ? decisions : [];
     // The finish asks the same rule (`advance`) on the state after its own input, so a finish
     // whose own Task list, decisions or effects can close every open Task may still complete.
     const open = tasksOpenAtCompletion(
@@ -1325,14 +1507,17 @@ async function finishTransitions(
         ? ('task-document-change' as const)
         : open.length > 0
           ? ('tasks-open' as const)
-          : gates.some((gate) => gate.status === 'unsatisfied')
-            ? ('gate-unsatisfied' as const)
-            : undefined;
+          : openDecisions.length > 0
+            ? ('decisions-open' as const)
+            : gates.some((gate) => gate.status === 'unsatisfied')
+              ? ('gate-unsatisfied' as const)
+              : undefined;
 
     return {
       ...transition,
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
+      ...(openDecisions.length > 0 ? { openDecisions } : {}),
       ...(closable ? { resolvableByFinish: true as const, closableTasks: closable } : {}),
       ...(pendingOpen.length > 0 ? { documentChangePending: pendingOpen } : {}),
     };
@@ -1593,15 +1778,34 @@ function taskTypeOptions(catalogue: ExecutionCatalogue, allowedTypes: TaskTypes)
   });
 }
 
+const DECISION_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
+  'decision-required',
+  'decision-unexecuted',
+]);
+
+/** A projection with the Specification's decision facts (`decisions`), where they resolve. */
+function withDecisionFacts(
+  projection: ActionProjection,
+  catalogue: ExecutionCatalogue,
+  snapshot: ExecutionSnapshot,
+): ActionProjection {
+  const decisions = decisionFactsOf(catalogue, snapshot);
+
+  return decisions !== undefined ? { ...projection, decisions } : projection;
+}
+
 /** The item `deriveAttention` derived for the subject, as the projection carries it. */
 function ownAttention(
   derived: readonly AttentionItem[],
   subject: WorkflowSubject,
 ): Pick<ActionProjection, 'attention'> {
-  const own = derived.find((item) =>
-    subject.kind === 'specification'
-      ? item.subject.kind === 'specification'
-      : item.subject.kind === 'task' && item.subject.taskId === subject.taskId,
+  // The Specification's decision item (#328 S2) is not its workflow item: the workspace reads it.
+  const own = derived.find(
+    (item) =>
+      !DECISION_REASONS.has(item.reason) &&
+      (subject.kind === 'specification'
+        ? item.subject.kind === 'specification'
+        : item.subject.kind === 'task' && item.subject.taskId === subject.taskId),
   );
 
   return own ? { attention: own } : {};
@@ -1613,10 +1817,14 @@ async function specificationProjection(
   subject: Extract<WorkflowSubject, { kind: 'specification' }>,
   derived: readonly AttentionItem[],
 ): Promise<ActionProjection> {
-  return {
-    ...(await specificationPosition(dependencies, snapshot, subject)),
-    ...ownAttention(derived, subject),
-  };
+  return withDecisionFacts(
+    {
+      ...(await specificationPosition(dependencies, snapshot, subject)),
+      ...ownAttention(derived, subject),
+    },
+    dependencies.catalogue,
+    snapshot,
+  );
 }
 
 async function specificationPosition(
@@ -1637,6 +1845,7 @@ async function specificationPosition(
     subject,
     documents: dependencies.references,
     tasks: () => (tasks ??= executionTasks(catalogue, snapshot).tasks),
+    notes: onceGateNotes(gateNotesOf(dependencies.store, snapshot)),
   };
   const record = snapshot.specification?.value;
   if (!record) {
@@ -1729,6 +1938,8 @@ export interface TaskProjectionRead {
    * files). A read of many Tasks does no per-Task filesystem work.
    */
   readonly detail: boolean;
+  /** The Specification's agent notes for a `notes` gate, read once for every Task of the read. */
+  readonly notes: GateNotes;
 }
 
 export function taskProjectionRead(
@@ -1742,6 +1953,7 @@ export function taskProjectionRead(
     tasks: executionTasks(dependencies.catalogue, snapshot),
     allowedTypes: () => (allowedTypes ??= effectiveTaskTypesOf(dependencies, snapshot)),
     detail: options.detail === true,
+    notes: onceGateNotes(gateNotesOf(dependencies.store, snapshot)),
   };
 }
 
@@ -1757,6 +1969,20 @@ export async function taskProjection(
   subject: Extract<WorkflowSubject, { kind: 'task' }>,
   derived: readonly AttentionItem[],
   read: TaskProjectionRead = taskProjectionRead(dependencies, snapshot),
+): Promise<ActionProjection> {
+  return withDecisionFacts(
+    await taskProjectionOf(dependencies, snapshot, subject, derived, read),
+    dependencies.catalogue,
+    snapshot,
+  );
+}
+
+async function taskProjectionOf(
+  dependencies: ActionDependencies,
+  snapshot: ExecutionSnapshot,
+  subject: Extract<WorkflowSubject, { kind: 'task' }>,
+  derived: readonly AttentionItem[],
+  read: TaskProjectionRead,
 ): Promise<ActionProjection> {
   const { catalogue } = dependencies;
   const { tasks } = read;
@@ -1794,7 +2020,7 @@ export async function taskProjection(
   const { lifecycle, pending } = await taskLifecycleOf(dependencies, snapshot, loaded, read.detail);
   const readinessBlockers = () => taskReadinessBlockers(task, tasks.tasks);
   const contextBlockers = () => contextBlockersOf(dependencies, task);
-  const gates: GateReading = { subject, documents: dependencies.references };
+  const gates: GateReading = { subject, documents: dependencies.references, notes: read.notes };
   const run = task.run;
   if (!run) {
     const { workflow, blockers: typeBlockers } = await taskWorkflowOf(catalogue, read, task);
@@ -1964,6 +2190,7 @@ export async function unstartedTaskStanding(
   const next = await firstStepOf(workflow, dependencies.catalogue, {
     subject,
     documents: dependencies.references,
+    notes: read.notes,
   });
   const blockers = [...known, ...entryGateBlockers(next)];
   const attention = startBlockerAttention(subject, blockers, next, broken);

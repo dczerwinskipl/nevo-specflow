@@ -14,10 +14,16 @@ import { foldPathKey } from '../document-rules/document-paths';
  * the owner retries it). With Git on, every workflow write of the attempt's Specification (the
  * owner's Confirm and Reject included) is refused while it waits (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`),
  * so no owner change joins the agent's uncommitted work and the owner's commit never comes before it.
+ * `held-suspension`: the attempt is still open, its agent proposed to suspend the step with
+ * uncommitted work and that proposal waits for the owner's Confirm or Reject (ADR 0026 D15
+ * amendment, #328): no commit has run, and none but the attempt's own (after Confirm) takes its
+ * paths. It holds the attempt's paths like a waiting commit does, but it does not refuse the
+ * Specification's workflow writes (the owner's Confirm and Reject, the sibling Tasks'), so it never
+ * reaches the workflow admission (`specificationWaitOf`).
  * Each {@link AttemptCommitPathHold} carries it.
  */
 export interface AttemptCommitWait {
-  readonly reason: 'attempt-commit-pending' | 'attempt-commit-failed';
+  readonly reason: 'attempt-commit-pending' | 'attempt-commit-failed' | 'held-suspension';
   readonly code?: string;
 }
 
@@ -34,6 +40,28 @@ export interface SpecificationAttemptCommitWait extends AttemptCommitWait {
   readonly attempt: number;
   /** The title of the attempt's step when it finished. */
   readonly stepTitle: string;
+  /** `held-suspension` only: the held proposal, as the owner decides on it. */
+  readonly suspension?: HeldSuspensionFacts;
+}
+
+/**
+ * A suspension held for the owner (`held-suspension`): the escalating transition the agent proposed,
+ * its feedback (the reason) and `digest`, the sha256 (hex) of the attempt, that transition and the
+ * work it was judged on (each path with its hash): the owner's Confirm names it, so Confirm commits
+ * exactly the work the owner was shown (a newer proposal of the same attempt has another digest).
+ */
+export interface HeldSuspensionFacts {
+  readonly transition: string;
+  readonly feedback?: string;
+  readonly digest: string;
+  readonly heldAt: string;
+}
+
+/** What resolves a hold, as a refusal says it: Retry commit, or the owner's decision on a suspension. */
+export function attemptHoldRemedy(wait: Pick<SpecificationAttemptCommitWait, 'reason'>): string {
+  return wait.reason === 'held-suspension'
+    ? "confirm the agent's suspension (its work is committed as work in progress) or reject it, then try again"
+    : 'retry the commit of that attempt, then try again';
 }
 
 /** The attempt as a refusal names it: `Requirements (requirements#1 of Task api)`. */
@@ -47,7 +75,9 @@ export function namedAttempt(wait: SpecificationAttemptCommitWait): string {
 export function attemptCommitState(wait: SpecificationAttemptCommitWait): string {
   return wait.reason === 'attempt-commit-failed'
     ? `failed${wait.code !== undefined ? ` (${wait.code})` : ''}`
-    : 'has not run yet';
+    : wait.reason === 'held-suspension'
+      ? 'waits for your decision on its suspension'
+      : 'has not run yet';
 }
 
 /**
@@ -99,6 +129,8 @@ export const NO_ATTEMPT_COMMIT_HOLDS: AttemptCommitHolds = {
 
 /** What the code of an attempt whose commit has not run yet is, where a refusal lists it. */
 export const ATTEMPT_COMMIT_PENDING_CODE = 'ATTEMPT_COMMIT_PENDING';
+/** What the code of an attempt whose suspension waits for the owner is, where a refusal lists it. */
+export const SUSPENSION_HELD_CODE = 'SUSPENSION_HELD';
 
 /** A finished agent attempt whose commit waits, as Close lists it, with every path it holds. */
 export interface WaitingAttemptCommit {
@@ -109,7 +141,10 @@ export interface WaitingAttemptCommit {
   readonly step: string;
   readonly attempt: number;
   readonly stepTitle: string;
-  /** Why the commit failed (the post action's code), or {@link ATTEMPT_COMMIT_PENDING_CODE}. */
+  /**
+   * Why the commit failed (the post action's code), {@link ATTEMPT_COMMIT_PENDING_CODE}, or
+   * {@link SUSPENSION_HELD_CODE} while the attempt's suspension waits for the owner.
+   */
   readonly code: string;
   /** Checkout-relative, sorted: the attempt's ledger entries. */
   readonly paths: readonly string[];
@@ -131,7 +166,9 @@ export function waitingAttemptCommits(
     code:
       wait.reason === 'attempt-commit-failed'
         ? (wait.code ?? 'FAILED')
-        : ATTEMPT_COMMIT_PENDING_CODE,
+        : wait.reason === 'held-suspension'
+          ? SUSPENSION_HELD_CODE
+          : ATTEMPT_COMMIT_PENDING_CODE,
     paths: ledger,
     declared,
   }));

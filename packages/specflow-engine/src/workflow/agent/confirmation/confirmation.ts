@@ -5,7 +5,7 @@ import type { ContinuationDecision } from '../../continuation/resolve';
 import { assertNoAttemptCommitWait } from '../../attempt-commit-admission';
 import { WorkflowError } from '../../errors';
 import { assertOwner } from '../../operations/actors';
-import type { AdvanceContext } from '../../operations/advance';
+import { completionDecisions, type AdvanceContext } from '../../operations/advance';
 import { confirmsDigestOf, describeConfirms, resultConfirmsOf } from '../../operations/confirms';
 import { completeFinish, recordedContinuation } from '../../operations/finish';
 import { executionTasks, isoNow, loadSubject, ofSubject } from '../../operations/loaded-execution';
@@ -27,6 +27,11 @@ import {
 import type { AgentAttemptDependencies } from '../dependencies';
 import { runAgentPostActions } from '../finalize/post-actions';
 import { isAttemptJournalSettled, type AgentAttemptJournal } from '../journal/model';
+import {
+  confirmHeldSuspension,
+  decidesHeldSuspension,
+  rejectHeldSuspension,
+} from '../suspension/decide';
 
 /**
  * The owner's decision on an agent's result held for confirmation (D17): an agent proposal that
@@ -66,6 +71,11 @@ export interface ConfirmAgentResultInput extends AgentResultDecisionInput {
 export interface RejectAgentResultInput extends AgentResultDecisionInput {
   /** What should change; the step's next attempt reads it first (its handoff). Required. */
   readonly feedback: string;
+  /**
+   * A held suspension's digest as shown (`heldSuspension.confirmsDigest`): required to reject a
+   * held suspension, ignored for a result that waits for confirmation (D17).
+   */
+  readonly rejectsDigest?: string;
 }
 
 export interface ConfirmAgentResultResult {
@@ -86,7 +96,13 @@ export interface ConfirmAgentResultResult {
 export interface RejectAgentResultResult {
   readonly subject: WorkflowSubject;
   readonly position: RunPosition;
-  readonly continuation: ContinuationDecision;
+  /** What follows a D17 Reject; absent for a rejected suspension (`continues`). */
+  readonly continuation?: ContinuationDecision;
+  /**
+   * A rejected suspension (#328 S3a): the attempt `step#attempt` stays open and its agent continues
+   * it (Continue); the owner's feedback is queued for that Turn.
+   */
+  readonly continues?: { readonly step: string; readonly attempt: number };
   readonly replayed?: true;
   /**
    * What the owner's commit of the Reject reported (`commit-execution-state` with automatic commits
@@ -298,6 +314,11 @@ export async function confirmAgentResult(
   input: ConfirmAgentResultInput,
 ): Promise<ConfirmAgentResultResult> {
   assertRequest(input, 'confirms an agent’s result');
+  // An agent's suspension held inside its open attempt (#328 S3a) is decided there.
+  if (await decidesHeldSuspension(dependencies, input, 'confirm')) {
+    return confirmHeldSuspension(dependencies, input);
+  }
+
   if (!/^[0-9a-f]{64}$/u.test(input.confirmsDigest)) {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
@@ -350,10 +371,12 @@ async function planConfirm(
   assertNotDecidedByAnother(record, 'confirm', digest);
   const loaded = loadSubject(workflow.catalogue, snapshot, subject);
   const stepTitle = findStep(loaded.definition, input.step)?.title ?? input.step;
+  const decisions = await completionDecisions(workflow.store, workflow.catalogue, snapshot);
   const context: AdvanceContext = {
     set: new ExecutionWorkingSet(snapshot, workflow.catalogue),
     catalogue: workflow.catalogue,
     at: isoNow(workflow),
+    ...(decisions !== undefined ? { decisions } : {}),
   };
   const decision = decide(loaded.definition, loaded.run, {
     kind: 'confirm',
@@ -449,6 +472,10 @@ export async function rejectAgentResult(
   input: RejectAgentResultInput,
 ): Promise<RejectAgentResultResult> {
   assertRequest(input, 'rejects an agent’s result');
+  if (await decidesHeldSuspension(dependencies, input, 'reject')) {
+    return rejectHeldSuspension(dependencies, input);
+  }
+
   const { workflow } = dependencies;
   const operation = workflow.operation ?? ((work) => work());
 

@@ -65,6 +65,11 @@ export type PriorAttemptCommit =
       readonly truncated?: true;
       /** The owner committed the attempt's work in place of its failed commit (ADR 0029). */
       readonly byOwner?: true;
+      /**
+       * The attempt suspended its step (an escalation, #328): the commit holds unfinished,
+       * unverified work in progress, never a finished step.
+       */
+      readonly suspended?: true;
     }
   | { readonly state: 'none' | 'pending' | 'failed' | 'unknown' };
 

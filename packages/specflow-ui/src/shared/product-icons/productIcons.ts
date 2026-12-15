@@ -35,6 +35,7 @@ import {
   ScanEye,
   ScrollText,
   Server,
+  Signpost,
   StickyNote,
   Telescope,
   UserCheck,
@@ -79,6 +80,11 @@ export const productIcons = {
   noteIssue: CircleDot,
   /** An agent note of kind idea: an improvement the agent suggests. */
   noteIdea: Lightbulb,
+  /**
+   * A decision request (#328 S2): an agent note only the owner can decide, who chooses the way on.
+   * Its marker next to the note's kind, on its Needs you row and on its list row.
+   */
+  decisionRequest: Signpost,
   /** The action that starts a conversation ("New session", "Create with AI"). */
   startConversation: MessageSquarePlus,
   /** The repository's documentation (the reader). */

@@ -203,6 +203,22 @@ describe('activeWorksOf', () => {
     );
   });
 
+  it('lists an active attempt whose suspension waits for the owner as awaiting confirmation (#328)', () => {
+    const { works, attention } = activeWorksOf({
+      attempts: [attempt('a')],
+      attention: [confirmation('a')],
+      turns: new Map([['a', turn({ turn: 'ended', endedAt: '2026-12-01T11:00:00.000Z' })]]),
+    });
+
+    expect(works[0]).toMatchObject({
+      state: 'awaiting-confirmation',
+      needsOwner: true,
+      activityAt: '2026-12-01T11:00:00.000Z',
+    });
+    // The Engine's item stands for it: no interrupted item besides.
+    expect(attention).toEqual([]);
+  });
+
   it('keeps one entry per Task for parallel attempts', () => {
     const { works } = activeWorksOf({
       attempts: [attempt('a'), attempt('b'), attempt('c')],

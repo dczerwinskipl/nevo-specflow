@@ -17,6 +17,12 @@ import { TASK_TITLE_MAX_LENGTH } from './task-resource-files';
  * agent's input. `target` absent (no `taskId`) means the whole Specification.
  */
 export const AGENT_NOTE_SCHEMA_VERSION = 1;
+/**
+ * The schema version of a note the owner created (`source.kind: owner`, decision requests #328 S2).
+ * A binary that knows only version 1 refuses the file (`WORKFLOW_STATE_CORRUPT`), never skips it
+ * (the file-format policy of ADR 0017: versions are added, never silently ignored).
+ */
+export const AGENT_NOTE_OWNER_SCHEMA_VERSION = 2;
 
 /** What a note is: a problem seen (`issue`) or a suggestion (`idea`). */
 export const AGENT_NOTE_KINDS = ['issue', 'idea'] as const;
@@ -87,10 +93,29 @@ export const AgentNoteSessionSourceSchema = Type.Object(
 );
 export type AgentNoteSessionSource = Static<typeof AgentNoteSessionSourceSchema>;
 
-/** Where a note comes from: an agent attempt (no `kind`), or a Session's ad-hoc Turn (`kind: session`). */
+/**
+ * The owner wrote the note in person (#328 S2): the Runtime's authenticated subject, or the CLI's
+ * local OS user. Stored with schema version {@link AGENT_NOTE_OWNER_SCHEMA_VERSION}; such a note has no
+ * `actor`.
+ */
+export const AgentNoteOwnerSourceSchema = Type.Object(
+  {
+    kind: Type.Literal('owner'),
+    actorId: Type.String({ minLength: 1, maxLength: 200 }),
+    trust: Type.Union([Type.Literal('local'), Type.Literal('authenticated')]),
+  },
+  { additionalProperties: false },
+);
+export type AgentNoteOwnerSource = Static<typeof AgentNoteOwnerSourceSchema>;
+
+/**
+ * Where a note comes from: an agent attempt (no `kind`), a Session's ad-hoc Turn (`kind: session`),
+ * or the owner (`kind: owner`).
+ */
 export const AgentNoteSourceSchema = Type.Union([
   AgentNoteAttemptSourceSchema,
   AgentNoteSessionSourceSchema,
+  AgentNoteOwnerSourceSchema,
 ]);
 export type AgentNoteSource = Static<typeof AgentNoteSourceSchema>;
 
@@ -99,9 +124,23 @@ export function isSessionNoteSource(source: AgentNoteSource): source is AgentNot
   return 'kind' in source && source.kind === 'session';
 }
 
+/** Whether the owner wrote the note in person. */
+export function isOwnerNoteSource(source: AgentNoteSource): source is AgentNoteOwnerSource {
+  return 'kind' in source && source.kind === 'owner';
+}
+
+/** Whether an agent attempt wrote the note (its source names the attempt). */
+export function isAttemptNoteSource(source: AgentNoteSource): source is AgentNoteAttemptSource {
+  return !('kind' in source);
+}
+
 export const AgentNoteSchema = Type.Object(
   {
-    schemaVersion: Type.Literal(AGENT_NOTE_SCHEMA_VERSION),
+    /** 1, or {@link AGENT_NOTE_OWNER_SCHEMA_VERSION} exactly for a note the owner created. */
+    schemaVersion: Type.Union([
+      Type.Literal(AGENT_NOTE_SCHEMA_VERSION),
+      Type.Literal(AGENT_NOTE_OWNER_SCHEMA_VERSION),
+    ]),
     id: AgentNoteIdSchema,
     kind: AgentNoteKindSchema,
     title: Type.String({ minLength: 1, maxLength: AGENT_NOTE_TITLE_MAX_LENGTH }),
@@ -112,7 +151,7 @@ export const AgentNoteSchema = Type.Object(
     target: Type.Object({ taskId: Type.Optional(TaskIdSchema) }, { additionalProperties: false }),
     refs: Type.Array(AgentNoteRefSchema, { maxItems: AGENT_NOTE_REFS_MAX }),
     createdAt: Type.String({ minLength: 20, maxLength: 40 }),
-    /** The agent of the Turn, when known. */
+    /** The agent of the Turn, when known; absent for a note the owner created. */
     actor: Type.Optional(
       Type.Object(
         {
@@ -137,6 +176,19 @@ export const AddAgentNoteInputSchema = Type.Object(
     /** The Task the note is about; absent: the whole Specification. */
     targetTaskId: Type.Optional(TaskIdSchema),
     refs: Type.Optional(Type.Array(AgentNoteRefSchema, { maxItems: AGENT_NOTE_REFS_MAX })),
+    /**
+     * Record the note as a decision request (#328 S2): something only the owner may decide. It is
+     * always about the whole Specification (so no `targetTaskId`), recorded with its `escalate` event
+     * in the same change. `recommendedReturn`: a checkpoint the agent recommends returning to, one
+     * of the Specification workflow's declared returns its run reached (`workflow actions`,
+     * `decisions.returns`).
+     */
+    decision: Type.Optional(
+      Type.Object(
+        { recommendedReturn: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })) },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { additionalProperties: false },
 );
@@ -167,6 +219,13 @@ export function isAgentNoteRefPath(path: string): boolean {
  * stored before the lifecycle existed read unchanged.
  */
 export const AGENT_NOTE_EVENT_SCHEMA_VERSION = 1;
+/**
+ * The schema version of an event that uses the decision-request vocabulary (#328 S2): `escalate`,
+ * `decide`, or a `resolve` naming the decision it carried out (`decision`). Every other event stays
+ * version 1. A binary that knows only version 1 refuses the file (`WORKFLOW_STATE_CORRUPT`), never
+ * skips it, so it never reads a decision request as an ordinary note.
+ */
+export const AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION = 2;
 
 /** A stored status: `open` (no event, or a `reopen`), `done` (a `resolve`), `rejected` (a `reject`). */
 export const AGENT_NOTE_STATUSES = ['open', 'done', 'rejected'] as const;
@@ -215,6 +274,24 @@ export const AgentNoteResolutionSchema = Type.Union([
 
 const ReasonSchema = Type.String({ minLength: 1, maxLength: AGENT_NOTE_REASON_MAX_LENGTH });
 const ChangeRefsSchema = Type.Array(AgentNoteRefSchema, { maxItems: AGENT_NOTE_REFS_MAX });
+const StepIdSchema = Type.String({ minLength: 1, maxLength: 200 });
+/** A step's title as stored with a change: a snapshot of the history, never refreshed. */
+const StepTitleSnapshotSchema = Type.String({ minLength: 1, maxLength: 200 });
+
+/**
+ * Where the owner's decision is carried out (#328 S2): `in-place` (the Specification stays where it
+ * is; the next Specification agent step or a Specification Session carries it out), or `return` to a
+ * checkpoint, a declared return of the Specification's workflow that its run reached, applied
+ * together with the decision.
+ */
+export const AgentNoteDecisionRouteSchema = Type.Union([
+  Type.Object({ kind: Type.Literal('in-place') }, { additionalProperties: false }),
+  Type.Object(
+    { kind: Type.Literal('return'), step: StepIdSchema },
+    { additionalProperties: false },
+  ),
+]);
+export type AgentNoteDecisionRoute = Static<typeof AgentNoteDecisionRouteSchema>;
 
 /** The fields of each change, without its `kind` (the broker operations and HTTP bodies reuse them). */
 const RESOLVE_FIELDS = {
@@ -223,6 +300,13 @@ const RESOLVE_FIELDS = {
   /** Required for `task-created` and `task-updated`, absent otherwise. */
   taskId: Type.Optional(TaskIdSchema),
   refs: Type.Optional(ChangeRefsSchema),
+  /**
+   * A decision request: the owner's decision (its `decide` event id) this resolution carries out.
+   * Required for an agent's resolution of a decision request, which is refused unless it names the
+   * current decision (never a replaced, conflicting or missing one); optional for the owner, checked
+   * the same way when given.
+   */
+  decision: Type.Optional(AgentNoteEventIdSchema),
 };
 const REJECT_FIELDS = { reason: ReasonSchema, refs: Type.Optional(ChangeRefsSchema) };
 const REOPEN_FIELDS = { reason: ReasonSchema };
@@ -230,6 +314,17 @@ const RETARGET_FIELDS = {
   /** The new target: a Task, or `null` for the whole Specification. */
   targetTaskId: Type.Union([TaskIdSchema, Type.Null()]),
   reason: Type.Optional(ReasonSchema),
+};
+const ESCALATE_FIELDS = {
+  /** What the owner is to decide (required). */
+  reason: ReasonSchema,
+  /** A checkpoint recommended for the return: a declared return of the workflow its run reached. */
+  recommendedReturn: Type.Optional(StepIdSchema),
+};
+const DECIDE_FIELDS = {
+  /** What the agent that carries it out is to do (required). */
+  instruction: ReasonSchema,
+  route: AgentNoteDecisionRouteSchema,
 };
 
 export const ResolveAgentNoteInputSchema = Type.Object(RESOLVE_FIELDS, {
@@ -244,12 +339,20 @@ export const ReopenAgentNoteInputSchema = Type.Object(REOPEN_FIELDS, {
 export const RetargetAgentNoteInputSchema = Type.Object(RETARGET_FIELDS, {
   additionalProperties: false,
 });
+export const EscalateAgentNoteInputSchema = Type.Object(ESCALATE_FIELDS, {
+  additionalProperties: false,
+});
+export const DecideAgentNoteInputSchema = Type.Object(DECIDE_FIELDS, {
+  additionalProperties: false,
+});
 
 /**
  * What one change does, as an agent or the owner sends it and as it is stored. A reason is required
  * for `resolve`, `reject` and `reopen`, optional for `retarget`. `resolve` names the Task (`taskId`)
  * exactly for `task-created` and `task-updated`. `retarget` names the new target: a Task, or `null`
  * for the whole Specification; it never changes the status (a retargeted open note stays open).
+ * `escalate` turns an open note into a decision request (#328 S2) about the whole Specification;
+ * `decide` records the owner's decision on one (an instruction and where it is carried out).
  */
 export const AgentNoteChangeSchema = Type.Union([
   Type.Object(
@@ -262,6 +365,11 @@ export const AgentNoteChangeSchema = Type.Union([
     { kind: Type.Literal('retarget'), ...RETARGET_FIELDS },
     { additionalProperties: false },
   ),
+  Type.Object(
+    { kind: Type.Literal('escalate'), ...ESCALATE_FIELDS },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('decide'), ...DECIDE_FIELDS }, { additionalProperties: false }),
 ]);
 export type AgentNoteChange = Static<typeof AgentNoteChangeSchema>;
 export type AgentNoteChangeKind = AgentNoteChange['kind'];
@@ -273,7 +381,8 @@ const TaskTitleSnapshotSchema = Type.String({ minLength: 1, maxLength: TASK_TITL
  * A change as stored in an event: the change as given, and for a resolution naming a Task
  * (`task-created`/`task-updated`) the Task's title when it was resolved (`taskTitle`), filled by the
  * Engine, never by the request, so the history can name a Task removed since. Optional: events
- * stored before it read unchanged.
+ * stored before it read unchanged. Likewise `stepTitle` of an `escalate` (the recommended step) and
+ * a `decide` with a return (the step returned to).
  */
 export const AgentNoteEventChangeSchema = Type.Union([
   Type.Object(
@@ -290,8 +399,38 @@ export const AgentNoteEventChangeSchema = Type.Union([
     { kind: Type.Literal('retarget'), ...RETARGET_FIELDS },
     { additionalProperties: false },
   ),
+  Type.Object(
+    {
+      kind: Type.Literal('escalate'),
+      ...ESCALATE_FIELDS,
+      stepTitle: Type.Optional(StepTitleSnapshotSchema),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('decide'),
+      ...DECIDE_FIELDS,
+      stepTitle: Type.Optional(StepTitleSnapshotSchema),
+    },
+    { additionalProperties: false },
+  ),
 ]);
 export type AgentNoteEventChange = Static<typeof AgentNoteEventChangeSchema>;
+
+/**
+ * Whether a stored change uses the decision-request vocabulary (schema version 2). The one
+ * definition of a decision request: a note is one when any event of its history is such a change.
+ * The fold, the Store's narrow read and the `notes` gate all use it, so a partial or inconsistent
+ * history (a `decide` or a resolution naming a decision without its `escalate`) still counts.
+ */
+export function isDecisionEventChange(change: AgentNoteEventChange | AgentNoteChange): boolean {
+  return (
+    change.kind === 'escalate' ||
+    change.kind === 'decide' ||
+    (change.kind === 'resolve' && change.decision !== undefined)
+  );
+}
 
 /** The owner made the change in person (Runtime: the authenticated subject; CLI: the local OS user). */
 export const AgentNoteOwnerAuthorSchema = Type.Object(
@@ -319,7 +458,11 @@ export type AgentNoteEventAuthor = Static<typeof AgentNoteEventAuthorSchema>;
 
 export const AgentNoteEventSchema = Type.Object(
   {
-    schemaVersion: Type.Literal(AGENT_NOTE_EVENT_SCHEMA_VERSION),
+    /** 1, or {@link AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION} exactly when {@link isDecisionEventChange}. */
+    schemaVersion: Type.Union([
+      Type.Literal(AGENT_NOTE_EVENT_SCHEMA_VERSION),
+      Type.Literal(AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION),
+    ]),
     /** The broker operation id or the owner's request id: a replay of the change is the same event. */
     id: AgentNoteEventIdSchema,
     noteId: AgentNoteIdSchema,
@@ -346,12 +489,109 @@ export const AgentNoteEventSchema = Type.Object(
 export type AgentNoteEvent = Static<typeof AgentNoteEventSchema>;
 
 /**
+ * Why an open note about a Task is effectively about the whole Specification (`AgentNoteState.fallback`):
+ * its target Task is no longer registered (`task-removed`), is cancelled (`task-cancelled`), or its
+ * run ended (`task-finished`); checked in that order.
+ */
+export const AGENT_NOTE_FALLBACK_REASONS = [
+  'task-removed',
+  'task-cancelled',
+  'task-finished',
+] as const;
+export type AgentNoteFallbackReason = (typeof AGENT_NOTE_FALLBACK_REASONS)[number];
+
+/** The phase of an open decision request: the owner has not decided yet, or an agent carries it out. */
+export const AGENT_NOTE_DECISION_PHASES = ['awaiting-owner', 'awaiting-execution'] as const;
+export type AgentNoteDecisionPhase = (typeof AGENT_NOTE_DECISION_PHASES)[number];
+
+const DecisionFactSchema = Type.Object(
+  {
+    /** The `decide` event: the decision's version, which an agent's resolution names. */
+    eventId: AgentNoteEventIdSchema,
+    at: Type.String({ minLength: 1 }),
+    instruction: ReasonSchema,
+    route: Type.Union([
+      Type.Object({ kind: Type.Literal('in-place') }, { additionalProperties: false }),
+      Type.Object(
+        {
+          kind: Type.Literal('return'),
+          step: StepIdSchema,
+          title: Type.Optional(StepTitleSnapshotSchema),
+        },
+        { additionalProperties: false },
+      ),
+    ]),
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * The decision-request part of a note's state (#328 S2), present exactly when any event of its
+ * history uses the decision vocabulary (`isDecisionEventChange`: an `escalate`, a `decide` or a
+ * resolution naming a decision; a union over the whole history, so a merged fork keeps it).
+ * A decision request is always about the whole Specification.
+ *
+ * - `phase`: only while the note is effectively open: `awaiting-owner` when no decision is current,
+ *   `awaiting-execution` when one is.
+ * - `escalation`: the latest `escalate` (what is to be decided, and the recommended checkpoint);
+ *   absent only for a partial or inconsistent history (the Engine refuses `decide` on a note that was
+ *   never escalated), which still counts as a decision request.
+ * - `current`: the decision in force (the latest `decide` its history keeps): set by `decide`,
+ *   kept by `resolve` and `reopen`, cleared by `reject`. Absent while the heads of a forked history
+ *   hold different decisions (`conflict`): the request waits for the owner again, never decided by
+ *   time.
+ * - `conflict`: the decisions the heads of a forked history hold, when they differ.
+ * - `raisedWith`: the `escalate` recorded together with the note (an agent's `notes add --decision`
+ *   or the owner's own request), known by its id derived from the note id, never by time. A client
+ *   shows the note's creation and that escalation as one History entry; a later escalation of an
+ *   ordinary note has no `raisedWith` and stays its own entry. The stored events are unchanged.
+ */
+export const AgentNoteDecisionStateSchema = Type.Object(
+  {
+    phase: Type.Optional(
+      Type.Union([Type.Literal('awaiting-owner'), Type.Literal('awaiting-execution')]),
+    ),
+    escalation: Type.Optional(
+      Type.Object(
+        {
+          eventId: AgentNoteEventIdSchema,
+          at: Type.String({ minLength: 1 }),
+          reason: ReasonSchema,
+          recommendedReturn: Type.Optional(
+            Type.Object(
+              { step: StepIdSchema, title: Type.Optional(StepTitleSnapshotSchema) },
+              { additionalProperties: false },
+            ),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    current: Type.Optional(DecisionFactSchema),
+    conflict: Type.Optional(
+      Type.Object(
+        { decisions: Type.Array(AgentNoteEventIdSchema, { minItems: 2 }) },
+        { additionalProperties: false },
+      ),
+    ),
+    raisedWith: Type.Optional(AgentNoteEventIdSchema),
+  },
+  { additionalProperties: false },
+);
+export type AgentNoteDecisionState = Static<typeof AgentNoteDecisionStateSchema>;
+
+/**
  * A note's state, folded from its events (ADR 0032).
  *
  * - `status` is the EFFECTIVE status every filter, count and validation uses; `storedStatus` the one
  *   its events record. They differ when a `task-created`/`task-updated` resolution's Task is no longer
  *   registered or is cancelled: the note reads `open` again with the reason in `reopened` (derived at
  *   read time, never written; a Task restored from Git restores `done`).
+ * - `target` is the EFFECTIVE target every filter, count, brief, gate and scope rule uses. An open
+ *   note whose recorded target is a Task that is no longer registered, is cancelled or whose run
+ *   ended (`terminal`) is about the whole Specification, with the reason in `fallback` (derived at
+ *   read time, never written; the recorded target is `fallback.taskId`, and the history keeps it).
+ *   Only an open note falls back: a handled note keeps its target.
  * - `diverged`: the history forked (changes made in two checkouts and merged): its heads, each with
  *   the status and target its branch records. Never decided by timestamp: when the heads disagree on
  *   the status, the note is `open` (and `storedStatus` `open`) until a change joins them; when they
@@ -360,6 +600,8 @@ export type AgentNoteEvent = Static<typeof AgentNoteEventSchema>;
  * - `statusEventId`: the event that set `storedStatus` (a resolve, reject or reopen), when one does.
  * - `revision`: the head event id (the note id while it has no event); `changedAt`: when it last
  *   changed (its `createdAt` while it has no event).
+ * - `decision`: present for a decision request ({@link AgentNoteDecisionStateSchema}); its target is
+ *   always the whole Specification (it never falls back).
  */
 export const AgentNoteStateSchema = Type.Object(
   {
@@ -378,6 +620,22 @@ export const AgentNoteStateSchema = Type.Object(
            * The Task's title: its current one while it is registered (cancelled), else the one the
            * resolution stored; absent when neither is known (a resolution stored before titles).
            */
+          taskTitle: Type.Optional(TaskTitleSnapshotSchema),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    fallback: Type.Optional(
+      Type.Object(
+        {
+          reason: Type.Union([
+            Type.Literal('task-removed'),
+            Type.Literal('task-cancelled'),
+            Type.Literal('task-finished'),
+          ]),
+          /** The recorded target Task the note is no longer delivered to. */
+          taskId: TaskIdSchema,
+          /** The Task's current title while it is registered; absent once it is removed. */
           taskTitle: Type.Optional(TaskTitleSnapshotSchema),
         },
         { additionalProperties: false },
@@ -404,6 +662,7 @@ export const AgentNoteStateSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    decision: Type.Optional(AgentNoteDecisionStateSchema),
   },
   { additionalProperties: false },
 );
@@ -420,12 +679,24 @@ export const AgentNoteEntrySchema = Type.Object(
 );
 export type AgentNoteEntry = Static<typeof AgentNoteEntrySchema>;
 
-/** How many notes of the whole Specification are in each effective status (filters do not apply). */
+/**
+ * How many notes of the whole Specification are in each effective status (filters do not apply), and
+ * how many open decision requests are in each phase (`decisions`).
+ */
 export const AgentNoteCountsSchema = Type.Object(
   {
     open: Type.Integer({ minimum: 0 }),
     done: Type.Integer({ minimum: 0 }),
     rejected: Type.Integer({ minimum: 0 }),
+    decisions: Type.Optional(
+      Type.Object(
+        {
+          awaitingOwner: Type.Integer({ minimum: 0 }),
+          awaitingExecution: Type.Integer({ minimum: 0 }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { additionalProperties: false },
 );

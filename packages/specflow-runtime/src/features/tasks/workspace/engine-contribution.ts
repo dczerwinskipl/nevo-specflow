@@ -9,6 +9,7 @@ import type { CurrentSpecWorkflow } from '@nevo/specflow-contracts/specs/overvie
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
 import {
   attentionPlacementOf,
+  isDecisionAttentionCode,
   type ActiveWork,
   type RecentResults,
   type WorkspaceAttention,
@@ -115,6 +116,18 @@ export function workspaceAttentionOf(
       targetId: taskId,
       priority: item.reason === 'task-broken' ? 'critical' : 'normal',
       ...common,
+    };
+  }
+
+  // The Specification's decision item (#328 S2) is its own row beside the workflow item.
+  if (item.notes !== undefined) {
+    return {
+      id: 'specification-decision',
+      kind: 'specification',
+      title: item.notes[0]?.title ?? 'Specification',
+      priority: 'normal',
+      ...common,
+      notes: item.notes.map((note) => ({ ...note })),
     };
   }
 
@@ -405,15 +418,19 @@ export function overviewWorkflowOf(listing: SpecificationListing): CurrentSpecWo
  * (`workspaceAttentionOf`), with the titles of the Tasks it names. Agent launch settings
  * (`attentionPlacementOf` `launch-dialog`: a missing model or provider) are the agent start
  * dialog's, never the list's attention (owner decision Q2), so they are neither counted nor led
- * with. The lead is the first item the Overview shows as Needs you, else the first counted. Pure.
+ * with. The lead is the first item the Overview shows as Needs you (a blocking one before a decision
+ * item), else the first counted. Pure.
  */
 export function overviewExecutionOf(listing: SpecificationListing): OverviewExecutionFacts {
   const counted = listing.attention.filter(
     (item) => attentionPlacementOf({ code: item.reason }) !== 'launch-dialog',
   );
+  // A decision item (#328 S2) blocks no way forward: a blocking item leads before it.
+  const needsYou = counted.filter(
+    (item) => attentionPlacementOf({ code: item.reason }) === 'needs-you',
+  );
   const first =
-    counted.find((item) => attentionPlacementOf({ code: item.reason }) === 'needs-you') ??
-    counted[0];
+    needsYou.find((item) => !isDecisionAttentionCode(item.reason)) ?? needsYou[0] ?? counted[0];
   const titles = listing.taskTitles;
   const named = first
     ? [...(first.subject.kind === 'task' ? [first.subject.taskId] : []), ...itemTaskIds(first)]

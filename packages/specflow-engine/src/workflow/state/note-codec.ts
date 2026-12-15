@@ -1,6 +1,12 @@
 import {
+  AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION,
+  AGENT_NOTE_EVENT_SCHEMA_VERSION,
+  AGENT_NOTE_OWNER_SCHEMA_VERSION,
+  AGENT_NOTE_SCHEMA_VERSION,
   AgentNoteEventSchema,
   AgentNoteSchema,
+  isDecisionEventChange,
+  isOwnerNoteSource,
   type AgentNote,
   type AgentNoteEvent,
 } from '@nevo/specflow-contracts/documents';
@@ -43,6 +49,26 @@ function bounded(text: string, what: string): string {
   return text;
 }
 
+/**
+ * The schema version a note is stored with: 2 exactly for a note the owner created (#328 S2), so a
+ * binary that knows only version 1 refuses it rather than reading it as an agent's.
+ */
+export function agentNoteSchemaVersion(note: Pick<AgentNote, 'source'>): 1 | 2 {
+  return isOwnerNoteSource(note.source)
+    ? AGENT_NOTE_OWNER_SCHEMA_VERSION
+    : AGENT_NOTE_SCHEMA_VERSION;
+}
+
+/**
+ * The schema version an event is stored with: 2 exactly when it uses the decision-request vocabulary
+ * (#328 S2), so a binary that knows only version 1 refuses it rather than skipping it.
+ */
+export function agentNoteEventSchemaVersion(event: Pick<AgentNoteEvent, 'change'>): 1 | 2 {
+  return isDecisionEventChange(event.change)
+    ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
+    : AGENT_NOTE_EVENT_SCHEMA_VERSION;
+}
+
 /** The note in `text`, which must be the note `id`. */
 export function parseAgentNote(text: string, id: string): AgentNote {
   let value: unknown;
@@ -52,7 +78,11 @@ export function parseAgentNote(text: string, id: string): AgentNote {
     corrupt(id);
   }
 
-  if (!Value.Check(AgentNoteSchema, value) || value.id !== id) {
+  if (
+    !Value.Check(AgentNoteSchema, value) ||
+    value.id !== id ||
+    value.schemaVersion !== agentNoteSchemaVersion(value)
+  ) {
     corrupt(id);
   }
 
@@ -63,6 +93,13 @@ export function parseAgentNote(text: string, id: string): AgentNote {
 export function serializeAgentNote(note: AgentNote): string {
   if (!Value.Check(AgentNoteSchema, note)) {
     invalid(AgentNoteSchema, note, 'agent note');
+  }
+
+  if (note.schemaVersion !== agentNoteSchemaVersion(note)) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      'The agent note has the wrong schema version.',
+    );
   }
 
   return bounded(stringify(note, { lineWidth: 0 }), 'agent note');
@@ -83,7 +120,8 @@ export function parseAgentNoteEvent(text: string, noteId: string, eventId: strin
   if (
     !Value.Check(AgentNoteEventSchema, value) ||
     value.id !== eventId ||
-    value.noteId !== noteId
+    value.noteId !== noteId ||
+    value.schemaVersion !== agentNoteEventSchemaVersion(value)
   ) {
     corrupt(`${noteId}.${eventId}`);
   }
@@ -95,6 +133,13 @@ export function parseAgentNoteEvent(text: string, noteId: string, eventId: strin
 export function serializeAgentNoteEvent(event: AgentNoteEvent): string {
   if (!Value.Check(AgentNoteEventSchema, event)) {
     invalid(AgentNoteEventSchema, event, 'change of the agent note');
+  }
+
+  if (event.schemaVersion !== agentNoteEventSchemaVersion(event)) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      'The change of the agent note has the wrong schema version.',
+    );
   }
 
   return bounded(stringify(event, { lineWidth: 0 }), 'change of the agent note');

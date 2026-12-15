@@ -385,7 +385,9 @@ export function StepOutcomeNotice({
             ]
           : held === 'attempt-commit-failed'
             ? [t('workflowExecution.sessionNotice.next.heldFailed')]
-            : [whoLine(t, next), ...(canRun ? [routeLinks] : [])],
+            : held === 'held-suspension'
+              ? [t('workflowExecution.sessionNotice.next.heldSuspension')]
+              : [whoLine(t, next), ...(canRun ? [routeLinks] : [])],
       // At most two: a new Session and the Session to continue, the preferred one primary. A start
       // held by a commit that runs leaves nothing to do here: the Specification leads on.
       actions: canRun ? (

@@ -491,6 +491,9 @@ function earlyRow(
   };
 }
 
+const isGateList = (gate: GateStatus | readonly GateStatus[]): gate is readonly GateStatus[] =>
+  Array.isArray(gate);
+
 /**
  * The breakdown after it created drafts (`tasks-created`), with the specification-standard drafts
  * gate (#361): unmet while the first `failing` drafts hold only their initial content (Finish step
@@ -500,8 +503,11 @@ export function earlyDraftsGateProjection(
   failing: number,
   /** The drafts the breakdown owns: the finish lists them (the drafts on the Overview). */
   owned: number,
-  /** The gate: the Task scope gate by default; another document type, or other failing drafts. */
-  gate: GateStatus = draftsGate(failing),
+  /**
+   * The gates: the Task scope gate by default; another document type, other failing drafts, or
+   * several gates (the met drafts gate and the unmet `notes` gate).
+   */
+  gate: GateStatus | readonly GateStatus[] = draftsGate(failing),
 ): WorkflowActionProjection {
   const base = earlyProjection('tasks-created');
   const finish = base.actions.finish;
@@ -509,7 +515,7 @@ export function earlyDraftsGateProjection(
     return base;
   }
 
-  const gates = [gate];
+  const gates: GateStatus[] = isGateList(gate) ? [...gate] : [gate];
 
   return {
     ...base,

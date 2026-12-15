@@ -12,12 +12,21 @@ export { SessionNamingStatus } from './managed/naming/SessionNamingStatus';
 export { startCatalogueFromDemo } from './start/catalogue/fromDemoCatalogue';
 export {
   initialAgentChoice,
+  restoreAgentChoice,
   providerDefaultEffort,
   selectProvider,
   type AgentChoice,
 } from './start/choice/agentChoice';
+export { offeredEffort, restoreProviderDraft } from './start/choice/providerDraft';
+export { useProviderDrafts } from './start/choice/useProviderDrafts';
 export { useAuthOwner } from './managed/useAuthOwner';
 export { forgetStartedSessions } from './start/handoff/startedSession';
+export {
+  prepareSessionMessage,
+  takePreparedSessionMessage,
+  type PreparedSessionMessage,
+} from './start/handoff/preparedMessage';
+export { seedSessionDraft } from './managed/feed';
 export { chosenSessionName, type SessionNameChoice } from './start/choice/sessionName';
 export type { SentStart } from './start/handoff/startedSession';
 export { AgentFields } from './start/fields/AgentFields';
@@ -36,7 +45,12 @@ export { TaskSessionsSection } from './list/TaskSessionsSection';
 // A step run by an agent (workflow-execution.md "Run with agent"): the start screen's agent tiles
 // and the Composer's model picker, over the Runtime's provider catalogue.
 export { AgentPicker } from './start/fields/AgentPicker';
-export type { ProviderLimitsSource } from './limits/useProviderLimits';
+export { AgentConfiguration } from './start/fields/AgentConfiguration';
+export {
+  useProviderLimitsState,
+  type ProviderLimitsSource,
+  type ProviderLimitsState,
+} from './limits/useProviderLimits';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
 export {

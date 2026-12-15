@@ -625,6 +625,18 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     checkout: boolean,
   ): Promise<AgentOption> {
     const launch = continueLaunch(active);
+    // A suspension held for the owner (#328): Confirm or Reject decides it before any Turn runs,
+    // whatever became of the Session; that is what the owner acts on first.
+    if (active.journal.proposal?.state === 'held') {
+      return {
+        kind: 'unavailable',
+        reason: 'held-suspension',
+        detail:
+          'The agent proposes to suspend this step and waits for you: confirm or reject it first.',
+        launch,
+      };
+    }
+
     if (state === 'session-missing' && active.launch?.session !== 'fresh') {
       return {
         kind: 'unavailable',
@@ -810,12 +822,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const workspaceId = await engine.workspaceIdOf(subject.specId);
     const [own, hold] = await Promise.all([
       decorateOwn(subject, projection),
-      workspaceId === undefined ? undefined : engine.checkoutHold(workspaceId),
+      workspaceId === undefined ? undefined : engine.checkoutHold(workspaceId, subject.specId),
     ]);
 
-    // The subject's own agent is its `agentAttempt`; the hold names only another subject's in the
-    // same checkout (another Task of it, or a Specification sharing the checkout).
-    return hold && !isSameSubject(hold.subject, subject) ? { ...own, checkoutHold: hold } : own;
+    // The subject's own agent is its `agentAttempt`; the hold names another subject's in the same
+    // checkout (another Task of it, or a Specification sharing the checkout), or a Session's own Turn
+    // (named as this Specification, and kept on its own projection too).
+    return hold && (hold.sessionTurn === true || !isSameSubject(hold.subject, subject))
+      ? { ...own, checkoutHold: hold }
+      : own;
   }
 
   /** The projection with the Runtime's agent reasons and the subject's own agent attempt. */

@@ -5,11 +5,15 @@ import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { WorkflowError } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
+import Fastify from 'fastify';
+
 import { routeTestApp } from '../../../test/support/route-app';
+import { RUNTIME_FASTIFY_OPTIONS } from '../../server/app';
+import { registerSharedContracts } from '../../server/shared-contracts';
 import { createRequestAuthorization } from '../auth/authorization/request-authorization';
 import { registerRuntimeErrorHandler } from '../../server/error-handler';
 import type { AgentNotesPort } from './port';
-import { agentNotesEndpoint, ownerNoteEventId } from './routes';
+import { agentNotesEndpoint, ownerNoteEventId, ownerNoteId } from './routes';
 
 const SPEC = 'spec-1';
 const viewer = { kind: 'user' as const, id: 'viewer' };
@@ -192,6 +196,114 @@ describe('agent note routes', () => {
 
     user = viewer;
     expect((await post('reject', { reason: 'No.' })).statusCode).toBe(403);
+    expect(changes).toHaveLength(2);
+    await app.close();
+  });
+
+  it('adds the owner’s decision request, escalates and decides notes, and filters decision requests (#328 S2)', async () => {
+    // The Runtime's validation: closed schemas refuse unknown fields instead of dropping them.
+    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    registerSharedContracts(app);
+    registerRuntimeErrorHandler(app);
+    let user = manager;
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject: user }, policy),
+    });
+    const lists: unknown[] = [];
+    const added: Parameters<NonNullable<AgentNotesPort['add']>>[0][] = [];
+    const changes: Parameters<NonNullable<AgentNotesPort['change']>>[0][] = [];
+    app.register(agentNotesEndpoint, {
+      port: {
+        list: (_specId, filter) => {
+          lists.push(filter);
+
+          return Promise.resolve({ notes: [], counts });
+        },
+        read: () => Promise.resolve(entry),
+        add: (request) => {
+          added.push(request);
+
+          return Promise.resolve({ noteId: request.noteId, kind: 'recorded', note: entry });
+        },
+        change: (request) => {
+          changes.push(request);
+
+          return Promise.resolve({
+            noteId: request.noteId,
+            eventId: request.eventId,
+            kind: 'recorded',
+            state: entry.state,
+          });
+        },
+      },
+    });
+    const requestId = '7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a';
+    const owner = { class: 'human', details: { actorId: 'user:manager', trust: 'authenticated' } };
+
+    const created = await app.inject({
+      method: 'POST',
+      url: `/api/specs/${SPEC}/notes`,
+      payload: { requestId, kind: 'issue', title: 'Export', body: 'In scope?', decision: {} },
+    });
+    expect(created.statusCode).toBe(200);
+    expect(added).toEqual([
+      {
+        specId: SPEC,
+        noteId: ownerNoteId(SPEC, requestId),
+        input: { kind: 'issue', title: 'Export', body: 'In scope?', decision: {}, refs: [] },
+        actor: owner,
+      },
+    ]);
+    // The owner recommends no checkpoint: the closed schema refuses one.
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/specs/${SPEC}/notes`,
+          payload: {
+            requestId,
+            kind: 'issue',
+            title: 'Export',
+            body: 'In scope?',
+            decision: { recommendedReturn: 'breakdown' },
+          },
+        })
+      ).statusCode,
+    ).toBe(400);
+
+    const post = (action: string, payload: object) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/notes/${note.id}/${action}`,
+        payload: { requestId, ...payload },
+      });
+    expect(
+      (await post('escalate', { reason: 'Scope change.', recommendedReturn: 'breakdown' }))
+        .statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await post('decide', {
+          instruction: 'Add a Task.',
+          route: { kind: 'return', step: 'breakdown' },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(changes.map((change) => change.change)).toEqual([
+      { kind: 'escalate', reason: 'Scope change.', recommendedReturn: 'breakdown' },
+      { kind: 'decide', instruction: 'Add a Task.', route: { kind: 'return', step: 'breakdown' } },
+    ]);
+    expect((await post('decide', { instruction: 'x', route: { kind: 'later' } })).statusCode).toBe(
+      400,
+    );
+
+    await app.inject(`/api/specs/${SPEC}/notes?decision=awaiting-owner`);
+    expect(lists).toEqual([{ decision: 'awaiting-owner' }]);
+
+    user = viewer;
+    expect(
+      (await post('decide', { instruction: 'x', route: { kind: 'in-place' } })).statusCode,
+    ).toBe(403);
     expect(changes).toHaveLength(2);
     await app.close();
   });

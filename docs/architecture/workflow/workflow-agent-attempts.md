@@ -272,6 +272,41 @@ written; nothing else applies. The attempt commit runs now, as for a finished at
 - The attention item `awaiting-confirmation` (actions `confirm-result`, `reject-result`) names the
   waiting result on the Specification or the Task.
 
+### Held suspension
+
+An agent's escalating finish of a Task step (a suspension, `escalate: true`) that leaves uncommitted
+work is held for the owner inside the open attempt ([ADR 0035](../decisions/0035-held-suspension-of-an-agent-attempt.md)):
+
+- **When.** A Task subject, Git on, and the attempt has work: declared files, or ledger entries of
+  its Turns other than SpecFlow's own records. Without work (or with Git off) the escalation is
+  published at the finish; a transition with `work: { delegated: [commit] }` is published and its
+  work committed at once (`Nevo-Delegated: definition`).
+- **Held.** The finalize judges the finish, records the judged work, then sets the proposal `held`
+  and the journal's `suspension` (`held`, `stepTitle`, `heldAt`); nothing is published, the Turn's
+  claim settles. `attemptCommitHolds` holds the attempt's paths with reason `held-suspension`
+  (with `suspension`: the transition, feedback, `heldAt` and `digest`), so the document writer,
+  the manual commit and Close refuse them. `specificationWaitOf` skips the reason: the
+  Specification's other writes go on. No attempt starts in the checkout (`assertNoHeldSuspension`
+  in start and Hand to agent; the projection's `start`, `handToAgent` and next agent are
+  `unavailable`, `held-suspension`). The held attempt's Continue (`admitAgentTurn`) and Return and
+  the Specification's abandon are refused `WORKFLOW_SUSPENSION_HELD`. Take over ends the proposal
+  refused (`WORKFLOW_SUSPENSION_TAKEN_OVER`) with no Git effect.
+- **Confirm** (`confirmHeldSuspension`, routed by `confirmAgentResult`): `confirmsDigest` is the
+  held digest (`heldSuspension.confirmsDigest`), the work must be as judged
+  (`WORKFLOW_SUSPENDED_WORK_CHANGED`). The journal records `confirming` with the decision, the
+  finish is planned again with the agent's actor and published through `attributedStore` of the
+  last Turn, then `confirmed` with the attempt commit pending (`suspended: {work: commit, by:
+owner}`), which runs after the section. `recoverAgentAttempts` completes a `confirming` journal
+  first (`recoverHeldSuspension`); a published finish replays.
+- **Reject** (`rejectHeldSuspension`, routed by `rejectAgentResult`): the proposal is refused
+  (`WORKFLOW_SUSPENSION_REJECTED`), `suspension` is `rejected` with the decision, and the reason is
+  queued as an owner message for the next Turn. The result names `continues` instead of a
+  `continuation`. Continue is the owner's next request.
+- **Projection and history.** `heldSuspension` on the held subject's projection (paths at most 50,
+  `count`, `confirmsDigest`), `actions.confirm`/`reject` naming the attempt, and an
+  `awaiting-confirmation` attention item for the active attempt. The history adds the events
+  `suspension-held`, `suspension-confirmed`, `suspension-rejected` and `commit.suspended`.
+
 ### Stop, Return and Take over
 
 - **Stop** is the Runtime's cancel of the Turn; nothing changes in the run. Once the process is

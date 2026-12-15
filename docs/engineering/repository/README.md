@@ -14,6 +14,7 @@ summary: >
 - [Git workflow](git-workflow.md)
 - [Commit conventions](commit-conventions.md)
 - [Pull requests](pull-requests.md)
+- [Maintaining documentation](documentation-maintenance.md)
 - [Continuous integration](ci.md)
 - [Releasing and version lines](releasing.md)
 - [Product packaging](product-packaging.md)

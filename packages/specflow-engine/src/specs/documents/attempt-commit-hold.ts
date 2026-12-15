@@ -5,6 +5,7 @@ import type { DocumentError } from '../document-rules/errors';
 import type { SpecFlowEngine } from '../../application';
 import {
   attemptCommitState,
+  attemptHoldRemedy,
   namedAttempt,
   NO_ATTEMPT_COMMIT_HOLDS,
   type AttemptCommitHolds,
@@ -64,10 +65,10 @@ export function attemptCommitHeld(
       'attempt-commit',
       use === 'change'
         ? `${lead} They cannot change until that commit ran, so that the agent and you never ` +
-            'share an uncommitted file: retry the commit of that attempt, then try again. Other ' +
+            `share an uncommitted file: ${attemptHoldRemedy(hold.wait)}. Other ` +
             'documents can still be changed.'
         : `${lead} Only that attempt's own commit takes them, so that all of the agent's work ` +
-            'stays in it: retry the commit of that attempt, then commit the rest.',
+            `stays in it: ${attemptHoldRemedy(hold.wait).replace(/, then try again$/u, '')}, then commit the rest.`,
       { paths: [...new Set(held)].sort().slice(0, ERROR_DETAIL_PATHS_MAX) },
     );
   }

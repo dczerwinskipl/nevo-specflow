@@ -59,13 +59,19 @@ import { activeTile } from '../workspace/model/workspaceTiles';
 import { useWorkspacePlace } from '../workspace/useWorkspacePlace';
 import type { FreshChoice } from '../../../tasks';
 import { useCreateAgents } from '../start/useCreateAgents';
-import { agentCanStart, startableAgents } from '../../../sessions';
+import {
+  agentCanStart,
+  restoreProviderDraft,
+  startableAgents,
+  useProviderDrafts,
+} from '../../../sessions';
+import { CreateFirstStepNotice } from './CreateFirstStepNotice';
 import { CreateAgentStepSection } from './CreateAgentStepSection';
 
 /**
  * The Create form of a project Runtime: the specification name, an optional goal and where it
  * lives (new worktree, main workspace or an existing one). The agent path (`agentPath`) is the same
- * form with one extension: the Agent section above the workspace, its readiness rule, its submit
+ * form with one extension: the independent Agent section after the workspace, its readiness rule, its submit
  * label and note, and the "then run the first step with this agent" intent in the request. Submitting only prepares the request
  * (`startCreate`: retained operation id, stored request and draft) and hands over to the progress
  * page, which sends, watches and reports it. Each concern has its own owner: the options
@@ -195,6 +201,21 @@ export function CreateProjectForm({
       readyAgents?.providers.find((provider) => provider.providerId === defaultAgent?.id)?.models[0]
         ?.modelId ?? '',
   };
+  const providerDrafts = useProviderDrafts<FreshChoice>(
+    (remembered) =>
+      readyAgents
+        ? restoreProviderDraft(
+            remembered,
+            readyAgents.catalogue.providers.find((item) => item.id === remembered.providerId),
+            undefined,
+          )
+        : remembered,
+    draft?.providerDrafts,
+  );
+  const chosenProvider = readyAgents?.providers.find(
+    (item) => item.providerId === agent.providerId,
+  );
+  const chosenModel = chosenProvider?.models.find((item) => item.modelId === agent.modelId);
   const firstStep = archetype?.firstStep;
   // The project's limit of agents at once, checked as Run with agent checks it: explained in the
   // Agent section before submit instead of a Create whose agent then does not start.
@@ -246,6 +267,12 @@ export function CreateProjectForm({
             chosenAvailable: readyAgents
               ? agentCanStart(readyAgents.catalogue, agent.providerId)
               : false,
+            modelValid: Boolean(
+              chosenProvider &&
+              (chosenModel ?? (chosenProvider.models.length === 0 && !agent.modelId)),
+            ),
+            effortValid:
+              agent.effort === undefined || Boolean(chosenModel?.efforts?.includes(agent.effort)),
             admission: admissionState,
           },
         }
@@ -257,6 +284,8 @@ export function CreateProjectForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const archetypeRef = useRef<HTMLDivElement>(null);
   const providersRef = useRef<HTMLDivElement>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement>(null);
+  const effortTriggerRef = useRef<HTMLButtonElement>(null);
   const catalogueRefreshFocus = useRef<HTMLElement | null>(null);
 
   function refreshArchetypes() {
@@ -295,7 +324,15 @@ export function CreateProjectForm({
         revealControl(firstChoiceControl(archetypeRef.current));
       } else if (field === 'provider') {
         revealControl(firstChoiceControl(providersRef.current));
-      } else if (field !== 'model') {
+      } else if (field === 'model') {
+        revealControl(modelTriggerRef.current ?? firstChoiceControl(providersRef.current));
+      } else if (field === 'effort') {
+        const effort = effortTriggerRef.current;
+        revealControl(
+          (effort && !effort.disabled ? effort : modelTriggerRef.current) ??
+            firstChoiceControl(providersRef.current),
+        );
+      } else {
         place.handleRef.current?.focusProblem(field);
       }
     },
@@ -328,7 +365,8 @@ export function CreateProjectForm({
     goal,
     choice: place.choice,
     archetype: archetypeChoice,
-    ...(agentChoice ? { agent: agentChoice } : draft?.agent ? { agent: draft.agent } : {}),
+    ...(agentPath || agentChoice || draft?.agent ? { agent } : {}),
+    providerDrafts: providerDrafts.drafts,
   });
 
   /** The agent as the progress page names it: the agent and model the form showed, and the step. */
@@ -434,13 +472,7 @@ export function CreateProjectForm({
           submitRef={submitRef}
           prerequisite={unavailableArchetypes ? undefined : reason}
           blockedDescriptionId={unavailableArchetypes ? unavailableArchetypesId : undefined}
-          note={
-            unavailableArchetypes
-              ? ''
-              : agentPath
-                ? t('create.agentStep.footNote')
-                : t('create.project.footNote')
-          }
+          note=""
           submitLabel={agentPath ? t('create.agentStep.submit') : t('create.submit.create')}
           submitDisabled={locked}
           submitBlocked={!canSubmit}
@@ -449,17 +481,15 @@ export function CreateProjectForm({
         />
       }
     >
-      <div className={cn('grid gap-8', createFormWidth)}>
+      <div className={cn('grid gap-6', createFormWidth)}>
         <CreateFormHeader
           headingRef={headingRef}
           lead={
             <FlowBack label={t('create.start.backToStart')} onBack={() => onBack(currentDraft())} />
           }
           heading={t('create.heading.specification')}
-          subheading={t('create.subheading.withArchetype')}
         />
-        <Separator />
-        {/* What is created (left), then where (right): DOM order is the reading and Tab order. */}
+        {/* Reading and Tab order follow the independent sections. */}
         <div className={createFormColumns}>
           <div className={createFormColumn}>
             <div className="grid gap-4">
@@ -493,6 +523,9 @@ export function CreateProjectForm({
               <Field className={createControlWidth}>
                 <Field.Label>{t('create.project.goalLabel')}</Field.Label>
                 <TextArea
+                  minRows={3}
+                  maxRows={10}
+                  autoGrow
                   value={goal}
                   maxLength={createGoalMaxLength}
                   disabled={locked}
@@ -507,6 +540,14 @@ export function CreateProjectForm({
             <Separator />
             <div ref={archetypeRef} className="min-w-0">
               <ArchetypeSection
+                firstStepNotice={
+                  agentPath && archetype ? (
+                    <CreateFirstStepNotice
+                      firstStep={firstStep}
+                      onUseManual={() => onUseManual?.(currentDraft())}
+                    />
+                  ) : undefined
+                }
                 state={archetypeState}
                 unavailableReasonId={unavailableArchetypesId}
                 choice={archetypeChoice}
@@ -539,28 +580,8 @@ export function CreateProjectForm({
               )}
             </div>
           </div>
-          {/* Between the stacked columns only: side by side, the gap separates them. */}
-          <Separator className="@min-[62rem]:hidden" />
+          <Separator />
           <div className={createFormColumn}>
-            {agentPath && archetype && (
-              <>
-                <CreateAgentStepSection
-                  firstStep={firstStep}
-                  agents={agents}
-                  refreshing={createAgents.refreshing}
-                  onRefresh={createAgents.refresh}
-                  choice={agent}
-                  onChoice={setAgentChoice}
-                  onUseManual={() => onUseManual?.(currentDraft())}
-                  providersRef={providersRef}
-                  blocker={agentBlocker}
-                  blockerCheckFailed={admission.isError}
-                  checkingBlocker={admission.isFetching}
-                  onCheckBlocker={() => void admission.refetch()}
-                />
-                <Separator />
-              </>
-            )}
             <CreateWorkspaceSection
               headingId={gitHeadingId}
               createOptions={createOptions}
@@ -571,6 +592,26 @@ export function CreateProjectForm({
               onAnnounce={announce}
               showRequired={tried}
             />
+            {agentPath && (
+              <>
+                <Separator />
+                <CreateAgentStepSection
+                  firstStep={firstStep}
+                  agents={agents}
+                  refreshing={createAgents.refreshing}
+                  onRefresh={createAgents.refresh}
+                  choice={agent}
+                  onChoice={(next) => setAgentChoice(providerDrafts.select(agent, next))}
+                  providersRef={providersRef}
+                  modelTriggerRef={modelTriggerRef}
+                  effortTriggerRef={effortTriggerRef}
+                  blocker={agentBlocker}
+                  blockerCheckFailed={admission.isError}
+                  checkingBlocker={admission.isFetching}
+                  onCheckBlocker={() => void admission.refetch()}
+                />
+              </>
+            )}
           </div>
         </div>
         {unprepared && (

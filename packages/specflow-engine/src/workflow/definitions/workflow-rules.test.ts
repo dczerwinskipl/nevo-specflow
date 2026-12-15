@@ -331,6 +331,25 @@ describe('checkWorkflow', () => {
         ]),
       '/steps/1/transitions/0/escalate',
     ],
+    [
+      // Rule B never takes an escalation without its result, so it must have one to be taken.
+      'an escalation of a work step without a result',
+      () =>
+        withSteps([
+          {
+            ...implement,
+            transitions: [
+              annotated(
+                implement.transitions[0]!,
+                { escalate: true },
+                { feedback: 'required', target: { kind: 'step', step: 'implement' } },
+              ),
+            ],
+          },
+          review,
+        ]),
+      '/steps/0/transitions/0/result',
+    ],
   ])('rejects %s', (_name, build, location) => {
     expect(checkWorkflow(build()).map((issue) => issue.location)).toContain(location);
   });
@@ -502,6 +521,27 @@ describe('checkWorkflow', () => {
         withSteps([implement, { ...review, transitions: [...review.transitions, escalation] }]),
       ),
     ).toEqual([]);
+  });
+
+  it('accepts a work delegation only on an escalating transition (#328)', () => {
+    const delegated = { delegated: ['commit' as const] };
+    const escalation = annotated(
+      review.transitions[1]!,
+      { escalate: true, work: delegated },
+      { id: 'escalated', result: 'spec' },
+    );
+    expect(
+      checkWorkflow(
+        withSteps([implement, { ...review, transitions: [...review.transitions, escalation] }]),
+      ),
+    ).toEqual([]);
+
+    const plain = annotated(review.transitions[1]!, { work: delegated });
+    expect(
+      checkWorkflow(withSteps([implement, { ...review, transitions: [plain] }])).map(
+        (issue) => issue.location,
+      ),
+    ).toContain('/steps/1/transitions/0/work');
   });
 
   describe('wait steps', () => {

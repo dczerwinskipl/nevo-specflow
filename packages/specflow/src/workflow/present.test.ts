@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   abandonLines,
+  proposalLines,
   actionLines,
   confirmLines,
   contextLines,
@@ -88,6 +89,47 @@ describe('actionLines', () => {
     );
   });
 
+  it('shows the result taken without --result and an escalation that is only taken by name', () => {
+    const projection = {
+      subject,
+      position: {
+        kind: 'active',
+        step: { id: 'implement' },
+        attempt: { number: 1, startedAt: 'now', actor: { class: 'human', details: {} } },
+      },
+      actions: {
+        finish: {
+          step: 'implement',
+          attempt: 1,
+          transitions: [
+            {
+              id: 'implemented',
+              result: 'done',
+              targetTitle: 'Review',
+              feedback: 'optional',
+              withoutResult: true,
+            },
+            {
+              id: 'blocked-by-specification',
+              result: 'needs-spec-change',
+              targetTitle: 'Implement',
+              feedback: 'required',
+              escalates: true,
+            },
+          ],
+        },
+      },
+    } as unknown as ActionProjection;
+
+    const lines = actionLines(projection);
+    expect(lines).toContain(
+      'Action: finish "implement" attempt 1 (implemented, to Review, or --result done)',
+    );
+    expect(lines).toContain(
+      'Action: finish "implement" attempt 1 --result needs-spec-change (blocked-by-specification, escalates to the Specification, feedback required)',
+    );
+  });
+
   it('names steps by title and id, and where a transition and a return lead', () => {
     const projection = {
       subject,
@@ -146,6 +188,20 @@ describe('actionLines', () => {
                   documentId: 'notes',
                   missingSections: ['Findings'],
                 },
+                {
+                  id: 'notes',
+                  type: 'notes',
+                  label: 'No agent note about the whole Specification is open',
+                  labelDeclared: false,
+                  noteScope: 'specification',
+                  scope: { kind: 'specification', specId: 'spec' },
+                  status: 'unsatisfied',
+                  openCount: 3,
+                  notes: [
+                    { noteId: 'n-1', kind: 'issue', title: 'One' },
+                    { noteId: 'n-2', kind: 'idea', title: 'Two' },
+                  ],
+                },
               ],
             },
           ],
@@ -153,9 +209,10 @@ describe('actionLines', () => {
       },
     } as unknown as ActionProjection;
 
-    expect(actionLines(projection).slice(-2)).toEqual([
+    expect(actionLines(projection).slice(-3)).toEqual([
       'Action: finish "implement" attempt 1 (implemented, unavailable: gate-unsatisfied)',
       '  [ ] gate findings: Findings written, research in Task build (document notes lacks: Findings)',
+      '  [ ] gate notes: No agent note about the whole Specification is open (3 open: n-1, n-2 and 1 more; see notes list --status open --specification)',
     ]);
   });
 
@@ -685,8 +742,51 @@ describe('an agent result that waits for the owner (D17)', () => {
       'Position: ready to start "breakdown-review"',
       'Next: needs the owner: "breakdown-review" (owner-action)',
     ]);
+    // A rejected suspension (#328): nothing committed, the same attempt continues.
+    expect(
+      rejectLines({
+        subject,
+        position: { state: 'active', step: 'implement', attempt: 1 },
+        continues: { step: 'implement', attempt: 1 },
+        postActions: [],
+      }),
+    ).toEqual([
+      "Rejected: the agent's suspension of Task build; nothing was committed",
+      "The agent's attempt implement#1 continues: your reason waits for its next Turn (Continue in the Runtime).",
+    ]);
     expect(
       positionLine({ state: 'awaiting-confirmation', step: 'breakdown-review', attempt: 1 }),
     ).toBe('waiting for the owner to confirm the result of "breakdown-review" (attempt 1)');
+  });
+});
+
+describe('proposalLines', () => {
+  const changes = { source: 'detected' as const, paths: ['src/a.ts'], gitEnabled: true };
+
+  it('says an ordinary proposal commits its files once the Turn ends', () => {
+    const lines = proposalLines({
+      kind: 'recorded',
+      transition: 'implemented',
+      changes,
+      notices: [],
+    });
+    expect(lines).toContain(
+      'Changed files outside SpecFlow (detected), committed with this attempt:',
+    );
+    expect(lines.at(-1)).toMatch(/^It is applied once this Turn ends/);
+  });
+
+  it('says an escalating proposal suspends the Task and commits nothing before the owner decides', () => {
+    const lines = proposalLines({
+      kind: 'recorded',
+      transition: 'blocked-by-specification',
+      escalates: true,
+      changes,
+      notices: [],
+    });
+    expect(lines).toContain('Changed files outside SpecFlow (detected), not committed now:');
+    expect(lines.join(' ')).toContain('the Task is suspended and escalated to the Specification');
+    expect(lines.join(' ')).toContain('nothing is committed yet');
+    expect(lines.join(' ')).not.toContain('committed with this attempt');
   });
 });

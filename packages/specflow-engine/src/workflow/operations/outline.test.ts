@@ -6,8 +6,14 @@ import { outlineOf, type WorkflowOutline } from './outline';
 /** The outline without its declared steps (covered on their own below). */
 const positionOf = ({ steps: _steps, ...position }: WorkflowOutline) => position;
 
-const to = (step: string) => ({ target: { kind: 'step', step } });
-const end = { target: { kind: 'terminal', outcome: 'completed' } };
+const to = (step: string, escalate = false) => ({
+  target: { kind: 'step', step },
+  annotations: { escalate },
+});
+const end = {
+  target: { kind: 'terminal', outcome: 'completed' },
+  annotations: { escalate: false },
+};
 
 /** Only what the outline reads: the steps in declared order, their transitions and annotations. */
 const definition = (producing?: string) =>
@@ -146,6 +152,17 @@ describe('outlineOf', () => {
       step: 'plan',
       title: 'Plan',
       position: 2,
+    });
+
+    // An escalation puts the Task on hold instead of moving it on: it leaves the next step alone.
+    const escalating = {
+      ...loop,
+      steps: loop.steps.map((step) =>
+        step.id === 'plan' ? { ...step, transitions: [to('review'), to('plan', true)] } : step,
+      ),
+    } as unknown as WorkflowDefinition;
+    expect(outlineOf(escalating, { kind: 'at', step: 'plan' }).next).toMatchObject({
+      step: 'review',
     });
   });
 

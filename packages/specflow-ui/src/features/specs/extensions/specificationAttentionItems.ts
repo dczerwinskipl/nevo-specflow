@@ -36,6 +36,8 @@ export interface SpecificationAttentionEntry {
   readonly action?: SpecificationAttentionAction;
   /** An alternative to `action` (for example Cancel task). */
   readonly secondaryAction?: SpecificationAttentionAction;
+  /** The row opens what it names (a decision request's note), as the other Now rows do. */
+  readonly open?: { readonly href: string; readonly onOpen: () => void };
 }
 
 /** A data source can be healthy with no items, unavailable or intentionally excluded. */

@@ -4,6 +4,7 @@ import type {
   StartModel,
   StartProvider,
 } from '../catalogue/startCatalogue';
+import { offeredEffort, restoreProviderDraft } from './providerDraft';
 
 /** The agent configuration of the new Session: what the user picked in the Agent fields. */
 export interface AgentChoice {
@@ -89,7 +90,7 @@ export function initialAgentChoice(catalogue: StartCatalogue): AgentChoice {
   );
 }
 
-/** A new model resets the effort and keeps the mode when the model runs it, else takes the default one. */
+/** A new model keeps offered effort and mode; otherwise their existing defaults apply. */
 export function selectModel(
   choice: AgentChoice,
   provider: StartProvider | undefined,
@@ -100,9 +101,20 @@ export function selectModel(
   return {
     ...choice,
     modelId,
-    effort: providerDefaultEffort,
+    effort: offeredEffort(choice.effort, model?.efforts ?? []) ?? providerDefaultEffort,
     mode: chooseMode(choice.mode, provider, model),
   };
+}
+
+/** A visited provider keeps its own choices, revalidated against today's model/mode catalogue. */
+export function restoreAgentChoice(
+  choice: AgentChoice,
+  provider: StartProvider | undefined,
+): AgentChoice {
+  const restored = restoreProviderDraft(choice, provider, providerDefaultEffort);
+  const model = provider?.models.find((candidate) => candidate.id === restored.modelId);
+
+  return { ...restored, mode: chooseMode(restored.mode, provider, model) };
 }
 
 /** The chosen provider, model and mode, as the catalogue describes them. */

@@ -28,6 +28,7 @@ export function blockerKeyOf(option: UnavailableAgent): string {
     'session-unavailable': 'sessionUnavailable',
     'checkout-busy': 'checkoutBusy',
     'agent-limit': 'agentLimit',
+    'held-suspension': 'heldSuspension',
     'profile-missing': 'profileMissing',
     demo: 'demo',
   };

@@ -5,6 +5,7 @@ import {
   type AgentNameSource,
 } from '../../../shared/agents/agentDisplayName';
 import type {
+  DocumentGateStatus,
   GateStatus,
   OpenTask,
   WorkflowActionProjection,
@@ -306,7 +307,7 @@ export function doneWhen(
  */
 export function documentGateFix(
   t: TFunction,
-  gate: GateStatus,
+  gate: DocumentGateStatus,
   name: string,
 ): { readonly label: string; readonly hint?: string } {
   const sections =
@@ -341,9 +342,16 @@ export function draftsGateFix(
   t: TFunction,
   gate: GateStatus,
 ): { readonly taskId: string; readonly label: string; readonly hint?: string } | undefined {
-  const drafts = gate.status === 'unsatisfied' && gate.scope.kind === 'drafts' ? gate.drafts : [];
+  const drafts =
+    gate.type === 'document' && gate.status === 'unsatisfied' && gate.scope.kind === 'drafts'
+      ? gate.drafts
+      : [];
   const first = drafts?.[0];
   if (!drafts || !first) {
+    return undefined;
+  }
+
+  if (gate.type !== 'document') {
     return undefined;
   }
 
@@ -362,6 +370,30 @@ export function draftsGateFix(
       ? t('workflowExecution.now.prepareScope')
       : t('workflowExecution.now.openFirstTask'),
     ...(hint !== undefined ? { hint } : {}),
+  };
+}
+
+/**
+ * The fix of an unmet `notes` gate: "Open notes" (the Notes page, on its Open filter, where each
+ * note is resolved, rejected or moved to a Task) and what to do there to finish: resolve or reject
+ * each open note, or (a gate on the notes about the whole Specification) move it to a Task that
+ * will handle it. Undefined for any other gate and for a met one.
+ */
+export function notesGateFix(
+  t: TFunction,
+  gate: GateStatus,
+): { readonly label: string; readonly hint: string } | undefined {
+  if (gate.type !== 'notes' || gate.status === 'satisfied') {
+    return undefined;
+  }
+
+  return {
+    label: t('workflowExecution.now.openNotes'),
+    hint: t(
+      gate.noteScope === 'all'
+        ? 'workflowExecution.now.notesToFinishAll'
+        : 'workflowExecution.now.notesToFinishSpecification',
+    ),
   };
 }
 

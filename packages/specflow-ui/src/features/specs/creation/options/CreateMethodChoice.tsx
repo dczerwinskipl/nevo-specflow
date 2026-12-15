@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn, choiceSurfaceClassName, Icon, Typography } from '@nevo/ui';
 import { FlowParentBack } from '../../../../app/navigation/ApplicationLocation';
@@ -24,12 +24,22 @@ export function CreateMethodChoice({
   const { t } = useTranslation();
   const text = useMessage();
   const reasonId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   return (
     <div className="grid gap-6">
       <FlowParentBack view="new-specification" />
       <header className="grid gap-2">
-        <Typography as="h1" variant="title-lg">
+        <Typography
+          as="h1"
+          variant="title-lg"
+          ref={headingRef}
+          tabIndex={-1}
+          className="outline-none"
+        >
           {t('create.start.title')}
         </Typography>
       </header>
@@ -40,7 +50,10 @@ export function CreateMethodChoice({
           const describedBy = disabled ? `${reasonId}-${entry.id}` : undefined;
 
           return (
-            <li key={entry.id} className="grid content-start gap-2">
+            <li
+              key={entry.id}
+              className="grid content-start gap-2 @2xl:row-span-2 @2xl:grid-rows-subgrid"
+            >
               <button
                 type="button"
                 aria-disabled={disabled || undefined}

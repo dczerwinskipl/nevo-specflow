@@ -141,7 +141,12 @@ export async function commitAgentAttempt(
           paths: ledger.paths,
           declared,
           authorsJudged: true,
-          composed: attemptCommitMessage(journal, action.stepTitle, found.specification.slug),
+          composed: attemptCommitMessage(
+            journal,
+            action.stepTitle,
+            found.specification.slug,
+            action.suspended,
+          ),
         },
         // The one commit exempt from this attempt's hold of its paths: its own.
         { ...options, attemptCommit: mintAttemptCommitAuthority(journal.operationId) },

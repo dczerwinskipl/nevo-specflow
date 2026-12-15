@@ -6,7 +6,7 @@ import type { WorkspaceProblemField } from '../workspace/model/workspaceValidati
  * fields of the workspace section (where).
  */
 export type CreateProblemField =
-  'name' | 'archetype' | 'provider' | 'model' | WorkspaceProblemField;
+  'name' | 'archetype' | 'provider' | 'model' | 'effort' | WorkspaceProblemField;
 
 /**
  * The first focusable control inside a choice group (radio tiles or a radio group): the chosen

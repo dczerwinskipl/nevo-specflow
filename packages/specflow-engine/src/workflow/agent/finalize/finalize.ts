@@ -1,35 +1,35 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { WorkflowError as CoreWorkflowError, type RunPosition } from '@nevo/workflow';
+import { findStep, type RunPosition } from '@nevo/workflow';
 
 import {
   WorkspaceExecutionError,
   type WorkspaceExecutionIntent,
   type WorkspaceExecutionReceipt,
 } from '../../../execution/model';
-import { DocumentError } from '../../../specs/document-rules/errors';
 import type { OwnedExecutionClaim } from '../../../specs/durable';
-import { SpecificationError } from '../../../specs/model';
 import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { planFinish, type FinishStepResult } from '../../operations/finish';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import type { PostActionResult } from '../../operations/post-actions';
-import { planReturn } from '../../operations/return';
+import { planReturn, returnDecisions } from '../../operations/return';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { ExecutionSnapshot, WorkflowStore } from '../../state/store';
-import {
-  AttributionRefusalError,
-  assertAgentFinishAttribution,
-  type AttributionFacts,
-} from '../boundary';
+import { assertAgentFinishAttribution, type AttributionFacts } from '../boundary';
 import type { AgentAttemptDependencies } from '../dependencies';
+import { isSpecFlowRecord } from '../history/records';
 import {
   agentPostActionId,
   type AgentAttemptJournal,
   type AgentDeclaredPath,
   type AgentRefusal,
+  type AgentSuspendedCommit,
   type AgentTurnBinding,
 } from '../journal/model';
+import { attemptInvocations, selectAttemptLedgerEntries } from './attempt-commit/selection';
+import { agentRefusalOf } from './refusal';
+
+export { agentRefusalOf } from './refusal';
 import { runAgentPostActions } from './post-actions';
 
 export interface FinalizeAgentAttemptInput {
@@ -55,6 +55,10 @@ export interface FinalizeAgentAttemptInput {
  *   published as the attempt's end, and the run waits at its transition for the owner's Confirm or
  *   Reject (`confirmAgentResult`, `rejectAgentResult`); the attempt commit runs now as for a
  *   finished attempt (`postActions`), so the owner decides on committed work.
+ * - `held`: the proposal suspends the step (an escalating transition) while the attempt has
+ *   uncommitted work and the transition does not delegate committing it: nothing is published or
+ *   committed; the attempt stays open with its proposal held for the owner's Confirm or Reject
+ *   (`suspension/decide.ts`, #328 S3a), and its paths are held meanwhile.
  */
 export type FinalizeAgentAttemptResult =
   | {
@@ -69,6 +73,7 @@ export type FinalizeAgentAttemptResult =
       readonly finish?: FinishStepResult;
       readonly postActions: readonly PostActionResult[];
     }
+  | { readonly kind: 'held'; readonly transition: string }
   | { readonly kind: 'refused'; readonly of: 'proposal' | 'return'; readonly refusal: AgentRefusal }
   | { readonly kind: 'returned'; readonly position?: RunPosition }
   | { readonly kind: 'turn-ended' };
@@ -89,18 +94,6 @@ function corrupt(message: string): never {
 }
 
 /**
- * Errors that are no verdict on the request: corrupt state, and what passes by itself (another
- * operation holds the Specification, its source is unavailable for a moment). They leave the claim
- * held and the proposal pending, so the same finalize, run again, judges it then.
- */
-const NOT_REFUSALS: ReadonlySet<string> = new Set([
-  'WORKFLOW_STATE_CORRUPT',
-  'WORKFLOW_SPECIFICATION_BUSY',
-  'SPEC_BUSY',
-  'SPEC_SOURCE_UNAVAILABLE',
-]);
-
-/**
  * The refusal a pending proposal gets when the owner's return request was judged in its place: the
  * owner's decision wins, so the proposal is not applied; the agent may propose again in a later Turn
  * if the return was refused. A journal-only code, not a workflow error code.
@@ -109,33 +102,6 @@ export const RETURN_REQUESTED_REFUSAL: AgentRefusal = {
   code: 'WORKFLOW_RETURN_REQUESTED',
   message: 'The owner returned the step during the Turn; the proposal was not applied.',
 };
-
-/**
- * Why a re-validation refused, when the error is a refusal of the request (the proposal or return is
- * no longer valid, or its publication was refused); anything else (a fault, corrupt state) is not a
- * refusal and leaves the claim held for recovery.
- */
-/** The refusal an owner's or agent's step change is recorded with; `undefined`: a defect. */
-export function agentRefusalOf(error: unknown): AgentRefusal | undefined {
-  const refused =
-    (error instanceof CoreWorkflowError && !NOT_REFUSALS.has(error.code as string)) ||
-    (error instanceof DocumentError && !NOT_REFUSALS.has(error.code)) ||
-    error instanceof SpecificationError;
-
-  return refused
-    ? {
-        code: (error as Error & { code: string }).code.slice(0, 100),
-        message: refusalMessage(error),
-        ...(error instanceof AttributionRefusalError ? { attribution: error.attribution } : {}),
-      }
-    : undefined;
-}
-
-function refusalMessage(error: unknown): string {
-  const message = error instanceof Error && error.message ? error.message : 'Refused.';
-
-  return message.slice(0, 4000);
-}
 
 /**
  * Finalize the agent attempt once a Turn of it ended and its process is proven stopped (D12): one
@@ -289,6 +255,10 @@ function recordedOutcome(journal: AgentAttemptJournal): SectionOutcome {
     return { kind: 'returned' };
   }
 
+  if (journal.proposal?.state === 'held') {
+    return { kind: 'held', transition: journal.proposal.transition };
+  }
+
   if (journal.proposal?.state === 'finalized') {
     // What the finalize did, whatever the owner decided since.
     return journal.confirmation !== undefined
@@ -355,10 +325,14 @@ async function publishStep(
 
   const proposal = journal.proposal;
   if (proposal?.state !== 'pending') {
-    // Nothing new to publish: a finalized attempt replays, any other Turn ended without a proposal.
+    // Nothing new to publish: a finalized or held attempt replays, any other Turn ended without a
+    // proposal.
     return {
       journal,
-      outcome: proposal?.state === 'finalized' ? recordedOutcome(journal) : { kind: 'turn-ended' },
+      outcome:
+        proposal?.state === 'finalized' || proposal?.state === 'held'
+          ? recordedOutcome(journal)
+          : { kind: 'turn-ended' },
     };
   }
 
@@ -405,6 +379,40 @@ async function publishStep(
       declared = unjudged(proposal.changes?.paths ?? []);
     }
 
+    // A suspension with uncommitted work the definition does not let the agent commit waits for the
+    // owner inside the open attempt (#328 S3a): judged, held, nothing published or committed.
+    const suspension = await suspensionOf(
+      dependencies,
+      journal,
+      snapshot,
+      plan.result.transition,
+      declared,
+    );
+    // A published finish of this proposal was judged on the same recorded work, so it was held then
+    // too and never published by a finalize (a Confirm publishes it, recording the decision). A
+    // replay that would be held is a state no finalize writes: refused, not labelled by a guess.
+    if (plan.kind === 'replayed' && suspension?.kind === 'held') {
+      throw new WorkflowError(
+        'WORKFLOW_STATE_CORRUPT',
+        `The finish of ${journal.step}#${String(journal.attempt)} was published although its suspension waits for the owner.`,
+      );
+    }
+
+    if (suspension?.kind === 'held') {
+      return {
+        journal: {
+          ...judged,
+          proposal: { ...judged.proposal!, state: 'held' },
+          suspension: {
+            state: 'held',
+            stepTitle: plan.stepTitle,
+            heldAt: isoNow(dependencies.workflow),
+          },
+        },
+        outcome: { kind: 'held', transition: plan.result.transition },
+      };
+    }
+
     // A replay publishes the pending store journal a crash left, if any (as a repeated finish does).
     await store.apply(journal.subject.specId, plan.kind === 'replayed' ? {} : plan.change);
     await dependencies.finalize.faults?.('step-published');
@@ -426,6 +434,7 @@ async function publishStep(
             stepTitle: plan.stepTitle,
             state: 'pending',
             declared,
+            ...(suspension?.kind === 'publish' ? { suspended: suspension.commit } : {}),
           },
         ],
       },
@@ -446,6 +455,77 @@ async function publishStep(
       outcome: { kind: 'refused', of: 'proposal', refusal },
     };
   }
+}
+
+/**
+ * What an escalating proposal (a suspension of a Task's step, #328) does with the attempt's work;
+ * `undefined` for any other proposal:
+ *
+ * - `held`: the attempt has uncommitted work (declared files, or documents SpecFlow wrote for its
+ *   Turns) and the transition does not delegate committing it (`work.delegated: [commit]`): the
+ *   owner decides (Confirm commits it as work in progress, Reject continues the attempt);
+ * - `publish`: no work to decide on (only SpecFlow's own records, or Git off: nothing is
+ *   committed), or the definition delegated the commit: published now, its commit labelled
+ *   suspended (`commit`).
+ */
+async function suspensionOf(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+  snapshot: ExecutionSnapshot,
+  transitionId: string,
+  declared: readonly AgentDeclaredPath[],
+): Promise<
+  | { readonly kind: 'held' }
+  | { readonly kind: 'publish'; readonly commit: AgentSuspendedCommit }
+  | undefined
+> {
+  if (journal.subject.kind !== 'task') {
+    return undefined;
+  }
+
+  const definition = loadSubject(
+    dependencies.workflow.catalogue,
+    snapshot,
+    journal.subject,
+  ).definition;
+  const transition = findStep(definition, journal.step)?.transitions.find(
+    (candidate) => candidate.id === transitionId,
+  );
+  if (!transition?.annotations.escalate) {
+    return undefined;
+  }
+
+  // With Git off nothing is ever committed: there is no disposition to decide.
+  const gitOn = (await dependencies.finalize.dirtySet(journal.workspaceId)) !== undefined;
+  const work = gitOn && (declared.length > 0 || (await hasDocumentWork(dependencies, journal)));
+  if (!work) {
+    return { kind: 'publish', commit: {} };
+  }
+
+  return transition.annotations.work?.delegated.includes('commit')
+    ? { kind: 'publish', commit: { work: 'commit', by: 'definition' } }
+    : { kind: 'held' };
+}
+
+/**
+ * Whether SpecFlow wrote documents for the attempt's Turns that are still uncommitted (its ledger
+ * entries, mixed ones included, other than SpecFlow's own records: the run state and notes are
+ * always committed with the escalation). A Specification SpecFlow cannot read counts every entry.
+ */
+async function hasDocumentWork(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+): Promise<boolean> {
+  const { workspaceId, subject } = journal;
+  const selected = selectAttemptLedgerEntries(
+    await dependencies.ledger(workspaceId, subject.specId),
+    attemptInvocations(journal),
+  );
+  const specification = await dependencies.specification(workspaceId, subject.specId);
+
+  return [...selected.paths, ...selected.mixed].some(
+    (path) => specification === undefined || !isSpecFlowRecord(path, specification.directory),
+  );
 }
 
 /**
@@ -524,12 +604,18 @@ async function publishReturn(
       mismatch(`The attempt ${journal.step}#${String(journal.attempt)} has ended already.`);
     }
 
-    const plan = planReturn(workflow, snapshot, {
+    const returning = {
       subject: journal.subject,
       step: request.step,
       ...(request.feedback !== undefined ? { feedback: request.feedback } : {}),
       actor: request.actor,
-    });
+    };
+    const plan = planReturn(
+      workflow,
+      snapshot,
+      returning,
+      await returnDecisions(workflow, snapshot, returning),
+    );
     await store.apply(journal.subject.specId, plan.change);
     await dependencies.finalize.faults?.('step-published');
 

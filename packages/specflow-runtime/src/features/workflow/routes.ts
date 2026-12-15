@@ -369,6 +369,9 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
           attempt: request.body.attempt,
           requestId: request.body.requestId,
           feedback: request.body.feedback,
+          ...(request.body.rejectsDigest !== undefined
+            ? { rejectsDigest: request.body.rejectsDigest }
+            : {}),
           actor: actorOf(request),
         });
 

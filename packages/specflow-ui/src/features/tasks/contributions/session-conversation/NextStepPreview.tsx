@@ -159,7 +159,9 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
             {current.held === 'attempt-commit-pending' ? <Spinner size="sm" /> : null}
             {current.held === 'attempt-commit-pending'
               ? t('workflowExecution.sessionNotice.next.heldPending')
-              : t('workflowExecution.sessionNotice.next.heldFailed')}
+              : current.held === 'held-suspension'
+                ? t('workflowExecution.sessionNotice.next.heldSuspension')
+                : t('workflowExecution.sessionNotice.next.heldFailed')}
           </Typography>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3">

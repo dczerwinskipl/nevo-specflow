@@ -250,6 +250,8 @@ export function createClaudeProtocol(
   let rejectedLimit: ProviderLimit | undefined;
   /** Claude's assistant frame reported the structured error `rate_limit` in this Turn. */
   let rateLimitError = false;
+  /** Claude's assistant frame reported the structured error `authentication_failed`. */
+  let authenticationError = false;
   let pending: { key: string; text: string; messageId: string } | undefined;
   async function text(
     key: string,
@@ -457,6 +459,8 @@ export function createClaudeProtocol(
         // Only the structured error kind is read, never the text.
         if (frame.error === 'rate_limit') {
           rateLimitError = true;
+        } else if (frame.error === 'authentication_failed') {
+          authenticationError = true;
         }
 
         return;
@@ -784,7 +788,7 @@ export function createClaudeProtocol(
               kind: 'outcome',
               outcome: 'failed',
               error:
-                frame.api_error_status === 401
+                frame.api_error_status === 401 || authenticationError
                   ? {
                       code: 'PROVIDER_AUTH_REQUIRED',
                       message: 'Claude authentication is required.',
@@ -804,6 +808,7 @@ export function createClaudeProtocol(
     );
     rejectedLimit = undefined;
     rateLimitError = false;
+    authenticationError = false;
     tools.clear();
     groups.clear();
     seen.clear();

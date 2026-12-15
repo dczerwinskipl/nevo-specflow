@@ -834,7 +834,8 @@ Every other subject in the same checkout shows one note above its own content in
   reached." (rate, spending or an unclassified limit likewise), "… because the provider needs you to
   sign in again.", "… because the provider reported an error. Its session shows what was said.",
   "… because SpecFlow shut down while it worked.", "The agent's process stopped before SpecFlow
-  recorded how its turn ended.", "The agent's turn failed before it proposed a result. Its session
+  recorded how its turn ended.", "The agent stopped before it finished; SpecFlow has no record of
+  why." (an interruption SpecFlow cannot attribute), "The agent's turn failed before it proposed a result. Its session
   shows why.", or "The agent stopped without proposing a result." (it finished its Turn without a
   result, or no cause is recorded); after a limit, "The limit resets at <time>." only when the
   provider reported the reset for that stop and it is still ahead. The note says what stopped the

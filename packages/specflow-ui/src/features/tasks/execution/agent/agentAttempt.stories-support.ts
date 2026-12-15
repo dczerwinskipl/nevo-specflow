@@ -62,15 +62,28 @@ const launch: AgentLaunch = {
 
 const ended = { state: 'ended' as const, endedAt: '2026-11-13T12:10:00Z' };
 
-/**
- * Why a stopped agent stopped (#249): the provider's usage limit, which resets tomorrow at 09:00
- * (always ahead, so the reset is said).
- */
-export function limitStop(): NonNullable<AgentAttemptView['turn']['end']> {
-  const now = new Date();
-  const resetsAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0);
+/** The stories' clock: the stop-cause stories pin `Date.now` to it (`pinStoryClock`). */
+export const STORY_NOW = Date.parse('2026-12-15T12:00:00Z');
 
-  return { cause: 'provider-limit', limit: { kind: 'usage', resetsAt: resetsAt.toISOString() } };
+/** The provider's usage limit of the stories (#249), resetting the next day: ahead of `STORY_NOW`. */
+export const storyUsageLimit = { kind: 'usage', resetsAt: '2026-12-16T09:00:00Z' } as const;
+
+/**
+ * Pins `Date.now` to `STORY_NOW`, so a reset time reads the same in every run (a story's
+ * `beforeEach`); returns the restore.
+ */
+export function pinStoryClock(): () => void {
+  const real = Date.now;
+  Date.now = () => STORY_NOW;
+
+  return () => {
+    Date.now = real;
+  };
+}
+
+/** Why a stopped agent stopped (#249): the provider's usage limit, with when it resets. */
+export function limitStop(): NonNullable<AgentAttemptView['turn']['end']> {
+  return { cause: 'provider-limit', limit: storyUsageLimit };
 }
 
 /** What the stopped agent left: two documents and three changed files, nothing committed. */

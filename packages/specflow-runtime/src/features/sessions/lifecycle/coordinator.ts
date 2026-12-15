@@ -35,6 +35,7 @@ import { ProviderTimeouts } from '../providers/driver';
 import type { BriefDeliveries } from '../persistence/brief-deliveries';
 import { validateDriverFact } from '../providers/facts';
 import { nativeStopEvidence } from '../providers/process';
+import { stoppedOutcome } from '../providers/stop';
 import { executionBinding, type SessionEffects } from './effects';
 import { createManagedInvocation } from './managed-invocation';
 import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
@@ -1017,14 +1018,10 @@ export function createSessionCoordinator(
 
             await emit({
               kind: 'outcome',
-              outcome: controller.signal.aborted
-                ? controller.signal.reason === 'shutdown'
-                  ? 'interrupted'
-                  : 'cancelled'
-                : 'failed',
               ...(controller.signal.aborted
-                ? {}
+                ? stoppedOutcome(controller.signal.reason)
                 : {
+                    outcome: 'failed' as const,
                     error: {
                       code: 'PROVIDER_FAILED',
                       message:
@@ -1126,15 +1123,19 @@ export function createSessionCoordinator(
     /** Whether a Session with this id exists. */
     hasSession: (sessionId: string) => call<boolean>({ op: 'has-session', sessionId }),
     /**
-     * How the Session's Turn `turnId` ended, as the Session recorded it: its outcome and error.
-     * `undefined` while it has not ended, its outcome is unknown, or the Session has no such Turn.
+     * One store read for an agent attempt's Turn: whether its Session exists and, once the Turn
+     * ended, how the Session recorded it (outcome, error, and `stopRequested` when a stop request
+     * asked for it). No `ending` while it has not ended, its outcome is unknown, or it is not there.
      */
     turnEnding: (sessionId: string, turnId: string) =>
-      call<{ readonly outcome: TurnOutcome; readonly error?: TurnError } | undefined>({
-        op: 'turn-ending',
-        sessionId,
-        turnId,
-      }),
+      call<{
+        readonly session: boolean;
+        readonly ending?: {
+          readonly outcome: TurnOutcome;
+          readonly error?: TurnError;
+          readonly stopRequested?: true;
+        };
+      }>({ op: 'turn-ending', sessionId, turnId }),
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
     hasTurn: (sessionId: string, turnId: string) =>
       call<boolean>({ op: 'has-turn', sessionId, turnId }),

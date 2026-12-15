@@ -10,6 +10,7 @@ describe('stopCauseText', () => {
       'owner-stopped',
       'runtime-interrupted',
       'process-stopped',
+      'interrupted',
       'provider-auth',
       'provider-error',
       'failed',

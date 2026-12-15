@@ -1,6 +1,7 @@
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { stoppedOutcome } from '../stop';
 import {
   ProviderTimeouts,
   type EmitFact,
@@ -264,7 +265,7 @@ export function createAntigravityOperation(
         result = pendingOutcome;
       } else if (!unknown && !dispatched) {
         result = signal.aborted
-          ? { kind: 'outcome', outcome: signal.reason === 'shutdown' ? 'interrupted' : 'cancelled' }
+          ? { kind: 'outcome', ...stoppedOutcome(signal.reason) }
           : {
               kind: 'outcome',
               outcome: 'failed',

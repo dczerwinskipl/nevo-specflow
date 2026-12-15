@@ -125,7 +125,7 @@ function fakes(
     /** The full brief's sections the Engine renders now (each start and retry). */
     briefSections?: () => BriefSection[];
     /** How every ended Turn ended, as its Session recorded it (default: no record). */
-    turnEnding?: Awaited<ReturnType<AgentStepSessions['turnEnding']>>;
+    turnEnding?: Awaited<ReturnType<AgentStepSessions['turnEnding']>>['ending'];
   } = {},
 ) {
   const live: {
@@ -470,7 +470,11 @@ function fakes(
 
       return Promise.resolve();
     },
-    turnEnding: () => Promise.resolve(options.turnEnding),
+    turnEnding: (sessionId) =>
+      Promise.resolve({
+        session: created.has(sessionId),
+        ...(options.turnEnding ? { ending: options.turnEnding } : {}),
+      }),
     turnEnded: (turnId) =>
       live.running
         ? new Promise((resolve) => {

@@ -386,6 +386,7 @@ export interface AgentAttemptView {
         | 'owner-stopped'
         | 'runtime-interrupted'
         | 'process-stopped'
+        | 'interrupted'
         | 'provider-limit'
         | 'provider-auth'
         | 'provider-error'

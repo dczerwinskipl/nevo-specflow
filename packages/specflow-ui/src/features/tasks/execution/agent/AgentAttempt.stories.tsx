@@ -4,7 +4,7 @@ import {
   WorkflowExecutionFixture,
   findNowBlock,
 } from '../ProjectWorkflowExecution.stories-support';
-import { stoppedAttemptGit } from './agentAttempt.stories-support';
+import { pinStoryClock, stoppedAttemptGit } from './agentAttempt.stories-support';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
 /*
@@ -290,6 +290,7 @@ export const EndedWithoutResult: Story = {
  */
 export const EndedAtProviderLimit: Story = {
   args: { scenario: 'attempt-stopped-limit' },
+  beforeEach: pinStoryClock,
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
@@ -299,7 +300,7 @@ export const EndedAtProviderLimit: Story = {
         wait,
       ),
     ).toBeVisible();
-    await expect(now).toHaveTextContent(/The limit resets at .*09:00/);
+    await expect(now).toHaveTextContent(/The limit resets at .*\d{2}:\d{2}/);
     await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
   },
 };

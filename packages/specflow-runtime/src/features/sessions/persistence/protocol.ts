@@ -168,8 +168,9 @@ export type StoreCommand =
   /** `boolean`: the Session has this Turn (in any state). */
   | { op: 'has-turn'; sessionId: string; turnId: string }
   /**
-   * How the Session's Turn ended (`TurnEnding`): its outcome and the error it recorded; `undefined`
-   * while it has not ended (or its outcome is unknown) and for a Turn the Session does not have.
+   * Whether the Session exists and, once its Turn ended, how (`TurnEnding`): the outcome, the error
+   * it recorded and whether a stop request (`cancel`) asked for it. No `ending` while the Turn has
+   * not ended, its outcome is unknown, or the Session does not have it.
    */
   | { op: 'turn-ending'; sessionId: string; turnId: string }
   /**

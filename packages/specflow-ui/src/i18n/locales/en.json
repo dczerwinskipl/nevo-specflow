@@ -3494,6 +3494,7 @@
         "owner-stopped": "Stopped by you",
         "runtime-interrupted": "Stopped when SpecFlow shut down",
         "process-stopped": "Its process stopped unexpectedly",
+        "interrupted": "Stopped before it finished",
         "provider-limit": {
           "usage": "Stopped: usage limit reached",
           "rate": "Stopped: rate limit reached",
@@ -3509,6 +3510,7 @@
         "owner-stopped": "You stopped the agent before it proposed a result.",
         "runtime-interrupted": "The agent stopped because SpecFlow shut down while it worked.",
         "process-stopped": "The agent's process stopped before SpecFlow recorded how its turn ended.",
+        "interrupted": "The agent stopped before it finished; SpecFlow has no record of why.",
         "provider-limit": {
           "usage": "The agent stopped because the provider's usage limit was reached.",
           "rate": "The agent stopped because the provider's rate limit was reached.",

@@ -6,6 +6,7 @@ import {
   type Scenario,
 } from './SpecificationNow.stories-support';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
+import { pinStoryClock } from '../agent/agentAttempt.stories-support';
 
 /*
  * The Specification Overview's NOW on the routed screen (`SpecificationNow.stories-support`): the
@@ -84,6 +85,7 @@ export const UnknownOutcome: Story = {
 export const StopCauses: Story = {
   tags: ['capture'],
   args: { scenario: 'stopCauses' },
+  beforeEach: pinStoryClock,
   play: async ({ canvasElement }) => {
     const needsYou = await findGroup(canvasElement, 'Needs you');
     await expect(

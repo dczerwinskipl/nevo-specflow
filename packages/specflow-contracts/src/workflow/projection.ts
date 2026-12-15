@@ -503,8 +503,10 @@ export type AgentAttemptWork = Static<typeof AgentAttemptWorkSchema>;
 
 /**
  * Why an agent attempt's last Turn ended, from the Session's structured record of it (never its
- * text): `owner-stopped` (the owner stopped it), `runtime-interrupted` (the Runtime shut down while
- * it ran), `process-stopped` (its process stopped before SpecFlow recorded how it ended),
+ * text): `owner-stopped` (a stop request asked for it: the owner's Stop, Return or Take over),
+ * `runtime-interrupted` (the Runtime shut down while it ran), `process-stopped` (its process stopped
+ * before SpecFlow recorded how it ended), `interrupted` (it stopped before it finished for a reason
+ * SpecFlow cannot attribute, e.g. the provider reported an interruption),
  * `provider-limit` (the provider refused it for a limit; `limit` says which, with when it resets
  * when the provider reported that), `provider-auth` (the provider needs signing in again),
  * `provider-error` (the provider or its process failed without a finer classification),
@@ -516,6 +518,7 @@ export const AGENT_TURN_END_CAUSES = [
   'owner-stopped',
   'runtime-interrupted',
   'process-stopped',
+  'interrupted',
   'provider-limit',
   'provider-auth',
   'provider-error',

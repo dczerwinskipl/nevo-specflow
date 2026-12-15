@@ -3494,6 +3494,7 @@
         "owner-stopped": "Zatrzymany przez ciebie",
         "runtime-interrupted": "Zatrzymany przy wyłączeniu SpecFlow",
         "process-stopped": "Jego proces nieoczekiwanie się zakończył",
+        "interrupted": "Zatrzymany przed zakończeniem",
         "provider-limit": {
           "usage": "Zatrzymany: osiągnięto limit użycia",
           "rate": "Zatrzymany: osiągnięto limit zapytań",
@@ -3509,6 +3510,7 @@
         "owner-stopped": "Zatrzymałeś agenta, zanim zaproponował wynik.",
         "runtime-interrupted": "Agent zatrzymał się, bo SpecFlow został wyłączony w trakcie jego pracy.",
         "process-stopped": "Proces agenta zakończył się, zanim SpecFlow zapisał, jak skończyła się jego tura.",
+        "interrupted": "Agent zatrzymał się przed zakończeniem; SpecFlow nie ma zapisu, dlaczego.",
         "provider-limit": {
           "usage": "Agent zatrzymał się, bo osiągnięto limit użycia dostawcy.",
           "rate": "Agent zatrzymał się, bo osiągnięto limit zapytań dostawcy.",

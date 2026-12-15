@@ -3,6 +3,7 @@ import type { DriverFact } from '../persistence/protocol';
 import type { Invocation, SessionDriver, ProviderOperation, EmitFact } from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
 import { SessionError } from '../errors';
+import { stoppedOutcome } from '../providers/stop';
 import { planPermissionAllowlist } from './permission-allowlist';
 import { failureDetails, type SessionLog } from './log';
 import type { SessionEffects, SessionEffectClaim } from './effects';
@@ -177,10 +178,7 @@ export function createManagedInvocation(options: {
       if (options.signal.aborted) {
         await claim.abandon();
         await options.finalize(
-          {
-            kind: 'outcome',
-            outcome: options.signal.reason === 'shutdown' ? 'interrupted' : 'cancelled',
-          },
+          { kind: 'outcome', ...stoppedOutcome(options.signal.reason) },
           'not-dispatched',
         );
 
@@ -281,10 +279,7 @@ export function createManagedInvocation(options: {
         // is still admitted and settles as never dispatched.
         const reported = evidence?.result ?? observed;
         const result: Outcome = options.signal.aborted
-          ? {
-              kind: 'outcome',
-              outcome: options.signal.reason === 'shutdown' ? 'interrupted' : 'cancelled',
-            }
+          ? { kind: 'outcome', ...stoppedOutcome(options.signal.reason) }
           : reported && reported.outcome !== 'completed'
             ? reported
             : {

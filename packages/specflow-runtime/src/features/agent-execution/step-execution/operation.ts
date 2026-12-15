@@ -566,59 +566,61 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     });
   }
 
-  /** Where the attempt's current Turn is: its Session, then its execution claim. */
+  /** Where the attempt's current Turn is (`turnReading`). */
   async function turnState(active: ActiveAgentAttempt): Promise<AgentAttemptView['turn']['state']> {
+    return (await turnReading(active)).state;
+  }
+
+  /**
+   * Where the attempt's current Turn is, from its Session, then its execution claim, and for an
+   * `ended` Turn why it ended, from the Session's record of it (`turnEndOf`; none for a Turn the
+   * Session has no outcome for, and without Sessions). One store read answers both.
+   */
+  async function turnReading(active: ActiveAgentAttempt): Promise<{
+    readonly state: AgentAttemptView['turn']['state'];
+    readonly end?: AgentTurnEnd;
+  }> {
     const turn = active.journal.turns.at(-1)!;
     const sessionId = active.journal.actor.details.sessionId ?? '';
     const sessions = dependencies.sessions();
+    const recorded = sessions ? await sessions.turnEnding(sessionId, turn.turnId) : undefined;
     // A Session that does not exist is its own state, never read as an ended Turn.
-    if (sessions && !(await sessions.hasSession(sessionId))) {
-      return 'session-missing';
+    if (recorded && !recorded.session) {
+      return { state: 'session-missing' };
     }
 
+    const ended = () => {
+      const end = recorded?.ending
+        ? turnEndOf(recorded.ending, active.journal.proposal !== undefined)
+        : undefined;
+
+      return { state: 'ended' as const, ...(end ? { end } : {}) };
+    };
+
     if (turn.finalizedAt !== undefined) {
-      return 'ended';
+      return ended();
     }
 
     const phase = await engine.claimPhase(turn.invocationId);
     if (phase === 'unknown') {
-      return 'unknown';
+      return { state: 'unknown' };
     }
 
     const activeTurn = sessions
       ? (await sessions.snapshot(sessionId, RUNTIME_ACTOR)).activeTurn
       : undefined;
     if (activeTurn?.turnId === turn.turnId) {
-      return activeTurn.state === 'cancelling'
-        ? 'stopping'
-        : activeTurn.state === 'unknown'
-          ? 'unknown'
-          : 'working';
+      return {
+        state:
+          activeTurn.state === 'cancelling'
+            ? 'stopping'
+            : activeTurn.state === 'unknown'
+              ? 'unknown'
+              : 'working',
+      };
     }
 
-    return phase !== undefined && phase !== 'settled' ? 'working' : 'ended';
-  }
-
-  /**
-   * Why the attempt's `ended` Turn ended, from its Session's record (`turnEndOf`); `undefined` for
-   * a Turn in another state, one the Session has no outcome for, and without Sessions.
-   */
-  async function turnEnd(
-    active: ActiveAgentAttempt,
-    state: AgentAttemptView['turn']['state'],
-  ): Promise<AgentTurnEnd | undefined> {
-    const sessions = dependencies.sessions();
-    if (!sessions || state !== 'ended') {
-      return undefined;
-    }
-
-    const turn = active.journal.turns.at(-1)!;
-    const ending = await sessions.turnEnding(
-      active.journal.actor.details.sessionId ?? '',
-      turn.turnId,
-    );
-
-    return ending ? turnEndOf(ending, active.journal.proposal !== undefined) : undefined;
+    return phase !== undefined && phase !== 'settled' ? { state: 'working' } : ended();
   }
 
   /** The pending question or permission of the attempt's working Turn, if its Session has one. */
@@ -700,9 +702,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const { journal } = active;
     const turn = journal.turns.at(-1)!;
     const actor = journal.actor;
-    const state = await turnState(active);
+    const { state, end } = await turnReading(active);
     const waitingForOwner = await ownerWait(active, state);
-    const end = await turnEnd(active, state);
     const proposal = journal.proposal;
 
     return {
@@ -795,8 +796,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const turn = active.journal.turns.at(-1)!;
-    const state = await turnState(active);
-    const end = await turnEnd(active, state);
+    const { state, end } = await turnReading(active);
 
     return {
       step: active.step,

@@ -648,6 +648,28 @@ describe('Claude full-message protocol', () => {
       },
     });
   });
+  it('reads the authentication_failed error kind as sign-in required, billing_error as a provider error', async () => {
+    for (const [kind, code] of [
+      ['authentication_failed', 'PROVIDER_AUTH_REQUIRED'],
+      ['billing_error', 'PROVIDER_FAILED'],
+    ] as const) {
+      const f = fixture();
+      await f.accept({
+        type: 'assistant',
+        uuid: 'error_' + kind,
+        session_id: sessionId,
+        error: kind,
+        message: { id: 'msg_' + kind, content: [{ type: 'text', text: 'private' }] },
+      });
+      await f.result({
+        is_error: true,
+        terminal_reason: 'api_error',
+        stop_reason: 'stop_sequence',
+      });
+      expect(f.facts.at(-1)).toMatchObject({ outcome: 'failed', error: { code } });
+      expect(f.facts.at(-1)).not.toHaveProperty('error.reason');
+    }
+  });
   it('keeps an unclassified failure a provider error, never a limit', async () => {
     const f = fixture();
     await f.result({ is_error: true, terminal_reason: 'api_error', stop_reason: 'stop_sequence' });

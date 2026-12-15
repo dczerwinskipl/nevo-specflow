@@ -26,6 +26,8 @@ import {
   agentActor,
   agentAttemptProjection,
   finishedAttemptProjection,
+  pinStoryClock,
+  storyUsageLimit,
   type AttemptCase,
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
@@ -621,6 +623,34 @@ function stoppedSession(manage = true): SessionSnapshot {
   return stepSession(attemptStoppedSnapshot(), manage);
 }
 
+/**
+ * The stopped Session whose Turn the provider refused for its usage limit (#249): the transcript
+ * ends in that failed outcome, as the attempt's `turn.end` says.
+ */
+function limitStoppedSession(): SessionSnapshot {
+  const served = stoppedSession();
+
+  return {
+    ...served,
+    entries: served.entries
+      .filter((entry) => !(entry.kind === 'commentary' && entry.notice))
+      .map((entry) =>
+        entry.kind === 'outcome'
+          ? {
+              ...entry,
+              text: { text: 'failed', complete: true },
+              error: {
+                code: 'PROVIDER_FAILED',
+                message: "You've hit your usage limit.",
+                reason: 'provider-limit',
+                limit: storyUsageLimit,
+              },
+            }
+          : entry,
+      ),
+  };
+}
+
 /** The Session of the Task's Implementation once its agent finished: the attempt is closed. */
 function finishedSession(manage = true): SessionSnapshot {
   const served = normalRunSnapshot();
@@ -1083,13 +1113,18 @@ export const Default: Story = {
  * the limit resets; Resume agent stays (Continue's own check decides).
  */
 export const StoppedAtProviderLimit: Story = {
-  args: { notice: 'limit', owner: 'workflow-step-story-limit' },
+  args: {
+    notice: 'limit',
+    owner: 'workflow-step-story-limit',
+    api: transcriptApi(limitStoppedSession()),
+  },
+  beforeEach: pinStoryClock,
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Próba 2 · Zatrzymany: osiągnięto limit użycia');
-    await expect(notice).toHaveTextContent(/Limit odnawia się o .*09:00\./);
+    await expect(notice).toHaveTextContent(/Limit odnawia się o .*\d{2}:\d{2}\./);
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
   },
 };

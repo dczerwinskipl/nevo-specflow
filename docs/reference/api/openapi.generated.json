@@ -17204,6 +17204,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "interrupted"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "provider-limit"
                             ]
                           },
@@ -88206,6 +88212,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                       "process-stopped"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "interrupted"
                                                     ]
                                                   },
                                                   {

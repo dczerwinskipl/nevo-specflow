@@ -2,6 +2,7 @@ import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-con
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { stoppedOutcome } from '../stop';
 import {
   ProviderTimeouts,
   type EmitFact,
@@ -566,10 +567,7 @@ export function createCodexOperation(
       if (!unknown && pendingOutcome && !lost) {
         result = withUsageReset(pendingOutcome, exhaustedUntil);
       } else if (!unknown && signal.aborted) {
-        result = {
-          kind: 'outcome',
-          outcome: signal.reason === 'shutdown' ? 'interrupted' : 'cancelled',
-        };
+        result = { kind: 'outcome', ...stoppedOutcome(signal.reason) };
       } else if (!unknown && !dispatched) {
         result = {
           kind: 'outcome',

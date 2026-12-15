@@ -39,7 +39,9 @@ import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '.
  *   not repeated. Oldest decided first.
  *
  * An open note about the whole Specification includes one that fell back from a removed, cancelled
- * or finished Task (`fallback`, ADR 0032), so it reaches a Specification step instead of nobody.
+ * or finished Task (`fallback`, ADR 0032), so it reaches a Specification step instead of nobody, and
+ * every open decision request (#328 S2, always about the whole Specification), listed first with its
+ * phase and the owner's current decision.
  *
  * Each group keeps its first {@link STEP_NOTES_BRIEF_LIMITS} entries (open oldest first, resolved
  * newest decided first, so a cut drops the earliest rounds) and counts all of them; the ids of the
@@ -111,6 +113,7 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
 
     const openAgain = openAgainOf(entry);
     const fallback = entry.state.fallback;
+    const decisionRequest = entry.state.decision;
 
     return [
       {
@@ -119,9 +122,18 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
         target: entry.state.target,
         ...(openAgain !== undefined ? { openAgain } : {}),
         ...(fallback !== undefined ? { fallback } : {}),
+        ...(decisionRequest !== undefined ? { decisionRequest } : {}),
       },
     ];
   });
+  // Decision requests first (#328 S2): waiting for the owner, then decided; each oldest first.
+  const rank = (note: StepNote) =>
+    note.decisionRequest === undefined
+      ? 2
+      : note.decisionRequest.phase === 'awaiting-owner'
+        ? 0
+        : 1;
+  open.sort((left, right) => rank(left) - rank(right));
 
   const inOpen = new Set(open.map((entry) => entry.note.id));
   const resolved = input.entries
@@ -134,7 +146,9 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
         decided === undefined ||
         author?.kind !== 'attempt' ||
         record === undefined ||
-        decided.change.kind === 'reopen'
+        (decided.change.kind !== 'resolve' &&
+          decided.change.kind !== 'reject' &&
+          decided.change.kind !== 'retarget')
       ) {
         return [];
       }

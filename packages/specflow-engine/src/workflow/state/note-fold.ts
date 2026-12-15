@@ -1,10 +1,17 @@
+import { createHash } from 'node:crypto';
+
 import {
   AGENT_NOTE_TASK_RESOLUTIONS,
+  isDecisionEventChange,
   type AgentNote,
   type AgentNoteEvent,
   type AgentNoteStatus,
 } from '@nevo/specflow-contracts/documents';
-import type { AgentNoteEntry, AgentNoteState } from '@nevo/specflow-contracts/documents';
+import type {
+  AgentNoteDecisionState,
+  AgentNoteEntry,
+  AgentNoteState,
+} from '@nevo/specflow-contracts/documents';
 
 import type { TaskStatus } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
@@ -54,11 +61,22 @@ interface RecordedState {
   /** The event that set the status (for states that agree, one of their events). */
   readonly statusEventId?: string;
   /**
-   * What the outcome is, for comparing heads: the status, and for a resolution its kind and Task.
-   * Two states agree only when this is equal.
+   * The owner's decision in force on a decision request (its `decide` event id): set by `decide`,
+   * kept by `resolve`, `reopen`, `escalate` and `retarget`, cleared by `reject` (#328 S2).
+   */
+  readonly decision?: string;
+  /**
+   * What the outcome is, for comparing heads: the status, for a resolution its kind and Task, and
+   * the decision in force. Two states agree only when this is equal.
    */
   readonly outcome: string;
+  /** The decisions the heads of a fork held when they disagreed (the conflict an owner settles). */
+  readonly conflict?: readonly string[];
 }
+
+/** The outcome with the decision in force: an ordinary note's outcome is unchanged. */
+const withDecision = (outcome: string, decision: string | undefined): string =>
+  decision === undefined ? outcome : `${outcome}|decision:${decision}`;
 
 const OPEN: Pick<RecordedState, 'status' | 'outcome'> = { status: 'open', outcome: 'open' };
 
@@ -107,8 +125,13 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
   const sameTarget = rest.every((state) => state.target.taskId === first.target.taskId);
   const target = sameTarget ? first.target : {};
   if (!agree) {
-    // An unresolved conflict of outcomes: open, decided by no event.
-    return { ...OPEN, target };
+    // An unresolved conflict of outcomes: open, decided by no event, and with no decision in force
+    // (a decision request waits for the owner again, never decided by time).
+    const decisions = [
+      ...new Set(states.flatMap((state) => (state.decision !== undefined ? [state.decision] : []))),
+    ].sort();
+
+    return { ...OPEN, target, ...(decisions.length > 1 ? { conflict: decisions } : {}) };
   }
 
   // Agreeing states decide alike; the lowest event id stands for them, whatever their order.
@@ -121,20 +144,25 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
     outcome: first.outcome,
     target,
     ...(statusEventId !== undefined ? { statusEventId } : {}),
+    ...(first.decision !== undefined ? { decision: first.decision } : {}),
   };
 }
 
 function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
   const change = event.change;
+  const { conflict: _settled, ...base } = prior;
+  const decision = prior.decision !== undefined ? { decision: prior.decision } : {};
   switch (change.kind) {
     case 'resolve':
       return {
         status: 'done',
-        outcome: `done:${change.resolution}:${change.taskId ?? ''}`,
+        outcome: withDecision(`done:${change.resolution}:${change.taskId ?? ''}`, prior.decision),
         target: prior.target,
         statusEventId: event.id,
+        ...decision,
       };
     case 'reject':
+      // The owner declined: no decision stays in force.
       return {
         status: 'rejected',
         outcome: 'rejected',
@@ -142,12 +170,30 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         statusEventId: event.id,
       };
     case 'reopen':
-      return { ...OPEN, target: prior.target, statusEventId: event.id };
+      return {
+        ...OPEN,
+        outcome: withDecision(OPEN.outcome, prior.decision),
+        target: prior.target,
+        statusEventId: event.id,
+        ...decision,
+      };
     case 'retarget':
       // Keeps the status and the event that decided it: never restores or loses an outcome.
       return {
-        ...prior,
+        ...base,
         target: change.targetTaskId === null ? {} : { taskId: change.targetTaskId },
+      };
+    case 'escalate':
+      // A decision request is about the whole Specification; its status stays.
+      return { ...base, target: {} };
+    case 'decide':
+      return {
+        ...base,
+        outcome: withDecision(
+          base.decision === undefined ? base.outcome : base.outcome.split('|decision:')[0]!,
+          event.id,
+        ),
+        decision: event.id,
       };
   }
 }
@@ -193,6 +239,89 @@ function recordedStates(
   };
 
   return stateOf;
+}
+
+/**
+ * The id of the `escalate` event a note added as a decision request is recorded with (`notes add
+ * --decision`, or the owner's own request): derived from the note id, so the note and its escalation
+ * are known to belong together without comparing times.
+ */
+export function escalationEventId(noteId: string): string {
+  const hex = createHash('sha256').update(`${noteId}:escalate`).digest('hex');
+
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Whether a note's history makes it a decision request (#328 S2): any event in the decision
+ * vocabulary (`isDecisionEventChange`), the same definition the Store's narrow read selects by.
+ */
+export function isDecisionRequest(events: readonly AgentNoteEvent[]): boolean {
+  return events.some((event) => isDecisionEventChange(event.change));
+}
+
+/**
+ * The decision-request part of a note's state: the latest `escalate`, the decision in force, a
+ * conflict of decisions and the escalation recorded with the note (`raisedWith`); `phase` from the
+ * effective status.
+ */
+function decisionStateOf(
+  noteId: string,
+  own: readonly AgentNoteEvent[],
+  recorded: RecordedState,
+  status: AgentNoteStatus,
+): AgentNoteDecisionState {
+  const raisedWith = escalationEventId(noteId);
+  const escalation = own.filter((event) => event.change.kind === 'escalate').at(-1);
+  const decided = own.find((event) => event.id === recorded.decision);
+  const current =
+    decided?.change.kind === 'decide'
+      ? {
+          eventId: decided.id,
+          at: decided.at,
+          instruction: decided.change.instruction,
+          route:
+            decided.change.route.kind === 'return'
+              ? {
+                  kind: 'return' as const,
+                  step: decided.change.route.step,
+                  ...(decided.change.stepTitle !== undefined
+                    ? { title: decided.change.stepTitle }
+                    : {}),
+                }
+              : { kind: 'in-place' as const },
+        }
+      : undefined;
+
+  return {
+    ...(status === 'open'
+      ? { phase: current !== undefined ? 'awaiting-execution' : 'awaiting-owner' }
+      : {}),
+    ...(escalation?.change.kind === 'escalate'
+      ? {
+          escalation: {
+            eventId: escalation.id,
+            at: escalation.at,
+            reason: escalation.change.reason,
+            ...(escalation.change.recommendedReturn !== undefined
+              ? {
+                  recommendedReturn: {
+                    step: escalation.change.recommendedReturn,
+                    ...(escalation.change.stepTitle !== undefined
+                      ? { title: escalation.change.stepTitle }
+                      : {}),
+                  },
+                }
+              : {}),
+          },
+        }
+      : {}),
+    ...(current !== undefined ? { current } : {}),
+    ...(recorded.conflict !== undefined ? { conflict: { decisions: [...recorded.conflict] } } : {}),
+    ...(own.some((event) => event.id === raisedWith && event.change.kind === 'escalate')
+      ? { raisedWith }
+      : {}),
+  };
 }
 
 /**
@@ -295,15 +424,20 @@ export function foldAgentNote(
     }
   }
 
+  // A decision request is always about the whole Specification (#328 S2): it never falls back.
+  const decisionRequest = isDecisionRequest(own);
   // Only open work falls back: a handled note keeps the target it was handled about.
   const fallback =
-    status === 'open' && tasks !== undefined && recorded.target.taskId !== undefined
+    !decisionRequest &&
+    status === 'open' &&
+    tasks !== undefined &&
+    recorded.target.taskId !== undefined
       ? fallbackOf(recorded.target.taskId, tasks)
       : undefined;
   const state: AgentNoteState = {
     status,
     storedStatus: recorded.status,
-    target: fallback !== undefined ? {} : recorded.target,
+    target: fallback !== undefined || decisionRequest ? {} : recorded.target,
     revision: heads.at(-1)?.id ?? note.id,
     changedAt: last?.at ?? note.createdAt,
     ...(recorded.statusEventId !== undefined ? { statusEventId: recorded.statusEventId } : {}),
@@ -320,6 +454,7 @@ export function foldAgentNote(
           },
         }
       : {}),
+    ...(decisionRequest ? { decision: decisionStateOf(note.id, own, recorded, status) } : {}),
   };
 
   return { note, state, events: own };

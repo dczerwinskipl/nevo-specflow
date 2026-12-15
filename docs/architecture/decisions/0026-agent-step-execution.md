@@ -118,7 +118,8 @@ Specification (owner decision #232, 2026-12-03); it grants no Task document decl
 completion. It may also record agent notes about that Specification (`notes.add`,
 [ADR 0031](0031-agent-notes.md), owner decision 2026-12-10) and resolve, reject, reopen or retarget
 them (`notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`,
-[ADR 0032](0032-agent-note-lifecycle.md)). Task drafts and a finish need an attempt.
+[ADR 0032](0032-agent-note-lifecycle.md)), and escalate one to a decision request (`notes.escalate`,
+[ADR 0034](0034-decision-requests-are-escalated-agent-notes.md)). Task drafts and a finish need an attempt.
 
 ### Scope of an attempt
 

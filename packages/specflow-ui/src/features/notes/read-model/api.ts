@@ -1,6 +1,10 @@
 import type {
+  AddOwnerAgentNoteBody,
+  AddOwnerAgentNoteResult,
   AgentNoteListResponse,
   ChangeAgentNoteResult,
+  DecideAgentNoteBody,
+  EscalateAgentNoteBody,
   RejectAgentNoteBody,
   ReopenAgentNoteBody,
   ResolveAgentNoteBody,
@@ -13,11 +17,14 @@ export type AgentNoteChangeRequest =
   | { readonly action: 'resolve'; readonly body: ResolveAgentNoteBody }
   | { readonly action: 'reject'; readonly body: RejectAgentNoteBody }
   | { readonly action: 'reopen'; readonly body: ReopenAgentNoteBody }
-  | { readonly action: 'retarget'; readonly body: RetargetAgentNoteBody };
+  | { readonly action: 'retarget'; readonly body: RetargetAgentNoteBody }
+  | { readonly action: 'escalate'; readonly body: EscalateAgentNoteBody }
+  | { readonly action: 'decide'; readonly body: DecideAgentNoteBody };
 
 /**
  * The agent notes of a Specification (`/api/specs/:specId/notes`, ADR 0031 and 0032): every note with
- * its state and history, and the owner's changes (resolve, reject, reopen, retarget; `spec.manage`).
+ * its state and history, the owner's changes (resolve, reject, reopen, retarget, and for decision
+ * requests #328 S2 escalate and decide; `spec.manage`) and the owner's new note (`add`).
  */
 export interface AgentNotesApi {
   list(specId: string, signal?: AbortSignal): Promise<AgentNoteListResponse>;
@@ -26,6 +33,7 @@ export interface AgentNotesApi {
     noteId: string,
     request: AgentNoteChangeRequest,
   ): Promise<ChangeAgentNoteResult>;
+  add(specId: string, body: AddOwnerAgentNoteBody): Promise<AddOwnerAgentNoteResult>;
 }
 
 export const agentNotesReadOperation = 'notes.list';
@@ -43,5 +51,9 @@ export function createRuntimeAgentNotesApi(transport: ApiTransport): AgentNotesA
         body,
         { operation: `notes.${action}` },
       ),
+    add: (specId, body) =>
+      transport.post(`/api/specs/${encodeURIComponent(specId)}/notes`, body, {
+        operation: 'notes.add',
+      }),
   };
 }

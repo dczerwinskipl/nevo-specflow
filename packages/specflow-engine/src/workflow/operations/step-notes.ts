@@ -1,5 +1,6 @@
 import type {
   AgentNote,
+  AgentNoteDecisionState,
   AgentNoteEvent,
   AgentNoteFallbackReason,
   AgentNoteRef,
@@ -64,6 +65,11 @@ export interface StepNote {
   readonly fallback?: StepNoteFallback;
   /** Resolved group only. */
   readonly decision?: StepNoteDecision;
+  /**
+   * Open notes only: a decision request (#328 S2): its phase, what is to be decided, the recommended
+   * checkpoint and the owner's current decision (its id is what a resolution names). Listed first.
+   */
+  readonly decisionRequest?: AgentNoteDecisionState;
 }
 
 /**

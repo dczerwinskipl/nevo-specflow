@@ -109,6 +109,17 @@ export function attentionReason(
       return message('workflowExecution.now.waitTransitionMissing');
     case 'wait-ready-to-settle':
       return message('workflowExecution.now.waitReadyToSettle');
+    // Decision requests (#328 S2): one row per Specification, titled by the first request.
+    case 'decision-required': {
+      const more = (item.notes?.length ?? 1) - 1;
+
+      return more > 0
+        ? message('taskOverview.attention.reason.decisionRequiredMore', { count: more })
+        : message('taskOverview.attention.reason.decisionRequired');
+    }
+
+    case 'decision-unexecuted':
+      return message('taskOverview.attention.reason.decisionUnexecuted');
     default:
       return undefined;
   }

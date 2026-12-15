@@ -51,7 +51,7 @@ The Engine owns workflow definitions, pinned revisions, runs, transitions, gates
   - `turn.state` is `working`, `stopping` (stopped, its process not yet proven ended), `unknown` (every write in its checkout is blocked until it is known; checkouts of other worktrees are not), `ended` or `session-missing` (the fresh Session was never created: Continue creates it).
   - `proposal` is `{transition, state: pending | refused | finalized, submittedAt, refusal?: {code, message, paths?}}`; `continue` is an agent option (Continue possible now, or why not); `returnRequest` (`requested` with `stop: sent | failed` and `appliesOn: next-action` once no Turn runs, or `refused`) and `takeOver` (`available`, or `unavailable`: `agent-working`, `outcome-unknown`, `return-requested`).
   - `work` is what the attempt left, never rolled back: `documents` (uncommitted SpecFlow files only it wrote), `mixed` (those someone else changed too), `tasks` (its drafts), `declared` (its declared code paths), `changed` (dirty when its last Turn ended) and `commit {state: none | pending | committed | failed, code?, runs?, sha?, documents?, files?}`: once `committed`, its `sha` (absent when every path already equalled HEAD), how many of its paths SpecFlow wrote (`documents`) and how many are the agent's declared files (`files`). The workflow history serves the same `work`.
-- **Checkout hold.** While an agent working on another subject holds the subject's checkout (its Turn's execution claim on that checkout is unsettled: another Task of the Specification, or a Specification sharing the checkout), the projection carries `checkoutHold`; an agent in another checkout never sets it: `{kind: agent-working | agent-outcome-unknown, subject: {specId, taskId?, title}, sessionId}`; `agent-outcome-unknown` means SpecFlow cannot tell whether that agent's process still runs. It is absent for the holder's own subject, and read without Git (the execution claims and the attempt's journal).
+- **Checkout hold.** While an agent working on another subject holds the subject's checkout (its Turn's execution claim on that checkout is unsettled: another Task of the Specification, or a Specification sharing the checkout), the projection carries `checkoutHold`; an agent in another checkout never sets it: `{kind: agent-working | agent-outcome-unknown, subject: {specId, taskId?, title}, sessionId}`; `agent-outcome-unknown` means SpecFlow cannot tell whether that agent's process still runs. It is absent for the holder's own subject, and read without Git (the execution claims and the attempt's journal). A Specification's projection also names a Session's own Turn that holds the checkout without an attempt (`sessionTurn: true`, the Specification read as subject; the claim does not say which Specification the Turn works on, so clients name only its Session), on its own projection too.
 
 ### Action availability and Task types
 
@@ -138,6 +138,27 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   - The same `requestId` again is replayed; a confirm or reject of an attempt another request decided is `WORKFLOW_ATTEMPT_MISMATCH`, one with nothing waiting `WORKFLOW_POSITION_INVALID`. While a result waits, start, finish and return are `WORKFLOW_POSITION_INVALID`. An agent finish outside an agent attempt that takes such a decision is `WORKFLOW_OWNER_DECISION_REQUIRED`.
 - **Retry commit** (`attempt-commit/retry`, `{step, attempt}`) answers `postActions` (`attempt-commit`: `completed` with `commit {sha?, paths}`, `skipped` with a reason, or `failed` with `ATTEMPT_COMMIT_MIXED_AUTHORS`, `ATTEMPT_COMMIT_UNATTRIBUTABLE`, `MANUAL_COMMIT_CONFLICT` or another commit code). It runs an attempt commit that failed, or that a crash left pending (while that commit runs in this process `WORKFLOW_SPECIFICATION_BUSY` `commit-in-progress`; while the last Turn is not finalized yet, `agent-turn`). For a confirmed attempt whose commit ran it runs the confirmation's owner commit again. Not a finished agent attempt: `WORKFLOW_ATTEMPT_MISMATCH`; its commit ran: `WORKFLOW_POSITION_INVALID`.
 - **History** (`GET .../history`) lists `attempt` and `return` items newest first (at most 200, `truncated?`); an agent attempt adds `agent` with its provider, Session, Turns, how it ended, proposal, return request, step `events` (`started`, `turn-started`, `turn-ended`, `proposal-refused`, `return-requested`, `returned`, `finished`, `committed`, `commit-failed`, `taken-over`, `abandoned`, `awaiting-confirmation`, `confirmed`, `rejected`) and `work`.
+
+### Decision requests (#328 S2)
+
+- **Facts.** Every subject's projection of a Specification whose run has not ended and whose pinned
+  workflow is unchanged carries `decisions` (`DecisionFacts`): `returns`, the declared returns the
+  run reached (`step`, `title`, `label?`; the checkpoints a decision may return to and an agent may
+  recommend), and `executor`, who carries out a decision in place: `{kind: step, step, title}` (the
+  Specification agent step the run is at, or reaches next without an owner step on the way, through a
+  wait's `tasks-finished`) or `{kind: none, until?}` (a human-only step `until` comes first, or the run
+  ends). Clients never derive either from the definition; the CLI prints them ("Decision
+  checkpoints", "Decisions carried out by").
+- **Completion.** A finish transition to `terminal completed` reads `unavailable: decisions-open`
+  with `openDecisions` (`noteId`, `title`, `phase`) while decision requests are open. Precedence:
+  `task-document-change`, then `tasks-open`, then `decisions-open`, then `gate-unsatisfied`. The
+  refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list.
+- **Decide** (`POST /api/specs/:specId/notes/:noteId/decide`, `{requestId, instruction, route}`) with
+  `route: {kind: return, step}` applies the return in the same change, with the decision as the
+  return's feedback (`Owner decision on note <id> "<title>": <instruction>`); refused
+  `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's,
+  `WORKFLOW_SPECIFICATION_BUSY` (with `sessionId`) while an agent Turn holds the checkout, and
+  `WORKFLOW_INPUT_INVALID` for a step that is not in `decisions.returns`.
 
 ### Wait, return and Abandon
 

@@ -1,7 +1,16 @@
-import type { AgentNoteChange, CommitInfo } from '@nevo/specflow-contracts/documents';
-import type { AgentNoteEntry, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
+import type {
+  AddAgentNoteInput,
+  AgentNoteChange,
+  CommitInfo,
+} from '@nevo/specflow-contracts/documents';
+import type {
+  AddOwnerAgentNoteResult,
+  AgentNoteEntry,
+  ChangeAgentNoteResult,
+} from '@nevo/specflow-contracts/notes';
 import {
   DocumentError,
+  addAgentNote,
   changeAgentNote,
   readDocumentOperationStatus,
   type SpecFlowEngine,
@@ -31,6 +40,16 @@ export interface AgentNotesPort {
     readonly change: AgentNoteChange;
     readonly actor: OwnerActor;
   }): Promise<ChangeAgentNoteResult>;
+  /**
+   * The owner's new note (#328 S2), an ordinary one or a decision request (`noteId` derived from the
+   * request); absent: owner notes answer 503.
+   */
+  add?(request: {
+    readonly specId: string;
+    readonly noteId: string;
+    readonly input: AddAgentNoteInput;
+    readonly actor: OwnerActor;
+  }): Promise<AddOwnerAgentNoteResult>;
 }
 
 /**
@@ -61,6 +80,23 @@ export function createEngineAgentNotesPort(
         eventId: result.event.id,
         kind: result.kind,
         state: result.entry.state,
+        ...(commit !== undefined ? { commit } : {}),
+        ...(result.postActions !== undefined ? { postActions: toWire(result.postActions) } : {}),
+      };
+    },
+    add: async ({ specId, noteId, input, actor }) => {
+      const workflow = await openWorkflow();
+      const result = await addAgentNote(workflow, {
+        turn: { kind: 'owner', specId, actor },
+        noteId,
+        input,
+      });
+      const commit = await operationCommit?.(specId, noteId);
+
+      return {
+        noteId,
+        kind: result.kind,
+        note: await readAgentNoteForRead(workflow, specId, noteId),
         ...(commit !== undefined ? { commit } : {}),
         ...(result.postActions !== undefined ? { postActions: toWire(result.postActions) } : {}),
       };

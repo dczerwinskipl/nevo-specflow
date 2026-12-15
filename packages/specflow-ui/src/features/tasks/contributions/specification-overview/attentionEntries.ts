@@ -19,6 +19,7 @@ import {
   type TaskAttentionRequest,
 } from '../../overview/attentionRequests';
 import { productIcons } from '../../../../shared/product-icons';
+import { prepareDecisionSession } from '../../../notes';
 
 type ActionCode = NonNullable<AttentionItem['action']>;
 type Context = Pick<SpecificationWorkSectionContext, 'specId' | 'actions'>;
@@ -89,6 +90,30 @@ function actionOf(
       return taskId
         ? { label, onClick: () => openTask(taskId) }
         : { label, onClick: () => goToHeading(SPECIFICATION_NOW_HEADING) };
+    // A decision request (#328 S2) is decided on its note; one no step carries out is carried out
+    // in an ordinary Specification Session whose first message names it (prepared, the owner sends).
+    case 'open-decision': {
+      const first = item.notes?.[0];
+
+      return first && actions.openNotes
+        ? { label, onClick: () => actions.openNotes?.(first.noteId) }
+        : undefined;
+    }
+
+    case 'carry-out-decision': {
+      const first = item.notes?.[0];
+
+      return first
+        ? {
+            label,
+            onClick: () => {
+              prepareDecisionSession(specId, { id: first.noteId, title: first.title });
+              actions.openNewSession();
+            },
+          }
+        : undefined;
+    }
+
     case 'return-to-step':
       // The Specification's own Return dialog (its Now block, which also offers it in its menu
       // while it loads); a Task's on the Task page.
@@ -125,6 +150,8 @@ export function taskAttentionEntry(
   context: Context & { readonly data: SpecificationWorkspaceData },
 ): SpecificationAttentionEntry {
   const broken = item.code === 'task-broken';
+  const decision = item.code === 'decision-required' || item.code === 'decision-unexecuted';
+  const firstNote = decision ? item.notes?.[0] : undefined;
   const factsReason = attentionReason(item, context.data.taskOverview?.taskTitles);
   const stuckTitle = attentionStuckTitle(item);
   const typeTitle =
@@ -148,11 +175,25 @@ export function taskAttentionEntry(
 
   return {
     item,
-    // The item's own type: a Task, or the Specification whose workflow step it is about.
-    icon: item.kind === 'task' ? productIcons.task.item : productIcons.specification.item,
+    // The item's own type: a Task, or the Specification whose workflow step it is about; a
+    // decision request's mark (its row opens the request it names).
+    icon: decision
+      ? productIcons.decisionRequest
+      : item.kind === 'task'
+        ? productIcons.task.item
+        : productIcons.specification.item,
+    ...(firstNote && context.actions.noteHref && context.actions.openNotes
+      ? {
+          open: {
+            href: context.actions.noteHref(firstNote.noteId),
+            onOpen: () => context.actions.openNotes?.(firstNote.noteId),
+          },
+        }
+      : {}),
     // The Task's key is left to the Tasks page; its title is the item's title already.
-    facts:
-      item.kind === 'task' && item.targetId
+    facts: decision
+      ? [message('agentNotes.decision.marker')]
+      : item.kind === 'task' && item.targetId
         ? typeTitle
           ? [typeTitle]
           : []
@@ -162,7 +203,11 @@ export function taskAttentionEntry(
       : {}),
     ...(factsReason ? { reason: factsReason } : {}),
     tone: broken ? 'danger' : 'attention',
-    reasonIcon: broken ? 'circle-alert' : 'triangle-alert',
+    reasonIcon: decision
+      ? productIcons.decisionRequest
+      : broken
+        ? 'circle-alert'
+        : 'triangle-alert',
     ...(action ? { action } : {}),
     ...(secondaryAction ? { secondaryAction } : {}),
   };

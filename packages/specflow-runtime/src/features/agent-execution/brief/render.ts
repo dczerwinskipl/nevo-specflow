@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  isOwnerNoteSource,
   isSessionNoteSource,
   TASK_MAIN_DOCUMENT,
   TASK_STATUS_REASON_MAX_LENGTH,
@@ -8,6 +9,7 @@ import {
 } from '@nevo/specflow-contracts/documents';
 import {
   AGENT_COMMAND_MAX_BYTES,
+  AGENT_DECISION_REQUEST_INSTRUCTIONS,
   AGENT_NOTES_HANDLING_INSTRUCTIONS,
   AGENT_SCRATCH_DIRECTORY,
   type AgentFormContext,
@@ -88,6 +90,8 @@ export const BRIEF_SECTION_IDS = [
   'tasks',
   'notes',
   'notes-handling',
+  // Every Turn that may record notes (#328 S2): how to raise and carry out a decision request.
+  'decision-requests',
   // A Task attempt only: the notes resolved by creating or updating its Task (#374).
   'task-origin-notes',
   'repository-instructions',
@@ -362,6 +366,7 @@ function renderFinish(context: StepContext, finish: string): string[] {
         ]
       : []),
     ...notesGateLines(context.subject.specId, notesGates),
+    ...decisionFinishLines(context),
     escalating.length > 0
       ? 'Do not commit anything yourself. Once you finished with a result that does not escalate and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted. An escalating result is committed only if the owner confirms the suspension.'
       : 'Do not commit anything yourself. Once you finished and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted.',
@@ -383,6 +388,32 @@ function renderFinish(context: StepContext, finish: string): string[] {
           ...taskScopeLines(context.subject.specId, context.finish.tasks.draftGates ?? []),
         ]
       : []),
+  ];
+}
+
+/**
+ * The open decision requests this brief lists (#328 S2): they never block this step's finish, but
+ * they hold a completion of the Specification (a transition that ends the workflow completed).
+ */
+function decisionFinishLines(context: StepContext): string[] {
+  const open = (context.notes?.open ?? []).filter(
+    (entry) => entry.decisionRequest?.phase !== undefined,
+  ).length;
+  if (open === 0) {
+    return [];
+  }
+
+  const completes = context.finish.transitions.some(
+    (transition) =>
+      transition.target.kind === 'terminal' && transition.target.outcome === 'completed',
+  );
+
+  return [
+    `${String(open)} decision request${open === 1 ? ' is' : 's are'} open; ${
+      completes
+        ? 'they block the transition that completes the Specification: it is refused until each one is decided and carried out.'
+        : 'they do not block this step.'
+    }`,
   ];
 }
 
@@ -827,6 +858,40 @@ const noteRefs = (refs: readonly AgentNoteRef[] | undefined, label = 'Refs'): st
       ]
     : [];
 
+/**
+ * The decision-request marker of an open note (#328 S2): waiting for the owner (with the
+ * recommended checkpoint), or decided (when, the route, the decision id to name when resolving it,
+ * and the owner's instruction, which is the owner's words: fenced like the note).
+ */
+function decisionRequestLines(entry: StepNote, read: string): string[] {
+  const decision = entry.decisionRequest;
+  if (decision === undefined) {
+    return [];
+  }
+
+  const recommended = decision.escalation?.recommendedReturn;
+  const current = decision.current;
+  if (current === undefined) {
+    return [
+      `  [decision request · waits for the owner${
+        recommended !== undefined
+          ? ` · recommended return: ${oneLine(recommended.step)}${recommended.title !== undefined ? ` "${oneLine(recommended.title)}"` : ''}`
+          : ''
+      }${decision.conflict !== undefined ? ' · the owner decided twice in parallel: neither decision applies' : ''}] Leave it open; do not work around it.`,
+    ];
+  }
+
+  const route =
+    current.route.kind === 'return'
+      ? `returned to ${oneLine(current.route.step)}${current.route.title !== undefined ? ` "${oneLine(current.route.title)}"` : ''}`
+      : 'in place';
+
+  return [
+    `  [decision request · owner decided ${current.at.slice(0, 10)}: ${route} · decision ${oneLine(current.eventId)}] Instruction:`,
+    noteText(current.instruction, BRIEF_NOTE_BODY_BUDGET, read),
+  ];
+}
+
 /** Why an open note needs handling again, in one line. */
 function openAgainLine(entry: StepNote, read: string): string[] {
   const again = entry.openAgain;
@@ -885,12 +950,15 @@ function renderNotes(
     `- ${oneLine(entry.note.id)} [${entry.note.kind}] ${oneLine(entry.note.title)} - ${noteTarget(entry.target)}`;
   const open = notes.open.map((entry) => {
     const source = entry.note.source;
-    const from = isSessionNoteSource(source)
-      ? 'from a conversation'
-      : `from step ${stepName(source)} attempt ${String(source.attempt)}`;
+    const from = isOwnerNoteSource(source)
+      ? 'from the owner'
+      : isSessionNoteSource(source)
+        ? 'from a conversation'
+        : `from step ${stepName(source)} attempt ${String(source.attempt)}`;
 
     return [
       `${head(entry)}; ${from}; recorded ${entry.note.createdAt.slice(0, 10)}`,
+      ...decisionRequestLines(entry, read(entry.note.id)),
       ...openAgainLine(entry, read(entry.note.id)),
       ...fallbackLine(entry),
       ...noteRefs(entry.note.refs),
@@ -1062,6 +1130,16 @@ function renderNotesHandling(scope: AgentWriteScope, formContext: AgentFormConte
       (operation) => `- \`${operation.form}\` - ${operation.purpose}`,
     ),
   ];
+}
+
+/**
+ * How to raise and carry out a decision request (#328 S2), for every Turn that may record notes:
+ * a Task attempt raises one too.
+ */
+function renderDecisionRequests(scope: AgentWriteScope): string[] {
+  return scope.operations.includes('notes.add')
+    ? ['## Decision requests', AGENT_DECISION_REQUEST_INSTRUCTIONS]
+    : [];
 }
 
 /**
@@ -1300,6 +1378,8 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     );
     add('notes-handling', renderNotesHandling(scope, formContext));
   }
+
+  add('decision-requests', renderDecisionRequests(scope));
 
   if (context.notes?.origin) {
     add('task-origin-notes', renderOriginNotes(context.notes.origin, scope));

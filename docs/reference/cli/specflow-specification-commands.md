@@ -355,6 +355,33 @@ notes list --status open [--specification])`, and its refusal names the notes wi
   (`WORKFLOW_TASKS_OPEN`) and prints `open task <id>: <cause>` for each, with a hint to finish or cancel
   them (or abandon); `--json` adds `error.openTasks [{taskId, cause}]`. `workflow actions` shows such a
   transition as `unavailable: tasks-open`.
+- **Decision requests (#328 S2,
+  [ADR 0034](../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md)).**
+  - `notes add <spec-id> --kind <issue|idea> --title <text> (--body <text> | --body-file <file>) --decision
+[--recommend-return <step>]` records a decision request about the whole Specification (no `--target-task`).
+    Inside an agent Turn the Turn records it (a recommended checkpoint must be one of `workflow actions`'
+    `decisions.returns`); outside one the owner records it (no `--recommend-return`), and `--request-id <uuid>` makes
+    the same command again the same note. Without `--decision`, outside a Turn, the owner adds an ordinary note.
+  - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]` turns an
+    open ordinary note into a decision request (an agent, or the owner without `--recommend-return`).
+  - `notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]
+[--request-id <uuid>]` is the owner's decision on a decision request (a note never escalated is
+    refused `WORKFLOW_NOTE_STATE_INVALID`: escalate it first); with `--return` the Specification returns to that checkpoint in the
+    same change, with the decision as the return's feedback. Refused inside an agent Turn; refused
+    `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's, and
+    `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.
+  - `notes resolve ... --decision <decision-id>` names the owner's decision a resolution carries out (required for an
+    agent, refused for a replaced or conflicting decision). An agent cannot resolve, reject or retarget a request that
+    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`).
+  - `notes list --decision [awaiting-owner|awaiting-execution|any]` lists the open decision requests (`any`, the
+    default, lists both phases); a plain `notes list` adds a `Decision requests: <n> wait for the owner, <n> decided and
+not carried out.` line when there are any; `notes read` prints the
+    phase, what is to be decided, the recommendation, the decision in force with its id and route, and History.
+  - `workflow actions` prints `Decision checkpoints:` (`decisions.returns`) and `Decisions carried out by:` (the step,
+    or none before a human-only step), and a transition to `completed` while requests are open as `unavailable:
+decisions-open` with `open decision request <note-id>: <phase> "<title>"` lines. Such a finish is refused
+    `WORKFLOW_DECISIONS_OPEN` with the same lines and a hint; `--json` adds `error.openDecisions [{noteId, title,
+phase}]`.
 - **Task text.** `tasks create` takes the first text of `task.md` from `--content-file` or `--stdin`. Later
   changes and extra Task documents use `specs documents ... --task <task-id>`.
 - **Specification exit.** `workflow actions <spec-id>` also prints whether `Close` and `Abandon` are available and,

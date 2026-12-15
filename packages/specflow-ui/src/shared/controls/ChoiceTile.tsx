@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { choiceSurfaceClassName, cn } from '@nevo/ui';
 
 /**
@@ -71,6 +71,8 @@ export interface ChoiceTileProps {
   readonly limitsDescriptionId?: string;
   /** `compact` only: controls in a separate region inside the card, outside its radio label. */
   readonly configuration?: ReactNode;
+  /** Compact choices may put their facts beside a measured identity rail when the host fits. */
+  readonly compactIdentityWidth?: number;
 }
 
 export function ChoiceTile({
@@ -90,6 +92,7 @@ export function ChoiceTile({
   limits,
   limitsDescriptionId,
   configuration,
+  compactIdentityWidth,
 }: ChoiceTileProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -123,17 +126,23 @@ export function ChoiceTile({
       <div
         aria-disabled={blocked || undefined}
         data-choice-card=""
+        style={
+          compactIdentityWidth
+            ? ({ '--choice-identity-width': `${compactIdentityWidth}px` } as CSSProperties)
+            : undefined
+        }
         className={cn(choiceSurfaceClassName, 'grid content-start p-0')}
       >
         <label
           className={cn(
             'grid min-w-0 cursor-inherit content-start gap-2.5 p-3.5',
             configuration && 'pb-1',
+            compactIdentityWidth && 'grid-cols-[var(--choice-identity-width)_minmax(0,1fr)]',
           )}
         >
           {radio}
           <span
-            className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-x-2.5"
+            className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] items-center self-start gap-x-2.5"
             data-choice-header=""
           >
             <span
@@ -144,7 +153,9 @@ export function ChoiceTile({
             >
               {icon}
             </span>
-            <span className="flex min-h-7 min-w-0 items-center justify-between gap-x-2 gap-y-1">
+            <span
+              className={cn('flex min-h-7 min-w-0 items-center justify-between gap-x-3 gap-y-1')}
+            >
               <span
                 id={titleId}
                 className={cn(
@@ -167,7 +178,15 @@ export function ChoiceTile({
           {limits ? <span className="block min-w-0">{limits}</span> : null}
         </label>
         {configuration ? (
-          <div role="group" aria-labelledby={titleId} className="min-w-0 px-3.5 pb-1">
+          <div
+            role="group"
+            data-choice-configuration=""
+            aria-labelledby={titleId}
+            className={cn(
+              'min-w-0 px-3.5 pb-1',
+              compactIdentityWidth && 'pl-[calc(var(--choice-identity-width)+1.5rem)]',
+            )}
+          >
             {configuration}
           </div>
         ) : null}

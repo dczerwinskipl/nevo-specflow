@@ -21,6 +21,7 @@ import {
   ReopenAgentNoteInputSchema,
   ResolveAgentNoteInputSchema,
   RetargetAgentNoteInputSchema,
+  EscalateAgentNoteInputSchema,
 } from '../documents/agent-note-files';
 import { AddAgentNoteResultSchema, ChangeAgentNoteResultSchema } from '../notes/agent-note';
 import { AGENT_CHANGED_PATHS_MAX, AgentFinishProposalRequestSchema } from '../workflow/commands';
@@ -94,6 +95,7 @@ export const AGENT_BROKER_OPERATIONS = [
   'notes.reject',
   'notes.reopen',
   'notes.retarget',
+  'notes.escalate',
 ] as const;
 export type AgentBrokerOperationName = (typeof AGENT_BROKER_OPERATIONS)[number];
 
@@ -277,6 +279,20 @@ export const AgentBrokerOperationSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  /**
+   * Turn an open note into a decision request for the owner (#328 S2): it moves to the whole
+   * Specification, and the Specification cannot complete until it is settled. A Task attempt
+   * escalates only notes about its own Task. There is no agent operation that decides one.
+   */
+  Type.Object(
+    {
+      name: Type.Literal('notes.escalate'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...EscalateAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
 ]);
 export type AgentBrokerOperation = Static<typeof AgentBrokerOperationSchema>;
 
@@ -323,6 +339,7 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('notes.reject'),
         Type.Literal('notes.reopen'),
         Type.Literal('notes.retarget'),
+        Type.Literal('notes.escalate'),
       ]),
     ),
     /**
@@ -456,6 +473,7 @@ export const AgentBrokerResultSchema = Type.Union([
         Type.Literal('notes.reject'),
         Type.Literal('notes.reopen'),
         Type.Literal('notes.retarget'),
+        Type.Literal('notes.escalate'),
       ]),
       result: ChangeAgentNoteResultSchema,
     },

@@ -13,7 +13,7 @@
  *   Specification, Task drafts (create, edit, remove, and the documents of a draft) only when the
  *   step declares `produces: tasks`, the finish proposal of the bound attempt, and agent notes of the
  *   attempt (`notes.add`, ADR 0031: a non-blocking observation about the Specification or one of its
- *   Tasks, which grants no other write) with their lifecycle (`notes.resolve|reject|reopen|retarget`,
+ *   Tasks, which grants no other write) with their lifecycle (`notes.resolve|reject|reopen|retarget|escalate`,
  *   ADR 0032; a Task subject only the notes about its Task). A Task subject writes its Task's documents, never the
  *   Specification's own, and its Task's scope (the main document `task.md`) only when the step
  *   declares `taskScope: edit`: otherwise `task.md` is read-only for the attempt.
@@ -46,6 +46,7 @@ export const AGENT_WRITE_OPERATIONS = [
   'notes.reject',
   'notes.reopen',
   'notes.retarget',
+  'notes.escalate',
 ] as const;
 export type AgentWriteOperation = (typeof AGENT_WRITE_OPERATIONS)[number];
 
@@ -64,7 +65,9 @@ const DOCUMENT_OPERATIONS = [
 /**
  * Agent notes (ADR 0031) and their lifecycle (ADR 0032): granular, so a future read-only Turn can be
  * given some of them alone. A Task subject changes only the notes about its Task: the Engine judges
- * that on the note's effective target (`WORKFLOW_NOTE_OUT_OF_SCOPE`), not the scope.
+ * that on the note's effective target (`WORKFLOW_NOTE_OUT_OF_SCOPE`), not the scope. `notes.escalate`
+ * turns a note into a decision request (#328 S2); deciding on one is the owner's alone, so no scope
+ * admits it.
  */
 const NOTE_OPERATIONS = [
   'notes.add',
@@ -72,6 +75,7 @@ const NOTE_OPERATIONS = [
   'notes.reject',
   'notes.reopen',
   'notes.retarget',
+  'notes.escalate',
 ] as const;
 
 /** What a Turn is bound to, as the trusted host knows it. */

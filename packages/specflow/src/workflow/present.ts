@@ -238,8 +238,51 @@ export function actionLines(projection: ActionProjection): string[] {
         );
       }
 
+      lines.push(
+        ...(transition.openDecisions ?? []).map(
+          (decision) =>
+            `  open decision request ${decision.noteId}: ${decision.phase} "${decision.title}"`,
+        ),
+      );
+      if (transition.unavailable === 'decisions-open') {
+        lines.push(
+          '  hint: decide each one (notes decide), and let an agent carry it out and resolve it, or resolve or reject it yourself',
+        );
+      }
+
       lines.push(...(transition.gates ?? []).map((gate) => `  ${gateLine(gate)}`));
     }
+  }
+
+  // The decision-request facts (#328 S2): where a decision may return to, and who carries it out.
+  const decisions = projection.decisions;
+  if (decisions) {
+    lines.push(
+      `Decision checkpoints: ${
+        decisions.returns.length > 0
+          ? decisions.returns
+              .map((entry) => named({ id: entry.step, title: entry.title }))
+              .join(', ')
+          : 'none reached yet'
+      }`,
+      `Decisions carried out by: ${
+        decisions.executor.kind === 'step'
+          ? `step ${named({ id: decisions.executor.step, title: decisions.executor.title })}`
+          : `${
+              decisions.executor.held !== undefined
+                ? `no agent: ${named({ id: decisions.executor.held.step, title: decisions.executor.held.title })} ${
+                    decisions.executor.held.reason === 'awaiting-confirmation'
+                      ? 'waits for confirmation of its result'
+                      : 'is worked on by a person'
+                  }`
+                : `no workflow step${
+                    decisions.executor.until !== undefined
+                      ? ` before ${named({ id: decisions.executor.until.step, title: decisions.executor.until.title })}`
+                      : ''
+                  }`
+            }; carry decisions out in a session of the specification`
+      }`,
+    );
   }
 
   const { confirm, reject } = projection.actions;

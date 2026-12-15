@@ -150,6 +150,7 @@ describe('agent broker dispatch', () => {
             'notes.reject',
             'notes.reopen',
             'notes.retarget',
+            'notes.escalate',
           ],
         },
       },
@@ -676,6 +677,23 @@ describe('agent broker dispatch', () => {
       expect(await f.dispatcher.handle(f.request(withoutReason))).toMatchObject({
         ok: false,
         error: { code: 'AGENT_REQUEST_INVALID' },
+      });
+      expect(f.changeNote).not.toHaveBeenCalled();
+    });
+
+    it('refuses notes.decide: only the owner decides, never through the broker (#328 S2)', async () => {
+      const f = attemptFixture();
+      const decide = {
+        name: 'notes.decide',
+        specId: 'S1',
+        noteId: NOTE_ID,
+        instruction: 'Add the export Task.',
+        route: { kind: 'in-place' },
+      };
+
+      expect(await f.dispatcher.handle(f.request(decide))).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_SCOPE_REFUSED' },
       });
       expect(f.changeNote).not.toHaveBeenCalled();
     });

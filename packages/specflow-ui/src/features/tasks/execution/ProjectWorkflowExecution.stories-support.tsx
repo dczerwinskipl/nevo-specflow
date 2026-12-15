@@ -6,6 +6,7 @@ import { HttpClientError } from '@nevo/http-client';
 import type { CloseMerge, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
+import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
 import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { ApiError } from '../../../api';
@@ -647,6 +648,7 @@ function services(
   scenario: WorkflowStoryScenario,
   confirmationCommit?: ConfirmationCommit,
   git: CheckoutGitApi = GIT_OFF,
+  readProviderLimits?: () => Promise<ProviderLimits>,
 ) {
   const state = { version: 4, findings: false };
   const agentCase = agentCaseOf(scenario);
@@ -867,6 +869,7 @@ function services(
     workflowExecutionApi,
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
+      ...(readProviderLimits ? { providerLimits: readProviderLimits } : {}),
       providers: () =>
         Promise.resolve({
           items:
@@ -1317,6 +1320,7 @@ export function WorkflowExecutionFixture({
   confirmationCommit,
   git,
   locale = 'en',
+  readProviderLimits,
 }: {
   readonly scenario: WorkflowStoryScenario;
   /** The UI language (English by default). */
@@ -1325,6 +1329,8 @@ export function WorkflowExecutionFixture({
   readonly confirmationCommit?: ConfirmationCommit;
   /** The checkout's Git state and commit (off by default). */
   readonly git?: CheckoutGitApi;
+  /** Real provider-limit query composition over a controlled story service. */
+  readonly readProviderLimits?: () => Promise<ProviderLimits>;
 }) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
@@ -1334,11 +1340,11 @@ export function WorkflowExecutionFixture({
       : `/specs/${SPEC}/tasks/${TASK}`;
     const router = createSpecFlowRouter(
       createMemoryHistory({ initialEntries: [path] }),
-      services(scenario, confirmationCommit, git),
+      services(scenario, confirmationCommit, git, readProviderLimits),
     );
 
     return { query, router };
-  }, [scenario, confirmationCommit, git]);
+  }, [scenario, confirmationCommit, git, readProviderLimits]);
 
   return (
     <QueryClientProvider client={setup.query}>

@@ -1721,7 +1721,6 @@
       "spokenWindow": "Limit {{window}}: {{value}}% użyto",
       "spokenGroupWindow": "{{group}}, {{window}}",
       "spokenResets": ", odnowi się {{time}}",
-      "notReported": "Brak odczytu",
       "spokenStale": ", nieaktualne"
     }
   },
@@ -3654,10 +3653,12 @@
       "session": "Sesja:",
       "unknown": {
         "title": "Nic nie może się teraz zapisać w tym checkoucie.",
-        "body": "SpecFlow nie wie, czy agent nadal działa. Sprawdź jego wynik w:"
+        "body": "SpecFlow nie wie, czy agent nadal działa. Sprawdź jego wynik w:",
+        "sessionTurn": "SpecFlow nie wie, czy tura agenta sesji nadal działa w tym checkoucie. Sprawdź to w jej sesji."
       },
       "working": {
-        "body": "W tym checkoucie pracuje inny agent. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy agent się zatrzyma. Agenci we własnych worktree innych specyfikacji nie blokują tej strony. Pracuje nad:"
+        "body": "W tym checkoucie pracuje inny agent. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy agent się zatrzyma. Agenci we własnych worktree innych specyfikacji nie blokują tej strony. Pracuje nad:",
+        "sessionTurn": "W tym checkoucie trwa tura agenta sesji. Dopóki się nie skończy, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy tura się skończy."
       }
     },
     "attemptHistory": {
@@ -3885,6 +3886,8 @@
   "taskOverview": {
     "attention": {
       "action": {
+        "open-decision": "Zdecyduj",
+        "carry-out-decision": "Wykonaj w sesji",
         "review-tasks": "Przejrzyj zadania",
         "edit-context": "Edytuj kontekst",
         "edit-dependencies": "Edytuj zależności",
@@ -3909,6 +3912,9 @@
       "resumeFailed": "Nie udało się wznowić zadania. Otwórz zadanie, aby zobaczyć, co można zrobić teraz.",
       "startNamed": "Rozpocznij: {{step}}",
       "reason": {
+        "decisionRequired": "Czeka na twoją decyzję",
+        "decisionRequiredMore": "Czeka na twoją decyzję · jeszcze {{count}}",
+        "decisionUnexecuted": "Żaden krok nie wykona twojej decyzji",
         "holdsTasks": "Zadanie jest wstrzymane i blokuje: {{tasks}}. Wznów je albo anuluj.",
         "holdsFinish": "Zadanie jest wstrzymane i nie pozwala zakończyć kroku {{step}}. Wznów je albo anuluj.",
         "holdsTasksAndFinish": "Zadanie jest wstrzymane, blokuje: {{tasks}} i nie pozwala zakończyć kroku {{step}}. Wznów je albo anuluj.",
@@ -4445,6 +4451,118 @@
         "attemptCommitRequired": "Praca agenta w tej specyfikacji nie jest jeszcze zacommitowana, więc jej notatki nie mogą się zmienić. Ponów tamten commit w Przeglądzie specyfikacji, a potem spróbuj ponownie."
       }
     },
+    "decision": {
+      "marker": "Prośba o decyzję",
+      "rowSupporting": "Prośba o decyzję · {{target}}",
+      "phase": {
+        "awaiting-owner": "Czeka na twoją decyzję",
+        "awaiting-execution": "Jeszcze niewykonana",
+        "left-open": "Pozostawiona otwarta przy porzuceniu"
+      },
+      "section": "Decyzja",
+      "toDecide": "Do decyzji",
+      "recommended": "Rekomendacja",
+      "returnTo": "Powrót do kroku {{step}}",
+      "yourDecision": "Twoja decyzja",
+      "route": "Ścieżka",
+      "inPlace": "Na miejscu",
+      "returnedTo": "Powrót do kroku {{step}}, {{time}}",
+      "carriedOutBy": "Wykona",
+      "executorStep": "Agent kroku {{step}} albo sesja specyfikacji, którą uruchomisz",
+      "noExecutor": {
+        "title": "Żaden krok nie wykona twojej decyzji",
+        "body": "Przed krokiem {{step}} nie działa żaden krok specyfikacji, więc żaden agent nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku.",
+        "bodyEnd": "Przed końcem przepływu pracy nie działa żaden krok specyfikacji, więc żaden agent nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku.",
+        "bodyAwaitingConfirmation": "Wynik kroku {{step}} czeka na twoje potwierdzenie, więc żaden agent nie pracuje teraz nad specyfikacją i żaden nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku.",
+        "bodyPersonWorking": "Nad krokiem {{step}} pracuje człowiek, więc żaden agent nie dostanie twojego polecenia. Wykonaj ją w sesji albo zmień decyzję na powrót do wcześniejszego kroku."
+      },
+      "busy": "Notatek nie można teraz zmienić: w checkoucie tej specyfikacji trwa tura agenta ({{work}}). Poczekaj, aż się skończy, albo ją zatrzymaj.",
+      "busyUnknown": "Notatek nie można teraz zmienić: w checkoucie tej specyfikacji trwa tura agenta. Poczekaj, aż się skończy, albo ją zatrzymaj.",
+      "openSession": "Otwórz jej sesję",
+      "conflict": {
+        "body": "W dwóch miejscach zapisano dwie różne decyzje, a potem je połączono. Żadna nie zostanie wykonana: zdecyduj ponownie."
+      },
+      "carryOut": "Wykonaj w sesji",
+      "decide": "Zdecyduj",
+      "changeDecision": "Zmień decyzję",
+      "askDecision": "Poproś mnie o decyzję",
+      "superseded": "Zastąpiona późniejszą decyzją",
+      "history": {
+        "escalated": "Prośba o twoją decyzję",
+        "created": "Poproszono o decyzję",
+        "recommended": "Rekomendacja: powrót do kroku {{step}}",
+        "decidedInPlace": "Decyzja: na miejscu",
+        "decidedReturn": "Decyzja: powrót do kroku {{step}}",
+        "conflicted": "Sprzeczna decyzja, niewykonana"
+      },
+      "resolve": {
+        "title": "Zamknij prośbę o decyzję",
+        "awaiting": "Decydujesz i zamykasz ją sam: napisz, co zdecydowano i zrobiono. Żaden agent się nią nie zajmie, a zakończenie specyfikacji przestaje na nią czekać.",
+        "decided": "Zamknij ją sam: napisz, jak wykonano twoją decyzję. Żaden agent nie będzie jej już wykonywał, a zakończenie specyfikacji przestaje na nią czekać."
+      },
+      "reject": {
+        "title": "Odrzuć prośbę o decyzję",
+        "description": "Decyzja nie jest potrzebna. Twoja wcześniejsza decyzja zostaje anulowana i żaden agent jej nie wykona; zakończenie specyfikacji przestaje na nią czekać. Możesz ją później otworzyć ponownie."
+      },
+      "escalate": {
+        "title": "Poproś mnie o decyzję",
+        "description": "Notatka staje się prośbą o decyzję dotyczącą całej specyfikacji. Specyfikacja nie zakończy się, dopóki prośba nie zostanie domknięta.",
+        "reasonLabel": "Co jest do decyzji",
+        "reasonHint": "Wymagane. Agenci widzą to razem z notatką.",
+        "reasonRequired": "Napisz, co jest do decyzji.",
+        "submit": "Poproś mnie o decyzję"
+      },
+      "dialog": {
+        "title": "Zdecyduj",
+        "description": "Prośba pozostaje otwarta, dopóki twoja decyzja nie zostanie wykonana; do tego czasu specyfikacja nie może się zakończyć.",
+        "changeDescription": "Agent, który wykona decyzję, dostanie nowe polecenie w następnym briefie.",
+        "instruction": "Twoje polecenie",
+        "instructionHint": "Wymagane. Agent, który wykona decyzję, dostanie je dosłownie.",
+        "instructionRequired": "Wpisz polecenie.",
+        "routeLabel": "Gdzie zostanie wykonana",
+        "alreadyReturned": "Już wykonano: powrót do kroku {{step}}, {{time}}.",
+        "inPlace": "Na miejscu",
+        "inPlaceStep": "Przepływ pracy zostaje tam, gdzie jest. Wykona ją agent kroku {{step}}.",
+        "inPlaceNoStep": "Przed krokiem {{step}} nie działa żaden krok specyfikacji: po decyzji wykonaj ją w sesji.",
+        "inPlaceNoStepEnd": "Przed końcem przepływu pracy nie działa żaden krok specyfikacji: po decyzji wykonaj ją w sesji.",
+        "inPlaceAwaitingConfirmation": "Wynik kroku {{step}} czeka na twoje potwierdzenie, więc żaden agent nie pracuje teraz nad specyfikacją: po decyzji wykonaj ją w sesji.",
+        "inPlacePersonWorking": "Nad krokiem {{step}} pracuje człowiek, a nie agent: po decyzji wykonaj ją w sesji.",
+        "inPlaceChange": "Przepływ pracy zostaje tam, gdzie jest; zmienia się tylko polecenie.",
+        "returnTo": "Powrót do kroku {{step}}",
+        "returnsCommon": "Powrót zachowuje obecne statusy zadań. Następny agent dostaje twoje polecenie.",
+        "recommended": "Rekomendacja",
+        "returnConfirmation": "Powrót nie jest możliwy, dopóki wynik kroku {{step}} czeka na twoje potwierdzenie. Najpierw potwierdź go albo odrzuć w Przeglądzie. Decyzję na miejscu możesz podjąć już teraz.",
+        "returnAgentAttempt": "Powrót nie jest możliwy, dopóki podejście agenta w kroku {{step}} jest otwarte. Najpierw przejmij je w Przeglądzie. Decyzję na miejscu możesz podjąć już teraz.",
+        "routeRequired": "Wybierz, gdzie decyzja zostanie wykonana.",
+        "submit": "Zdecyduj",
+        "submitReturn": "Zdecyduj i wróć"
+      },
+      "newNote": {
+        "action": "Nowa notatka",
+        "title": "Nowa notatka",
+        "description": "Zapisz obserwację dla agentów tej specyfikacji.",
+        "kindLabel": "Rodzaj",
+        "titleLabel": "Tytuł",
+        "titleRequired": "Wpisz tytuł.",
+        "bodyLabel": "Obserwacja",
+        "bodyHint": "Markdown. Widzą ją agenci pracujący nad tym, czego dotyczy.",
+        "bodyRequired": "Opisz obserwację.",
+        "decisionLabel": "Wymaga mojej decyzji",
+        "decisionHint": "Specyfikacja nie zakończy się, dopóki prośba nie zostanie domknięta.",
+        "targetForced": "Prośba o decyzję dotyczy całej specyfikacji.",
+        "submit": "Dodaj notatkę"
+      },
+      "now": {
+        "more": "jeszcze {{count}}",
+        "openDecisions": "Aby zakończyć wynikiem „{{result}}”, najpierw trzeba domknąć każdą prośbę o decyzję. Otwarte:",
+        "finishAfterDecisions": "„{{result}}” będzie dostępne, gdy każda prośba o decyzję zostanie domknięta."
+      },
+      "session": {
+        "purpose": "Ta sesja wykonuje twoją decyzję w sprawie „{{title}}”: jej pierwsza wiadomość czeka w polu wiadomości, a wysyłasz ją ty.",
+        "message": "Wykonaj decyzję właściciela w prośbie o decyzję {{noteId}} („{{title}}”), decyzja {{decisionId}}:\n\n{{instruction}}\n\nGdy skończysz, zamknij notatkę poleceniem `notes resolve {{specId}} {{noteId}} --as … --decision {{decisionId}} --reason …`.",
+        "messageRead": "Wykonaj decyzję właściciela w prośbie o decyzję {{noteId}} („{{title}}”). Przeczytaj ją poleceniem `notes read {{specId}} {{noteId}}`; gdy skończysz, zamknij notatkę, podając wykonaną decyzję (`--decision`)."
+      }
+    },
     "preview": {
       "counts_one": "{{count}} otwarta · łącznie {{total}}",
       "counts_few": "{{count}} otwarte · łącznie {{total}}",
@@ -4453,6 +4571,9 @@
       "all": "Wszystkie notatki"
     },
     "done": {
+      "escalate": "Notatka jest teraz prośbą o decyzję.",
+      "decide": "Twoja decyzja jest zapisana.",
+      "add": "Notatka jest dodana.",
       "resolve": "Notatka jest rozwiązana.",
       "reject": "Notatka jest odrzucona.",
       "reopen": "Notatka jest znowu otwarta.",

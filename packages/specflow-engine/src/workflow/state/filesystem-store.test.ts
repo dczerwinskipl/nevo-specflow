@@ -28,7 +28,9 @@ import {
   claude,
   memoryDependencies,
   owner,
+  positionOf,
   runToBreakdown,
+  seedDefinitionFiles,
   seedExecutionCatalogue,
   specification as operationSpecification,
   specificationWithTasks,
@@ -43,6 +45,10 @@ import { returnToStep } from '../operations/return';
 import { setTaskStatus } from '../operations/task-status';
 import { createTask } from '../operations/task-resource';
 
+import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
+import { loadDefinitions } from '../../specs/definitions/loader';
+import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { resolveExecutionCatalogue } from '../definitions/catalogue';
 import { TASKS_PER_SPECIFICATION_MAX } from '../limits';
 import { serializeTaskIndex, serializeTaskManifest } from '../../tasks/resource/codec';
 import type { TaskManifest } from '../../tasks/resource/model';
@@ -61,6 +67,7 @@ import type { JournalWrite } from './journal';
 import { serializeAgentNoteEvent } from './note-codec';
 import type { TaskRunRecord, WorkflowRun } from './model';
 import type { ExecutionChange, ExecutionFileWrite, ExecutionStateCommits } from './store';
+import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import {
   agentNote,
   agentNoteEvent,
@@ -682,6 +689,89 @@ describe('filesystem workflow store: identity of the stored records', () => {
     await store().apply(SPEC, {});
     expect(await exists(journalPath())).toBe(false);
     expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
+  });
+
+  it('reads only decision requests when asked, from the event files, and fails closed on one', async () => {
+    const target = await seedSpecification();
+    const plain = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
+    const request = agentNote('1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:30:00.000Z');
+    const resolve = agentNoteEvent(
+      '00000000-0000-4000-8000-000000000001',
+      plain.id,
+      '2026-12-10T09:00:00.000Z',
+    );
+    const escalate: AgentNoteEvent = {
+      ...agentNoteEvent('00000000-0000-4000-8000-000000000002', request.id, request.createdAt),
+      schemaVersion: 2,
+      change: { kind: 'escalate', reason: 'Keep SAML for two tenants?' },
+    };
+    await target.apply(SPEC, { notes: [plain] });
+    // No event file yet: nothing but the folder listing is read (a corrupt note goes unnoticed).
+    const notesFolder = join(executionDirectory(), 'notes');
+    await writeFile(join(notesFolder, `${plain.id}.yaml`), 'not: [a note');
+    expect(await store().readNotes(SPEC, 'decision-requests')).toEqual({ notes: [], events: [] });
+    await expect(store().readNotes(SPEC)).rejects.toMatchObject(corrupt);
+
+    await target.apply(SPEC, { notes: [request], noteEvents: [resolve, escalate] });
+    expect(await store().readNotes(SPEC, 'decision-requests')).toEqual({
+      notes: [request],
+      events: [escalate],
+    });
+    await writeFile(join(notesFolder, `${request.id}.yaml`), 'not: [a note');
+    await expect(store().readNotes(SPEC, 'decision-requests')).rejects.toMatchObject(corrupt);
+  });
+
+  it('refuses completion while a note holds a decision without its escalate, and while a decision event lost its note file (#328 S2)', async () => {
+    // Requirements end the run `completed`: the completion guard reads decision requests narrowly.
+    const files = await seedDefinitionFiles();
+    files['workflow/specification-standard.yaml'] = (
+      files['workflow/specification-standard.yaml'] ?? ''
+    ).replace(
+      ['        to: { step: specification }', '        continuation: auto', ''].join('\n'),
+      ['        to: { terminal: completed }', ''].join('\n'),
+    );
+    const catalogue = resolveExecutionCatalogue(
+      await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+    );
+    const dependencies = { ...memoryDependencies(catalogue), store: store() };
+    const executor = agent('antigravity', 's');
+    await startSpecificationExecution(dependencies, {
+      specId: SPEC,
+      archetype: 'feature',
+      actor: executor,
+    });
+    // An inconsistent history (a fork or an older write): the owner's decision, no escalate.
+    const decided = agentNote('0c000000-0000-4000-8000-000000000001', '2026-12-10T08:00:00.000Z');
+    const decide: AgentNoteEvent = {
+      ...agentNoteEvent('0c000000-0000-4000-8000-000000000002', decided.id, decided.createdAt, {
+        kind: 'decide',
+        instruction: 'Drop SAML for the two tenants.',
+        route: { kind: 'in-place' },
+      }),
+      schemaVersion: 2,
+    };
+    await store().apply(SPEC, { notes: [decided], noteEvents: [decide] });
+    const finish = () =>
+      finishStep(dependencies, {
+        subject: { kind: 'specification', specId: SPEC },
+        step: 'requirements',
+        attempt: 1,
+        input: { feedback: 'Scope agreed.' },
+        actor: executor,
+      });
+
+    await expect(finish()).rejects.toMatchObject({
+      code: 'WORKFLOW_DECISIONS_OPEN',
+      openDecisions: [{ noteId: decided.id, phase: 'awaiting-execution' }],
+    });
+
+    // The note file is gone, its decision event stays: the guard cannot fold it and fails closed.
+    await rm(join(executionDirectory(), 'notes', `${decided.id}.yaml`));
+    await expect(finish()).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+    expect(await positionOf(dependencies, operationSpecification)).toMatchObject({
+      state: 'active',
+      step: 'requirements',
+    });
   });
 
   it('refuses a journal that writes one Task twice', async () => {

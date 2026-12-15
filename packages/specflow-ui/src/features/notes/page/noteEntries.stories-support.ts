@@ -6,7 +6,11 @@ import type {
   AgentNoteEventChange,
   CommitInfo,
 } from '@nevo/specflow-contracts/documents';
-import type { AgentNoteListResponse, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
+import type {
+  AddOwnerAgentNoteResult,
+  AgentNoteListResponse,
+  ChangeAgentNoteResult,
+} from '@nevo/specflow-contracts/notes';
 import { HttpClientError } from '@nevo/http-client';
 import type { PostActionResult } from '@nevo/specflow-contracts/workflow';
 import { ApiError } from '../../../api';
@@ -504,6 +508,215 @@ const retryHeader = note({
 /** Recorded in an ad-hoc conversation (a Session source), about a Task. */
 export const retryHeaderNote = openEntryOf(retryHeader);
 
+/*
+ * Decision requests (#328 S2): an agent's escalated note waiting for the owner (with a recommended
+ * checkpoint), the same request decided in place, one whose first decision was replaced by a return,
+ * and one the owner created ("Needs my decision").
+ */
+const decisionEvent = (
+  id: string,
+  noteValue: AgentNote,
+  at: string,
+  author: AgentNoteEventAuthor,
+  change: AgentNoteEventChange,
+  previous: string | null = null,
+): AgentNoteEvent => ({ ...event(id, noteValue, at, author, change, previous), schemaVersion: 2 });
+
+const scopeChange = note({
+  id: 'd1000000-0000-4000-8000-000000000001',
+  kind: 'issue',
+  title: 'SAML fallback needs a design decision before the breakdown',
+  body: 'The approved design keeps SAML for legacy tenants, but two of them can only send unsigned assertions. Either the design accepts unsigned assertions for them (with an allowlist), or SAML is dropped and those tenants move to OIDC first.',
+  source: { ...attempt('Implementation', 1, 'T-02'), sessionId: 'session-impl' },
+  createdAt: '2026-12-11T09:00:00.000Z',
+});
+
+const scopeEscalate = decisionEvent(
+  'd1000000-0000-4000-8000-000000000011',
+  scopeChange,
+  '2026-12-11T09:00:00.000Z',
+  { kind: 'attempt', ...attempt('Implementation', 1, 'T-02'), sessionId: 'session-impl' },
+  {
+    kind: 'escalate',
+    reason: 'Keep SAML with unsigned assertions for two tenants, or drop SAML for them?',
+    recommendedReturn: 'solution',
+    stepTitle: 'Solution',
+  },
+);
+
+const escalation = {
+  eventId: scopeEscalate.id,
+  at: scopeEscalate.at,
+  reason: 'Keep SAML with unsigned assertions for two tenants, or drop SAML for them?',
+  recommendedReturn: { step: 'solution', title: 'Solution' },
+};
+
+/** An agent asked for the owner's decision, recommending a return to Design. */
+export const awaitingDecisionNote: AgentNoteEntry = {
+  note: scopeChange,
+  state: {
+    status: 'open',
+    storedStatus: 'open',
+    target: {},
+    revision: scopeEscalate.id,
+    changedAt: scopeEscalate.at,
+    decision: { phase: 'awaiting-owner', escalation, raisedWith: scopeEscalate.id },
+  },
+  events: [scopeEscalate],
+};
+
+const scopeDecideFirst = decisionEvent(
+  'd1000000-0000-4000-8000-000000000012',
+  scopeChange,
+  '2026-12-11T10:00:00.000Z',
+  owner,
+  {
+    kind: 'decide',
+    instruction: 'Keep SAML for both tenants with an allowlist of their issuers.',
+    route: { kind: 'in-place' },
+  },
+  scopeEscalate.id,
+);
+
+/** Decided in place: an agent of the next Specification step carries it out. */
+export const decidedDecisionNote: AgentNoteEntry = {
+  note: scopeChange,
+  state: {
+    status: 'open',
+    storedStatus: 'open',
+    target: {},
+    revision: scopeDecideFirst.id,
+    changedAt: scopeDecideFirst.at,
+    decision: {
+      phase: 'awaiting-execution',
+      escalation,
+      raisedWith: scopeEscalate.id,
+      current: {
+        eventId: scopeDecideFirst.id,
+        at: scopeDecideFirst.at,
+        instruction: 'Keep SAML for both tenants with an allowlist of their issuers.',
+        route: { kind: 'in-place' },
+      },
+    },
+  },
+  events: [scopeEscalate, scopeDecideFirst],
+};
+
+const scopeDecideReturn = decisionEvent(
+  'd1000000-0000-4000-8000-000000000013',
+  scopeChange,
+  '2026-12-11T11:30:00.000Z',
+  owner,
+  {
+    kind: 'decide',
+    instruction: 'Drop SAML for these tenants; plan their move to OIDC in the design.',
+    route: { kind: 'return', step: 'design' },
+    stepTitle: 'Design',
+  },
+  scopeDecideFirst.id,
+);
+
+/** The first decision replaced by a decision with a return to Design. */
+export const replacedDecisionNote: AgentNoteEntry = {
+  note: scopeChange,
+  state: {
+    status: 'open',
+    storedStatus: 'open',
+    target: {},
+    revision: scopeDecideReturn.id,
+    changedAt: scopeDecideReturn.at,
+    decision: {
+      phase: 'awaiting-execution',
+      escalation,
+      raisedWith: scopeEscalate.id,
+      current: {
+        eventId: scopeDecideReturn.id,
+        at: scopeDecideReturn.at,
+        instruction: 'Drop SAML for these tenants; plan their move to OIDC in the design.',
+        route: { kind: 'return', step: 'design', title: 'Design' },
+      },
+    },
+  },
+  events: [scopeEscalate, scopeDecideFirst, scopeDecideReturn],
+};
+
+const scopeSettle = decisionEvent(
+  'd1000000-0000-4000-8000-000000000014',
+  scopeChange,
+  '2026-12-11T14:10:00.000Z',
+  { kind: 'attempt', ...attempt('Design', 2) },
+  {
+    kind: 'resolve',
+    resolution: 'implemented',
+    reason:
+      'The design drops SAML for the two tenants and adds their move to OIDC as a prerequisite section.',
+    decision: scopeDecideReturn.id,
+  },
+  scopeDecideReturn.id,
+);
+
+/** The decision with a return carried out by the Design agent: settled, listed under Done. */
+export const settledDecisionNote: AgentNoteEntry = {
+  note: scopeChange,
+  state: {
+    status: 'done',
+    storedStatus: 'done',
+    target: {},
+    revision: scopeSettle.id,
+    changedAt: scopeSettle.at,
+    statusEventId: scopeSettle.id,
+    decision: {
+      escalation,
+      raisedWith: scopeEscalate.id,
+      current: replacedDecisionNote.state.decision!.current!,
+    },
+  },
+  events: [scopeEscalate, scopeDecideFirst, scopeDecideReturn, scopeSettle],
+};
+
+const ownerQuestion = {
+  ...note({
+    id: 'd2000000-0000-4000-8000-000000000001',
+    kind: 'idea',
+    title: 'Decide whether sign-in keeps the remember-me option',
+    body: 'Security asked to drop remember-me; support wants to keep it for kiosks.',
+    createdAt: '2026-12-11T08:00:00.000Z',
+  }),
+  schemaVersion: 2 as const,
+  source: { kind: 'owner' as const, actorId: 'runtime:trusted-local', trust: 'local' as const },
+};
+const { actor: _ownerActor, ...ownerQuestionNote } = ownerQuestion;
+
+const ownerEscalate = decisionEvent(
+  'd2000000-0000-4000-8000-000000000011',
+  ownerQuestionNote,
+  ownerQuestionNote.createdAt,
+  owner,
+  { kind: 'escalate', reason: ownerQuestionNote.body },
+);
+
+/** Recorded by the owner with "Needs my decision": one History entry. */
+export const ownerDecisionNote: AgentNoteEntry = {
+  note: ownerQuestionNote,
+  state: {
+    status: 'open',
+    storedStatus: 'open',
+    target: {},
+    revision: ownerEscalate.id,
+    changedAt: ownerEscalate.at,
+    decision: {
+      phase: 'awaiting-owner',
+      escalation: {
+        eventId: ownerEscalate.id,
+        at: ownerEscalate.at,
+        reason: ownerQuestionNote.body,
+      },
+      raisedWith: ownerEscalate.id,
+    },
+  },
+  events: [ownerEscalate],
+};
+
 /** The realistic notes, with the open-again one, for the details' before/after comparison. */
 export const realisticNoteEntries: readonly AgentNoteEntry[] = [
   outboxNote,
@@ -587,13 +800,97 @@ export interface FixtureAgentNotesOptions {
   readonly postActions?: readonly PostActionResult[];
   /** The commit state of a change's document operation (`commit`). */
   readonly commit?: CommitInfo;
+  /** Step titles a decision's return names (the Runtime stores them with the change). */
+  readonly stepTitles?: Readonly<Record<string, string>>;
+}
+
+/** The decision part of a note's state after a change (#328 S2), as the Runtime folds it. */
+function decisionAfter(
+  current: AgentNoteEntry,
+  stored: AgentNoteEvent,
+  status: AgentNoteEntry['state']['status'],
+): AgentNoteEntry['state']['decision'] {
+  const { change } = stored;
+  const before = current.state.decision;
+  if (change.kind === 'escalate') {
+    return {
+      ...before,
+      phase: before?.current ? 'awaiting-execution' : 'awaiting-owner',
+      escalation: {
+        eventId: stored.id,
+        at: stored.at,
+        reason: change.reason,
+        ...(change.recommendedReturn
+          ? {
+              recommendedReturn: {
+                step: change.recommendedReturn,
+                ...(change.stepTitle ? { title: change.stepTitle } : {}),
+              },
+            }
+          : {}),
+      },
+    };
+  }
+
+  if (change.kind === 'decide') {
+    const { conflict: _conflict, ...kept } = before ?? {};
+
+    return {
+      ...kept,
+      phase: 'awaiting-execution',
+      current: {
+        eventId: stored.id,
+        at: stored.at,
+        instruction: change.instruction,
+        route:
+          change.route.kind === 'return'
+            ? {
+                kind: 'return',
+                step: change.route.step,
+                ...(change.stepTitle ? { title: change.stepTitle } : {}),
+              }
+            : { kind: 'in-place' },
+      },
+    };
+  }
+
+  if (!before) {
+    return undefined;
+  }
+
+  const { phase: _phase, current: kept, ...rest } = before;
+  const decided = change.kind === 'reject' ? undefined : kept;
+
+  return {
+    ...rest,
+    ...(decided ? { current: decided } : {}),
+    ...(status === 'open' ? { phase: decided ? 'awaiting-execution' : 'awaiting-owner' } : {}),
+  };
 }
 
 export function createFixtureAgentNotesApi(
   initial: readonly AgentNoteEntry[],
-  { failList = false, refuseChange, postActions, commit }: FixtureAgentNotesOptions = {},
+  {
+    failList = false,
+    refuseChange,
+    postActions,
+    commit,
+    stepTitles,
+  }: FixtureAgentNotesOptions = {},
 ): AgentNotesApi {
   let entries = [...initial];
+  const refused = (operation: string) =>
+    Promise.reject(
+      new ApiError({
+        kind: 'conflict',
+        operation,
+        outcome: 'not-applied',
+        retryable: false,
+        status: 409,
+        code: refuseChange,
+        cause: new HttpClientError(refuseChange!, { kind: 'http', status: 409 }),
+      }),
+    );
 
   return {
     list: () =>
@@ -602,26 +899,27 @@ export function createFixtureAgentNotesApi(
         : Promise.resolve(agentNoteListOf(entries)),
     change: (_specId, noteId, { action, body }) => {
       if (refuseChange) {
-        return Promise.reject(
-          new ApiError({
-            kind: 'conflict',
-            operation: `notes.${action}`,
-            outcome: 'not-applied',
-            retryable: false,
-            status: 409,
-            code: refuseChange,
-            cause: new HttpClientError(refuseChange, { kind: 'http', status: 409 }),
-          }),
-        );
+        return refused(`notes.${action}`);
       }
 
       const at = new Date().toISOString();
       const { requestId, ...fields } = body;
       const index = entries.findIndex((entry) => entry.note.id === noteId);
       const current = entries[index]!;
-      const change = { kind: action, ...fields } as AgentNoteEventChange;
+      const titled =
+        action === 'decide' && body.route.kind === 'return'
+          ? stepTitles?.[body.route.step]
+          : action === 'escalate' && body.recommendedReturn
+            ? stepTitles?.[body.recommendedReturn]
+            : undefined;
+      const change = {
+        kind: action,
+        ...fields,
+        ...(titled ? { stepTitle: titled } : {}),
+      } as AgentNoteEventChange;
+      const decisionEvent = action === 'decide' || action === 'escalate';
       const stored: AgentNoteEvent = {
-        schemaVersion: 1,
+        schemaVersion: decisionEvent ? 2 : 1,
         id: requestId,
         noteId,
         previous: current.state.revision === noteId ? null : current.state.revision,
@@ -637,13 +935,22 @@ export function createFixtureAgentNotesApi(
             : action === 'reopen'
               ? 'open'
               : current.state.storedStatus;
+      const decision = decisionAfter(current, stored, status);
       const target =
         action === 'retarget'
           ? body.targetTaskId
             ? { taskId: body.targetTaskId }
             : {}
-          : current.state.target;
-      const { reopened: _reopened, diverged: _diverged, ...kept } = current.state;
+          : decisionEvent
+            ? {}
+            : current.state.target;
+      const {
+        reopened: _reopened,
+        diverged: _diverged,
+        decision: _decision,
+        fallback: _fallback,
+        ...kept
+      } = current.state;
       const next: AgentNoteEntry = {
         ...current,
         state: {
@@ -653,7 +960,11 @@ export function createFixtureAgentNotesApi(
           target,
           revision: stored.id,
           changedAt: at,
-          ...(action === 'retarget' ? {} : { statusEventId: stored.id }),
+          ...(action === 'retarget' || decisionEvent ? {} : { statusEventId: stored.id }),
+          ...(decision ? { decision } : {}),
+          ...(!decisionEvent && current.state.fallback && action !== 'retarget'
+            ? { fallback: current.state.fallback }
+            : {}),
         },
         events: [...current.events, stored],
       };
@@ -663,6 +974,66 @@ export function createFixtureAgentNotesApi(
         eventId: stored.id,
         kind: 'recorded',
         state: next.state,
+        ...(commit ? { commit } : {}),
+        ...(postActions ? { postActions: [...postActions] } : {}),
+      };
+
+      return Promise.resolve(result);
+    },
+    add: (_specId, { requestId, decision, ...fields }) => {
+      if (refuseChange) {
+        return refused('notes.add');
+      }
+
+      const at = new Date().toISOString();
+      const noteId = `note-${requestId.slice(0, 8)}`;
+      const created: AgentNote = {
+        schemaVersion: 2,
+        id: noteId,
+        kind: fields.kind,
+        title: fields.title,
+        body: fields.body,
+        createdAt: at,
+        source: { kind: 'owner', actorId: 'runtime:trusted-local', trust: 'local' },
+        target: fields.targetTaskId ? { taskId: fields.targetTaskId } : {},
+        refs: fields.refs ?? [],
+      };
+      const escalation: AgentNoteEvent | undefined = decision
+        ? {
+            schemaVersion: 2,
+            id: requestId,
+            noteId,
+            previous: null,
+            at,
+            author: owner,
+            change: { kind: 'escalate', reason: fields.body },
+          }
+        : undefined;
+      const entry: AgentNoteEntry = {
+        note: created,
+        state: {
+          status: 'open',
+          storedStatus: 'open',
+          target: created.target,
+          revision: escalation?.id ?? noteId,
+          changedAt: at,
+          ...(escalation
+            ? {
+                decision: {
+                  phase: 'awaiting-owner',
+                  escalation: { eventId: escalation.id, at, reason: fields.body },
+                  raisedWith: escalation.id,
+                },
+              }
+            : {}),
+        },
+        events: escalation ? [escalation] : [],
+      };
+      entries = [...entries, entry];
+      const result: AddOwnerAgentNoteResult = {
+        noteId,
+        kind: 'recorded',
+        note: entry,
         ...(commit ? { commit } : {}),
         ...(postActions ? { postActions: [...postActions] } : {}),
       };

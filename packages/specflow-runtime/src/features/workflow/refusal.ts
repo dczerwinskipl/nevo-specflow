@@ -22,6 +22,7 @@ import {
   TaskContextInvalidError,
   TaskContextUnresolvedError,
   TasksOpenError,
+  DecisionsOpenError,
   WorkspaceRegistryError,
   type AgentOption,
   type OwnerActor,
@@ -172,6 +173,11 @@ export function workflowFailure(error: unknown): WorkflowFailure | undefined {
   // 409: the Specification completes once its open Tasks are done or cancelled.
   if (error instanceof TasksOpenError) {
     return failure(error.code, error.message, { openTasks: toWire(error.openTasks) });
+  }
+
+  // 409: the Specification completes once its decision requests are decided and carried out.
+  if (error instanceof DecisionsOpenError) {
+    return failure(error.code, error.message, { openDecisions: toWire(error.openDecisions) });
   }
 
   // 409: Agent step execution attribution: the paths the Engine cannot attribute, or the ones declared wrongly.

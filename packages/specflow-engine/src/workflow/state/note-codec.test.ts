@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseAgentNoteEvent } from './note-codec';
+import {
+  parseAgentNote,
+  parseAgentNoteEvent,
+  serializeAgentNote,
+  serializeAgentNoteEvent,
+} from './note-codec';
 
 const NOTE = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
 const EVENT = '00000000-0000-4000-8000-000000000001';
@@ -28,5 +33,62 @@ describe('agent note event files', () => {
     expect(parseAgentNoteEvent(titled, NOTE, EVENT).change).toMatchObject({
       taskTitle: 'Login API',
     });
+  });
+});
+
+describe('decision request files (#328 S2)', () => {
+  const escalate = (version: number) =>
+    [
+      `schemaVersion: ${String(version)}`,
+      `id: ${EVENT}`,
+      `noteId: ${NOTE}`,
+      'previous: null',
+      'at: 2026-12-10T09:00:00.000Z',
+      'author: { kind: owner, actorId: "local:ann", trust: local }',
+      'change: { kind: escalate, reason: Needs a scope change. }',
+      '',
+    ].join('\n');
+
+  it('read a decision event only as schema version 2, and refuse it otherwise', () => {
+    expect(parseAgentNoteEvent(escalate(2), NOTE, EVENT).change.kind).toBe('escalate');
+    // A version-1 file never carries the decision vocabulary: a binary of version 1 refuses it too.
+    expect(() => parseAgentNoteEvent(escalate(1), NOTE, EVENT)).toThrow(
+      expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error,
+    );
+    const ordinary = escalate(2).replace(
+      'change: { kind: escalate, reason: Needs a scope change. }',
+      'change: { kind: reopen, reason: Again. }',
+    );
+    expect(() => parseAgentNoteEvent(ordinary, NOTE, EVENT)).toThrow(
+      expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error,
+    );
+  });
+
+  it('write each file with the version its content needs, and refuse any other', () => {
+    const event = parseAgentNoteEvent(escalate(2), NOTE, EVENT);
+    expect(serializeAgentNoteEvent(event)).toContain('schemaVersion: 2');
+    expect(() => serializeAgentNoteEvent({ ...event, schemaVersion: 1 })).toThrow(
+      expect.objectContaining({ code: 'WORKFLOW_INPUT_INVALID' }) as Error,
+    );
+
+    const note = {
+      schemaVersion: 1 as const,
+      id: NOTE,
+      kind: 'issue' as const,
+      title: 'Export',
+      body: 'Is it in scope?',
+      source: { kind: 'owner' as const, actorId: 'local:ann', trust: 'local' as const },
+      target: {},
+      refs: [],
+      createdAt: '2026-12-10T09:00:00.000Z',
+    };
+    expect(() => serializeAgentNote(note)).toThrow(
+      expect.objectContaining({ code: 'WORKFLOW_INPUT_INVALID' }) as Error,
+    );
+    const stored = serializeAgentNote({ ...note, schemaVersion: 2 });
+    expect(parseAgentNote(stored, NOTE).source).toEqual(note.source);
+    expect(() =>
+      parseAgentNote(stored.replace('schemaVersion: 2', 'schemaVersion: 1'), NOTE),
+    ).toThrow(expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error);
   });
 });

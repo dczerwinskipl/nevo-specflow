@@ -5,6 +5,7 @@ import { assertOwner } from '../../operations/actors';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import {
   planReturn,
+  returnDecisions,
   withReturnCommitted,
   type ReturnToStepInput,
   type ReturnToStepResult,
@@ -113,7 +114,12 @@ function returnInSection(
       );
     }
 
-    const plan = planReturn(workflow, snapshot, request);
+    const plan = planReturn(
+      workflow,
+      snapshot,
+      request,
+      await returnDecisions(workflow, snapshot, request),
+    );
     const claim = journal ? await currentTurnClaim(dependencies, journal) : undefined;
     const at = isoNow(workflow);
     const returnRequest = (state: AgentReturnRequest['state']): AgentReturnRequest => ({

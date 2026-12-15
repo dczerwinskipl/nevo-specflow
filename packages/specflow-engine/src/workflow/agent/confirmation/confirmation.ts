@@ -5,7 +5,7 @@ import type { ContinuationDecision } from '../../continuation/resolve';
 import { assertNoAttemptCommitWait } from '../../attempt-commit-admission';
 import { WorkflowError } from '../../errors';
 import { assertOwner } from '../../operations/actors';
-import type { AdvanceContext } from '../../operations/advance';
+import { completionDecisions, type AdvanceContext } from '../../operations/advance';
 import { confirmsDigestOf, describeConfirms, resultConfirmsOf } from '../../operations/confirms';
 import { completeFinish, recordedContinuation } from '../../operations/finish';
 import { executionTasks, isoNow, loadSubject, ofSubject } from '../../operations/loaded-execution';
@@ -371,10 +371,12 @@ async function planConfirm(
   assertNotDecidedByAnother(record, 'confirm', digest);
   const loaded = loadSubject(workflow.catalogue, snapshot, subject);
   const stepTitle = findStep(loaded.definition, input.step)?.title ?? input.step;
+  const decisions = await completionDecisions(workflow.store, workflow.catalogue, snapshot);
   const context: AdvanceContext = {
     set: new ExecutionWorkingSet(snapshot, workflow.catalogue),
     catalogue: workflow.catalogue,
     at: isoNow(workflow),
+    ...(decisions !== undefined ? { decisions } : {}),
   };
   const decision = decide(loaded.definition, loaded.run, {
     kind: 'confirm',

@@ -116,9 +116,15 @@ attempt changes nothing, and the hold is read from the journal, not from the Tur
   [workflow definitions and gates](../workflow/workflow-definitions-and-gates.md#finish-without-a-result).
   Of the existing definitions (the Engine seeds, `.nevo/definitions`, the demo seed and the test
   fixtures), none has a step with only escalating transitions, so none changes how it finishes.
+- Definition validation is stricter: a work-step transition that escalates without a `result` is
+  refused when the definition loads, so a step whose only transition escalates without a result is
+  now invalid. None of the existing definitions has one.
 - `workflow actions` shows the held suspension with its Confirm digest; `workflow confirm` and
   `workflow reject` decide it. A CLI `workflow stop` is not part of this decision: it is a known
   limitation of this slice, followed up in #377.
+- The Specifications list row does not show **Needs you** for a held suspension: the list reads no
+  agent journals, and showing it would need a journal read per Specification. The Task and the
+  start blockers in its checkout show it. This is a known limitation, followed up in #378.
 
 ## Rejected
 

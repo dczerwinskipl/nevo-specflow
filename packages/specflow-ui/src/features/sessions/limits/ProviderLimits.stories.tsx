@@ -75,7 +75,7 @@ type Story = StoryObj<typeof meta>;
 /** Antigravity: the most used model group per length, named in both places. */
 export const AntigravityNearAndAtLimit: Story = {
   play: async ({ canvas }) => {
-    await canvas.findByText('Gemini Models · 5 h');
+    await expect(await canvas.findByText('Gemini Models')).toBeVisible();
     await expect(canvas.getByText('Gemini Models · 5 godzin')).toBeVisible();
     await expect(canvas.getByText('+2 więcej')).toBeVisible();
   },
@@ -84,7 +84,7 @@ export const AntigravityNearAndAtLimit: Story = {
 /** Claude: the weekly window at 93%, its reset time on the tile and in Context. */
 export const ClaudeNearLimit: Story = { args: { providerId: 'claude' } };
 
-/** A stale reading: one mark on the tile, one per row in Context. */
+/** A stale reading: each affected window is marked on the tile and in Context. */
 export const ClaudeStale: Story = { args: { providerId: 'claude', scenario: 'staleAll' } };
 
 /** Codex's five-hour window past its reset time: only that window is marked. */

@@ -120,13 +120,37 @@ function refusalReason(error: unknown): string | undefined {
   return typeof details?.reason === 'string' ? details.reason : undefined;
 }
 
+/** Where a Session's unsent Composer message is kept in the browser's storage, per signed-in owner. */
+const sessionStorageKey = (owner: string, sessionId: string) =>
+  'nevo:session:' + owner + ':' + sessionId;
+
+/**
+ * Puts a prepared message into a new Session's Composer before it opens (a decision request's
+ * "Carry out in a session"): the owner reviews and sends it. Never replaces a draft already there.
+ */
+export function seedSessionDraft(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined,
+  owner: string,
+  sessionId: string,
+  message: string,
+): void {
+  const key = sessionStorageKey(owner, sessionId) + ':draft';
+  try {
+    if (storage && !storage.getItem(key)) {
+      storage.setItem(key, message);
+    }
+  } catch {
+    /* Browser storage may be unavailable: the Session opens with an empty Composer. */
+  }
+}
+
 export function createSessionFeed(
   api: ManagedSessionsApi,
   sessionId: string,
   owner: string,
   storage?: BrowserStorage,
 ) {
-  const key = 'nevo:session:' + owner + ':' + sessionId;
+  const key = sessionStorageKey(owner, sessionId);
   const read = (suffix: string) => {
     try {
       return storage?.getItem(key + suffix) ?? '';

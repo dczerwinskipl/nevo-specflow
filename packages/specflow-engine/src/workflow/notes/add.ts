@@ -4,12 +4,18 @@ import { findStep } from '@nevo/workflow';
 
 import {
   AddAgentNoteInputSchema,
+  AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION,
+  AGENT_NOTE_OWNER_SCHEMA_VERSION,
+  AGENT_NOTE_REASON_MAX_LENGTH,
   AGENT_NOTE_SCHEMA_VERSION,
   isAgentNoteRefPath,
+  isOwnerNoteSource,
   isSessionNoteSource,
   type AddAgentNoteInput,
   type AgentNote,
   type AgentNoteAttemptSource,
+  type AgentNoteEvent,
+  type AgentNoteEventAuthor,
   type AgentNoteRef,
   type AgentNoteSource,
 } from '@nevo/specflow-contracts/documents';
@@ -18,10 +24,19 @@ import { Value } from 'typebox/value';
 
 import { WorkflowError } from '../errors';
 import { AGENT_NOTES_PER_SPECIFICATION_MAX } from '../limits';
+import { assertDecisionReturn } from '../operations/decision-facts';
 import { isoNow, loadSubject, type WorkflowDependencies } from '../operations/loaded-execution';
-import { agentAttemptBindingOf, type AgentActor, type WorkflowSubject } from '../state/model';
-import type { ExecutionSnapshot } from '../state/store';
-import { noteTasksOf, notHandledBy } from '../state/note-fold';
+import type { PostActionResult } from '../operations/post-actions';
+import {
+  agentAttemptBindingOf,
+  type AgentActor,
+  type OwnerActor,
+  type WorkflowSubject,
+} from '../state/model';
+import { ownOperationIds, type ExecutionSnapshot } from '../state/store';
+import { escalationEventId, noteTasksOf, notHandledBy } from '../state/note-fold';
+
+export { escalationEventId };
 
 /**
  * The Turn that adds a note, from the trusted host's binding (never from the agent's input): a Turn
@@ -44,8 +59,19 @@ export type AgentNoteTurn =
       readonly actor: AgentActor;
     };
 
+/**
+ * The owner in person (#328 S2): the Runtime's authenticated subject, the CLI's local OS user outside
+ * any Turn. The owner adds ordinary notes and decision requests, and changes notes.
+ */
+export interface AgentNoteOwner {
+  readonly kind: 'owner';
+  readonly specId: string;
+  readonly actor: OwnerActor;
+}
+
 export interface AddAgentNoteRequest {
-  readonly turn: AgentNoteTurn;
+  /** Who adds the note: an agent Turn, or the owner. */
+  readonly turn: AgentNoteTurn | AgentNoteOwner;
   /**
    * The note's id, derived by the host from the Turn and the client's request id (the broker's
    * operation id): the same request again is the same note.
@@ -58,6 +84,10 @@ export interface AddAgentNoteResult {
   /** `recorded`: a new note; `replayed`: the same request again, the stored note unchanged. */
   readonly kind: 'recorded' | 'replayed';
   readonly note: AgentNote;
+  /** The note's escalation to the owner, recorded with it (`decision`). */
+  readonly escalation?: AgentNoteEvent;
+  /** The owner's commit of an owner's recorded note (`afterOwnerChange`), where the host runs it. */
+  readonly postActions?: readonly PostActionResult[];
 }
 
 function invalid(message: string): never {
@@ -93,25 +123,54 @@ function normalizedInput(input: AddAgentNoteInput): AddAgentNoteInput {
     return ref;
   });
 
+  if (input.decision !== undefined && input.targetTaskId !== undefined) {
+    invalid(
+      'A decision request is always about the whole Specification; name no Task (--target-task) with --decision.',
+    );
+  }
+
   return {
     kind: input.kind,
     title,
     body,
     ...(input.targetTaskId !== undefined ? { targetTaskId: input.targetTaskId } : {}),
     refs,
+    ...(input.decision !== undefined
+      ? {
+          decision:
+            input.decision.recommendedReturn !== undefined
+              ? { recommendedReturn: input.decision.recommendedReturn }
+              : {},
+        }
+      : {}),
   };
 }
 
-/** Whether a stored note is the one this request adds (its agent's input and its Turn). */
-function sameNote(note: AgentNote, turn: AgentNoteTurn, input: AddAgentNoteInput): boolean {
-  const sameSource = isSessionNoteSource(note.source)
-    ? turn.kind === 'session' && note.source.sessionId === turn.sessionId
-    : turn.kind !== 'session' &&
-      note.source.attemptId === turn.attemptId &&
-      note.source.sessionId === turn.sessionId;
+/** Whether a stored note is the one this request adds (its input, its Turn or owner, its escalation). */
+function sameNote(
+  note: AgentNote,
+  escalation: AgentNoteEvent | undefined,
+  turn: AgentNoteTurn | AgentNoteOwner,
+  input: AddAgentNoteInput,
+): boolean {
+  const source = note.source;
+  const sameSource = isOwnerNoteSource(source)
+    ? turn.kind === 'owner' && source.actorId === turn.actor.details.actorId
+    : isSessionNoteSource(source)
+      ? turn.kind === 'session' && source.sessionId === turn.sessionId
+      : turn.kind !== 'session' &&
+        turn.kind !== 'owner' &&
+        source.attemptId === turn.attemptId &&
+        source.sessionId === turn.sessionId;
+  const sameEscalation =
+    input.decision === undefined
+      ? escalation === undefined
+      : escalation?.change.kind === 'escalate' &&
+        escalation.change.recommendedReturn === input.decision.recommendedReturn;
 
   return (
     sameSource &&
+    sameEscalation &&
     note.kind === input.kind &&
     note.title === input.title &&
     note.body === input.body &&
@@ -178,99 +237,191 @@ export function attemptSource(
  * - `targetTaskId` must name a registered Task that is not cancelled; the input is bounded (title, body, refs) and a
  *   Specification holds at most `AGENT_NOTES_PER_SPECIFICATION_MAX` notes (`WORKFLOW_INPUT_INVALID`).
  * - `source` (step, attempt, attempt id, Session, Task subject; a Session's note: the Session) and
- *   `actor` come from the attempt and the trusted Turn, never from the input.
+ * - `source` (step, attempt, attempt id, Session, Task subject; a Session's note: the Session; the
+ *   owner's: the owner) and `actor` come from the attempt and the trusted Turn, never from the input.
+ * - `decision` (#328 S2): the note is a decision request, recorded with its `escalate` event in the
+ *   same change (the event id derived from the note id); always about the whole Specification
+ *   (`targetTaskId` refused), a recommended checkpoint must be a declared return the run reached
+ *   (`WORKFLOW_RETURN_NOT_ALLOWED`); the owner recommends none.
+ * - The owner's note (schema version 2, no `actor`) is committed by the commit policy and, with
+ *   automatic commits off, the owner's commit right after it (`afterOwnerChange`).
  */
 export function addAgentNote(
   dependencies: WorkflowDependencies,
   request: AddAgentNoteRequest,
 ): Promise<AddAgentNoteResult> {
+  const operation = dependencies.operation ?? ((work) => work());
+
+  return operation(async () => {
+    const { operationIds, ...result } = await dependencies.serialize(() =>
+      recordNote(dependencies, request),
+    );
+    if (result.kind === 'recorded' && request.turn.kind === 'owner') {
+      const postActions = await dependencies.postActions?.afterOwnerChange?.({
+        subject: { kind: 'specification', specId: request.turn.specId },
+        operationIds,
+        phrase: result.escalation !== undefined ? 'add a decision request' : 'add a note',
+      });
+
+      return postActions !== undefined ? { ...result, postActions } : result;
+    }
+
+    return result;
+  });
+}
+
+async function recordNote(
+  dependencies: WorkflowDependencies,
+  request: AddAgentNoteRequest,
+): Promise<AddAgentNoteResult & { readonly operationIds: readonly string[] }> {
   const { turn, noteId } = request;
-  const specId = turn.kind === 'session' ? turn.specId : turn.subject.specId;
+  const specId =
+    turn.kind === 'session' || turn.kind === 'owner' ? turn.specId : turn.subject.specId;
+  const input = normalizedInput(request.input);
+  if (turn.kind === 'owner' && input.decision?.recommendedReturn !== undefined) {
+    invalid(
+      'The owner recommends no checkpoint for a decision request; decide on it with a return instead.',
+    );
+  }
 
-  return dependencies.serialize(async () => {
-    const input = normalizedInput(request.input);
-    const { notes, events } = await dependencies.store.readNotes(specId);
-    const existing = notes.find((note) => note.id === noteId);
-    if (existing !== undefined) {
-      if (sameNote(existing, turn, input)) {
-        // Reads overlay a pending journal: a note whose change stopped before its files or its
-        // commit record were in place is finished here, as the next change would (once, same id).
-        if (await dependencies.holds.pendingExecutionChange(specId)) {
-          await dependencies.store.apply(specId, {});
-        }
-
-        return { kind: 'replayed', note: existing };
+  const escalationId = escalationEventId(noteId);
+  const { notes, events } = await dependencies.store.readNotes(specId);
+  const existing = notes.find((note) => note.id === noteId);
+  if (existing !== undefined) {
+    const escalation = events.find((event) => event.id === escalationId && event.noteId === noteId);
+    if (sameNote(existing, escalation, turn, input)) {
+      // Reads overlay a pending journal: a note whose change stopped before its files or its
+      // commit record were in place is finished here, as the next change would (once, same id).
+      if (await dependencies.holds.pendingExecutionChange(specId)) {
+        await dependencies.store.apply(specId, {});
       }
 
-      throw new WorkflowError(
-        'WORKFLOW_NOTE_EXISTS',
-        `An agent note "${noteId}" exists already with other content; send the new note as another request.`,
-      );
+      return {
+        kind: 'replayed',
+        note: existing,
+        ...(escalation !== undefined ? { escalation } : {}),
+        operationIds: [],
+      };
     }
 
-    // An id is one operation's: a change of a note took it already.
-    if (events.some((event) => event.id === noteId)) {
-      throw new WorkflowError(
-        'WORKFLOW_NOTE_EXISTS',
-        `The id "${noteId}" names a change of an agent note already; send the new note as another request.`,
-      );
-    }
+    throw new WorkflowError(
+      'WORKFLOW_NOTE_EXISTS',
+      `An agent note "${noteId}" exists already with other content; send the new note as another request.`,
+    );
+  }
 
-    const snapshot = await dependencies.store.read(specId);
-    if (snapshot.specification?.value.run.position.state === 'terminal') {
-      throw new WorkflowError(
-        'WORKFLOW_SPECIFICATION_ENDED',
-        `The workflow of the Specification "${specId}" ended; it takes no agent notes.`,
-      );
-    }
+  // An id is one operation's: a change of a note took it already.
+  if (events.some((event) => event.id === noteId || event.id === escalationId)) {
+    throw new WorkflowError(
+      'WORKFLOW_NOTE_EXISTS',
+      `The id "${noteId}" names a change of an agent note already; send the new note as another request.`,
+    );
+  }
 
-    const source: AgentNoteSource =
-      turn.kind === 'session'
+  const snapshot = await dependencies.store.read(specId);
+  if (snapshot.specification?.value.run.position.state === 'terminal') {
+    throw new WorkflowError(
+      'WORKFLOW_SPECIFICATION_ENDED',
+      `The workflow of the Specification "${specId}" ended; it takes no agent notes.`,
+    );
+  }
+
+  const source: AgentNoteSource =
+    turn.kind === 'owner'
+      ? { kind: 'owner', actorId: turn.actor.details.actorId, trust: turn.actor.details.trust }
+      : turn.kind === 'session'
         ? { kind: 'session', sessionId: turn.sessionId }
         : attemptSource(dependencies, snapshot, turn);
 
-    if (input.targetTaskId !== undefined) {
-      const why = notHandledBy(noteTasksOf(snapshot).get(input.targetTaskId));
-      if (why !== undefined) {
-        // As for a retarget: a cancelled or finished Task takes no new work, so a note about it
-        // would reach nobody (it would read as about the whole Specification at once).
-        invalid(
-          `Task "${input.targetTaskId}" ${why}, so no agent of it will handle the note; name a Task that will still handle it, or none for the whole Specification.`,
-        );
-      }
-    }
-
-    if (notes.length >= AGENT_NOTES_PER_SPECIFICATION_MAX) {
+  if (input.targetTaskId !== undefined) {
+    const why = notHandledBy(noteTasksOf(snapshot).get(input.targetTaskId));
+    if (why !== undefined) {
+      // As for a retarget: a cancelled or finished Task takes no new work, so a note about it
+      // would reach nobody (it would read as about the whole Specification at once).
       invalid(
-        `A Specification holds at most ${String(AGENT_NOTES_PER_SPECIFICATION_MAX)} agent notes.`,
+        `Task "${input.targetTaskId}" ${why}, so no agent of it will handle the note; name a Task that will still handle it, or none for the whole Specification.`,
       );
     }
+  }
 
-    const { details } = turn.actor;
-    const note: AgentNote = {
-      schemaVersion: AGENT_NOTE_SCHEMA_VERSION,
-      id: noteId,
-      kind: input.kind,
-      title: input.title,
-      body: input.body,
-      source,
-      target: input.targetTaskId !== undefined ? { taskId: input.targetTaskId } : {},
-      refs: [...(input.refs ?? [])],
-      createdAt: isoNow(dependencies),
-      actor: {
-        ...(details.archetype !== undefined ? { archetype: details.archetype } : {}),
-        provider: details.provider,
-        ...(details.model !== undefined ? { model: details.model } : {}),
-      },
-    };
-    await dependencies.store.apply(specId, {
-      summary: isSessionNoteSource(source)
-        ? 'add an agent note from a Session'
-        : `add an agent note from ${source.step} (attempt ${String(source.attempt)})`,
-      notes: [note],
-      operationId: noteId,
-    });
+  const recommended = input.decision?.recommendedReturn;
+  const recommendedTitle =
+    recommended !== undefined
+      ? assertDecisionReturn(dependencies.catalogue, snapshot, recommended).slice(0, 200)
+      : undefined;
 
-    return { kind: 'recorded', note };
+  if (notes.length >= AGENT_NOTES_PER_SPECIFICATION_MAX) {
+    invalid(
+      `A Specification holds at most ${String(AGENT_NOTES_PER_SPECIFICATION_MAX)} agent notes.`,
+    );
+  }
+
+  const at = isoNow(dependencies);
+  const actor =
+    turn.kind === 'owner'
+      ? undefined
+      : {
+          ...(turn.actor.details.archetype !== undefined
+            ? { archetype: turn.actor.details.archetype }
+            : {}),
+          provider: turn.actor.details.provider,
+          ...(turn.actor.details.model !== undefined ? { model: turn.actor.details.model } : {}),
+        };
+  const note: AgentNote = {
+    schemaVersion:
+      turn.kind === 'owner' ? AGENT_NOTE_OWNER_SCHEMA_VERSION : AGENT_NOTE_SCHEMA_VERSION,
+    id: noteId,
+    kind: input.kind,
+    title: input.title,
+    body: input.body,
+    source,
+    target: input.targetTaskId !== undefined ? { taskId: input.targetTaskId } : {},
+    refs: [...(input.refs ?? [])],
+    createdAt: at,
+    ...(actor !== undefined ? { actor } : {}),
+  };
+  const author: AgentNoteEventAuthor = isOwnerNoteSource(source)
+    ? source
+    : isSessionNoteSource(source)
+      ? source
+      : { kind: 'attempt', ...source };
+  const escalation: AgentNoteEvent | undefined =
+    input.decision !== undefined
+      ? {
+          schemaVersion: AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION,
+          id: escalationId,
+          noteId,
+          previous: null,
+          at,
+          author,
+          ...(actor !== undefined ? { actor } : {}),
+          change: {
+            kind: 'escalate',
+            // What is to be decided: the note's body says it; a body too long for a reason, its title.
+            reason: input.body.length <= AGENT_NOTE_REASON_MAX_LENGTH ? input.body : input.title,
+            ...(recommended !== undefined ? { recommendedReturn: recommended } : {}),
+            ...(recommendedTitle !== undefined && recommendedTitle.length > 0
+              ? { stepTitle: recommendedTitle }
+              : {}),
+          },
+        }
+      : undefined;
+  const what = escalation !== undefined ? 'a decision request' : 'an agent note';
+  const applied = await dependencies.store.apply(specId, {
+    summary: isOwnerNoteSource(source)
+      ? `add ${escalation !== undefined ? 'a decision request' : 'a note'}`
+      : isSessionNoteSource(source)
+        ? `add ${what} from a Session`
+        : `add ${what} from ${source.step} (attempt ${String(source.attempt)})`,
+    notes: [note],
+    ...(escalation !== undefined ? { noteEvents: [escalation] } : {}),
+    operationId: noteId,
   });
+
+  return {
+    kind: 'recorded',
+    note,
+    ...(escalation !== undefined ? { escalation } : {}),
+    operationIds: ownOperationIds(applied),
+  };
 }

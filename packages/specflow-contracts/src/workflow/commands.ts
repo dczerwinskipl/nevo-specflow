@@ -17,6 +17,7 @@ import {
   SessionSelectionSchema,
   GateStatusSchema,
   OpenTaskSchema,
+  OpenDecisionSchema,
   WorkflowActorSchema,
   WorkflowAttemptRefSchema,
   WorkflowRunPositionSchema,
@@ -212,6 +213,11 @@ export const WorkflowContinuationSchema = Type.Union([
       Type.Literal('on-hold'),
       /** An agent's result waits for the owner's Confirm or Reject (D17). */
       Type.Literal('awaiting-confirmation'),
+      /**
+       * Every Task is closed, but the wait step would complete the Specification while decision
+       * requests are open (#328 S2): it stays on the wait step until they are settled.
+       */
+      Type.Literal('decisions-open'),
     ]),
   }),
   Type.Object({
@@ -503,6 +509,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_EXIT_BLOCKED',
   'WORKFLOW_GATE_UNSATISFIED',
   'WORKFLOW_TASKS_OPEN',
+  /** A Specification cannot complete while decision requests are open (#328 S2): `openDecisions`. */
+  'WORKFLOW_DECISIONS_OPEN',
   'WORKFLOW_OWNER_DECISION_REQUIRED',
   /**
    * What the owner's Confirm of an agent's result would apply (the drafts it approves, their content,
@@ -652,7 +660,8 @@ export type WorkflowAttribution = Static<typeof WorkflowAttributionSchema>;
  * A refused workflow command. `code` is the stable value clients branch on (`error` repeats it);
  * `message` is display-only text and may change. `details.blockers` lists what holds a Specification
  * (`WORKFLOW_EXIT_BLOCKED`), `details.openTasks` the Tasks a completion waits for
- * (`WORKFLOW_TASKS_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
+ * (`WORKFLOW_TASKS_OPEN`), `details.openDecisions` the decision requests it waits for
+ * (`WORKFLOW_DECISIONS_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
  * (`WORKFLOW_SPECIFICATION_BUSY`).
  */
 export const WorkflowErrorSchema = Type.Object(
@@ -728,6 +737,11 @@ export const WorkflowErrorSchema = Type.Object(
          * Tasks are open; every open Task and why it is open, in id order.
          */
         openTasks: Type.Optional(Type.Array(OpenTaskSchema)),
+        /**
+         * `WORKFLOW_DECISIONS_OPEN`: a Specification transition to `terminal completed` refused
+         * while decision requests are open; every one of them (waiting for the owner first).
+         */
+        openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
         /** An agent step execution attribution refusal: the paths it names ({@link WorkflowAttributionSchema}). */
         attribution: Type.Optional(WorkflowAttributionSchema),
         /** `WORKFLOW_AGENT_UNAVAILABLE`: why an agent cannot do the step now. */

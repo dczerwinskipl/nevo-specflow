@@ -16,6 +16,7 @@ import {
   materializeTasks,
   type TaskDecision,
   type TaskProposal,
+  taskDecisionRefusal,
 } from '../tasks/tasks';
 import { requiresOwnerConfirmation } from '../definitions/effect-authority';
 import { finishResultOf } from '../definitions/finish-result';
@@ -50,6 +51,7 @@ import {
   type LoadedSubject,
   type WorkflowDependencies,
 } from './loaded-execution';
+import { assertNoHeldSuspensionOfTasks } from './held-suspension';
 import { NO_POST_ACTIONS, type PostActionResult } from './post-actions';
 import { ExecutionWorkingSet } from './working-set';
 
@@ -459,6 +461,17 @@ export async function completeFinish(
   // The drafts as the finish's own Task list leaves them, before its decisions and effects (an
   // effect that approves drafts does not exempt them from a `drafts` gate).
   const drafted = step.annotations.produces === 'tasks' ? context.set.tasks() : [];
+  await assertNoHeldSuspensionOfTasks(
+    dependencies.holds,
+    subject.specId,
+    completion.taskDecisions.filter((entry) => {
+      const decided = context.set.tasks().find((task) => task.taskId === entry.taskId);
+
+      return (
+        decided !== undefined && taskDecisionRefusal(decided, entry.status) === 'active-attempt'
+      );
+    }),
+  );
   for (const task of applyTaskDecisions(
     context.set.tasks(),
     completion.taskDecisions,

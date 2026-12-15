@@ -475,7 +475,9 @@ export async function rejectHeldSuspension(
         mismatch(
           suspension.state === 'rejected'
             ? `The suspension of ${named(input)} was rejected already; the agent continues the step.`
-            : `The suspension of ${named(input)} was confirmed; it can no longer be rejected.`,
+            : suspension.state === 'taken-over'
+              ? `The attempt ${named(input)} was taken over; its suspension ended without a decision.`
+              : `The suspension of ${named(input)} was confirmed; it can no longer be rejected.`,
         );
       }
 

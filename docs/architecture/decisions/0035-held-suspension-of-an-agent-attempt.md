@@ -55,10 +55,12 @@ commit's paths. The Specification's other workflow writes are not refused
 **Checkout-wide while held.** No new attempt (owner or agent, any subject) starts in the checkout,
 Run with agent and Close wait, and the projection says so before the click (`held-suspension`).
 The held attempt's Continue and Return and its Specification's abandon are refused
-`WORKFLOW_SUSPENSION_HELD`, naming the attempt and the actions available. Task cancel and hold are
-refused already while an attempt is active. Take over stays available and is no disposition of the
-work: the proposal ends refused, nothing is committed, and the owner's attempt takes the files as
-any take-over does.
+`WORKFLOW_SUSPENSION_HELD`, naming the attempt and the actions available. A Task cancel or hold, by the owner or by a Specification step's Task decisions, is refused
+`WORKFLOW_SUSPENSION_HELD` too, naming Confirm, Reject and Take over (finishing or returning the
+step, as the refusal says for any other active attempt, is not possible while it is held). Take over
+stays available and is no disposition of the work: the proposal ends refused, the suspension is kept
+as `taken-over` (the history still says it was proposed), nothing is committed, and the owner's
+attempt takes the files as any take-over does.
 
 **Confirm** names the digest of what the owner was shown (the attempt, the transition and the
 judged work, `confirmsDigest`; else `WORKFLOW_CONFIRMATION_CHANGED`) and re-verifies the work: every

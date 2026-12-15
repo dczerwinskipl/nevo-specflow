@@ -40,3 +40,31 @@ export async function assertNoHeldSuspension(
     throw suspensionHeld(wait, what);
   }
 }
+
+/**
+ * Refuses (`WORKFLOW_SUSPENSION_HELD`) a status decision on a Task whose active attempt holds a
+ * suspension for the owner (hold or cancel, by the owner or a Specification step's Task decisions):
+ * finishing or returning the step, as the usual refusal says, is impossible while it is held, so
+ * the refusal names Confirm, Reject and Take over instead. Reads the holds only for a decision the
+ * active attempt refuses anyway (`blocked`).
+ */
+export async function assertNoHeldSuspensionOfTasks(
+  holds: Pick<ExecutionHolds, 'heldSuspensions'> | undefined,
+  specId: string,
+  blocked: readonly { readonly taskId: string; readonly status: string }[],
+): Promise<void> {
+  if (blocked.length === 0) {
+    return;
+  }
+
+  const held = (await holds?.heldSuspensions?.(specId)) ?? [];
+  for (const decision of blocked) {
+    const wait = held.find(
+      (entry) =>
+        entry.wait.subject.specId === specId && entry.wait.subject.taskId === decision.taskId,
+    )?.wait;
+    if (wait !== undefined) {
+      throw suspensionHeld(wait, `the Task "${decision.taskId}" cannot go ${decision.status}`);
+    }
+  }
+}

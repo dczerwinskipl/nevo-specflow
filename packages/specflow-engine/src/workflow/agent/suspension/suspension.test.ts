@@ -21,6 +21,7 @@ import {
   work,
 } from '../../operations/operations.test-support';
 import { startTaskExecution } from '../../operations/start';
+import { setTaskStatus } from '../../operations/task-status';
 import type { AgentActor } from '../../state/model';
 import { heldSuspensionsOf, specificationWaitOf } from '../../attempt-commit-admission';
 import { confirmAgentResult, rejectAgentResult } from '../confirmation/confirmation';
@@ -197,6 +198,15 @@ async function holdsOf(fixture: Fixture) {
   return holds;
 }
 
+/** The workflow dependencies with the held suspensions read from the attempt journals. */
+const withHeldSuspensions = (fixture: Fixture) => ({
+  ...fixture.dependencies.workflow,
+  holds: {
+    ...fixture.workflow.holds,
+    heldSuspensions: async () => heldSuspensionsOf(await holdsOf(fixture)),
+  },
+});
+
 describe('a suspension with uncommitted work (#328 S3a)', () => {
   it('is held inside the open attempt: nothing published or committed, its paths held', async () => {
     const fixture = await suspendedTurn();
@@ -261,6 +271,21 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
     await expect(confirm(fixture, REQUEST, 'f'.repeat(64))).rejects.toMatchObject({
       code: 'WORKFLOW_CONFIRMATION_CHANGED',
     });
+    // Cancel or hold of the Task: finishing or returning the step is impossible while it is held,
+    // so the refusal names what is possible.
+    for (const status of ['cancelled', 'on-hold'] as const) {
+      const refused = setTaskStatus(withHeldSuspensions(fixture), {
+        specId: SPEC,
+        taskId: 'api',
+        status,
+        reason: 'Not now.',
+        actor: owner,
+      });
+      await expect(refused).rejects.toMatchObject({ code: 'WORKFLOW_SUSPENSION_HELD' });
+      await expect(refused).rejects.toThrow(
+        /Confirm the suspension.*reject it.*take the attempt over/u,
+      );
+    }
 
     await takeOverAgentAttempt(fixture.dependencies, {
       subject: API,
@@ -268,8 +293,10 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
       attempt: 1,
       actor: owner,
     });
-    expect(journalOf(fixture)?.suspension).toBeUndefined();
+    // Ended, not dropped: the history still says the agent proposed it before the take-over.
+    expect(journalOf(fixture)?.suspension?.state).toBe('taken-over');
     expect(journalOf(fixture)?.proposal?.state).toBe('refused');
+    expect(parseAgentAttemptJournal(journalOf(fixture), ATTEMPT_ID)).toEqual(journalOf(fixture));
     expect(fixture.state.postActionRuns).toEqual([]);
     expect((await holdsOf(fixture)).holds).toEqual([]);
   });

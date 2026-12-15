@@ -92,10 +92,12 @@ export function withHeldSuspensionTakenOver(journal: AgentAttemptJournal): Agent
     return journal;
   }
 
-  const { suspension: _held, ...rest } = journal;
+  const { suspension, ...rest } = journal;
 
   return {
     ...rest,
+    // Kept, ended: the history still says the agent proposed it before the owner took over.
+    ...(suspension ? { suspension: { ...suspension, state: 'taken-over' as const } } : {}),
     proposal: {
       ...journal.proposal,
       state: 'refused',

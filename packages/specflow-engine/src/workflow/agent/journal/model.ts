@@ -369,10 +369,12 @@ export interface AgentTakeOver {
  * - `confirming`: the owner's Confirm is being applied (recorded before its publication, so a crash
  *   between the publication and the journal completes the same Confirm, never a second one);
  * - `confirmed`: published; the attempt's commit (work in progress) is its post action;
- * - `rejected`: the owner rejected it; the proposal is `refused` and the attempt continues.
+ * - `rejected`: the owner rejected it; the proposal is `refused` and the attempt continues;
+ * - `taken-over`: the owner took the attempt over while it was held (the journal's `takeOver`); the
+ *   proposal is `refused`, nothing was committed. Kept so the history still says it was proposed.
  */
 export interface AgentSuspension {
-  readonly state: 'held' | 'confirming' | 'confirmed' | 'rejected';
+  readonly state: 'held' | 'confirming' | 'confirmed' | 'rejected' | 'taken-over';
   /** The step's title when it was held (what the hold and the commit word it with). */
   readonly stepTitle: string;
   readonly heldAt: string;
@@ -595,6 +597,7 @@ const JournalSchema = Type.Object(
             Type.Literal('confirming'),
             Type.Literal('confirmed'),
             Type.Literal('rejected'),
+            Type.Literal('taken-over'),
           ]),
           stepTitle: text(1000),
           heldAt: timestamp,
@@ -834,8 +837,10 @@ export function parseAgentAttemptJournal(value: unknown, operationId: string): A
     (proposal?.state === 'held') !== holding ||
     (proposal?.state === 'held' && proposal.judged === undefined) ||
     (suspension?.state === 'confirmed' && proposal?.state !== 'finalized') ||
-    (suspension?.state === 'held') !==
+    (suspension?.state === 'held' || suspension?.state === 'taken-over') !==
       (suspension !== undefined && suspension.decision === undefined) ||
+    (suspension?.state === 'taken-over' &&
+      (journal.takeOver === undefined || proposal?.state !== 'refused')) ||
     (suspension?.decision !== undefined && suspension.decision.actor.class !== 'human') ||
     (holding && (journal.takeOver !== undefined || journal.postActions !== undefined))
   ) {

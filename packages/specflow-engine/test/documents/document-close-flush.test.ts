@@ -125,6 +125,7 @@ describe('Close flushes document commits first', () => {
       details: {
         cause: 'commit-failed',
         operations: [{ operationId: id, kind: 'document-change', specId: project.specId }],
+        operationCount: 1,
       },
     });
     expect((await stageOf(project, id))?.stage).toBe('commit-failed');

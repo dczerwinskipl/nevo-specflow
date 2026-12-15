@@ -128,7 +128,8 @@ does; its status reports `recover` unavailable with reason `operator-takeover`. 
 CLI only. `abandon`, like auto-commit off, ends `uncommitted`: the paths are in the ledger (ADR 0018).
 
 A Close refused for `commit-failed` names the operations that hold the checkout (`details.operations`: `operationId`,
-`kind` `document-change` or `manual-commit`, `specId`, at most 25): the checkout is shared, so they may belong to
+`kind` `document-change` or `manual-commit`, `specId`, `title`; manual commits first, at most 25, the total in
+`operationCount`): the checkout is shared, so they may belong to
 another Specification.
 
 ### Durable queue storage

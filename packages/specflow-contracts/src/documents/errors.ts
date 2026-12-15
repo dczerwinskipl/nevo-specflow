@@ -181,6 +181,8 @@ export const HoldOperationSchema = Type.Object(
     operationId: IdSchema,
     kind: closedUnion(HOLD_OPERATION_KINDS),
     specId: Type.Optional(SpecIdSchema),
+    /** The Specification's title, when it can be read. */
+    title: Type.Optional(Type.String()),
   },
   { additionalProperties: false },
 );
@@ -216,10 +218,12 @@ export const DocumentErrorDetailsSchema = Type.Object(
     uncommitted: Type.Optional(UncommittedHoldDetailsSchema),
     /**
      * `DOCUMENT_COMMITS_PENDING` (`commit-pending`, `commit-failed`): the operations that hold the
-     * checkout (at most 25). The checkout is shared, so they may belong to another
-     * Specification or be a manual commit.
+     * checkout (at most 25, manual commits first). The checkout is shared, so they may belong to
+     * another Specification or be a manual commit.
      */
     operations: Type.Optional(Type.Array(HoldOperationSchema, { maxItems: HOLD_OPERATIONS_MAX })),
+    /** `DOCUMENT_COMMITS_PENDING`: how many operations hold the checkout (`operations` names at most 25). */
+    operationCount: Type.Optional(Type.Integer({ minimum: 0 })),
   },
   { additionalProperties: false },
 );

@@ -66,9 +66,14 @@ export function createProjectDocumentsApi(
     operateDocument: (specId, input: DocumentOperationInput) =>
       http.post<DocumentOperationResult>(`${specPath(specId)}/document-operations`, input),
     commits: {
-      operations: async (signal) => {
+      failedOperations: async (specId, signal) => {
+        const query = new URLSearchParams({
+          specId,
+          status: 'failed,recovery-required',
+          limit: '50',
+        });
         const list = decodeOperationList(
-          await http.get<unknown>(DOCUMENT_OPERATIONS_PATH, { signal }),
+          await http.get<unknown>(`${DOCUMENT_OPERATIONS_PATH}?${query.toString()}`, { signal }),
         );
         if (!list) {
           throw new Error('The document operation list has an unexpected shape.');

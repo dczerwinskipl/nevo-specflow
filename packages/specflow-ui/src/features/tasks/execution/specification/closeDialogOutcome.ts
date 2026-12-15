@@ -46,6 +46,8 @@ export type CloseDialogOutcome =
       readonly reasonKey: CloseRefusalKey;
       /** Failed document commits: the operations that hold the checkout, each led to its fix. */
       readonly operations?: readonly HoldOperation[];
+      /** How many operations hold the checkout; more than `operations` names: "and N more". */
+      readonly operationCount?: number;
     }
   | {
       readonly kind: 'needs-attention';
@@ -149,7 +151,14 @@ function refused(
   return {
     kind,
     reasonKey,
-    ...(operations !== undefined && operations.length > 0 ? { operations } : {}),
+    ...(operations !== undefined && operations.length > 0
+      ? {
+          operations,
+          ...(refusal.holdOperationCount !== undefined
+            ? { operationCount: refusal.holdOperationCount }
+            : {}),
+        }
+      : {}),
   };
 }
 

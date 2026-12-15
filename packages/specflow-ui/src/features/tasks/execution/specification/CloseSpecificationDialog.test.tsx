@@ -202,21 +202,6 @@ describe('agent work whose commit failed', () => {
     expect(closePreview).toHaveBeenCalledTimes(2);
   });
 
-  it('leads to Documents for a failed document commit when the refusal names no operations', async () => {
-    const onOpenDocuments = vi.fn();
-    const failed = refusal('DOCUMENT_COMMITS_PENDING', 409, { cause: 'commit-failed' });
-    const dialog = renderDialog({
-      closePreview: vi.fn(() => Promise.reject(failed)),
-      onOpenDocuments,
-    });
-
-    expect(
-      await within(dialog).findByText(/Document commits of this checkout failed or need recovery/),
-    ).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Open Documents' }));
-    expect(onOpenDocuments).toHaveBeenCalledWith(SPEC);
-  });
-
   it('leads every failed commit to where it is resolved: Documents, another one’s, or the CLI', async () => {
     const OTHER = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
     const MANUAL = '3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f';
@@ -225,10 +210,11 @@ describe('agent work whose commit failed', () => {
       cause: 'commit-failed',
       operations: [
         { operationId: 'op-1', kind: 'document-change', specId: SPEC },
-        { operationId: 'op-2', kind: 'document-change', specId: OTHER },
+        { operationId: 'op-2', kind: 'document-change', specId: OTHER, title: 'Passkeys spike' },
         { operationId: 'op-3', kind: 'document-change', specId: SPEC },
         { operationId: MANUAL, kind: 'manual-commit' },
       ],
+      operationCount: 6,
     });
     const dialog = renderDialog({
       closePreview: vi.fn(() => Promise.reject(failed)),
@@ -237,10 +223,13 @@ describe('agent work whose commit failed', () => {
 
     const list = await within(dialog).findByRole('list', { name: 'Failed document commits' });
     const rows = within(list).getAllByRole('listitem');
+    // A refusal the check made, not a check that failed.
+    expect(within(dialog).getByText('SSO sign-in cannot close yet')).toBeTruthy();
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringMatching(/^2 changes of this specification/),
-      expect.stringMatching(/^1 change of another specification \(1c2d3e4f\)/),
+      expect.stringMatching(/^1 change of Passkeys spike in the same checkout/),
       expect.stringContaining(`nevo-specflow specs documents recover ${MANUAL} --resume`),
+      'and 2 more',
     ]);
     fireEvent.click(within(rows[0]!).getByRole('button', { name: 'Open Documents' }));
     expect(onOpenDocuments).toHaveBeenLastCalledWith(SPEC);

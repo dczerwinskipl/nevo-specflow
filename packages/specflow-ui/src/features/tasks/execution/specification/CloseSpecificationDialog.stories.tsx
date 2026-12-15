@@ -93,11 +93,12 @@ export const DocumentCommitFailed: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
     await expect(await dialog.findByRole('alert')).toHaveTextContent(
-      'Resolve each one where it is listed',
+      'Single sign-on cannot close yet',
     );
     // This Specification's changes, another one's, and a manual commit with its CLI command.
     const list = within(await dialog.findByRole('list', { name: 'Failed document commits' }));
-    await expect(list.getAllByRole('listitem')).toHaveLength(3);
+    await expect(list.getAllByRole('listitem')).toHaveLength(4);
+    await expect(list.getByText('and 2 more')).toBeVisible();
     await expect(list.getByRole('button', { name: 'Open Documents' })).toBeVisible();
     await expect(list.getByRole('button', { name: 'Open its Documents' })).toBeVisible();
     await expect(list.getByRole('button', { name: 'Copy command' })).toBeVisible();

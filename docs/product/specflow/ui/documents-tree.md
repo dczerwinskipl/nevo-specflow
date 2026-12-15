@@ -256,10 +256,13 @@ the same region, after the Close-refusing issues Alert, and resolved here. The C
 operations that refuse it and leads this Specification's to here with **Open Documents** (see
 [Close: failed document commits](#close-failed-document-commits)).
 
-- Source: the operation list (`GET /api/specs/document-operations`): every `document-change` row of
-  this Specification whose `status` is `failed` or `recovery-required`, so an operation the tree marks
-  no document for (a delete, a rename) is listed too. The tree's `commits.failed` only says whether the
-  list is read; its per-document commit markers give each operation's documents and failure reason.
+- Source: the operation list filtered on the server to this Specification
+  (`GET /api/specs/document-operations?specId=…&status=failed,recovery-required&limit=50`): its
+  `document-change` rows, so an operation the tree marks no document for (a delete, a rename) is listed
+  too. The tree's `commits.failed` says whether the list is read; its per-document commit markers give
+  each operation's documents and failure reason. When the list is `truncated`, or the tree counts more
+  failed operations than it names, an Alert says that not every failed commit is listed and names
+  `nevo-specflow specs documents status`.
   Operations of one commit batch (`batchMembers` of the operation status) are one Alert. What can be
   done is the operation status (`GET .../document-operations/{operationId}`, read again whenever the
   tree revision changes): its `actions`, which the Runtime reports as unavailable with reason
@@ -267,8 +270,9 @@ operations that refuse it and leads this Specification's to here with **Open Doc
   not listed here: it is recovered with the CLI only.
 - One attention Alert per commit: **A document commit failed** (or **… needs recovery** with
   `recoveryRequired`), the saved documents it covers (or, when the tree marks none, that the change
-  deleted, moved or renamed them), the failure reason as a code, and what the actions do. Its actions
-  sit in the Alert's action slot:
+  deleted, moved or renamed them), the failure reason as a code, and what the actions do; to a caller
+  who may run none of them, that someone who may manage the Specification can. Its actions sit in the
+  Alert's action slot:
   - one leading button chosen by the state: **Retry commit** for a failed commit, **Resume commit**
     (`recover` `resume`) for one that needs recovery; never Abandon, never an unavailable action;
   - the state's other actions in the shared `⋯` menu, without a heading: icons on the left, a
@@ -278,7 +282,7 @@ operations that refuse it and leads this Specification's to here with **Open Doc
     (`MenuItem` `description`; "Needs permission to manage this specification" for `not-permitted`);
     there is no button then. An unavailable action without a reason is left out.
 - An interrupted write (`recover` unavailable with reason `operator-takeover`): **A document write was
-  interrupted**, no actions, and what resolves it: saving the document again, or the operator's
+  interrupted**, no actions, and what resolves it: making the change again, or the operator's
   `nevo-specflow specs documents recover --confirmed-stopped` after stopping every SpecFlow process.
 - **Abandon commit…** opens a destructive confirmation (AlertDialog) that states before anything runs:
   the files stay saved exactly as they are and are no longer committed by SpecFlow (listed); how many
@@ -287,26 +291,26 @@ operations that refuse it and leads this Specification's to here with **Open Doc
 - After an action the tree and the Specification's actions are read again; a refusal is shown under
   the Alert by its code, never the server text: `DOCUMENT_RECOVERY_REQUIRED` by its `details.cause`
   (`recovery-unresolved`: the repository does not show whether the commit was made; any other, for
-  example `journal-corrupt`: SpecFlow cannot use the operation's record, with the `specs documents
-status` command), a moved operation, no permission, busy.
+  example `journal-corrupt`: SpecFlow cannot use the operation's record, with the
+  `specs documents status` command), a moved operation, no permission, busy.
 - When the operation list cannot be read, one Alert says so with **Read again**.
 
 #### Close: failed document commits
 
 The checkout is shared, so the `commit-failed` hold of a Close covers every failed document commit of
 the checkout and every manual commit that needs recovery. The refusal names them
-(`details.operations`: `operationId`, `kind`, `specId`), and the Close dialog lists them under its
-reason, each led to where it is resolved:
+(`details.operations`: `operationId`, `kind`, `specId`, `title`; manual commits first, at most 25, with
+the total in `details.operationCount`). The Close dialog titles the refusal "… cannot close yet" (the
+check ran and refused) and lists them under its reason, each led to where it is resolved, then "and N
+more" for the ones not named:
 
 - this Specification's changes (counted): **Open Documents**;
-- another Specification's changes (counted, per Specification, its short id): **Open its Documents**,
+- another Specification's changes (counted, per Specification, its title, else its short id): **Open
+  its Documents**,
   that Specification's Documents;
 - a manual commit: the command that recovers it,
   `nevo-specflow specs documents recover <operationId> --resume` (or `--adopt`, `--abandon`), with
   **Copy command**. Manual commits are recovered with the CLI only.
-
-A Runtime that does not name the operations gets the reason with **Open Documents** for this
-Specification.
 
 ### 3.6 New document, Assign type, Remove registration
 

@@ -125,23 +125,19 @@ const COMMIT_OPERATION = '5f0c7a8e-3b2d-4c1e-9a6f-2d8b7e4c1a90';
 /** The other operation of the commit batch: it covers the same documents, the tree marks the first. */
 const COMMIT_MEMBER = '0b8c2d4e-6f1a-4b3c-8d5e-7f9a1b2c3d4e';
 
-/** The operation list of the checkout: the batch's two operations, and another Specification's. */
+/** This Specification's failed operations (the list filtered by `specId`): the batch's two. */
 function commitOperations(scenario: CommitScenario): OperationList {
   const status = scenario === 'commit-recovery' ? 'recovery-required' : 'failed';
-  const row = (operationId: string, specId = SPEC) => ({
+  const row = (operationId: string) => ({
     operationId,
     kind: 'document-change',
     status,
-    subject: { specId, slug: specId },
+    subject: { specId: SPEC, slug: SPEC },
     action: 'save-all',
     documentCount: 1,
     updatedAt: '2026-12-15T09:12:00.000Z',
   });
-  const items = [
-    row(COMMIT_OPERATION),
-    row(COMMIT_MEMBER),
-    row('7c9d0e1f-2a3b-4c5d-8e6f-9a0b1c2d3e4f', 'passkeys-spike'),
-  ];
+  const items = [row(COMMIT_OPERATION), row(COMMIT_MEMBER)];
 
   return {
     items,
@@ -491,7 +487,7 @@ function Workspace({
         ...(isCommitScenario(scenario)
           ? {
               commits: {
-                operations: () => Promise.resolve(commitOperations(scenario)),
+                failedOperations: () => Promise.resolve(commitOperations(scenario)),
                 status: () => Promise.resolve(commitStatus(scenario)),
                 retry: settleCommit,
                 abandon: settleCommit,

@@ -1556,7 +1556,7 @@
       "cause": "Git did not accept the commit (<code>{{reason}}</code>).",
       "next": "Fix the cause, then Retry commit. Abandon commit keeps the files saved and stops committing them.",
       "nextRecovery": "SpecFlow cannot tell whether this commit was made. Resume commit looks it up and finishes it, or commits again when nothing was committed. Adopt existing commit accepts a commit that already holds these files, for example one made by hand.",
-      "nextInterrupted": "SpecFlow stopped while it was writing these files, so nothing here can finish it. Save the document again, or, after stopping every SpecFlow process, run <code>nevo-specflow specs documents recover --confirmed-stopped</code>.",
+      "nextInterrupted": "SpecFlow stopped while it was writing this change, so nothing here can finish it. Make the change again, or, after stopping every SpecFlow process, run <code>nevo-specflow specs documents recover --confirmed-stopped</code>.",
       "statusUnavailable": "What can be done with this commit cannot be read now.",
       "listUnavailable": "Which document commits failed cannot be read now.",
       "readAgain": "Read again",
@@ -1585,7 +1585,9 @@
         "forbidden": "You may not manage this specification.",
         "busy": "Another change to this specification is in progress. Try again in a moment.",
         "generic": "The action did not run (<code>{{code}}</code>). Try again, or check it from the command line: <code>nevo-specflow specs documents status {{operationId}}</code>."
-      }
+      },
+      "nextViewer": "Someone who may manage this specification can retry, recover or abandon this commit.",
+      "unlisted": "Not every failed commit of this specification is listed here. Inspect one from the command line with <code>nevo-specflow specs documents status</code> and its operation id."
     },
     "authoring": {
       "unspecified": "Not specified",
@@ -3400,14 +3402,16 @@
         "thisSpecification_few": "{{count}} changes of this specification: retry or recover them in its Documents.",
         "thisSpecification_many": "{{count}} changes of this specification: retry or recover them in its Documents.",
         "thisSpecification_other": "{{count}} changes of this specification: retry or recover them in its Documents.",
-        "otherSpecification_one": "{{count}} change of another specification ({{id}}) in the same checkout: retry or recover it in that specification's Documents.",
-        "otherSpecification_few": "{{count}} changes of another specification ({{id}}) in the same checkout: retry or recover them in that specification's Documents.",
-        "otherSpecification_many": "{{count}} changes of another specification ({{id}}) in the same checkout: retry or recover them in that specification's Documents.",
-        "otherSpecification_other": "{{count}} changes of another specification ({{id}}) in the same checkout: retry or recover them in that specification's Documents.",
+        "otherSpecification_one": "{{count}} change of {{name}} in the same checkout: retry or recover it in that specification's Documents.",
+        "otherSpecification_few": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
+        "otherSpecification_many": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
+        "otherSpecification_other": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
         "openOtherDocuments": "Open its Documents",
         "manualCommit": "A manual commit needs recovery. It is recovered from the command line: <code>{{command}}</code> (or <code>--adopt</code>, <code>--abandon</code>).",
-        "copyCommand": "Copy command"
-      }
+        "copyCommand": "Copy command",
+        "unnamedSpecification": "another specification ({{id}})"
+      },
+      "refusedByCommits": "{{title}} cannot close yet"
     },
     "abandon": {
       "action": "Abandon specification",

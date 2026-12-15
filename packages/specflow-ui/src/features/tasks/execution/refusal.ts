@@ -33,6 +33,8 @@ export interface WorkflowRefusal {
    * checkout (`details.operations`), of this or another Specification, or manual commits.
    */
   readonly holdOperations?: readonly HoldOperation[];
+  /** `DOCUMENT_COMMITS_PENDING`: how many operations hold the checkout (`details.operationCount`). */
+  readonly holdOperationCount?: number;
   /** A producing finish kept drafts that depend on drafts it cancels (`details.draftConflicts`). */
   readonly draftConflicts: NonNullable<Details['draftConflicts']>;
   /** `WORKFLOW_TASKS_OPEN`: the open Tasks the Specification's completion waits for. */
@@ -68,7 +70,8 @@ function isHoldOperation(value: unknown): value is HoldOperation {
   return (
     typeof operation.operationId === 'string' &&
     (operation.kind === 'document-change' || operation.kind === 'manual-commit') &&
-    (operation.specId === undefined || typeof operation.specId === 'string')
+    (operation.specId === undefined || typeof operation.specId === 'string') &&
+    (operation.title === undefined || typeof operation.title === 'string')
   );
 }
 
@@ -76,7 +79,13 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
   const body = bodyOf(error);
   const details = body?.details as Details | undefined;
   const documentDetails = body?.details as
-    { cause?: unknown; uncommitted?: UncommittedHoldDetails; operations?: unknown } | undefined;
+    | {
+        cause?: unknown;
+        uncommitted?: UncommittedHoldDetails;
+        operations?: unknown;
+        operationCount?: unknown;
+      }
+    | undefined;
   const documentCause = documentDetails?.cause;
   const closeBlockers = Array.isArray(body?.blockers)
     ? (body.blockers as readonly CloseRefusalBlocker[])
@@ -95,6 +104,9 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
       : {}),
     ...(Array.isArray(documentDetails?.operations)
       ? { holdOperations: documentDetails.operations.filter(isHoldOperation) }
+      : {}),
+    ...(typeof documentDetails?.operationCount === 'number'
+      ? { holdOperationCount: documentDetails.operationCount }
       : {}),
     ...(details?.agent ? { agent: details.agent } : {}),
     ...(details?.attribution ? { attribution: details.attribution } : {}),

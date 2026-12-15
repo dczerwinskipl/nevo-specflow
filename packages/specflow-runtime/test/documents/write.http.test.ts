@@ -976,7 +976,15 @@ describe('Close while document commits are not finished', () => {
       // The operations that hold the checkout, so the refusal leads to where each is resolved.
       details: {
         cause: 'commit-failed',
-        operations: [{ operationId: saved, kind: 'document-change', specId: fx.specId }],
+        operations: [
+          {
+            operationId: saved,
+            kind: 'document-change',
+            specId: fx.specId,
+            title: expect.any(String) as string,
+          },
+        ],
+        operationCount: 1,
       },
     });
     expect(close.headers['cache-control']).toBe('no-store');

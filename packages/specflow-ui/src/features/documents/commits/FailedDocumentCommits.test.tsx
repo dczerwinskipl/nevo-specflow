@@ -31,7 +31,7 @@ type Calls = {
 function renderCommits(status: DocumentOperationStatus, api: Partial<Calls> = {}): Calls {
   stubLayoutApis();
   const calls: Calls = {
-    operations: vi.fn(() =>
+    failedOperations: vi.fn(() =>
       Promise.resolve(failedOperations(status.commit.recoveryRequired === true)),
     ),
     status: vi.fn(() => Promise.resolve(status)),
@@ -41,7 +41,7 @@ function renderCommits(status: DocumentOperationStatus, api: Partial<Calls> = {}
     ...api,
   };
   const commitsApi: DocumentCommitsApi = {
-    operations: (...args) => calls.operations(...args),
+    failedOperations: (...args) => calls.failedOperations(...args),
     status: (...args) => calls.status(...args),
     retry: (...args) => calls.retry(...args),
     abandon: (...args) => calls.abandon(...args),
@@ -133,6 +133,9 @@ describe('FailedDocumentCommits', () => {
     }
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    // The body says who can act, not what to press.
+    expect(screen.queryByText(/Fix the cause, then Retry commit/)).toBeNull();
+    expect(screen.getByText(/Someone who may manage this specification can retry/)).toBeTruthy();
     expect(api.retry).not.toHaveBeenCalled();
     expect(api.abandon).not.toHaveBeenCalled();
   });
@@ -156,7 +159,7 @@ describe('FailedDocumentCommits', () => {
   it('lists an operation of the Specification that the tree marks nothing for', async () => {
     const deleted = failedStatus({ operationId: UNMARKED, action: 'delete', documentIds: [] });
     const api = renderCommits(failedStatus(), {
-      operations: vi.fn(() =>
+      failedOperations: vi.fn(() =>
         Promise.resolve(failedOperations(false, [operationRow(UNMARKED, { action: 'delete' })])),
       ),
       status: vi.fn((_spec: string, operationId: string) =>
@@ -169,6 +172,20 @@ describe('FailedDocumentCommits', () => {
     ).toBeTruthy();
     expect(screen.getAllByText('A document commit failed')).toHaveLength(2);
     await waitFor(() => expect(api.status).toHaveBeenCalledWith(SPEC, UNMARKED, expect.anything()));
+  });
+
+  it('says that failed commits are not listed when the list names none of this Specification', async () => {
+    const other = { items: [operationRow('other', { subject: { specId: 'passkeys-spike' } })] };
+    const api = renderCommits(failedStatus(), {
+      failedOperations: vi.fn(() => Promise.resolve({ ...failedOperations(), ...other })),
+    });
+
+    expect(
+      await screen.findByText(/Not every failed commit of this specification is listed here/),
+    ).toBeTruthy();
+    expect(screen.getByText(/nevo-specflow specs documents status/)).toBeTruthy();
+    expect(api.failedOperations).toHaveBeenCalledWith(SPEC, expect.anything());
+    expect(api.status).not.toHaveBeenCalled();
   });
 
   it('says that an interrupted write is the operator’s, with no action', async () => {

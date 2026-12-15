@@ -1556,7 +1556,7 @@
       "cause": "Git nie przyjął commita (<code>{{reason}}</code>).",
       "next": "Usuń przyczynę, a potem użyj „Ponów commit”. „Porzuć commit” zostawia pliki zapisane i przestaje robić ich commit.",
       "nextRecovery": "SpecFlow nie wie, czy ten commit powstał. „Wznów commit” sprawdza to i go kończy albo robi commit ponownie, gdy nic nie zostało zatwierdzone. „Przyjmij istniejący commit” przyjmuje commit, który już zawiera te pliki, na przykład zrobiony ręcznie.",
-      "nextInterrupted": "SpecFlow zatrzymał się w trakcie zapisu tych plików, więc nic tutaj tego nie dokończy. Zapisz dokument ponownie albo, po zatrzymaniu wszystkich procesów SpecFlow, uruchom <code>nevo-specflow specs documents recover --confirmed-stopped</code>.",
+      "nextInterrupted": "SpecFlow zatrzymał się w trakcie zapisu tej zmiany, więc nic tutaj jej nie dokończy. Wprowadź zmianę ponownie albo, po zatrzymaniu wszystkich procesów SpecFlow, uruchom <code>nevo-specflow specs documents recover --confirmed-stopped</code>.",
       "statusUnavailable": "Nie można teraz odczytać, co da się zrobić z tym commitem.",
       "listUnavailable": "Nie można teraz odczytać, które commity dokumentów się nie powiodły.",
       "readAgain": "Odczytaj ponownie",
@@ -1585,7 +1585,9 @@
         "forbidden": "Nie możesz zarządzać tą specyfikacją.",
         "busy": "Trwa inna zmiana tej specyfikacji. Spróbuj ponownie za chwilę.",
         "generic": "Działanie się nie wykonało (<code>{{code}}</code>). Spróbuj ponownie albo sprawdź je w wierszu poleceń: <code>nevo-specflow specs documents status {{operationId}}</code>."
-      }
+      },
+      "nextViewer": "Osoba, która może zarządzać tą specyfikacją, może ponowić, odzyskać albo porzucić ten commit.",
+      "unlisted": "Nie wszystkie nieudane commity tej specyfikacji są tu wymienione. Sprawdź je w wierszu poleceń poleceniem <code>nevo-specflow specs documents status</code> z identyfikatorem operacji."
     },
     "authoring": {
       "unspecified": "Nie określono",
@@ -3400,14 +3402,16 @@
         "thisSpecification_few": "{{count}} zmiany tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
         "thisSpecification_many": "{{count}} zmian tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
         "thisSpecification_other": "{{count}} zmiany tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
-        "otherSpecification_one": "{{count}} zmiana innej specyfikacji ({{id}}) w tym samym checkoucie: ponów albo odzyskaj jej commit w Dokumentach tamtej specyfikacji.",
-        "otherSpecification_few": "{{count}} zmiany innej specyfikacji ({{id}}) w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
-        "otherSpecification_many": "{{count}} zmian innej specyfikacji ({{id}}) w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
-        "otherSpecification_other": "{{count}} zmiany innej specyfikacji ({{id}}) w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_one": "{{count}} zmiana specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj jej commit w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_few": "{{count}} zmiany specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_many": "{{count}} zmian specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_other": "{{count}} zmiany specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
         "openOtherDocuments": "Otwórz jej Dokumenty",
         "manualCommit": "Commit ręczny wymaga odzyskania. Odzyskuje się go w wierszu poleceń: <code>{{command}}</code> (albo <code>--adopt</code>, <code>--abandon</code>).",
-        "copyCommand": "Kopiuj polecenie"
-      }
+        "copyCommand": "Kopiuj polecenie",
+        "unnamedSpecification": "o identyfikatorze {{id}}"
+      },
+      "refusedByCommits": "Nie można jeszcze zamknąć {{title}}"
     },
     "abandon": {
       "action": "Porzuć specyfikację",

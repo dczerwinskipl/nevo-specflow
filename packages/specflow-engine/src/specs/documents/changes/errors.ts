@@ -179,6 +179,7 @@ export interface DocumentChangeErrorExtras {
   readonly paths?: DocumentErrorDetails['paths'];
   /** `DOCUMENT_COMMITS_PENDING`: the operations that hold the checkout (at most `HOLD_OPERATIONS_MAX`). */
   readonly operations?: DocumentErrorDetails['operations'];
+  readonly operationCount?: DocumentErrorDetails['operationCount'];
 }
 
 /** The document error for a cause. The message never carries an absolute path. */
@@ -197,6 +198,7 @@ export function documentChangeError(
     ...(extras.uncommitted !== undefined ? { uncommitted: extras.uncommitted } : {}),
     ...(extras.paths !== undefined ? { paths: extras.paths } : {}),
     ...(extras.operations !== undefined ? { operations: extras.operations } : {}),
+    ...(extras.operationCount !== undefined ? { operationCount: extras.operationCount } : {}),
   };
 
   return new DocumentError(

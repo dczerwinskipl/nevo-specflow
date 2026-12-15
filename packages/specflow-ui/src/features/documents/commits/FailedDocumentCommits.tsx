@@ -89,7 +89,7 @@ export function FailedDocumentCommits({
   const counted = (tree.commits?.failed ?? 0) > 0;
   const operations = useQuery({
     queryKey: documentCommitKeys.operations(specId, tree.revision),
-    queryFn: ({ signal }) => commitsApi!.operations(signal),
+    queryFn: ({ signal }) => commitsApi!.failedOperations(specId, signal),
     enabled: commitsApi !== undefined && counted,
     retry: false,
   });
@@ -123,12 +123,24 @@ export function FailedDocumentCommits({
     failed,
     (operationId) => statusOf(operationId)?.data?.batchMembers,
   );
-  if (entries.length === 0) {
+  // The tree counts more than the list names (a list cut at its limit): say so, never hide them.
+  const unlisted =
+    counted && operations.data
+      ? Math.max((tree.commits?.failed ?? 0) - failed.length, operations.data.truncated ? 1 : 0)
+      : 0;
+  if (entries.length === 0 && unlisted === 0) {
     return null;
   }
 
   return (
     <>
+      {unlisted > 0 ? (
+        <Alert tone="attention" title={t('documents.commitRecovery.title')}>
+          <p>
+            <Trans i18nKey="documents.commitRecovery.unlisted" components={{ code: CODE }} />
+          </p>
+        </Alert>
+      ) : null}
       {entries.map((commit) => {
         const status = statusOf(commit.operationId);
 
@@ -192,6 +204,9 @@ function FailedCommitAlert({
   });
   const text = useMessage();
   const { primary, menu, operatorTakeover } = commitCommands(status);
+  // The caller may run none of the actions: the body says who can, not what to press.
+  const viewer =
+    !primary && menu.length > 0 && menu.every((command) => command.reason === 'not-permitted');
   const unavailableReason = (reason: ActionReason) =>
     reason === 'not-permitted'
       ? t('documents.commitRecovery.notPermitted')
@@ -299,9 +314,11 @@ function FailedCommitAlert({
         {operatorTakeover
           ? null
           : t(
-              commit.recoveryRequired
-                ? 'documents.commitRecovery.nextRecovery'
-                : 'documents.commitRecovery.next',
+              viewer
+                ? 'documents.commitRecovery.nextViewer'
+                : commit.recoveryRequired
+                  ? 'documents.commitRecovery.nextRecovery'
+                  : 'documents.commitRecovery.next',
             )}
       </p>
       {statusFailed ? (

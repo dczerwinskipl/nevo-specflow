@@ -11,6 +11,7 @@ export const manualCommitRecoverCommand = (operationId: string) =>
 
 interface SpecificationHold {
   readonly specId: string;
+  readonly title?: string;
   readonly count: number;
 }
 
@@ -22,10 +23,13 @@ interface SpecificationHold {
  */
 export function FailedCommitHolds({
   operations,
+  total,
   specId,
   onOpenDocuments,
 }: {
   readonly operations: readonly HoldOperation[];
+  /** How many operations hold the checkout; the rest of `operations` is counted ("and N more"). */
+  readonly total: number;
   /** The Specification being closed. */
   readonly specId: string;
   /** Opens a Specification's Documents; without it the Specifications are only named. */
@@ -42,7 +46,11 @@ export function FailedCommitHolds({
     if (known) {
       specifications[specifications.indexOf(known)] = { ...known, count: known.count + 1 };
     } else {
-      specifications.push({ specId: operation.specId, count: 1 });
+      specifications.push({
+        specId: operation.specId,
+        ...(operation.title !== undefined ? { title: operation.title } : {}),
+        count: 1,
+      });
     }
   }
 
@@ -66,7 +74,11 @@ export function FailedCommitHolds({
               ? t('workflowExecution.close.failedCommits.thisSpecification', { count: entry.count })
               : t('workflowExecution.close.failedCommits.otherSpecification', {
                   count: entry.count,
-                  id: entry.specId.slice(0, 8),
+                  name:
+                    entry.title ??
+                    t('workflowExecution.close.failedCommits.unnamedSpecification', {
+                      id: entry.specId.slice(0, 8),
+                    }),
                 })}
             {onOpenDocuments ? (
               <>
@@ -96,6 +108,11 @@ export function FailedCommitHolds({
           />
         </li>
       ))}
+      {total > operations.length ? (
+        <li className="list-none text-content-muted">
+          {t('workflowExecution.exit.more', { count: total - operations.length })}
+        </li>
+      ) : null}
     </ul>
   );
 }

@@ -78,11 +78,11 @@ export type CreateFolderInput = FolderInput;
  */
 export interface DocumentCommitsApi {
   /**
-   * The document operations of every Specification the caller may view that are not finished
-   * (`GET /api/specs/document-operations`): a failed commit or one that needs recovery is a row
-   * with its operation id, its Specification (`subject.specId`) and its `status`.
+   * The failed and recovery-required document operations of one Specification
+   * (`GET /api/specs/document-operations?specId=…&status=failed,recovery-required&limit=50`), with
+   * `truncated` when there are more.
    */
-  operations(signal?: AbortSignal): Promise<OperationList>;
+  failedOperations(specId: string, signal?: AbortSignal): Promise<OperationList>;
   status(
     specId: string,
     operationId: string,

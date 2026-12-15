@@ -364,28 +364,24 @@ function CloseContent({
               role="alert"
               tone="danger"
               title={
-                outcome.kind === 'cannot-start'
-                  ? t('workflowExecution.close.checkFailed', { title: specTitle })
-                  : t('workflowExecution.close.failed')
+                // Failed document commits are a refusal the check made, not a check that failed.
+                outcome.reasonKey === 'workflowExecution.close.refusal.documentsFailed'
+                  ? t('workflowExecution.close.refusedByCommits', { title: specTitle })
+                  : outcome.kind === 'cannot-start'
+                    ? t('workflowExecution.close.checkFailed', { title: specTitle })
+                    : t('workflowExecution.close.failed')
               }
             >
               {t(outcome.reasonKey)}
               {outcome.operations ? (
                 <FailedCommitHolds
                   operations={outcome.operations}
+                  total={outcome.operationCount ?? outcome.operations.length}
                   specId={specId}
                   {...(onOpenDocuments
                     ? { onOpenDocuments: (id: string) => go(() => onOpenDocuments(id))() }
                     : {})}
                 />
-              ) : outcome.reasonKey === 'workflowExecution.close.refusal.documentsFailed' &&
-                onOpenDocuments ? (
-                // A Runtime that does not name the operations: this Specification's Documents.
-                <span className="mt-2 block">
-                  <TextAction onClick={go(() => onOpenDocuments(specId))}>
-                    {t('workflowExecution.close.openDocuments')}
-                  </TextAction>
-                </span>
               ) : null}
             </Alert>
           ),

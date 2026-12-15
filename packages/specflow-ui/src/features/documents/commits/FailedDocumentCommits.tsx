@@ -36,7 +36,7 @@ import {
   type FailedCommit,
 } from './failedCommits';
 
-const CODE = <code className="font-mono break-all text-content-primary" />;
+const CODE = <code className="font-mono whitespace-nowrap text-content-primary" />;
 
 /** The status of one operation, read again whenever the tree changes (its revision is in the key). */
 export const documentCommitKeys = {

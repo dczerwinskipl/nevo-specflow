@@ -15,7 +15,26 @@ export function retainStartScrollCapacity(viewport: HTMLElement) {
       if (missing > 0.5) {
         // Reuse measured host slack, then add exactly the missing range. Nothing is hidden or
         // nested in another scroller, and no quota count or future height is predicted.
-        const minimum = content.getBoundingClientRect().height + missing;
+        const style = getComputedStyle(viewport);
+        const pixels = (value: string) => Number.parseFloat(value) || 0;
+        const children = Array.from(viewport.children);
+        const occupied = children.reduce(
+          (height, child) => {
+            const childStyle = getComputedStyle(child);
+
+            return (
+              height +
+              child.getBoundingClientRect().height +
+              pixels(childStyle.marginTop) +
+              pixels(childStyle.marginBottom)
+            );
+          },
+          pixels(style.paddingTop) +
+            pixels(style.paddingBottom) +
+            pixels(style.rowGap) * Math.max(0, children.length - 1),
+        );
+        const slack = Math.max(0, viewport.clientHeight - occupied);
+        const minimum = content.getBoundingClientRect().height + slack + missing;
         content.style.setProperty('min-height', `${minimum}px`, priority);
       }
     },

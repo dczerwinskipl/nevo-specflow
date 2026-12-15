@@ -102,8 +102,10 @@ it('holds the suspension across a restart, per checkout, and Confirm commits onl
   expect(projection.heldSuspension).toMatchObject({
     attemptId: attempt.attemptId,
     step: 'implement',
-    paths: ['src/app.ts'],
   });
+  // The attempt's work (its file and the Task's execution record), never the owner's own change.
+  expect(projection.heldSuspension!.paths).toContain('src/app.ts');
+  expect(projection.heldSuspension!.paths).not.toContain('notes.txt');
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
 
   // A start in the same checkout (Task b) waits for the owner's decision; another checkout does not.

@@ -780,6 +780,15 @@ function services(
       loginMethods: { password: { enabled: false }, oidc: [] },
     }),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
+    // The held suspension's Task page lists the Task's Sessions (none here) instead of a failed read.
+    ...(scenario === 'attempt-suspension-held'
+      ? {
+          sessionAssociationsApi: {
+            ...defaults.sessionAssociationsApi,
+            list: () => Promise.resolve({ items: [] }),
+          },
+        }
+      : {}),
     specsOverviewApi: createFixtureSpecsOverviewApi(),
     specificationApi: { getSpecificationWorkspace: () => specificationWorkspace(scenario) },
     // Where the checkouts are (`workspace.view`); refused without that capability.

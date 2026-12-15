@@ -419,8 +419,10 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
   common(
     workflow
       .command('retry-commit')
+      // A discard's snapshot (ADR 0037) waits before the commit: the same retry runs it.
+      .alias('retry-discard')
       .description(
-        "Retry the commit of a finished agent attempt that failed or an interruption left pending (one commit of the attempt's own files), or the commit of a confirmation an interruption left undone",
+        "Retry the commit of a finished agent attempt that failed or an interruption left pending (one commit of the attempt's own files), or the commit of a confirmation an interruption left undone; as retry-discard, the discard of its work that failed or is pending",
       )
       .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
       .requiredOption(

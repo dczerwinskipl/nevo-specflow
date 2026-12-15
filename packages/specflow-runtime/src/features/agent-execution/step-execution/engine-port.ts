@@ -190,7 +190,7 @@ export interface AgentStepEngine {
   /** Whether the Confirm of a held suspension can discard its work now (ADR 0037). */
   discardCheck(input: HeldSuspensionDiscardCheckInput): Promise<WorkDiscardOption>;
   /** The subject's discarded work (ADR 0037), newest first; `all`: every subject's of the Specification. */
-  discardedWork(subject: WorkflowSubject, all?: boolean): Promise<readonly DiscardedWork[]>;
+  discardedWork(subject: WorkflowSubject): Promise<readonly DiscardedWork[]>;
   /** Restore: the discarded work comes back at the next start of its step. */
   restoreDiscardedWork(input: DiscardedWorkInput): Promise<RestoreDiscardedWorkResult>;
   /** Drop: the discarded work is deleted. */
@@ -590,11 +590,8 @@ export function createAgentStepEngine(dependencies: {
     interrupt: async (input) => interruptAgentAttempt(await dependencies.openAttempts(), input),
     discardCheck: async (input) =>
       checkHeldSuspensionDiscard(await dependencies.openAttempts(), input),
-    async discardedWork(subject, everySubject = false) {
+    async discardedWork(subject) {
       const all = await listDiscardedWork(await dependencies.openAttempts(), subject.specId);
-      if (everySubject) {
-        return all;
-      }
 
       return all.filter(
         (entry) =>

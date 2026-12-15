@@ -28,6 +28,7 @@ import {
 } from './preflight';
 import { repositoryModeOf } from './repository-mode';
 import { resolveSpecification } from '../discovery';
+import { assertConfirmedWork, readClosingWork } from '../../workflow/agent/work-snapshot/close';
 import type { UncommittedAllowance } from '../uncommitted';
 
 export async function inspectCloseOperation(
@@ -154,12 +155,22 @@ async function admitClosePlan(
       kind: 'close',
       operationId: plan.operationId,
     });
+    // ADR 0037: the agents' discarded work the Close will delete is read again here, under the
+    // lock, and must equal what the owner confirmed; the journal records it for the deletion.
+    const discardedWork =
+      plan.kind === 'specification-close' && !plan.gitOff && request.kind === 'specification-close'
+        ? assertConfirmedWork(
+            await readClosingWork(engine, plan.source.root, plan.specId),
+            request.discardedWork,
+          )
+        : undefined;
     const journal: CloseJournal = {
       version: 1,
       projectId: engine.context.project.projectId,
       gitInstanceId: engine.context.project.gitInstanceId,
       stage: 'reserved',
       plan,
+      ...(discardedWork !== undefined ? { discardedWork } : {}),
     };
     await publishCloseJournal(engine.context, journal);
     const stored = await readCloseJournal(engine.context, plan.operationId);

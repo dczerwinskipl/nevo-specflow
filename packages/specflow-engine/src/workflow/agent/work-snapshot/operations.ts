@@ -43,6 +43,12 @@ export type DiscardedWorkRestore =
       readonly paths?: readonly string[];
     };
 
+/**
+ * Discarded work as a Specification's Close names it (ADR 0037): what it is and its ref, without
+ * whether Restore could apply (Close deletes it either way). The owner confirms `ref` and `sha`.
+ */
+export type DiscardedWorkSummary = Omit<DiscardedWork, 'restore'> & { readonly ref: string };
+
 export interface DiscardedWork {
   readonly attemptId: string;
   readonly subject: WorkflowSubject;
@@ -63,7 +69,7 @@ export interface DiscardedWork {
   readonly restore: DiscardedWorkRestore;
 }
 
-interface Located {
+export interface Located {
   readonly root: string;
   readonly ref: string;
   readonly state: WorkRefState;
@@ -88,7 +94,7 @@ async function rootOf(
  * yet: its files are still in the checkout and held, so it is neither listed nor restored nor
  * dropped.
  */
-async function listLocated(
+export async function listLocated(
   dependencies: Pick<AgentAttemptDependencies, 'journal'>,
   root: string,
   specId: string,
@@ -198,6 +204,44 @@ async function restoreOptionOf(
   }
 }
 
+/** What a located ref holds, as a listing names it. */
+export function summaryOf(entry: Located): DiscardedWorkSummary {
+  const paths = entry.manifest.paths.map((path) => path.path).sort();
+
+  return {
+    ref: entry.ref,
+    attemptId: entry.manifest.attemptId,
+    subject: workflowSubjectOf(entry.manifest),
+    step: entry.manifest.step,
+    stepTitle: entry.manifest.stepTitle,
+    attempt: entry.manifest.attempt,
+    ended: entry.manifest.ended,
+    at: entry.manifest.at,
+    sha: entry.sha,
+    base: entry.base,
+    paths: paths.slice(0, LISTED_PATHS_MAX),
+    count: paths.length,
+  };
+}
+
+/** Newest first. */
+function newestFirst<T extends { readonly at: string }>(items: T[]): T[] {
+  return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}
+
+/**
+ * The discarded work a Close of the Specification deletes, named before it (ADR 0037): exactly the
+ * refs {@link listLocated} finds in `root`, the same set the Close deletes, without judging Restore.
+ * Throws when the refs cannot be read: a Close never deletes what was not named.
+ */
+export async function listClosingWork(
+  dependencies: Pick<AgentAttemptDependencies, 'journal'>,
+  root: string,
+  specId: string,
+): Promise<readonly DiscardedWorkSummary[]> {
+  return newestFirst((await listLocated(dependencies, root, specId)).map(summaryOf));
+}
+
 /** The discarded work of a Specification, newest first; none with Git off. Lock-free. */
 export async function listDiscardedWork(
   dependencies: Pick<AgentAttemptDependencies, 'work' | 'workflow' | 'journal'>,
@@ -211,24 +255,11 @@ export async function listDiscardedWork(
   const located = await listLocated(dependencies, root, specId);
   const listed: DiscardedWork[] = [];
   for (const entry of located) {
-    const paths = entry.manifest.paths.map((path) => path.path).sort();
-    listed.push({
-      attemptId: entry.manifest.attemptId,
-      subject: workflowSubjectOf(entry.manifest),
-      step: entry.manifest.step,
-      stepTitle: entry.manifest.stepTitle,
-      attempt: entry.manifest.attempt,
-      ended: entry.manifest.ended,
-      at: entry.manifest.at,
-      sha: entry.sha,
-      base: entry.base,
-      paths: paths.slice(0, LISTED_PATHS_MAX),
-      count: paths.length,
-      restore: await restoreOptionOf(dependencies, entry, located),
-    });
+    const { ref: _ref, ...item } = summaryOf(entry);
+    listed.push({ ...item, restore: await restoreOptionOf(dependencies, entry, located) });
   }
 
-  return listed.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  return newestFirst(listed);
 }
 
 export interface DiscardedWorkInput {

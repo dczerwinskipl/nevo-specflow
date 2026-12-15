@@ -2151,6 +2151,127 @@
               }
             ],
             "description": "Preview interpretation: integrates is branch merge with commitsAhead; not-integrated means archive-only, primary checkout, asserted external merge or Git-off archive. A preview is not a proof of future success."
+          },
+          "discardedWork": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ref",
+                "attemptId",
+                "subject",
+                "step",
+                "stepTitle",
+                "attempt",
+                "ended",
+                "at",
+                "sha",
+                "base",
+                "paths",
+                "count"
+              ],
+              "properties": {
+                "ref": {
+                  "type": "string"
+                },
+                "attemptId": {
+                  "type": "string"
+                },
+                "subject": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "specId"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "specification"
+                          ]
+                        },
+                        "specId": {
+                          "$ref": "#/components/schemas/SpecId"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "specId",
+                        "taskId"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "task"
+                          ]
+                        },
+                        "specId": {
+                          "$ref": "#/components/schemas/SpecId"
+                        },
+                        "taskId": {
+                          "$ref": "#/components/schemas/TaskId"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "step": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "stepTitle": {
+                  "type": "string"
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "ended": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "suspended"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "interrupted"
+                      ]
+                    }
+                  ]
+                },
+                "at": {
+                  "type": "string"
+                },
+                "sha": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string"
+                },
+                "paths": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 50
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
@@ -43975,6 +44096,30 @@
                   "integrateToTargetBranch": {
                     "type": "boolean",
                     "description": "When false, archive only without integrating. Git-off mode requires false or omitted; true is 400 CLOSE_INVALID. A replay must not flip this value."
+                  },
+                  "discardedWork": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "ref",
+                        "sha"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "sha": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 1000,
+                    "description": "The agents' discarded work the owner confirmed from the Close preview (its discardedWork, each ref with its sha). The Close refuses 409 CLOSE_DISCARDED_WORK_CHANGED, deleting nothing, unless the work equals it exactly when the Close is admitted; omitted is accepted only when there is none. Exactly this set is deleted once the Close succeeds."
                   }
                 },
                 "additionalProperties": false
@@ -70815,14 +70960,6 @@
         "parameters": [
           {
             "schema": {
-              "type": "boolean"
-            },
-            "in": "query",
-            "name": "all",
-            "required": false
-          },
-          {
-            "schema": {
               "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
@@ -82788,14 +82925,6 @@
           "Workflow"
         ],
         "parameters": [
-          {
-            "schema": {
-              "type": "boolean"
-            },
-            "in": "query",
-            "name": "all",
-            "required": false
-          },
           {
             "schema": {
               "$ref": "#/components/schemas/SpecId"

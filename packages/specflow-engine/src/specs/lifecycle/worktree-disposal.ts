@@ -37,6 +37,7 @@ import { CloseOperationError, type CloseJournal } from './model';
 import { inspectCleanGitWorkspace } from './preflight';
 import { assertResourcesAvailable } from './resources';
 import { requireQuietCheckout } from './checkout-quiescence';
+import { deleteConfirmedWork } from '../../workflow/agent/work-snapshot/close';
 
 function conflict(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_CONFLICT', message);
@@ -502,7 +503,7 @@ export async function reconcileDisposedWorktree(
     throw recovery('Source registration still exists after physical removal.');
   }
 
-  return stage(engine, record, {
+  const completed = await stage(engine, record, {
     ...record,
     stage: 'completed',
     outcome:
@@ -510,6 +511,13 @@ export async function reconcileDisposedWorktree(
         ? 'integrated-and-removed'
         : 'worktree-integrated-and-removed',
   });
+  // A Specification Close completed here deletes its agents' discarded work as the Close itself
+  // does (ADR 0037): exactly the set recorded with the Close, never what exists at recovery.
+  if (record.plan.kind === 'specification-close' && record.plan.target !== undefined) {
+    await deleteConfirmedWork(record.plan.target.root, record.discardedWork ?? []);
+  }
+
+  return completed;
 }
 
 /**

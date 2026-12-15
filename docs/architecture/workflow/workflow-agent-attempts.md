@@ -410,8 +410,10 @@ discard`; `discard` needs `confirmDestructive` (CLI `--yes`), else `WORKFLOW_INP
   `Nevo-Inherited` on its commit, the brief's "Restored work" section), then the ref is deleted.
   ADR 0037 describes the residual window between the files and the journal.
 - **Drop** (`dropDiscardedWork`, `confirmDestructive`) deletes the ref; a successful Specification
-  Close deletes the Specification's discarded refs (`deleteSpecificationWorkRefs`, the slice owns
-  the ref layout), and the Close preview names them. Listing (`listDiscardedWork`) reads the refs
+  Close (or its recovery) deletes the Specification's discarded refs (`deleteConfirmedWork`, the
+  slice owns the ref layout): exactly the set the owner confirmed from the Close preview
+  (`closingWorkOf`, the restore-free listing), which the admission verifies under the lock
+  (`assertConfirmedWork`) and records in the Close journal (ADR 0037). Listing (`listDiscardedWork`) reads the refs
   and each snapshot's message, and only those whose discarding attempt's `work-snapshot` is done;
   Restore and Drop act on no other. On a Task, Restore and Drop find only that Task's work. Why a
   Restore is unavailable comes with a `reason` (`files`, `not-next-step`, `restore-waiting`,

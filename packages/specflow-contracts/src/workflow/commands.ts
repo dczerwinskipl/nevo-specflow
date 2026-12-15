@@ -1055,19 +1055,23 @@ export type WorkDiscardOption = Static<typeof WorkDiscardOptionSchema>;
  * commit that changed none of them; `requested`: they come back at the
  * next start of the step; `unavailable` with why, naming the paths).
  */
+const discardedWorkFields = {
+  attemptId: Type.String(),
+  subject: WorkflowSubjectSchema,
+  step: StepId,
+  stepTitle: Type.String(),
+  attempt: Type.Integer({ minimum: 1 }),
+  ended: literals(['suspended', 'interrupted'] as const),
+  at: Type.String(),
+  sha: Type.String(),
+  base: Type.String(),
+  paths: Type.Array(Type.String(), { maxItems: AGENT_INTERRUPT_PATHS_MAX }),
+  count: Type.Integer({ minimum: 0 }),
+};
+
 export const DiscardedWorkSchema = Type.Object(
   {
-    attemptId: Type.String(),
-    subject: WorkflowSubjectSchema,
-    step: StepId,
-    stepTitle: Type.String(),
-    attempt: Type.Integer({ minimum: 1 }),
-    ended: literals(['suspended', 'interrupted'] as const),
-    at: Type.String(),
-    sha: Type.String(),
-    base: Type.String(),
-    paths: Type.Array(Type.String(), { maxItems: AGENT_INTERRUPT_PATHS_MAX }),
-    count: Type.Integer({ minimum: 0 }),
+    ...discardedWorkFields,
     restore: Type.Union([
       Type.Object({ kind: Type.Literal('available'), tier: literals(['A', 'B'] as const) }),
       Type.Object({ kind: Type.Literal('requested') }),
@@ -1083,6 +1087,16 @@ export const DiscardedWorkSchema = Type.Object(
   { additionalProperties: false },
 );
 export type DiscardedWork = Static<typeof DiscardedWorkSchema>;
+
+/**
+ * Discarded work as a Specification's Close preview names it (ADR 0037): {@link DiscardedWorkSchema}
+ * without `restore` (Close deletes it either way), with its `ref`. The Close confirms `ref` and `sha`.
+ */
+export const DiscardedWorkSummarySchema = Type.Object(
+  { ref: Type.String(), ...discardedWorkFields },
+  { additionalProperties: false },
+);
+export type DiscardedWorkSummary = Static<typeof DiscardedWorkSummarySchema>;
 
 /** `GET .../agent-execution/discarded-work`: the subject's discarded work, newest first. */
 export const DiscardedWorkListSchema = Type.Object(

@@ -44,6 +44,7 @@ export {
   type DiscardedWork,
   type DiscardedWorkInput,
   type DiscardedWorkRestore,
+  type DiscardedWorkSummary,
   type DropDiscardedWorkInput,
   type RestoreDiscardedWorkResult,
 } from './work-snapshot/operations';

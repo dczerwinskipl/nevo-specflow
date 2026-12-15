@@ -248,7 +248,21 @@ export function useHeldAttemptCommit(
     ...(branch ? { branch } : {}),
   });
 
-  return view
-    ? { hold, view: view.state === 'failed' ? { ...view, ...discard } : view }
-    : undefined;
+  if (view?.state === 'failed' && hold.action === 'work-snapshot') {
+    // The discard sets back the agent's own files only (its declared work, as the Switch and
+    // Confirm dialogs count them); SpecFlow's documents and records are committed, never discarded.
+    const records = work ? new Set([...work.documents, ...work.mixed]).size : 0;
+
+    return {
+      hold,
+      view: {
+        ...view,
+        discard: true,
+        paths: work?.declared ?? [],
+        ...(records > 0 ? { records } : {}),
+      },
+    };
+  }
+
+  return view ? { hold, view } : undefined;
 }

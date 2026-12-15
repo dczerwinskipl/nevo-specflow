@@ -291,17 +291,19 @@ export function actionLines(projection: ActionProjection): string[] {
   const { confirm, reject } = projection.actions;
   // Every workflow write of the Specification waits for an agent attempt's own commit: one line
   // says so, naming the attempt and its Retry commit; no action that writes is listed meanwhile.
+  // While a discard's snapshot is what waits (ADR 0037), the line says discard and Retry discard.
   const waiting = projection.attemptCommit;
   if (waiting) {
     const { subject, step, attempt } = waiting;
+    const discard = waiting.action === 'work-snapshot';
     lines.push(
-      `Nothing of this Specification's workflow changes until the commit of the agent's work in ` +
+      `Nothing of this Specification's workflow changes until the ${discard ? 'discard' : 'commit'} of the agent's work in ` +
         `${step}#${String(attempt)}${subject.taskId !== undefined ? ` of Task ${subject.taskId}` : ''} ` +
         `ran (${waiting.reason}${waiting.code !== undefined ? `, ${waiting.code}` : ''}): ` +
         (waiting.reason === 'attempt-commit-failed'
           ? 'it failed; fix the cause, then retry it. '
           : 'it has not run (an interruption); retry it if it does not end by itself. ') +
-        `Action: retry-commit ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
+        `Action: ${discard ? 'retry-discard' : 'retry-commit'} ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
         `--step ${step} --attempt ${String(attempt)}`,
     );
   }
@@ -729,7 +731,7 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
   });
 }
 
-/** `workflow retry-commit`: the attempt and what its commit did now. */
+/** `workflow retry-commit` (or `retry-discard`): the attempt and what its post actions did now. */
 export function retryCommitLines(
   subject: WorkflowSubject,
   step: string,
@@ -960,7 +962,9 @@ export function discardedWorkLines(items: readonly DiscardedWork[]): string[] {
  * The agents' discarded work a Specification's Close deletes for good (ADR 0037), restore requested
  * included: one line with the count and the first ones named; nothing when there is none.
  */
-export function discardedWorkCloseLines(items: readonly DiscardedWork[]): string[] {
+export function discardedWorkCloseLines(
+  items: readonly Omit<DiscardedWork, 'restore'>[],
+): string[] {
   if (items.length === 0) {
     return [];
   }

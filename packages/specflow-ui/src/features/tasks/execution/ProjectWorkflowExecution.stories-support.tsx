@@ -92,6 +92,8 @@ export type CloseStoryScenario =
   | 'close-commit-pending'
   | 'close-commit-failed'
   | 'close-check-failed'
+  /** The agents' discarded work cannot be read: Close cannot name what it deletes (ADR 0037). */
+  | 'close-discarded-unreadable'
   | 'close-engine-uncommitted'
   | 'close-repository'
   | 'close-repository-no-workspaces'
@@ -160,6 +162,7 @@ const closeScenarios: readonly string[] = [
   'close-commit-pending',
   'close-commit-failed',
   'close-check-failed',
+  'close-discarded-unreadable',
   'close-engine-uncommitted',
   'close-repository',
   'close-repository-no-workspaces',
@@ -375,6 +378,8 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
       );
     case 'close-check-failed':
       return Promise.reject(refusal('GIT_UNAVAILABLE'));
+    case 'close-discarded-unreadable':
+      return Promise.reject(refusal('CLOSE_DISCARDED_WORK_UNREADABLE'));
     // Another Specification's Task and step changes, left uncommitted with automatic commits off.
     case 'close-engine-uncommitted':
       return Promise.reject(
@@ -928,7 +933,15 @@ function services(
                     ),
                   ),
     rejectResult: never,
-    closePreview: () => closePreviewOf(scenario),
+    // The preview names the discarded work Close deletes (ADR 0037), as the Engine lists it.
+    closePreview: () =>
+      closePreviewOf(scenario).then((planned) => ({
+        ...planned,
+        discardedWork: (work.discarded ?? []).map(({ restore, ...item }) => ({
+          ref: `refs/nevo/${restore.kind === 'requested' ? 'restore-requested' : 'discarded'}/${item.subject.specId}/${item.subject.kind === 'task' ? `task/${item.subject.taskId}` : 'specification'}/${item.attemptId}`,
+          ...item,
+        })),
+      })),
     // An agent Session still works in the worktree of the blocked Specification.
     closeOccupancy: () =>
       Promise.resolve({

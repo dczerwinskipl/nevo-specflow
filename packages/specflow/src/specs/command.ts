@@ -18,8 +18,6 @@ import {
   openSpecFlowEngine,
   resolveSpecification,
   withCheckoutQuiescence,
-  listDiscardedWork,
-  openAgentAttempts,
   type CreateSpecificationRequest,
   type DiscoveredSpecification,
   type SpecFlowEngine,
@@ -360,64 +358,85 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
     .option('--project-root <path>', 'Require this verified Project Home root')
     .option('--archive-only', 'Archive linked Specification without merging or removing worktree')
     .option('--preview', 'Inspect the Close plan without writing')
+    .option(
+      '--discarded-work <ref=sha>',
+      "Confirm one ref of the agents' discarded work the preview named, as <ref>=<sha> (repeat for each); Close deletes exactly these and refuses when the work differs",
+      collectDiscardedWork,
+      [] as { ref: string; sha: string }[],
+    )
     .option('--yes', 'Confirm archival mutation')
     .option('--json', 'Output machine-readable result')
-    .action(async (specId: string, options: CliCloseOptions & { archiveOnly?: boolean }) => {
-      const engine = await engineForClose(context.cwd, options.projectRoot);
-      const operationId = options.operationId ?? randomUUID();
-      const request = {
-        kind: 'specification-close' as const,
-        operationId,
-        specId,
-        ...(options.archiveOnly ? { integrateToTargetBranch: false } : {}),
-      };
-      if (options.preview) {
-        await previewRefusals(
-          context,
-          options.json,
-          async () => {
-            const plan = await previewCloseForCli(engine, request);
-            output(context, plan);
-            // stdout stays the JSON plan; the human note goes to stderr.
-            if (
-              !options.json &&
-              plan.merge.status === 'not-integrated' &&
-              plan.merge.reason === 'git-off'
-            ) {
-              withoutGitLines(plan.merge.checkout).forEach(stderrOf(context));
-            }
-
-            // The agents' discarded work Close deletes for good (ADR 0037), named before it.
-            if (!options.json) {
-              discardedWorkCloseLines(
-                await listDiscardedWork(await openAgentAttempts(engine), specId).catch(() => []),
-              ).forEach(stderrOf(context));
-            }
-          },
+    .action(
+      async (
+        specId: string,
+        options: CliCloseOptions & {
+          archiveOnly?: boolean;
+          discardedWork: { ref: string; sha: string }[];
+        },
+      ) => {
+        const engine = await engineForClose(context.cwd, options.projectRoot);
+        const operationId = options.operationId ?? randomUUID();
+        const request = {
+          kind: 'specification-close' as const,
+          operationId,
           specId,
-        );
+          ...(options.archiveOnly ? { integrateToTargetBranch: false } : {}),
+        };
+        if (options.preview) {
+          await previewRefusals(
+            context,
+            options.json,
+            async () => {
+              const plan = await previewCloseForCli(engine, request);
+              output(context, plan);
+              // stdout stays the JSON plan; the human note goes to stderr.
+              if (
+                !options.json &&
+                plan.merge.status === 'not-integrated' &&
+                plan.merge.reason === 'git-off'
+              ) {
+                withoutGitLines(plan.merge.checkout).forEach(stderrOf(context));
+              }
 
-        return;
-      }
+              // The agents' discarded work Close deletes for good (ADR 0037), named by the preview
+              // itself (`discardedWork` in the JSON plan); a preview that cannot read it is refused.
+              if (!options.json) {
+                const discarded = plan.discardedWork ?? [];
+                discardedWorkCloseLines(discarded).forEach(stderrOf(context));
+                if (discarded.length > 0) {
+                  stderrOf(context)(
+                    'Close it with: ' +
+                      discarded.map((item) => `--discarded-work ${item.ref}=${item.sha}`).join(' '),
+                  );
+                }
+              }
+            },
+            specId,
+          );
 
-      if (!options.yes) {
-        throw new Error('Archiving a Specification requires --yes. Use --preview first.');
-      }
-
-      const result = await refusedAsReported(context, options.json, specId, () =>
-        closeSpecificationOperation(engine, request),
-      );
-      if (options.json) {
-        output(context, result);
-      } else {
-        context.stdout('Specification Close: ' + result.status);
-        context.stdout('Operation ID: ' + operationId);
-        context.stdout('Outcome: ' + (result.outcome ?? result.status));
-        if (result.outcome === 'archived-without-git') {
-          context.stdout(ARCHIVED_WITHOUT_GIT);
+          return;
         }
-      }
-    });
+
+        if (!options.yes) {
+          throw new Error('Archiving a Specification requires --yes. Use --preview first.');
+        }
+
+        const result = await refusedAsReported(context, options.json, specId, () =>
+          // The confirmed discarded work: the Engine refuses unless it is exactly the current work.
+          closeSpecificationOperation(engine, { ...request, discardedWork: options.discardedWork }),
+        );
+        if (options.json) {
+          output(context, result);
+        } else {
+          context.stdout('Specification Close: ' + result.status);
+          context.stdout('Operation ID: ' + operationId);
+          context.stdout('Outcome: ' + (result.outcome ?? result.status));
+          if (result.outcome === 'archived-without-git') {
+            context.stdout(ARCHIVED_WITHOUT_GIT);
+          }
+        }
+      },
+    );
 
   specs
     .command('abandon')
@@ -599,6 +618,19 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
  * does not own the Session store, so its Close asks the store's owner record whether an agent can
  * work in a checkout it removes.
  */
+/** `--discarded-work <ref>=<sha>`, repeated: the discarded work the owner confirms for Close. */
+function collectDiscardedWork(
+  value: string,
+  previous: { ref: string; sha: string }[],
+): { ref: string; sha: string }[] {
+  const at = value.lastIndexOf('=');
+  if (at <= 0 || at === value.length - 1) {
+    throw new InvalidArgumentError('Expected <ref>=<sha>, as "specs close --preview" names it.');
+  }
+
+  return [...previous, { ref: value.slice(0, at), sha: value.slice(at + 1) }];
+}
+
 async function engineForClose(cwd: string, projectRoot?: string): Promise<SpecFlowEngine> {
   const selected = await engineAt(cwd, projectRoot);
   const engine = await openSpecFlowEngine({

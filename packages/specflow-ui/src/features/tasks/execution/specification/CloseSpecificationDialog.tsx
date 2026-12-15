@@ -17,7 +17,10 @@ import {
   Typography,
 } from '@nevo/ui';
 import type { CloseMerge } from '@nevo/specflow-contracts/specs';
-import type { DiscardedWork, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  DiscardedWorkSummary,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { documentStateLabel } from '../../../documents';
 import { TextAction } from '../../../../shared/actions';
@@ -28,8 +31,9 @@ import {
 } from '../../../specs/read-model';
 import { progressText, terminalSummary } from '../../overview/progress';
 import { taskKeys } from '../../queries';
-import { invalidateAfterTaskChange, taskAuthoringKeys } from '../../authoring/queries';
+import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { workflowRefusalOf } from '../refusal';
+import type { ClosePreviewResult } from '../api';
 import { focusInitial } from '../focusInitial';
 import {
   BlockerGroups,
@@ -150,14 +154,6 @@ function CloseContent({
         : false,
   });
 
-  // The agents' discarded work of the whole Specification, which a successful Close deletes (ADR
-  // 0037): named before the Close, never only after it.
-  const discarded = useQuery({
-    queryKey: [...taskAuthoringKeys.all(specId), 'discarded-work', 'all'],
-    queryFn: ({ signal }) =>
-      workflowExecutionApi.listDiscardedWork({ specId }, signal, { all: true }),
-    enabled: workflowBlockers === undefined,
-  });
   // A Close the workflow blocks is not planned; the running agent Turns that would hold its
   // checkout too are read on their own, so both are listed at once.
   const occupancy = useQuery({
@@ -194,7 +190,13 @@ function CloseContent({
       )
     : tasks;
   const close = useMutation({
-    mutationFn: (operationId: string) => workflowExecutionApi.close(specId, operationId),
+    // Close deletes exactly the discarded work its preview named (ADR 0037).
+    mutationFn: (planned: ClosePreviewResult) =>
+      workflowExecutionApi.close(
+        specId,
+        planned.operationId,
+        planned.discardedWork?.map(({ ref, sha }) => ({ ref, sha })),
+      ),
     // Whatever the answer, the Specification may have changed (closed, archived, partly done).
     onSettled: () =>
       Promise.all([
@@ -448,7 +450,8 @@ function CloseContent({
                 onSeeTasks={go(onSeeTasks)}
               />
               <InlineNote>{t('workflowExecution.close.archiveNote')}</InlineNote>
-              <DiscardedWorkDeleted items={discarded.data?.items ?? []} />
+              {/* Named by the preview itself: Close is offered only once it was read. */}
+              <DiscardedWorkDeleted items={preview.data?.discardedWork ?? []} />
             </>
           ),
           footer: (
@@ -464,7 +467,7 @@ function CloseContent({
               <Button
                 aria-busy={closing || undefined}
                 disabled={closing}
-                onClick={() => preview.data && close.mutate(preview.data.operationId)}
+                onClick={() => preview.data && close.mutate(preview.data)}
               >
                 {closing
                   ? t('workflowExecution.close.submitting')
@@ -699,7 +702,7 @@ const DISCARDED_SHOWN = 3;
  * The agents' discarded work a successful Close deletes for good (ADR 0037), restore requested
  * included: one line, the first few named, the rest counted. Nothing when there is none.
  */
-function DiscardedWorkDeleted({ items }: { readonly items: readonly DiscardedWork[] }) {
+function DiscardedWorkDeleted({ items }: { readonly items: readonly DiscardedWorkSummary[] }) {
   const { t } = useTranslation();
   if (items.length === 0) {
     return null;

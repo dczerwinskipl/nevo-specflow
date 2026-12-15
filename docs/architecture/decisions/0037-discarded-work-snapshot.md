@@ -119,8 +119,20 @@ undone.
 
 9. **Drop** deletes the ref (`--yes` / `confirmDestructive` required); asked on a Task, only that
    Task's work is found. **Close** deletes the Specification's discarded refs (restore requested
-   included) after a successful Close only; its preview names them, with their count, before the
-   Close. Cancel and abandon have no Git effect on them.
+   included) after a successful Close only, and the Engine guarantees that what it deletes is
+   exactly what the owner confirmed. The Close preview names the work (`discardedWork`: each ref
+   with its sha; a listing that cannot be read refuses the preview,
+   `CLOSE_DISCARDED_WORK_UNREADABLE`). The Close request (HTTP body `discardedWork`, CLI
+   `--discarded-work <ref>=<sha>`) carries that confirmed set. Inside the Close's serialized
+   admission, under the project control lock, the Engine reads the work again: any difference (a
+   ref added by a new discard, one dropped, one moved by a restore request, a changed sha), or work
+   present with no confirmed set, refuses `CLOSE_DISCARDED_WORK_CHANGED`, naming what changed, and
+   nothing is deleted. An empty set is accepted when there is no work. The admitted set is recorded
+   in the Close journal, and the successful Close, or the recovery that completes it, deletes
+   exactly that recorded set in one `update-ref --stdin` transaction with the expected old shas, so
+   a concurrent change fails the whole deletion and the work stays listed. A ref the listing cannot
+   name (an unreadable attempt journal) is never deleted. A failed Close keeps them. Cancel and
+   abandon have no Git effect on them.
 10. **Refs.** Every move and deletion is one `git update-ref --stdin` transaction with the expected
     old value. Objects reachable from the refs are never pruned. SpecFlow never pushes them; a
     `--mirror` push would carry `refs/nevo/*`.

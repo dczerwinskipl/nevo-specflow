@@ -3291,7 +3291,10 @@
         "uncommittedGit": "Pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
         "agentCommitFailed": "Agent skończył pracę, ale jej commit się nie udał. Ponów commit poniżej i sprawdź ponownie.",
         "agentAndOthers": "Część plików w tym katalogu roboczym nie ma commita: praca agenta, której commit się nie udał, i pliki innych specyfikacji. Każda grupa poniżej mówi, jak zrobić commit jej plików; potem sprawdź ponownie.",
-        "documentsFailed": "Commity dokumentów w tym checkoucie się nie powiodły albo wymagają odzyskania. Rozwiąż każdy tam, gdzie wskazano, a potem sprawdź ponownie."
+        "documentsFailed": "Commity dokumentów w tym checkoucie się nie powiodły albo wymagają odzyskania. Rozwiąż każdy tam, gdzie wskazano, a potem sprawdź ponownie.",
+        "documentsFailed": "Commit dokumentu się nie powiódł. Ponów go lub rozwiąż w Dokumentach, a potem sprawdź ponownie.",
+        "discardedWorkUnreadable": "Nie można odczytać porzuconej pracy agentów tej specyfikacji, więc nie da się nazwać tego, co Zamknięcie by usunęło, i nic nie zostaje usunięte. Sprawdź repozytorium, a potem sprawdź ponownie.",
+        "discardedWorkChanged": "Porzucona praca agentów zmieniła się od tego sprawdzenia, więc Zamknięcie nie usunęłoby dokładnie tego, co zostało nazwane. Nic się nie zmieniło. Sprawdź ponownie, aby zobaczyć ją w obecnym stanie."
       },
       "repository": {
         "checkout": {
@@ -3769,13 +3772,17 @@
       "retryDiscard": "Ponów porzucenie",
       "pendingDiscard": "SpecFlow porzuca pracę agenta w kroku {{step}}…",
       "failedDiscard": "<strong>Porzucenie pracy agenta w kroku {{step}} się nie udało: {{reason}} (<code>{{code}}</code>).</strong>",
-      "staysDiscard_one": "Jej plik pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
-      "staysDiscard_few": "Jej {{count}} pliki pozostają bez zmian, dopóki porzucenie się nie zakończy.",
-      "staysDiscard_many": "Jej {{count}} plików pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
-      "staysDiscard_other": "Jej {{count}} pliku pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_one": "Plik agenta do porzucenia pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_few": "{{count}} pliki agenta do porzucenia pozostają bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_many": "{{count}} plików agenta do porzucenia pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_other": "{{count}} pliku agenta do porzucenia pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
       "blocksWorkflowDiscard": "Dopóki praca nie zostanie porzucona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom z agentem czekają na to.",
       "blocksWorkflowFailedDiscard": "Dopóki praca nie zostanie porzucona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom z agentem czekają na to. Usuń przyczynę, a potem ponów porzucenie.",
-      "stalledDiscard": "Porzucenie się nie zakończyło. Jeśli nie zakończy się samo, „Ponów porzucenie” wykona je teraz."
+      "stalledDiscard": "Porzucenie się nie zakończyło. Jeśli nie zakończy się samo, „Ponów porzucenie” wykona je teraz.",
+      "recordsDiscard_one": "Dokument lub zapis SpecFlow z tej próby nie jest porzucany: zostanie zatwierdzony po porzuceniu.",
+      "recordsDiscard_few": "{{count}} dokumenty i zapisy SpecFlow z tej próby nie są porzucane: zostaną zatwierdzone po porzuceniu.",
+      "recordsDiscard_many": "{{count}} dokumentów i zapisów SpecFlow z tej próby nie jest porzucanych: zostaną zatwierdzone po porzuceniu.",
+      "recordsDiscard_other": "{{count}} dokumentu i zapisu SpecFlow z tej próby nie jest porzucane: zostaną zatwierdzone po porzuceniu."
     },
     "checkoutHold": {
       "session": "Sesja:",

@@ -2,6 +2,7 @@ import { Type, type Static } from 'typebox';
 
 import { DocumentErrorDetailsSchema, UncommittedAttemptSchema } from '../documents/errors';
 import { ExitBlockerSchema } from '../workflow/projection';
+import { DiscardedWorkSummarySchema } from '../workflow/commands';
 import { WorkspaceIdSchema } from '../identifiers';
 import { OperationIdSchema } from '../operations/progress';
 
@@ -57,6 +58,22 @@ export const CloseSpecificationRequestSchema = Type.Object(
         description:
           'When false, archive only without integrating. Git-off mode requires false or omitted; true is 400 CLOSE_INVALID. A replay must not flip this value.',
       }),
+    ),
+    discardedWork: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            ref: Type.String({ minLength: 1, maxLength: 500 }),
+            sha: Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' }),
+          },
+          { additionalProperties: false },
+        ),
+        {
+          maxItems: 1000,
+          description:
+            "The agents' discarded work the owner confirmed from the Close preview (its discardedWork, each ref with its sha). The Close refuses 409 CLOSE_DISCARDED_WORK_CHANGED, deleting nothing, unless the work equals it exactly when the Close is admitted; omitted is accepted only when there is none. Exactly this set is deleted once the Close succeeds.",
+        },
+      ),
     ),
   },
   { additionalProperties: false },
@@ -170,6 +187,12 @@ export const ClosePreviewSchema = Type.Object(
     location: Type.Union([Type.Literal('active'), Type.Literal('archive')]),
     integrationRequired: Type.Boolean(),
     merge: CloseMergeSchema,
+    /**
+     * Specification Close with Git: the agents' discarded work (ADR 0037) the Close deletes once it
+     * succeeds, exactly these (empty: none). A preview that cannot read it is refused
+     * `CLOSE_DISCARDED_WORK_UNREADABLE` (503).
+     */
+    discardedWork: Type.Optional(Type.Array(DiscardedWorkSummarySchema)),
   },
   { $id: 'ClosePreview', additionalProperties: false },
 );

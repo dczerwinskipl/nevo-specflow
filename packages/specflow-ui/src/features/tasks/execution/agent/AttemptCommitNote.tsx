@@ -95,8 +95,13 @@ export type AttemptCommitView =
       readonly branch?: string;
       readonly paths: readonly string[];
       readonly count?: number;
-      /** A discard's snapshot is what failed (ADR 0037), not the commit: Retry discard. */
+      /**
+       * A discard's snapshot is what failed (ADR 0037), not the commit: Retry discard. `paths` are
+       * then the agent's files the discard sets back; `records`, SpecFlow's documents and records
+       * of the attempt, which are committed after it and never discarded.
+       */
       readonly discard?: true;
+      readonly records?: number;
     };
 
 /** Why the commit failed in plain words; any other code is named, never explained by a guess. */
@@ -243,6 +248,9 @@ function Failed({
           values={{ branch: commit.branch }}
           components={{ code: CODE }}
         />{' '}
+        {commit.discard && commit.records !== undefined ? (
+          <>{t('workflowExecution.attemptCommit.recordsDiscard', { count: commit.records })} </>
+        ) : null}
         {commit.waits === 'confirm'
           ? t('workflowExecution.attemptCommit.blocksConfirm')
           : commit.waits === 'workflow'

@@ -15,7 +15,9 @@ import { expect, it } from 'vitest';
 import {
   checkAgentInterrupt,
   checkHeldSuspensionDiscard,
+  closeSpecification,
   confirmAgentResult,
+  reserveCloseOperation,
   dropDiscardedWork,
   inspectActions,
   openWorkflow,
@@ -27,7 +29,8 @@ import {
   startAgentAttempt,
   type AgentAttemptDependencies,
 } from '../../src/testing';
-import { deleteSpecificationWorkRefs } from '../../src/workflow/agent/work-snapshot/close';
+import { resolveSpecificationForRead } from '../../src/specs/discovery';
+import { closingWorkOf, deleteConfirmedWork } from '../../src/workflow/agent/work-snapshot/close';
 import {
   applyRestore,
   buildWorkSnapshot,
@@ -47,6 +50,7 @@ import {
   newSpecification,
   owner,
   ownerStep,
+  pinIntegrationTarget,
   put,
   root,
   type Spec,
@@ -70,8 +74,11 @@ async function approvedTask(spec: Spec) {
 const HALF = 'export const app = "half done";\r\nexport const crlf = true;\r\n';
 const LIB = 'export const lib = 1;\n';
 
-/** Task `a`'s stopped agent attempt: `src/app.ts` changed (CRLF bytes), `src/lib.ts` new. */
-async function stoppedAttempt(title: string) {
+/**
+ * Task `a`'s stopped agent attempt: `src/app.ts` changed (CRLF bytes), `src/lib.ts` new (`staged`:
+ * the agent staged it).
+ */
+async function stoppedAttempt(title: string, { staged = false } = {}) {
   await autoCommitDocuments(false);
   const spec = await newSpecification(title);
   const subject = await approvedTask(spec);
@@ -85,6 +92,9 @@ async function stoppedAttempt(title: string) {
     work: async () => {
       await writeFile(join(root, 'src', 'app.ts'), HALF);
       await writeFile(join(root, 'src', 'lib.ts'), LIB);
+      if (staged) {
+        git(root, 'add', 'src/lib.ts');
+      }
     },
   });
   await attempt.finalize(attempt.agent);
@@ -252,9 +262,11 @@ it('refuses a restore onto a changed file and keeps the work, and drops it', asy
 });
 
 it('restores the files and their staged state after an unrelated commit', async () => {
-  const { spec, subject, attempt } = await stoppedAttempt('Discard tier B');
+  const { spec, subject, attempt } = await stoppedAttempt('Discard tier B', { staged: true });
   const agent = await openAgentAttempts(engine);
   await discard(agent, subject);
+  // Cleaned: neither the files nor their staged state is left.
+  expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
   await put('README.md', 'unrelated\n');
   git(root, 'add', 'README.md');
   commitStaged(root, 'Unrelated');
@@ -266,7 +278,11 @@ it('restores the files and their staged state after an unrelated commit', async 
   });
   const next = await nextAttempt(spec, subject);
   expect(await readFile(join(root, 'src', 'app.ts'), 'utf8')).toBe(HALF);
-  expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+  // The staged state comes back with the files: lib.ts staged, app.ts not.
+  expect(git(root, 'diff', '--cached', '--name-only').trim()).toBe('src/lib.ts');
+  const unstaged = git(root, 'diff', '--name-only').split('\n');
+  expect(unstaged).toContain('src/app.ts');
+  expect(unstaged).not.toContain('src/lib.ts');
   expect((await agent.journal.read(next.attemptId))?.inherited?.tier).toBe('B');
 });
 
@@ -350,8 +366,9 @@ it('runs nothing after a snapshot that failed: the records commit waits, and a r
   expect(git(root, 'status', '--porcelain')).toBe('');
   expect(await listDiscardedWork(agent, spec.specId)).toHaveLength(1);
 
-  // A successful Close deletes the Specification's discarded work (the slice's own deletion).
-  await expect(deleteSpecificationWorkRefs(root, spec.specId)).resolves.toBe(1);
+  // A successful Close deletes the confirmed discarded work (the slice's own deletion).
+  const ref = refOf(spec, attempt.attemptId);
+  await expect(deleteConfirmedWork(root, [{ ref, sha: built.sha.trim() }])).resolves.toBe(1);
   expect(refExists(refOf(spec, attempt.attemptId))).toBe(false);
   expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
 });
@@ -641,4 +658,98 @@ it('works at the Git level: tier A with the staged state, a clean cut short, and
   } finally {
     await rm(repo, { recursive: true, force: true }).catch(() => undefined);
   }
+});
+
+/** The engine with the Specification's exit gate open, so a Close reaches its admission. */
+const closable = () =>
+  ({ ...engine, specificationExit: () => Promise.resolve([]) }) as typeof engine;
+
+async function closingWork(specId: string) {
+  const found = await resolveSpecificationForRead(engine, specId);
+  const workspaceId = found.status === 'available' ? found.workspaceId : '';
+
+  return (await closingWorkOf(engine, workspaceId, specId)).map(({ ref, sha }) => ({ ref, sha }));
+}
+
+it('refuses a Close whose discarded work is not what was confirmed, and deletes nothing', async () => {
+  await pinIntegrationTarget();
+  const { spec, subject, attempt } = await stoppedAttempt('Discard closing changed');
+  const agent = await openAgentAttempts(engine);
+  const close = (discardedWork?: readonly { ref: string; sha: string }[]) =>
+    closeSpecification(closable(), {
+      operationId: randomUUID(),
+      specId: spec.specId,
+      ...(discardedWork ? { discardedWork } : {}),
+    });
+
+  // Reviewed before a new discard: the Close refuses, naming it; the ref stays.
+  const before = await closingWork(spec.specId);
+  expect(before).toEqual([]);
+  await discard(agent, subject);
+  const ref = refOf(spec, attempt.attemptId);
+  const sha = git(root, 'rev-parse', ref).trim();
+  await expect(close(before)).rejects.toMatchObject({
+    code: 'CLOSE_DISCARDED_WORK_CHANGED',
+    message: expect.stringContaining('added discarded/') as string,
+  });
+  // Work present, nothing confirmed: refused.
+  await expect(close()).rejects.toMatchObject({ code: 'CLOSE_DISCARDED_WORK_CHANGED' });
+  expect(git(root, 'rev-parse', ref).trim()).toBe(sha);
+
+  // Reviewed, then asked to be restored meanwhile: refused; the moved ref stays.
+  const reviewed = await closingWork(spec.specId);
+  expect(reviewed).toEqual([{ ref, sha }]);
+  await restoreDiscardedWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+  });
+  await expect(close(reviewed)).rejects.toMatchObject({ code: 'CLOSE_DISCARDED_WORK_CHANGED' });
+  expect(refExists(refOf(spec, attempt.attemptId, 'restore-requested'))).toBe(true);
+
+  // Reviewed, then dropped meanwhile: refused.
+  const requested = await closingWork(spec.specId);
+  await dropDiscardedWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+    confirmDestructive: true,
+  });
+  await expect(close(requested)).rejects.toMatchObject({
+    code: 'CLOSE_DISCARDED_WORK_CHANGED',
+    message: expect.stringContaining('gone restore-requested/') as string,
+  });
+});
+
+it('deletes exactly the confirmed set a Close recorded, also when its replay completes it', async () => {
+  await pinIntegrationTarget();
+  const { spec, subject, attempt } = await stoppedAttempt('Discard closing confirmed');
+  const agent = await openAgentAttempts(engine);
+  await discard(agent, subject);
+  const ref = refOf(spec, attempt.attemptId);
+  const sha = git(root, 'rev-parse', ref).trim();
+  const confirmed = await closingWork(spec.specId);
+  expect(confirmed).toEqual([{ ref, sha }]);
+
+  // The Close is admitted with the confirmed set and stops there (an interrupted Close).
+  const operationId = randomUUID();
+  const reserved = await reserveCloseOperation(closable(), {
+    kind: 'specification-close',
+    operationId,
+    specId: spec.specId,
+    discardedWork: confirmed,
+  });
+  expect(reserved.journal.discardedWork).toEqual(confirmed);
+  // Work that appears after the admission (here a listed ref of the same attempt) is not deleted.
+  const later = refOf(spec, attempt.attemptId, 'restore-requested');
+  git(root, 'update-ref', later, sha);
+
+  const result = await closeSpecification(closable(), {
+    operationId,
+    specId: spec.specId,
+    discardedWork: confirmed,
+  });
+  expect(result.status).toBe('completed');
+  expect(refExists(ref)).toBe(false);
+  expect(refExists(later)).toBe(true);
 });

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { SpecFlowEngine } from '../../../application';
-import { deleteSpecificationWorkRefs } from '../../../workflow/agent/work-snapshot/close';
+import { deleteConfirmedWork } from '../../../workflow/agent/work-snapshot/close';
 import { publishCloseCheckpoint } from './checkpoint';
 import { readWorkspaceRegistry } from '../../../project/workspace/registry/registry';
 import { readWorkspaceSpecification } from '../../repository';
@@ -13,6 +13,7 @@ import {
   CloseOperationError,
   assertNoExternalMergeForSpecificationClose,
   type CloseJournal,
+  type ConfirmedWorkRef,
 } from '../model';
 import { reserveCloseOperation } from '../reservation';
 import { pruneUncommitted } from '../../uncommitted';
@@ -108,6 +109,12 @@ export async function closeSpecification(
     readonly integrateToTargetBranch?: boolean;
     /** Person-initiated: finish after the content was already merged externally (#157). */
     readonly finishAfterExternalMerge?: boolean;
+    /**
+     * The agents' discarded work the owner confirmed from the Close preview (ADR 0037), each ref
+     * with its sha: the admission refuses `CLOSE_DISCARDED_WORK_CHANGED` unless the current work
+     * equals it exactly (absent: only when there is none), and records it; exactly it is deleted.
+     */
+    readonly discardedWork?: readonly ConfirmedWorkRef[];
   },
 ): Promise<CloseSpecificationResult> {
   // Refused before any mutation, and before admission even starts (owner decision 2026-11-20): do
@@ -220,9 +227,10 @@ export async function closeSpecification(
   }
 
   // The agents' discarded work of the Specification goes only once its Close succeeded (ADR 0037).
-  await deleteSpecificationWorkRefs(
+  // Exactly the work the owner confirmed and the admission recorded, never what exists now.
+  await deleteConfirmedWork(
     journal.plan.target?.root ?? journal.plan.source.root,
-    request.specId,
+    final.discardedWork ?? [],
   );
 
   return { status: 'completed', journal: final };

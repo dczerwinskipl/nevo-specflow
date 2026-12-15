@@ -234,6 +234,7 @@ export {
   type DiscardedWork,
   type DiscardedWorkInput,
   type DiscardedWorkRestore,
+  type DiscardedWorkSummary,
   type DropDiscardedWorkInput,
   type RestoreDiscardedWorkResult,
   AGENT_INTERRUPT_PATHS_MAX,

@@ -329,6 +329,22 @@ export const ReadyWithDiscardedWork: Story = {
   },
 };
 
+/**
+ * The discarded work cannot be read: Close cannot name what it would delete, so it is not offered
+ * (Dismiss and Check again only), and nothing is deleted.
+ */
+export const DiscardedWorkUnreadable: Story = {
+  args: { scenario: 'close-discarded-unreadable' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(await dialog.findByRole('alert')).toHaveTextContent(
+      "The agents' discarded work of this specification cannot be read",
+    );
+    await expect(dialog.queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    await expect(dialog.getByRole('button', { name: 'Check again' })).toBeVisible();
+  },
+};
+
 export const ReadyNothingToMerge: Story = {
   args: { scenario: 'close-nothing-to-merge' },
   play: async ({ canvasElement }) => {

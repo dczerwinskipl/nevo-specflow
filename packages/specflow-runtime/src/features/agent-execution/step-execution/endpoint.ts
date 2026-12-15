@@ -459,20 +459,13 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           tags,
           summary: `List the agents' discarded work of a ${label}`,
           params,
-          querystring: Type.Object(
-            {
-              /** Every subject's of the Specification (what its Close deletes), not only this one's. */
-              all: Type.Optional(Type.Boolean()),
-            },
-            { additionalProperties: false },
-          ),
           response: { 200: DiscardedWorkListSchema, ...errors },
         },
       },
       refusing(async (request, reply) =>
         reply.code(200).send(
           toWire({
-            items: await execution().discardedWork(subjectOf(request), request.query.all === true),
+            items: await execution().discardedWork(subjectOf(request)),
           }),
         ),
       ),

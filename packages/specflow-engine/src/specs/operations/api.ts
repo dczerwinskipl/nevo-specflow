@@ -5,6 +5,7 @@ import { previewWithDocumentFlush, previewWithDocumentHold, type CloseRequest } 
 import { inspectCloseOperation } from '../lifecycle';
 import { reconcileArchivedConflictScratch } from '../lifecycle';
 import { CloseOperationError, readCloseMergeFacts } from '../lifecycle';
+import { closingWorkOf } from '../../workflow/agent/work-snapshot/close';
 import {
   projectCloseOperation,
   projectClosePlan,
@@ -49,8 +50,16 @@ export async function previewPublicCloseOperation(
 ): Promise<PublicClosePreview> {
   // A dirty tree held by document commits is answered as the Close would: DOCUMENT_COMMITS_PENDING.
   const plan = await previewWithDocumentHold(engine, request);
+  const preview = projectClosePreview(plan, await readCloseMergeFacts(plan));
+  if (plan.kind !== 'specification-close' || plan.gitOff === true) {
+    return preview;
+  }
 
-  return projectClosePreview(plan, await readCloseMergeFacts(plan));
+  // The discarded work Close deletes, named before it: a listing that fails refuses the preview.
+  return {
+    ...preview,
+    discardedWork: await closingWorkOf(engine, plan.source.workspaceId, plan.specId),
+  };
 }
 
 /** Resolve immutable retry authorization from the journal, never mutable query options. */
@@ -124,6 +133,8 @@ export async function closeSpecificationOperation(
     readonly specId: string;
     readonly integrateToTargetBranch?: boolean;
     readonly finishAfterExternalMerge?: boolean;
+    /** The discarded work the owner confirmed from the preview, ref and sha (`closeSpecification`). */
+    readonly discardedWork?: readonly { readonly ref: string; readonly sha: string }[];
   },
 ): Promise<PublicCloseOperation> {
   return projectCloseOperation((await closeSpecification(engine, request)).journal);

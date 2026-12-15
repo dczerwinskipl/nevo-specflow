@@ -31,7 +31,15 @@ import {
  */
 
 type Situation =
-  'awaiting' | 'decided' | 'no-executor' | 'acceptance' | 'busy' | 'confirmation' | 'settled';
+  | 'awaiting'
+  | 'decided'
+  | 'no-executor'
+  | 'held-confirmation'
+  | 'held-person'
+  | 'acceptance'
+  | 'busy'
+  | 'confirmation'
+  | 'settled';
 
 interface DecisionStoryArgs {
   readonly situation: Situation;
@@ -64,6 +72,8 @@ const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
   settled: [settledDecisionNote, ownerDecisionNote, openNote],
   decided: [replacedDecisionNote, ownerDecisionNote, openNote],
   'no-executor': [decidedDecisionNote, openNote],
+  'held-confirmation': [decidedDecisionNote, openNote],
+  'held-person': [decidedDecisionNote, openNote],
   acceptance: [ownerDecisionNote, decidedDecisionNote],
   busy: [awaiting, openNote],
   confirmation: [awaiting, openNote],
@@ -78,6 +88,22 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
       return {
         ...base,
         decisions: facts({ kind: 'none', until: { step: 'close', title: 'Close' } }),
+      };
+    case 'held-confirmation':
+      return {
+        ...confirmationWithCommit('committed'),
+        decisions: facts({
+          kind: 'none',
+          held: { reason: 'awaiting-confirmation', step: 'breakdown', title: 'Breakdown' },
+        }),
+      };
+    case 'held-person':
+      return {
+        ...base,
+        decisions: facts({
+          kind: 'none',
+          held: { reason: 'person-working', step: 'solution', title: 'Solution' },
+        }),
       };
     case 'acceptance':
       return acceptanceProjection(base);
@@ -173,7 +199,9 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
   const open = notesOf[situation].filter((entry) => entry.state.status === 'open');
   const waiting = open.filter((entry) => entry.state.decision?.phase === 'awaiting-owner');
   const unexecuted =
-    situation === 'no-executor' ? open.filter((entry) => entry.state.decision) : [];
+    situation === 'no-executor' || situation === 'held-confirmation' || situation === 'held-person'
+      ? open.filter((entry) => entry.state.decision)
+      : [];
   const item =
     waiting.length > 0
       ? {
@@ -260,6 +288,8 @@ const meta = {
         'awaiting',
         'decided',
         'no-executor',
+        'held-confirmation',
+        'held-person',
         'acceptance',
         'busy',
         'confirmation',
@@ -299,6 +329,14 @@ export const NoteNoExecutor: Story = {
   args: { situation: 'no-executor', noteId: decidedDecisionNote.note.id },
 };
 /** Carried out and resolved by the Solution agent: listed under Done. */
+/** Decided in place while the step's result waits for confirmation: no agent carries it out. */
+export const NoteHeldConfirmation: Story = {
+  args: { situation: 'held-confirmation', noteId: decidedDecisionNote.note.id },
+};
+/** Decided in place while a person works on the step: no agent carries it out. */
+export const NoteHeldPerson: Story = {
+  args: { situation: 'held-person', noteId: decidedDecisionNote.note.id },
+};
 export const NoteSettled: Story = {
   args: { situation: 'settled', noteId: settledDecisionNote.note.id, status: 'done' },
 };

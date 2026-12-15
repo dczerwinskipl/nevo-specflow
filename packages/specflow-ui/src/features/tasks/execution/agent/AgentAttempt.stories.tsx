@@ -198,7 +198,16 @@ export const TakeOver: Story = {
   args: { scenario: 'attempt-stopped', git: stoppedAttemptGit },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await userEvent.click(await within(now).findByRole('button', { name: 'Take over' }, wait));
+    // Take over… is in the row's `⋯` (owner, 2026-12-15 round 4).
+    await within(now).findByRole('button', { name: 'Resume agent' }, wait);
+    await userEvent.click(
+      now.querySelector<HTMLElement>(
+        '[data-now-executor] [data-now-row-commands] button[aria-label]',
+      )!,
+    );
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: 'Take over…' }, wait),
+    );
     const dialog = await within(document.body).findByRole('dialog', {}, wait);
     await expect(within(dialog).getByText('Take over Implementation')).toBeVisible();
     await expect(
@@ -238,7 +247,7 @@ export const SessionMissingPhone: Story = {
     try {
       await settleViewport(375, 812);
       const now = await findNow(canvasElement);
-      const state = await within(now).findByText('Interrupted, needs your decision', {}, wait);
+      const state = await within(now).findByText('Stopped, needs your decision', {}, wait);
       const lineHeight = parseFloat(getComputedStyle(state).lineHeight);
       await expect(state.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight * 2 + 1);
       // The agent-work row: its content keeps 12rem, its commands fall under it.
@@ -260,10 +269,10 @@ export const SessionMissing: Story = {
     const now = await findNow(canvasElement);
     // Interrupted, as the Specification's row says it; the note says the agent did not start.
     await expect(
-      await within(now).findByText('Interrupted, needs your decision', {}, wait),
+      await within(now).findByText('Stopped, needs your decision', {}, wait),
     ).toBeVisible();
     await expect(within(now).getByText(/did not start/i)).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Retry start', 'Take over']);
+    await expect(actionsOf(now)).toEqual(['Retry start']);
   },
 };
 
@@ -273,13 +282,15 @@ export const EndedWithoutResult: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText('Interrupted, needs your decision', {}, wait),
+      await within(now).findByText('Stopped, needs your decision', {}, wait),
     ).toBeVisible();
     await expect(now.querySelector('[data-now-executor]')).toHaveTextContent(/stopped .+ ago/);
     await expect(
       within(now).getByText('The agent stopped without proposing a result.'),
     ).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Resume agent', 'Take over']);
+    // One button; Switch agent…, Take over… and Open session are the row's `⋯`.
+    await expect(actionsOf(now)).toEqual(['Resume agent']);
+    await expect(await rowMenuOf(now)).toEqual(['Switch agent…', 'Take over…', 'Open session']);
     await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
   },
 };
@@ -376,7 +387,9 @@ export const ContinueRefusedFilesChanged: Story = {
     ).toBeVisible();
     await expect(within(alert).getByText('src/auth/refresh.ts')).toBeVisible();
     await expect(within(alert).getByText(/never counts someone else’s edits/)).toBeVisible();
-    await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeDisabled();
+    // The resume was refused: Switch agent… leads, Check again is in the `⋯` (round 4).
+    await expect(actionsOf(now)).toEqual(['Switch agent…']);
+    await expect(await rowMenuOf(now)).toEqual(['Check again', 'Take over…', 'Open session']);
   },
 };
 
@@ -388,7 +401,7 @@ export const SessionGone: Story = {
     await expect(
       await within(now).findByText(/its session no longer exists/i, {}, wait),
     ).toBeVisible();
-    await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeDisabled();
+    await expect(actionsOf(now)).toEqual(['Switch agent…']);
   },
 };
 

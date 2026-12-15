@@ -86,7 +86,7 @@ export function SpecificationWorkGroups({
   const stale = useNowStale();
   const [expanded, setExpanded] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const rows = useTaskRowCommands(specId);
+  const rows = useTaskRowCommands(specId, activeWorks);
   const openSession = useOpenSession();
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
@@ -112,6 +112,13 @@ export function SpecificationWorkGroups({
       stopping: rows.stop.isPending && rows.stop.variables === work.taskId,
       checkOutcome: () => rows.checkOutcome.mutate(work.taskId),
       checking: rows.checkOutcome.isPending && rows.checkOutcome.variables === work.taskId,
+      switchAgent: () =>
+        rows.openSwitch.mutate({
+          taskId: work.taskId,
+          providerBlocked: rows.resumeBlockedOf(work) !== undefined,
+        }),
+      switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
+      resumeBlocked: rows.resumeBlockedOf(work),
     });
   const nextCommands = (row: NextRow): readonly RowCommand[] => {
     const starting = rows.starting(row.taskId, readAt);

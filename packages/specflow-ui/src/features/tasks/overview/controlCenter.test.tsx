@@ -95,6 +95,8 @@ async function renderAt(
         retryAttemptCommit: vi.fn(),
         confirmResult: vi.fn(),
         takeOverAgentExecution: vi.fn(),
+        checkAgentInterrupt: vi.fn(),
+        interruptAgentExecution: vi.fn(),
         // An empty history: nothing completed yet (a read must never resolve to nothing).
         history: vi.fn(() =>
           Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
@@ -215,7 +217,7 @@ describe('Specification control center', () => {
           step: { id: 'implementation', title: 'Implementation' },
           attempt: 1,
           state: server,
-          needsOwner: server === 'interrupted',
+          needsOwner: server === 'stopped',
           actor: { provider: 'claude', providerTitle: 'Claude Code' },
           activityAt: new Date().toISOString(),
         };
@@ -230,7 +232,7 @@ describe('Specification control center', () => {
                 ...tasks.data,
                 activeWorks: [work],
                 attention: [
-                  ...(server === 'interrupted'
+                  ...(server === 'stopped'
                     ? [
                         {
                           id: 'task-attention.T-02',
@@ -265,9 +267,9 @@ describe('Specification control center', () => {
         });
 
       // Run with agent on another device, then the agent stops without a result there.
-      server = 'interrupted';
+      server = 'stopped';
       await tick();
-      await waitFor(() => expect(activeRow()?.dataset.nowRow).toBe('interrupted'));
+      await waitFor(() => expect(activeRow()?.dataset.nowRow).toBe('stopped'));
       expect(resume()).toBeTruthy();
       expect(screen.queryByText(/continue it, take it over or return the step/)).toBeNull();
       // The Specification's own Now is read again too (a step change shows without a reload).

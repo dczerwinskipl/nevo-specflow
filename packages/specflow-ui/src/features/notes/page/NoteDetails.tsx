@@ -27,6 +27,8 @@ import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/works
 import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
 import { closingEvent, isConflict } from './noteEntries';
 import { refText, type NoteText } from './useNoteText';
+import type { InterruptedResolution } from '../read-model';
+import { interruptedSentence, interruptedStatus } from './interruptedMark';
 import {
   decisionEvents,
   decisionPhaseOf,
@@ -155,6 +157,7 @@ export function NoteDetails({
   busy,
   onDecisionAction,
   commitNote,
+  interrupted,
 }: {
   readonly entry: AgentNoteEntry;
   readonly text: NoteText;
@@ -172,6 +175,8 @@ export function NoteDetails({
   readonly onDecisionAction?: (kind: DecisionActionKind) => void;
   /** What the owner's commit after a change of this note left to say, under its actions. */
   readonly commitNote?: ReactNode;
+  /** Decided by an attempt the owner interrupted (ADR 0036, c1-design §6a): what backs it. */
+  readonly interrupted?: InterruptedResolution;
 }) {
   const { t } = useTranslation();
   const labels = useMarkdownLabels();
@@ -252,6 +257,16 @@ export function NoteDetails({
   );
   const resolution = closed ? (
     <Section title={t('agentNotes.page.resolution')} as={sectionAs}>
+      {interrupted ? (
+        <Typography
+          as="p"
+          variant="body-sm"
+          className="text-status-attention"
+          data-note-interrupted={interrupted.work}
+        >
+          {interruptedSentence(t, interrupted)}
+        </Typography>
+      ) : null}
       <ResolutionDetails event={closedBy} text={text} taskLink={taskLink} byLine={byLine} />
     </Section>
   ) : null;
@@ -274,10 +289,12 @@ export function NoteDetails({
                 {t('agentNotes.decision.marker')}
               </span>
             ) : null}
-            <Badge tone={statusTone(entry, phase)}>
+            <Badge tone={interrupted && !phase ? 'attention' : statusTone(entry, phase)}>
               {phase && phase !== 'settled'
                 ? t(`agentNotes.decision.phase.${phase}`)
-                : text.status(entry)}
+                : interrupted
+                  ? interruptedStatus(t, text.status(entry), interrupted)
+                  : text.status(entry)}
             </Badge>
           </div>
           <Typography

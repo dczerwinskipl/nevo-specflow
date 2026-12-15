@@ -20,7 +20,8 @@ import { managedProviders } from '../../../sessions/start/catalogue/providerDesc
 import { fakeTaskAuthoringApi } from '../../authoring/authoring.test-support';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
-import { refusal } from '../ProjectWorkflowExecution.stories-support';
+import { INTERRUPTED_FAILED_GIT, refusal } from '../ProjectWorkflowExecution.stories-support';
+import type { CheckoutGitApi } from '../../../git/read-model';
 import { ApiError } from '../../../../api';
 import {
   SESSION_ID,
@@ -76,6 +77,8 @@ function renderNow(
       retryAttemptCommit: vi.fn(never),
       confirmResult: vi.fn(never),
       takeOverAgentExecution: vi.fn(never),
+      checkAgentInterrupt: vi.fn(never),
+      interruptAgentExecution: vi.fn(never),
       history: vi.fn(never),
       rejectResult: vi.fn(never),
       closePreview: vi.fn(never),
@@ -1195,5 +1198,279 @@ describe('an explicit Session choice is kept (ADR 0030)', () => {
     expect(within(dialog).getByText('gpt-5-codex')).toBeTruthy();
     expect(within(dialog).queryByText('Claude')).toBeNull();
     await expectKeptBlocked(dialog, /can no longer continue this session/);
+  });
+});
+
+/** Switch agent… (ADR 0036): the dialog over a stopped attempt 2, its work of two files. */
+function renderSwitchDialog(
+  api: Pick<
+    WorkflowExecutionApi,
+    'checkAgentInterrupt' | 'interruptAgentExecution' | 'startAgentExecution'
+  >,
+) {
+  stubLayoutApis();
+  const defaults = createSpecFlowAppServices();
+  const services = createSpecFlowAppServices({
+    taskAuthoringApi: fakeTaskAuthoringApi(),
+    managedSessionsApi: {
+      ...defaults.managedSessionsApi,
+      providers: () => Promise.resolve({ items: managedProviders }),
+    },
+    workflowExecutionApi: {
+      ...defaults.workflowExecutionApi,
+      history: never,
+      checkAgentExecution: never,
+      ...api,
+    },
+  });
+  const { history } = pushedLocations();
+
+  return render(
+    <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <TestServicesRouterContext services={services} history={history}>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <AgentStartDialog
+            subject={{ specId: SPEC, taskId: TASK }}
+            step={{ id: 'implement', title: 'Implementation' }}
+            archetype="implementer"
+            open
+            onOpenChange={() => undefined}
+            switchFrom={{
+              step: 'implement',
+              attempt: 2,
+              attemptId: 'a2',
+              agent: 'Codex',
+              provider: 'codex',
+            }}
+          />
+        </LocalizationProvider>
+      </TestServicesRouterContext>
+    </QueryClientProvider>,
+  );
+}
+
+const interruptCheck = () =>
+  vi.fn<WorkflowExecutionApi['checkAgentInterrupt']>(() =>
+    Promise.resolve({
+      interrupt: {
+        kind: 'available',
+        work: 'commit',
+        paths: ['src/a.ts', 'src/b.ts'],
+        count: 2,
+        digest: 'd'.repeat(64),
+      },
+      successor: { step: 'implement', agent: agentOptions.fresh },
+    }),
+  );
+
+type InterruptPostActions = Awaited<
+  ReturnType<WorkflowExecutionApi['interruptAgentExecution']>
+>['postActions'];
+
+/** An interrupt that went through, its commit of the work answered by `postActions`. */
+const interrupted = (
+  postActions: InterruptPostActions = [{ action: 'attempt-commit', status: 'completed' }],
+) =>
+  vi.fn<WorkflowExecutionApi['interruptAgentExecution']>(() =>
+    Promise.resolve({
+      subject: { kind: 'task', specId: SPEC, taskId: TASK },
+      interrupted: { attemptId: 'a2', step: 'implement', attempt: 2 },
+      position: { kind: 'ready', next: { id: 'implement', title: 'Implementation' } },
+      postActions,
+    } as never),
+  );
+
+const switchButton = async (dialog: HTMLElement) => {
+  const button = await within(dialog).findByRole<HTMLButtonElement>('button', {
+    name: /^Switch to /,
+  });
+  await waitFor(() => expect(button.disabled).toBe(false));
+
+  return button;
+};
+
+describe('Switch agent…', () => {
+  it('interrupts the attempt it read, then starts the next one in a new Session', async () => {
+    const check = interruptCheck();
+    const interrupt = interrupted();
+    const start = vi.fn<WorkflowExecutionApi['startAgentExecution']>(never);
+    renderSwitchDialog({
+      checkAgentInterrupt: check,
+      interruptAgentExecution: interrupt,
+      startAgentExecution: start,
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    fireEvent.click(await switchButton(dialog));
+
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(interrupt).toHaveBeenCalledWith(
+      { specId: SPEC, taskId: TASK },
+      expect.objectContaining({
+        step: 'implement',
+        attempt: 2,
+        work: 'commit',
+        interruptsDigest: 'd'.repeat(64),
+      }),
+    );
+    expect(interrupt.mock.invocationCallOrder[0]!).toBeLessThan(start.mock.invocationCallOrder[0]!);
+    expect(start.mock.calls[0]![1]).toMatchObject({ session: { kind: 'fresh' } });
+  });
+
+  it('after a refused start, keeps the committed work and tries the start again, never the interrupt', async () => {
+    const interrupt = interrupted();
+    const start = vi
+      .fn<WorkflowExecutionApi['startAgentExecution']>()
+      .mockRejectedValueOnce(refusal('WORKFLOW_SPECIFICATION_BUSY', { cause: 'agent-turn' }))
+      .mockImplementation(never);
+    renderSwitchDialog({
+      checkAgentInterrupt: interruptCheck(),
+      interruptAgentExecution: interrupt,
+      startAgentExecution: start,
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    fireEvent.click(await switchButton(dialog));
+
+    expect(
+      await within(dialog).findByText(/Attempt 2 ended and its work is committed, but the next/),
+    ).toBeTruthy();
+    const retry = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Run with agent' });
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(interrupt).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'failed',
+      [{ action: 'attempt-commit', status: 'failed', code: 'COMMIT_BLOCKED', message: 'No.' }],
+      /committing its work in progress failed \(COMMIT_BLOCKED\).*Commit as owner…/,
+    ],
+    ['pending', [], /still committing its work in progress/],
+  ] as const)(
+    'starts no agent when the interrupt went through but its commit %s',
+    async (_state, postActions, says) => {
+      const interrupt = interrupted([...postActions] as InterruptPostActions);
+      const start = vi.fn<WorkflowExecutionApi['startAgentExecution']>(never);
+      renderSwitchDialog({
+        checkAgentInterrupt: interruptCheck(),
+        interruptAgentExecution: interrupt,
+        startAgentExecution: start,
+      });
+
+      const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+      fireEvent.click(await switchButton(dialog));
+
+      expect(await within(dialog).findByText(says)).toBeTruthy();
+      expect(within(dialog).queryByText(/its work is committed/)).toBeNull();
+      expect(
+        within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Run with agent' }).disabled,
+      ).toBe(true);
+      expect(interrupt).toHaveBeenCalledTimes(1);
+      expect(start).not.toHaveBeenCalled();
+    },
+  );
+
+  it('says which work changed when the interrupt is refused, and reads it again, never re-sends', async () => {
+    const check = interruptCheck();
+    const interrupt = vi
+      .fn<WorkflowExecutionApi['interruptAgentExecution']>()
+      .mockRejectedValue(refusal('WORKFLOW_INTERRUPT_WORK_CHANGED'));
+    const start = vi.fn<WorkflowExecutionApi['startAgentExecution']>(never);
+    renderSwitchDialog({
+      checkAgentInterrupt: check,
+      interruptAgentExecution: interrupt,
+      startAgentExecution: start,
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    fireEvent.click(await switchButton(dialog));
+
+    expect(
+      await within(dialog).findByText('Some files of attempt 2 cannot be committed as its work.'),
+    ).toBeTruthy();
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
+
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+    expect(interrupt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Commit as owner…', () => {
+  it('commits the interrupted attempt’s files through the owner’s commit after its own commit failed', async () => {
+    stubLayoutApis();
+    const defaults = createSpecFlowAppServices();
+    const commit = vi.fn<CheckoutGitApi['commit']>(never);
+    const services = createSpecFlowAppServices({
+      taskAuthoringApi: fakeTaskAuthoringApi(),
+      checkoutGitApi: { ...INTERRUPTED_FAILED_GIT, commit },
+      workflowExecutionApi: { ...defaults.workflowExecutionApi, history: never },
+    });
+    const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.fresh });
+    const projection: WorkflowActionProjection = {
+      ...base,
+      attemptCommit: {
+        reason: 'attempt-commit-failed',
+        code: 'COMMIT_BLOCKED',
+        attemptId: 'a2',
+        subject: { specId: SPEC, taskId: TASK },
+        step: 'implement',
+        attempt: 2,
+        stepTitle: 'Implementation',
+      },
+      interrupted: {
+        attemptId: 'a2',
+        step: 'implement',
+        attempt: 2,
+        provider: 'claude',
+        at: '2026-12-15T11:40:00Z',
+        work: 'commit',
+        commit: { state: 'failed', code: 'COMMIT_BLOCKED' },
+      },
+    };
+    const { history } = pushedLocations();
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={services} history={history}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <WorkflowNow
+              subject={{ specId: SPEC, taskId: TASK }}
+              projection={projection}
+              headingId="now"
+              links={{}}
+              artifactOptions={[]}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+
+    const retry = await screen.findByRole('button', { name: 'Retry commit' });
+    const more = retry.parentElement!.querySelector<HTMLElement>('button[aria-haspopup="menu"]')!;
+    fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Commit as owner…' }));
+
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: /^Commit 5 files/,
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
+    // The owner's commit of checkout files: the Engine records it as the owner's commit of the
+    // failed attempt's work (ADR 0029) for every chosen path that attempt holds.
+    const sent = commit.mock.calls[0]![1];
+    expect(sent.revision).toBe('revision-interrupted');
+    expect([...sent.paths].sort()).toEqual([
+      'specs/active/single-sign-on/tasks/t-04/screens.md',
+      'specs/active/single-sign-on/tasks/t-04/task.md',
+      'src/auth/refresh.test.ts',
+      'src/auth/refresh.ts',
+      'src/auth/state.ts',
+    ]);
   });
 });

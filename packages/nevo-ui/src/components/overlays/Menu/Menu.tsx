@@ -143,6 +143,13 @@ export interface MenuItemProps
   children: ReactNode;
   leadingIcon?: IconGlyph;
   shortcut?: ReactNode;
+  /**
+   * Optional short second line under the label: typically why a disabled item cannot run now
+   * ("Usage limit · 14:20"). It reads as secondary meta, like a row's "tool · time" line under its
+   * title: the label leads by weight, the line under it is regular and muted. A disabled item with
+   * a description does not fade, so both stay readable; the label still takes the disabled colour.
+   */
+  description?: ReactNode;
 }
 
 export const MenuItem = forwardRef<ComponentRef<typeof DropdownMenu.Item>, MenuItemProps>(
@@ -151,6 +158,7 @@ export const MenuItem = forwardRef<ComponentRef<typeof DropdownMenu.Item>, MenuI
       autoFocus,
       children,
       className,
+      description,
       disabled,
       leadingIcon,
       shortcut,
@@ -159,6 +167,7 @@ export const MenuItem = forwardRef<ComponentRef<typeof DropdownMenu.Item>, MenuI
     },
     ref,
   ) {
+    const described = description !== undefined && description !== null && description !== false;
     const capture = useDesignMetadata('MenuItem', {
       state: disabled ? 'disabled' : autoFocus ? 'highlighted' : 'default',
       tone,
@@ -168,7 +177,11 @@ export const MenuItem = forwardRef<ComponentRef<typeof DropdownMenu.Item>, MenuI
       <DropdownMenu.Item
         ref={ref}
         autoFocus={autoFocus}
-        className={cn(menuItemVariants({ tone }), className)}
+        className={cn(
+          menuItemVariants({ tone, ...(described ? { fadeDisabled: false } : {}) }),
+          described && 'items-start',
+          className,
+        )}
         data-design-token-background={
           autoFocus
             ? tone === 'danger'
@@ -182,17 +195,42 @@ export const MenuItem = forwardRef<ComponentRef<typeof DropdownMenu.Item>, MenuI
         {...capture}
       >
         {leadingIcon ? (
-          <span className="inline-flex shrink-0" {...designSlot('MenuItem', 'leadingIcon')}>
+          <span
+            className={cn('inline-flex shrink-0', described && 'h-[1lh] items-center')}
+            {...designSlot('MenuItem', 'leadingIcon')}
+          >
             <Icon name={leadingIcon} size="sm" />
           </span>
         ) : null}
-        <Typography
-          className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-current"
-          {...designSlot('MenuItem', 'label')}
-          variant="body-sm"
-        >
-          {children}
-        </Typography>
+        {described ? (
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <Typography
+              as="span"
+              // The label leads by weight; its reason under it is the quieter meta line (owner,
+              // 2026-12-15: as a row's "tool · time" line under its title).
+              className="block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium text-current"
+              {...designSlot('MenuItem', 'label')}
+              variant="body-sm"
+            >
+              {children}
+            </Typography>
+            <Typography
+              as="span"
+              className="block min-w-0 whitespace-normal font-normal text-content-muted wrap-anywhere"
+              variant="body-sm"
+            >
+              {description}
+            </Typography>
+          </span>
+        ) : (
+          <Typography
+            className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-current"
+            {...designSlot('MenuItem', 'label')}
+            variant="body-sm"
+          >
+            {children}
+          </Typography>
+        )}
         {shortcut ? (
           <Typography
             as="span"

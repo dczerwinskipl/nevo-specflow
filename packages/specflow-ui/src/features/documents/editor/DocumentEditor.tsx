@@ -512,7 +512,7 @@ function PreviewScroller({
   return (
     <ScrollArea
       direction="both"
-      className="min-h-0 flex-1"
+      className="min-h-0 min-w-0 flex-1"
       contentClassName={documentPanelPaddingClassName}
       // The focusable scroll viewport is the preview region the editor provider refocuses.
       viewportRef={viewportRef}

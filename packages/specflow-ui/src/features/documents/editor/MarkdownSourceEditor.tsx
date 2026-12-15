@@ -98,7 +98,11 @@ export function MarkdownSourceEditor({
       scrolling={supportsSplit ? 'own' : 'container'}
       wrapLines={wrapLines}
       setup={setup}
-      className={cn('m-2 overflow-hidden', supportsSplit && 'min-h-0 flex-1', codeSurfaceClassName)}
+      className={cn(
+        'm-2 min-w-0',
+        supportsSplit ? 'min-h-0 flex-1 overflow-hidden' : 'overflow-x-auto overflow-y-hidden',
+        codeSurfaceClassName,
+      )}
       mountProps={{ 'data-document-source': '', tabIndex: -1 }}
     />
   );

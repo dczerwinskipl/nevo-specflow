@@ -217,7 +217,7 @@ export function DocumentPane({ data }: { data: DocumentParams }) {
 
   return (
     <AppContent className="h-full w-full">
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
         {session && (
           <div className={`shrink-0 py-3 ${documentGutterClassName}`}>
             <ApplicationSessionBack

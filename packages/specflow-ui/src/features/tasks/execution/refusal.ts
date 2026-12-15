@@ -105,6 +105,10 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
       return 'workflowExecution.refusal.confirmationChanged';
     case 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED':
       return 'workflowExecution.refusal.attemptCommitRequired';
+    case 'WORKFLOW_SUSPENSION_HELD':
+      return 'workflowExecution.refusal.suspensionHeld';
+    case 'WORKFLOW_SUSPENDED_WORK_CHANGED':
+      return 'workflowExecution.refusal.suspendedWorkChanged';
     case 'WORKFLOW_AGENT_UNAVAILABLE':
     case 'WORKFLOW_BASELINE_CHANGED':
     case 'WORKFLOW_OWNER_WORK_UNCOMMITTED':

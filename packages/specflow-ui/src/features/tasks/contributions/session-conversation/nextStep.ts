@@ -37,7 +37,7 @@ export interface NextStepOffer {
   readonly next: StartableStep;
   readonly title: string;
   readonly canRun: boolean;
-  readonly held: 'attempt-commit-pending' | 'attempt-commit-failed' | undefined;
+  readonly held: 'attempt-commit-pending' | 'attempt-commit-failed' | 'held-suspension' | undefined;
   readonly start: NextStepStart;
 }
 

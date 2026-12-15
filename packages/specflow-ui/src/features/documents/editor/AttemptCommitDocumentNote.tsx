@@ -42,6 +42,19 @@ export function AttemptCommitDocumentNote({
   });
   const step = hold.stepTitle || hold.step;
   const failed = hold.reason === 'attempt-commit-failed';
+  // A suspension held for the owner (#328): its Confirm or Reject in the step decides, no retry.
+  if (hold.reason === 'held-suspension') {
+    return (
+      <InlineNote
+        tone="attention"
+        icon={productIcons.commit}
+        role="status"
+        data-document-attempt-commit="held-suspension"
+      >
+        {t('documents.attemptCommit.heldSuspension', { step })}
+      </InlineNote>
+    );
+  }
 
   return (
     <InlineNote

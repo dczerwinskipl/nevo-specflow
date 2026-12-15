@@ -47,6 +47,7 @@ import {
 } from './useAttemptCommit';
 import { ConfirmApplies, NotDeliveredMessages } from './ConfirmationParts';
 import { useResultConfirmation } from './useResultConfirmation';
+import { useHeldSuspension } from './useHeldSuspension';
 import { LastHandoff } from '../progress/LastHandoff';
 import { commitLine } from '../progress/handoffView';
 import { useAgentAttemptCommands } from './useAgentAttemptCommands';
@@ -328,6 +329,8 @@ function useAgentAttemptNowParts({
   });
   // Confirm and Reject, the same in the agent's Session (its notice reuses this owner).
   const confirmation = useResultConfirmation({ projection, commands, size: 'sm' });
+  // A suspension the agent proposed with unfinished work waits for the same decision (#328).
+  const suspension = useHeldSuspension({ projection, commands });
   /** When the owner opened the take-over dialog; `undefined` while it is closed. */
   const [takeOverOpenedAt, setTakeOverOpenedAt] = useState<number | undefined>();
   const setTakingOver = (open: boolean) => setTakeOverOpenedAt(open ? Date.now() : undefined);
@@ -590,6 +593,63 @@ function useAgentAttemptNowParts({
       // Once the agent stopped, the owner's next action applies the return: Return in the Workflow
       // inspector, the ⋯ menu kept for the other operations.
       keepsMenu: applies,
+      showHandoff: true,
+    };
+  }
+
+  // The agent proposes to suspend the step with unfinished work (#328): Confirm commits it as work
+  // in progress and suspends the step, Reject continues the same attempt with the owner's reason.
+  if (suspension && view.proposal?.state === 'held') {
+    const { held } = suspension;
+
+    return {
+      executor: row('awaiting-confirmation', view.turn.endedAt ?? view.turn.boundAt, view, {
+        actions: (
+          <>
+            {suspension.confirm}
+            {suspension.reject}
+          </>
+        ),
+        sessionInMenu: true,
+      }),
+      note: (
+        <div className="grid gap-2">
+          <InlineNote tone="attention" role="status">
+            <span className={STRONG}>
+              {t('workflowExecution.suspension.title', { result: suspension.result })}
+            </span>{' '}
+            {t('workflowExecution.suspension.body', { count: held.count })}
+            {held.feedback?.trim() ? (
+              <span className="mt-1 block">
+                {t('workflowExecution.suspension.reason', { reason: held.feedback.trim() })}
+              </span>
+            ) : null}
+          </InlineNote>
+          {held.paths.length > 0 ? (
+            <Typography as="p" variant="body-sm" className="text-content-secondary">
+              {t('workflowExecution.suspension.files', { count: held.count })}{' '}
+              <span className={MONO}>{held.paths.slice(0, 3).join(', ')}</span>
+              {held.count > 3
+                ? ` ${t('workflowExecution.suspension.more', { count: held.count - 3 })}`
+                : null}
+              {links.attempt ? (
+                <>
+                  <span aria-hidden="true" className="text-content-muted">
+                    {' · '}
+                  </span>
+                  <TextAction onClick={links.attempt}>
+                    {t('workflowExecution.agentAttempt.seeAttempt')}
+                  </TextAction>
+                </>
+              ) : null}
+            </Typography>
+          ) : null}
+          {suspension.failed ? <WorkflowRefusalAlert error={suspension.failed} /> : null}
+        </div>
+      ),
+      actions: false,
+      dialogs: suspension.dialog,
+      keepsMenu: true,
       showHandoff: true,
     };
   }

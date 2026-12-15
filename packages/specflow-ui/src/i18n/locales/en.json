@@ -1539,7 +1539,8 @@
       "held": "The agent's work on this document in {{step}} is not committed yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
       "pending": "SpecFlow is committing it; if that does not finish, Retry commit makes it now.",
       "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
-      "retryFailed": "The commit did not run; see why in the workflow of the specification."
+      "retryFailed": "The commit did not run; see why in the workflow of the specification.",
+      "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step."
     },
     "authoring": {
       "unspecified": "Not specified",
@@ -2786,6 +2787,11 @@
           "title": "An agent cannot run this step now",
           "body": "The step changed since you opened it, or no agent does it.",
           "hint": "Check again to read it once more."
+        },
+        "heldSuspension": {
+          "title": "An agent’s suspension waits for your decision",
+          "body": "An agent proposed to suspend its step with unfinished work in this checkout. Until you confirm or reject it, no agent starts here and its files stay as they are.",
+          "hint": "Confirm or reject the suspension in that step, then check again."
         }
       },
       "session": {
@@ -3364,7 +3370,9 @@
       "confirmationChanged": "What Confirm would apply changed since you opened this. Read the summary again, then confirm.",
       "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so nothing in its workflow can change. Retry its commit (shown above), then try again.",
       "agentUnavailable": "The agent cannot continue now. Refresh the page to see why.",
-      "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped."
+      "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped.",
+      "suspensionHeld": "An agent proposed to suspend its step in this checkout and waits for your decision, so nothing else starts here. Confirm or reject the suspension in that step, then try again.",
+      "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue."
     },
     "time": {
       "today": "Today {{time}}",
@@ -3536,7 +3544,8 @@
         "continueHere": "Continue here",
         "continueEarlier": "Run the step in the earlier session",
         "earlierSession": "Earlier",
-        "whoAgentOrManual": "{{role}} or manually"
+        "whoAgentOrManual": "{{role}} or manually",
+        "heldSuspension": "Waiting for your decision on an agent’s suspension"
       },
       "preview": {
         "title": "Next step",
@@ -3686,7 +3695,10 @@
         "abandoned": "Abandoned",
         "awaiting-confirmation": "Waiting for confirmation",
         "confirmed": "Result confirmed",
-        "rejected": "Result rejected"
+        "rejected": "Result rejected",
+        "suspension-held": "Suspension proposed",
+        "suspension-confirmed": "Suspension confirmed – work in progress committed",
+        "suspension-rejected": "Suspension rejected – the attempt continues"
       },
       "changes": {
         "tasks_one": "{{count}} task",
@@ -3713,6 +3725,7 @@
       "confirmedBy": "Confirmed by {{who}} · {{at}}",
       "rejectedBy": "Rejected by {{who}} · {{at}}",
       "committedByOwner": "Committed by you",
+      "committedSuspended": "Committed as work in progress (unfinished, not verified)",
       "ownerUncommitted_one": "{{count}} changed file is not committed yet: commit it from Repository.",
       "ownerUncommitted_few": "{{count}} changed files are not committed yet: commit them from Repository.",
       "ownerUncommitted_many": "{{count}} changed files are not committed yet: commit them from Repository.",
@@ -3846,6 +3859,28 @@
       "detailsCopyRevision": "Copy revision",
       "detailsRevisionCopied": "Revision copied",
       "detailsRevisionCopyFailed": "Could not copy the revision"
+    },
+    "suspension": {
+      "title": "The agent proposes to suspend this step: {{result}}.",
+      "body_one": "Confirm commits its unfinished work ({{count}} file) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_few": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_many": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "body_other": "Confirm commits its unfinished work ({{count}} files) as work in progress and suspends the step. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "reason": "The agent’s reason: {{reason}}",
+      "files_one": "Unfinished work, {{count}} file:",
+      "files_few": "Unfinished work, {{count}} files:",
+      "files_many": "Unfinished work, {{count}} files:",
+      "files_other": "Unfinished work, {{count}} files:",
+      "more_one": "and {{count}} more",
+      "more_few": "and {{count}} more",
+      "more_many": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "confirm": "Confirm and suspend",
+      "rejectTitle": "Reject the suspension",
+      "rejectDescription": "The agent proposed to suspend {{step}} ({{result}}). Nothing is committed: the agent continues this attempt with your reason.",
+      "feedbackHint": "What the agent should do instead. It reads this first when it continues.",
+      "rejectAndContinue": "Reject and continue",
+      "details": "What Confirm and Reject do"
     }
   },
   "taskOverview": {

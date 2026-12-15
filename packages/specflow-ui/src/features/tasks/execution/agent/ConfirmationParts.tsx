@@ -134,6 +134,11 @@ export interface RejectResultDialogProps {
   readonly onSubmit: (feedback: string) => void;
   /** The feedback the field starts with (the owner's messages the agent never got). */
   readonly initialFeedback?: string;
+  /**
+   * A suspension the agent proposed with unfinished work (#328): its own wording, nothing is
+   * committed, the same attempt continues with the reason; "Reject and continue" also continues it.
+   */
+  readonly suspension?: { readonly onSubmitAndContinue: (feedback: string) => void };
 }
 
 /**
@@ -162,6 +167,7 @@ function RejectForm({
   error,
   onSubmit,
   initialFeedback,
+  suspension,
 }: RejectResultDialogProps) {
   const { t } = useTranslation();
   const formId = useId();
@@ -171,19 +177,26 @@ function RejectForm({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!blocked && !pending) {
-      onSubmit(feedback.trim());
+      // A held suspension's form submits its primary, Reject and continue.
+      (suspension ? suspension.onSubmitAndContinue : onSubmit)(feedback.trim());
     }
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t('workflowExecution.confirmation.rejectTitle')}</DialogTitle>
+        <DialogTitle>
+          {suspension
+            ? t('workflowExecution.suspension.rejectTitle')
+            : t('workflowExecution.confirmation.rejectTitle')}
+        </DialogTitle>
         <DialogDescription>
           {t(
-            keepsDrafts
-              ? 'workflowExecution.confirmation.rejectDescriptionDrafts'
-              : 'workflowExecution.confirmation.rejectDescription',
+            suspension
+              ? 'workflowExecution.suspension.rejectDescription'
+              : keepsDrafts
+                ? 'workflowExecution.confirmation.rejectDescriptionDrafts'
+                : 'workflowExecution.confirmation.rejectDescription',
             { step: stepTitle, result },
           )}
         </DialogDescription>
@@ -200,7 +213,9 @@ function RejectForm({
               onChange={(event) => setFeedback(event.target.value)}
             />
             <Field.Description>
-              {t('workflowExecution.confirmation.feedbackHint')}
+              {suspension
+                ? t('workflowExecution.suspension.feedbackHint')
+                : t('workflowExecution.confirmation.feedbackHint')}
             </Field.Description>
           </Field>
         </form>
@@ -209,9 +224,28 @@ function RejectForm({
         <Button data-initial-focus="" variant="secondary" onClick={() => onOpenChange(false)}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" form={formId} disabled={blocked || pending} aria-busy={pending}>
-          {t('workflowExecution.confirmation.reject')}
-        </Button>
+        {suspension ? (
+          <>
+            <Button
+              variant="secondary"
+              disabled={blocked || pending}
+              onClick={() => {
+                if (!blocked && !pending) {
+                  onSubmit(feedback.trim());
+                }
+              }}
+            >
+              {t('workflowExecution.confirmation.reject')}
+            </Button>
+            <Button type="submit" form={formId} disabled={blocked || pending} aria-busy={pending}>
+              {t('workflowExecution.suspension.rejectAndContinue')}
+            </Button>
+          </>
+        ) : (
+          <Button type="submit" form={formId} disabled={blocked || pending} aria-busy={pending}>
+            {t('workflowExecution.confirmation.reject')}
+          </Button>
+        )}
       </DialogFooter>
     </>
   );

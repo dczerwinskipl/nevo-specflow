@@ -7,7 +7,7 @@ import {
 } from '@nevo/specflow-engine';
 
 import { composeAgentBrief, renderBriefSections } from '../brief/render';
-import { renderCurrentAgentBrief } from './engine-port';
+import { interruptedTurnEnding, renderCurrentAgentBrief } from './engine-port';
 
 /** The Engine reads `workflow brief` composes, stubbed: the brief's own rendering is what is tested. */
 const engine = vi.hoisted(() => ({
@@ -73,5 +73,36 @@ describe('workflow brief (renderCurrentAgentBrief)', () => {
     await expect(renderCurrentAgentBrief(attempts, subject)).rejects.toMatchObject({
       code: 'WORKFLOW_POSITION_INVALID',
     });
+  });
+});
+
+describe('the end of the interrupted attempt’s last Turn (continuation brief)', () => {
+  const journal = (proposalInvocation: string) => ({
+    actor: { details: { sessionId: 'session-a' } },
+    turns: [
+      { invocationId: 'inv-1', turnId: 'turn-1' },
+      { invocationId: 'inv-2', turnId: 'turn-2' },
+    ],
+    proposal: { invocationId: proposalInvocation, state: 'refused' },
+  });
+  const endOf = (proposalInvocation: string) =>
+    interruptedTurnEnding(
+      {
+        journal: { read: () => Promise.resolve(journal(proposalInvocation)) },
+      } as unknown as AgentAttemptDependencies,
+      {
+        interrupted: { total: 1, attempts: [{ agentAttemptId: 'att-1' }] },
+      } as unknown as StepContext,
+      (sessionId, turnId) =>
+        Promise.resolve(
+          sessionId === 'session-a' && turnId === 'turn-2'
+            ? { session: true, ending: { outcome: 'completed' as const } }
+            : undefined,
+        ),
+    );
+
+  it('is no-result when only an earlier Turn proposed, and nothing to explain when the last one did', async () => {
+    expect(await endOf('inv-1')).toEqual({ end: { cause: 'no-result' } });
+    expect(await endOf('inv-2')).toEqual({});
   });
 });

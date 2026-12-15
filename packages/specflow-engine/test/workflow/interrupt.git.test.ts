@@ -230,7 +230,7 @@ it('refuses a partially staged file, or one Git lists twice, and leaves what the
   expect(git(root, 'show', ':src/app.ts')).toContain('staged by hand');
 
   // Removed from the index and untracked at once (`D ` and `??`): refused as well.
-  git(root, 'rm', '--cached', '--quiet', 'src/app.ts');
+  git(root, 'rm', '--cached', '--force', '--quiet', 'src/app.ts');
   await expect(interruptAgentAttempt(agent, interruptInput(subject, digest))).rejects.toMatchObject(
     {
       code: 'WORKFLOW_INTERRUPT_WORK_CHANGED',

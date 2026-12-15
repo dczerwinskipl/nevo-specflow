@@ -24,6 +24,8 @@ import { useStartedSessionIntent } from '../../execution/agent/startedSessionInt
 import { usePolling } from '../../execution/agent/usePolling';
 import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
 import { useHeldSuspension } from '../../execution/agent/useHeldSuspension';
+import { stopCauseText } from '../../execution/agent/stopCause';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionStepState';
 
@@ -34,7 +36,8 @@ import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionSt
  * command: Resume agent (or Retry start when its Turn never started); when Continue is refused, why,
  * with what resolves it. When the step goes on in another Session, the way there. Nothing while the
  * agent works, may still run or its result is applied, and nothing for an attempt that is over.
- * The Turn's own outcome stays in the conversation; this notice does not repeat it.
+ * Its state line names why the agent stopped in a few words (`turn.end`), with when a limit resets;
+ * the Turn's outcome event in the conversation says it in full.
  */
 export function StepContinueNotice({
   sessionId,
@@ -48,7 +51,8 @@ export function StepContinueNotice({
   holdComposer,
   blockComposer,
 }: SessionWorkflowNoticeContext) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const now = useNow();
   const showStep = useShowStep(specId, step.taskId, collection);
   const { taskId } = step;
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -227,14 +231,22 @@ export function StepContinueNotice({
     );
   }
 
-  const state = t(
-    missing
-      ? 'workflowExecution.sessionNotice.state.missing'
-      : proposal?.state === 'refused'
-        ? 'workflowExecution.sessionNotice.state.refused'
-        : 'workflowExecution.sessionNotice.state.stopped',
-    { attempt },
-  );
+  // Why it stopped, from the Session's record of its Turn (the conversation's outcome event says it
+  // in full); the reset only while it is ahead.
+  const stopped =
+    !missing && !proposal && view.turn.end
+      ? stopCauseText(t, view.turn.end, i18n.language, now)
+      : undefined;
+  const state = stopped
+    ? t('workflowExecution.sessionNotice.state.cause', { attempt, cause: stopped.short })
+    : t(
+        missing
+          ? 'workflowExecution.sessionNotice.state.missing'
+          : proposal?.state === 'refused'
+            ? 'workflowExecution.sessionNotice.state.refused'
+            : 'workflowExecution.sessionNotice.state.stopped',
+        { attempt },
+      );
 
   return (
     <SessionNoticeLayout
@@ -242,6 +254,7 @@ export function StepContinueNotice({
       title={stepTitle}
       meta={[
         state,
+        ...(stopped?.reset ? [stopped.reset] : []),
         ...(canManage && !missing && messageContinuesAttempt
           ? [t('workflowExecution.sessionNotice.withMessage')]
           : []),

@@ -24,6 +24,7 @@ import { personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { NowFacts, NowRow, nowToneText, runningMark, type NowMark } from './NowRows';
 import { NOW_STALE_REASON_ID } from './nowStale';
+import { stopCauseText } from '../agent/stopCause';
 
 /**
  * Each state's mark and tone, as the Specification's NOW has always shown open attempts
@@ -256,7 +257,10 @@ function useTimeText() {
 }
 
 /** What an agent-work row reads: an `activeWorks` entry, or the Task's own attempt in its terms. */
-export type WorkRowSource = Pick<ActiveWork, 'state' | 'activityAt' | 'step' | 'taskTitle'> & {
+export type WorkRowSource = Pick<
+  ActiveWork,
+  'state' | 'activityAt' | 'step' | 'taskTitle' | 'stop'
+> & {
   readonly actor: ActiveWork['actor'] | (AgentNameSource & { readonly provider: string });
 };
 
@@ -285,9 +289,10 @@ export function TaskWorkRow({
   readonly detail?: ReactNode;
   readonly notice?: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const viewer = useViewer();
   const timeOf = useTimeText();
+  const now = useNow();
   const look = activeWorkLook[work.state];
   const person = 'actorId' in work.actor ? personLabel(t, work.actor.actorId, viewer) : undefined;
   const state =
@@ -304,6 +309,17 @@ export function TaskWorkRow({
   const tool = agent ? agentNameParts(agent).provider : undefined;
   // Agent working is what the In progress group already says: the provider names who works.
   const running = work.state === 'working';
+  // On the Specification an interrupted row says why its agent stopped, under its facts line (the
+  // Task's own NOW says it in its note); the reset only while it is ahead.
+  const stopped =
+    !own && work.state === 'interrupted' && work.stop
+      ? stopCauseText(t, work.stop, i18n.language, now)
+      : undefined;
+  const stopDetail = stopped
+    ? stopped.reset
+      ? `${stopped.short}. ${stopped.reset}`
+      : `${stopped.short}.`
+    : undefined;
 
   return (
     <NowRow
@@ -327,7 +343,7 @@ export function TaskWorkRow({
           }
         />
       }
-      detail={detail}
+      detail={detail ?? stopDetail}
       notice={notice}
       commands={commands}
     />

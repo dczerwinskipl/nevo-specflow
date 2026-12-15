@@ -32,6 +32,7 @@ export type AttemptCase =
   | 'unknown'
   | 'session-missing'
   | 'stopped'
+  | 'stopped-limit'
   | 'refused'
   | 'continue-refused'
   | 'session-gone'
@@ -60,6 +61,17 @@ const launch: AgentLaunch = {
 };
 
 const ended = { state: 'ended' as const, endedAt: '2026-11-13T12:10:00Z' };
+
+/**
+ * Why a stopped agent stopped (#249): the provider's usage limit, which resets tomorrow at 09:00
+ * (always ahead, so the reset is said).
+ */
+export function limitStop(): NonNullable<AgentAttemptView['turn']['end']> {
+  const now = new Date();
+  const resetsAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0);
+
+  return { cause: 'provider-limit', limit: { kind: 'usage', resetsAt: resetsAt.toISOString() } };
+}
 
 /** What the stopped agent left: two documents and three changed files, nothing committed. */
 export const AGENT_FILES = ['src/auth/refresh.ts', 'src/auth/state.ts', 'src/auth/refresh.test.ts'];
@@ -138,7 +150,9 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
               ? { state: 'stopping' as const }
               : c === 'session-missing'
                 ? { state: 'session-missing' as const }
-                : ended),
+                : c === 'stopped-limit'
+                  ? { ...ended, end: limitStop() }
+                  : ended),
   };
 
   return {

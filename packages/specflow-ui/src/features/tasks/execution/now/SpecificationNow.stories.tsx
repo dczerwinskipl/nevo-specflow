@@ -78,6 +78,21 @@ export const UnknownOutcome: Story = {
   },
 };
 /**
+ * An interrupted row says why its agent stopped under its facts line (#249), from the attempt's
+ * structured stop only: a usage limit with when it resets, the owner's own Stop.
+ */
+export const StopCauses: Story = {
+  tags: ['capture'],
+  args: { scenario: 'stopCauses' },
+  play: async ({ canvasElement }) => {
+    const needsYou = await findGroup(canvasElement, 'Needs you');
+    await expect(
+      within(needsYou).getByText(/^Stopped: usage limit reached\. The limit resets at /),
+    ).toBeVisible();
+    await expect(within(needsYou).getByText('Stopped by you.')).toBeVisible();
+  },
+};
+/**
  * The owner's own work stays In progress: the person mark in the active tone, "You're working on
  * it", Finish ‹step›…, never counted as needing you.
  */

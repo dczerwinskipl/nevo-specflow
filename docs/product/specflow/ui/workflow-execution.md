@@ -828,7 +828,18 @@ Every other subject in the same checkout shows one note above its own content in
 ### After the agent stops
 
 - **Stopped without a result**: the row reads "Interrupted, needs your decision" (yellow,
-  "stopped … ago"); an attention note "The agent stopped without proposing a result." with what Continue
+  "stopped … ago"); an attention note that leads with why the agent stopped, from the attempt's
+  `turn.end` (the Session's structured record of the Turn, never its error text): "You stopped the
+  agent before it proposed a result.", "The agent stopped because the provider's usage limit was
+  reached." (rate, spending or an unclassified limit likewise), "… because the provider needs you to
+  sign in again.", "… because the provider reported an error. Its session shows what was said.",
+  "… because SpecFlow shut down while it worked.", "The agent's process stopped before SpecFlow
+  recorded how its turn ended.", "The agent's turn failed before it proposed a result. Its session
+  shows why.", or "The agent stopped without proposing a result." (it finished its Turn without a
+  result, or no cause is recorded); after a limit, "The limit resets at <time>." only when the
+  provider reported the reset for that stop and it is still ahead. The note says what stopped the
+  agent then, never whether the provider can run now: Resume agent stays, and only Continue's own
+  check (shown before the action) can refuse it. Then what Continue
   and Take over do; a quiet line "Kept so far: <documents as links> and N changed files. **See the
   attempt**", where a Task's documents are named with the Task's title ("Kept so far: Sign-in
   screen: task.md, screens.md; Audit log: task.md", since every Task has its own `task.md`; the
@@ -884,12 +895,15 @@ notice reads the subject's workflow projection (the Task's when the Session was 
 step, else the Specification's) and offers what the Now block offers, with the same command and
 eligibility (`continuableAttemptOf`, shared with the Now block). It is a place for the action, not a
 repeat of the conversation: no stop time and no "the agent stopped" sentence, which the transcript
-already shows. Each state is the same small composition: a title, quiet lines under it, the actions,
+already shows; only its state line names the cause in a few words. Each state is the same small composition: a title, quiet lines under it, the actions,
 and optional details folded away; at most one icon.
 
 - **The agent can be resumed** (the projection's active attempt works in this Session, no Turn runs
   in it): the step title; "Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
-  start"); "You can also resume with a message." while a Composer message would continue the
+  start"), where the attempt's `turn.end` names why it stopped in a few words instead of
+  "Interrupted" ("Attempt 2 · Stopped: usage limit reached", "· Stopped by you", "· Stopped: the
+  provider reported an error"), followed by "The limit resets at <time>." while a reported reset is
+  ahead (the conversation's outcome event says the cause in full); "You can also resume with a message." while a Composer message would continue the
   attempt; **Resume agent** (or **Retry start**) as the primary action and **Open the Task** as a
   quiet text action (the Specification Overview or the Task, where the reasons, the kept work and
   Take over are). Resume agent continues the attempt the owner was shown (`expected` step and

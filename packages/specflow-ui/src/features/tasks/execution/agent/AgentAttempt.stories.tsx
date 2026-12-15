@@ -284,6 +284,26 @@ export const EndedWithoutResult: Story = {
   },
 };
 
+/**
+ * Stopped by the provider's usage limit (#249): the note says why, from the Session's record of the
+ * Turn, and when the limit resets; Resume agent stays as Continue's own check allows it.
+ */
+export const EndedAtProviderLimit: Story = {
+  args: { scenario: 'attempt-stopped-limit' },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await expect(
+      await within(now).findByText(
+        "The agent stopped because the provider's usage limit was reached.",
+        {},
+        wait,
+      ),
+    ).toBeVisible();
+    await expect(now).toHaveTextContent(/The limit resets at .*09:00/);
+    await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
+  },
+};
+
 /** The agent's result was not accepted: one reason per line, in plain words. */
 export const ProposalRefused: Story = {
   args: { scenario: 'attempt-refused' },

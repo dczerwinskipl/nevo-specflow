@@ -4,6 +4,7 @@ import { outcomeCause } from '../outcomeReason';
 import { workStateTone } from '../workStatus';
 import type { TurnOutcomeItem } from './transcriptItems';
 import { productIcons } from '../../../../shared/product-icons';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
 
 /**
  * How a Turn that did not simply complete ended (full-session.md "Turn outcome"): ONE event at the
@@ -33,7 +34,8 @@ export function TurnOutcomeEvent({
   /** Uncommitted files in the Specification's workspace now; absent when that is not known. */
   workspaceChanges?: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const now = useNow();
   const tone = workStateTone(item.outcome);
   const review = item.workspaceMayHaveChanged && onReviewChanges;
 
@@ -56,7 +58,7 @@ export function TurnOutcomeEvent({
         }
       >
         <p className="text-content-primary">
-          {outcomeCause(item.outcome, item.error, item.notices, t)}
+          {outcomeCause(item.outcome, item.error, item.notices, t, { locale: i18n.language, now })}
         </p>
         {item.workspaceMayHaveChanged && (
           <p

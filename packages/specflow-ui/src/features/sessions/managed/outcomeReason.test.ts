@@ -28,6 +28,29 @@ describe('outcome cause', () => {
     },
   );
 
+  it('words a provider limit by its kind, with its reset only while it is ahead, never the notice', () => {
+    const t = createSpecFlowI18n('en').t;
+    const now = Date.parse('2026-12-15T10:00:00.000Z');
+    const error = (resetsAt?: string) => ({
+      code: 'PROVIDER_FAILED',
+      message: 'Claude quota or rate limit prevented the operation.',
+      reason: 'provider-limit',
+      limit: { kind: 'usage' as const, ...(resetsAt ? { resetsAt } : {}) },
+    });
+    const cause = "The provider's usage limit was reached, so the agent stopped.";
+    expect(outcomeCause('failed', error(), ['Claude quota…'], t, { locale: 'en', now })).toBe(
+      cause,
+    );
+    expect(
+      outcomeCause('failed', error('2026-12-15T09:00:00.000Z'), [], t, { locale: 'en', now }),
+    ).toBe(cause);
+    expect(
+      outcomeCause('failed', error('2026-12-15T12:30:00.000Z'), [], t, { locale: 'en', now }),
+    ).toMatch(
+      /^The provider's usage limit was reached, so the agent stopped\. The limit resets at /,
+    );
+  });
+
   it("says SpecFlow's own notice of the Turn as the actual cause, before the error code", () => {
     const t = createSpecFlowI18n('en').t;
     const error = { code: 'PROCESS_STOPPED', message: 'The agent process stopped.' };

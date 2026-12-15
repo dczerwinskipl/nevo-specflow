@@ -62,7 +62,7 @@ import {
  * new Session only, or with this Session or an earlier one, and three choices (two in the notice,
  * all three in the dialog).
  */
-type Notice = 'stopped' | 'refused' | 'long' | 'elsewhere';
+type Notice = 'stopped' | 'limit' | 'refused' | 'long' | 'elsewhere';
 
 const TASK_TITLE = 'Token exchange endpoint and session cookie';
 
@@ -78,7 +78,9 @@ function projectionOf(notice: Notice): WorkflowActionProjection {
   const projection = agentAttemptProjection(
     (notice === 'refused' || notice === 'long'
       ? 'continue-refused'
-      : 'stopped') satisfies AttemptCase,
+      : notice === 'limit'
+        ? 'stopped-limit'
+        : 'stopped') satisfies AttemptCase,
   );
   const view = projection.agentAttempt!;
 
@@ -1030,7 +1032,10 @@ const meta = {
   ),
   parameters: { layout: 'fullscreen' },
   argTypes: {
-    notice: { control: 'inline-radio', options: ['stopped', 'refused', 'long', 'elsewhere'] },
+    notice: {
+      control: 'inline-radio',
+      options: ['stopped', 'limit', 'refused', 'long', 'elsewhere'],
+    },
   },
   decorators: [
     (Story, { args }) => (
@@ -1070,6 +1075,22 @@ export const Default: Story = {
     await expect(notice).toHaveTextContent('Możesz też wznowić wiadomością.');
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
     await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
+  },
+};
+
+/**
+ * Stopped by the provider's usage limit (#249): the state line says why in a few words, then when
+ * the limit resets; Resume agent stays (Continue's own check decides).
+ */
+export const StoppedAtProviderLimit: Story = {
+  args: { notice: 'limit', owner: 'workflow-step-story-limit' },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Próba 2 · Zatrzymany: osiągnięto limit użycia');
+    await expect(notice).toHaveTextContent(/Limit odnawia się o .*09:00\./);
+    await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
   },
 };
 

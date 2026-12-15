@@ -26,6 +26,7 @@ import {
   controlCenterWorkspace,
 } from '../../overview/controlCenter.stories-support';
 import { agentOptions } from '../agent/agentStart.stories-support';
+import { limitStop } from '../agent/agentAttempt.stories-support';
 import { SPEC } from '../projections.stories-support';
 
 /*
@@ -571,6 +572,17 @@ export const SCENARIOS = {
   },
   owner: { works: () => [W.takenOver(), W.button(), W.token(), W.started()] },
   interrupted: { works: () => [W.audit(), W.unknown(), W.token()] },
+  // Why each interrupted agent stopped (#249): a usage limit with its reset, the owner's own Stop.
+  stopCauses: {
+    works: () => [
+      { ...W.audit(), stop: limitStop() },
+      {
+        ...work('T-06', 'Session timeout warning', STEP.implement, 'interrupted', 20),
+        stop: { cause: 'owner-stopped' as const },
+      },
+      W.token(),
+    ],
+  },
   long: {
     works: () => [
       work(

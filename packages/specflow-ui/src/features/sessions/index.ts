@@ -46,6 +46,8 @@ export { TaskSessionsSection } from './list/TaskSessionsSection';
 // and the Composer's model picker, over the Runtime's provider catalogue.
 export { AgentPicker } from './start/fields/AgentPicker';
 export { AgentConfiguration } from './start/fields/AgentConfiguration';
+// A provider limit's reset time, as the limits say it ("14:30", "Sun 09:00").
+export { formatResetTime } from './limits/limitPresentation';
 export {
   useProviderLimitsState,
   type ProviderLimitsSource,

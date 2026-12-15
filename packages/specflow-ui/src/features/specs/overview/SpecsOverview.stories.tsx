@@ -912,6 +912,71 @@ export const WorkflowPhasesMobile: Story = {
     }
   },
 };
+/**
+ * A Task's agent proposed to suspend its step with unfinished work, and that waits for the owner
+ * (#328 S3a, #378): the row leads with the same Needs you item as a result waiting for confirmation,
+ * as the Overview lists it.
+ */
+const heldSuspensionState: SpecsOverviewState = {
+  ...loaded,
+  projection: {
+    ...createSpecsFixture(),
+    sections: ['requires-attention', 'in-progress', 'not-started', 'ended', 'unknown'],
+    items: [
+      createSpecItem({
+        id: 'limits',
+        key: 'LIMITS',
+        title: 'Payment limits',
+        workflow: waitingForTasks({ open: 3, total: 4, readyToStart: 0, inProgress: 1 }),
+        classification: { section: 'requires-attention', count: 1 },
+        attention: {
+          first: {
+            id: 'task-attention.api',
+            kind: 'task',
+            title: 'Limits API',
+            targetId: 'api',
+            priority: 'normal',
+            reason:
+              'The agent proposes to suspend Implement with unfinished work and waits for you: confirm it (the work is committed as work in progress and the step is suspended), or reject it with what to do instead.',
+            code: 'awaiting-confirmation',
+            stepTitle: 'Implement',
+            actor: 'owner',
+            action: 'confirm-result',
+            secondaryAction: 'reject-result',
+          },
+          taskTitles: { api: 'Limits API' },
+        },
+        progress: { completed: 1, total: 4 },
+      }),
+      createSpecItem({
+        id: 'confirm',
+        key: 'CONFIRM',
+        title: 'Export to CSV',
+        workflow: workflowFixtures.readyForNextStep,
+        classification: { section: 'requires-attention', count: 1 },
+        attention: startReviewAttention,
+        progress: { completed: 0, total: 5 },
+      }),
+      phase('agent', 'Provider replay', workflowFixtures.agentWorking, 'in-progress'),
+    ],
+  },
+};
+/** A held suspension's row: Needs you with the Task's Confirm, as for a result to confirm. */
+export const HeldSuspension: Story = {
+  args: { state: heldSuspensionState },
+  play: async ({ canvas }) => {
+    await canvas.findByRole('heading', { name: 'Requires attention' });
+  },
+};
+/** The same list on a 375px phone. */
+export const HeldSuspensionMobile: Story = {
+  args: { state: heldSuspensionState },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await settleViewport(375, 812);
+    await canvas.findByRole('heading', { name: 'Requires attention' });
+  },
+};
 /** In-progress rows of every shape, repeated to the list length under review. */
 const densityRows = [
   [

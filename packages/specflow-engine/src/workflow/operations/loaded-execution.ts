@@ -76,6 +76,14 @@ export interface ExecutionHolds {
    * Git-free. Absent: the host runs no agent attempts.
    */
   heldSuspensions?(specId: string): Promise<readonly AttemptCommitPathHold[]>;
+  /**
+   * With Git on, the agent suspensions held for the owner in the whole project, of every
+   * Specification (#378): ONE read of the attempt journals for a read of many Specifications (the
+   * Specifications list), where {@link heldSuspensions} would be one per Specification.
+   * `WORKFLOW_STATE_CORRUPT` when an attempt journal cannot be read. Lock-free and Git-free.
+   * Absent: the host runs no agent attempts.
+   */
+  projectHeldSuspensions?(): Promise<readonly SpecificationAttemptCommitWait[]>;
 }
 
 /** One subject of a snapshot with the definition its run is pinned to. */

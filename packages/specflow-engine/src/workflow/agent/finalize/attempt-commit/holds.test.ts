@@ -14,7 +14,7 @@ import {
 import { ledgerPath } from '../../../../specs/durable';
 import { specificationWaitOf } from '../../../attempt-commit-admission';
 import type { AgentAttemptJournal } from '../../journal/model';
-import { attemptCommitHoldsOf, readAttemptCommitHolds } from './holds';
+import { attemptCommitHoldsOf, projectHeldSuspensionsOf, readAttemptCommitHolds } from './holds';
 
 const SPEC = 'spec-1';
 const WORKSPACE = 'workspace-1';
@@ -62,6 +62,14 @@ describe('the attempt commit holds of a checkout', () => {
     expect(() => specificationWaitOf(holds, SPEC)).toThrow(
       expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }),
     );
+  });
+  it.each([
+    ['a journal cannot be read', { unreadable: ['2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02'] }],
+    ['the listing was cut short', { truncated: true }],
+  ])('the project held suspensions fail closed too when %s', (_name, listing) => {
+    expect(
+      projectHeldSuspensionsOf({ journals: [], unreadable: [], truncated: false, ...listing }),
+    ).toEqual({ readable: false });
   });
 });
 

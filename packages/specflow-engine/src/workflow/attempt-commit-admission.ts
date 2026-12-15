@@ -98,6 +98,22 @@ export async function checkoutHeldSuspensions(
 }
 
 /**
+ * Every suspension held for the owner in the project, of every checkout (#378): one read of the
+ * attempt journals (`SpecFlowEngine.projectHeldSuspensions`; none where no workflow is composed).
+ * `WORKFLOW_STATE_CORRUPT` when one cannot be read, as {@link heldSuspensionsOf}.
+ */
+export async function projectHeldSuspensions(
+  engine: SpecFlowEngine,
+): Promise<readonly SpecificationAttemptCommitWait[]> {
+  const held = (await engine.projectHeldSuspensions?.()) ?? { readable: true, waits: [] };
+  if (!held.readable) {
+    throw unreadableAttemptJournals();
+  }
+
+  return held.waits;
+}
+
+/**
  * {@link specificationWaitOf} of the holds of the Specification's own checkout (resolved here, so an
  * Engine opened on another checkout asks the right one). `undefined` for a Specification whose
  * source is unavailable: nothing of its workflow can be read or written then either.

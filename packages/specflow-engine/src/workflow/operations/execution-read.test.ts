@@ -7,6 +7,7 @@ import { resolveExecutionCatalogue } from '../definitions/catalogue';
 
 import type { AttentionItem } from '../attention/model';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
+import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
 import { ProjectControlLockError } from '../../project/control-lock';
 import { SpecificationError } from '../../specs/model';
 import { WorkflowError } from '../errors';
@@ -671,5 +672,136 @@ describe('the list row and the Overview agree', () => {
     expect((await agreesWithNow(abandoned)).listing.standing).toMatchObject({
       outcome: 'abandoned',
     });
+  });
+});
+
+describe('readSpecificationListings with a suspension held for the owner (#378)', () => {
+  /** A Task `base` with an active attempt, and the hold of that attempt as the journals name it. */
+  async function heldScenario() {
+    const { dependencies, create, decide } = scenario();
+    await create('base');
+    await decide('base', 'ready');
+    await startTaskExecution(dependencies, { specId: SPEC, taskId: 'base', actor: claude });
+    const position = (await dependencies.store.read(SPEC)).runs.find(
+      (entry) => entry.value.taskId === 'base',
+    )?.value.run.position;
+    if (position?.state !== 'active') {
+      throw new Error('The Task did not start.');
+    }
+
+    const wait: SpecificationAttemptCommitWait = {
+      reason: 'held-suspension',
+      attemptId: 'attempt-1',
+      subject: { specId: SPEC, taskId: 'base' },
+      step: position.step,
+      attempt: position.attempt,
+      stepTitle: 'Implement',
+    };
+    const reads = { project: 0, checkout: 0 };
+    const withHolds = (
+      waits: readonly SpecificationAttemptCommitWait[],
+      project: () => Promise<readonly SpecificationAttemptCommitWait[]> = () =>
+        Promise.resolve(waits),
+    ) => ({
+      ...dependencies,
+      holds: {
+        ...dependencies.holds,
+        heldSuspensions: () => {
+          reads.checkout += 1;
+
+          return Promise.resolve(
+            waits.map((entry) => ({
+              wait: entry,
+              invocations: new Set<string>(),
+              ledger: [],
+              declared: [],
+              paths: [],
+            })),
+          );
+        },
+        projectHeldSuspensions: () => {
+          reads.project += 1;
+
+          return project();
+        },
+      },
+    });
+
+    return { dependencies, wait, reads, withHolds };
+  }
+
+  it('lists it as the Overview does, reading the holds once for the whole list', async () => {
+    const { wait, reads, withHolds } = await heldScenario();
+    const held = withHolds([wait]);
+
+    const listings = await readSpecificationListings(held, [SPEC, SPEC, SPEC]);
+    // One read of the journals for three rows, and none per Specification.
+    expect(reads).toEqual({ project: 1, checkout: 0 });
+    const inspection = await inspectExecution(held, SPEC);
+    for (const read of listings.values()) {
+      expect(read).toMatchObject({ kind: 'read' });
+      const listing = read.kind === 'read' ? read.listing : undefined;
+      // The Overview's item: Confirm or Reject on the Task, the attempt named.
+      expect(listing?.attention).toEqual(inspection.attention);
+      expect(listing?.attention).toEqual([
+        expect.objectContaining({
+          subject: { kind: 'task', specId: SPEC, taskId: 'base' },
+          reason: 'awaiting-confirmation',
+          action: 'confirm-result',
+          confirmationAttempt: { step: wait.step, attempt: wait.attempt },
+        }),
+      ]);
+    }
+  });
+
+  it('reads no journal while no run of a listed Specification is active', async () => {
+    const { dependencies, create, decide } = scenario();
+    await create('base');
+    await decide('base', 'ready');
+    let reads = 0;
+    const listings = await readSpecificationListings(
+      {
+        ...dependencies,
+        holds: {
+          ...dependencies.holds,
+          projectHeldSuspensions: () => {
+            reads += 1;
+
+            return Promise.resolve([]);
+          },
+        },
+      },
+      [SPEC, SPEC],
+    );
+
+    expect(reads).toBe(0);
+    expect(listings.get(SPEC)).toMatchObject({ kind: 'read', listing: { attention: [] } });
+  });
+
+  it("names only a hold of the row's own Specification whose attempt is still active", async () => {
+    const { wait, withHolds } = await heldScenario();
+    const listings = await readSpecificationListings(
+      withHolds([
+        // Another Specification's (the same checkout's or another's): its own row names it.
+        { ...wait, attemptId: 'other', subject: { specId: 'other-spec', taskId: 'base' } },
+        // Read before an attempt the snapshot no longer has: decided since, never named.
+        { ...wait, attemptId: 'ended', attempt: wait.attempt + 1 },
+      ]),
+      [SPEC],
+    );
+
+    expect(listings.get(SPEC)).toMatchObject({ kind: 'read', listing: { attention: [] } });
+  });
+
+  it('says the row cannot be read when an attempt journal cannot be, as the Overview fails', async () => {
+    const { withHolds } = await heldScenario();
+    const listings = await readSpecificationListings(
+      withHolds([], () =>
+        Promise.reject(new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A journal is unreadable.')),
+      ),
+      [SPEC],
+    );
+
+    expect(listings.get(SPEC)).toMatchObject({ kind: 'unreadable', reason: 'invalid' });
   });
 });

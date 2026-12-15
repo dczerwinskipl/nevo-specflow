@@ -117,6 +117,16 @@ export type AttemptCommitHolds =
     }
   | { readonly readable: false };
 
+/**
+ * The suspensions held for the owner in the whole project, of every checkout
+ * (`SpecFlowEngine.projectHeldSuspensions`, #378), or `readable: false` when an attempt journal
+ * cannot be read (or the listing was cut short): whether one is held is unknown then, and the caller
+ * fails closed.
+ */
+export type ProjectHeldSuspensions =
+  | { readonly readable: true; readonly waits: readonly SpecificationAttemptCommitWait[] }
+  | { readonly readable: false };
+
 /** The holds when every record could be read. */
 export type ReadableAttemptCommitHolds = Extract<AttemptCommitHolds, { readable: true }>;
 

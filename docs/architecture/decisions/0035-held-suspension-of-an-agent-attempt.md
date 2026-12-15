@@ -122,9 +122,14 @@ attempt changes nothing, and the hold is read from the journal, not from the Tur
 - `workflow actions` shows the held suspension with its Confirm digest; `workflow confirm` and
   `workflow reject` decide it. A CLI `workflow stop` is not part of this decision: it is a known
   limitation of this slice, followed up in #377.
-- The Specifications list row does not show **Needs you** for a held suspension: the list reads no
-  agent journals, and showing it would need a journal read per Specification. The Task and the
-  start blockers in its checkout show it. This is a known limitation, followed up in #378.
+- The Specifications list row shows a held suspension as **Needs you**, the same item as the
+  Overview (#378). The list reads the project's active attempt journals once for the whole list
+  (`SpecFlowEngine.projectHeldSuspensions`), and only once one of its snapshots has an active run, so
+  it adds no read per Specification. A hold is named only while the row's snapshot still has its
+  attempt active, so a Confirm, Reject or Take over made after the journal read never leaves a
+  stale item; until a Confirm interrupted by a crash is completed by recovery, the row still names
+  it, as the Task does. With an unreadable attempt journal the affected rows are unreadable
+  (`invalid`), as the Overview's inspection fails.
 
 ## Rejected
 

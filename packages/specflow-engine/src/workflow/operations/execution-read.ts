@@ -8,6 +8,7 @@ import {
 
 import { ProjectControlLockError } from '../../project/control-lock';
 import { SpecificationError } from '../../specs/model';
+import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
 
 import type { AttentionItem } from '../attention/model';
 import {
@@ -314,14 +315,36 @@ export function listingFailureOf(error: unknown): SpecificationListingFailure {
  * started gets only {@link unstartedTaskStanding} instead of a whole action projection, so the
  * Task's documents are read (its first step's entry gates) only for a Task nothing else keeps from
  * starting. It reads no Git. Read-only.
+ *
+ * A suspension held for the owner (#328 S3a) is an item as in the inspection. The hold lives in the
+ * attempt journals, not in the snapshot, so they are read without the lock, at most once for a whole
+ * list (`held`, {@link projectHeldSuspensionsOnce}) and only once a snapshot has an active attempt
+ * (a held attempt stays active): never one read per Specification (#378). An item is kept only while
+ * the snapshot's run of its subject is still active on its step and attempt, so a hold read before a
+ * later Specification's snapshot never names an attempt that has ended since.
  */
 export async function readSpecificationListing(
   outer: ActionDependencies,
   specId: string,
+  held: HeldSuspensionsRead = projectHeldSuspensionsOnce(outer),
 ): Promise<SpecificationListing> {
   const snapshot = await outer.serialize(() => outer.store.read(specId));
 
-  return listingOf(forOneRead(outer), snapshot);
+  return listingOf(forOneRead(outer), snapshot, held);
+}
+
+/** The project's held suspensions, as one list read asks them (`projectHeldSuspensionsOnce`). */
+export type HeldSuspensionsRead = () => Promise<readonly SpecificationAttemptCommitWait[]>;
+
+/**
+ * The project's held suspensions (`holds.projectHeldSuspensions`) read at most once, on the first
+ * ask: one read for a whole list. A failed read fails every ask (closed, as the inspection does).
+ * None when the host runs no agent attempts.
+ */
+export function projectHeldSuspensionsOnce(outer: ActionDependencies): HeldSuspensionsRead {
+  let read: Promise<readonly SpecificationAttemptCommitWait[]> | undefined;
+
+  return () => (read ??= outer.holds?.projectHeldSuspensions?.() ?? Promise.resolve([]));
 }
 
 /**
@@ -335,6 +358,8 @@ export async function readSpecificationListings(
   specIds: readonly string[],
 ): Promise<ReadonlyMap<string, SpecificationListingRead>> {
   const listings = new Map<string, SpecificationListingRead>();
+  // The held suspensions are read once for the whole list, never per Specification (#378).
+  const held = projectHeldSuspensionsOnce(outer);
   // One bounded wait per list read: once the control lock stayed busy for one Specification, the
   // rest answer busy at once instead of each waiting the whole lock budget again.
   let busy: SpecificationListingRead | undefined;
@@ -347,7 +372,7 @@ export async function readSpecificationListings(
     try {
       listings.set(specId, {
         kind: 'read',
-        listing: await readSpecificationListing(outer, specId),
+        listing: await readSpecificationListing(outer, specId, held),
       });
     } catch (error) {
       const read = { kind: 'unreadable', reason: listingFailureOf(error), error } as const;
@@ -362,6 +387,7 @@ export async function readSpecificationListings(
 async function listingOf(
   dependencies: ActionDependencies,
   snapshot: ExecutionSnapshot,
+  held: HeldSuspensionsRead,
 ): Promise<SpecificationListing> {
   const read = taskProjectionRead(dependencies, snapshot);
   const { tasks, broken } = read.tasks;
@@ -371,6 +397,7 @@ async function listingOf(
       dependencies.catalogue,
       snapshot,
       await specificationDecisionEntries(dependencies.store, snapshot),
+      await heldSuspensionsOf(snapshot, tasks, held),
     ),
   ];
   let inProgress = 0;
@@ -406,6 +433,44 @@ async function listingOf(
     taskTitles: new Map(tasks.map((record) => [record.taskId, record.title] as const)),
     ...progressAndPreparation(tasks, broken.length),
   };
+}
+
+/**
+ * The held suspensions of this snapshot's Specification whose subject's run is active on the held
+ * step and attempt (a held attempt stays active). Asks `held` only when some run is active, so a
+ * list without active attempts reads no journal at all.
+ */
+async function heldSuspensionsOf(
+  snapshot: ExecutionSnapshot,
+  tasks: readonly ExecutionTask[],
+  held: HeldSuspensionsRead,
+): Promise<readonly SpecificationAttemptCommitWait[]> {
+  const active = new Map<string | undefined, RunPosition>();
+  const specificationRun = snapshot.specification?.value.run;
+  if (specificationRun?.position.state === 'active') {
+    active.set(undefined, specificationRun.position);
+  }
+
+  for (const record of tasks) {
+    if (record.run?.position.state === 'active') {
+      active.set(record.taskId, record.run.position);
+    }
+  }
+
+  if (active.size === 0) {
+    return [];
+  }
+
+  return (await held()).filter((wait) => {
+    const position = active.get(wait.subject.taskId);
+
+    return (
+      wait.subject.specId === snapshot.specId &&
+      position?.state === 'active' &&
+      position.step === wait.step &&
+      position.attempt === wait.attempt
+    );
+  });
 }
 
 /** A Specification without a run: the workflow its archetype would start, when it resolves. */

@@ -40,6 +40,7 @@ import { executionClaimAdmission } from './write-admission';
 import {
   checkoutHeldSuspensions,
   guardAttemptCommits,
+  projectHeldSuspensions,
   specificationAttemptCommitWait,
 } from './attempt-commit-admission';
 import type { RememberModelDependencies } from './definitions/remember-model';
@@ -264,6 +265,7 @@ function engineHolds(engine: SpecFlowEngine): ExecutionHolds {
     },
     attemptCommit: (specId) => specificationAttemptCommitWait(engine, specId),
     heldSuspensions: (specId) => checkoutHeldSuspensions(engine, specId),
+    projectHeldSuspensions: () => projectHeldSuspensions(engine),
   };
 }
 

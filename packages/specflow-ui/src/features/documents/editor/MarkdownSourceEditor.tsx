@@ -1,7 +1,7 @@
 ﻿import { useLayoutEffect, useRef, type MutableRefObject } from 'react';
 import { EditorView, keymap } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { cn } from '@nevo/ui';
+import { cn, useWorkspaceCapabilities } from '@nevo/ui';
 import { CodeView, codeSurfaceClassName, type CodeViewSetup } from '../../../shared/code-view';
 import type { ScrollAnchor } from './documentScrollAnchor';
 import { attachSourceScroll, sourceViewStateOf, type SourceViewState } from './sourceEditorScroll';
@@ -42,6 +42,7 @@ export function MarkdownSourceEditor({
   readerRef?: MutableRefObject<(() => ScrollAnchor | undefined) | null>;
   onViewStateChange?: (state: SourceViewState) => void;
 }) {
+  const { supportsSplit } = useWorkspaceCapabilities();
   const callbacks = useRef({ onSave, onViewStateChange, onAnchorChange, readerRef });
   useLayoutEffect(() => {
     callbacks.current = { onSave, onViewStateChange, onAnchorChange, readerRef };
@@ -96,7 +97,12 @@ export function MarkdownSourceEditor({
       readOnly={readOnly}
       wrapLines={wrapLines}
       setup={setup}
-      className={cn('m-2 min-h-0 flex-1 overflow-hidden', codeSurfaceClassName)}
+      className={cn(
+        'm-2 min-h-0 flex-1 overflow-hidden',
+        !supportsSplit &&
+          'h-[calc(var(--mobile-workspace-viewport-height,100dvh)-var(--mobile-workspace-header-height,3.5rem)-1rem)] flex-none',
+        codeSurfaceClassName,
+      )}
       mountProps={{ 'data-document-source': '', tabIndex: -1 }}
     />
   );

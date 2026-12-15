@@ -278,7 +278,7 @@ function DocumentCompactNavigation({
           <div className="mobile-floating-navigation__group shrink-0">{leadingAction}</div>
         ) : null}
         <div className="mobile-floating-navigation__group min-w-0 max-w-full px-0.5">
-          <DocumentTabStrip variant="switcher" showTools={false} />
+          <DocumentTabStrip variant="switcher" showTools={false} includeHeading={false} />
         </div>
       </div>
       <div className="mobile-floating-navigation__group shrink-0 gap-0.5 px-1">

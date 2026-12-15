@@ -50,11 +50,14 @@ export function DocumentTabStrip({
   variant = 'auto',
   density = 'header',
   showTools = true,
+  includeHeading = true,
 }: {
   variant?: 'auto' | 'switcher';
   density?: 'header' | 'rail';
   /** Set false when the host places document tools in a separate header group (stacked mobile Variant C). */
   showTools?: boolean;
+  /** Set false for the floating duplicate header so `regionHeading()` never targets an `inert` heading. */
+  includeHeading?: boolean;
 }) {
   const rail = density === 'rail';
   const { t } = useTranslation();
@@ -85,10 +88,11 @@ export function DocumentTabStrip({
 
   return (
     <>
-      {/* The region's heading: the strip is not a heading, and focus lands here after a switch. */}
-      <h2 tabIndex={-1} data-workspace-header-title="true" className="sr-only outline-none">
-        {active?.label ?? t('documents.title')}
-      </h2>
+      {includeHeading ? (
+        <h2 tabIndex={-1} data-workspace-header-title="true" className="sr-only outline-none">
+          {active?.label ?? t('documents.title')}
+        </h2>
+      ) : null}
       {/* The contents and guidance icons follow the strip (or the switcher) as region navigation. */}
       {/* On the rail they sit in its tail, so the strip's fill and divider run to the edge. */}
       <div className={cn('flex min-w-0', rail ? 'items-stretch' : 'items-center gap-1')}>

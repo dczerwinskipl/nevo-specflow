@@ -613,7 +613,12 @@ function CompactNavigationOutlet({
   }
 
   if (result.status !== 'ready' || !page.compactNavigation) {
-    return null;
+    return (
+      <>
+        {leadingAction}
+        {compactActions}
+      </>
+    );
   }
 
   const CompactNavigation = page.compactNavigation;

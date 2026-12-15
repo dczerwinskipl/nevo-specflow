@@ -93632,7 +93632,7 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
-                                                  "interrupted"
+                                                  "stopped"
                                                 ]
                                               },
                                               {

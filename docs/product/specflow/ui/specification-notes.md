@@ -103,6 +103,9 @@ Read top to bottom as an item the owner manages, not as a document:
 4. The actions.
 5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when, its source
    files) before **Observation**, otherwise Observation first. The observation is never shortened.
+   A note resolved by an agent attempt the owner later interrupted (Switch agent…, ADR 0036) says
+   "Resolved by an interrupted attempt · not verified" in the attention tone above its Resolution:
+   the fix is in unverified work in progress (read from the workflow history of that attempt).
 6. **Source files**: the places the note names, as their own section.
 7. **History** (Recorded with its time, and every stored change with its author, time and reason),
    only once the note has a stored change: Recorded alone repeats the context above.

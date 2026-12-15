@@ -148,7 +148,7 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   An open attempt's state words and marks: working is the in-progress spinner in the active (info)
   tone ("Agent working · 6 min"); stopping keeps the motion in the neutral tone; waiting for your
-  answer (the Session mark), ready for your confirmation (the review mark) and interrupted, needs
+  answer (the Session mark), ready for your confirmation (the review mark) and stopped, needs
   your decision (the pause mark) are in the attention tone with "asked / stopped … ago" (a result waiting for your confirmation
   says no time, so its row stays one line on a phone, owner 2026-12-11);
   an unknown outcome is the danger tone with the alert mark ("The agent's outcome is unknown ·
@@ -158,7 +158,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   it in one short sentence under its line, in the row's existing detail, naming the provider when
   it is known ("Claude reached its usage limit. Limit resets at 6:00 PM.", "Stopped by you.",
   "Codex reported an error.", "Interrupted."); the reset only when the provider reported it for that stop and it is still ahead. It never says
-  whether the provider is available now; Resume agent and Take over… stay. A person's own attempt (started in person or taken over, issue
+  whether the provider is available now: the row's one button does (Resume agent, or Switch agent…
+  while that limit is still exhausted by the agent picker's limits reading, owner 2026-12-15 round
+  4; Resume agent then waits in the ⋯ with "Usage limit · 14:20"). A person's own attempt (started in person or taken over, issue
   #252) is In progress, the person mark in the active tone without motion, "You're working on it"
   ("Ann is working on it" for someone else), never counted as needing you.
 
@@ -174,8 +176,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
   agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Answer the question
   (the Session), Stop agent (⋯); ready for your confirmation — Review result (the Task, where Confirm and
-  Reject are); interrupted — Resume agent and Take over… (the Task opened at its Now, where their
-  dialogs and availability are); unknown outcome — Check outcome (asks the agent's Session again),
+  Reject are); stopped — Resume agent (the Task opened at its Now), or Switch agent… while the limit
+  that stopped it is still exhausted, which opens the Switch agent dialog here; Switch agent… or
+  Resume agent and Take over… (the Task opened at its Now) in the row's ⋯; unknown outcome — Check outcome (asks the agent's Session again),
   Open session; a person's own attempt — Finish ‹step›… (the Task opened at its Now). A Next row
   offers **Run with agent**, which opens the agent start dialog for the step the Task can start (a
   missing default provider or model is chosen there; a manual start is never blocked and stays on

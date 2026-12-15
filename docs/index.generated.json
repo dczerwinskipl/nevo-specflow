@@ -3789,6 +3789,24 @@
       ]
     },
     {
+      "id": "engineering.repository.documentation-maintenance",
+      "type": "engineering",
+      "title": "Maintaining documentation",
+      "status": "current",
+      "file": "docs/engineering/repository/documentation-maintenance.md",
+      "read_when": [
+        "substantially changing, extending or restructuring a current document",
+        "reviewing a pull request that changes current documentation",
+        "deciding whether a long document should be shortened or split"
+      ],
+      "summary": "Documentation is maintained continuously, in the pull request that changes it: a substantial change to a current document includes a keep/shorten/split judgement, a check that the contract still matches the code, resolvable links, retrieval metadata that still fits, and no duplicated rules. Reviewers do not audit untouched documents, but flag ones the change makes inconsistent. There is no separate periodic audit.",
+      "related": [
+        "adr.0007-documentation-architecture-and-taxonomy",
+        "architecture.principles.normative-language",
+        "engineering.repository.pull-requests"
+      ]
+    },
+    {
       "id": "engineering.repository.dogfooding",
       "type": "engineering",
       "title": "Dogfooding the product build",

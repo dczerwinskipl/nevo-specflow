@@ -1299,7 +1299,8 @@ unfinished work it takes effect at once, as any finish.
   committed" or "Suspension rejected – the attempt continues", and the commit row of a suspended
   attempt reads "Committed as work in progress (unfinished, not verified)".
 - The Specifications list row of the Specification shows it as **Needs you**, the same item as a
-  result waiting for confirmation ("Review result · <Task>"), as the Overview lists it (#378).
+  result waiting for confirmation ("Review result · <Task>"), led like the Overview's attempt rows
+  (#378).
 
 ### Feedback
 

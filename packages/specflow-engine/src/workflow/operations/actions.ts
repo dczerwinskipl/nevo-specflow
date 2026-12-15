@@ -888,14 +888,8 @@ export type ActionDependencies = Pick<
   'store' | 'serialize' | 'catalogue' | 'references'
 > & {
   readonly specificationExit?: SpecificationExitPort;
-  /**
-   * Whether an agent attempt of the Specification waits for its commit or holds its suspension for
-   * the owner (the project's, for the Specifications list); absent: none waits.
-   */
-  readonly holds?: Pick<
-    ExecutionHolds,
-    'attemptCommit' | 'heldSuspensions' | 'projectHeldSuspensions'
-  >;
+  /** Whether an agent attempt of the Specification waits for its commit; absent: none waits. */
+  readonly holds?: Pick<ExecutionHolds, 'attemptCommit' | 'heldSuspensions'>;
 };
 
 /**

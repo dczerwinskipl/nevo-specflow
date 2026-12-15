@@ -1,7 +1,7 @@
 import { runReadRequest } from './project/request-verification-memo';
 import type { CheckoutQuiescence } from './specs/lifecycle/checkout-quiescence-port';
 import type { SpecificationExitGuard } from './specs/lifecycle/exit-guard';
-import type { AttemptCommitHolds, ProjectHeldSuspensions } from './specs/uncommitted/attempts';
+import type { AttemptCommitHolds } from './specs/uncommitted/attempts';
 import {
   resolveProjectHome,
   type ResolveProjectHomeOptions,
@@ -54,12 +54,6 @@ export interface SpecFlowEngine {
    */
   readonly attemptCommitHolds?: (workspaceId: string) => Promise<AttemptCommitHolds>;
   /**
-   * The suspensions held for the owner in the whole project, of every checkout (#378): one read of
-   * the attempt journals for a read of many Specifications (the Specifications list). Absent where
-   * no workflow is composed.
-   */
-  readonly projectHeldSuspensions?: () => Promise<ProjectHeldSuspensions>;
-  /**
    * Whether the Turn of the agent execution `executionId` may change the scope (`task.md`) of the
    * Task `taskId`: the Task document write asks it before it changes a Task's required document
    * under an owned execution. Absent where no workflow is composed: such a write is then refused
@@ -88,9 +82,6 @@ export interface EnginePorts {
   readonly attemptCommitHolds?: (
     engine: SpecFlowEngine,
   ) => (workspaceId: string) => Promise<AttemptCommitHolds>;
-  readonly projectHeldSuspensions?: (
-    engine: SpecFlowEngine,
-  ) => () => Promise<ProjectHeldSuspensions>;
   readonly agentTaskScopeWrite?: (
     engine: SpecFlowEngine,
   ) => NonNullable<SpecFlowEngine['agentTaskScopeWrite']>;
@@ -129,9 +120,6 @@ export async function openEngineBoundary(
           attemptCommitHolds: (workspaceId: string) =>
             ports.attemptCommitHolds!(engine)(workspaceId),
         }
-      : {}),
-    ...(ports.projectHeldSuspensions
-      ? { projectHeldSuspensions: () => ports.projectHeldSuspensions!(engine)() }
       : {}),
     ...(ports.agentTaskScopeWrite
       ? {

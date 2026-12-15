@@ -7,8 +7,6 @@ import { MemoryDefinitionSource } from '../../../specs/definitions/test-support'
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
 import { WorkflowError } from '../../errors';
 import { inspectActions } from '../../operations/actions';
-import { readSpecificationListings } from '../../operations/execution-read';
-import { inspectExecution } from '../../operations/inspect';
 import { finishStep } from '../../operations/finish';
 import {
   claude,
@@ -27,7 +25,7 @@ import { setTaskStatus } from '../../operations/task-status';
 import type { AgentActor } from '../../state/model';
 import { heldSuspensionsOf, specificationWaitOf } from '../../attempt-commit-admission';
 import { confirmAgentResult, rejectAgentResult } from '../confirmation/confirmation';
-import { attemptCommitHoldsOf, projectHeldSuspensionsOf } from '../finalize/attempt-commit/holds';
+import { attemptCommitHoldsOf } from '../finalize/attempt-commit/holds';
 import { finalizeAgentAttempt } from '../finalize/finalize';
 import { recoverAgentAttempts } from '../recovery';
 import { parseAgentAttemptJournal } from '../journal/model';
@@ -212,38 +210,6 @@ const withHeldSuspensions = (fixture: Fixture) => ({
   },
 });
 
-/**
- * The workflow dependencies as the Specifications list reads them: the project's held suspensions
- * from the attempt journals (`projectHeldSuspensions`, counted in `reads`) and the checkout's.
- */
-function listedWorkflow(fixture: Fixture, reads = { project: 0 }) {
-  return {
-    ...withHeldSuspensions(fixture),
-    holds: {
-      ...withHeldSuspensions(fixture).holds,
-      projectHeldSuspensions: async () => {
-        reads.project += 1;
-        const held = projectHeldSuspensionsOf(await fixture.journal.listActive());
-        if (!held.readable) {
-          throw new Error('The attempt journals are unreadable.');
-        }
-
-        return held.waits;
-      },
-    },
-  };
-}
-
-/** The attention of the Specification's list row. */
-async function listedAttention(fixture: Fixture) {
-  const read = (await readSpecificationListings(listedWorkflow(fixture), [SPEC])).get(SPEC);
-  if (read?.kind !== 'read') {
-    throw new Error('The Specification could not be listed.');
-  }
-
-  return read.listing.attention;
-}
-
 describe('a suspension with uncommitted work (#328 S3a)', () => {
   it('is held inside the open attempt: nothing published or committed, its paths held', async () => {
     const fixture = await suspendedTurn();
@@ -373,55 +339,6 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
     ).rejects.toMatchObject({ code: 'WORKFLOW_SUSPENSION_HELD' });
   });
 
-  it('the Specifications list row names it as the Overview does, until the owner decides (#378)', async () => {
-    const decisions = {
-      confirm: (fixture: Fixture) => confirm(fixture),
-      reject: (fixture: Fixture) => reject(fixture),
-      'take over': (fixture: Fixture) =>
-        takeOverAgentAttempt(fixture.dependencies, {
-          subject: API,
-          step: 'implement',
-          attempt: 1,
-          actor: owner,
-        }),
-    };
-    for (const [name, decide] of Object.entries(decisions)) {
-      const fixture = await suspendedTurn();
-      await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
-      const reads = { project: 0 };
-
-      const listings = await readSpecificationListings(listedWorkflow(fixture, reads), [
-        SPEC,
-        SPEC,
-      ]);
-      // One read of the journals for the whole list.
-      expect(reads.project).toBe(1);
-      const inspection = await inspectExecution(withHeldSuspensions(fixture), SPEC);
-      expect(listings.get(SPEC)).toMatchObject({
-        kind: 'read',
-        listing: { attention: inspection.attention },
-      });
-      expect(inspection.attention).toEqual([
-        expect.objectContaining({
-          subject: API,
-          reason: 'awaiting-confirmation',
-          confirmationAttempt: { step: 'implement', attempt: 1 },
-        }),
-      ]);
-
-      await decide(fixture);
-      expect({ name, attention: await listedAttention(fixture) }).toEqual({
-        name,
-        attention: (await inspectExecution(withHeldSuspensions(fixture), SPEC)).attention,
-      });
-      expect(
-        (await listedAttention(fixture)).filter(
-          (item) => item.subject.kind === 'task' && item.reason === 'awaiting-confirmation',
-        ),
-      ).toEqual([]);
-    }
-  });
-
   it('Confirm publishes the escalation and commits the work in progress once, replayed by the same request', async () => {
     const fixture = await suspendedTurn();
     await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
@@ -479,10 +396,6 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
 
     await expect(confirm(fixture)).rejects.toThrow('Crash before the publication.');
     expect(journalOf(fixture)?.suspension?.state).toBe('confirming');
-    // The list row still names it, as the Task does, until the recovery completes the Confirm.
-    expect((await listedAttention(fixture)).map((item) => item.reason)).toEqual([
-      'awaiting-confirmation',
-    ]);
     // Still held: no new attempt starts and nothing was committed.
     expect((await holdsOf(fixture)).holds.map((hold) => hold.wait.reason)).toEqual([
       'held-suspension',
@@ -492,9 +405,6 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
     await recoverAgentAttempts(fixture.dependencies);
 
     expect(journalOf(fixture)?.suspension?.state).toBe('confirmed');
-    expect(
-      (await listedAttention(fixture)).filter((item) => item.reason === 'awaiting-confirmation'),
-    ).toEqual([]);
     expect(fixture.state.postActionRuns).toHaveLength(1);
     // The owner's Confirm sent again finds it done: a replay, no second commit.
     expect((await confirm(fixture)).replayed).toBe(true);

@@ -5,7 +5,6 @@ import {
   NO_ATTEMPT_COMMIT_HOLDS,
   type AttemptCommitHolds,
   type AttemptCommitPathHold,
-  type ProjectHeldSuspensions,
   type SpecificationAttemptCommitWait,
 } from '../../../../specs/uncommitted/attempts';
 import { readProjectGitPolicy } from '../../../../version-control/worktrees/config';
@@ -56,43 +55,6 @@ export async function readAttemptCommitHolds(
   }
 
   return attemptCommitHoldsOf(listing, workspaceId, ledger.records);
-}
-
-/**
- * The suspensions held for the owner in the whole project (`held-suspension`, #328 S3a, #378),
- * named as {@link readAttemptCommitHolds} names them: ONE read of the active attempt journals, for a
- * read of many Specifications (the Specifications list) instead of one per Specification. None with
- * Git off, as for the holds. Supplied through `SpecFlowEngine.projectHeldSuspensions`. Lock-free and
- * Git-free.
- */
-export async function readProjectHeldSuspensions(
-  engine: SpecFlowEngine,
-): Promise<ProjectHeldSuspensions> {
-  if (!(await readProjectGitPolicy(engine.context)).policy.enabled) {
-    return { readable: true, waits: [] };
-  }
-
-  return projectHeldSuspensionsOf(await filesystemAgentAttemptJournal(engine.context).listActive());
-}
-
-/** {@link readProjectHeldSuspensions} over a listing of the journals (pure; oldest attempt first). */
-export function projectHeldSuspensionsOf(
-  listing: Pick<AgentAttemptJournalListing, 'journals' | 'unreadable' | 'truncated'>,
-): ProjectHeldSuspensions {
-  if (listing.unreadable.length > 0 || listing.truncated) {
-    return { readable: false };
-  }
-
-  return {
-    readable: true,
-    waits: listing.journals
-      .flatMap((journal) => {
-        const wait = namedWaitOf(journal);
-
-        return wait?.reason === 'held-suspension' ? [wait] : [];
-      })
-      .sort((left, right) => left.attemptId.localeCompare(right.attemptId)),
-  };
 }
 
 /**

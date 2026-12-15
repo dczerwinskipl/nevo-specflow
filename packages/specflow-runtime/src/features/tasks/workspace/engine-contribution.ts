@@ -74,6 +74,52 @@ export interface WorkspaceTasksContribution {
   readonly section: WorkspaceTasksSection;
   /** Absent: the Tasks could not be read, so the Specification source's value stands. */
   readonly preparationState?: 'empty' | 'preparing' | 'prepared';
+  /**
+   * The items of the attempt rows the Overview's Needs you lists, in its order, that a Specifications
+   * list row adds to its workflow's ({@link rowAttemptAttentionOf}). Absent when the Tasks could not
+   * be read.
+   */
+  readonly rowAttempts?: readonly WorkspaceAttention[];
+}
+
+/**
+ * The items a Specifications list row adds to its workflow's from the attempt rows of the Overview's
+ * Needs you, in that order: the Specification's own interrupted or unknown attempt (`own`), then
+ * each Task attempt that needs the owner (`works`, the Overview's order): its `attempt-interrupted`
+ * or `attempt-outcome-unknown` item, or, for an active attempt whose suspension is held for the
+ * owner (#328 S3a, #378), the Engine's `awaiting-confirmation` item of that Task. The list's own
+ * listing reads no attempt journal, so it never has that item: the row counts it once. A result
+ * waiting for confirmation (the run's own position) is the listing's item already and is not added
+ * here. Pure.
+ */
+export function rowAttemptAttentionOf(input: {
+  readonly own: WorkspaceAttention | undefined;
+  readonly works: readonly ActiveWork[];
+  /** The open agent attempts the works were read from, by Task (their run position). */
+  readonly positions: ReadonlyMap<string, 'active' | 'awaiting-confirmation'>;
+  /** The section's attention items (the Engine's and the attempts'). */
+  readonly attention: readonly WorkspaceAttention[];
+}): WorkspaceAttention[] {
+  const itemOf = (taskId: string, codes: readonly string[]) =>
+    input.attention.find(
+      (item) => item.kind === 'task' && item.targetId === taskId && codes.includes(item.code ?? ''),
+    );
+  const items = input.works.flatMap((work) => {
+    if (!work.needsOwner) {
+      return [];
+    }
+
+    const item =
+      work.state === 'awaiting-confirmation'
+        ? input.positions.get(work.taskId) === 'active'
+          ? itemOf(work.taskId, ['awaiting-confirmation'])
+          : undefined
+        : itemOf(work.taskId, [ATTEMPT_INTERRUPTED, ATTEMPT_OUTCOME_UNKNOWN]);
+
+    return item ? [item] : [];
+  });
+
+  return [...(input.own ? [input.own] : []), ...items];
 }
 
 /**
@@ -159,8 +205,9 @@ export function workspaceTasksOf(
   );
   // The active works (an agent's or a person's) and the items an interrupted attempt adds: the same
   // reading as the attention.
+  const attempts = openAgentAttemptsOf(basis);
   const active = activeWorksOf({
-    attempts: openAgentAttemptsOf(basis),
+    attempts,
     ownerAttempts: openOwnerAttemptsOf(basis),
     attention: board.attention,
     turns,
@@ -199,23 +246,31 @@ export function workspaceTasksOf(
     return { ...task, ...(title !== undefined ? { title } : {}) };
   });
 
+  const attention = [
+    ...board.attention.map((item) => workspaceAttentionOf(item, titles)),
+    ...(own ? [own] : []),
+    ...active.attention,
+  ];
+
   return {
     section: {
       state: 'available',
       data: {
         groups,
         ...board.progress,
-        attention: [
-          ...board.attention.map((item) => workspaceAttentionOf(item, titles)),
-          ...(own ? [own] : []),
-          ...active.attention,
-        ],
+        attention,
         overview: overviewOf(board, stuck),
         activeWorks: active.works,
         recentResults: workspaceRecentResultsOf(basis),
       },
     },
     preparationState: basis.reading.preparation,
+    rowAttempts: rowAttemptAttentionOf({
+      own,
+      works: active.works,
+      positions: new Map(attempts.map((entry) => [entry.taskId, entry.position] as const)),
+      attention,
+    }),
   };
 }
 
@@ -276,6 +331,35 @@ const recovery: WorkspaceTasksContribution = {
 };
 
 /**
+ * One Engine reading of every Task as the `tasks` contribution; `undefined` when the Specification
+ * does not exist. A reading the Engine cannot make throws `TaskSourceUnavailableError`.
+ */
+async function readWorkspaceTasks(
+  source: TaskEngine,
+  agentTurns: AgentTurnActivitySource | undefined,
+  specId: string,
+): Promise<WorkspaceTasksContribution | undefined> {
+  const basis = await inspectSpecification(source, specId, 'all');
+  if (!basis) {
+    return undefined;
+  }
+
+  const [turns, turn] = agentTurns
+    ? await Promise.all([
+        turnsOf(agentTurns, specId, basis),
+        openSpecificationAttemptOf(basis)
+          ? agentTurns({ kind: 'specification', specId }).catch(() => undefined)
+          : undefined,
+      ])
+    : [undefined, undefined];
+
+  return workspaceTasksOf(basis, DEFAULT_DASHBOARD_GROUPING, turns, {
+    title: basis.specificationTitle,
+    ...(turn ? { turn } : {}),
+  });
+}
+
+/**
  * The `tasks` contribution (a project Runtime's Engine, or the demo's in memory): one Engine
  * reading of every Task. An execution the Engine cannot read now degrades only this section:
  * `source_busy` while another writer holds the control lock, else `source_unavailable`.
@@ -286,24 +370,7 @@ export function createEngineWorkspaceTasks(
 ): (specId: string) => Promise<WorkspaceTasksContribution> {
   return async (specId) => {
     try {
-      const basis = await inspectSpecification(source, specId, 'all');
-      if (!basis) {
-        return unavailable;
-      }
-
-      const [turns, turn] = agentTurns
-        ? await Promise.all([
-            turnsOf(agentTurns, specId, basis),
-            openSpecificationAttemptOf(basis)
-              ? agentTurns({ kind: 'specification', specId }).catch(() => undefined)
-              : undefined,
-          ])
-        : [undefined, undefined];
-
-      return workspaceTasksOf(basis, DEFAULT_DASHBOARD_GROUPING, turns, {
-        title: basis.specificationTitle,
-        ...(turn ? { turn } : {}),
-      });
+      return (await readWorkspaceTasks(source, agentTurns, specId)) ?? unavailable;
     } catch (error) {
       if (error instanceof TaskSourceUnavailableError) {
         return error.retryable ? busy : error.recovery ? recovery : unavailable;
@@ -316,10 +383,13 @@ export function createEngineWorkspaceTasks(
 
 /**
  * A Specifications list row's open attempts (dogfood round 5, D9), from the same reading as the
- * workspace `tasks` section: the Requires attention items they add (`attempt-interrupted`,
- * `attempt-outcome-unknown`: the Specification's own and its Tasks'), so an interrupted attempt
- * needs the owner there as on the Overview, and the Tasks' active works, so the row counts the
- * running Tasks as the Overview's Now does. `undefined` when the Tasks cannot be read now.
+ * workspace `tasks` section: the Requires attention items they add ({@link rowAttemptAttentionOf}:
+ * an interrupted or unknown attempt, the Specification's own and its Tasks', and a suspension held
+ * for the owner, #378), so they need the owner there as on the Overview, and the Tasks' active
+ * works, so the row counts the running Tasks as the Overview's Now does. `undefined` when the
+ * Specification does not exist or the control lock is busy or needs recovery (the row's own read
+ * says so); any other failure (an attempt journal that cannot be read) throws, so the list logs it
+ * and keeps that row with its workflow's facts, the other rows unaffected.
  */
 export function createEngineRowAttempts(
   source: TaskEngine,
@@ -327,18 +397,22 @@ export function createEngineRowAttempts(
 ): (
   specId: string,
 ) => Promise<{ attention: WorkspaceAttention[]; works: ActiveWork[] } | undefined> {
-  const tasks = createEngineWorkspaceTasks(source, agentTurns);
-
   return async (specId) => {
-    const { section } = await tasks(specId);
+    let contribution;
+    try {
+      contribution = await readWorkspaceTasks(source, agentTurns, specId);
+    } catch (error) {
+      if (error instanceof TaskSourceUnavailableError && (error.retryable || error.recovery)) {
+        return undefined;
+      }
 
-    return section.state === 'available'
-      ? {
-          attention: section.data.attention.filter(
-            (item) => item.code === ATTEMPT_INTERRUPTED || item.code === ATTEMPT_OUTCOME_UNKNOWN,
-          ),
-          works: section.data.activeWorks,
-        }
+      throw error;
+    }
+
+    const section = contribution?.section;
+
+    return section?.state === 'available'
+      ? { attention: [...(contribution?.rowAttempts ?? [])], works: section.data.activeWorks }
       : undefined;
   };
 }

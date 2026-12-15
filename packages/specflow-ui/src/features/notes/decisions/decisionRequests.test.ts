@@ -55,6 +55,16 @@ describe('decision requests', () => {
     expect(checkoutBusyOf(working)).toEqual({ sessionId: 's-1', work: 'Implement' });
     expect(checkoutBusyOf(ended)).toBeUndefined();
     expect(checkoutBusyOf(held)).toEqual({ sessionId: 's-2', work: 'API' });
+    // A Session's own Turn: its claim never says which Specification it works on, so no work.
+    const turn = {
+      position: { kind: 'ready' },
+      checkoutHold: {
+        sessionId: 's-3',
+        subject: { specId: 'sso', title: 'Single sign-on' },
+        sessionTurn: true,
+      },
+    } as unknown as WorkflowActionProjection;
+    expect(checkoutBusyOf(turn)).toEqual({ sessionId: 's-3' });
     expect(returnBlockOf(ended)).toEqual({ kind: 'agent-attempt', step: 'Implement' });
     expect(returnBlockOf(confirming)).toEqual({ kind: 'confirmation', step: 'Implement' });
     expect(returnBlockOf(held)).toBeUndefined();

@@ -274,9 +274,10 @@ export type SessionOptions = Static<typeof SessionOptionsSchema>;
  * it. `subject` names what it works on (a Task with `taskId`) and its title; `sessionId` its
  * Session. Read from the execution claims and the attempt's journal, without Git.
  *
- * A Session's own Turn (no agent attempt, `sessionTurn`, #328 S2) holds the checkout the same way;
- * it is named as the Specification read, held by that Session, also on that Specification's own
- * projection.
+ * A Session's own Turn (no agent attempt, `sessionTurn`, #328 S2) holds the checkout the same way,
+ * also on the read Specification's own projection. Its claim names only the Session, not the
+ * Specification it works on (a checkout may be shared): `subject` is the Specification read, so a
+ * client names the Session and never presents `subject` as the Turn's work.
  */
 export const CheckoutHoldSchema = Type.Object({
   kind: literals(['agent-working', 'agent-outcome-unknown'] as const),

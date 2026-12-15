@@ -3645,10 +3645,12 @@
       "session": "Sesja:",
       "unknown": {
         "title": "Nic nie może się teraz zapisać w tym checkoucie.",
-        "body": "SpecFlow nie wie, czy agent nadal działa. Sprawdź jego wynik w:"
+        "body": "SpecFlow nie wie, czy agent nadal działa. Sprawdź jego wynik w:",
+        "sessionTurn": "SpecFlow nie wie, czy tura agenta sesji nadal działa w tym checkoucie. Sprawdź to w jej sesji."
       },
       "working": {
-        "body": "W tym checkoucie pracuje inny agent. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy agent się zatrzyma. Agenci we własnych worktree innych specyfikacji nie blokują tej strony. Pracuje nad:"
+        "body": "W tym checkoucie pracuje inny agent. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy agent się zatrzyma. Agenci we własnych worktree innych specyfikacji nie blokują tej strony. Pracuje nad:",
+        "sessionTurn": "W tym checkoucie trwa tura agenta sesji. Dopóki się nie skończy, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy tura się skończy."
       }
     },
     "attemptHistory": {

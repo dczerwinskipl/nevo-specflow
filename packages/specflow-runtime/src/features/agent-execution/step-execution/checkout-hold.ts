@@ -13,8 +13,9 @@ export interface HoldingClaim {
  *
  * A Turn without an attempt (a Session's own Turn, #328 S2) holds the checkout just the same: the
  * write admission refuses every foreign claim. With `turnSubject` (the Specification the checkout is
- * read for) such a claim is named too, as that Specification held by the claim's Session; attempt
- * Turns are named first.
+ * read for) such a claim is named too, by its Session (`sessionTurn`); its claim does not say which
+ * Specification it works on, so `subject` is the one read and clients do not name it as the work.
+ * Attempt Turns are named first.
  */
 export async function checkoutHoldOf(
   claims: readonly HoldingClaim[],

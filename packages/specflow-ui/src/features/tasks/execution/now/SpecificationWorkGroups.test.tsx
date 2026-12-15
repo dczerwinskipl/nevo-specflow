@@ -337,6 +337,30 @@ describe('SpecificationWorkGroups', () => {
     }
   });
 
+  // ADR 0036 (C1 PR 2): the provider refused to resume at the last Turn. Switch agent… leads, the
+  // same provider stays preselectable (the provider itself can run), and Resume agent waits in
+  // the ⋯ with why.
+  it('leads a stopped row with Switch agent… after a refused resume', () => {
+    commands.resumeBlocked.set('T-4', 'Provider refused to resume');
+    try {
+      renderGroups({
+        activeWorks: [work('T-4', 'stopped', { stop: { cause: 'native-resume-refused' } })],
+      });
+      const row = screen.getByRole('link', { name: /Task T-4/ }).closest('li')!;
+      fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
+      expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-4', providerBlocked: false });
+      fireEvent.pointerDown(within(row).getByRole('button', { name: 'More for Task T-4' }), {
+        button: 0,
+        pointerType: 'mouse',
+      });
+      const resume = screen.getByRole('menuitem', { name: /Resume agent/ });
+      expect(resume.getAttribute('aria-disabled')).toBe('true');
+      expect(resume.textContent).toContain('Provider refused to resume');
+    } finally {
+      commands.resumeBlocked.clear();
+    }
+  });
+
   // T3 review M5: a step only a person may do offers the Task's manual start, never the agent.
   it('offers a human-only Next row the start on its Task, not Run with agent', () => {
     const onOpenTask = vi.fn();

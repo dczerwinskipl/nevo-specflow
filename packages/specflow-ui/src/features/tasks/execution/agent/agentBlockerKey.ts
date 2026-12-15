@@ -29,6 +29,7 @@ export function blockerKeyOf(option: UnavailableAgent): string {
     'checkout-busy': 'checkoutBusy',
     'agent-limit': 'agentLimit',
     'held-suspension': 'heldSuspension',
+    'native-resume-refused': 'resumeRefused',
     'profile-missing': 'profileMissing',
     demo: 'demo',
   };

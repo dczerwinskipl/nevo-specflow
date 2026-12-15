@@ -35,6 +35,7 @@ export type AttemptCase =
   | 'stopped-limit'
   | 'refused'
   | 'continue-refused'
+  | 'resume-refused'
   | 'session-gone'
   | 'return-requested'
   | 'return-stop-failed'
@@ -87,6 +88,15 @@ export function pinStoryClock(): () => void {
 /** Why a stopped agent stopped (#249): the provider's usage limit, with when it resets. */
 export function limitStop(): NonNullable<AgentAttemptView['turn']['end']> {
   return { cause: 'provider-limit', limit: storyUsageLimit };
+}
+
+/**
+ * The provider did not resume the attempt's conversation at its last Turn (ADR 0036, C1 PR 2): an
+ * Antigravity resume whose `init` named another conversation. Continue is refused while that Turn
+ * is the attempt's last.
+ */
+export function resumeRefusedStop(): NonNullable<AgentAttemptView['turn']['end']> {
+  return { cause: 'native-resume-refused' };
 }
 
 /** What the stopped agent left: two documents and three changed files, nothing committed. */
@@ -168,7 +178,9 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
                 ? { state: 'session-missing' as const }
                 : c === 'stopped-limit'
                   ? { ...ended, end: limitStop() }
-                  : ended),
+                  : c === 'resume-refused'
+                    ? { ...ended, end: resumeRefusedStop() }
+                    : ended),
   };
 
   return {
@@ -176,8 +188,10 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
     step: 'implement',
     attempt: 2,
     sessionId: SESSION_ID,
-    provider: 'claude',
-    model: 'claude-sonnet',
+    // Only Antigravity reports a refused resume (its `init` names another conversation).
+    ...(c === 'resume-refused'
+      ? { provider: 'antigravity', model: 'agy-1' }
+      : { provider: 'claude', model: 'claude-sonnet' }),
     turn,
     turns: 1,
     ...(c === 'suspension-held'
@@ -241,11 +255,19 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
             paths: ['src/auth/refresh.ts', 'docs/notes.md'],
             count: 2,
           }
-        : c === 'session-gone'
-          ? { kind: 'unavailable', reason: 'session-unavailable', launch }
-          : c === 'suspension-held'
-            ? { kind: 'unavailable', reason: 'held-suspension', launch }
-            : { kind: 'available', launch },
+        : c === 'resume-refused'
+          ? {
+              kind: 'unavailable',
+              reason: 'native-resume-refused',
+              detail:
+                'The provider did not resume this conversation at the last attempt. Switch agent, or take over.',
+              launch,
+            }
+          : c === 'session-gone'
+            ? { kind: 'unavailable', reason: 'session-unavailable', launch }
+            : c === 'suspension-held'
+              ? { kind: 'unavailable', reason: 'held-suspension', launch }
+              : { kind: 'available', launch },
   };
 }
 

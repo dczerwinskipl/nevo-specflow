@@ -7,6 +7,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import { useOpenSession } from '../agent/useOpenSession';
+import { resumeRefused } from '../agent/switchAgent';
 import { openTasksText } from '../presentation';
 import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import {
@@ -115,7 +116,9 @@ export function SpecificationWorkGroups({
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,
-          providerBlocked: rows.resumeBlockedOf(work) !== undefined,
+          // A refused resume leaves the provider able to run: only its exhausted limit
+          // preselects another agent (round 2 Q14).
+          providerBlocked: !resumeRefused(work.stop) && rows.resumeBlockedOf(work) !== undefined,
         }),
       switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
       resumeBlocked: rows.resumeBlockedOf(work),

@@ -279,8 +279,30 @@ export function StepContinueNotice({
             <Button size="sm" variant="secondary" onClick={showStep}>
               {showStepLabel}
             </Button>
-            {/* Resuming is refused: Switch agent… is the notice's one primary. */}
-            <RowCommands commands={switchCommand(true)} primary stale={false} subject={stepTitle} />
+            {/* Resuming is refused: Switch agent… is the notice's one primary. A refused resume
+                (ADR 0036) keeps Resume agent in the ⋯, disabled with why, as on the Task. */}
+            <RowCommands
+              commands={[
+                ...switchCommand(true),
+                ...(canManage && refusal.reason === 'native-resume-refused'
+                  ? [
+                      {
+                        id: 'resume',
+                        label: t('workflowExecution.agentAttempt.continue'),
+                        icon: 'circle-play' as const,
+                        onPress: () => undefined,
+                        act: true,
+                        disabled: true,
+                        hint: t('switchAgent.resumeRefusedHint'),
+                        inMenu: true,
+                      },
+                    ]
+                  : []),
+              ]}
+              primary
+              stale={false}
+              subject={stepTitle}
+            />
           </>
         }
         details={{

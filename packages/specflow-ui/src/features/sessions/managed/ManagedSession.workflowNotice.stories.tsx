@@ -64,7 +64,7 @@ import {
  * new Session only, or with this Session or an earlier one, and three choices (two in the notice,
  * all three in the dialog).
  */
-type Notice = 'stopped' | 'limit' | 'refused' | 'long' | 'elsewhere';
+type Notice = 'stopped' | 'limit' | 'refused' | 'resume-refused' | 'long' | 'elsewhere';
 
 const TASK_TITLE = 'Token exchange endpoint and session cookie';
 
@@ -82,7 +82,9 @@ function projectionOf(notice: Notice): WorkflowActionProjection {
       ? 'continue-refused'
       : notice === 'limit'
         ? 'stopped-limit'
-        : 'stopped') satisfies AttemptCase,
+        : notice === 'resume-refused'
+          ? 'resume-refused'
+          : 'stopped') satisfies AttemptCase,
   );
   const view = projection.agentAttempt!;
 
@@ -1064,7 +1066,7 @@ const meta = {
   argTypes: {
     notice: {
       control: 'inline-radio',
-      options: ['stopped', 'limit', 'refused', 'long', 'elsewhere'],
+      options: ['stopped', 'limit', 'refused', 'resume-refused', 'long', 'elsewhere'],
     },
   },
   decorators: [
@@ -1159,6 +1161,35 @@ export const ContinueRefused: Story = {
     await expect(
       await canvas.findByPlaceholderText('Wznowienie zablokowane — powód wyżej.'),
     ).toBeVisible();
+  },
+};
+
+/**
+ * The provider did not resume the conversation at the last Turn (ADR 0036, C1 PR 2): Switch
+ * agent… is the one primary, Resume agent waits in the `⋯` disabled with why, Check again stays.
+ */
+export const ResumeRefused: Story = {
+  args: { notice: 'resume-refused', owner: 'workflow-step-story-resume-refused' },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Agent nie wznowił swojej rozmowy');
+    const lead = within(notice).getByRole('button', { name: 'Zmień agenta…' });
+    await expect(lead.className).toContain('bg-action-primary');
+    await expect(within(notice).getByRole('button', { name: 'Sprawdź ponownie' })).toBeVisible();
+    await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
+  },
+};
+
+/** The same at 375 px. */
+export const ResumeRefusedMobile: Story = {
+  args: { notice: 'resume-refused', owner: 'workflow-step-story-resume-refused-mobile' },
+  globals: NARROW_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(within(notice).getByRole('button', { name: 'Zmień agenta…' })).toBeVisible();
   },
 };
 

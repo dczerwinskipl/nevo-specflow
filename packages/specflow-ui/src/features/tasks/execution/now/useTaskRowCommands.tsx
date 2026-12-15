@@ -13,7 +13,7 @@ import type { SwitchFrom } from '../agent/switchAgent';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { useAgentTitles } from '../agent/modelTitles';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
-import { useResumeBlockedByLimit } from '../agent/switchAgent';
+import { useResumeBlocked } from '../agent/switchAgent';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 
 /**
@@ -64,8 +64,9 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   const { t, i18n } = useTranslation();
   const titles = useAgentTitles(specId);
   const now = useNow();
-  // Resume agent of a stopped row is blocked while its provider limit is still exhausted.
-  const resumeBlockedOf = useResumeBlockedByLimit(specId, activeWorks, t, i18n.language, now);
+  // Resume agent of a stopped row is blocked while its provider limit is still exhausted, or after
+  // the provider refused to resume its conversation.
+  const resumeBlockedOf = useResumeBlocked(specId, activeWorks, t, i18n.language, now);
   // Every command says what happened when it fails (a typed refusal, or that the Task moved on), and
   // the page reads again; sending another clears it (explain before action, spec §5.6).
   const reporting = {

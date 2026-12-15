@@ -907,8 +907,11 @@ function useAgentAttemptNowParts({
       ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
       providerBlocked: limitBlocks,
     };
+    // A refused resume (ADR 0036) keeps Resume agent in the ⋯, disabled with why; any other
+    // refusal leaves it out: the note above says why and what to do.
+    const nativeRefusal = shownRefusal?.reason === 'native-resume-refused';
     const resumeCommand: RowCommand | undefined =
-      applying || (resumeRefused && lead !== 'resume')
+      applying || (resumeRefused && lead !== 'resume' && !nativeRefusal)
         ? undefined
         : {
             id: 'resume',
@@ -931,9 +934,11 @@ function useAgentAttemptNowParts({
             act: true,
             disabled: shownRefusal !== undefined || limitBlocks,
             busy: continuing,
-            ...(limitBlocks
-              ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
-              : {}),
+            ...(nativeRefusal
+              ? { hint: t('switchAgent.resumeRefusedHint') }
+              : limitBlocks
+                ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
+                : {}),
             ...(lead === 'resume' ? {} : { inMenu: true }),
           };
     const switchCommand: RowCommand | undefined = applying

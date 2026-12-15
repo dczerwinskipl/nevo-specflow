@@ -400,6 +400,20 @@ describe('Continue refused', () => {
     expect(resume()).toBeNull();
   });
 
+  it('after a refused resume: Switch agent… leads, Resume agent waits disabled in the ⋯ with why', async () => {
+    renderNotice(attempt('resume-refused'));
+
+    expect(await screen.findAllByText('The agent did not resume its conversation')).not.toEqual([]);
+    const lead = screen.getByRole('button', { name: 'Switch agent…' });
+    expect(lead.className.split(' ')).toContain('bg-action-primary');
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+    const trigger = lead.parentElement!.querySelector<HTMLElement>('button[aria-label]')!;
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const item = await screen.findByRole('menuitem', { name: /Resume agent/ });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.textContent).toContain('Provider refused to resume');
+  });
+
   it('folds only the files and what resolves it, without repeating the headline', async () => {
     renderNotice(attempt('continue-refused'));
 

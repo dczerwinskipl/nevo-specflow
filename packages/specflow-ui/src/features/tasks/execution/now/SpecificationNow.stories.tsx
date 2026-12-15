@@ -115,6 +115,29 @@ export const StoppedSwitchAgent: Story = {
 };
 
 /**
+ * A refused resume on the Specification NOW (ADR 0036, C1 PR 2): the row whose provider did not
+ * resume its conversation leads with Switch agent… (as the one at the usage limit), its Resume
+ * agent waits in the `⋯` disabled with why; the one the owner stopped leads with Resume agent.
+ */
+export const StoppedResumeRefused: Story = {
+  tags: ['capture'],
+  args: { scenario: 'stoppedRefused' },
+  beforeEach: pinStoryClock,
+  play: async ({ canvasElement }) => {
+    const needsYou = await findGroup(canvasElement, 'Needs you');
+    await waitFor(
+      () =>
+        expect(within(needsYou).getAllByRole('button', { name: 'Switch agent…' })).toHaveLength(2),
+      { timeout: 10000 },
+    );
+    await expect(
+      within(needsYou).getByText('Antigravity did not resume the conversation.'),
+    ).toBeVisible();
+    await expect(within(needsYou).getByRole('button', { name: 'Resume agent' })).toBeVisible();
+  },
+};
+
+/**
  * The owner's own work stays In progress: the person mark in the active tone, "You're working on
  * it", Finish ‹step›…, never counted as needing you.
  */

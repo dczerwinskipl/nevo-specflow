@@ -149,6 +149,9 @@ export function AgentBlocker({
     }
   } else if (option.reason === 'session-unavailable') {
     key = 'sessionUnavailable';
+  } else if (option.reason === 'native-resume-refused') {
+    // ADR 0036: a fact about the last Turn, never that the conversation is gone.
+    key = 'resumeRefused';
   } else if (option.reason === 'checkout-busy') {
     key = 'checkoutBusy';
     if (option.cause === 'attempt-working') {

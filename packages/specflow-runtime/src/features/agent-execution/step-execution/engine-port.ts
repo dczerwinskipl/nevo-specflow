@@ -20,6 +20,10 @@ import {
   returnDuringAgentAttempt,
   startAgentAttempt,
   takeOverAgentAttempt,
+  checkAgentInterrupt,
+  interruptAgentAttempt,
+  interruptedAttemptOf,
+  interruptOptionOf,
   WorkflowError,
   type ActionProjection,
   type AgentActor,
@@ -33,6 +37,12 @@ import {
   type ReturnToStepInput,
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
+  type AgentInterruptCheck,
+  type AgentInterruptCheckInput,
+  type AgentInterruptOption,
+  type InterruptAgentAttemptInput,
+  type InterruptAgentAttemptResult,
+  type InterruptedAttempt,
   type ExpectedPosition,
   type SessionSelection,
   type SpecFlowEngine,
@@ -153,6 +163,14 @@ export interface AgentStepEngine {
   returnStep(input: ReturnToStepInput): Promise<OwnerReturnResult>;
   /** Take over (F17): the agent attempt ends `taken-over`, the owner's attempt starts. */
   takeOver(input: TakeOverAgentAttemptInput): Promise<TakeOverAgentAttemptResult>;
+  /** The owner's interrupt (ADR 0037): the attempt ends `interrupted`, its work is committed. */
+  interrupt(input: InterruptAgentAttemptInput): Promise<InterruptAgentAttemptResult>;
+  /** Whether the interrupt can run now, the checkout read, and how the next attempt is judged. */
+  interruptCheck(input: AgentInterruptCheckInput): Promise<AgentInterruptCheck>;
+  /** Whether the attempt can be interrupted now, Git-free (`AgentAttemptView.interrupt`). */
+  interruptOption(journal: AgentAttemptJournal): Promise<AgentInterruptOption>;
+  /** The attempt the owner interrupted, while the run rests ready at its step. */
+  interruptedAttempt(subject: WorkflowSubject): Promise<InterruptedAttempt | undefined>;
   /**
    * The brief of a bound Turn whose dispatch is completed later (a retry): rendered from the context
    * now, refused (`WORKFLOW_STATE_CONFLICT`) unless it is the context the Turn was bound with.
@@ -495,6 +513,12 @@ export function createAgentStepEngine(dependencies: {
       return binding ? attempts.journal.read(binding.attemptId) : undefined;
     },
     takeOver: async (input) => takeOverAgentAttempt(await dependencies.openAttempts(), input),
+    interrupt: async (input) => interruptAgentAttempt(await dependencies.openAttempts(), input),
+    interruptCheck: async (input) => checkAgentInterrupt(await dependencies.openAttempts(), input),
+    interruptOption: async (journal) =>
+      interruptOptionOf(await dependencies.openAttempts(), journal),
+    interruptedAttempt: async (subject) =>
+      interruptedAttemptOf(await dependencies.openAttempts(), subject),
     async brief(subject, attemptId, invocationId) {
       const attempts = await dependencies.openAttempts();
 

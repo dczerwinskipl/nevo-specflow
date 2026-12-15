@@ -335,9 +335,13 @@ export type {
   PriorAttempt,
   PriorAttemptActor,
   PriorAttemptCommit,
+  PriorInterrupted,
+  PriorInterruption,
+  InterruptedChain,
   PriorWork,
   StepDependency,
 } from './operations/prior-work';
+export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {
   addAgentNote,
   changeAgentNote,

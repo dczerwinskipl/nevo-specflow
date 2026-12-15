@@ -13,6 +13,10 @@ import {
   type ReturnToStepInput,
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
+  type AgentInterruptCheck,
+  type AgentInterruptCheckInput,
+  type InterruptAgentAttemptInput,
+  type InterruptAgentAttemptResult,
   type AgentActor,
   type AgentAttemptView,
   type AgentLaunch,
@@ -652,6 +656,17 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     checkout: boolean,
   ): Promise<AgentOption> {
     const launch = continueLaunch(active);
+    // Interrupted by the owner (ADR 0037): no Turn of it runs again; the next attempt continues.
+    if (active.journal.interruption !== undefined) {
+      return {
+        kind: 'unavailable',
+        reason: 'interrupted',
+        detail:
+          'You interrupted this attempt; it takes no more Turns. Run the step again to continue the work.',
+        launch,
+      };
+    }
+
     // A suspension held for the owner (#328): Confirm or Reject decides it before any Turn runs,
     // whatever became of the Session; that is what the owner acts on first.
     if (active.journal.proposal?.state === 'held') {
@@ -769,7 +784,28 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         : {}),
       takeOver: await takeOverOption(active, state),
       work: await engine.work(subject, active),
+      interrupt: await interruptOption(active, state),
     };
+  }
+
+  /**
+   * Whether the owner can interrupt the attempt now (ADR 0037): never while its Turn runs, is
+   * stopping or its outcome is unknown (the Session's reading), else the Engine's judgement from its
+   * journal, claim, holds and ledger (Git-free; the interrupt reads the checkout).
+   */
+  async function interruptOption(
+    active: ActiveAgentAttempt,
+    state: AgentAttemptView['turn']['state'],
+  ): Promise<AgentAttemptView['interrupt']> {
+    if (state === 'working' || state === 'stopping') {
+      return { kind: 'unavailable', reason: 'agent-working' };
+    }
+
+    if (state === 'unknown') {
+      return { kind: 'unavailable', reason: 'outcome-unknown' };
+    }
+
+    return engine.interruptOption(active.journal);
   }
 
   /**
@@ -873,8 +909,21 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if ((position.kind === 'not-started' || position.kind === 'ready') && position.next) {
       const next = position.next;
       const agent = await judged(next.agent, subject, { step: next.step.id }, false);
+      const interrupted =
+        position.kind === 'ready' ? await engine.interruptedAttempt(subject) : undefined;
 
-      return { ...projection, position: { ...position, next: { ...next, agent } } };
+      return {
+        ...projection,
+        position: { ...position, next: { ...next, agent } },
+        ...(interrupted ? { interrupted } : {}),
+      };
+    }
+
+    if (position.kind === 'blocked') {
+      // A run that rests ready at an interrupted attempt's step, whose next start is blocked.
+      const interrupted = await engine.interruptedAttempt(subject);
+
+      return interrupted ? { ...projection, interrupted } : projection;
     }
 
     const hand = projection.actions.handToAgent;
@@ -1912,6 +1961,56 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return engine.takeOver(input);
   }
 
+  /**
+   * The owner's interrupt (ADR 0037, Switch agent): the Engine refuses it while the agent's process
+   * may still run, and judges every other rule in its section.
+   */
+  function interrupt(input: InterruptAgentAttemptInput): Promise<InterruptAgentAttemptResult> {
+    return engine.interrupt(input);
+  }
+
+  /**
+   * The interrupt's explicit check (explain before action): the Engine's judgement with the checkout
+   * read, and the next attempt's agent option with the Runtime's reasons (provider readiness, the
+   * limit of agents at once); its checkout baseline is judged at its start.
+   */
+  async function interruptCheck(input: AgentInterruptCheckInput): Promise<AgentInterruptCheck> {
+    const active = await engine.activeAttempt(input.subject);
+    const state = active ? await turnState(active) : undefined;
+    const checked = await engine.interruptCheck(input);
+    const running =
+      state === 'working' || state === 'stopping'
+        ? 'agent-working'
+        : state === 'unknown'
+          ? 'outcome-unknown'
+          : undefined;
+    const interrupt: AgentInterruptCheck['interrupt'] =
+      running !== undefined && checked.interrupt.kind === 'available'
+        ? {
+            kind: 'unavailable',
+            code: 'WORKFLOW_SPECIFICATION_BUSY',
+            reason: running,
+            message:
+              running === 'agent-working'
+                ? 'The agent is still working on this attempt; stop it and wait until it has stopped before interrupting.'
+                : "SpecFlow cannot tell whether the agent's process is still running; check its outcome before interrupting.",
+          }
+        : checked.interrupt;
+    const successor = checked.successor;
+
+    return {
+      interrupt,
+      ...(successor
+        ? {
+            successor: {
+              ...successor,
+              agent: await judged(successor.agent, input.subject, { step: successor.step }, false),
+            },
+          }
+        : {}),
+    };
+  }
+
   return {
     decorate,
     check,
@@ -1921,6 +2020,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     stopAgentStepExecution,
     returnStep,
     takeOver,
+    interrupt,
+    interruptCheck,
     attemptMessaging,
     ownerMessage,
   };

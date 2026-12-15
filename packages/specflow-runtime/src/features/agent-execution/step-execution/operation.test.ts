@@ -286,6 +286,11 @@ function fakes(
         requestedAt: 't3',
       }),
     takeOver: () => Promise.reject(new Error('not used')),
+    interrupt: () => Promise.reject(new Error('not used')),
+    interruptCheck: () => Promise.reject(new Error('not used')),
+    interruptOption: () =>
+      Promise.resolve({ kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) }),
+    interruptedAttempt: () => Promise.resolve(undefined),
     recordOwnerMessage(record) {
       const journal = attempt!.journal;
       const current = journal.turns.at(-1)!;

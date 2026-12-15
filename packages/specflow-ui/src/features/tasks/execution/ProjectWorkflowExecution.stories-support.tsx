@@ -1307,8 +1307,11 @@ export function WorkflowExecutionFixture({
   scenario,
   confirmationCommit,
   git,
+  locale = 'en',
 }: {
   readonly scenario: WorkflowStoryScenario;
+  /** The UI language (English by default). */
+  readonly locale?: 'en' | 'pl';
   /** `attempt-confirmation`: the commit of the agent's result, read from the history. */
   readonly confirmationCommit?: ConfirmationCommit;
   /** The checkout's Git state and commit (off by default). */
@@ -1331,7 +1334,7 @@ export function WorkflowExecutionFixture({
   return (
     <QueryClientProvider client={setup.query}>
       <UiModulesProvider modules={builtInUiModuleRegistry}>
-        <StoryLocalization locale="en">
+        <StoryLocalization locale={locale}>
           <RouterProvider router={setup.router} />
         </StoryLocalization>
       </UiModulesProvider>

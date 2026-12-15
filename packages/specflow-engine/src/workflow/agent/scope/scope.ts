@@ -17,6 +17,10 @@
  *   ADR 0032; a Task subject only the notes about its Task). A Task subject writes its Task's documents, never the
  *   Specification's own, and its Task's scope (the main document `task.md`) only when the step
  *   declares `taskScope: edit`: otherwise `task.md` is read-only for the attempt.
+ *   An attempt whose archetype continues other agents' work (`sessionPolicy: any`) may also read
+ *   the conversation of the interrupted attempts it continues (`workflow.previous`, ADR 0036): the
+ *   one brokered read, served by the Runtime because only it holds the Session store. An
+ *   independent archetype (`own`, `fresh`) never reads its predecessor's conversation.
  *
  * The scope is derived, never requested: the binding carries facts the Engine read from the pinned
  * step definition (`produces: tasks`, `taskScope: edit`), never a name of an archetype or a profile.
@@ -30,7 +34,10 @@
 
 import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
 
-/** Every write an agent may be granted. A scope admits a subset. */
+/**
+ * Every operation an agent may be granted through the broker. A scope admits a subset. All are
+ * writes except `workflow.previous`, a read only the Runtime can serve (the Session store).
+ */
 export const AGENT_WRITE_OPERATIONS = [
   'documents.create',
   'documents.save',
@@ -47,6 +54,7 @@ export const AGENT_WRITE_OPERATIONS = [
   'notes.reopen',
   'notes.retarget',
   'notes.escalate',
+  'workflow.previous',
 ] as const;
 export type AgentWriteOperation = (typeof AGENT_WRITE_OPERATIONS)[number];
 
@@ -94,6 +102,12 @@ export type AgentScopeBinding =
       readonly producesTasks: boolean;
       /** The step declares `taskScope: edit`: a Task subject may change its `task.md`. */
       readonly taskScopeEditable: boolean;
+      /**
+       * The step's archetype continues other agents' work (`sessionPolicy: any`, or no archetype):
+       * the attempt may read the conversation of the interrupted attempts it continues. Absent:
+       * it may not.
+       */
+      readonly readsPredecessor?: boolean;
     };
 
 export interface AgentWriteScope {
@@ -138,6 +152,7 @@ export function deriveAgentScope(binding: AgentScopeBinding): AgentWriteScope {
     ...(binding.producesTasks ? (['tasks.create', 'tasks.edit', 'tasks.remove'] as const) : []),
     'workflow.finish',
     ...NOTE_OPERATIONS,
+    ...(binding.readsPredecessor === true ? (['workflow.previous'] as const) : []),
   ];
 
   return {
@@ -212,6 +227,17 @@ export function admitAgentOperation(
   target: AgentOperationTarget,
 ): AgentScopeDecision {
   const allowed = scope.operations.join(', ');
+  if (target.operation === 'workflow.previous' && !scope.operations.includes(target.operation)) {
+    return {
+      admitted: false,
+      reason: 'operation-not-in-scope',
+      message:
+        scope.kind === 'attempt'
+          ? "This step's agent judges independently (its archetype's sessionPolicy is own or fresh), so it never reads a previous attempt's conversation. Its work, notes and history are in `workflow context`."
+          : 'Only an agent attempt that continues interrupted work reads the previous attempt here; read it in the Session view.',
+    };
+  }
+
   if (!isWriteOperation(target.operation) || !scope.operations.includes(target.operation)) {
     return {
       admitted: false,

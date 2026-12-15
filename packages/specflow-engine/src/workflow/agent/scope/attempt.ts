@@ -1,5 +1,7 @@
 import { activeAttempt, findStep } from '@nevo/workflow';
 
+import type { ExecutionCatalogue } from '../../definitions/catalogue';
+import { sessionPolicyOf, type WorkflowStep } from '../../definitions/model';
 import { runReadRequest } from '../../../project/request-verification-memo';
 import {
   loadSubject,
@@ -14,6 +16,29 @@ import {
 import type { AgentAttemptDependencies } from '../dependencies';
 import type { AgentAttemptJournal } from '../journal/model';
 import { deriveAgentScope, type AgentWriteScope } from './scope';
+
+/**
+ * Whether the step's agent continues other agents' work (its archetype's `sessionPolicy` is `any`,
+ * or the step names no archetype), so it may read a predecessor's conversation. An archetype the
+ * catalogue no longer has is not trusted to be one: it reads nothing.
+ */
+export function readsPredecessor(
+  catalogue: Pick<ExecutionCatalogue, 'archetype'>,
+  step: WorkflowStep | undefined,
+): boolean {
+  if (step?.kind !== 'work') {
+    return false;
+  }
+
+  const id = step.annotations.archetype;
+  if (id === undefined) {
+    return true;
+  }
+
+  const archetype = catalogue.archetype(id);
+
+  return archetype !== undefined && sessionPolicyOf(archetype) === 'any';
+}
 
 /**
  * The write scope of a Turn of the agent attempt `attemptId`, derived from what the Engine recorded
@@ -54,6 +79,7 @@ export async function agentAttemptScope(
     attempt: journal.attempt,
     producesTasks: step?.kind === 'work' && step.annotations.produces === 'tasks',
     taskScopeEditable: step?.kind === 'work' && step.annotations.taskScope === 'edit',
+    readsPredecessor: readsPredecessor(workflow.catalogue, step),
   });
 
   return { scope, journal, stepFound: step?.kind === 'work' };

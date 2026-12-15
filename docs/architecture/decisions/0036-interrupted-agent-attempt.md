@@ -42,8 +42,8 @@ attempt.
 
 Delivered in steps. The first delivers decisions 1 to 8, 10 to 12 and the Engine, Runtime, CLI and
 HTTP surface of 9, the continuation brief with the end cause of the interrupted Turn included.
-`workflow previous` (9), the native-resume classification (13), the owner's UI and the renaming of
-the Specification NOW state follow in later steps of issue 218, as do: the successor check listing
+A later step delivers `workflow previous` (9). The native-resume classification (13), the owner's
+UI and the renaming of the Specification NOW state follow in other steps of issue 218, as do: the successor check listing
 dirty paths of other subjects, `interrupt/check` reporting `checkout-busy` through the lock-free
 holder read, and the display variants of an interrupted attempt's notes.
 
@@ -136,6 +136,16 @@ without the earlier work, because prior work counts only attempts that ended wit
    It lists at most three consecutive interrupted predecessors and counts the rest. An agent may
    read a predecessor's conversation through the brokered `workflow previous`: only the Turns of
    that chain, bounded, with tool work as name and state only.
+
+   `workflow previous` is a read only the Runtime can serve (the Session store is the Runtime's),
+   so it is a brokered read (command placement `brokered-read`, operation `workflow.previous`) and
+   the offline CLI refuses it outside a Turn. The Runtime derives the chain from the run records of
+   the Turn's own attempt, never from the agent's arguments; `--attempt` only selects within it.
+   It shows only entries of the Turns each predecessor's journal bound, newest first: SpecFlow's
+   brief as one line, tool work as operation counts and failures, never a tool's input or output
+   or a content reference. A page holds at most 40 entries or 32 KiB, and a Turn reads at most 10
+   pages of each predecessor (then the Session view). What it shows is context, never
+   authorization: the Turn's own scope still decides every write.
 
 10. **Independent steps.** For an archetype whose `sessionPolicy` is `own` or `fresh` (Review),
     the successor gets no predecessor claims and no transcript. An interrupted Review produces no

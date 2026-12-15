@@ -1364,6 +1364,42 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
       }
     ]
   },
+  "workflow previous": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--task <task-id>",
+        "long": "--task",
+        "required": false,
+        "description": "The Task subject of the attempt"
+      },
+      {
+        "flags": "--attempt <agent-attempt-id>",
+        "long": "--attempt",
+        "required": false,
+        "description": "One of the interrupted attempts this attempt continues (default: the one just before it)"
+      },
+      {
+        "flags": "--before <cursor>",
+        "long": "--before",
+        "required": false,
+        "description": "The cursor of an earlier page: read the next older page"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the page as JSON"
+      }
+    ]
+  },
   "workflow finish": {
     "arguments": [
       {

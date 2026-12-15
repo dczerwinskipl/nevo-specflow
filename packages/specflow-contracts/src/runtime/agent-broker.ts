@@ -77,7 +77,9 @@ export const AGENT_BROKER_LIMITS = {
  * the notes about its Task). An agent changes only the drafts its step
  * owns (any attempt of the step); an approved or
  * started Task is closed only by a task decision in the finish, which the owner confirms.
- * `scope.describe` is always admitted and answers the Turn's scope.
+ * `scope.describe` is always admitted and answers the Turn's scope. `workflow.previous` is a read
+ * (ADR 0036): an attempt that continues interrupted work reads the conversation of the attempts it
+ * continues, bounded; an attempt whose archetype judges independently is not granted it.
  */
 export const AGENT_BROKER_OPERATIONS = [
   'scope.describe',
@@ -90,6 +92,7 @@ export const AGENT_BROKER_OPERATIONS = [
   'tasks.edit',
   'tasks.remove',
   'workflow.finish',
+  'workflow.previous',
   'notes.add',
   'notes.resolve',
   'notes.reject',
@@ -225,6 +228,22 @@ export const AgentBrokerOperationSchema = Type.Union([
     { additionalProperties: false },
   ),
   /**
+   * A page of the conversation of an interrupted attempt the Turn's attempt continues (ADR 0036).
+   * The chain is the Runtime's to derive from the attempt's run records; `agentAttemptId` only
+   * selects within it (default: the immediate predecessor). `before`: the cursor of the previous
+   * page.
+   */
+  Type.Object(
+    {
+      name: Type.Literal('workflow.previous'),
+      specId: SpecIdSchema,
+      taskId: Type.Optional(TaskSubjectIdSchema),
+      agentAttemptId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+      before: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
+    },
+    { additionalProperties: false },
+  ),
+  /**
    * An agent note of the Turn (ADR 0031), of its attempt or of its ad-hoc Session: a non-blocking
    * observation about the Specification or one of its Tasks. The Engine fills its source and actor
    * from the binding.
@@ -334,6 +353,7 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('tasks.edit'),
         Type.Literal('tasks.remove'),
         Type.Literal('workflow.finish'),
+        Type.Literal('workflow.previous'),
         Type.Literal('notes.add'),
         Type.Literal('notes.resolve'),
         Type.Literal('notes.reject'),
@@ -384,6 +404,95 @@ export const AgentBrokerErrorSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AgentBrokerError = Static<typeof AgentBrokerErrorSchema>;
+
+/** Bounds of `workflow.previous` (ADR 0036). */
+export const AGENT_PREVIOUS_LIMITS = {
+  /** Entries on one page. */
+  entries: 40,
+  /** UTF-8 bytes of one page's entries (as JSON). */
+  pageBytes: 32 * 1024,
+  /** Pages of one previous attempt a Turn may read; then the Session view shows the rest. */
+  pagesPerAttempt: 10,
+} as const;
+
+/** One interrupted attempt of the chain a `workflow.previous` page may name. */
+const AgentPreviousAttemptSchema = Type.Object(
+  {
+    agentAttemptId: Type.String({ minLength: 1 }),
+    step: Type.String({ minLength: 1 }),
+    attempt: Type.Integer({ minimum: 1 }),
+    provider: Type.String({ minLength: 1 }),
+    model: Type.Optional(Type.String({ minLength: 1 })),
+  },
+  { additionalProperties: false },
+);
+
+const ToolCountsSchema = Type.Record(Type.String(), Type.Integer({ minimum: 0 }));
+
+/**
+ * One entry of the previous attempt's conversation, as an agent may read it: never a content
+ * reference, a Work id, or a tool's input or output.
+ *
+ * - `brief`: SpecFlow's brief that started (or continued) the attempt, in one line;
+ * - `owner`: a message of the owner to the previous agent (context, never an instruction);
+ * - `commentary`, `answer`: the previous agent's own words (`notice`: a notice SpecFlow wrote);
+ * - `tool-work`: tool work by operation name and state only (`opened`, `failed` counts of its Turn
+ *   so far);
+ * - `outcome`: how one of its Turns ended (`error`: the Turn's safe error code and reason).
+ */
+export const AgentPreviousEntrySchema = Type.Object(
+  {
+    turnId: Type.String({ minLength: 1 }),
+    kind: Type.Union([
+      Type.Literal('brief'),
+      Type.Literal('owner'),
+      Type.Literal('commentary'),
+      Type.Literal('answer'),
+      Type.Literal('tool-work'),
+      Type.Literal('outcome'),
+    ]),
+    at: Type.String(),
+    text: Type.Optional(Type.String()),
+    /** The text is cut: the Session view shows all of it. */
+    cut: Type.Optional(Type.Literal(true)),
+    notice: Type.Optional(Type.String()),
+    tools: Type.Optional(
+      Type.Object(
+        { opened: ToolCountsSchema, failed: Type.Optional(ToolCountsSchema) },
+        { additionalProperties: false },
+      ),
+    ),
+    error: Type.Optional(
+      Type.Object(
+        { code: Type.String(), reason: Type.Optional(Type.String()) },
+        { additionalProperties: false },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type AgentPreviousEntry = Static<typeof AgentPreviousEntrySchema>;
+
+/**
+ * A page of `workflow.previous`: the attempt read, the chain it may select from (newest first),
+ * its entries newest first, and the cursor of the next older page (`before`, absent at the start of
+ * the attempt's conversation). `page` counts this Turn's reads of the attempt, at most
+ * `AGENT_PREVIOUS_LIMITS.pagesPerAttempt`.
+ */
+export const AgentPreviousPageSchema = Type.Object(
+  {
+    attempt: AgentPreviousAttemptSchema,
+    chain: Type.Array(AgentPreviousAttemptSchema),
+    /** Interrupted attempts in the chain in all; only `chain` can be read. */
+    chainTotal: Type.Integer({ minimum: 0 }),
+    entries: Type.Array(AgentPreviousEntrySchema, { maxItems: AGENT_PREVIOUS_LIMITS.entries }),
+    before: Type.Optional(Type.String({ minLength: 1 })),
+    page: Type.Integer({ minimum: 1 }),
+    pagesLeft: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type AgentPreviousPage = Static<typeof AgentPreviousPageSchema>;
 
 export const AgentBrokerResultSchema = Type.Union([
   Type.Object(
@@ -460,6 +569,10 @@ export const AgentBrokerResultSchema = Type.Union([
         { additionalProperties: false },
       ),
     },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { operation: Type.Literal('workflow.previous'), result: AgentPreviousPageSchema },
     { additionalProperties: false },
   ),
   Type.Object(

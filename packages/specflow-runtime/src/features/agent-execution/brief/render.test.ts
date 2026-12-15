@@ -1618,7 +1618,11 @@ describe('agent brief: continuing interrupted work (ADR 0036)', () => {
   } as const;
   const continuation = (
     archetype?: StepContext['archetype'],
-    extra: { interruptedTurn?: InterruptedTurnEnding; notes?: unknown } = {},
+    extra: {
+      interruptedTurn?: InterruptedTurnEnding;
+      notes?: unknown;
+      scope?: typeof scope;
+    } = {},
   ) =>
     composeAgentBrief({
       context: {
@@ -1628,7 +1632,7 @@ describe('agent brief: continuing interrupted work (ADR 0036)', () => {
         ...(archetype ? { archetype } : {}),
         ...(extra.notes ? { notes: extra.notes } : {}),
       } as unknown as StepContext,
-      scope,
+      scope: extra.scope ?? scope,
       ...(extra.interruptedTurn ? { interruptedTurn: extra.interruptedTurn } : {}),
     }).find((section) => section.id === 'continuation');
 
@@ -1713,6 +1717,17 @@ describe('agent brief: continuing interrupted work (ADR 0036)', () => {
 
     expect(text).not.toContain('All done, tests pass.');
     expect(text).toContain('It produced no verdict. Judge the work yourself');
+  });
+
+  it('names the previous-conversation read only when the scope grants it', () => {
+    const granted = continuation(undefined, {
+      scope: { ...scope, operations: [...scope.operations, 'workflow.previous'] },
+    })!.lines.join('\n');
+
+    expect(granted).toContain(
+      '`nevo-specflow workflow previous S1 [--attempt <agent-attempt-id>] [--before <cursor>]` for its conversation',
+    );
+    expect(continuation()!.lines.join('\n')).not.toContain('workflow previous');
   });
 
   it('is absent when the attempt continues nothing', () => {

@@ -1,6 +1,10 @@
 import type { Command } from 'commander';
 
-import { AGENT_BROKERED_COMMANDS, AGENT_READ_COMMANDS } from '@nevo/specflow-runtime';
+import {
+  AGENT_BROKERED_COMMANDS,
+  AGENT_BROKERED_READ_COMMANDS,
+  AGENT_READ_COMMANDS,
+} from '@nevo/specflow-runtime';
 
 import { commitLine } from '../documents/present';
 import { ReportedFailure } from '../exit-code';
@@ -21,10 +25,14 @@ import {
  *
  * - `read`: stays local (it opens the Engine for reading only, or no Engine at all).
  * - `brokered`: the write is sent to the Runtime's broker; the Engine is never opened for writing.
+ * - `brokered-read`: a read only the Runtime can serve (`workflow previous`, the Session store), sent
+ *   to the broker like a write; outside an agent Turn the command itself refuses it.
  */
 export const READS: ReadonlySet<string> = AGENT_READ_COMMANDS;
 
 export const BROKERED: ReadonlySet<string> = AGENT_BROKERED_COMMANDS;
+
+export const BROKERED_READS: ReadonlySet<string> = AGENT_BROKERED_READ_COMMANDS;
 
 /**
  * Every other registered command, listed on purpose: a table test requires each registered command
@@ -83,7 +91,7 @@ export const READ_ONLY_FORMS: ReadonlyMap<string, readonly string[]> = new Map([
   ['docs check', []],
 ]);
 
-export type CommandPlacement = 'read' | 'brokered' | 'refused';
+export type CommandPlacement = 'read' | 'brokered' | 'brokered-read' | 'refused';
 
 /** The words of a command below the executable: `specs documents add`. */
 export function commandPath(command: Command): string {
@@ -102,6 +110,10 @@ export function commandPath(command: Command): string {
 export function placementOf(path: string, given: readonly string[] = []): CommandPlacement {
   if (BROKERED.has(path)) {
     return 'brokered';
+  }
+
+  if (BROKERED_READS.has(path)) {
+    return 'brokered-read';
   }
 
   const allowed = READ_ONLY_FORMS.get(path);

@@ -28,6 +28,7 @@ import { Command, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
 import { runBrokeredWrite } from '../agent-broker/routing';
+import { ReportedFailure } from '../exit-code';
 import { runExecution, type ExecutionOutput, type ExecutionSession } from '../execution-session';
 import { localOwner } from '../local-actor';
 import { projectDocumentLookup } from '../project-document-lookup';
@@ -39,6 +40,7 @@ import {
   finishLines,
   interruptFactLines,
   interruptLines,
+  previousLines,
   proposalLines,
   rejectLines,
   retryCommitLines,
@@ -196,6 +198,55 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       }
     });
   });
+
+  workflow
+    .command('previous')
+    .description(
+      'Inside an agent Turn that continues interrupted work: read the conversation of the interrupted attempt it continues, newest first and bounded (tool work by name and state only). Served by the Runtime; outside an agent Turn, read it in the Session view (read-only)',
+    )
+    .argument('<spec-id>', 'Specification UUID')
+    .option('--task <task-id>', 'The Task subject of the attempt')
+    .option(
+      '--attempt <agent-attempt-id>',
+      'One of the interrupted attempts this attempt continues (default: the one just before it)',
+    )
+    .option('--before <cursor>', 'The cursor of an earlier page: read the next older page')
+    .option('--json', 'Print the page as JSON')
+    .action(
+      async (
+        specId: string,
+        options: { task?: string; attempt?: string; before?: string; json?: boolean },
+      ) => {
+        if (context.broker === undefined) {
+          const message =
+            'workflow previous runs only inside an agent Turn that continues interrupted work; read the previous conversation in the Session view.';
+          context.stderr(`AGENT_TURN_REQUIRED: ${message}`);
+          if (options.json) {
+            context.stdout(JSON.stringify({ error: { code: 'AGENT_TURN_REQUIRED', message } }));
+          }
+
+          throw new ReportedFailure(message, 1);
+        }
+
+        const command = `nevo-specflow workflow previous ${specId}${options.task !== undefined ? ` --task ${options.task}` : ''}`;
+        await runBrokeredWrite(
+          context,
+          context.broker,
+          options,
+          {
+            name: 'workflow.previous',
+            specId,
+            ...(options.task !== undefined ? { taskId: options.task } : {}),
+            ...(options.attempt !== undefined ? { agentAttemptId: options.attempt } : {}),
+            ...(options.before !== undefined ? { before: options.before } : {}),
+          },
+          (value) =>
+            value.operation === 'workflow.previous'
+              ? previousLines(value.result, command)
+              : [`Unexpected broker answer: ${value.operation}.`],
+        );
+      },
+    );
 
   common(
     workflow

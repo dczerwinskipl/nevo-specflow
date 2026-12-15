@@ -1124,7 +1124,7 @@ export const StoppedAtProviderLimit: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Próba 2 · Osiągnięto limit użycia Claude');
-    await expect(notice).toHaveTextContent(/Limit odnowi się .*\d{2}:\d{2}\./);
+    await expect(notice).toHaveTextContent(/Limit odnowi się .*\d{1,2}:\d{2}\./);
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
   },
 };

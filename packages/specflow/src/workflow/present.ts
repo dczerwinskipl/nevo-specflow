@@ -1,5 +1,7 @@
 import type {
   AbandonSpecificationResult,
+  AgentInterruptFacts,
+  InterruptAgentAttemptResult,
   ActionPosition,
   AttentionItem,
   ActionProjection,
@@ -727,6 +729,58 @@ export function retryCommitLines(
 ): string[] {
   return [
     `Retried the commit of ${subjectLabel(subject)} ${step}#${String(attempt)}`,
+    ...postActionLines(result.postActions),
+  ];
+}
+
+/**
+ * `workflow actions`: the interrupt of the active agent attempt (ADR 0037), with the exact command
+ * and its digest, or why it is unavailable; after it, the attempt that was interrupted and where the
+ * commit of its work stands.
+ */
+export function interruptFactLines(subject: WorkflowSubject, facts: AgentInterruptFacts): string[] {
+  const task = subject.kind === 'task' ? ` --task ${subject.taskId}` : '';
+  if (facts.kind === 'interrupted') {
+    const { interrupted } = facts;
+    const commit = interrupted.commit;
+    const where =
+      commit.state === 'committed'
+        ? `its work in progress is committed as ${commit.sha ?? '?'}${commit.by === 'owner' ? ' (by you, after its own commit failed)' : ''}`
+        : commit.state === 'failed'
+          ? `the commit of its work failed (${commit.code ?? 'FAILED'}): retry-commit ${subject.specId}${task} --step ${interrupted.step} --attempt ${String(interrupted.attempt)}`
+          : commit.state === 'pending'
+            ? 'the commit of its work has not run yet'
+            : interrupted.work === 'none'
+              ? 'it left no work'
+              : 'nothing was committed';
+
+    return [
+      `Interrupted: ${interrupted.step}#${String(interrupted.attempt)} by agent ${interrupted.provider}${interrupted.model !== undefined ? `/${interrupted.model}` : ''} at ${interrupted.at}, ready at "${interrupted.step}"; ${where}. The next attempt of the step continues it in a new Session.`,
+    ];
+  }
+
+  const { option } = facts;
+  if (option.kind === 'unavailable') {
+    return [`Interrupt: unavailable (${option.reason})`];
+  }
+
+  return [
+    `Action: interrupt ${subject.specId}${task} --step ${facts.step} --attempt ${String(facts.attempt)} --work ${option.work} --interrupts-digest ${option.digest} (${
+      option.work === 'commit'
+        ? `commits the agent's work in ${String(option.count)} file${option.count === 1 ? '' : 's'} as work in progress`
+        : 'the attempt left no work of its own'
+    }; the step's next attempt continues it)`,
+  ];
+}
+
+/** `workflow interrupt`: the attempt that ended, where the run rests and what its commit did. */
+export function interruptLines(result: InterruptAgentAttemptResult): string[] {
+  const { interrupted } = result;
+
+  return [
+    `${result.replayed ? 'Already interrupted' : 'Interrupted'}: ${subjectLabel(result.subject)} ${interrupted.step}#${String(interrupted.attempt)} (the agent's attempt ended)`,
+    `Position: ${positionLine(result.position)}`,
+    'Run the step again (Run with agent, or workflow start) to continue the work in a new Session.',
     ...postActionLines(result.postActions),
   ];
 }

@@ -385,3 +385,57 @@ export async function interruptedAttemptOf(
     },
   };
 }
+
+/** The interrupt as `workflow actions` states it: of the active agent attempt, or after it. */
+export type AgentInterruptFacts =
+  | {
+      readonly kind: 'active';
+      readonly step: string;
+      readonly attempt: number;
+      readonly option: AgentInterruptOption;
+    }
+  | { readonly kind: 'interrupted'; readonly interrupted: InterruptedAttempt };
+
+/**
+ * Whether the subject's active agent attempt can be interrupted now (Git-free), or the attempt the
+ * owner interrupted while the run rests ready at its step; `undefined` otherwise. Lock-free.
+ */
+export async function agentInterruptFactsOf(
+  dependencies: AgentAttemptDependencies,
+  subject: WorkflowSubject,
+): Promise<AgentInterruptFacts | undefined> {
+  const snapshot = await dependencies.workflow.store.read(subject.specId);
+  let run;
+  try {
+    run = loadSubject(dependencies.workflow.catalogue, snapshot, subject).run;
+  } catch {
+    return undefined;
+  }
+
+  const active = activeAttempt(run);
+  const binding = active ? agentAttemptBindingOf(active) : undefined;
+  if (active && binding) {
+    const journal = await dependencies.journal.read(binding.attemptId);
+    if (!journal) {
+      return undefined;
+    }
+
+    const phase = (await dependencies.finalize.claim(journal.turns.at(-1)!.invocationId))?.phase;
+
+    return {
+      kind: 'active',
+      step: active.step,
+      attempt: active.attempt,
+      option:
+        phase === 'admitted' || phase === 'dispatched'
+          ? { kind: 'unavailable', reason: 'agent-working' }
+          : phase === 'unknown'
+            ? { kind: 'unavailable', reason: 'outcome-unknown' }
+            : await interruptOptionOf(dependencies, journal),
+    };
+  }
+
+  const interrupted = await interruptedAttemptOf(dependencies, subject);
+
+  return interrupted ? { kind: 'interrupted', interrupted } : undefined;
+}

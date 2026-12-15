@@ -23,11 +23,13 @@ export {
 } from './interruption/interrupt';
 export {
   AGENT_INTERRUPT_PATHS_MAX,
+  agentInterruptFactsOf,
   checkAgentInterrupt,
   interruptedAttemptOf,
   interruptOptionOf,
   type AgentInterruptCheck,
   type AgentInterruptCheckInput,
+  type AgentInterruptFacts,
   type AgentInterruptSuccessor,
 } from './interruption/read';
 export {

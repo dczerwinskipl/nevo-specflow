@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  agentInterruptFactsOf,
   confirmAgentResult,
+  interruptAgentAttempt,
   engineAgentContextSource,
   finishStep,
   inspectActions,
@@ -35,6 +37,8 @@ import {
   confirmLines,
   contextLines,
   finishLines,
+  interruptFactLines,
+  interruptLines,
   proposalLines,
   rejectLines,
   retryCommitLines,
@@ -143,9 +147,15 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       .command('actions')
       .description('Show where the run stands and the actions the owner may take now (read-only)'),
   ).action(async (specId: string, options: CommonOptions) => {
-    await run(options, 'read', async ({ workflow: dependencies }) => {
-      const projection = await inspectActions(dependencies, subjectOf(specId, options));
-      emit(options, projection, actionLines(projection));
+    await run(options, 'read', async ({ engine, workflow: dependencies }) => {
+      const subject = subjectOf(specId, options);
+      const projection = await inspectActions(dependencies, subject);
+      // The interrupt of the active agent attempt, or the attempt interrupted (ADR 0037).
+      const interrupt = await agentInterruptFactsOf(await openAgentAttempts(engine), subject);
+      emit(options, interrupt ? { ...projection, interrupt } : projection, [
+        ...actionLines(projection),
+        ...(interrupt ? interruptFactLines(subject, interrupt) : []),
+      ]);
     });
   });
 
@@ -395,6 +405,59 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       emit(options, result, takeOverLines(result));
     });
   });
+
+  common(
+    workflow
+      .command('interrupt')
+      .description(
+        "Interrupt a stopped agent attempt so that the step's next attempt continues its work: the attempt ends, and its work is committed as work in progress under its own attribution",
+      )
+      .requiredOption('--step <step-id>', 'The step the agent works on (see "workflow actions")')
+      .requiredOption('--attempt <number>', "The agent's attempt", parsePositiveInt)
+      .addOption(
+        new Option(
+          '--work <work>',
+          'commit: the attempt left work; none: it left nothing of its own',
+        )
+          .choices(['none', 'commit'])
+          .makeOptionMandatory(),
+      )
+      .requiredOption(
+        '--interrupts-digest <sha256>',
+        'The digest "workflow actions" shows with the interrupt: you interrupt exactly what you read',
+      )
+      .option(
+        '--request-id <uuid>',
+        'Repeat an earlier interrupt (idempotency key); new by default',
+      ),
+  ).action(
+    async (
+      specId: string,
+      options: CommonOptions & {
+        step: string;
+        attempt: number;
+        work: 'none' | 'commit';
+        interruptsDigest: string;
+        requestId?: string;
+      },
+    ) => {
+      const requestId = options.requestId ?? randomUUID();
+      // Before the Engine is opened, so an interrupt cut short can be repeated with the same id.
+      context.stderr(`Request id: ${requestId} (repeat with --request-id ${requestId})`);
+      await run(options, 'change', async ({ engine }) => {
+        const result = await interruptAgentAttempt(await openAgentAttempts(engine), {
+          subject: subjectOf(specId, options),
+          step: options.step,
+          attempt: options.attempt,
+          work: options.work,
+          interruptsDigest: options.interruptsDigest,
+          requestId,
+          actor: owner(),
+        });
+        emit(options, result, interruptLines(result));
+      });
+    },
+  );
 
   common(
     workflow

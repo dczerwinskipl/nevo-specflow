@@ -1,5 +1,6 @@
 import { activeAttempt } from '@nevo/workflow';
 
+import { WorkflowError } from '../../errors';
 import { assertOwner } from '../../operations/actors';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import {
@@ -101,6 +102,15 @@ function returnInSection(
         snapshot = await workflow.store.read(request.subject.specId);
         journal = await activeJournal();
       }
+    }
+
+    // A suspension held for the owner is decided first (#328 S3a): a Return would end the attempt
+    // and leave its work behind without the owner's disposition.
+    if (journal?.proposal?.state === 'held') {
+      throw new WorkflowError(
+        'WORKFLOW_SUSPENSION_HELD',
+        `The agent proposed to suspend ${journal.step}#${String(journal.attempt)} with uncommitted work, and that waits for your decision, so it cannot be returned now. Confirm the suspension, reject it (the agent continues), or take the attempt over; then return it.`,
+      );
     }
 
     const plan = planReturn(workflow, snapshot, request);

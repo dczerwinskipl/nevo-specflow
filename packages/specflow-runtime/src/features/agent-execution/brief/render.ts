@@ -527,7 +527,11 @@ function commitLines(attempt: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'c
   switch (commit.state) {
     case 'committed': {
       const files = commit.files;
-      const owner = commit.byOwner ? ' (committed by the owner)' : '';
+      const owner = `${commit.byOwner ? ' (committed by the owner)' : ''}${
+        commit.suspended
+          ? ' (work in progress: the attempt suspended its step; unfinished and unverified)'
+          : ''
+      }`;
       if (files === undefined) {
         return [`Commit: ${commit.sha}${owner}; files: \`git show --stat ${commit.sha}\`.`];
       }
@@ -911,6 +915,11 @@ function renderNotes(
         ...(ended !== undefined
           ? [
               `  Warning: that attempt ended without its commit (${ended === 'taken-over' ? 'taken over' : ended}); the code may not be in this work - verify before relying on it.`,
+            ]
+          : []),
+        ...(decision.suspended
+          ? [
+              '  Warning: that attempt suspended its step; its work is unfinished and unverified work in progress - verify before relying on it.',
             ]
           : []),
         ...task,

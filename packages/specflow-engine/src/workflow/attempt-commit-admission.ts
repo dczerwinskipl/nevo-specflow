@@ -5,6 +5,7 @@ import {
   namedAttempt,
   NO_ATTEMPT_COMMIT_HOLDS,
   type AttemptCommitHolds,
+  type AttemptCommitPathHold,
   type SpecificationAttemptCommitWait,
 } from '../specs/uncommitted/attempts';
 import { WorkflowError } from './errors';
@@ -51,7 +52,42 @@ export function specificationWaitOf(
     throw unreadableAttemptJournals();
   }
 
-  return holds.holds.find((hold) => hold.wait.subject.specId === specId)?.wait;
+  // A held suspension (`held-suspension`) holds its paths only: the owner's Confirm and Reject, and
+  // the workflow writes of the Specification's other subjects, go on (ADR 0026 D15 amendment).
+  return holds.holds.find(
+    (hold) => hold.wait.subject.specId === specId && hold.wait.reason !== 'held-suspension',
+  )?.wait;
+}
+
+/**
+ * The suspensions held for the owner in the checkout of `holds` (any Specification bound to it),
+ * oldest attempt first. `WORKFLOW_STATE_CORRUPT` when the holds cannot be read. Pure.
+ */
+export function heldSuspensionsOf(holds: AttemptCommitHolds): readonly AttemptCommitPathHold[] {
+  if (!holds.readable) {
+    throw unreadableAttemptJournals();
+  }
+
+  return holds.holds.filter((hold) => hold.wait.reason === 'held-suspension');
+}
+
+/**
+ * {@link heldSuspensionsOf} of the Specification's own checkout: every suspension held there, of
+ * this Specification or another one bound to the same checkout. Empty for a Specification whose
+ * source is unavailable.
+ */
+export async function checkoutHeldSuspensions(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<readonly AttemptCommitPathHold[]> {
+  const found = await resolveSpecification(engine, specId);
+  if (found.status !== 'available') {
+    return [];
+  }
+
+  return heldSuspensionsOf(
+    (await engine.attemptCommitHolds?.(found.workspaceId)) ?? NO_ATTEMPT_COMMIT_HOLDS,
+  );
 }
 
 /**

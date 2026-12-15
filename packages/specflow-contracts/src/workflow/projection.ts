@@ -159,6 +159,9 @@ export const PinPreviewSchema = Type.Object({
  * And, from the Engine with Git on: `attempt-commit-pending` / `attempt-commit-failed`, an agent
  * attempt of the Specification waits for its own commit (`detail`: the failure's code; the
  * projection's `attemptCommit` names it). No agent starts until it is committed.
+ * `held-suspension`: an agent's suspension with uncommitted work waits for the owner's Confirm or
+ * Reject in this checkout (the projection's `heldSuspension` or `suspensionHeld` names it); no new
+ * attempt starts there until the owner decided.
  */
 export const AGENT_UNAVAILABLE_REASONS = [
   'not-an-executor',
@@ -177,6 +180,7 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'demo',
   'attempt-commit-pending',
   'attempt-commit-failed',
+  'held-suspension',
 ] as const;
 export type AgentUnavailableReason = (typeof AGENT_UNAVAILABLE_REASONS)[number];
 
@@ -462,6 +466,16 @@ export const AgentAttemptWorkSchema = Type.Object({
     files: Type.Optional(Type.Integer({ minimum: 0 })),
     /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
     by: Type.Optional(Type.Literal('owner')),
+    /**
+     * The attempt ended suspended (#328): its commit is work in progress, never finished work;
+     * `work: commit` when it holds the agent's work (absent: only SpecFlow's records).
+     */
+    suspended: Type.Optional(
+      Type.Object({
+        work: Type.Optional(Type.Literal('commit')),
+        by: Type.Optional(literals(['owner', 'definition'] as const)),
+      }),
+    ),
   }),
   changes: Type.Optional(AgentAttemptChangesSchema),
 });
@@ -494,7 +508,7 @@ export const AgentAttemptViewSchema = Type.Object({
   proposal: Type.Optional(
     Type.Object({
       transition: Type.String(),
-      state: literals(['pending', 'refused', 'finalized'] as const),
+      state: literals(['pending', 'refused', 'held', 'finalized'] as const),
       submittedAt: Type.String(),
       refusal: Type.Optional(
         Type.Object({
@@ -1074,6 +1088,11 @@ export const HandoffSchema = Type.Union([
 const ATTEMPT_COMMIT_WAIT_REASON = Type.Union([
   Type.Literal('attempt-commit-pending'),
   Type.Literal('attempt-commit-failed'),
+  /**
+   * An agent's suspension with uncommitted work waits for the owner (#328): on a start (no new
+   * attempt in that checkout) and on the held attempt's Return. Never on Confirm or Reject.
+   */
+  Type.Literal('held-suspension'),
 ]);
 
 /**
@@ -1106,6 +1125,33 @@ export const AttemptCommitHoldSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AttemptCommitHold = Static<typeof AttemptCommitHoldSchema>;
+
+/** Most paths a {@link HeldSuspensionSchema} names (`count` is their total). */
+export const HELD_SUSPENSION_PATHS_MAX = 50;
+
+/**
+ * The agent's suspension of the step with uncommitted work, held for the owner inside its open
+ * attempt (#328): the escalating transition it proposed (`transition`, its `feedback` the reason),
+ * the work its Confirm commits as work in progress (`paths`, sorted, at most
+ * {@link HELD_SUSPENSION_PATHS_MAX}; `count` in all) and `confirmsDigest`, which a Confirm names so
+ * it decides exactly what the owner was shown. Reject refuses it and the same attempt continues.
+ */
+export const HeldSuspensionSchema = Type.Object(
+  {
+    attemptId: Type.String(),
+    step: StepIdSchema,
+    attempt: Type.Integer({ minimum: 1 }),
+    stepTitle: Type.String(),
+    transition: StepExitSchema,
+    feedback: Type.Optional(Type.String()),
+    heldAt: Type.String(),
+    paths: Type.Array(Type.String({ minLength: 1 }), { maxItems: HELD_SUSPENSION_PATHS_MAX }),
+    count: Type.Integer({ minimum: 0 }),
+    confirmsDigest: Type.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+export type HeldSuspension = Static<typeof HeldSuspensionSchema>;
 
 /**
  * Confirm or Reject of an agent's result waiting for the owner, naming the attempt. `unavailable`
@@ -1479,6 +1525,11 @@ export const WorkflowActionProjectionSchema = Type.Object(
      * its subjects) whose own commit waits: every action that writes is `unavailable` until it ran.
      */
     attemptCommit: Type.Optional(AttemptCommitHoldSchema),
+    /**
+     * The subject's agent attempt holds its suspension for the owner's Confirm or Reject
+     * ({@link HeldSuspensionSchema}); while it is held no attempt starts in the checkout.
+     */
+    heldSuspension: Type.Optional(HeldSuspensionSchema),
     /**
      * For a Specification whose run has not started: Create was asked to start its first step with
      * an agent and that start was refused ({@link FirstStepNotStartedSchema}). Run with agent is the

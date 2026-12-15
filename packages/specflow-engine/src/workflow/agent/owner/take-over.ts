@@ -9,6 +9,7 @@ import { ExecutionWorkingSet } from '../../operations/working-set';
 import { agentAttemptBindingOf, type OwnerActor, type WorkflowSubject } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { isAttemptJournalSettled, type AgentAttemptJournal } from '../journal/model';
+import { withHeldSuspensionTakenOver } from '../suspension/held';
 import { currentTurnClaim, isUnsettled } from './claim';
 import { settleOwnerOutcome } from './settle';
 
@@ -85,6 +86,12 @@ export function takeOverAgentAttempt(
     const journal = await dependencies.journal.read(binding.attemptId);
     if (journal) {
       await assertTurnEnded(dependencies, journal);
+      if (journal.suspension?.state === 'confirming') {
+        throw new WorkflowError(
+          'WORKFLOW_SUSPENSION_HELD',
+          "Your Confirm of the agent's suspension is still being applied; repeat it to complete it, then take over if the step is still active.",
+        );
+      }
     }
 
     const at = isoNow(workflow);
@@ -108,8 +115,9 @@ export function takeOverAgentAttempt(
       summary: `take over step ${input.step}${ofSubject(subject)} (attempt ${String(input.attempt)} → ${String(intent.attempt)})`,
     });
     if (journal) {
+      // A suspension held for the owner ends refused: taking over is no disposition of its work.
       const ended: AgentAttemptJournal = {
-        ...journal,
+        ...withHeldSuspensionTakenOver(journal),
         takeOver: { actor: input.actor, at, attempt: intent.attempt },
       };
       await dependencies.journal.publish(ended);

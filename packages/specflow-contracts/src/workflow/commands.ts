@@ -397,7 +397,13 @@ export type ConfirmWorkflowResult = Static<typeof ConfirmWorkflowResultSchema>;
 export const RejectWorkflowResultSchema = Type.Object({
   subject: WorkflowSubjectSchema,
   position: WorkflowRunPositionSchema,
-  continuation: WorkflowContinuationSchema,
+  /** What follows a rejected result; absent for a rejected suspension (`continues`). */
+  continuation: Type.Optional(WorkflowContinuationSchema),
+  /**
+   * A rejected suspension (#328): the attempt `step#attempt` stays open and its agent continues it
+   * (Continue); the owner's feedback is queued for that Turn. Nothing was committed.
+   */
+  continues: Type.Optional(Type.Object({ step: StepId, attempt: Type.Integer({ minimum: 1 }) })),
   replayed: Type.Optional(Type.Literal(true)),
   /** The owner's commit of the Reject (`commit-execution-state`), as after Confirm. */
   postActions: Type.Array(PostActionResultSchema),
@@ -503,6 +509,17 @@ export const WORKFLOW_ERROR_CODES = [
    * Confirm or Reject applies.
    */
   'WORKFLOW_ATTEMPT_COMMIT_REQUIRED',
+  /**
+   * An agent's suspension of its step with uncommitted work waits for the owner's Confirm or Reject:
+   * a new attempt in that checkout, a Continue or Return of that attempt and an abandon of its
+   * Specification are refused until then (or until the owner took the attempt over).
+   */
+  'WORKFLOW_SUSPENSION_HELD',
+  /**
+   * Confirm of a held suspension: files of the agent's work changed since it stopped, or cannot be
+   * verified; nothing was committed. The message names them.
+   */
+  'WORKFLOW_SUSPENDED_WORK_CHANGED',
   /**
    * Agent step execution attribution (B3, B6): the checkout has uncommitted changes SpecFlow cannot attribute
    * (`WORKFLOW_DIRTY_BASELINE`, at the start), files changed since the agent's last Turn ended
@@ -927,6 +944,14 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   'awaiting-confirmation',
   'confirmed',
   'rejected',
+  /**
+   * The agent proposed to suspend the step with uncommitted work (#328): held for the owner inside
+   * the open attempt, nothing committed; then `suspension-confirmed` (committed as work in progress,
+   * the Task on hold) or `suspension-rejected` (the agent continues the same attempt).
+   */
+  'suspension-held',
+  'suspension-confirmed',
+  'suspension-rejected',
 ] as const;
 
 /**
@@ -962,6 +987,7 @@ export const AgentAttemptHistorySchema = Type.Object({
       state: Type.Union([
         Type.Literal('pending'),
         Type.Literal('refused'),
+        Type.Literal('held'),
         Type.Literal('finalized'),
       ]),
       submittedAt: Type.String(),

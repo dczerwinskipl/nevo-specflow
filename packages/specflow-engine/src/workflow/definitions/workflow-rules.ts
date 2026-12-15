@@ -24,7 +24,17 @@ function transitionIssues(
   const subject = workflow.annotations.subject;
   step.transitions.forEach((transition, index) => {
     const location = `${at}/transitions/${index}`;
-    const { effects, escalate, confirmation } = transition.annotations;
+    const { effects, escalate, confirmation, work } = transition.annotations;
+    // A suspension's work disposition belongs to an escalating Task work-step transition.
+    if (work !== undefined && (!escalate || step.kind !== 'work')) {
+      issues.push(
+        invalid(
+          `${location}/work`,
+          'Only an escalating transition of a work step delegates what happens to the work. Remove `work` or add `escalate: true`.',
+        ),
+      );
+    }
+
     if (confirmation !== undefined && step.kind !== 'work') {
       issues.push(
         invalid(

@@ -5,6 +5,7 @@ import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import { NO_POST_ACTIONS, type PostActionResult } from '../../operations/post-actions';
 import { agentAttemptBindingOf, type OwnerActor, type WorkflowSubject } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
+import { recoverHeldSuspension } from '../suspension/decide';
 import {
   AGENT_COMMITTED_PATHS_CHARACTERS_MAX,
   AGENT_COMMITTED_PATHS_MAX,
@@ -256,6 +257,27 @@ export async function recoverAgentAttempts(
   const recovered: AgentAttemptRecovery['recovered'][number][] = [];
   const failed: AgentAttemptRecovery['failed'][number][] = [];
   for (const journal of listing.journals) {
+    // The owner's Confirm of a held suspension a crash interrupted (#328 S3a): completed, once.
+    if (journal.suspension?.state === 'confirming') {
+      try {
+        recovered.push({
+          attemptId: journal.operationId,
+          postActions: (await recoverHeldSuspension(dependencies, journal)) ?? [],
+        });
+      } catch (error) {
+        failed.push({
+          attemptId: journal.operationId,
+          code:
+            error instanceof Error && 'code' in error && typeof error.code === 'string'
+              ? error.code
+              : 'RECOVERY_FAILED',
+          message: error instanceof Error ? error.message : 'Recovery failed.',
+        });
+      }
+
+      continue;
+    }
+
     // Pending post actions to resume, or an ended attempt with nothing left whose journal a crash
     // left in the active directory; a failed action alone waits for the owner.
     const pending = (journal.postActions ?? []).some((action) => action.state === 'pending');

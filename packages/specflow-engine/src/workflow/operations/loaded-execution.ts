@@ -19,7 +19,10 @@ import type { TaskManifest } from '../../tasks/resource/model';
 import type { TaskRunRecord } from '../state/model';
 import type { ExecutionSnapshot, Versioned, WorkflowStore } from '../state/store';
 import type { SpecificationExitPort } from './actions';
-import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
+import type {
+  AttemptCommitPathHold,
+  SpecificationAttemptCommitWait,
+} from '../../specs/uncommitted/attempts';
 import type { TaskReferences } from './task-references';
 import type { WorkflowPostActions } from './post-actions';
 
@@ -70,6 +73,13 @@ export interface ExecutionHolds {
    * Lock-free and Git-free. Absent: the host runs no agent attempts.
    */
   attemptCommit?(specId: string): Promise<SpecificationAttemptCommitWait | undefined>;
+  /**
+   * With Git on, the agent suspensions held for the owner (`held-suspension`, #328 S3a) in the
+   * checkout the Specification `specId` works in, of any Specification bound to it: no new attempt
+   * starts there, and the held attempt is not returned, until the owner decided. Lock-free and
+   * Git-free. Absent: the host runs no agent attempts.
+   */
+  heldSuspensions?(specId: string): Promise<readonly AttemptCommitPathHold[]>;
 }
 
 /** One subject of a snapshot with the definition its run is pinned to. */

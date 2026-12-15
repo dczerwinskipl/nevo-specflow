@@ -396,6 +396,8 @@ function attemptCommitLines(
   if (commit.state === 'committed') {
     return [
       `${depth}Commit: ${commit.sha}${commit.byOwner ? ' (by the owner)' : ''}${
+        commit.suspended ? ' (work in progress, suspended)' : ''
+      }${
         commit.files === undefined
           ? ` (files: git show --stat ${commit.sha})`
           : commit.truncated

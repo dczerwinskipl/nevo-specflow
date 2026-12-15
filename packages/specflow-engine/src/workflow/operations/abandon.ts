@@ -13,6 +13,7 @@ import {
   type WorkflowActor,
 } from '../state/model';
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
+import { assertNoHeldSuspension } from './held-suspension';
 import { executionTasks, findTask, isoNow, type WorkflowDependencies } from './loaded-execution';
 import { exitStateOf } from './specification-exit';
 
@@ -78,6 +79,13 @@ export function abandonSpecification(
       return repeated(dependencies, snapshot, reason);
     }
 
+    // An agent's suspension held for the owner is decided first (#328 S3a).
+    await assertNoHeldSuspension(
+      dependencies.holds,
+      input.specId,
+      'specification',
+      'the Specification cannot be abandoned now',
+    );
     const blockers = abandonBlockers(await exitStateOf(dependencies, snapshot));
     if (blockers.length > 0) {
       throw new SpecificationExitBlockedError(blockers);

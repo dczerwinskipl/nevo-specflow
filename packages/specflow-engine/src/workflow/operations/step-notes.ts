@@ -36,6 +36,11 @@ export interface StepNoteDecision {
   readonly attempt: number;
   /** The deciding attempt ended without its attempt commit: how (ADR 0032 P3). */
   readonly endedWithoutCommit?: 'taken-over' | 'returned' | 'abandoned';
+  /**
+   * The deciding attempt suspended its step (an escalating transition, #328): whatever it
+   * committed is unfinished, unverified work in progress, not a finished step.
+   */
+  readonly suspended?: true;
 }
 
 /**

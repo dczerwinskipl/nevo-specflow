@@ -101,7 +101,12 @@ export async function inspectSnapshot(
     return revision;
   };
 
-  const derived = deriveAttention(catalogue, snapshot);
+  const held = (await dependencies.holds?.heldSuspensions?.(specId)) ?? [];
+  const derived = deriveAttention(
+    catalogue,
+    snapshot,
+    held.map((hold) => hold.wait),
+  );
   const projections = new Map<string, ActionProjection>();
   const attention = [...derived];
   // No authoring facts: those are for one Task's detail only (`inspectActions`).

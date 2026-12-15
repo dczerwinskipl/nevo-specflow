@@ -285,15 +285,35 @@ export interface AgentPostActionRecord {
   readonly declared?: readonly AgentDeclaredPath[];
   /** `attempt-commit`: the owner's commits of its work while it failed (oldest first). */
   readonly ownerCommits?: readonly AgentOwnerCommit[];
+  /**
+   * `attempt-commit` of an attempt that ended suspended (its proposal took an escalating
+   * transition, #328): the commit is labelled work in progress (`Nevo-Outcome: suspended`), never
+   * read as finished work.
+   */
+  readonly suspended?: AgentSuspendedCommit;
+}
+
+/**
+ * How a suspended attempt's commit came to be (`Nevo-Work`, `Nevo-Delegated`): `work: commit` when
+ * it carries the agent's work in progress (absent when it records only SpecFlow's own records, a
+ * suspension without work); `by`: who decided to commit it, the owner's Confirm or the workflow
+ * definition's delegation (`work.delegated: [commit]`). A suspension without work needs nobody.
+ */
+export interface AgentSuspendedCommit {
+  readonly work?: 'commit';
+  readonly by?: 'owner' | 'definition';
 }
 
 /**
  * - `pending`: validated at submission, waiting for the Turn to end and be finalized;
- * - `refused`: the finalize re-validation refused it (`refusal`); the attempt stays active and a new
- *   proposal may replace it;
+ * - `refused`: the finalize re-validation refused it (`refusal`), or the owner rejected its
+ *   suspension (`WORKFLOW_SUSPENSION_REJECTED`); the attempt stays active and a new proposal may
+ *   replace it;
+ * - `held`: judged at the finalize and NOT published: an escalating proposal with uncommitted work
+ *   waits inside the open attempt for the owner's Confirm or Reject (`suspension`, #328 S3a);
  * - `finalized`: published in the execution store; it never changes again.
  */
-export type AgentProposalState = 'pending' | 'refused' | 'finalized';
+export type AgentProposalState = 'pending' | 'refused' | 'held' | 'finalized';
 
 /**
  * The agent's finish proposal: the same finish input a person submits, validated with the owner's
@@ -340,6 +360,31 @@ export interface AgentTakeOver {
   readonly attempt: number;
 }
 
+/**
+ * An agent's suspension of the step with uncommitted work, held for the owner (#328 S3a, option H):
+ * the attempt stays open, its proposal `held`, and nothing is published or committed until the owner
+ * decides.
+ *
+ * - `held`: waits for the owner (the attempt's paths are held, `held-suspension`);
+ * - `confirming`: the owner's Confirm is being applied (recorded before its publication, so a crash
+ *   between the publication and the journal completes the same Confirm, never a second one);
+ * - `confirmed`: published; the attempt's commit (work in progress) is its post action;
+ * - `rejected`: the owner rejected it; the proposal is `refused` and the attempt continues.
+ */
+export interface AgentSuspension {
+  readonly state: 'held' | 'confirming' | 'confirmed' | 'rejected';
+  /** The step's title when it was held (what the hold and the commit word it with). */
+  readonly stepTitle: string;
+  readonly heldAt: string;
+  /** The owner's decision (`confirming`, `confirmed`, `rejected`). */
+  readonly decision?: {
+    /** The digest of the owner's request (its kind, attempt and request id): a repeat replays. */
+    readonly requestDigest: string;
+    readonly actor: OwnerActor;
+    readonly at: string;
+  };
+}
+
 export interface AgentAttemptJournal {
   readonly version: typeof AGENT_ATTEMPT_JOURNAL_VERSION;
   /** The attempt's `attemptId`. */
@@ -367,6 +412,8 @@ export interface AgentAttemptJournal {
   readonly ownerMessages?: readonly AgentOwnerMessage[];
   /** Why the attempt did not continue by itself with its queued messages (cleared by a new Turn). */
   readonly continueRefusal?: AgentContinueRefusal;
+  /** The suspension the agent proposed with uncommitted work, and the owner's decision on it. */
+  readonly suspension?: AgentSuspension;
 }
 
 /**
@@ -532,9 +579,28 @@ const JournalSchema = Type.Object(
           state: Type.Union([
             Type.Literal('pending'),
             Type.Literal('refused'),
+            Type.Literal('held'),
             Type.Literal('finalized'),
           ]),
           refusal: Type.Optional(refusal),
+        },
+        closed,
+      ),
+    ),
+    suspension: Type.Optional(
+      Type.Object(
+        {
+          state: Type.Union([
+            Type.Literal('held'),
+            Type.Literal('confirming'),
+            Type.Literal('confirmed'),
+            Type.Literal('rejected'),
+          ]),
+          stepTitle: text(1000),
+          heldAt: timestamp,
+          decision: Type.Optional(
+            Type.Object({ requestDigest: sha256, actor: ActorSchema, at: timestamp }, closed),
+          ),
         },
         closed,
       ),
@@ -664,6 +730,17 @@ const JournalSchema = Type.Object(
                 { maxItems: 20 },
               ),
             ),
+            suspended: Type.Optional(
+              Type.Object(
+                {
+                  work: Type.Optional(Type.Literal('commit')),
+                  by: Type.Optional(
+                    Type.Union([Type.Literal('owner'), Type.Literal('definition')]),
+                  ),
+                },
+                closed,
+              ),
+            ),
             ownerCommits: Type.Optional(
               Type.Array(
                 Type.Object(
@@ -745,6 +822,22 @@ export function parseAgentAttemptJournal(value: unknown, operationId: string): A
             (action.state !== 'pending') !== (action.outcomes !== undefined) ||
             (action.state !== 'pending') !== (action.runs !== undefined),
         )))
+  ) {
+    throw invalidAgentAttemptJournal();
+  }
+
+  // A held proposal was judged (its work is what Confirm commits) and is what the suspension holds;
+  // the suspension's decision is the owner's, and a confirmed one is published.
+  const suspension = journal.suspension;
+  const holding = suspension?.state === 'held' || suspension?.state === 'confirming';
+  if (
+    (proposal?.state === 'held') !== holding ||
+    (proposal?.state === 'held' && proposal.judged === undefined) ||
+    (suspension?.state === 'confirmed' && proposal?.state !== 'finalized') ||
+    (suspension?.state === 'held') !==
+      (suspension !== undefined && suspension.decision === undefined) ||
+    (suspension?.decision !== undefined && suspension.decision.actor.class !== 'human') ||
+    (holding && (journal.takeOver !== undefined || journal.postActions !== undefined))
   ) {
     throw invalidAgentAttemptJournal();
   }

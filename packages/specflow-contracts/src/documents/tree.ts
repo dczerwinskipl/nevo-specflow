@@ -181,7 +181,8 @@ export const ATTEMPT_COMMIT_PATHS_MAX = 25;
 
 /**
  * An agent attempt whose own commit (D15) waits and takes files of this Specification: it has not
- * run yet (`attempt-commit-pending`) or failed (`attempt-commit-failed`, with its `code`). Those
+ * run yet (`attempt-commit-pending`) or failed (`attempt-commit-failed`, with its `code`), or it is
+ * an open attempt whose suspension waits for the owner's Confirm or Reject (`held-suspension`). Those
  * files cannot change until it ran: their write actions (and, when it takes `specification.yaml`, the
  * capabilities) are unavailable with reason `attempt-commit`, and a write to one of them is refused
  * `DOCUMENT_COMMITS_PENDING` (`cause: attempt-commit`). `paths`: at most 25 of the `count` held
@@ -190,7 +191,11 @@ export const ATTEMPT_COMMIT_PATHS_MAX = 25;
  */
 export const DocumentAttemptCommitSchema = Type.Object(
   {
-    reason: closedUnion(['attempt-commit-pending', 'attempt-commit-failed'] as const),
+    reason: closedUnion([
+      'attempt-commit-pending',
+      'attempt-commit-failed',
+      'held-suspension',
+    ] as const),
     code: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
     attemptId: Type.String({ minLength: 36, maxLength: 36 }),
     subject: Type.Object(

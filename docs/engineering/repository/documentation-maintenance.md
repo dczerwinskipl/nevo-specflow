@@ -11,7 +11,8 @@ summary: >
   Documentation is maintained continuously, in the pull request that changes it: a substantial
   change to a current document includes a keep/shorten/split judgement, a check that the contract
   still matches the code, resolvable links, retrieval metadata that still fits, and no duplicated
-  rules. There is no separate periodic audit.
+  rules. Reviewers do not audit untouched documents, but flag ones the change makes inconsistent.
+  There is no separate periodic audit.
 related:
   - adr.0007-documentation-architecture-and-taxonomy
   - architecture.principles.normative-language
@@ -45,11 +46,14 @@ pull request:
    ([ADR 0007](../../architecture/decisions/0007-documentation-architecture-and-taxonomy.md)).
    Link to the owner instead of copying a requirement, and keep history out of current documents.
 
-A reviewer checks the same points for the documents the pull request changes, and nothing beyond
-them: an untouched document is not a finding of that pull request.
+A reviewer checks the same points for the documents the pull request changes. The reviewer does not
+audit documentation the pull request leaves untouched. An exception is a document that the changes
+in this pull request make inconsistent, for example one that still states a rule this pull request
+changed. That inconsistency is a finding of this pull request, and is fixed in it.
 
 ## Defects in documents nobody is changing
 
-A concrete documentation defect that affects work (a wrong contract, a missing rule agents rely on,
-a document retrieval keeps missing) goes to the backlog as its own issue, with the evidence. Size or
-style alone is not a reason to open one.
+A concrete documentation defect found along the way that affects work (a wrong contract, a missing
+rule agents rely on, a document retrieval keeps missing) is recorded with its evidence. Add it to
+the existing issue that owns the affected area. Open a separate issue only when no such issue
+exists and the defect justifies one. Size or style alone is not a defect.

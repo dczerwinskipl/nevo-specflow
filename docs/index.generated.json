@@ -3768,7 +3768,7 @@
         "reviewing a pull request that changes current documentation",
         "deciding whether a long document should be shortened or split"
       ],
-      "summary": "Documentation is maintained continuously, in the pull request that changes it: a substantial change to a current document includes a keep/shorten/split judgement, a check that the contract still matches the code, resolvable links, retrieval metadata that still fits, and no duplicated rules. There is no separate periodic audit.",
+      "summary": "Documentation is maintained continuously, in the pull request that changes it: a substantial change to a current document includes a keep/shorten/split judgement, a check that the contract still matches the code, resolvable links, retrieval metadata that still fits, and no duplicated rules. Reviewers do not audit untouched documents, but flag ones the change makes inconsistent. There is no separate periodic audit.",
       "related": [
         "adr.0007-documentation-architecture-and-taxonomy",
         "architecture.principles.normative-language",

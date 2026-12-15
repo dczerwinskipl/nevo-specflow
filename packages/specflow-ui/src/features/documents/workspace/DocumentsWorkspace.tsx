@@ -209,7 +209,7 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
         takeDiscardedRef={takeDiscardedRef}
       />
       <AppWorkspace
-        scroll="content"
+        scroll={supportsSplit ? 'content' : 'workspace'}
         fit="available"
         // The tree stops growing at 360 px; the document gets the rest on wide screens.
         primaryMaxPx={360}

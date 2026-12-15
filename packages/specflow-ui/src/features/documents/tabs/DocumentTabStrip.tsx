@@ -49,9 +49,12 @@ export function useDocumentTabLabels(): Partial<ItemTabsLabels> {
 export function DocumentTabStrip({
   variant = 'auto',
   density = 'header',
+  showTools = true,
 }: {
   variant?: 'auto' | 'switcher';
   density?: 'header' | 'rail';
+  /** Set false when the host places document tools in a separate header group (stacked mobile Variant C). */
+  showTools?: boolean;
 }) {
   const rail = density === 'rail';
   const { t } = useTranslation();
@@ -100,17 +103,19 @@ export function DocumentTabStrip({
             labels={labels}
           />
         </div>
-        {rail ? (
-          <RailTail>
-            <OutlineButton />
-            <GuidanceButton />
-          </RailTail>
-        ) : (
-          <>
-            <OutlineButton />
-            <GuidanceButton />
-          </>
-        )}
+        {showTools ? (
+          rail ? (
+            <RailTail>
+              <OutlineButton />
+              <GuidanceButton />
+            </RailTail>
+          ) : (
+            <>
+              <OutlineButton />
+              <GuidanceButton />
+            </>
+          )
+        ) : null}
       </div>
     </>
   );

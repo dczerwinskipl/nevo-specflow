@@ -1074,18 +1074,37 @@ function MobileRuntimeSurfaceRegion({
             className="mobile-floating-navigation"
             inert={!headerCovered ? true : undefined}
           >
-            {leadingAction}
-            {surface.renderCompactActions ? (
-              surface.renderCompactActions({
-                className: 'mobile-floating-navigation__control',
+            {surface.renderCompactNavigation ? (
+              surface.renderCompactNavigation({
+                leadingAction,
                 navigationAction: compactNavigationAction,
+                compactActions: surface.renderCompactActions ? (
+                  surface.renderCompactActions({
+                    navigationAction: compactNavigationAction,
+                  })
+                ) : (
+                  <CompactWorkspaceActions
+                    header={surface.header}
+                    navigationAction={compactNavigationAction}
+                  />
+                ),
               })
             ) : (
-              <CompactWorkspaceActions
-                className="mobile-floating-navigation__control"
-                header={surface.header}
-                navigationAction={compactNavigationAction}
-              />
+              <>
+                {leadingAction}
+                {surface.renderCompactActions ? (
+                  surface.renderCompactActions({
+                    className: 'mobile-floating-navigation__control',
+                    navigationAction: compactNavigationAction,
+                  })
+                ) : (
+                  <CompactWorkspaceActions
+                    className="mobile-floating-navigation__control"
+                    header={surface.header}
+                    navigationAction={compactNavigationAction}
+                  />
+                )}
+              </>
             )}
           </div>
         )}

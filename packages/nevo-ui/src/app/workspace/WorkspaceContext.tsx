@@ -54,6 +54,13 @@ interface RuntimePage {
   menu?: WorkspaceHeaderMenu;
   preserveOnDataLoss?: boolean;
   header?: ComponentType<{ data: unknown; params: object }>;
+  compactNavigation?: ComponentType<{
+    data: unknown;
+    params: object;
+    leadingAction?: ReactNode;
+    navigationAction?: WorkspaceHeaderAction;
+    compactActions: ReactNode;
+  }>;
   detailHeader?: ComponentType<{ data: unknown; params: object }>;
   component: ComponentType<{ data: unknown; params: object }>;
 }
@@ -588,6 +595,40 @@ function CompactScreenActions({
   );
 }
 
+function CompactNavigationOutlet({
+  entry,
+  leadingAction,
+  navigationAction,
+  compactActions,
+}: {
+  entry: SecondaryEntry;
+  leadingAction?: ReactNode;
+  navigationAction?: WorkspaceHeaderAction;
+  compactActions: ReactNode;
+}) {
+  const { result } = useScreenData();
+  const page = entry.definition.screens[entry.page];
+  if (!page) {
+    throw new Error(`Unknown Secondary screen: ${entry.page}`);
+  }
+
+  if (result.status !== 'ready' || !page.compactNavigation) {
+    return null;
+  }
+
+  const CompactNavigation = page.compactNavigation;
+
+  return (
+    <CompactNavigation
+      data={result.data}
+      params={entry.params}
+      leadingAction={leadingAction}
+      navigationAction={navigationAction}
+      compactActions={compactActions}
+    />
+  );
+}
+
 function publicEntry(
   flow: SecondaryFlow,
   entry: SecondaryEntry,
@@ -606,6 +647,9 @@ function publicEntry(
       header: <HeaderOutlet entry={entry} />,
       detailHeader: <DetailHeaderOutlet entry={entry} />,
       renderCompactActions: (props) => <CompactScreenActions {...props} />,
+      renderCompactNavigation: page.compactNavigation
+        ? (props) => <CompactNavigationOutlet entry={entry} {...props} />
+        : undefined,
       content: (
         <ScreenOutlet flow={flow} entry={entry} navigate={navigate} registerGuard={registerGuard} />
       ),

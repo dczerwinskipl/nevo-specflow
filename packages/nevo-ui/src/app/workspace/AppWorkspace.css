@@ -101,24 +101,40 @@
     transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.mobile-floating-navigation > button {
-  border-color: rgb(255 255 255 / 0.11);
+/* Grouped floating navigation (e.g. Documents Variant C) aligns with the inline 56px header
+ * center (10px) and transitions by opacity only so icons never shift vertically. */
+.mobile-floating-navigation:has(.mobile-floating-navigation__group) {
+  --workspace-overlay-top: max(0.625rem, env(safe-area-inset-top));
+  gap: 0.5rem;
+  transform: translateY(0);
+  transition: opacity 150ms ease;
+}
+
+.mobile-floating-navigation > button,
+.mobile-floating-navigation__group {
+  border: 1px solid rgb(255 255 255 / 0.11);
   border-radius: 9999px;
   background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
   -webkit-backdrop-filter: blur(var(--blur-sm));
   backdrop-filter: blur(var(--blur-sm));
-  /* Drop-shadow component matches Tailwind's own `shadow-lg` literally (see
-   * `node_modules/tailwindcss/theme.css`'s `--shadow-lg`) — this screen's one shared "floating
-   * surface above content" elevation, also applied via the `shadow-lg` utility class to the
-   * Composer bar and the "jump to latest" pill in `ManagedSession.tsx`, so all three floating
-   * controls share one elevation rather than three different shadow values. The inset highlight
-   * is a separate "material" effect (the frosted edge), not the elevation shadow, so it is kept as-is.
+  /* Dedicated floating-navigation elevation (`--shadow-floating-nav`) for clear separation over
+   * scrolled content without altering global `shadow-lg` or button/icon dimensions. The inset
+   * highlight is the frosted-edge material effect, kept as-is.
    */
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 10px 15px -3px rgb(0 0 0 / 0.1),
-    0 4px 6px -4px rgb(0 0 0 / 0.1);
+    var(--shadow-floating-nav);
   pointer-events: none;
+}
+
+.mobile-floating-navigation__group {
+  display: inline-flex;
+  align-items: center;
+  height: var(--spacing-control-height-default);
+}
+
+.mobile-floating-navigation__group > button {
+  border-color: transparent;
 }
 
 /*
@@ -139,6 +155,9 @@
   background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
   -webkit-backdrop-filter: blur(var(--blur-sm));
   backdrop-filter: blur(var(--blur-sm));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    var(--shadow-floating-nav);
 }
 
 /*
@@ -219,7 +238,9 @@
   transform: translateY(0);
 }
 
-[data-header-covered='true'] > .mobile-floating-navigation > button {
+[data-header-covered='true'] > .mobile-floating-navigation > button,
+[data-header-covered='true'] > .mobile-floating-navigation .mobile-floating-navigation__group,
+[data-header-covered='true'] > .mobile-floating-navigation .mobile-floating-navigation__group * {
   pointer-events: auto;
 }
 

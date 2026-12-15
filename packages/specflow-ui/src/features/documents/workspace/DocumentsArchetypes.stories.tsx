@@ -1149,3 +1149,54 @@ export const DanglingTabWithUnsavedChanges: Story = {
     await expect(confirm.getByRole('button', { name: 'Remove and discard changes' })).toBeTruthy();
   },
 };
+
+/**
+ * Stacked mobile Variant C: 3 independent floating groups on scroll, outline & edit transitions,
+ * and clean restoration when returning to desktop split width.
+ */
+export const MobileVariantCFloatingNavigation: Story = {
+  tags: ['contract'],
+  args: { path: `/specs/${SPEC}/documents/ux` },
+  play: async ({ userEvent }) => {
+    await viewport(390, 844);
+    const screen = body();
+    await screen.findByText('Design rules for the specification flow.');
+
+    // Scroll the mobile workspace surface until the floating header activates.
+    const scroller = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-header-covered] .mobile-workspace-scroll',
+      );
+      if (!el || el.scrollHeight <= el.clientHeight) {
+        throw new Error('Mobile workspace scroller not ready');
+      }
+
+      return el;
+    });
+    scroller.scrollTop = 180;
+    scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+
+    await waitFor(async () => {
+      const covered = document.querySelector<HTMLElement>('[data-header-covered="true"]');
+      await expect(covered).toBeTruthy();
+      const groups = covered!.querySelectorAll('.mobile-floating-navigation__group');
+      await expect(groups.length).toBe(3);
+      for (const group of groups) {
+        await expect(Math.round(group.getBoundingClientRect().height)).toBe(36);
+      }
+    });
+
+    // Verify Edit mode mounts cleanly on mobile and can switch back to Preview.
+    const floatingNav = document.querySelector<HTMLElement>(
+      '[data-header-covered="true"] > .mobile-floating-navigation',
+    )!;
+    await userEvent.click(within(floatingNav).getByRole('button', { name: 'Edit document' }));
+    await screen.findByRole('textbox', { name: 'Content of ux.md' });
+    await userEvent.click(within(floatingNav).getByRole('button', { name: 'Preview document' }));
+    await screen.findByText('Design rules for the specification flow.');
+
+    // Transition back to desktop split layout.
+    await wide();
+    await screen.findByRole('tree');
+  },
+};

@@ -51,7 +51,8 @@ The Manual path has no Agent section and reserves no empty space for it. Agent c
 available before an archetype is chosen and independent of archetype/workspace changes. First-step
 information and an owner-first/no-workflow remedy belong with Archetype and documents. The shared
 AgentConfiguration owns provider presentation across Create, New Session and Run with agent;
-this composition decision does not approve a new desktop provider picker layout.
+its accepted compact-row/wide and card/narrow composition follows the shared
+[Starting a Session](ui/full-session.md#starting-a-session) contract.
 
 **When Create is blocked.** A Create blocked by the form's own values stays a focusable submit button
 marked `aria-disabled="true"` (it is announced as unavailable, never `disabled`). Activating it

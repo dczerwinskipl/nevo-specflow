@@ -8,11 +8,10 @@ import {
   formatResetTime,
   limitFillStyle,
   limitWindowLength,
-  formatShortWindowLabel,
   limitWindowName,
 } from './limitPresentation';
 import type { LimitWindowSelection, ShownLimitWindow } from './limitWindows';
-import type { AgentLimitLayout } from './useAgentLimitLayout';
+import type { AgentPickerLayout } from '../start/fields/useAgentPickerLayout';
 
 /** The reset time an agent tile shows: from 90% used, when known and still ahead. */
 function tileResetTime(entry: ShownLimitWindow, locale: string, now: number) {
@@ -38,66 +37,86 @@ function spokenWindow(entry: ShownLimitWindow, reset: string | undefined, t: TFu
 }
 
 /**
- * A provider account's limits on its agent tile (full-session.md "Starting a Session"): the windows
- * `selectLimitWindows` chose (the Context panel's rule), each as a short label ("5 h", "Gemini
- * Models · 7 d"), a neutral percent and a semantic bar; from 90% the reset time joins the
- * percent line when known. Information only: an exhausted limit never blocks the choice.
+ * A provider account's actual shown windows, in one or two local columns. A common model group is
+ * named once; mixed scopes keep their group on each window. No absent-duration placeholder reads
+ * as an account's missing limit. Information only: an exhausted limit never blocks the choice.
  *
  * The visible parts are hidden from screen readers; `descriptionId` is one sentence per window
  * saying the same (with the group, the reset time and staleness), which describes the tile's radio.
- * A stale value carries the plain stale mark: once for the tile when every shown window is stale
- * (inline on the first window's label row), else on each stale window.
+ * Each stale window has a visible plain mark. Reset metadata can move to a local second line,
+ * while a short period and its percent keep their shared line even in a narrow dialog.
  */
 export function AgentTileLimits({
   selection,
   now,
-  windowSeconds,
   layout,
   descriptionId,
 }: {
   selection: LimitWindowSelection;
   /** The time the reset times and staleness are judged at. */
   now: number;
-  windowSeconds: readonly number[];
-  layout: AgentLimitLayout;
+  layout: AgentPickerLayout;
   descriptionId: string;
 }) {
   const { t, i18n } = useTranslation();
   const { shown } = selection;
-  const allStale = shown.every((entry) => entry.stale);
+  const first = shown[0]?.window;
+  const group =
+    first?.scope === 'model' &&
+    shown.every(
+      (entry) => entry.window.scope === 'model' && entry.window.modelGroup === first.modelGroup,
+    )
+      ? first.modelGroup
+      : undefined;
 
   return (
-    <span className="grid min-w-0">
-      <span aria-hidden="true" className="grid min-w-0 gap-3">
-        {windowSeconds.map((seconds) => {
-          const entry = shown.find((item) => item.window.windowSeconds === seconds);
-          const reset = entry ? tileResetTime(entry, i18n.language, now) : undefined;
-          const name = entry
-            ? limitWindowName(entry.window, 'short', t)
-            : formatShortWindowLabel(seconds, t);
+    <span className="grid min-w-0 gap-2">
+      {group && (
+        <span
+          aria-hidden="true"
+          className="text-body-sm text-content-secondary wrap-anywhere"
+          data-agent-limit-group=""
+        >
+          {group}
+        </span>
+      )}
+      <span
+        aria-hidden="true"
+        data-agent-limit-grid=""
+        data-agent-limit-count={shown.length}
+        data-agent-limit-columns={layout.columns}
+        className={cn(
+          'grid min-w-0 items-end gap-4',
+          layout.columns === 2 ? 'grid-cols-2' : 'grid-cols-1',
+        )}
+      >
+        {shown.map((entry) => {
+          const seconds = entry.window.windowSeconds;
+          const reset = tileResetTime(entry, i18n.language, now);
+          const name = group
+            ? limitWindowLength(entry.window, 'short', t)
+            : limitWindowName(entry.window, 'short', t);
 
           return (
             <span
-              key={seconds}
-              data-limit-window={entry?.window.windowId}
+              key={entry.window.windowId}
+              data-limit-window={entry.window.windowId}
               data-agent-limit-duration={seconds}
               className="grid min-w-0 content-start gap-1"
             >
               <span
                 className={cn(
-                  'grid min-w-0 gap-x-3 text-body-sm',
-                  layout.metadataBelow ? 'gap-y-0.5' : 'grid-cols-[minmax(0,1fr)_auto] items-end',
+                  'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 text-body-sm',
+                  layout.metadataBelow && 'gap-y-1',
                 )}
               >
-                <span
-                  className="flex min-w-0 items-end text-content-secondary"
-                  style={{ minHeight: layout.captionHeights[seconds] }}
-                >
-                  <span data-agent-limit-caption={seconds} data-agent-limit-name={name}>
-                    {name}
-                    {entry?.stale && ((allStale && entry === shown[0]) || !allStale) && (
+                <span className="flex min-w-0 items-end text-content-secondary">
+                  <span className="min-w-0 wrap-anywhere" data-agent-limit-caption={seconds}>
+                    <span data-agent-limit-name="">{name}</span>
+                    {entry.stale && (
                       <span
-                        data-stale-scope={allStale ? 'tile' : 'window'}
+                        data-stale-scope="window"
+                        data-agent-limit-stale=""
                         className="inline-flex ml-1.5"
                       >
                         <StaleMark plain />
@@ -105,37 +124,42 @@ export function AgentTileLimits({
                     )}
                   </span>
                 </span>
-                <span className="flex min-h-5 items-center justify-end whitespace-nowrap tabular-nums text-content-primary">
-                  <span
-                    data-agent-limit-metadata=""
-                    className="inline-flex items-center gap-2 whitespace-nowrap"
-                  >
-                    {reset && <LimitResetTime time={reset} />}
-                    <span>
-                      {entry
-                        ? t('sessions.limits.percent', { value: entry.percentage })
-                        : t('sessions.limits.notReported')}
+                <span
+                  className={cn(
+                    'min-h-5 items-center justify-end whitespace-nowrap tabular-nums text-content-primary',
+                    layout.metadataBelow ? 'contents' : 'inline-flex gap-2',
+                  )}
+                >
+                  {reset && (
+                    <span
+                      data-agent-limit-reset=""
+                      className={cn(
+                        'inline-flex w-fit justify-self-end',
+                        layout.metadataBelow && 'col-span-2 col-start-1 row-start-2 justify-end',
+                      )}
+                    >
+                      <LimitResetTime time={reset} />
                     </span>
+                  )}
+                  <span
+                    data-agent-limit-percent=""
+                    className="col-start-2 row-start-1 text-right text-content-primary"
+                  >
+                    {t('sessions.limits.percent', { value: entry.percentage })}
                   </span>
                 </span>
               </span>
-              {entry ? (
-                <Progress
-                  size="compact"
-                  value={entry.percentage}
-                  max={100}
-                  aria-label={name}
-                  style={
-                    entry.tone === 'default'
-                      ? ({ '--color-progress-fill': 'var(--color-content-muted)' } as CSSProperties)
-                      : limitFillStyle(entry.tone)
-                  }
-                />
-              ) : (
-                <span aria-hidden="true" className="invisible">
-                  <Progress size="compact" value={0} aria-label={name} />
-                </span>
-              )}
+              <Progress
+                size="compact"
+                value={entry.percentage}
+                max={100}
+                aria-label={name}
+                style={
+                  entry.tone === 'default'
+                    ? ({ '--color-progress-fill': 'var(--color-content-muted)' } as CSSProperties)
+                    : limitFillStyle(entry.tone)
+                }
+              />
             </span>
           );
         })}

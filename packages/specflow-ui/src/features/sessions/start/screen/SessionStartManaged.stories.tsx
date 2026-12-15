@@ -687,15 +687,15 @@ const limitsLoaded = (canvas: Canvas) => canvas.findAllByText('5 h');
 
 /**
  * Typical usage: each tile shows its account's limits as two bars, one per window length ("5 h",
- * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Providers
- * always occupy full-width rows, with the same quota composition across all cards.
+ * "7 d"); Antigravity's shared model group is named once. Providers use compact identity/limits
+ * rows when the conversation column fits them and cards in narrow hosts.
  */
 export const LimitsTypical: Story = {
   args: { limits: providerLimitsScenario('typical') },
   play: async ({ canvas }) => {
     await settle();
     await limitsLoaded(canvas);
-    await expect(canvas.getAllByText('Gemini Models · 5 h')).toHaveLength(1);
+    await expect(canvas.getAllByText('Gemini Models')).toHaveLength(1);
   },
 };
 
@@ -713,12 +713,12 @@ export const LimitsNearAndAtLimit: Story = {
   },
 };
 
-/** Every shown window of Claude is stale: one mark for the tile. Antigravity has no data yet. */
+/** Every shown window of Claude is stale. Antigravity has no data yet. */
 export const LimitsStaleAll: Story = {
   args: { limits: providerLimitsScenario('staleAll') },
   play: async ({ canvas }) => {
     await limitsLoaded(canvas);
-    await expect(canvas.getAllByText('Nieaktualne')).toHaveLength(1);
+    await expect(canvas.getAllByText('Nieaktualne')).toHaveLength(2);
   },
 };
 

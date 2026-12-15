@@ -1058,9 +1058,10 @@ export const FailedDocumentCommitNeedsRecovery: Story = {
     await expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
     await expect(await screen.findByRole('button', { name: 'Resume commit' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'More actions for this commit' }));
-    await expect(
-      await screen.findByRole('menuitem', { name: 'Adopt existing commit' }),
-    ).toBeVisible();
+    // The menu fades in from opacity 0 (`menu-content-in`, 120 ms): the item is in the DOM at once,
+    // visible once the menu has opened.
+    const adopt = await screen.findByRole('menuitem', { name: 'Adopt existing commit' });
+    await waitFor(() => expect(adopt).toBeVisible());
   },
 };
 

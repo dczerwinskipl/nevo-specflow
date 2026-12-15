@@ -42,7 +42,8 @@ export function MarkdownSourceEditor({
   readerRef?: MutableRefObject<(() => ScrollAnchor | undefined) | null>;
   onViewStateChange?: (state: SourceViewState) => void;
 }) {
-  const { supportsSplit } = useWorkspaceCapabilities();
+  const { supportsSplit, measured } = useWorkspaceCapabilities();
+  const ownScroll = supportsSplit || !measured;
   const callbacks = useRef({ onSave, onViewStateChange, onAnchorChange, readerRef });
   useLayoutEffect(() => {
     callbacks.current = { onSave, onViewStateChange, onAnchorChange, readerRef };
@@ -95,12 +96,12 @@ export function MarkdownSourceEditor({
       language={plainText ? 'plain' : 'markdown'}
       label={label}
       readOnly={readOnly}
-      scrolling={supportsSplit ? 'own' : 'container'}
+      scrolling={ownScroll ? 'own' : 'container'}
       wrapLines={wrapLines}
       setup={setup}
       className={cn(
         'm-2 min-w-0',
-        supportsSplit ? 'min-h-0 flex-1 overflow-hidden' : 'overflow-x-auto overflow-y-hidden',
+        ownScroll ? 'min-h-0 flex-1 overflow-hidden' : 'overflow-x-auto overflow-y-hidden',
         codeSurfaceClassName,
       )}
       mountProps={{ 'data-document-source': '', tabIndex: -1 }}

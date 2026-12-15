@@ -2601,19 +2601,22 @@
       "status": "draft",
       "file": "docs/ideas/specflow-runtime/session-recovery-and-continuation.md",
       "read_when": [
-        "designing safe work continuation after a Runtime, host or provider interruption",
-        "comparing native provider resume with fresh-session context recovery or cross-provider handover",
-        "planning recovery UX, checkpoint evidence and restart fault-injection tests"
+        "designing how work continues after a provider limit, a lost native conversation, a Runtime restart or an owner stop",
+        "changing how an agent attempt ends without a result, or how its successor is briefed",
+        "planning continuation of standalone Sessions or a native-resume eligibility probe"
       ],
-      "summary": "Proposal for provider-neutral recovery assessments and durable work continuation across native resume, new Sessions and providers; reuses existing Session and Engine evidence, keeps uncertain effects blocked and separates context recovery from replaying execution.",
+      "summary": "How SpecFlow keeps work going when a provider stops, a native conversation cannot be resumed or a Runtime restarts. Maps data durability, execution reconciliation and semantic continuation onto what exists (ADR 0026 to 0035) and onto the decided workflow model for continuing with another agent: an interrupted attempt outcome, work in progress committed under the interrupted attempt's attribution, and a new same-step attempt with a deterministic continuation brief. Standalone Session successors and a native-resume probe stay open.",
       "related": [
         "ideas.readme",
-        "ideas.specflow-engine.managed-session-integration",
-        "ideas.specflow-engine.execution-scopes",
-        "architecture.ai.canonical-session-turn-work",
-        "architecture.ai.session-storage-and-lifecycle",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.runtime.agent-step-execution",
         "architecture.runtime.workspace-execution-claims",
-        "reference.protocols.session-provider-driver"
+        "architecture.ai.canonical-session-turn-work",
+        "engineering.shared.session-recovery",
+        "adr.0026-agent-step-execution",
+        "adr.0027-locks-released-only-on-positive-evidence",
+        "adr.0030-session-policy-and-session-groups",
+        "adr.0035-held-suspension-of-an-agent-attempt"
       ],
       "scope": "specflow",
       "areas": [

@@ -7,6 +7,7 @@ import {
   type TaskAttentionRequest,
 } from '../../overview/attentionRequests';
 import { taskAttentionEntry } from './attentionEntries';
+import { takePreparedSessionMessage } from '../../../sessions';
 
 const specId = 'sso';
 const data = createSpecificationWorkspaceFixture('working', specId);
@@ -26,7 +27,13 @@ function item(fields: Partial<AttentionItem>): AttentionItem {
 }
 
 function entryOf(fields: Partial<AttentionItem>) {
-  const actions = createFakeWorkspaceRuntime({ openTask: vi.fn(), openTasks: vi.fn() });
+  const actions = createFakeWorkspaceRuntime({
+    openTask: vi.fn(),
+    openTasks: vi.fn(),
+    openNotes: vi.fn(),
+    noteHref: (noteId: string) => `/specs/${specId}/notes/${noteId}`,
+    openNewSession: vi.fn(),
+  });
   const requests: TaskAttentionRequest[] = [];
   unsubscribe.push(subscribeTaskAttention(specId, (request) => requests.push(request) > 0));
 
@@ -195,5 +202,51 @@ describe('Requires attention: a workflow item maps its action to the existing fl
       key: 'taskOverview.attention.reason.dependsOnBroken',
       values: { tasks: ['Sign-in button', 'T-13'] },
     });
+  });
+});
+
+describe('Requires attention: a decision request (#328 S2)', () => {
+  const notes = [
+    { noteId: 'n-1', title: 'Keep SAML for legacy tenants?' },
+    { noteId: 'n-2', title: 'Drop remember-me?' },
+  ];
+
+  it('decision-required opens the first request, and its row opens it too', () => {
+    const { entry, actions } = entryOf({
+      kind: 'specification',
+      targetId: undefined,
+      title: notes[0]!.title,
+      code: 'decision-required',
+      action: 'open-decision',
+      secondaryAction: 'return-to-step',
+      notes,
+    });
+    entry.action!.onClick();
+
+    expect(actions.openNotes).toHaveBeenCalledWith('n-1');
+    expect(entry.open?.href).toBe('/specs/sso/notes/n-1');
+    expect(entry.reason).toEqual({
+      key: 'taskOverview.attention.reason.decisionRequiredMore',
+      values: { count: 1 },
+    });
+    expect(entry.facts).toEqual([{ key: 'agentNotes.decision.marker' }]);
+  });
+
+  it('decision-unexecuted starts a Specification session with its first message prepared', () => {
+    const { entry, actions } = entryOf({
+      kind: 'specification',
+      targetId: undefined,
+      code: 'decision-unexecuted',
+      action: 'carry-out-decision',
+      notes: [notes[0]!],
+    });
+    entry.action!.onClick();
+
+    expect(actions.openNewSession).toHaveBeenCalled();
+    expect(takePreparedSessionMessage(specId)?.message).toEqual({
+      key: 'agentNotes.decision.session.messageRead',
+      values: { specId, noteId: 'n-1', title: notes[0]!.title },
+    });
+    expect(takePreparedSessionMessage(specId)).toBeUndefined();
   });
 });

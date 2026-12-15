@@ -20,6 +20,7 @@ describe('agent write scope', () => {
         'notes.reject',
         'notes.reopen',
         'notes.retarget',
+        'notes.escalate',
       ],
     });
     expect(deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' })).toEqual(scope);
@@ -36,6 +37,7 @@ describe('agent write scope', () => {
     'notes.reject',
     'notes.reopen',
     'notes.retarget',
+    'notes.escalate',
   ])('admits %s of the home Specification', (operation) => {
     expect(admitAgentOperation(scope, { operation, specId: 'S1' })).toEqual({
       admitted: true,
@@ -86,6 +88,7 @@ describe('agent write scope', () => {
         'notes.reject',
         'notes.reopen',
         'notes.retarget',
+        'notes.escalate',
       ],
     });
     expect(attempt({ producesTasks: true }).operations).toEqual([
@@ -103,6 +106,7 @@ describe('agent write scope', () => {
       'notes.reject',
       'notes.reopen',
       'notes.retarget',
+      'notes.escalate',
     ]);
     expect(attempt({ producesTasks: true }).draftTasks).toBe(true);
     // A Task subject writes its Task's documents; its finish names the Task.
@@ -117,6 +121,7 @@ describe('agent write scope', () => {
       'notes.reject',
       'notes.reopen',
       'notes.retarget',
+      'notes.escalate',
     ]);
   });
 
@@ -133,6 +138,7 @@ describe('agent write scope', () => {
         'notes.reject',
         'notes.reopen',
         'notes.retarget',
+        'notes.escalate',
       ]) {
         // A note names no subject: a Task subject's notes are judged by the Engine (ADR 0032).
         expect(admitAgentOperation(bound, { operation, specId: 'S1' })).toEqual({

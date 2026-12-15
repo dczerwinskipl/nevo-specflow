@@ -273,6 +273,11 @@ export type SessionOptions = Static<typeof SessionOptionsSchema>;
  * saved in that checkout. Agents in other checkouts (another Specification's worktree) never hold
  * it. `subject` names what it works on (a Task with `taskId`) and its title; `sessionId` its
  * Session. Read from the execution claims and the attempt's journal, without Git.
+ *
+ * A Session's own Turn (no agent attempt, `sessionTurn`, #328 S2) holds the checkout the same way,
+ * also on the read Specification's own projection. Its claim names only the Session, not the
+ * Specification it works on (a checkout may be shared): `subject` is the Specification read, so a
+ * client names the Session and never presents `subject` as the Turn's work.
  */
 export const CheckoutHoldSchema = Type.Object({
   kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
@@ -282,6 +287,8 @@ export const CheckoutHoldSchema = Type.Object({
     title: Type.String(),
   }),
   sessionId: Type.String(),
+  /** A Session's own Turn, not an agent attempt's (#328 S2). */
+  sessionTurn: Type.Optional(Type.Literal(true)),
 });
 export type CheckoutHold = Static<typeof CheckoutHoldSchema>;
 
@@ -838,6 +845,67 @@ export const OpenTaskSchema = Type.Object({
 export type OpenTask = Static<typeof OpenTaskSchema>;
 
 /**
+ * An open decision request (#328 S2) a completion of the Specification waits for
+ * (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`): the note, its title and its phase.
+ */
+export const OpenDecisionSchema = Type.Object({
+  noteId: Type.String({ minLength: 1, maxLength: 64 }),
+  title: text(200),
+  phase: Type.Union([Type.Literal('awaiting-owner'), Type.Literal('awaiting-execution')]),
+});
+export type OpenDecision = Static<typeof OpenDecisionSchema>;
+
+/**
+ * A checkpoint the owner's decision may return the Specification to (#328 S2): a declared return of
+ * its pinned workflow that its run reached (the rule of a return), with the step's title, the
+ * return's label and whether it needs a reason.
+ */
+export const DecisionReturnSchema = Type.Object({
+  step: StepIdSchema,
+  title: Type.String(),
+  label: Type.Optional(Type.String()),
+});
+export type DecisionReturn = Static<typeof DecisionReturnSchema>;
+
+/**
+ * Who carries out a decision decided in place (#328 S2), from the pinned workflow and where the run
+ * stands, never guessed by a client: `step`, the Specification step an agent may do that the run is
+ * at, or reaches next without an owner step on the way (through a wait step's `tasks-finished`);
+ * `none` when no such step comes before a step only a person does (`until`) or the end of the run
+ * (neither `until` nor `held`), or when the step the run is at is held where no agent works on it
+ * (`held`): its result waits for the owner's confirmation (`awaiting-confirmation`), or a person
+ * works on it (`person-working`). Only a path an agent really takes now names a step. With `none`, a
+ * decision is carried out in a Session of the Specification.
+ */
+export const DECISION_EXECUTOR_HELD_REASONS = ['awaiting-confirmation', 'person-working'] as const;
+export const DecisionExecutorSchema = Type.Union([
+  Type.Object({ kind: Type.Literal('step'), step: StepIdSchema, title: Type.String() }),
+  Type.Object({
+    kind: Type.Literal('none'),
+    until: Type.Optional(Type.Object({ step: StepIdSchema, title: Type.String() })),
+    held: Type.Optional(
+      Type.Object({
+        reason: literals(DECISION_EXECUTOR_HELD_REASONS),
+        step: StepIdSchema,
+        title: Type.String(),
+      }),
+    ),
+  }),
+]);
+export type DecisionExecutor = Static<typeof DecisionExecutorSchema>;
+
+/**
+ * The decision-request facts of the Specification (#328 S2), for every subject of it while its run
+ * has not ended and its pinned workflow is unchanged: the checkpoints a decision may return to
+ * (`returns`, also what an agent may recommend) and who carries out a decision in place (`executor`).
+ */
+export const DecisionFactsSchema = Type.Object({
+  returns: array(DecisionReturnSchema),
+  executor: DecisionExecutorSchema,
+});
+export type DecisionFacts = Static<typeof DecisionFactsSchema>;
+
+/**
  * How a finish's own input closes an open Task: `left-out` (a draft of the producing step its Task
  * list leaves out) or `decision` (a `taskDecisions` entry cancels it). Mirrors the Engine's list.
  */
@@ -869,6 +937,16 @@ export const ATTENTION_ITEM_REASONS = [
   'entry-gate-unsatisfied',
   /** An agent's result waits for the owner's Confirm or Reject (D17): `confirmationAttempt`. */
   'awaiting-confirmation',
+  /**
+   * Decision requests wait for the owner (#328 S2): `notes`, oldest first. At most one decision item
+   * per Specification, beside its workflow item; non-blocking.
+   */
+  'decision-required',
+  /**
+   * Nothing waits for the owner, but a decision is not carried out and no Specification agent step
+   * comes to carry it out (`decisions.executor` is `none`): `notes`, oldest first.
+   */
+  'decision-unexecuted',
 ] as const;
 /** The one action an item offers; a client maps it to its command or page. */
 export const ATTENTION_ACTIONS = [
@@ -889,6 +967,10 @@ export const ATTENTION_ACTIONS = [
   /** Confirm, or reject, the agent's result that waits for the owner (`awaiting-confirmation`). */
   'confirm-result',
   'reject-result',
+  /** Open the decision request the item names first (decide it there). */
+  'open-decision',
+  /** Carry the decision out in a Session of the Specification (no step will). */
+  'carry-out-decision',
 ] as const;
 
 /**
@@ -939,6 +1021,10 @@ export const WorkflowAttentionItemSchema = Type.Object({
   blocking: Type.Optional(array(BlockingTaskSchema)),
   /** `on-hold-blocking`: what the held Task holds up (`step` is then the finish step, if any). */
   blocks: Type.Optional(HeldTaskBlocksSchema),
+  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
+  notes: Type.Optional(
+    array(Type.Object({ noteId: Type.String({ minLength: 1, maxLength: 64 }), title: text(200) })),
+  ),
   archetype: Type.Optional(Type.String()),
   provider: Type.Optional(Type.String()),
   blocker: Type.Optional(literals(LAUNCH_BLOCKERS)),
@@ -1149,11 +1235,18 @@ export const WorkflowActionsSchema = Type.Object({
               Type.Union([
                 Type.Literal('task-document-change'),
                 Type.Literal('tasks-open'),
+                Type.Literal('decisions-open'),
                 Type.Literal('gate-unsatisfied'),
               ]),
             ),
             /** For `tasks-open`: every open Task and why it is open, in id order. */
             openTasks: Type.Optional(array(OpenTaskSchema)),
+            /**
+             * A transition to `terminal completed` while decision requests are open (#328 S2):
+             * every one of them, in the Notes page's order (waiting for the owner first, oldest
+             * first). Set with `unavailable: decisions-open` (or with `tasks-open`, which wins).
+             */
+            openDecisions: Type.Optional(array(OpenDecisionSchema)),
             /**
              * For `tasks-open`: the finish's own input (its Task list, `taskDecisions`, effects)
              * can close every open Task, so it may still be accepted; absent when a Task stays open
@@ -1463,6 +1556,11 @@ export const WorkflowActionProjectionSchema = Type.Object(
     ),
     /** For a Specification subject whose workflow resolves. */
     outline: Type.Optional(WorkflowOutlineSchema),
+    /**
+     * The Specification's decision-request facts ({@link DecisionFactsSchema}) for any subject of
+     * it, while its run has not ended and its pinned workflow is unchanged.
+     */
+    decisions: Type.Optional(DecisionFactsSchema),
     /**
      * The documents the gates of the active and the next step name, one entry each. On the
      * Specification projection and on one Task's own projection whenever the workflow resolves and

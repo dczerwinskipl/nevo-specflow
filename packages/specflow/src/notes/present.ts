@@ -1,4 +1,5 @@
 import {
+  isOwnerNoteSource,
   isSessionNoteSource,
   type AgentNote,
   type AgentNoteEvent,
@@ -34,9 +35,11 @@ function aboutText(state: AgentNoteState): string {
 }
 
 const sourceOf = ({ source }: AgentNote): string =>
-  isSessionNoteSource(source)
-    ? `Session ${source.sessionId} (a conversation outside a workflow step)`
-    : `${source.taskId !== undefined ? `Task ${source.taskId}, ` : ''}step ${source.step} attempt ${String(source.attempt)}`;
+  isOwnerNoteSource(source)
+    ? `the owner (${source.actorId})`
+    : isSessionNoteSource(source)
+      ? `Session ${source.sessionId} (a conversation outside a workflow step)`
+      : `${source.taskId !== undefined ? `Task ${source.taskId}, ` : ''}step ${source.step} attempt ${String(source.attempt)}`;
 
 const refText = (ref: AgentNoteRef): string =>
   `${ref.path}${ref.line !== undefined ? `:${String(ref.line)}` : ''}${ref.endLine !== undefined ? `-${String(ref.endLine)}` : ''}`;
@@ -72,11 +75,57 @@ function attentionOf(state: AgentNoteState): string | undefined {
   return undefined;
 }
 
-/** The status, with why an effectively open note reads open. */
+const PHASE_WORDS = {
+  'awaiting-owner': 'decision request, waits for the owner',
+  'awaiting-execution': 'decision request, decided, not carried out yet',
+} as const;
+
+/** The status, with why an effectively open note reads open and a decision request's phase. */
 function statusText(state: AgentNoteState): string {
   const why = attentionOf(state);
+  const phase = state.decision?.phase;
+  const notes = [
+    ...(phase !== undefined ? [PHASE_WORDS[phase]] : []),
+    ...(phase === undefined && state.decision !== undefined ? ['decision request'] : []),
+    ...(why !== undefined ? [why] : []),
+  ];
 
-  return why === undefined ? state.status : `${state.status} (${why})`;
+  return notes.length === 0 ? state.status : `${state.status} (${notes.join('; ')})`;
+}
+
+/** What `notes read` says of a decision request: the escalation, the decision and how to act. */
+function decisionLines(state: AgentNoteState): string[] {
+  const decision = state.decision;
+  if (decision === undefined) {
+    return [];
+  }
+
+  const recommended = decision.escalation?.recommendedReturn;
+  const current = decision.current;
+
+  return [
+    ...(decision.escalation !== undefined ? [`To decide: ${decision.escalation.reason}`] : []),
+    ...(recommended !== undefined
+      ? [
+          `Recommended return: ${recommended.step}${recommended.title !== undefined ? ` "${recommended.title}"` : ''}`,
+        ]
+      : []),
+    ...(current !== undefined
+      ? [
+          `Decision: ${current.eventId} (${current.at}), ${
+            current.route.kind === 'return'
+              ? `returned to ${current.route.step}${current.route.title !== undefined ? ` "${current.route.title}"` : ''}`
+              : 'in place'
+          }`,
+          `Instruction: ${current.instruction}`,
+        ]
+      : []),
+    ...(decision.conflict !== undefined
+      ? [
+          `Conflicting decisions (merged checkouts): ${decision.conflict.decisions.join(', ')}. Neither applies; decide again.`,
+        ]
+      : []),
+  ];
 }
 
 /** One line of a change in a note's history. */
@@ -93,14 +142,27 @@ function eventLine(event: AgentNoteEvent): string {
         ? 'rejected'
         : change.kind === 'reopen'
           ? 'reopened'
-          : `moved to ${targetText(change.targetTaskId === null ? {} : { taskId: change.targetTaskId })}`;
+          : change.kind === 'escalate'
+            ? `escalated to the owner${change.recommendedReturn !== undefined ? ` (recommended return: ${change.recommendedReturn})` : ''}`
+            : change.kind === 'decide'
+              ? `decided ${change.route.kind === 'return' ? `with a return to ${change.route.step}` : 'in place'}`
+              : `moved to ${targetText(change.targetTaskId === null ? {} : { taskId: change.targetTaskId })}`;
   const refs =
     (change.kind === 'resolve' || change.kind === 'reject') && change.refs !== undefined
       ? ` [${change.refs.map(refText).join(', ')}]`
       : '';
-  const reason = change.reason !== undefined ? `: ${change.reason}` : '';
+  const reason =
+    change.kind === 'decide'
+      ? `: ${change.instruction}`
+      : change.reason !== undefined
+        ? `: ${change.reason}`
+        : '';
+  const carried =
+    change.kind === 'resolve' && change.decision !== undefined
+      ? ` (carrying out decision ${change.decision})`
+      : '';
 
-  return `- ${event.at} ${event.id} ${what} by ${authorOf(event)}${reason}${refs}`;
+  return `- ${event.at} ${event.id} ${what}${carried} by ${authorOf(event)}${reason}${refs}`;
 }
 
 /** One line per note of `notes list`. */
@@ -125,6 +187,7 @@ export function noteLines({ note, state, events }: AgentNoteEntry): string[] {
     ...(decided !== undefined && state.storedStatus !== 'open'
       ? [eventLine(decided).replace(/^- /u, 'Handled: ')]
       : []),
+    ...decisionLines(state),
     `About: ${aboutText(state)}`,
     `From: ${sourceOf(note)}`,
     `Created: ${note.createdAt}`,

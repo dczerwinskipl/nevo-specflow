@@ -27,6 +27,7 @@ import {
   type ActionProjection,
   type PresentedHandoff,
 } from './actions';
+import { specificationDecisionEntries } from './decision-facts';
 import { deriveAttention } from './attention';
 import { inspectSnapshot, type ExecutionInspection } from './inspect';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
@@ -365,7 +366,13 @@ async function listingOf(
   const read = taskProjectionRead(dependencies, snapshot);
   const { tasks, broken } = read.tasks;
   // The Overview's order: what the state decides, then the start blockers in Task order.
-  const attention = [...deriveAttention(dependencies.catalogue, snapshot)];
+  const attention = [
+    ...deriveAttention(
+      dependencies.catalogue,
+      snapshot,
+      await specificationDecisionEntries(dependencies.store, snapshot),
+    ),
+  ];
   let inProgress = 0;
   let readyToStart = 0;
   for (const record of tasks) {

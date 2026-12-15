@@ -20,6 +20,7 @@ import type {
   AgentNoteEntry,
   CommitInfo,
 } from '@nevo/specflow-contracts/documents';
+import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import {
   ApplicationLocationIdentity,
   applicationLocationHeader,
@@ -35,8 +36,16 @@ import { productIcons } from '../../../shared/product-icons';
 import type { PostAction } from '../../tasks/execution/commitResult';
 import { CommitResultNote } from '../../tasks/execution/CommitResultNote';
 import { NoteActionDialog, type NoteDialogTask } from '../actions/NoteActionDialog';
+import { NewNoteDialog } from '../actions/NewNoteDialog';
+import { useNoteAdd, type NoteAddInput } from '../actions/useNoteAdd';
 import { useNoteChange, type NoteChangeInput } from '../actions/useNoteChange';
-import { NoteDetails, type NoteActionKind } from './NoteDetails';
+import { DecideDialog, EscalateDialog } from '../decisions/DecisionDialogs';
+import {
+  prepareDecisionSession,
+  type CheckoutBusy,
+  type ReturnBlock,
+} from '../decisions/decisionRequests';
+import { NoteDetails, type DecisionActionKind, type NoteActionKind } from './NoteDetails';
 import { NoteRow } from './NoteRow';
 import { NOTE_FILTERS, filterCounts, filterNotes, type AgentNoteFilter } from './noteEntries';
 import { useNoteText, type NoteNames } from './useNoteText';
@@ -73,6 +82,17 @@ export interface NotesPageProps {
   /** The notes could not be read: the list says so with Retry (as the Sessions list does). */
   readonly loadFailed: boolean;
   readonly onRetry: () => void;
+  /**
+   * The Specification's decision facts (#328 S2: who carries out a decision in place, the
+   * checkpoints a return may name), from its projection; absent once its run ended.
+   */
+  readonly decisions?: DecisionFacts;
+  /** An agent Turn holds the Specification's checkout: owner note writes are refused meanwhile. */
+  readonly busy?: CheckoutBusy;
+  /** Why a decision cannot return now (a result waits for confirmation, an agent's attempt is open). */
+  readonly returnBlock?: ReturnBlock;
+  /** Opens the Specification's New session (a decision's "Carry out in a session"). */
+  readonly onNewSession?: () => void;
 }
 
 /**
@@ -106,6 +126,10 @@ function NotesWorkspace({
   loading,
   loadFailed,
   onRetry,
+  decisions,
+  busy,
+  returnBlock,
+  onNewSession,
 }: NotesPageProps) {
   const { t } = useTranslation();
   const title = t('specification.viewNotes');
@@ -121,7 +145,11 @@ function NotesWorkspace({
     ? undefined
     : (entries.find((entry) => entry.note.id === noteId) ??
       (supportsSplit ? listed[0] : undefined));
-  const [request, setRequest] = useState<{ kind: NoteActionKind; noteId: string }>();
+  const [request, setRequest] = useState<{
+    kind: NoteActionKind | 'decide' | 'escalate';
+    noteId: string;
+  }>();
+  const [adding, setAdding] = useState(false);
   // Stacked: the list's scroll while a note is open over it, so Back returns to where it was
   // (with the same filter). Kept by this page for its lifetime; not UI state.
   const [listScroll] = useState(() => ({
@@ -149,17 +177,18 @@ function NotesWorkspace({
   };
 
   const change = useNoteChange(specId);
+  const add = useNoteAdd(specId);
   // What the latest change's commits left to say (its document operation's commit failed; the
   // owner's commit after it failed or held files back), shown by that note's actions as the sibling
   // owner writes show theirs, until the next action is opened.
   const [committed, setCommitted] = useState<{
     noteId: string;
-    action: NoteActionKind;
+    action: NoteChangeInput['action'] | 'add';
     postActions: readonly PostAction[];
     /** The change's document operation (its id is the note event's) and its commit. */
     operationCommit?: { operationId: string; commit: CommitInfo };
   }>();
-  const openAction = (kind: NoteActionKind) => {
+  const openAction = (kind: NoteActionKind | 'decide' | 'escalate') => {
     if (!shown) {
       return;
     }
@@ -168,6 +197,46 @@ function NotesWorkspace({
     setCommitted(undefined);
     setRequest({ kind, noteId: shown.note.id });
   };
+
+  const openDecisionAction = (kind: DecisionActionKind) => {
+    if (!shown) {
+      return;
+    }
+
+    if (kind === 'carry-out') {
+      // An ordinary Specification Session with the note, the decision and its instruction as its
+      // first message (no other rights); the owner reviews and sends it there.
+      const current = shown.state.decision?.current;
+      prepareDecisionSession(specId, shown.note, current);
+      onNewSession?.();
+
+      return;
+    }
+
+    openAction(kind);
+  };
+
+  const openNewNote = () => {
+    add.reset();
+    setCommitted(undefined);
+    setAdding(true);
+  };
+
+  const submitNew = (input: NoteAddInput) =>
+    add.mutate(input, {
+      onSuccess: (result) => {
+        setAdding(false);
+        setCommitted({
+          noteId: result.noteId,
+          action: 'add',
+          postActions: result.postActions ?? [],
+          ...(result.commit
+            ? { operationCommit: { operationId: result.noteId, commit: result.commit } }
+            : {}),
+        });
+        onKeepNote(result.noteId);
+      },
+    });
 
   // The dialog cannot be dismissed while its change is pending (as the Sessions dialogs), so the
   // success always belongs to the dialog the owner is looking at.
@@ -186,21 +255,54 @@ function NotesWorkspace({
         onKeepNote(input.noteId);
       },
     });
+  const requested = entries.find((entry) => entry.note.id === request?.noteId);
+  const closeRequest = (open: boolean) => {
+    if (!open) {
+      setRequest(undefined);
+    }
+  };
+
   const dialog = (
-    <NoteActionDialog
-      action={request?.kind ?? null}
-      entry={entries.find((entry) => entry.note.id === request?.noteId)}
-      tasks={tasks}
-      specEnded={specEnded}
-      pending={change.isPending}
-      error={change.error}
-      onSubmit={submit}
-      onOpenChange={(open) => {
-        if (!open) {
-          setRequest(undefined);
+    <>
+      <NoteActionDialog
+        action={
+          request && request.kind !== 'decide' && request.kind !== 'escalate' ? request.kind : null
         }
-      }}
-    />
+        entry={entries.find((entry) => entry.note.id === request?.noteId)}
+        tasks={tasks}
+        specEnded={specEnded}
+        pending={change.isPending}
+        error={change.error}
+        onSubmit={submit}
+        onOpenChange={closeRequest}
+      />
+      <DecideDialog
+        entry={request?.kind === 'decide' ? requested : undefined}
+        facts={decisions}
+        {...(returnBlock ? { returnBlock } : {})}
+        text={text}
+        pending={change.isPending}
+        error={change.error}
+        onSubmit={submit}
+        onOpenChange={closeRequest}
+      />
+      <EscalateDialog
+        entry={request?.kind === 'escalate' ? requested : undefined}
+        pending={change.isPending}
+        error={change.error}
+        onSubmit={submit}
+        onOpenChange={closeRequest}
+      />
+      <NewNoteDialog
+        open={adding}
+        tasks={tasks}
+        {...(busy ? { busy } : {})}
+        pending={add.isPending}
+        error={add.error}
+        onSubmit={submitNew}
+        onOpenChange={setAdding}
+      />
+    </>
   );
   const details = (titleAs: 'h1' | 'h3') =>
     shown ? (
@@ -214,6 +316,9 @@ function NotesWorkspace({
             titleAs={titleAs}
             specEnded={specEnded}
             onAction={openAction}
+            {...(decisions ? { decisions } : {})}
+            {...(busy ? { busy } : {})}
+            onDecisionAction={openDecisionAction}
             commitNote={
               committed?.noteId === shown.note.id ? (
                 <CommitResultNote
@@ -268,7 +373,27 @@ function NotesWorkspace({
         split="secondary"
         labels={workspaceLabels}
       >
-        <AppWorkspace.Primary header={applicationLocationHeader({ title, view: 'notes', specId })}>
+        <AppWorkspace.Primary
+          header={applicationLocationHeader({
+            title,
+            view: 'notes',
+            specId,
+            // The owner's New note (#328 S2), where Documents has New document; none once ended.
+            ...(specEnded || loadFailed
+              ? {}
+              : {
+                  actions: [
+                    {
+                      id: 'new-note',
+                      label: t('agentNotes.decision.newNote.action'),
+                      icon: 'plus' as const,
+                      primary: true,
+                      onPress: openNewNote,
+                    },
+                  ],
+                }),
+          })}
+        >
           <AppContent className="h-full w-full">
             {/* The location header is a breadcrumb trail; the page still needs its level-1 heading. */}
             <h1 tabIndex={-1} className="sr-only" data-page-title>
@@ -341,6 +466,7 @@ function NotesWorkspace({
                         entry={entry}
                         text={text}
                         selected={supportsSplit && entry.note.id === shown?.note.id}
+                        specEnded={specEnded}
                         onOpen={openNote}
                       />
                     ))}

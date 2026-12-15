@@ -896,6 +896,18 @@ describe('agent step execution', () => {
       (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready)).checkoutHold,
     ).toBeUndefined();
     expect((await fakes().execution.decorate(subject, ready)).checkoutHold).toBeUndefined();
+
+    // A Session's own Turn (no attempt) holds the checkout on the Specification's own projection.
+    const turn: CheckoutHold = {
+      kind: 'agent-working',
+      subject: { specId: SPEC, title: 'Spec' },
+      sessionId: 'session-adhoc',
+      sessionTurn: true,
+    };
+    const spec = { kind: 'specification', specId: SPEC } as const;
+    expect((await fakes({ hold: turn }).execution.decorate(spec, ready)).checkoutHold).toEqual(
+      turn,
+    );
   });
 
   it('tells the owner a fresh Session is missing and creates it before Continue binds a Turn', async () => {

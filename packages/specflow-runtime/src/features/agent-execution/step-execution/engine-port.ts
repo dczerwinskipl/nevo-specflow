@@ -82,10 +82,11 @@ export interface AgentStepEngine {
   runningAgents(): Promise<readonly string[]>;
   /**
    * The agent holding the checkout `workspaceId` now: the unsettled execution claim of an agent
-   * attempt's Turn there (`unknown` first), with what it works on. Git-free: the claims and the
+   * attempt's Turn there (`unknown` first), with what it works on; else a Session's own Turn there,
+   * named as the Specification `specId` held by that Session. Git-free: the claims and the
    * attempt's journal.
    */
-  checkoutHold(workspaceId: string): Promise<CheckoutHold | undefined>;
+  checkoutHold(workspaceId: string, specId: string): Promise<CheckoutHold | undefined>;
   workspaceIdOf(specId: string): Promise<string | undefined>;
   /** The permission rules the archetype lists for a provider (D20); absent when it lists none. */
   archetypeAllowlist(archetype: string, provider: string): Promise<readonly string[] | undefined>;
@@ -308,8 +309,9 @@ export function createAgentStepEngine(dependencies: {
   /** The agent attempt holding a checkout, from that checkout's unsettled claims. */
   async function holdOf(
     claims: Awaited<ReturnType<typeof unsettled>>,
+    specId?: string,
   ): Promise<CheckoutHold | undefined> {
-    if (!claims.some((record) => record.intent.attempt)) {
+    if (specId === undefined && !claims.some((record) => record.intent.attempt)) {
       return undefined;
     }
 
@@ -318,6 +320,7 @@ export function createAgentStepEngine(dependencies: {
     return checkoutHoldOf(claims, {
       journal: (attemptId) => attempts.journal.read(attemptId),
       title: (subject) => titleOf(attempts, subject),
+      ...(specId !== undefined ? { turnSubject: { kind: 'specification' as const, specId } } : {}),
     });
   }
 
@@ -396,8 +399,11 @@ export function createAgentStepEngine(dependencies: {
         .filter((record) => record.phase === 'admitted' || record.phase === 'dispatched')
         .map((record) => record.intent.operationId);
     },
-    async checkoutHold(workspaceId) {
-      return holdOf((await unsettled()).filter((record) => holdsCheckout(record, workspaceId)));
+    async checkoutHold(workspaceId, specId) {
+      return holdOf(
+        (await unsettled()).filter((record) => holdsCheckout(record, workspaceId)),
+        specId,
+      );
     },
     async profileProblem(specId, archetype) {
       const attempts = await dependencies.openAttempts();

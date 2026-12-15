@@ -283,6 +283,12 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Only the notes about the whole Specification, including open notes of a removed, cancelled or finished Task"
       },
       {
+        "flags": "--decision [phase]",
+        "long": "--decision",
+        "required": false,
+        "description": "Only decision requests: open ones waiting for the owner (awaiting-owner), decided and not carried out (awaiting-execution), or all of them (any, the default)"
+      },
+      {
         "flags": "--project-root <path>",
         "long": "--project-root",
         "required": false,
@@ -1039,6 +1045,24 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "The Task the note is about, one that will still handle it: not cancelled or finished (default: the Specification)"
       },
       {
+        "flags": "--decision",
+        "long": "--decision",
+        "required": false,
+        "description": "Record it as a decision request: something only the owner may decide (always about the whole Specification)"
+      },
+      {
+        "flags": "--recommend-return <step>",
+        "long": "--recommend-return",
+        "required": false,
+        "description": "With --decision, an agent only: the checkpoint you recommend returning to (workflow actions: decisions.returns)"
+      },
+      {
+        "flags": "--request-id <id>",
+        "long": "--request-id",
+        "required": false,
+        "description": "The owner only: a request id, so the same command again is the same note (default: a new one)"
+      },
+      {
         "flags": "--ref <path[:line[-endLine]]>",
         "long": "--ref",
         "required": false,
@@ -1093,10 +1117,22 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Why, read from this file (for a long reason)"
       },
       {
+        "flags": "--request-id <id>",
+        "long": "--request-id",
+        "required": false,
+        "description": "The owner only: a request id, so the same command again is the same change (default: a new one)"
+      },
+      {
         "flags": "--task <task-id>",
         "long": "--task",
         "required": false,
         "description": "The Task created for it or updated to cover it (task-created, task-updated)"
+      },
+      {
+        "flags": "--decision <decision-id>",
+        "long": "--decision",
+        "required": false,
+        "description": "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent"
       },
       {
         "flags": "--ref <path[:line[-endLine]]>",
@@ -1147,6 +1183,12 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Why, read from this file (for a long reason)"
       },
       {
+        "flags": "--request-id <id>",
+        "long": "--request-id",
+        "required": false,
+        "description": "The owner only: a request id, so the same command again is the same change (default: a new one)"
+      },
+      {
         "flags": "--ref <path[:line[-endLine]]>",
         "long": "--ref",
         "required": false,
@@ -1195,6 +1237,12 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Why, read from this file (for a long reason)"
       },
       {
+        "flags": "--request-id <id>",
+        "long": "--request-id",
+        "required": false,
+        "description": "The owner only: a request id, so the same command again is the same change (default: a new one)"
+      },
+      {
         "flags": "--project-root <path>",
         "long": "--project-root",
         "required": false,
@@ -1241,6 +1289,66 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "long": "--reason",
         "required": false,
         "description": "Why (optional)"
+      },
+      {
+        "flags": "--request-id <id>",
+        "long": "--request-id",
+        "required": false,
+        "description": "The owner only: a request id, so the same command again is the same change (default: a new one)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes escalate": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (required)"
+      },
+      {
+        "flags": "--reason-file <path>",
+        "long": "--reason-file",
+        "required": false,
+        "description": "Why, read from this file (for a long reason)"
+      },
+      {
+        "flags": "--request-id <id>",
+        "long": "--request-id",
+        "required": false,
+        "description": "The owner only: a request id, so the same command again is the same change (default: a new one)"
+      },
+      {
+        "flags": "--recommend-return <step>",
+        "long": "--recommend-return",
+        "required": false,
+        "description": "The checkpoint you recommend returning to (workflow actions: decisions.returns)"
       },
       {
         "flags": "--project-root <path>",

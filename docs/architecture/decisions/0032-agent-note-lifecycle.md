@@ -32,7 +32,8 @@ related:
 
 ## Status
 
-Current. Owner decisions of the agent notes management initiative (#350), slice S1, 2026-12-10
+Current, amended by [ADR 0034](0034-decision-requests-are-escalated-agent-notes.md) (`escalate` and
+`decide` events, a resolution naming the decision it carries out). Owner decisions of the agent notes management initiative (#350), slice S1, 2026-12-10
 (D1–D7, P1–P5). It **amends** [ADR 0031](0031-agent-notes.md): a note is no longer only "create
 only, no status"; the note file itself stays immutable and readable unchanged, and its lifecycle is
 recorded beside it. It also amends ADR 0026's attempt scope and D11b ad-hoc scope (four more

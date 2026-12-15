@@ -9,6 +9,7 @@ import { NotesPage } from './page/NotesPage';
 import type { AgentNoteFilter } from './page/noteEntries';
 import { useNotesPageRefresh } from './page/useNotesPageRefresh';
 import { useAgentNotes } from './read-model';
+import { checkoutBusyOf, returnBlockOf } from './decisions/decisionRequests';
 
 function parseNotesSearch(search: Record<string, unknown>) {
   const status = search.status;
@@ -55,6 +56,11 @@ function NotesLayout() {
   // then no note can be changed, and the page says so instead of offering the actions.
   const workflow = useSpecificationActions(specId);
   const specEnded = workflow.data?.position.kind === 'terminal';
+  // Decision requests (#328 S2): who carries out a decision and the checkpoints, what holds the
+  // checkout now and why a return cannot be decided: all from the Specification's projection.
+  const decisions = workflow.data?.decisions;
+  const busy = checkoutBusyOf(workflow.data);
+  const returnBlock = returnBlockOf(workflow.data);
   const filter = search.status ?? 'open';
   const collection: 'archive' | 'current' = search.collection === 'archive' ? 'archive' : 'current';
   const tasks = useMemo<NoteDialogTask[]>(
@@ -109,6 +115,16 @@ function NotesLayout() {
       // A failed background read keeps the notes already shown (the next read replaces them).
       loadFailed={notes.isError && notes.data === undefined}
       onRetry={() => void notes.refetch()}
+      {...(decisions ? { decisions } : {})}
+      {...(busy ? { busy } : {})}
+      {...(returnBlock ? { returnBlock } : {})}
+      onNewSession={() =>
+        void navigate({
+          to: '/specs/$specId/sessions/new',
+          params: { specId },
+          search: { collection } as never,
+        })
+      }
       onFilterChange={(next) =>
         void navigate({
           to: '/specs/$specId/notes',

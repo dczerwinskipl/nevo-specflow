@@ -16,6 +16,11 @@ export interface AgentNoteFilter {
   readonly status?: AgentNoteStatus | 'all';
   readonly targetTaskId?: string;
   readonly scope?: 'specification';
+  /**
+   * Decision requests only (#328 S2): open ones in a phase (`awaiting-owner`,
+   * `awaiting-execution`), or every decision request in any status (`any`).
+   */
+  readonly decision?: 'awaiting-owner' | 'awaiting-execution' | 'any';
 }
 
 /** A list read: the matching notes, oldest first, and the counts of the whole Specification. */
@@ -51,12 +56,16 @@ function invalidFilter(): never {
   );
 }
 
-/** Whether an entry matches a filter (effective status and target). */
+/** Whether an entry matches a filter (effective status, target and decision phase). */
 export function matchesAgentNoteFilter(entry: AgentNoteEntry, filter: AgentNoteFilter): boolean {
   const status = filter.status ?? 'all';
+  const decision = entry.state.decision;
 
   return (
     (status === 'all' || entry.state.status === status) &&
+    (filter.decision === undefined ||
+      (decision !== undefined &&
+        (filter.decision === 'any' || decision.phase === filter.decision))) &&
     (filter.targetTaskId === undefined || entry.state.target.taskId === filter.targetTaskId) &&
     (filter.scope === undefined || entry.state.target.taskId === undefined)
   );
@@ -79,11 +88,21 @@ export function listAgentNotes(
   return dependencies.serialize(async () => {
     const entries = await readAgentNoteEntries(dependencies.store, specId);
     const counts = { open: 0, done: 0, rejected: 0 };
+    const decisions = { awaitingOwner: 0, awaitingExecution: 0 };
     for (const entry of entries) {
       counts[entry.state.status] += 1;
+      const phase = entry.state.decision?.phase;
+      if (phase === 'awaiting-owner') {
+        decisions.awaitingOwner += 1;
+      } else if (phase === 'awaiting-execution') {
+        decisions.awaitingExecution += 1;
+      }
     }
 
-    return { notes: entries.filter((entry) => matchesAgentNoteFilter(entry, filter)), counts };
+    return {
+      notes: entries.filter((entry) => matchesAgentNoteFilter(entry, filter)),
+      counts: { ...counts, decisions },
+    };
   });
 }
 

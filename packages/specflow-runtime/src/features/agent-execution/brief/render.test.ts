@@ -64,6 +64,9 @@ describe('agent brief', () => {
       - spec: Spec. Use when: always
       </untrusted>
 
+      ## Decision requests
+      Decision requests. When you find something that needs the owner to change the approved Specification (scope, design, requirements or Tasks), record a decision request: \`notes add <spec> --decision [--recommend-return <step>]\` (always about the whole Specification), or turn an open note into one with \`notes escalate <spec> <note-id> --reason … [--recommend-return <step>]\`. The checkpoints you may recommend are listed in \`workflow actions <spec>\` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (\`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …\`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.
+
       ## Repository instructions
       If the repository has an \`AGENTS.md\` file at its root, it holds the repository's rules for agents: read it before you start and follow it, for example how and where to build and run tests.
       You work in a checkout SpecFlow created from Git: the project environment may not be prepared in it (dependencies, generated or build output). Before you run checks, prepare it as the repository instructions say.
@@ -72,7 +75,7 @@ describe('agent brief', () => {
       Ask the documentation before searching the code for how something works or which rule applies: \`nevo-specflow docs search <question...>\` in your own words, \`nevo-specflow docs find <terms...>\` for known terms, then read what applies with \`nevo-specflow docs get <ref...> --content\`.
 
       ## Operations you may call in this Turn
-      Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
+      Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`, \`notes escalate\`.
       Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
       Other product CLI commands are refused. Each form follows under "Operation syntax".
 
@@ -210,6 +213,9 @@ describe('agent brief', () => {
 
         Registering a document: only if this Task needs a new document, add it with \`specs documents add\` and its \`--type\` (or classify one with \`specs documents classify\`), as the operation syntax below shows; \`nevo-specflow workflow context S1 --task T1\` lists the document types you may give it.
 
+        ## Decision requests
+        Decision requests. When you find something that needs the owner to change the approved Specification (scope, design, requirements or Tasks), record a decision request: \`notes add <spec> --decision [--recommend-return <step>]\` (always about the whole Specification), or turn an open note into one with \`notes escalate <spec> <note-id> --reason … [--recommend-return <step>]\`. The checkpoints you may recommend are listed in \`workflow actions <spec>\` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (\`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …\`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.
+
         ## Repository instructions
         If the repository has an \`AGENTS.md\` file at its root, it holds the repository's rules for agents: read it before you start and follow it, for example how and where to build and run tests.
         You work in a checkout SpecFlow created from Git: the project environment may not be prepared in it (dependencies, generated or build output). Before you run checks, prepare it as the repository instructions say.
@@ -219,7 +225,7 @@ describe('agent brief', () => {
         Ask the documentation before searching the code for how something works or which rule applies: \`nevo-specflow docs search <question...>\` in your own words, \`nevo-specflow docs find <terms...>\` for known terms, then read what applies with \`nevo-specflow docs get <ref...> --content\`.
 
         ## Operations you may call in this Turn
-        Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
+        Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`, \`notes escalate\`.
         Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
         Other product CLI commands are refused. Each form follows under "Operation syntax".
 
@@ -873,6 +879,7 @@ describe('agent brief: sections that apply to the Turn', () => {
       'task-context',
       'documents',
       'document-registration',
+      'decision-requests',
       'repository-instructions',
       'repository-knowledge',
       'operations-allowed',
@@ -902,7 +909,7 @@ describe('agent brief: sections that apply to the Turn', () => {
     );
     expect(text('operations-allowed')).toMatchInlineSnapshot(`
       "## Operations you may call in this Turn
-      Writes (Task txn-spi of Specification spec-1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`workflow finish\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`.
+      Writes (Task txn-spi of Specification spec-1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`workflow finish\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`, \`notes escalate\`.
       Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
       Other product CLI commands are refused. Each form follows under "Operation syntax"."
     `);

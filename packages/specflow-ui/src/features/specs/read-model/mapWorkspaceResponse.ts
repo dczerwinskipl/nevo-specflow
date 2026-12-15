@@ -35,6 +35,7 @@ export function mapAttentionItem(item: WorkspaceAttention): AttentionItem {
     ...(item.brokenTaskIds ? { brokenTaskIds: item.brokenTaskIds } : {}),
     ...(item.blocking ? { blocking: item.blocking } : {}),
     ...(item.blocks ? { blocks: item.blocks } : {}),
+    ...(item.notes ? { notes: item.notes } : {}),
   };
 }
 

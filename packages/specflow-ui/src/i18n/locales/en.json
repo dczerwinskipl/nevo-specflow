@@ -3644,10 +3644,12 @@
       "session": "Session:",
       "unknown": {
         "title": "Nothing can be saved in this checkout right now.",
-        "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in"
+        "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in",
+        "sessionTurn": "SpecFlow cannot tell whether a session’s agent turn is still running in this checkout. Check it in its session."
       },
       "working": {
-        "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on"
+        "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on",
+        "sessionTurn": "A session’s agent turn is running in this checkout. Until it ends, starting, finishing or returning a step here is refused; this page updates by itself when it ends."
       }
     },
     "attemptHistory": {
@@ -3849,6 +3851,8 @@
   "taskOverview": {
     "attention": {
       "action": {
+        "open-decision": "Decide",
+        "carry-out-decision": "Carry out in a session",
         "review-tasks": "Review tasks",
         "edit-context": "Edit context",
         "edit-dependencies": "Edit dependencies",
@@ -3873,6 +3877,9 @@
       "stuckTitle_few": "Resolve {{count}} blocking tasks",
       "stuckTitle_many": "Resolve {{count}} blocking tasks",
       "reason": {
+        "decisionRequired": "Waits for your decision",
+        "decisionRequiredMore": "Waits for your decision · {{count}} more",
+        "decisionUnexecuted": "No step carries out your decision",
         "holdsTasks": "It is on hold and holds up {{tasks}}: resume it, or cancel it.",
         "holdsFinish": "It is on hold and keeps {{step}} from finishing: resume it, or cancel it.",
         "holdsTasksAndFinish": "It is on hold, holds up {{tasks}} and keeps {{step}} from finishing: resume it, or cancel it.",
@@ -4409,6 +4416,118 @@
         "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so its notes cannot change. Retry that commit on the specification’s Overview, then try again."
       }
     },
+    "decision": {
+      "marker": "Decision request",
+      "rowSupporting": "Decision request · {{target}}",
+      "phase": {
+        "awaiting-owner": "Waits for your decision",
+        "awaiting-execution": "Not carried out yet",
+        "left-open": "Left open when abandoned"
+      },
+      "section": "Decision",
+      "toDecide": "To decide",
+      "recommended": "Recommended",
+      "returnTo": "Return to {{step}}",
+      "yourDecision": "Your decision",
+      "route": "Route",
+      "inPlace": "In place",
+      "returnedTo": "Returned to {{step}}, {{time}}",
+      "carriedOutBy": "Carried out by",
+      "executorStep": "The agent of {{step}}, or a specification session you start",
+      "noExecutor": {
+        "title": "No step carries out your decision",
+        "body": "No specification step runs before {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyEnd": "No specification step runs before the workflow ends, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now and none gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
+        "bodyPersonWorking": "A person works on {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step."
+      },
+      "busy": "Notes cannot change now: an agent turn is running in this specification’s checkout ({{work}}). Wait until it ends, or stop it.",
+      "busyUnknown": "Notes cannot change now: an agent turn is running in this specification’s checkout. Wait until it ends, or stop it.",
+      "openSession": "Open its session",
+      "conflict": {
+        "body": "Two different decisions were recorded in two places and later merged. Neither is carried out: decide again."
+      },
+      "carryOut": "Carry out in a session",
+      "decide": "Decide",
+      "changeDecision": "Change decision",
+      "askDecision": "Ask for my decision",
+      "superseded": "Replaced by a later decision",
+      "history": {
+        "escalated": "Asked for your decision",
+        "created": "Decision requested",
+        "recommended": "Recommended: return to {{step}}",
+        "decidedInPlace": "Decided: in place",
+        "decidedReturn": "Decided: return to {{step}}",
+        "conflicted": "Conflicting decision, not carried out"
+      },
+      "resolve": {
+        "title": "Resolve decision request",
+        "awaiting": "You decide and settle it yourself: say what was decided and done. No agent acts on it, and completion no longer waits for it.",
+        "decided": "Settle it yourself: say how your decision was carried out. No agent acts on it any more, and completion no longer waits for it."
+      },
+      "reject": {
+        "title": "Reject decision request",
+        "description": "No decision is needed. A decision you gave is cleared and no agent carries it out; completion no longer waits for it. You can reopen it later."
+      },
+      "escalate": {
+        "title": "Ask for my decision",
+        "description": "The note becomes a decision request about the whole specification. The specification cannot complete until it is settled.",
+        "reasonLabel": "What to decide",
+        "reasonHint": "Required. Agents see it with the note.",
+        "reasonRequired": "Say what is to be decided.",
+        "submit": "Ask for my decision"
+      },
+      "dialog": {
+        "title": "Decide",
+        "description": "The request stays open until your decision is carried out; until then the specification cannot complete.",
+        "changeDescription": "The agent that carries out the decision gets the new instruction in its next brief.",
+        "instruction": "Your instruction",
+        "instructionHint": "Required. The agent that carries out the decision gets it as written.",
+        "instructionRequired": "Enter your instruction.",
+        "routeLabel": "Where it is carried out",
+        "alreadyReturned": "Already done: returned to {{step}}, {{time}}.",
+        "inPlace": "In place",
+        "inPlaceStep": "The workflow stays where it is. The agent of {{step}} carries it out.",
+        "inPlaceNoStep": "No specification step runs before {{step}}: after deciding, carry it out in a session.",
+        "inPlaceNoStepEnd": "No specification step runs before the workflow ends: after deciding, carry it out in a session.",
+        "inPlaceAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now: after deciding, carry it out in a session.",
+        "inPlacePersonWorking": "A person works on {{step}}, so no agent does: after deciding, carry it out in a session.",
+        "inPlaceChange": "The workflow stays where it is; only the instruction changes.",
+        "returnTo": "Return to {{step}}",
+        "returnsCommon": "Returning keeps existing Task statuses. The next agent receives your instruction.",
+        "recommended": "Recommended",
+        "returnConfirmation": "Returns are not possible while the result of {{step}} waits for your confirmation. Confirm or reject it on the Overview first. In place can be decided now.",
+        "returnAgentAttempt": "Returns are not possible while the agent’s attempt of {{step}} is open. Take it over on the Overview first. In place can be decided now.",
+        "routeRequired": "Choose where it is carried out.",
+        "submit": "Decide",
+        "submitReturn": "Decide and return"
+      },
+      "newNote": {
+        "action": "New note",
+        "title": "New note",
+        "description": "Record an observation for the agents of this specification.",
+        "kindLabel": "Kind",
+        "titleLabel": "Title",
+        "titleRequired": "Enter a title.",
+        "bodyLabel": "Observation",
+        "bodyHint": "Markdown. Agents working on what it is about see it.",
+        "bodyRequired": "Describe the observation.",
+        "decisionLabel": "Needs my decision",
+        "decisionHint": "The specification cannot complete until it is settled.",
+        "targetForced": "A decision request is about the whole specification.",
+        "submit": "Add note"
+      },
+      "now": {
+        "more": "{{count}} more",
+        "openDecisions": "To finish with “{{result}}”, every decision request must be settled first. Open:",
+        "finishAfterDecisions": "“{{result}}” becomes available once every decision request is settled."
+      },
+      "session": {
+        "purpose": "This session carries out your decision on “{{title}}”: its first message is prepared in the composer, and you send it.",
+        "message": "Carry out the owner’s decision on decision request {{noteId}} (“{{title}}”), decision {{decisionId}}:\n\n{{instruction}}\n\nWhen it is done, resolve the note with `notes resolve {{specId}} {{noteId}} --as … --decision {{decisionId}} --reason …`.",
+        "messageRead": "Carry out the owner’s decision on decision request {{noteId}} (“{{title}}”). Read it with `notes read {{specId}} {{noteId}}`; when it is done, resolve the note naming the decision you carried out (`--decision`)."
+      }
+    },
     "preview": {
       "counts_one": "{{count}} open · {{total}} total",
       "counts_few": "{{count}} open · {{total}} total",
@@ -4417,6 +4536,9 @@
       "all": "All notes"
     },
     "done": {
+      "escalate": "The note is now a decision request.",
+      "decide": "Your decision is recorded.",
+      "add": "The note is added.",
       "resolve": "The note is resolved.",
       "reject": "The note is rejected.",
       "reopen": "The note is open again.",

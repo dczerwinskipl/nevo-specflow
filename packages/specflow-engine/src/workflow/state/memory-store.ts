@@ -143,6 +143,7 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
       files.set(foldPathKey(path), text);
     },
     read: (specId) => settled(() => snapshotOf(specId, readState(specId))),
+    // Every note, also with `only` (a superset is allowed: in memory nothing is saved by leaving out).
     readNotes: (specId) =>
       settled((): AgentNoteFiles => {
         const state = readState(specId);

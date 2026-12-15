@@ -28,7 +28,9 @@ import {
   type AgentNoteEntry,
   type AgentNoteResolution,
 } from '@nevo/specflow-contracts/documents';
+import { Link } from '@tanstack/react-router';
 import { isApiError } from '../../../api';
+import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { apiErrorCode, writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { refusalMessageKey, taskRefusalOf } from '../../tasks/authoring/refusal';
 import { focusInitial } from '../../tasks/execution/focusInitial';
@@ -181,9 +183,14 @@ function EndedBody({
   );
 }
 
-/** Why the change did not happen: a refusal in the dialog's words, else the failure's kind. */
-function ChangeFailure({ error }: { readonly error: Error }) {
+/**
+ * Why the change did not happen: a refusal in the dialog's words, else the failure's kind. A
+ * refusal because an agent Turn holds the checkout links its Session (#328 S2).
+ */
+export function ChangeFailure({ error }: { readonly error: Error }) {
   const { t } = useTranslation();
+  const collection = useApplicationCollection();
+  const busySession = taskRefusalOf(error).busySessionId;
   // A lost answer first: pressing again repeats the same change (replayed, never applied twice).
   const unconfirmed = writeOutcomeUnknown(error);
   const refusal = unconfirmed ? undefined : refusalKeyOf(error);
@@ -201,6 +208,16 @@ function ChangeFailure({ error }: { readonly error: Error }) {
         <Typography as="p" variant="body-sm">
           {t('agentNotes.dialog.failed.stateChangedHelp')}
         </Typography>
+      ) : null}
+      {busySession ? (
+        <Link
+          to="/sessions/$sessionId"
+          params={{ sessionId: busySession }}
+          search={{ collection }}
+          className="text-body-sm font-medium text-content-link underline-offset-2 hover:underline"
+        >
+          {t('agentNotes.decision.openSession')}
+        </Link>
       ) : null}
     </Alert>
   );
@@ -224,6 +241,21 @@ function ActionBody({
   readonly onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  // A decision request's Resolve (decided and done by the owner) and Reject (no decision needed, a
+  // decision given is cleared) say what they mean for it (#328 S2).
+  const decision = entry.state.decision;
+  const decisionText =
+    decision && (action === 'resolve' || action === 'reject')
+      ? {
+          title: t(`agentNotes.decision.${action}.title`),
+          description:
+            action === 'reject'
+              ? t('agentNotes.decision.reject.description')
+              : decision.current
+                ? t('agentNotes.decision.resolve.decided')
+                : t('agentNotes.decision.resolve.awaiting'),
+        }
+      : undefined;
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<AgentNoteResolution | ''>('');
@@ -304,11 +336,15 @@ function ActionBody({
   return (
     <>
       <DialogHeader>
-        <InitialFocusTitle>{t(`agentNotes.dialog.${action}.title`)}</InitialFocusTitle>
+        <InitialFocusTitle>
+          {decisionText?.title ?? t(`agentNotes.dialog.${action}.title`)}
+        </InitialFocusTitle>
         <DialogDescription>
-          {action === 'retarget'
-            ? t(`agentNotes.dialog.retarget.description.${entry.state.status}`)
-            : t(`agentNotes.dialog.${action}.description`)}
+          {decisionText
+            ? decisionText.description
+            : action === 'retarget'
+              ? t(`agentNotes.dialog.retarget.description.${entry.state.status}`)
+              : t(`agentNotes.dialog.${action}.description`)}
         </DialogDescription>
       </DialogHeader>
       <DialogBody>

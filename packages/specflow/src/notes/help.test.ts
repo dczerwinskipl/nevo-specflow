@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { AGENT_NOTES_HANDLING_INSTRUCTIONS } from '@nevo/specflow-contracts/documents';
+import {
+  AGENT_DECISION_REQUEST_INSTRUCTIONS,
+  AGENT_NOTES_HANDLING_INSTRUCTIONS,
+} from '@nevo/specflow-contracts/documents';
 
 import { createProgram } from '../program';
 
@@ -19,6 +22,7 @@ describe('notes --help', () => {
 
     expect(help).toContain('record it with "notes add", never as a document');
     expect(help).toContain(AGENT_NOTES_HANDLING_INSTRUCTIONS);
+    expect(help).toContain(AGENT_DECISION_REQUEST_INSTRUCTIONS);
     for (const form of [
       'nevo-specflow notes add <spec-id> --kind (issue | idea)',
       'nevo-specflow notes list <spec-id> [--status (open | done | rejected | all)]',
@@ -27,6 +31,7 @@ describe('notes --help', () => {
       'nevo-specflow notes reject <spec-id> <note-id>',
       'nevo-specflow notes reopen <spec-id> <note-id>',
       'nevo-specflow notes edit <spec-id> <note-id>',
+      'nevo-specflow notes escalate <spec-id> <note-id>',
     ]) {
       expect(help).toContain(form);
     }

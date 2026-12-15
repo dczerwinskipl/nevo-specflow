@@ -175,6 +175,8 @@ export const PinPreviewSchema = Type.Object({
  * Reject in this checkout (on the held attempt's own subject the projection's `heldSuspension`
  * names it; elsewhere the start's `unavailable` wait has reason `held-suspension`); no new attempt
  * starts there until the owner decided.
+ * `interrupted` (Continue only): the owner interrupted the attempt (ADR 0036); no Turn of it runs
+ * again, and the next attempt of the step continues the work.
  */
 export const AGENT_UNAVAILABLE_REASONS = [
   'not-an-executor',
@@ -194,6 +196,7 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'attempt-commit-pending',
   'attempt-commit-failed',
   'held-suspension',
+  'interrupted',
 ] as const;
 export type AgentUnavailableReason = (typeof AGENT_UNAVAILABLE_REASONS)[number];
 
@@ -312,11 +315,12 @@ export type CheckoutHold = Static<typeof CheckoutHoldSchema>;
 /**
  * The ended agent attempt whose work an unavailable agent option's uncommitted paths are, when its
  * journal says so: every path named is in the dirty set recorded when its last Turn settled. It was
- * `stopped` (its Turn ended without a result and it is still open) or `taken-over` by the owner.
+ * `stopped` (its Turn ended without a result and it is still open), `taken-over` by the owner, or
+ * `interrupted` by the owner with its work not committed (its commit failed or waits).
  * `subject` names what it worked on and `sessionId` its Session.
  */
 export const AgentWorkLeftBySchema = Type.Object({
-  ended: literals(['stopped', 'taken-over'] as const),
+  ended: literals(['stopped', 'taken-over', 'interrupted'] as const),
   subject: Type.Object({
     specId: SpecIdSchema,
     taskId: Type.Optional(TaskIdSchema),
@@ -496,6 +500,11 @@ export const AgentAttemptWorkSchema = Type.Object({
         by: Type.Optional(literals(['owner', 'definition'] as const)),
       }),
     ),
+    /**
+     * The owner interrupted the attempt (ADR 0036): its commit is work in progress, unfinished and
+     * not verified; `work: commit` when it holds the agent's work (absent: only SpecFlow's records).
+     */
+    interrupted: Type.Optional(Type.Object({ work: Type.Optional(Type.Literal('commit')) })),
   }),
   changes: Type.Optional(AgentAttemptChangesSchema),
 });
@@ -534,6 +543,49 @@ export const AgentTurnEndSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AgentTurnEnd = Static<typeof AgentTurnEndSchema>;
+
+/**
+ * Why the owner cannot interrupt an agent attempt now (ADR 0036), with what to do:
+ *
+ * - `agent-working`: its Turn runs or is stopping (stop it and wait);
+ * - `outcome-unknown`: SpecFlow cannot tell whether its process still runs (Check outcome);
+ * - `write-in-progress`: a document write of its last Turn is still open (wait);
+ * - `held-suspension`: its suspension waits for the owner, or its Confirm is being applied (decide);
+ * - `proposal-pending`: its proposed result waits for its finalize (wait);
+ * - `return-requested`: a return of it waits to apply (it applies);
+ * - `attempt-commit-pending`, `attempt-commit-failed`: an attempt commit of the Specification waits
+ *   (Retry commit);
+ * - `checkout-busy`: another agent or a Session Turn holds the checkout (wait);
+ * - `facts-unreadable`: SpecFlow cannot read what holds the checkout or what the attempt wrote (try
+ *   again).
+ */
+export const AGENT_INTERRUPT_UNAVAILABLE_REASONS = [
+  'agent-working',
+  'outcome-unknown',
+  'write-in-progress',
+  'held-suspension',
+  'proposal-pending',
+  'return-requested',
+  'attempt-commit-pending',
+  'attempt-commit-failed',
+  'checkout-busy',
+  'facts-unreadable',
+] as const;
+export type AgentInterruptUnavailableReason = (typeof AGENT_INTERRUPT_UNAVAILABLE_REASONS)[number];
+
+export const AgentInterruptOptionSchema = Type.Union([
+  Type.Object({
+    kind: Type.Literal('available'),
+    work: literals(['none', 'commit'] as const),
+    count: Type.Integer({ minimum: 0 }),
+    digest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+  }),
+  Type.Object({
+    kind: Type.Literal('unavailable'),
+    reason: literals(AGENT_INTERRUPT_UNAVAILABLE_REASONS),
+  }),
+]);
+export type AgentInterruptOption = Static<typeof AgentInterruptOptionSchema>;
 
 export const AgentAttemptViewSchema = Type.Object({
   attemptId: Type.String(),
@@ -601,15 +653,29 @@ export const AgentAttemptViewSchema = Type.Object({
   /**
    * Whether Take over (F17) is possible now: only once the agent's process is proven ended
    * (`agent-working`: its Turn runs or is stopping; `outcome-unknown`: SpecFlow cannot tell whether
-   * it still runs; `return-requested`: the owner's return waits to apply).
+   * it still runs; `return-requested`: the owner's return waits to apply; `interrupting`: the
+   * owner's interrupt of the attempt has started, ADR 0036).
    */
   takeOver: Type.Union([
     Type.Object({ kind: Type.Literal('available') }),
     Type.Object({
       kind: Type.Literal('unavailable'),
-      reason: literals(['agent-working', 'outcome-unknown', 'return-requested'] as const),
+      reason: literals([
+        'agent-working',
+        'outcome-unknown',
+        'return-requested',
+        'interrupting',
+      ] as const),
     }),
   ]),
+  /**
+   * Whether the owner can interrupt the attempt now (ADR 0036: Switch agent), Git-free: `work`
+   * `commit` when it left work its interrupt commits as work in progress (`count` paths), `none`
+   * when it left nothing of its own; `digest` is what the interrupt names (`interruptsDigest`).
+   * Whether the checkout still matches is told by `GET .../agent-execution/interrupt/check` and
+   * judged by the interrupt itself.
+   */
+  interrupt: AgentInterruptOptionSchema,
   /** What the attempt left so far; nothing is rolled back (D19). */
   work: AgentAttemptWorkSchema,
 });
@@ -1119,6 +1185,11 @@ export const WorkflowPositionSchema = Type.Union([
       takenOverFrom: Type.Optional(Type.Object({ attempt: Type.Integer({ minimum: 1 }) })),
       /** The agent's attempt started by the owner handing their attempt to it (Hand to agent). */
       handedOverFrom: Type.Optional(Type.Object({ attempt: Type.Integer({ minimum: 1 }) })),
+      /**
+       * The attempt continues the step's previous attempt, which the owner interrupted (ADR 0036):
+       * derived from the run's records (the record just before it).
+       */
+      continuesFrom: Type.Optional(Type.Object({ attempt: Type.Integer({ minimum: 1 }) })),
     }),
     /**
      * What finishes the step, for everyone whoever runs the attempt: each result with where it
@@ -1625,6 +1696,34 @@ export const FirstStepNotStartedSchema = Type.Object(
 );
 export type FirstStepNotStarted = Static<typeof FirstStepNotStartedSchema>;
 
+/**
+ * The agent attempt the owner interrupted (ADR 0036), while the run rests ready at its step and the
+ * next attempt of that step would continue it: who worked on it, when it was interrupted and where
+ * the commit of its work stands (`none`: Git off; `pending`, `committed` with its `sha` and how many
+ * of its `files` are the agent's, or `failed` with its `code`: Retry commit). `by: owner`: the owner
+ * committed its work during recovery after its own commit failed (ADR 0029, never automatic).
+ */
+export const InterruptedAttemptSchema = Type.Object(
+  {
+    attemptId: Type.String(),
+    step: StepIdSchema,
+    attempt: Type.Integer({ minimum: 1 }),
+    provider: Type.String(),
+    model: Type.Optional(Type.String()),
+    at: Type.String(),
+    work: literals(['none', 'commit'] as const),
+    commit: Type.Object({
+      state: literals(['none', 'pending', 'committed', 'failed'] as const),
+      sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),
+      files: Type.Optional(Type.Integer({ minimum: 0 })),
+      code: Type.Optional(Type.String()),
+      by: Type.Optional(Type.Literal('owner')),
+    }),
+  },
+  { additionalProperties: false },
+);
+export type InterruptedAttempt = Static<typeof InterruptedAttemptSchema>;
+
 export const WorkflowActionProjectionSchema = Type.Object(
   {
     subject: WorkflowSubjectSchema,
@@ -1681,6 +1780,11 @@ export const WorkflowActionProjectionSchema = Type.Object(
      * ({@link HeldSuspensionSchema}); while it is held no attempt starts in the checkout.
      */
     heldSuspension: Type.Optional(HeldSuspensionSchema),
+    /**
+     * The subject's run rests ready at a step whose last attempt the owner interrupted (ADR 0036):
+     * the next attempt of that step continues it ({@link InterruptedAttemptSchema}).
+     */
+    interrupted: Type.Optional(InterruptedAttemptSchema),
     /**
      * For a Specification whose run has not started: Create was asked to start its first step with
      * an agent and that start was refused ({@link FirstStepNotStartedSchema}). Run with agent is the

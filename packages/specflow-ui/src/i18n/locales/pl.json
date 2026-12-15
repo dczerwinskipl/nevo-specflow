@@ -2972,7 +2972,7 @@
           "working": "Agent pracuje",
           "waiting-for-owner": "Czeka na Twoją odpowiedź",
           "awaiting-confirmation": "Gotowe do Twojego potwierdzenia",
-          "interrupted": "Przerwane, wymaga Twojej decyzji",
+          "stopped": "Zatrzymane, wymaga Twojej decyzji",
           "stopping": "Zatrzymywanie agenta",
           "outcome-unknown": "Wynik pracy agenta jest nieznany",
           "owner-working": "Pracujesz nad tym"
@@ -2981,7 +2981,7 @@
         "time": {
           "working": "{{duration}}",
           "waiting-for-owner": "pytanie {{ago}}",
-          "interrupted": "zatrzymane {{ago}}",
+          "stopped": "zatrzymane {{ago}}",
           "stopping": "{{duration}}",
           "outcome-unknown": "rozpoczęte {{ago}}",
           "owner-working": "rozpoczęte {{ago}}"
@@ -3708,7 +3708,8 @@
         "completed": "Ukończone",
         "awaitingConfirmation": "Czeka na Twoje potwierdzenie",
         "rejected": "Wynik odrzucony",
-        "commitFailed": "Ukończone, ale bez commita"
+        "commitFailed": "Ukończone, ale bez commita",
+        "interrupted": "Przerwane przez Ciebie"
       },
       "ownerNote": "Twoja wskazówka dla agenta: {{note}}",
       "ownerNoteQueued": "Twoja wskazówka dla agenta (w kolejce): {{note}}",
@@ -3732,7 +3733,8 @@
         "rejected": "Wynik odrzucony",
         "suspension-held": "Zaproponowano wstrzymanie",
         "suspension-confirmed": "Wstrzymanie potwierdzone – zapisano pracę w toku",
-        "suspension-rejected": "Wstrzymanie odrzucone – próba trwa dalej"
+        "suspension-rejected": "Wstrzymanie odrzucone – próba trwa dalej",
+        "interrupted": "Przerwane przez Ciebie"
       },
       "changes": {
         "tasks_one": "{{count}} zadanie",
@@ -4277,7 +4279,8 @@
       "outside_one": "{{count}} zmieniony poza SpecFlow",
       "outside_few": "{{count}} zmienione poza SpecFlow",
       "outside_many": "{{count}} zmienionych poza SpecFlow",
-      "outside_other": "{{count}} zmienionego poza SpecFlow"
+      "outside_other": "{{count}} zmienionego poza SpecFlow",
+      "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego."
     },
     "commit": {
       "title": "Zapisz zmiany w commicie",
@@ -4615,6 +4618,129 @@
     },
     "task": {
       "title": "Notatki"
+    },
+    "interrupted": {
+      "rowUnverified": "{{status}} · niezweryfikowana",
+      "rowUnsecured": "Praca niezabezpieczona",
+      "committed": "Rozwiązana przez przerwaną próbę; jej poprawka to niedokończona praca w toku ({{sha}}), niezweryfikowana.",
+      "committedNoSha": "Rozwiązana przez przerwaną próbę; jej poprawka to niedokończona praca w toku, niezweryfikowana.",
+      "owner": "Rozwiązana przez przerwaną próbę; jej pracę zatwierdziłeś podczas odzyskiwania ({{sha}}), niezweryfikowana.",
+      "ownerNoSha": "Rozwiązana przez przerwaną próbę; jej pracę zatwierdziłeś podczas odzyskiwania, niezweryfikowana.",
+      "none": "Rozwiązana przez przerwaną próbę, która nie zostawiła pracy; nic nie potwierdza tego rozwiązania.",
+      "pending": "Rozwiązana przez przerwaną próbę, której praca nie jest zabezpieczona: jej commit wciąż trwa.",
+      "failed": "Rozwiązana przez przerwaną próbę, której praca nie jest zabezpieczona: jej commit się nie powiódł."
+    }
+  },
+  "switchAgent": {
+    "action": "Zmień agenta…",
+    "limitHint": {
+      "usage": "Limit użycia",
+      "rate": "Limit częstotliwości",
+      "budget": "Limit budżetu",
+      "unspecified": "Limit dostawcy"
+    },
+    "limitHintAt": "{{limit}} · {{time}}",
+    "unavailable": {
+      "agent-working": "Czeka: najpierw zatrzymaj agenta.",
+      "outcome-unknown": "Czeka: najpierw sprawdź wynik.",
+      "write-in-progress": "Czeka: ostatni zapis agenta jeszcze trwa.",
+      "held-suspension": "Czeka: najpierw potwierdź albo odrzuć wstrzymanie.",
+      "proposal-pending": "Czeka: wynik agenta jest właśnie stosowany.",
+      "return-requested": "Niedostępne: powrót zostanie zastosowany, gdy agent się zatrzyma.",
+      "attempt-commit-pending": "Czeka: trwa commit pracy innej próby.",
+      "attempt-commit-failed": "Czeka: najpierw ponów nieudany commit.",
+      "checkout-busy": "Czeka: w tym checkoucie pracuje inny agent.",
+      "facts-unreadable": "Czeka: SpecFlow nie może teraz odczytać pracy tej próby."
+    },
+    "dialog": {
+      "title": "Zmień agenta · {{step}} · Próba {{attempt}} → Próba {{next}}",
+      "description": "{{agent}} · {{cause}}",
+      "descriptionNoCause": "{{agent}}",
+      "reading": "Odczytywanie pracy próby {{attempt}}…",
+      "readFailedTitle": "SpecFlow nie odczytał pracy próby {{attempt}}.",
+      "readFailedBody": "Nic nie zostało zmienione. Sprawdź ponownie, aby odczytać ją jeszcze raz.",
+      "unavailableTitle": "Nie można teraz zmienić agenta próby {{attempt}}.",
+      "consequenceWork_one": "Commit {{count}} zmienionego pliku.",
+      "consequenceWork_few": "Commit {{count}} zmienionych plików.",
+      "consequenceWork_many": "Commit {{count}} zmienionych plików.",
+      "consequenceWork_other": "Commit {{count}} zmienionego pliku.",
+      "consequenceWorkBody": "Niedokończone, niezweryfikowane. Pierwotne autorstwo zachowane: autorem pozostaje {{agent}}.",
+      "consequenceNone": "Próba {{attempt}} nie zostawiła zmienionych plików.",
+      "consequenceNoneBody": "Nie ma czego commitować: próba {{next}} zaczyna od obecnego stanu gałęzi.",
+      "agentHeading": "Agent dla próby {{next}}",
+      "preselectedOther": "Wybrano wstępnie: {{agent}}. {{reason}} Twój wybór dotyczy tylko tej próby.",
+      "preselectedSame": "Wybrano wstępnie: {{agent}} z ustawień roli, w nowej sesji. Twój wybór dotyczy tylko tej próby.",
+      "newSession": "Działa w nowej sesji. Dostaje podsumowanie próby {{attempt}}: dlaczego się zatrzymała, jej commit i rozwiązane przez nią uwagi.",
+      "newSessionNone": "Działa w nowej sesji. Dostaje podsumowanie próby {{attempt}}: dlaczego się zatrzymała.",
+      "detailsSummary": "Szczegóły: {{parts}}",
+      "detailsFiles_one": "{{count}} plik",
+      "detailsFiles_few": "{{count}} pliki",
+      "detailsFiles_many": "{{count}} plików",
+      "detailsFiles_other": "{{count}} pliku",
+      "detailsNotes_one": "{{count}} rozwiązana uwaga",
+      "detailsNotes_few": "{{count}} rozwiązane uwagi",
+      "detailsNotes_many": "{{count}} rozwiązanych uwag",
+      "detailsNotes_other": "{{count}} rozwiązanej uwagi",
+      "filesHeading": "Pliki commitowane jako praca w toku",
+      "filesMore_one": "i jeszcze {{count}} plik",
+      "filesMore_few": "i jeszcze {{count}} pliki",
+      "filesMore_many": "i jeszcze {{count}} plików",
+      "filesMore_other": "i jeszcze {{count}} pliku",
+      "notesHeading": "Uwagi rozwiązane przez tę próbę",
+      "notesBody": "Pozostają rozwiązane, z oznaczeniem „rozwiązane przez przerwaną próbę”: poprawki to niezweryfikowana praca w toku.",
+      "submit": "Przełącz na {{agent}}",
+      "submitNoAgent": "Zmień agenta",
+      "commitWithoutStarting": "Commit bez uruchamiania",
+      "endWithoutStarting": "Zakończ próbę {{attempt}} bez uruchamiania",
+      "successorBlocked": "Następny agent nie może teraz wystartować (przyczyna poniżej). Nadal możesz teraz zakończyć próbę {{attempt}}: żaden agent nie wystartuje, a krok będzie czekał gotowy do kontynuacji.",
+      "progressLabel": "Zmiana agenta",
+      "progress": {
+        "securing": "Kończenie próby {{attempt}} i commit jej pracy w toku",
+        "securingNone": "Kończenie próby {{attempt}}",
+        "starting": "Uruchamianie: {{agent}} w nowej sesji"
+      },
+      "cancelLocked": "Anulowanie czeka, aż próba {{attempt}} się zakończy: commit jej pracy zostanie dokończony. Jeśli następny agent potem nie wystartuje, praca pozostaje zacommitowana, a krok czeka gotowy do kontynuacji.",
+      "workChangedTitle": "Części plików próby {{attempt}} nie można zacommitować jako jej pracy.",
+      "workChangedBody": "SpecFlow commituje tylko pracę, którą może przypisać próbie {{attempt}}: te pliki zmieniły się po jej zatrzymaniu albo są wymieszane z inną zmianą. Cofnij te zmiany i sprawdź ponownie albo przejmij krok.",
+      "attemptChangedTitle": "Próba {{attempt}} zmieniła się od otwarcia tego okna.",
+      "attemptChangedBody": "Nic nie zostało zacommitowane. Sprawdź ponownie, aby odczytać ją jeszcze raz.",
+      "startFailedCommitted": "Próba {{attempt}} zakończyła się, a jej praca jest zacommitowana, ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
+      "startFailedNone": "Próba {{attempt}} zakończyła się, ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
+      "close": "Zamknij",
+      "successorGatesLead": "Nowy agent nie wystartuje:",
+      "commitFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, ale commit jej pracy w toku się nie udał ({{code}}): praca nie jest zabezpieczona, więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów commit” albo „Commit jako właściciel…” w kroku.",
+      "commitPendingAfterInterrupt": "Próba {{attempt}} zakończyła się; SpecFlow wciąż robi commit jej pracy w toku. Żaden agent nie wystartuje, dopóki commit się nie skończy: krok pokaże, kiedy to nastąpi."
+    },
+    "ready": {
+      "title": "Przerwano próbę {{attempt}} ({{agent}}); zakończyła się bez wyniku.",
+      "committed_one": "Jej praca w toku jest zacommitowana jako <code>{{sha}}</code> ({{count}} plik): niedokończona, niezweryfikowana.",
+      "committed_few": "Jej praca w toku jest zacommitowana jako <code>{{sha}}</code> ({{count}} pliki): niedokończona, niezweryfikowana.",
+      "committed_many": "Jej praca w toku jest zacommitowana jako <code>{{sha}}</code> ({{count}} plików): niedokończona, niezweryfikowana.",
+      "committed_other": "Jej praca w toku jest zacommitowana jako <code>{{sha}}</code> ({{count}} pliku): niedokończona, niezweryfikowana.",
+      "committedNoCount": "Jej praca w toku jest zacommitowana jako <code>{{sha}}</code>: niedokończona, niezweryfikowana.",
+      "committedByOwner": "Zacommitowałeś jej pracę samodzielnie jako <code>{{sha}}</code>, po nieudanym commicie próby: niedokończona, niezweryfikowana.",
+      "none": "Nie zostawiła pracy do commitu.",
+      "pending": "SpecFlow robi commit jej pracy w toku.",
+      "next": "„Uruchom agenta” kontynuuje krok w nowej sesji.",
+      "commitFailed": "Commit jej pracy w toku się nie udał (<code>{{code}}</code>). Jej pliki pozostają bez commitu i żaden agent nie wystartuje w tym checkoucie, dopóki nie zostaną zacommitowane.",
+      "runWaits": "„Uruchom agenta” czeka na commit pracy próby {{attempt}}: „Ponów commit” wykona go ponownie po usunięciu przyczyny; „Commit jako właściciel…” to commit plików przez Ciebie, wyjątek ratunkowy.",
+      "retryCommit": "Ponów commit",
+      "commitAsOwner": "Commit jako właściciel…"
+    },
+    "history": {
+      "continues": "Kontynuuje próbę {{attempt}}",
+      "continuedBy": "Kontynuowana w próbie {{attempt}}",
+      "workCommitted": "Praca w toku zacommitowana: niedokończona, niezweryfikowana",
+      "workByOwner": "Pracę zacommitowałeś Ty po nieudanym commicie próby",
+      "noWork": "Brak pracy do commitu",
+      "undelivered_one": "{{count}} Twoja wiadomość nie dotarła do agenta",
+      "undelivered_few": "{{count}} Twoje wiadomości nie dotarły do agenta",
+      "undelivered_many": "{{count}} Twoich wiadomości nie dotarło do agenta",
+      "undelivered_other": "{{count}} Twojej wiadomości nie dotarło do agenta",
+      "interrupted": "Przerwane przez Ciebie"
+    },
+    "repository": {
+      "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
     }
   }
 }

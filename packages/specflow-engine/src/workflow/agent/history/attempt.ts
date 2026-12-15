@@ -44,6 +44,8 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   'suspension-confirmed',
   /** The owner rejected the held suspension; the same attempt continues. */
   'suspension-rejected',
+  /** The owner interrupted the attempt (ADR 0036): it ended without a result. */
+  'interrupted',
 ] as const;
 
 /**
@@ -79,7 +81,26 @@ export interface AgentAttemptHistory {
   readonly model?: string;
   readonly sessionId: string;
   readonly turns: number;
-  readonly ended: 'active' | 'finished' | 'returned' | 'taken-over' | 'abandoned';
+  readonly ended: 'active' | 'finished' | 'returned' | 'taken-over' | 'abandoned' | 'interrupted';
+  /**
+   * The step's attempt this one continues: the record just before it, an attempt of the same step the
+   * owner interrupted (ADR 0036), derived from the run's records.
+   */
+  readonly continues?: {
+    readonly attemptId?: string;
+    readonly step: string;
+    readonly attempt: number;
+  };
+  /**
+   * The owner's interrupt of the attempt (ADR 0036): when, whether it committed the agent's work, and
+   * the texts of the owner messages not confirmed as read then.
+   */
+  readonly interruption?: {
+    readonly state: 'interrupting' | 'interrupted';
+    readonly at: string;
+    readonly work: 'none' | 'commit';
+    readonly undelivered: readonly string[];
+  };
   /** The owner's attempt that took it over. */
   readonly takenOverBy?: { readonly attempt: number };
   /** The owner's attempt that handed the step to the agent (Hand to agent), when one did. */
@@ -147,7 +168,7 @@ export async function readAgentAttemptHistory(
   const found = new Map<string, AgentAttemptHistory>();
   const ledgers = new Map<string, Promise<readonly LedgerEntry[]>>();
   const specifications = new Map<string, Promise<AttemptSpecification | undefined>>();
-  for (const record of input.attempts) {
+  for (const [index, record] of input.attempts.entries()) {
     const binding = agentAttemptBindingOf(record as AttemptRecord<WorkflowActor>);
     const journal = binding ? await sources.journal(binding.attemptId) : undefined;
     if (!binding || !journal) {
@@ -175,17 +196,43 @@ export async function readAgentAttemptHistory(
       (previous.actor as WorkflowActor | undefined)?.class === 'human'
         ? previous.attempt
         : undefined;
+    const continued = continuesOf(input.attempts, index);
     found.set(
       keyOf(record),
       agentAttemptHistoryOf(record, journal, await ledger, {
         ...input,
         ...(handedOverFrom !== undefined ? { handedOverFrom } : {}),
+        ...(continued ? { continues: continued } : {}),
         ...(specification ? { specification: await specification } : {}),
       }),
     );
   }
 
   return found;
+}
+
+/**
+ * The interrupted attempt the record at `index` continues (ADR 0036): the record just before it, when
+ * that is an attempt of the same step that ended `interrupted`. A Return or another step between them
+ * breaks the link (that handoff supersedes it). Pure.
+ */
+export function continuesOf(
+  attempts: readonly AttemptRecord[],
+  index: number,
+): AgentAttemptHistory['continues'] {
+  const record = attempts[index];
+  const previous = index > 0 ? attempts[index - 1] : undefined;
+  if (!record || previous?.step !== record.step || previous.outcome?.kind !== 'interrupted') {
+    return undefined;
+  }
+
+  const attemptId = agentAttemptBindingOf(previous as AttemptRecord<WorkflowActor>)?.attemptId;
+
+  return {
+    ...(attemptId !== undefined ? { attemptId } : {}),
+    step: previous.step,
+    attempt: previous.attempt,
+  };
 }
 
 /** The history of one agent attempt from its run record, its journal and the ledger. Pure. */
@@ -196,9 +243,12 @@ export function agentAttemptHistoryOf(
   input: WorkInput & {
     /** The owner's attempt that handed the step to this one (Hand to agent). */
     readonly handedOverFrom?: number;
+    /** The interrupted attempt this one continues. */
+    readonly continues?: AgentAttemptHistory['continues'];
   },
 ): AgentAttemptHistory {
   const outcome = record.outcome;
+  const interruption = journal.interruption;
   const ended: AgentAttemptHistory['ended'] =
     outcome === undefined ? 'active' : outcome.kind === 'transition' ? 'finished' : outcome.kind;
   const { proposal, returnRequest, takeOver } = journal;
@@ -214,6 +264,19 @@ export function agentAttemptHistoryOf(
     ...(takeOver ? { takenOverBy: { attempt: takeOver.attempt } } : {}),
     ...(input.handedOverFrom !== undefined
       ? { handedOverFrom: { attempt: input.handedOverFrom } }
+      : {}),
+    ...(input.continues ? { continues: input.continues } : {}),
+    ...(interruption
+      ? {
+          interruption: {
+            state: interruption.state,
+            at: interruption.decision.at,
+            work: interruption.work,
+            undelivered: (journal.ownerMessages ?? [])
+              .filter((message) => interruption.undelivered.includes(message.messageId))
+              .map((message) => message.text),
+          },
+        }
       : {}),
     ...(returnRequest
       ? {
@@ -303,7 +366,9 @@ function eventsOf(
     }
   });
 
-  const delivery = isAttemptResolved(journal) ? 'not-delivered' : 'queued';
+  // An interrupted attempt takes no more Turns: what it was not given is never delivered.
+  const delivery =
+    isAttemptResolved(journal) || journal.interruption !== undefined ? 'not-delivered' : 'queued';
   for (const message of pendingAgentOwnerMessages(journal)) {
     events.push({ kind: 'owner-message', at: message.sentAt, note: message.text, delivery });
   }
@@ -481,6 +546,15 @@ function workOf(
             : {}),
           ...(madeBy?.by === 'owner' ? { by: 'owner' as const } : {}),
           ...(commit.suspended ? { suspended: { ...commit.suspended } } : {}),
+          ...(commit.interrupted
+            ? {
+                interrupted: {
+                  ...(commit.interrupted.work !== undefined
+                    ? { work: commit.interrupted.work }
+                    : {}),
+                },
+              }
+            : {}),
         }
       : { state: 'none' },
     ...(changes ? { changes } : {}),

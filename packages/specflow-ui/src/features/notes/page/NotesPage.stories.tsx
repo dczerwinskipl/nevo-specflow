@@ -58,7 +58,48 @@ interface NotesStoryArgs {
   readonly commitFailed?: boolean;
   /** The commit state of a change's document operation. */
   readonly operationCommit?: 'failed' | 'pending';
+  /** Implementation attempt 2 of T-02, which resolved "Expired codes", ended interrupted (ADR 0036). */
+  readonly interrupted?: 'committed' | 'failed';
 }
+
+/** The workflow history of T-02 with its attempt 2 interrupted, its work's commit as given. */
+const interruptedHistory = (commit: 'committed' | 'failed') => () =>
+  ({
+    subject: { kind: 'task', specId: 'sso', taskId: 'T-02' },
+    items: [
+      {
+        kind: 'attempt',
+        sequence: 2,
+        step: 'implementation',
+        stepTitle: 'Implementation',
+        attempt: 2,
+        startedAt: '2026-12-09T13:00:00Z',
+        endedAt: '2026-12-09T15:00:00Z',
+        agent: {
+          attemptId: 'a1b2c3d4-0000-4000-8000-000000000002',
+          provider: 'claude',
+          sessionId: 'session-2',
+          turns: 3,
+          ended: 'interrupted',
+          events: [],
+          work: {
+            documents: [],
+            mixed: [],
+            tasks: [],
+            declared: [],
+            commit:
+              commit === 'committed'
+                ? {
+                    state: 'committed',
+                    sha: '3f9a1c7e'.padEnd(40, '0'),
+                    interrupted: { work: 'commit' },
+                  }
+                : { state: 'failed', code: 'COMMIT_BLOCKED' },
+          },
+        },
+      },
+    ],
+  }) as never;
 
 const failedCommit = [
   {
@@ -78,6 +119,7 @@ function NotesStory({
   refuseChange,
   commitFailed,
   operationCommit,
+  interrupted,
 }: NotesStoryArgs) {
   const api = useMemo(
     () =>
@@ -95,7 +137,20 @@ function NotesStory({
     [notes, loadError, refuseChange, commitFailed, operationCommit],
   );
 
-  return <ControlCenterApp scenario={scenario} path={path} locale={locale} notes={api} />;
+  const history = useMemo(
+    () => (interrupted ? interruptedHistory(interrupted) : undefined),
+    [interrupted],
+  );
+
+  return (
+    <ControlCenterApp
+      scenario={scenario}
+      path={path}
+      locale={locale}
+      notes={api}
+      {...(history ? { history } : {})}
+    />
+  );
 }
 
 const notesPath = (noteId?: string, status?: string) =>
@@ -138,6 +193,51 @@ const openDialog = async (canvasElement: HTMLElement, action: string) => {
 
 /** Open filter with a note selected (desktop: the list and the note side by side). */
 export const Default: Story = {};
+
+/**
+ * A note resolved by an attempt the owner then interrupted (Switch agent…, ADR 0036): its row and
+ * its details never say Done alone, and the details say what backs the resolution.
+ */
+export const ResolvedByInterruptedAttempt: Story = {
+  args: {
+    notes: 'closed',
+    interrupted: 'committed',
+    path: notesPath(implementedNote.note.id, 'all'),
+  },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, implementedNote.note.title);
+    const details = canvasElement.querySelector<HTMLElement>(
+      `[data-note-details="${implementedNote.note.id}"]`,
+    )!;
+    await expect(
+      await within(details).findByText(
+        /its fix is unfinished work in progress \(3f9a1c7\)/,
+        {},
+        wait,
+      ),
+    ).toBeVisible();
+    const row = canvasElement.querySelector<HTMLElement>(
+      `[data-agent-note="${implementedNote.note.id}"]`,
+    )!;
+    await expect(row).toHaveTextContent('Done · not verified');
+  },
+};
+
+/** The same note while the interrupted attempt's commit failed: its work is not secured. */
+export const ResolvedByInterruptedUnsecured: Story = {
+  args: { notes: 'closed', interrupted: 'failed', path: notesPath(implementedNote.note.id, 'all') },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, implementedNote.note.title);
+    const row = canvasElement.querySelector<HTMLElement>(
+      `[data-agent-note="${implementedNote.note.id}"]`,
+    )!;
+    await waitFor(() => expect(row).toHaveTextContent('Work not secured'), wait);
+    await expect(row).not.toHaveTextContent(/Done/);
+    await expect(
+      within(canvasElement).getByText(/whose work is not secured: its commit failed/),
+    ).toBeVisible();
+  },
+};
 
 export const OpenSelected: Story = {
   tags: ['contract'],

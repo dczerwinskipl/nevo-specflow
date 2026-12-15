@@ -359,6 +359,19 @@ describe('the Session of a step whose agent stopped', () => {
     await waitFor(() => expect(pushed).toEqual(['/sessions/s-other?collection=current']));
   });
 
+  it('opens Switch agent… from the notice’s ⋯ over the Session, interrupting the shown attempt', async () => {
+    renderNotice(attempt('stopped'));
+
+    const resume = await screen.findByRole('button', { name: 'Resume agent' });
+    const trigger = resume.parentElement!.querySelector<HTMLElement>('button[aria-label]')!;
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch agent…' }));
+
+    expect(
+      await screen.findByRole('dialog', { name: /^Switch agent · .* Attempt 2 → Attempt 3$/ }),
+    ).toBeTruthy();
+  });
+
   it('offers Retry start when the agent never got its Turn', async () => {
     renderNotice(attempt('session-missing'));
 

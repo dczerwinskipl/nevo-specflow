@@ -10,6 +10,7 @@ import {
   type AgentAttemptJournal,
   type AgentOwnerMessage,
 } from '../journal/model';
+import { assertNotInterrupted } from '../interruption/lock-out';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -54,6 +55,8 @@ function openJournal(
   if (isAttemptResolved(journal)) {
     closedAttempt();
   }
+
+  assertNotInterrupted(journal);
 
   return journal;
 }

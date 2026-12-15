@@ -27,6 +27,7 @@ import {
 } from '../../overview/controlCenter.stories-support';
 import { agentOptions } from '../agent/agentStart.stories-support';
 import { limitStop } from '../agent/agentAttempt.stories-support';
+import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 import { SPEC } from '../projections.stories-support';
 
 /*
@@ -87,7 +88,7 @@ const work = (
   needsOwner:
     state === 'waiting-for-owner' ||
     state === 'awaiting-confirmation' ||
-    state === 'interrupted' ||
+    state === 'stopped' ||
     state === 'outcome-unknown',
   actor: {
     provider: 'claude',
@@ -127,7 +128,7 @@ const W = {
     work('T-03', 'Sign-in button and provider redirect', STEP.implement, 'waiting-for-owner', 3),
   returnTo: () =>
     work('T-04', 'Return users to where they were', STEP.review, 'awaiting-confirmation', 18),
-  audit: () => work('T-05', 'Audit log of sign-in events', STEP.implement, 'interrupted', 52, 2),
+  audit: () => work('T-05', 'Audit log of sign-in events', STEP.implement, 'stopped', 52, 2),
   refresh: () => work('T-07', 'Rate-limit session refresh', STEP.implement, 'working', 14),
   unknown: () =>
     work('T-10', 'Remember the last tenant per browser', STEP.implement, 'outcome-unknown', 40),
@@ -577,10 +578,25 @@ export const SCENARIOS = {
     works: () => [
       { ...W.audit(), stop: limitStop() },
       {
-        ...work('T-06', 'Session timeout warning', STEP.implement, 'interrupted', 20),
+        ...work('T-06', 'Session timeout warning', STEP.implement, 'stopped', 20),
         stop: { cause: 'owner-stopped' as const },
       },
       W.token(),
+    ],
+  },
+  // Switch agent… (owner round 4): two Tasks stopped at Claude's usage limit, still exhausted by
+  // the limits reading, and one the owner stopped (Resume agent leads it).
+  stoppedSwitch: {
+    works: () => [
+      { ...W.audit(), stop: limitStop() },
+      {
+        ...work('T-06', 'Session timeout warning', STEP.implement, 'stopped', 20),
+        stop: limitStop(),
+      },
+      {
+        ...work('T-07', 'Remember me on trusted devices', STEP.implement, 'stopped', 35),
+        stop: { cause: 'owner-stopped' as const },
+      },
     ],
   },
   long: {
@@ -1105,7 +1121,7 @@ async function composedWorkspaceOf(scenario: Scenario): Promise<SpecificationWor
             reason: 'SpecFlow cannot tell whether the agent is still working.',
           },
         ];
-      case 'interrupted':
+      case 'stopped':
         return [
           {
             ...common,
@@ -1398,6 +1414,9 @@ export function SpecificationNowScreen({
         },
         agent: agentOptions['model-not-offered'],
       }),
+      ...(scenario === 'stoppedSwitch'
+        ? { providerLimits: () => Promise.resolve(providerLimitsScenario('claudeAtLimit')) }
+        : {}),
     };
   }, [scenario]);
 

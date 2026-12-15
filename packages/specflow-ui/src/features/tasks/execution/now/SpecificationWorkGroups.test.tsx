@@ -16,6 +16,8 @@ const commands = vi.hoisted(() => ({
   stop: vi.fn(),
   checkOutcome: vi.fn(),
   openAgent: vi.fn(),
+  openSwitch: vi.fn(),
+  resumeBlocked: new Map<string, string>(),
   starting: new Set<string>(),
   failures: new Map<string, unknown>(),
 }));
@@ -25,6 +27,8 @@ vi.mock('./useTaskRowCommands', () => ({
     stop: { mutate: commands.stop, isPending: false },
     checkOutcome: { mutate: commands.checkOutcome, isPending: false },
     openAgent: { mutate: commands.openAgent, isPending: false },
+    openSwitch: { mutate: commands.openSwitch, isPending: false },
+    resumeBlockedOf: (work: { readonly taskId: string }) => commands.resumeBlocked.get(work.taskId),
     starting: (taskId: string) => commands.starting.has(taskId),
     failureOf: (taskId: string) => commands.failures.get(taskId),
     dialogs: null,
@@ -53,12 +57,9 @@ const work = (
   step: { id: 'implement', title: 'Implement' },
   attempt: 1,
   state,
-  needsOwner: [
-    'waiting-for-owner',
-    'awaiting-confirmation',
-    'interrupted',
-    'outcome-unknown',
-  ].includes(state),
+  needsOwner: ['waiting-for-owner', 'awaiting-confirmation', 'stopped', 'outcome-unknown'].includes(
+    state,
+  ),
   actor:
     state === 'owner-working'
       ? { actorId: 'user:local' }
@@ -156,7 +157,7 @@ describe('SpecificationWorkGroups', () => {
       activeWorks: [
         work('T-1', 'waiting-for-owner'),
         work('T-2', 'awaiting-confirmation'),
-        work('T-3', 'interrupted'),
+        work('T-3', 'stopped'),
         work('T-4', 'working'),
         work('T-5', 'stopping'),
         work('T-6', 'owner-working'),
@@ -170,7 +171,8 @@ describe('SpecificationWorkGroups', () => {
     // Stop agent is the row's ⋯ operation (owner, 2026-12-11).
     expect(names('T-1')).toEqual(['Answer the question', 'More for Task T-1']);
     expect(names('T-2')).toEqual(['Review result']);
-    expect(names('T-3')).toEqual(['Resume agent', 'Take over…']);
+    // A stopped row: one button; Switch agent… and Take over… in its ⋯ (owner, round 4).
+    expect(names('T-3')).toEqual(['Resume agent', 'More for Task T-3']);
     expect(names('T-4')).toEqual(['Open session', 'More for Task T-4']);
     expect(names('T-5')).toEqual(['Open session']);
     expect(names('T-6')).toEqual(['Finish Implement…']);
@@ -293,16 +295,46 @@ describe('SpecificationWorkGroups', () => {
   it('opens the Task at its NOW for Resume agent, Take over… and Finish', () => {
     const onOpenTask = vi.fn();
     renderGroups({
-      activeWorks: [work('T-3', 'interrupted'), work('T-6', 'owner-working')],
+      activeWorks: [work('T-3', 'stopped'), work('T-6', 'owner-working')],
       onOpenTask,
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Take over…' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More for Task T-3' }), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Take over…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Finish Implement…' }));
 
     expect(onOpenTask.mock.calls).toEqual([
       ['T-3', 'now'],
       ['T-6', 'now'],
     ]);
+  });
+
+  // Owner round 4: while the provider limit that stopped it is still exhausted, Switch agent…
+  // leads; Resume agent waits in the ⋯ with the limit, and Switch agent… opens its dialog here.
+  it('leads a stopped row with Switch agent… while its limit is still exhausted', () => {
+    commands.resumeBlocked.set('T-3', 'Usage limit · 14:20');
+    try {
+      renderGroups({ activeWorks: [work('T-3', 'stopped')] });
+      const row = screen.getByRole('link', { name: /Task T-3/ }).closest('li')!;
+      expect(
+        within(row)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['Switch agent…', '']);
+      fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
+      expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-3', providerBlocked: true });
+      fireEvent.pointerDown(within(row).getByRole('button', { name: 'More for Task T-3' }), {
+        button: 0,
+        pointerType: 'mouse',
+      });
+      const resume = screen.getByRole('menuitem', { name: /Resume agent/ });
+      expect(resume.getAttribute('aria-disabled')).toBe('true');
+      expect(resume.textContent).toContain('Usage limit · 14:20');
+    } finally {
+      commands.resumeBlocked.clear();
+    }
   });
 
   // T3 review M5: a step only a person may do offers the Task's manual start, never the agent.

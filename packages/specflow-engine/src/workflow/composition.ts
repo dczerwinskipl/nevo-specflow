@@ -301,8 +301,17 @@ export function engineExecutionStore(
     (specId) => closeInProgress(engine, specId),
   );
 
+  const holds =
+    attributedExecution === undefined
+      ? engineHolds(engine)
+      : {
+          // The attributed Turn's own attempt is never held by its own wait (`specificationWaitOf`).
+          attemptCommit: (specId: string) =>
+            specificationAttemptCommitWait(engine, specId, attributedExecution),
+        };
+
   return guardExecutionClaims(
-    owned === undefined ? guardAttemptCommits(store, engineHolds(engine)) : store,
+    owned === undefined ? guardAttemptCommits(store, holds) : store,
     executionClaimAdmission(engine, owned),
   );
 }

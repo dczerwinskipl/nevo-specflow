@@ -20,6 +20,10 @@ import {
   returnDuringAgentAttempt,
   startAgentAttempt,
   takeOverAgentAttempt,
+  checkAgentInterrupt,
+  interruptAgentAttempt,
+  interruptedAttemptOf,
+  interruptOptionOf,
   WorkflowError,
   type ActionProjection,
   type AgentActor,
@@ -33,6 +37,12 @@ import {
   type ReturnToStepInput,
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
+  type AgentInterruptCheck,
+  type AgentInterruptCheckInput,
+  type AgentInterruptOption,
+  type InterruptAgentAttemptInput,
+  type InterruptAgentAttemptResult,
+  type InterruptedAttempt,
   type ExpectedPosition,
   type SessionSelection,
   type SpecFlowEngine,
@@ -41,7 +51,13 @@ import {
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
 
-import { composeAgentBrief, renderBriefSections, type BriefSection } from '../brief/render';
+import {
+  composeAgentBrief,
+  renderBriefSections,
+  type BriefSection,
+  type InterruptedTurnEnding,
+} from '../brief/render';
+import { turnEndOf, type TurnEndingRecord } from './turn-end';
 import { checkoutHoldOf } from './checkout-hold';
 import { workLeftBy } from './left-by';
 import type { AgentRuntimeFacts } from './availability';
@@ -153,6 +169,14 @@ export interface AgentStepEngine {
   returnStep(input: ReturnToStepInput): Promise<OwnerReturnResult>;
   /** Take over (F17): the agent attempt ends `taken-over`, the owner's attempt starts. */
   takeOver(input: TakeOverAgentAttemptInput): Promise<TakeOverAgentAttemptResult>;
+  /** The owner's interrupt (ADR 0036): the attempt ends `interrupted`, its work is committed. */
+  interrupt(input: InterruptAgentAttemptInput): Promise<InterruptAgentAttemptResult>;
+  /** Whether the interrupt can run now, the checkout read, and how the next attempt is judged. */
+  interruptCheck(input: AgentInterruptCheckInput): Promise<AgentInterruptCheck>;
+  /** Whether the attempt can be interrupted now, Git-free (`AgentAttemptView.interrupt`). */
+  interruptOption(journal: AgentAttemptJournal): Promise<AgentInterruptOption>;
+  /** The attempt the owner interrupted, while the run rests ready at its step. */
+  interruptedAttempt(subject: WorkflowSubject): Promise<InterruptedAttempt | undefined>;
   /**
    * The brief of a bound Turn whose dispatch is completed later (a retry): rendered from the context
    * now, refused (`WORKFLOW_STATE_CONFLICT`) unless it is the context the Turn was bound with.
@@ -201,15 +225,20 @@ async function renderedBrief(
   attemptId: string,
   context: StepContext,
   agentInstructions: string | undefined,
+  turnEnding?: TurnEndingReader,
 ): Promise<AgentBrief> {
   const scope = (await agentAttemptScope(attempts, attemptId))?.scope;
   if (!scope) {
     throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The agent attempt has no journal.');
   }
 
+  const interruptedTurn = turnEnding
+    ? await interruptedTurnEnding(attempts, context, turnEnding)
+    : undefined;
   const sections = composeAgentBrief({
     context,
     scope,
+    ...(interruptedTurn ? { interruptedTurn } : {}),
     ...(agentInstructions !== undefined ? { repositoryInstructions: agentInstructions } : {}),
   });
 
@@ -263,6 +292,41 @@ export async function renderCurrentAgentBrief(
   });
 }
 
+/** How a Session recorded one of its Turns (`SessionCoordinator.turnEnding`); `undefined`: no store. */
+export type TurnEndingReader = (
+  sessionId: string,
+  turnId: string,
+) => Promise<{ readonly session: boolean; readonly ending?: TurnEndingRecord } | undefined>;
+
+/**
+ * Why the last Turn of the attempt this one continues (`context.interrupted`, the latest) ended,
+ * from its Session's structured record (`turnEndOf`, as the projection's `turn.end`): `undefined`
+ * when there is none or its Session recorded no outcome.
+ */
+export async function interruptedTurnEnding(
+  attempts: AgentAttemptDependencies,
+  context: StepContext,
+  turnEnding: TurnEndingReader,
+): Promise<InterruptedTurnEnding | undefined> {
+  const attemptId = context.interrupted?.attempts[0]?.agentAttemptId;
+  const journal = attemptId !== undefined ? await attempts.journal.read(attemptId) : undefined;
+  const turn = journal?.turns.at(-1);
+  const sessionId = journal?.actor.details.sessionId;
+  if (!journal || !turn || sessionId === undefined) {
+    return undefined;
+  }
+
+  const ending = (await turnEnding(sessionId, turn.turnId))?.ending;
+  if (!ending) {
+    return undefined;
+  }
+
+  // Only a proposal of that last Turn itself explains its end; an earlier Turn's refused one does not.
+  const end = turnEndOf(ending, journal.proposal?.invocationId === turn.invocationId);
+
+  return end ? { end } : {};
+}
+
 /** The production port over an opened Engine. */
 export function createAgentStepEngine(dependencies: {
   readonly engine: SpecFlowEngine;
@@ -270,6 +334,8 @@ export function createAgentStepEngine(dependencies: {
   readonly openAttempts: () => Promise<AgentAttemptDependencies>;
   /** The repository's instructions for agents the project names (the brief points to them). */
   readonly agentInstructions?: string;
+  /** The Sessions' record of a Turn's end, for the brief of a continuation (ADR 0036). */
+  readonly turnEnding?: TurnEndingReader;
 }): AgentStepEngine {
   const { engine } = dependencies;
 
@@ -297,7 +363,13 @@ export function createAgentStepEngine(dependencies: {
     attemptId: string,
     context: StepContext,
   ): Promise<AgentBrief> =>
-    renderedBrief(attempts, attemptId, context, dependencies.agentInstructions);
+    renderedBrief(
+      attempts,
+      attemptId,
+      context,
+      dependencies.agentInstructions,
+      dependencies.turnEnding,
+    );
 
   /** Every unsettled execution claim of the project (a page holds more than any limit allows). */
   async function unsettled() {
@@ -495,6 +567,12 @@ export function createAgentStepEngine(dependencies: {
       return binding ? attempts.journal.read(binding.attemptId) : undefined;
     },
     takeOver: async (input) => takeOverAgentAttempt(await dependencies.openAttempts(), input),
+    interrupt: async (input) => interruptAgentAttempt(await dependencies.openAttempts(), input),
+    interruptCheck: async (input) => checkAgentInterrupt(await dependencies.openAttempts(), input),
+    interruptOption: async (journal) =>
+      interruptOptionOf(await dependencies.openAttempts(), journal),
+    interruptedAttempt: async (subject) =>
+      interruptedAttemptOf(await dependencies.openAttempts(), subject),
     async brief(subject, attemptId, invocationId) {
       const attempts = await dependencies.openAttempts();
 

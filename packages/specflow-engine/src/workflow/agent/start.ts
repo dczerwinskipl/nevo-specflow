@@ -20,7 +20,12 @@ import {
   type WorkflowRun,
   type WorkflowSubject,
 } from '../state/model';
-import { chosenCandidate, sessionChoices, type SessionSelection } from '../continuation/sessions';
+import {
+  chosenCandidate,
+  continuesInterrupted,
+  sessionChoices,
+  type SessionSelection,
+} from '../continuation/sessions';
 import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
@@ -159,6 +164,10 @@ function assertSessionAllowed(
 
   if (selection.sessionId !== sessionId) {
     refuse('The agent of the attempt works in another Session than the one chosen.');
+  }
+
+  if (continuesInterrupted(before.run, step.id)) {
+    refuse('A continuation of an interrupted attempt starts in a new Session.');
   }
 
   const archetype = catalogue.archetype(step.annotations.archetype ?? '');

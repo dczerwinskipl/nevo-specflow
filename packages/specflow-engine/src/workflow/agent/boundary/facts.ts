@@ -164,7 +164,13 @@ export async function attributionFactsOf(
     root,
     unclean.map((entry) => entry.path),
   );
-  const statuses = new Map(unclean.map((entry) => [entry.path, entry.status]));
+  // A path Git lists twice (`git rm --cached f`: `D  f` and `?? f`) has no single status: it is left
+  // without one, which every reader takes as unknown (an interrupt as a diverged index, fail closed).
+  const statuses = new Map<string, string | undefined>();
+  for (const entry of unclean) {
+    statuses.set(entry.path, statuses.has(entry.path) ? undefined : entry.status);
+  }
+
   const registries = registryReader(root);
   const paths: DirtyPathFact[] = [];
   for (const entry of dirty.paths) {
@@ -191,7 +197,7 @@ export async function attributionFactsOf(
       sha256: entry.sha256,
       ...(entry.oversize ? { oversize: true as const } : {}),
       added: isAdded,
-      ...(statuses.has(entry.path) ? { status: statuses.get(entry.path)! } : {}),
+      ...(statuses.get(entry.path) !== undefined ? { status: statuses.get(entry.path)! } : {}),
       area,
       ...(engine !== undefined ? { engine } : {}),
     });

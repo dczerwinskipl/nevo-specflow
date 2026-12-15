@@ -7,7 +7,7 @@ scope: specflow
 areas: [workflow, runtime]
 read_when:
   - changing how an agent attempt starts, proposes, finalizes or commits (Run with agent)
-  - implementing owner Confirm, Reject, Stop, Return or Take over of an agent attempt
+  - implementing owner Confirm, Reject, Stop, Return, Take over or Interrupt of an agent attempt
   - reviewing attempt attribution, the attempt journal or the workflow history
 summary: >-
   Engine side of agent step execution: attempt binding and journal, the finish proposal, attribution
@@ -141,7 +141,9 @@ Specification's document queue drains first. The agent notes its Turns recorded
 commit takes them, with the note changes (resolutions) of
 [ADR 0032](../decisions/0032-agent-note-lifecycle.md), so an `implemented` resolution lands in the
 same commit as its fix; a note or note change left by an attempt that ended without its commit
-never blocks the next start, whose commit takes it without the agent's code.
+never blocks the next start, whose commit takes it without the agent's code. A note decision recorded by an
+attempt the owner interrupted is marked `interrupted` (its work is unfinished, unverified work in
+progress), like a suspended one.
 
 - Subject `spec(<task id | specification>): <step title> (attempt n) by agent in <slug>` (a shorter
   form is taken whole when it does not fit), a body naming the agent's provider and model by the
@@ -307,6 +309,67 @@ owner}`), which runs after the section. `recoverAgentAttempts` completes a `conf
   `awaiting-confirmation` attention item for the active attempt. The history adds the events
   `suspension-held`, `suspension-confirmed`, `suspension-rejected` and `commit.suspended`.
 
+### Interrupt
+
+The owner ends an open agent attempt without a result, so that the step's next attempt (any agent
+the step allows, in a new Session) continues its work
+([ADR 0036](../decisions/0036-interrupted-agent-attempt.md)). `interruptAgentAttempt`
+(`agent/interruption/`, HTTP `POST .../agent-execution/interrupt`, CLI `workflow interrupt`):
+
+- **Core.** The command `interrupt` ends the active attempt with outcome `interrupted` and the run
+  rests `ready` at the same step (continuation `owner-action`); the handoff passes through. A wait
+  step is refused. Replay accepts an `interrupted` record as the last one.
+- **Refusals**, in order, in the control-lock section: an actor other than the owner
+  (`WORKFLOW_EXECUTOR_NOT_ALLOWED`; the broker refuses `workflow interrupt`); not the active agent
+  attempt (`WORKFLOW_ATTEMPT_MISMATCH`); another attempt commit waits
+  (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`); the last Turn's claim admitted, dispatched or unknown, or a
+  Turn write still open (`WORKFLOW_SPECIFICATION_BUSY`: `agent-turn`, `agent-turn-unknown`,
+  `write-in-progress`); another writer of the checkout; a held or confirming suspension
+  (`WORKFLOW_SUSPENSION_HELD`); a pending proposal or a requested return
+  (`WORKFLOW_POSITION_INVALID`); facts that cannot be read in full (`WORKFLOW_STATE_CORRUPT`); a
+  digest other than the one shown (`WORKFLOW_CONFIRMATION_CHANGED`); work that cannot be attributed
+  to the attempt (`WORKFLOW_INTERRUPT_WORK_CHANGED`, `details.attribution.paths`: a ledger entry
+  shared with another author, a dirty path new or changed since the last Turn's dirty set, an
+  oversize file, an unregistered or hand-edited SpecFlow file, a nested repository, or a partially
+  staged file, whose Git status has both an index and a worktree change); `work` that does not fit
+  (`WORKFLOW_INPUT_INVALID`).
+- **The work** (`interruption/work.ts`, Git-free): the ledger paths only its Turns wrote (the attempt
+  commit's selection), split into SpecFlow's records and documents, and the files of the last dirty
+  set no ledger entry holds, with their recorded hashes. `work: commit` when there are documents or
+  files, else `none`. `interruptsDigest` covers the attempt, its last Turn, when the dirty set was
+  recorded, those files and hashes, the ledger paths and the proposal state; the projection and
+  `workflow actions` show it, a new Turn changes it.
+- **Phases.** The journal records `interruption` `interrupting` (the decision, the judged work, the
+  last Turn's invocation id, the owner messages not confirmed as read); from then on
+  `attemptCommitHolds` holds its paths as `attempt-commit-pending`, and Continue
+  (`admitAgentTurn`), Take over, Return and owner messages refuse `WORKFLOW_ATTEMPT_INTERRUPTED`.
+  The run change is written through `attributedStore` of the last Turn (the write guard exempts the
+  attempt's own wait), then `interrupted` with the attempt commit pending, labelled
+  `interrupted: {work?: commit, by: owner}` (`Nevo-Outcome: interrupted`, `Nevo-Work: commit`;
+  subject "work in progress, interrupted"). The commit runs after the section; with no claim of the
+  last Turn (a Turn that never started) it runs as for a settled one.
+- **Idempotency and recovery.** The same request id completes an `interrupting` journal (the run
+  change unless written, then `interrupted`) or replays an interrupted one; another request is
+  `WORKFLOW_ATTEMPT_MISMATCH`. `recoverAgentAttempts` completes an `interrupting` journal and runs a
+  pending commit (`recoverInterruption`), each only after checking that the last Turn is the one the
+  interrupt was judged with (else `WORKFLOW_STATE_CORRUPT`, nothing committed). A failed commit is
+  an ordinary `attempt-commit-failed` wait: Retry commit; the owner's own commit (ADR 0029) is the
+  recovery exception and is recorded as `by: owner`.
+- **The next attempt.** An ordinary start judged by every rule. While the run's last record is an
+  interrupted attempt of the step, `sessionChoices` offers no Session to reuse (`preferred: fresh`)
+  and a start naming one is refused `WORKFLOW_EXECUTOR_NOT_ALLOWED`. Its link to the interrupted
+  attempt is the record just before it (`continuesOf`); its prior work carries `interrupted` (at
+  most `INTERRUPTED_CHAIN_MAX` = 3 interrupted attempts of the step just before it, newest first,
+  and their total; same-step attempts the owner took over or whose result the owner rejected are
+  passed over, a Return, another step or any other same-step attempt ends the chain), and every
+  finished `PriorAttempt` carries `interruptedBefore`, so Review's handoff names the
+  work-in-progress commits too, also after the owner took over and finished the step.
+- **Reads.** `interruptOptionOf` (Git-free availability for the attempt view),
+  `checkAgentInterrupt` (with the checkout read, and `successor`: the next attempt's agent option,
+  readiness and entry gates judged on the run with the interrupt applied in memory),
+  `interruptedAttemptOf` (the interrupted attempt while the run rests ready at its step) and
+  `agentInterruptFactsOf` (`workflow actions`).
+
 ### Stop, Return and Take over
 
 - **Stop** is the Runtime's cancel of the Turn; nothing changes in the run. Once the process is
@@ -351,7 +414,8 @@ handOver: true }` (Runtime: `POST .../workflow/agent-execution`; `GET .../agent-
 subject's run, newest first (at most 200), and for an agent attempt its provider, Session, Turns,
 how it ended, the proposal and return request, its step events (`started` or `handed-over`, `turn-started`,
 `turn-ended`, `proposal-refused`, `return-requested`, `returned`, `finished`, `committed`,
-`commit-failed`, `taken-over`, `abandoned`, `awaiting-confirmation`, `confirmed`, `rejected`) and
+`commit-failed`, `taken-over`, `abandoned`, `interrupted`, `awaiting-confirmation`, `confirmed`,
+`rejected`) and
 the work it left (`readAgentAttemptWork`: uncommitted SpecFlow files only it wrote and those mixed
 with another author, its Task drafts, its declared paths, the last dirty set, and the commit state).
 An attempt whose result was held for confirmation carries the owner's decision once made
@@ -359,4 +423,7 @@ An attempt whose result was held for confirmation carries the owner's decision o
 record. What a committed attempt changed comes only from the paths its commit recorded; a commit without
 recorded paths lists none (the dirty set holds every uncommitted path of the checkout, so it is
 never taken for the commit), and the read never asks Git.
+An interrupted attempt carries `ended: interrupted`, `interruption` (when, its `work`, and the texts
+of the owner messages it never read, shown `not-delivered`) and `commit.interrupted`; the attempt
+after it carries `continues`.
 Partial work is never rolled back by the product.

@@ -449,6 +449,51 @@ export const WithNote: Story = {
   },
 };
 
+/**
+ * An item that cannot run now keeps its place and says why on a short second line
+ * (`description`), readable while disabled; groups are split by separators, not every item.
+ */
+function DisabledReasonExample() {
+  return (
+    <div className="flex min-h-80 items-start justify-center bg-canvas p-8">
+      <Menu modal={false}>
+        <MenuTrigger asChild>
+          <Button variant="secondary">Attempt actions</Button>
+        </MenuTrigger>
+        <MenuContent align="end" aria-label="Attempt actions">
+          <MenuItem disabled leadingIcon="circle-play" description="Usage limit · 14:20">
+            Resume agent
+          </MenuItem>
+          <MenuItem leadingIcon="users">Take over…</MenuItem>
+          <MenuSeparator />
+          <MenuItem leadingIcon="chat">Open session</MenuItem>
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}
+
+export const DisabledWithReason: Story = {
+  tags: ['contract', '!autodocs'],
+  render: () => <DisabledReasonExample />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Attempt actions' }));
+    const found = await waitFor(
+      () =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((candidate) =>
+          candidate.textContent?.includes('Resume agent'),
+        ),
+      'The disabled item renders.',
+    );
+    assert(found !== undefined, 'The disabled item renders.');
+    const item: HTMLElement = found;
+    assert(item.getAttribute('aria-disabled') === 'true', 'The item is disabled.');
+    assert(item.textContent?.includes('Usage limit · 14:20') === true, 'Its reason is shown.');
+    assert(getComputedStyle(item).opacity === '1', 'A described item does not fade its reason.');
+    await userEvent.keyboard('{Escape}');
+  },
+};
+
 export const MenuLabelTruncatesByContract: Story = {
   tags: ['contract', '!autodocs'],
   render: () => (

@@ -163,6 +163,14 @@ export function attemptOutcome(
         tone: 'neutral',
         toned: false,
       };
+    case 'interrupted':
+      // The owner interrupted it (ADR 0036): it ended without a result, the next attempt continues it.
+      return {
+        label: t('switchAgent.history.interrupted'),
+        icon: 'circle-pause',
+        tone: 'neutral',
+        toned: false,
+      };
     case 'abandoned':
       return {
         label: t('workflowExecution.attemptHistory.outcome.abandoned'),
@@ -409,6 +417,62 @@ function OwnerNotes({ item }: { readonly item: AgentHistoryItem }) {
 }
 
 /**
+ * An interrupt in the history (ADR 0036): on the interrupted attempt, what became of its work (work
+ * in progress committed, unfinished and not verified, or none) and the owner messages that had not
+ * reached the agent, and which attempt continued it; on the continuing attempt, which one it
+ * continues.
+ */
+function InterruptLines({
+  item,
+  items,
+}: {
+  readonly item: AgentHistoryItem;
+  readonly items: readonly HistoryItem[];
+}) {
+  const { t } = useTranslation();
+  const { agent } = item;
+  const continuedBy = items.find(
+    (candidate) =>
+      candidate.kind === 'attempt' &&
+      candidate.step === item.step &&
+      'agent' in candidate &&
+      candidate.agent?.continues?.attempt === item.attempt,
+  );
+  const interruption = agent.interruption;
+  const lines = [
+    ...(agent.continues
+      ? [t('switchAgent.history.continues', { attempt: agent.continues.attempt })]
+      : []),
+    ...(interruption?.state === 'interrupted'
+      ? [
+          interruption.work === 'none'
+            ? t('switchAgent.history.noWork')
+            : agent.work.commit.by === 'owner'
+              ? t('switchAgent.history.workByOwner')
+              : t('switchAgent.history.workCommitted'),
+        ]
+      : []),
+    ...(interruption && interruption.undelivered.length > 0
+      ? [t('switchAgent.history.undelivered', { count: interruption.undelivered.length })]
+      : []),
+    ...(continuedBy?.kind === 'attempt'
+      ? [t('switchAgent.history.continuedBy', { attempt: continuedBy.attempt })]
+      : []),
+  ];
+  if (lines.length === 0) {
+    return null;
+  }
+
+  return (
+    <ul className="grid gap-0.5 text-body-sm text-content-secondary" data-attempt-interrupt="">
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * What the agent achieved in one attempt, for the workflow history of a Task or a Specification
  * (workflow-execution.md, "Activity history"): how it ended when the entry's own lines do not say
  * it (`showOutcome`), the exceptions worth knowing, who worked on it with Open session, what it
@@ -475,6 +539,7 @@ export function AgentAttemptHistory({
         </Typography>
       ) : null}
       <ExceptionalEvents item={item} />
+      <InterruptLines item={item} items={items} />
       <OwnerNotes item={item} />
       <AgentIdentityLine item={item} specId={subject.specId} />
       {item.confirmation ? (

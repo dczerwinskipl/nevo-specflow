@@ -95,6 +95,8 @@ function renderNow(
       retryAttemptCommit: vi.fn(never),
       confirmResult: vi.fn(never),
       takeOverAgentExecution: vi.fn(never),
+      checkAgentInterrupt: vi.fn(never),
+      interruptAgentExecution: vi.fn(never),
       history: vi.fn(() =>
         Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
       ),
@@ -182,6 +184,15 @@ function rowMenu(container: HTMLElement) {
   return screen.queryAllByRole('menuitem').map((item) => item.textContent);
 }
 
+/** Take over… from the row's `⋯` (owner, 2026-12-15 round 4). */
+async function openTakeOver() {
+  const trigger = document.querySelector(
+    '[data-now-executor] [data-now-row-commands] button[aria-label]',
+  )!;
+  fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Take over…' }));
+}
+
 /** The agent-work row's state, as the Specification's NOW names it. */
 const rowState = (container: HTMLElement) =>
   container.querySelector('[data-now-executor]')?.getAttribute('data-now-executor');
@@ -263,7 +274,9 @@ describe('an agent that stopped', () => {
     const { container, opened } = renderNow('stopped', { startAgentExecution: start });
 
     expect(screen.getByText('The agent stopped without proposing a result.')).toBeTruthy();
-    expect(actions(container)).toEqual(['Resume agent', 'Take over']);
+    // One button (owner, 2026-12-15 round 4): Switch agent… and Take over… are the row's `⋯`.
+    expect(actions(container)).toEqual(['Resume agent']);
+    expect(rowMenu(container)).toEqual(['Switch agent…', 'Take over…', 'Open session']);
     fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
     // The dialog asks for an optional note; Continue has the focus, so no note is one more press.
     const dialog = await screen.findByRole('dialog');
@@ -366,22 +379,20 @@ describe('an agent that stopped', () => {
     expect(alert.textContent).toContain('Give it a type or delete it');
   });
 
-  it('shows before the click that Continue is refused, and why', () => {
+  it('shows before the click that Continue is refused, and why, and leads with Switch agent…', () => {
     const start = vi.fn(never);
-    renderNow('continue-refused', { startAgentExecution: start });
+    const { container } = renderNow('continue-refused', { startAgentExecution: start });
 
     expect(screen.getByRole('alert').textContent).toContain(
       'The agent cannot resume: 2 files changed since it stopped.',
     );
     expect(screen.getByText('docs/notes.md')).toBeTruthy();
-    // One explanation: the refusal replaces "stopped without proposing a result"; Check again is inside it.
+    // One explanation: the refusal replaces "stopped without proposing a result".
     expect(screen.queryByText('The agent stopped without proposing a result.')).toBeNull();
-    expect(
-      within(screen.getByRole('alert')).getByRole('button', { name: 'Check again' }),
-    ).toBeTruthy();
-    const button = screen.getByRole('button', { name: 'Resume agent' });
-    expect(button.hasAttribute('disabled')).toBe(true);
-    fireEvent.click(button);
+    // Resuming is refused, so Switch agent… leads; Check again is the row's `⋯` (round 4).
+    expect(actions(container)).toEqual(['Switch agent…']);
+    expect(rowMenu(container)).toEqual(['Check again', 'Take over…', 'Open session']);
+    expect(screen.queryByRole('button', { name: 'Resume agent' })).toBeNull();
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -416,11 +427,14 @@ describe('an agent that stopped', () => {
     expect(screen.queryByText(/Refresh the page to see why/)).toBeNull();
     // A refused Continue opens nothing: the reason stays in the Now block.
     expect(opened).toEqual([]);
-    // The shown refusal holds Continue until Check again reads the step anew.
-    expect(screen.getByRole('button', { name: 'Resume agent' }).hasAttribute('disabled')).toBe(
-      true,
-    );
-    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Check again' }));
+    // The shown refusal holds Resume agent (Switch agent… leads) until Check again reads anew.
+    expect(screen.queryByRole('button', { name: 'Resume agent' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Switch agent…' })).toBeTruthy();
+    const trigger = document.querySelector(
+      '[data-now-executor] [data-now-row-commands] button[aria-label]',
+    )!;
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Check again' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Resume agent' }).hasAttribute('disabled')).toBe(
         false,
@@ -480,15 +494,14 @@ describe('an agent that stopped', () => {
   });
 
   it('says the Session is gone when it is', () => {
-    renderNow('session-gone');
+    const { container } = renderNow('session-gone');
 
     expect(screen.getByRole('alert').textContent).toContain('its session no longer exists');
     // A Session that is gone is never a link: the executor row says it is deleted.
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText('Session deleted')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Resume agent' }).hasAttribute('disabled')).toBe(
-      true,
-    );
+    // Resuming is refused: Switch agent… leads (round 4).
+    expect(actions(container)).toEqual(['Switch agent…']);
   });
 });
 
@@ -903,7 +916,7 @@ describe('a return that waits for the agent to stop', () => {
   it('keeps Return available in Workflow once the agent stopped, and offers no dead button', () => {
     const { container } = renderNow('return-next-action');
 
-    expect(rowState(container)).toBe('interrupted');
+    expect(rowState(container)).toBe('stopped');
     expect(screen.getByText(/choose Return… in Workflow/)).toBeTruthy();
     // The agent stopped: its row offers its Session only.
     expect(actions(container)).toEqual(['Open session']);
@@ -972,13 +985,14 @@ describe('taking over an agent that stopped', () => {
       'Kept so far: task.md, screens.md and 3 changed files',
     );
     expect(screen.getByText(/Take over to finish the step yourself/)).toBeTruthy();
-    expect(actions(container)).toEqual(['Resume agent', 'Take over']);
+    expect(actions(container)).toEqual(['Resume agent']);
+    expect(rowMenu(container)).toContain('Take over…');
   });
 
   it('names no files and does not claim there are none while the checkout is not read', async () => {
     renderNow('stopped');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    await openTakeOver();
     const dialog = await screen.findByRole('dialog');
     // The body names no list it does not show.
     expect(within(dialog).getByText(/The agent’s files stay as it left them/)).toBeTruthy();
@@ -990,7 +1004,7 @@ describe('taking over an agent that stopped', () => {
   it('names no files and does not claim there are none when the checkout cannot tell them apart', async () => {
     renderNow('stopped', {}, { git: { ...gitState([]), incomplete: true } as CheckoutGitState });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    await openTakeOver();
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText(/The agent’s files stay as it left them/)).toBeTruthy();
     expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
@@ -999,7 +1013,7 @@ describe('taking over an agent that stopped', () => {
   it('says the agent left no files when the checkout names none of its work', async () => {
     renderNow('stopped', {}, { git: gitState([]) });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    await openTakeOver();
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('The agent left no uncommitted files.')).toBeTruthy();
     // The projection's files recorded when the Turn ended are not the list.
@@ -1022,7 +1036,7 @@ describe('taking over an agent that stopped', () => {
       { git: gitState(['src/auth/refresh.ts', 'src/auth/state.ts']) },
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    await openTakeOver();
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Take over Implementation')).toBeTruthy();
     expect(within(dialog).getByText(/your own attempt 3 starts/)).toBeTruthy();

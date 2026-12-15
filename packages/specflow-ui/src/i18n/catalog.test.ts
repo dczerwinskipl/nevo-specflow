@@ -96,6 +96,10 @@ describe('message catalogues', () => {
       'sessionStart.diagnostics.oneUnavailable',
       // "{{title}} · {{count}}": a group heading template, the same in both languages.
       'workflowExecution.exit.groupHeading',
+      // "{{agent}} · {{cause}}": the Switch agent dialog's description, the agent and why it stopped.
+      'switchAgent.dialog.description',
+      // "{{limit}} · {{time}}": a limit's short reason with when it resets.
+      'switchAgent.limitHintAt',
       // " · {{count}}": the count after a linked group title, the same in both languages.
       'workflowExecution.exit.groupCount',
       // "{{content}} · {{relation}}": the document state label template (A6).

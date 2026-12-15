@@ -1,13 +1,14 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { CircleStop } from 'lucide-react';
+import { ArrowLeftRight, CircleStop } from 'lucide-react';
 import {
   Button,
   IconButton,
   Menu,
   MenuContent,
   MenuItem,
+  MenuSeparator,
   MenuTrigger,
   cn,
   type ButtonProps,
@@ -52,7 +53,7 @@ export const activeWorkLook: Record<
     mark: { icon: productIcons.review, className: nowToneText.attention },
     tone: 'attention',
   },
-  interrupted: {
+  stopped: {
     mark: { icon: 'circle-pause', className: nowToneText.attention },
     tone: 'attention',
   },
@@ -80,6 +81,24 @@ export interface RowCommand {
   readonly inMenu?: boolean;
   /** Why a disabled command waits, when one shared line above the rows says it (its id). */
   readonly describedBy?: string;
+  /** Why a disabled `⋯` item cannot run now, short, on its second line ("Usage limit · 14:20"). */
+  readonly hint?: string;
+  /**
+   * Goes somewhere rather than acting on the attempt (Open session): in the `⋯` it is the last
+   * group, after a separator.
+   */
+  readonly navigation?: boolean;
+}
+
+/**
+ * The `⋯` items in their groups: the state's other operations first, then the places to go (Open
+ * session), a separator between the two groups only (owner, 2026-12-15, the Session header's menu).
+ */
+function menuGroups(menu: readonly RowCommand[]): readonly (readonly RowCommand[])[] {
+  return [
+    menu.filter((command) => command.navigation !== true),
+    menu.filter((command) => command.navigation === true),
+  ].filter((group) => group.length > 0);
 }
 
 /** A row's commands as buttons, then its `⋯`: the primary filled, never a disabled one. */
@@ -137,15 +156,26 @@ export function RowCommands({
                 }
               />
             </MenuTrigger>
-            <MenuContent align="end">
-              {menu.map((command) => (
-                <MenuItem
-                  key={command.id}
-                  disabled={!available(command) || command.busy === true}
-                  onSelect={command.onPress}
-                >
-                  {command.label}
-                </MenuItem>
+            {/* The shared menu of the Session header: icons that match the buttons, a separator
+                between groups, a disabled item's reason on its second line, no heading. */}
+            <MenuContent align="end" className="w-auto min-w-48 max-w-72">
+              {menuGroups(menu).map((group, index) => (
+                <Fragment key={group[0]!.id}>
+                  {index > 0 ? <MenuSeparator /> : null}
+                  {group.map((command) => (
+                    <MenuItem
+                      key={command.id}
+                      {...(command.icon ? { leadingIcon: command.icon } : {})}
+                      {...(command.hint && !available(command)
+                        ? { description: command.hint }
+                        : {})}
+                      disabled={!available(command) || command.busy === true}
+                      onSelect={command.onPress}
+                    >
+                      {command.label}
+                    </MenuItem>
+                  ))}
+                </Fragment>
               ))}
             </MenuContent>
           </Menu>
@@ -177,6 +207,14 @@ export function taskWorkCommands(
     readonly stopping: boolean;
     readonly checkOutcome: () => void;
     readonly checking: boolean;
+    /** Switch agent… for a stopped attempt: the dialog, straight from the row. */
+    readonly switchAgent?: (() => void) | undefined;
+    readonly switching?: boolean;
+    /**
+     * Resume agent is blocked now (the provider limit that stopped it is still exhausted): its
+     * short reason ("Usage limit · 14:20"); Switch agent… then leads (owner, round 4).
+     */
+    readonly resumeBlocked?: string | undefined;
   },
 ): readonly RowCommand[] {
   const session = (label: string): RowCommand[] =>
@@ -188,6 +226,7 @@ export function taskWorkCommands(
             icon: productIcons.session.item,
             onPress: handlers.openSession,
             act: false,
+            navigation: true,
           },
         ]
       : [];
@@ -217,11 +256,43 @@ export function taskWorkCommands(
       return [...session(t('workflowExecution.nowGrammar.answerQuestion')), stop];
     case 'awaiting-confirmation':
       return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
-    case 'interrupted':
-      return [
-        onTask('resume', t('workflowExecution.nowGrammar.resumeAgent')),
-        onTask('take-over', t('workflowExecution.nowGrammar.takeOver')),
-      ];
+    case 'stopped': {
+      const blocked = handlers.resumeBlocked !== undefined && handlers.switchAgent !== undefined;
+      const resume: RowCommand = {
+        ...onTask('resume', t('workflowExecution.nowGrammar.resumeAgent')),
+        icon: 'circle-play',
+        ...(blocked ? { disabled: true, hint: handlers.resumeBlocked, inMenu: true } : {}),
+      };
+      const switchAgent: RowCommand[] = handlers.switchAgent
+        ? [
+            {
+              id: 'switch',
+              label: t('switchAgent.action'),
+              icon: ArrowLeftRight,
+              onPress: handlers.switchAgent,
+              act: true,
+              busy: handlers.switching === true,
+              ...(blocked ? {} : { inMenu: true }),
+            },
+          ]
+        : [];
+      const takeOver: RowCommand = {
+        ...onTask('take-over', t('workflowExecution.nowGrammar.takeOver')),
+        icon: productIcons.ownerWorking,
+        inMenu: true,
+      };
+
+      // The stopped agent's Session stays one step away, in the ⋯ (as on the Task's own Now).
+      const openSession = session(t('workflowExecution.nowGrammar.openSession')).map((command) => ({
+        ...command,
+        inMenu: true,
+      }));
+
+      return blocked
+        ? [...switchAgent, resume, takeOver, ...openSession]
+        : [resume, ...switchAgent, takeOver, ...openSession];
+    }
+
     case 'outcome-unknown':
       return [
         {
@@ -309,10 +380,10 @@ export function TaskWorkRow({
   const tool = agent ? agentNameParts(agent).provider : undefined;
   // Agent working is what the In progress group already says: the provider names who works.
   const running = work.state === 'working';
-  // On the Specification an interrupted row says why its agent stopped, under its facts line (the
+  // On the Specification a stopped row says why its agent stopped, under its facts line (the
   // Task's own NOW says it in its note); the reset only while it is ahead.
   const stopped =
-    !own && work.state === 'interrupted' && work.stop
+    !own && work.state === 'stopped' && work.stop
       ? stopCauseText(t, work.stop, i18n.language, now, tool)
       : undefined;
   const stopDetail = stopped

@@ -4,6 +4,8 @@ import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { OperationalRow } from '../../../shared/operational-list';
 import { productIcons } from '../../../shared/product-icons';
 import { decisionPhaseOf } from '../decisions/decisionRequests';
+import type { InterruptedResolution } from '../read-model';
+import { interruptedStatus } from './interruptedMark';
 import type { NoteText } from './useNoteText';
 
 /**
@@ -22,6 +24,7 @@ export function NoteRow({
   clampTitle = false,
   showsTarget = true,
   specEnded = false,
+  interrupted,
   onOpen,
 }: {
   readonly entry: AgentNoteEntry;
@@ -33,6 +36,8 @@ export function NoteRow({
   readonly showsTarget?: boolean;
   /** The Specification has ended: an open decision request was left open. */
   readonly specEnded?: boolean;
+  /** Decided by an attempt the owner interrupted (c1-design §6a): its status says so. */
+  readonly interrupted?: InterruptedResolution;
   readonly onOpen: (noteId: string) => void;
 }) {
   const { note, state } = entry;
@@ -41,7 +46,11 @@ export function NoteRow({
   const { t } = useTranslation();
   const phase = decisionPhaseOf(entry, specEnded);
   const status =
-    phase && phase !== 'settled' ? t(`agentNotes.decision.phase.${phase}`) : text.status(entry);
+    phase && phase !== 'settled'
+      ? t(`agentNotes.decision.phase.${phase}`)
+      : interrupted
+        ? interruptedStatus(t, text.status(entry), interrupted)
+        : text.status(entry);
   // A note about the whole Specification now names it even where rows leave the target out.
   const supporting = phase
     ? {
@@ -92,6 +101,7 @@ export function NoteRow({
         'data-agent-note': note.id,
         'aria-current': selected ? 'true' : undefined,
         ...(phase ? { 'data-decision': phase } : {}),
+        ...(interrupted ? { 'data-note-interrupted': interrupted.work } : {}),
       }}
     />
   );

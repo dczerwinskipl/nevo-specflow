@@ -2972,7 +2972,7 @@
           "working": "Agent working",
           "waiting-for-owner": "Waiting for your answer",
           "awaiting-confirmation": "Ready for your confirmation",
-          "interrupted": "Interrupted, needs your decision",
+          "stopped": "Stopped, needs your decision",
           "stopping": "Stopping the agent",
           "outcome-unknown": "The agent’s outcome is unknown",
           "owner-working": "You’re working on it"
@@ -2981,7 +2981,7 @@
         "time": {
           "working": "{{duration}}",
           "waiting-for-owner": "asked {{ago}}",
-          "interrupted": "stopped {{ago}}",
+          "stopped": "stopped {{ago}}",
           "stopping": "{{duration}}",
           "outcome-unknown": "started {{ago}}",
           "owner-working": "started {{ago}}"
@@ -3708,7 +3708,8 @@
         "completed": "Completed",
         "awaitingConfirmation": "Waiting for your confirmation",
         "rejected": "Result rejected",
-        "commitFailed": "Finished, but not committed"
+        "commitFailed": "Finished, but not committed",
+        "interrupted": "Interrupted by you"
       },
       "ownerNote": "Your note for the agent: {{note}}",
       "ownerNoteQueued": "Your note for the agent (queued): {{note}}",
@@ -3732,7 +3733,8 @@
         "rejected": "Result rejected",
         "suspension-held": "Suspension proposed",
         "suspension-confirmed": "Suspension confirmed – work in progress committed",
-        "suspension-rejected": "Suspension rejected – the attempt continues"
+        "suspension-rejected": "Suspension rejected – the attempt continues",
+        "interrupted": "Interrupted by you"
       },
       "changes": {
         "tasks_one": "{{count}} task",
@@ -4277,7 +4279,8 @@
       "outside_one": "{{count}} changed outside SpecFlow",
       "outside_few": "{{count}} changed outside SpecFlow",
       "outside_many": "{{count}} changed outside SpecFlow",
-      "outside_other": "{{count}} changed outside SpecFlow"
+      "outside_other": "{{count}} changed outside SpecFlow",
+      "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it."
     },
     "commit": {
       "title": "Commit changes",
@@ -4615,6 +4618,129 @@
     },
     "task": {
       "title": "Notes"
+    },
+    "interrupted": {
+      "rowUnverified": "{{status}} · not verified",
+      "rowUnsecured": "Work not secured",
+      "committed": "Resolved by an interrupted attempt; its fix is unfinished work in progress ({{sha}}), not verified.",
+      "committedNoSha": "Resolved by an interrupted attempt; its fix is unfinished work in progress, not verified.",
+      "owner": "Resolved by an interrupted attempt; you committed its work during recovery ({{sha}}), not verified.",
+      "ownerNoSha": "Resolved by an interrupted attempt; you committed its work during recovery, not verified.",
+      "none": "Resolved by an interrupted attempt that left no work; nothing backs this resolution.",
+      "pending": "Resolved by an interrupted attempt whose work is not secured: its commit is still running.",
+      "failed": "Resolved by an interrupted attempt whose work is not secured: its commit failed."
+    }
+  },
+  "switchAgent": {
+    "action": "Switch agent…",
+    "limitHint": {
+      "usage": "Usage limit",
+      "rate": "Rate limit",
+      "budget": "Budget limit",
+      "unspecified": "Provider limit"
+    },
+    "limitHintAt": "{{limit}} · {{time}}",
+    "unavailable": {
+      "agent-working": "Waits: stop the agent first.",
+      "outcome-unknown": "Waits: check the outcome first.",
+      "write-in-progress": "Waits: the agent’s last write is still being saved.",
+      "held-suspension": "Waits: confirm or reject the suspension first.",
+      "proposal-pending": "Waits: the agent’s result is being applied.",
+      "return-requested": "Not available: the return applies once the agent stops.",
+      "attempt-commit-pending": "Waits: another attempt’s work is being committed.",
+      "attempt-commit-failed": "Waits: retry the failed commit first.",
+      "checkout-busy": "Waits: another agent works in this checkout.",
+      "facts-unreadable": "Waits: SpecFlow cannot read the attempt’s work now."
+    },
+    "dialog": {
+      "title": "Switch agent · {{step}} · Attempt {{attempt}} → Attempt {{next}}",
+      "description": "{{agent}} · {{cause}}",
+      "descriptionNoCause": "{{agent}}",
+      "reading": "Reading attempt {{attempt}}’s work…",
+      "readFailedTitle": "SpecFlow could not read attempt {{attempt}}’s work.",
+      "readFailedBody": "Nothing was changed. Check again to read it once more.",
+      "unavailableTitle": "Attempt {{attempt}} cannot be switched now.",
+      "consequenceWork_one": "Commit {{count}} changed file.",
+      "consequenceWork_other": "Commit {{count}} changed files.",
+      "consequenceWork_few": "Commit {{count}} changed files.",
+      "consequenceWork_many": "Commit {{count}} changed files.",
+      "consequenceWorkBody": "Unfinished, not verified. Original attribution preserved: {{agent}} stays the author.",
+      "consequenceNone": "Attempt {{attempt}} left no changed files.",
+      "consequenceNoneBody": "Nothing to commit: attempt {{next}} starts from the branch as it is.",
+      "agentHeading": "Agent for attempt {{next}}",
+      "preselectedOther": "{{agent}} is preselected: {{reason}} Your choice applies to this attempt only.",
+      "preselectedSame": "{{agent}} is preselected from the role’s settings, in a new session. Your choice applies to this attempt only.",
+      "newSession": "Runs in a new session. It gets a brief of attempt {{attempt}}: why it stopped, its commit and the notes it resolved.",
+      "newSessionNone": "Runs in a new session. It gets a brief of attempt {{attempt}}: why it stopped.",
+      "detailsSummary": "Details: {{parts}}",
+      "detailsFiles_one": "{{count}} file",
+      "detailsFiles_other": "{{count}} files",
+      "detailsFiles_few": "{{count}} files",
+      "detailsFiles_many": "{{count}} files",
+      "detailsNotes_one": "{{count}} resolved note",
+      "detailsNotes_other": "{{count}} resolved notes",
+      "detailsNotes_few": "{{count}} resolved notes",
+      "detailsNotes_many": "{{count}} resolved notes",
+      "filesHeading": "Files committed as work in progress",
+      "filesMore_one": "and {{count}} more file",
+      "filesMore_other": "and {{count}} more files",
+      "filesMore_few": "and {{count}} more files",
+      "filesMore_many": "and {{count}} more files",
+      "notesHeading": "Notes it resolved",
+      "notesBody": "They stay resolved, marked “resolved by an interrupted attempt”: the fixes are unverified work in progress.",
+      "submit": "Switch to {{agent}}",
+      "submitNoAgent": "Switch agent",
+      "commitWithoutStarting": "Commit without starting",
+      "endWithoutStarting": "End attempt {{attempt}} without starting",
+      "successorBlocked": "The next agent cannot start now (the reason is below). You can still end attempt {{attempt}} now: no agent starts, and the step waits, ready to continue.",
+      "progressLabel": "Switching agent",
+      "progress": {
+        "securing": "Ending attempt {{attempt}} and committing its work in progress",
+        "securingNone": "Ending attempt {{attempt}}",
+        "starting": "Starting {{agent}} in a new session"
+      },
+      "cancelLocked": "Cancel waits while attempt {{attempt}} ends: its work is committed to the end. If the next agent then does not start, the work stays committed and the step waits, ready to continue.",
+      "workChangedTitle": "Some files of attempt {{attempt}} cannot be committed as its work.",
+      "workChangedBody": "SpecFlow commits only work it can attribute to attempt {{attempt}}: these files changed since it stopped, or are mixed with another change. Undo those changes and check again, or take the step over.",
+      "attemptChangedTitle": "Attempt {{attempt}} changed since you opened this.",
+      "attemptChangedBody": "Nothing was committed. Check again to read it once more.",
+      "startFailedCommitted": "Attempt {{attempt}} ended and its work is committed, but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
+      "startFailedNone": "Attempt {{attempt}} ended, but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
+      "close": "Close",
+      "successorGatesLead": "The new agent will not start:",
+      "commitFailedAfterInterrupt": "Attempt {{attempt}} ended, but committing its work in progress failed ({{code}}): its work is not secured, so no agent starts. Close this and use Retry commit, or Commit as owner…, on the step.",
+      "commitPendingAfterInterrupt": "Attempt {{attempt}} ended; SpecFlow is still committing its work in progress. No agent starts until that commit is done: the step shows when it is."
+    },
+    "ready": {
+      "title": "You interrupted attempt {{attempt}} by {{agent}}; it ended without a result.",
+      "committed_one": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} file): unfinished, not verified.",
+      "committed_other": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} files): unfinished, not verified.",
+      "committed_few": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} files): unfinished, not verified.",
+      "committed_many": "Its work in progress is committed as <code>{{sha}}</code> ({{count}} files): unfinished, not verified.",
+      "committedNoCount": "Its work in progress is committed as <code>{{sha}}</code>: unfinished, not verified.",
+      "committedByOwner": "You committed its work yourself as <code>{{sha}}</code>, after its own commit failed: unfinished, not verified.",
+      "none": "It left no work to commit.",
+      "pending": "SpecFlow is committing its work in progress.",
+      "next": "Run with agent continues the step in a new session.",
+      "commitFailed": "Committing its work in progress failed (<code>{{code}}</code>). Its files stay uncommitted, and no agent starts in this checkout until they are committed.",
+      "runWaits": "Run with agent waits until attempt {{attempt}}’s work is committed: Retry commit makes the commit again once you fix the cause; Commit as owner… commits the files yourself, as the recovery exception.",
+      "retryCommit": "Retry commit",
+      "commitAsOwner": "Commit as owner…"
+    },
+    "history": {
+      "continues": "Continues attempt {{attempt}}",
+      "continuedBy": "Continued in attempt {{attempt}}",
+      "workCommitted": "Work in progress committed: unfinished, not verified",
+      "workByOwner": "Work committed by you after its own commit failed",
+      "noWork": "No work to commit",
+      "undelivered_one": "{{count}} message of yours had not reached the agent",
+      "undelivered_other": "{{count}} messages of yours had not reached the agent",
+      "undelivered_few": "{{count}} messages of yours had not reached the agent",
+      "undelivered_many": "{{count}} messages of yours had not reached the agent",
+      "interrupted": "Interrupted by you"
+    },
+    "repository": {
+      "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."
     }
   }
 }

@@ -12,6 +12,7 @@ import {
   isAttemptResolved,
   type AgentAttemptJournal,
 } from '../journal/model';
+import { assertNotInterrupted } from '../interruption/lock-out';
 import { withHeldSuspensionTakenOver } from '../suspension/held';
 import { currentTurnClaim, isUnsettled } from './claim';
 
@@ -138,6 +139,9 @@ export async function assertAgentTurnAdmissible(
   if (!journal || isAttemptResolved(journal)) {
     return refuse('The agent attempt has ended; this Turn cannot start.');
   }
+
+  // The owner's interrupt locks the attempt out in every state, `interrupting` included (ADR 0036).
+  assertNotInterrupted(journal);
 
   if (journal.proposal?.state === 'held') {
     refuse(

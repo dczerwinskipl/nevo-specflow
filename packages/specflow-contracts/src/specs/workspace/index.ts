@@ -224,8 +224,9 @@ const RepoSchema = Type.Object({
  *   attention item, `session-input`);
  * - `awaiting-confirmation`: its result waits for the owner's Confirm or Reject (the Task's
  *   `awaiting-confirmation` item);
- * - `interrupted`: its Turn ended without a result that moved the run, or it never got its
- *   Session; the owner decides (the Task's `attempt-interrupted` item);
+ * - `stopped`: its Turn ended without a result that moved the run, or it never got its Session;
+ *   the owner decides (the Task's `attempt-interrupted` item). Not the owner's interrupt of an
+ *   attempt (ADR 0036), which ends it: an interrupted attempt is no longer open;
  * - `outcome-unknown`: SpecFlow cannot tell whether its process still runs (every write in its
  *   checkout waits); the owner checks the outcome (the Task's `attempt-outcome-unknown` item);
  * - `stopping`: the owner stopped it and its process has not ended yet;
@@ -236,7 +237,7 @@ export const ACTIVE_WORK_STATES = [
   'working',
   'waiting-for-owner',
   'awaiting-confirmation',
-  'interrupted',
+  'stopped',
   'outcome-unknown',
   'stopping',
   'owner-working',
@@ -284,7 +285,7 @@ export const ActiveWorkSchema = Type.Object(
       Type.Union(ACTIVE_WORK_STATES.map((state) => Type.Literal(state))),
     ),
     /**
-     * The owner has to act: `waiting-for-owner`, `awaiting-confirmation`, `interrupted` or
+     * The owner has to act: `waiting-for-owner`, `awaiting-confirmation`, `stopped` or
      * `outcome-unknown`.
      */
     needsOwner: Type.Boolean(),
@@ -296,14 +297,14 @@ export const ActiveWorkSchema = Type.Object(
     actor: Type.Union([ActiveWorkAgentSchema, ActiveWorkPersonSchema]),
     /**
      * When its state began: the current Turn's start (`working`, `stopping`, `waiting-for-owner`),
-     * the end of its Turn (`interrupted`; its start for `outcome-unknown`), of its attempt
+     * the end of its Turn (`stopped`; its start for `outcome-unknown`), of its attempt
      * (`awaiting-confirmation`), or the attempt's start (`owner-working`).
      */
     activityAt: Type.String({ minLength: 1, maxLength: 40 }),
     /** The attempt's Session; absent when it has none or the caller may not view it. */
     sessionId: Type.Optional(SessionIdSchema),
     /**
-     * `interrupted` after its Turn ended: why it stopped, as the attempt view says it
+     * `stopped` after its Turn ended: why it stopped, as the attempt view says it
      * (`AgentAttemptView.turn.end`); absent when the Session did not record it.
      */
     stop: Type.Optional(AgentTurnEndSchema),

@@ -16,7 +16,8 @@ import { WorkflowError } from '../errors';
 /**
  * - `not-started`: the next start activates the entry step;
  * - `active`: one attempt of one step is in progress;
- * - `ready`: the previous step finished (or the owner returned) and `step` is the next to start;
+ * - `ready`: the previous step finished (or the owner returned, or interrupted an attempt of `step`)
+ *   and `step` is the next to start;
  * - `awaiting-confirmation`: the attempt `step#attempt` ended with a transition the host holds for a
  *   confirmation (`finish` with `confirmation`); the run waits at that transition until a `confirm`
  *   takes it or a `reject` returns the run to `step`;
@@ -55,7 +56,14 @@ export type AttemptOutcome =
    * Another actor took the active attempt over (`take-over`): the attempt ended without a result,
    * and the next record is a new attempt of the same step, worked on by that actor.
    */
-  | { readonly kind: 'taken-over' };
+  | { readonly kind: 'taken-over' }
+  /**
+   * The owner ended the active work attempt without a result (`interrupt`); the run is ready at the
+   * same step, and the next attempt of that step continues the work. Unlike a taken-over attempt it
+   * may be the last record: the run rests `ready` until the owner starts the step again, returns or
+   * abandons the run.
+   */
+  | { readonly kind: 'interrupted' };
 
 /**
  * The confirmation a finished attempt's transition waits for (`finish` with `confirmation`). Who may

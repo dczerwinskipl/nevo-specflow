@@ -229,8 +229,17 @@ export function createEngineDocumentWriteSource(
     },
 
     async recover(specId, operationId, mode): Promise<DocumentOperationStatus> {
-      await inSpecification(specId, operationId);
-      // The CLI's entry (a manual commit or a document operation); no `confirmExecutorStopped` here.
+      const status = await inSpecification(specId, operationId);
+      // A manual commit is recovered by the operator with the CLI only (ADR 0016 decision 13).
+      if (status.action === 'manual-commit') {
+        throw new DocumentError(
+          'DOCUMENT_OPERATION_STATE_INVALID',
+          'A manual commit is recovered with the CLI: specs documents recover <operationId>.',
+          { cause: 'manual-commit' },
+        );
+      }
+
+      // The CLI's entry for a document operation; no `confirmExecutorStopped` here.
       await recoverOperation(engine, operationId, mode, {
         ...(options.queue !== undefined ? { queue: options.queue } : {}),
       });

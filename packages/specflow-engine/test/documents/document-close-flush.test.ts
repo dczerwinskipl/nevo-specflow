@@ -122,7 +122,10 @@ describe('Close flushes document commits first', () => {
     expect(error).toBeInstanceOf(DocumentError);
     expect(error).toMatchObject({
       code: 'DOCUMENT_COMMITS_PENDING',
-      details: { cause: 'commit-failed' },
+      details: {
+        cause: 'commit-failed',
+        operations: [{ operationId: id, kind: 'document-change', specId: project.specId }],
+      },
     });
     expect((await stageOf(project, id))?.stage).toBe('commit-failed');
     expect(engineCommits(project)).toEqual([]);

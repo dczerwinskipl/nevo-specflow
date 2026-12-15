@@ -164,6 +164,28 @@ export const UncommittedHoldDetailsSchema = Type.Object(
 );
 export type UncommittedHoldDetails = Static<typeof UncommittedHoldDetailsSchema>;
 
+/** At most this many operations in `details.operations` (`DOCUMENT_COMMITS_PENDING`). */
+export const HOLD_OPERATIONS_MAX = 25;
+
+/** What holds a checkout's commits: a document change (of a Specification) or a manual commit. */
+export const HOLD_OPERATION_KINDS = ['document-change', 'manual-commit'] as const;
+export type HoldOperationKind = (typeof HOLD_OPERATION_KINDS)[number];
+
+/**
+ * One operation that holds the checkout (`DOCUMENT_COMMITS_PENDING`, `commit-pending` and
+ * `commit-failed`): its id, its kind and the Specification it belongs to. A document change always
+ * names its Specification; a manual commit only when its request addressed one.
+ */
+export const HoldOperationSchema = Type.Object(
+  {
+    operationId: IdSchema,
+    kind: closedUnion(HOLD_OPERATION_KINDS),
+    specId: Type.Optional(SpecIdSchema),
+  },
+  { additionalProperties: false },
+);
+export type HoldOperation = Static<typeof HoldOperationSchema>;
+
 /**
  * Additive and strict. `reason` is only the `ActionReason` vocabulary; `cause` is an open
  * kebab-case string (for example `path-too-long`, `commit-in-progress`, `no-space`).
@@ -192,6 +214,12 @@ export const DocumentErrorDetailsSchema = Type.Object(
     ),
     /** `DOCUMENT_COMMITS_PENDING` (`cause: commit-uncommitted`): what the ledger holds and why. */
     uncommitted: Type.Optional(UncommittedHoldDetailsSchema),
+    /**
+     * `DOCUMENT_COMMITS_PENDING` (`commit-pending`, `commit-failed`): the operations that hold the
+     * checkout (at most 25). The checkout is shared, so they may belong to another
+     * Specification or be a manual commit.
+     */
+    operations: Type.Optional(Type.Array(HoldOperationSchema, { maxItems: HOLD_OPERATIONS_MAX })),
   },
   { additionalProperties: false },
 );

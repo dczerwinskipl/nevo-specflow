@@ -6,8 +6,10 @@ import type { DocumentChangeStage } from '../changes/journal/stages';
 import { listDocumentChangeJournals } from '../write/journal-store';
 import { listManualCommitJournals } from '../../manual-commit';
 import {
+  HOLD_OPERATIONS_MAX,
   UNCOMMITTED_ATTEMPTS_MAX,
   UNCOMMITTED_HOLD_OWNERS_MAX,
+  type HoldOperation,
   type UncommittedHoldDetails,
 } from '@nevo/specflow-contracts/documents';
 import {
@@ -44,6 +46,11 @@ export interface DocumentCommitHold {
   readonly workspaceId: string;
   readonly cause: DocumentCommitHoldCause;
   readonly operationIds: readonly string[];
+  /**
+   * `commit-pending` and `commit-failed`: the operations behind `operationIds`, with their kind and
+   * Specification, so a refusal can lead to where each one is resolved.
+   */
+  readonly operations?: readonly HoldOperation[];
   /** `commit-uncommitted`: whose paths the ledger holds and why they are uncommitted. */
   readonly uncommitted?: UncommittedHold;
 }
@@ -69,7 +76,11 @@ export async function readDocumentCommitHold(
   engine: SpecFlowEngine,
   workspaceId: string,
 ): Promise<DocumentCommitHold | undefined> {
-  const byCause = new Map<DocumentCommitHoldCause, string[]>();
+  const byCause = new Map<DocumentCommitHoldCause, HoldOperation[]>();
+  const hold = (cause: DocumentCommitHoldCause, operation: HoldOperation): void => {
+    byCause.set(cause, [...(byCause.get(cause) ?? []), operation]);
+  };
+
   for (const journal of await listDocumentChangeJournals(engine.context)) {
     if (journal.workspaceId !== workspaceId) {
       continue;
@@ -80,7 +91,11 @@ export async function readDocumentCommitHold(
       continue;
     }
 
-    byCause.set(cause, [...(byCause.get(cause) ?? []), journal.operationId]);
+    hold(cause, {
+      operationId: journal.operationId,
+      kind: 'document-change',
+      specId: journal.specId,
+    });
   }
 
   // A manual commit that has not ended holds the checkout as well: it is running (pending) or it
@@ -100,13 +115,22 @@ export async function readDocumentCommitHold(
       continue;
     }
 
-    byCause.set(cause, [...(byCause.get(cause) ?? []), journal.operationId]);
+    hold(cause, {
+      operationId: journal.operationId,
+      kind: 'manual-commit',
+      ...(journal.specId !== undefined ? { specId: journal.specId } : {}),
+    });
   }
 
   for (const cause of CAUSE_ORDER) {
-    const operationIds = byCause.get(cause);
-    if (operationIds !== undefined) {
-      return { workspaceId, cause, operationIds };
+    const operations = byCause.get(cause);
+    if (operations !== undefined) {
+      return {
+        workspaceId,
+        cause,
+        operationIds: operations.map((operation) => operation.operationId),
+        operations,
+      };
     }
   }
 
@@ -163,6 +187,9 @@ export function documentCommitsPendingError(hold: DocumentCommitHold): Error {
   return documentChangeError(
     hold.cause === 'commit-pending' ? 'close-commit-pending' : 'close-commit-failed',
     'Document commits of this checkout are not finished; flush them, retry or resolve the failed ones.',
+    hold.operations !== undefined
+      ? { operations: hold.operations.slice(0, HOLD_OPERATIONS_MAX) }
+      : {},
   );
 }
 

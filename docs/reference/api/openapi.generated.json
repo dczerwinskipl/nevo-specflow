@@ -1046,6 +1046,12 @@
                     "enum": [
                       "not-permitted"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "operator-takeover"
+                    ]
                   }
                 ]
               },
@@ -1332,6 +1338,45 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "operationId",
+                    "kind"
+                  ],
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "document-change"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "manual-commit"
+                          ]
+                        }
+                      ]
+                    },
+                    "specId": {
+                      "$ref": "#/components/schemas/SpecId"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxItems": 25
               }
             },
             "additionalProperties": false
@@ -2336,6 +2381,12 @@
                     "enum": [
                       "not-permitted"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "operator-takeover"
+                    ]
                   }
                 ]
               },
@@ -2622,6 +2673,45 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "operationId",
+                    "kind"
+                  ],
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "document-change"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "manual-commit"
+                          ]
+                        }
+                      ]
+                    },
+                    "specId": {
+                      "$ref": "#/components/schemas/SpecId"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxItems": 25
               }
             },
             "additionalProperties": false
@@ -3164,6 +3254,12 @@
                     "enum": [
                       "not-permitted"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "operator-takeover"
+                    ]
                   }
                 ]
               },
@@ -3450,6 +3546,45 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "operationId",
+                    "kind"
+                  ],
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "document-change"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "manual-commit"
+                          ]
+                        }
+                      ]
+                    },
+                    "specId": {
+                      "$ref": "#/components/schemas/SpecId"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxItems": 25
               }
             },
             "additionalProperties": false
@@ -3977,6 +4112,12 @@
                         "enum": [
                           "not-permitted"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator-takeover"
+                        ]
                       }
                     ]
                   },
@@ -4069,6 +4210,12 @@
                         "enum": [
                           "not-permitted"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator-takeover"
+                        ]
                       }
                     ]
                   },
@@ -4160,6 +4307,12 @@
                         "type": "string",
                         "enum": [
                           "not-permitted"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operator-takeover"
                         ]
                       }
                     ]
@@ -46212,6 +46365,12 @@
                                         "enum": [
                                           "not-permitted"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46304,6 +46463,12 @@
                                         "enum": [
                                           "not-permitted"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46395,6 +46560,12 @@
                                         "type": "string",
                                         "enum": [
                                           "not-permitted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
                                         ]
                                       }
                                     ]
@@ -46696,6 +46867,12 @@
                                         "enum": [
                                           "not-permitted"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46787,6 +46964,12 @@
                                         "type": "string",
                                         "enum": [
                                           "not-permitted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
                                         ]
                                       }
                                     ]
@@ -46880,6 +47063,12 @@
                                         "enum": [
                                           "not-permitted"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
+                                        ]
                                       }
                                     ]
                                   },
@@ -46971,6 +47160,12 @@
                                         "type": "string",
                                         "enum": [
                                           "not-permitted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
                                         ]
                                       }
                                     ]
@@ -47064,6 +47259,12 @@
                                         "enum": [
                                           "not-permitted"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
+                                        ]
                                       }
                                     ]
                                   },
@@ -47156,6 +47357,12 @@
                                         "enum": [
                                           "not-permitted"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
+                                        ]
                                       }
                                     ]
                                   },
@@ -47247,6 +47454,12 @@
                                         "type": "string",
                                         "enum": [
                                           "not-permitted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
                                         ]
                                       }
                                     ]
@@ -47377,6 +47590,12 @@
                                         "type": "string",
                                         "enum": [
                                           "not-permitted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
                                         ]
                                       }
                                     ]
@@ -47530,6 +47749,12 @@
                                   "enum": [
                                     "not-permitted"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "operator-takeover"
+                                  ]
                                 }
                               ]
                             },
@@ -47621,6 +47846,12 @@
                                   "type": "string",
                                   "enum": [
                                     "not-permitted"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "operator-takeover"
                                   ]
                                 }
                               ]
@@ -47714,6 +47945,12 @@
                                   "enum": [
                                     "not-permitted"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "operator-takeover"
+                                  ]
                                 }
                               ]
                             },
@@ -47805,6 +48042,12 @@
                                   "type": "string",
                                   "enum": [
                                     "not-permitted"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "operator-takeover"
                                   ]
                                 }
                               ]
@@ -66266,6 +66509,12 @@
                                         "type": "string",
                                         "enum": [
                                           "not-permitted"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "operator-takeover"
                                         ]
                                       }
                                     ]

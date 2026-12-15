@@ -120,8 +120,16 @@ operation (`reserved`/`files-writing`) delays claiming a batch that overlaps it.
 ### Commit-state projection
 
 **Commit states** (`pending`, `committed`, `failed`, `uncommitted`, `not-applicable`) are derived from the journals.
-`failed` keeps the files; `retry`, `abandon`, `flush` or the next overlapping save resolve it; `recovery-required` is
-resolved by the operator command. `abandon`, like auto-commit off, ends `uncommitted`: the paths are in the ledger (ADR 0018).
+`failed` keeps the files; `retry`, `abandon`, `flush` or the next overlapping save resolve it. A commit in
+`recovery-required` is resolved by `recover` (`resume`, `adopt`, `abandon`): from Documents over HTTP with Manage, or
+with the CLI. An interrupted write (`recovery-required` in the write phase, or a writer proven gone) is not recovered
+per operation: the same save replays it, or the operator takeover (`specs documents recover --confirmed-stopped`)
+does; its status reports `recover` unavailable with reason `operator-takeover`. A manual commit is recovered with the
+CLI only. `abandon`, like auto-commit off, ends `uncommitted`: the paths are in the ledger (ADR 0018).
+
+A Close refused for `commit-failed` names the operations that hold the checkout (`details.operations`: `operationId`,
+`kind` `document-change` or `manual-commit`, `specId`, at most 25): the checkout is shared, so they may belong to
+another Specification.
 
 ### Durable queue storage
 

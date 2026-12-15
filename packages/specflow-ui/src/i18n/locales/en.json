@@ -3718,7 +3718,8 @@
         "completed": "Completed",
         "awaitingConfirmation": "Waiting for your confirmation",
         "rejected": "Result rejected",
-        "commitFailed": "Finished, but not committed"
+        "commitFailed": "Finished, but not committed",
+        "interrupted": "Interrupted by you"
       },
       "ownerNote": "Your note for the agent: {{note}}",
       "ownerNoteQueued": "Your note for the agent (queued): {{note}}",
@@ -3742,7 +3743,8 @@
         "rejected": "Result rejected",
         "suspension-held": "Suspension proposed",
         "suspension-confirmed": "Suspension confirmed – work in progress committed",
-        "suspension-rejected": "Suspension rejected – the attempt continues"
+        "suspension-rejected": "Suspension rejected – the attempt continues",
+        "interrupted": "Interrupted by you"
       },
       "changes": {
         "tasks_one": "{{count}} task",

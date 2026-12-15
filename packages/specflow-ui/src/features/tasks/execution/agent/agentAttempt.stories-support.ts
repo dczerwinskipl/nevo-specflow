@@ -210,6 +210,12 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
         : c === 'unknown'
           ? { kind: 'unavailable', reason: 'outcome-unknown' }
           : { kind: 'available' },
+    interrupt:
+      c === 'working' || c === 'stopping'
+        ? { kind: 'unavailable', reason: 'agent-working' }
+        : c === 'unknown'
+          ? { kind: 'unavailable', reason: 'outcome-unknown' }
+          : { kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) },
     ...(c === 'return-requested' || c === 'return-stop-failed' || c === 'return-next-action'
       ? {
           returnRequest: {

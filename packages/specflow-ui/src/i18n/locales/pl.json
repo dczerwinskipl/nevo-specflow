@@ -3718,7 +3718,8 @@
         "completed": "Ukończone",
         "awaitingConfirmation": "Czeka na Twoje potwierdzenie",
         "rejected": "Wynik odrzucony",
-        "commitFailed": "Ukończone, ale bez commita"
+        "commitFailed": "Ukończone, ale bez commita",
+        "interrupted": "Przerwane przez Ciebie"
       },
       "ownerNote": "Twoja wskazówka dla agenta: {{note}}",
       "ownerNoteQueued": "Twoja wskazówka dla agenta (w kolejce): {{note}}",
@@ -3742,7 +3743,8 @@
         "rejected": "Wynik odrzucony",
         "suspension-held": "Zaproponowano wstrzymanie",
         "suspension-confirmed": "Wstrzymanie potwierdzone – zapisano pracę w toku",
-        "suspension-rejected": "Wstrzymanie odrzucone – próba trwa dalej"
+        "suspension-rejected": "Wstrzymanie odrzucone – próba trwa dalej",
+        "interrupted": "Przerwane przez Ciebie"
       },
       "changes": {
         "tasks_one": "{{count}} zadanie",

@@ -128,7 +128,7 @@ describe('a Task without a Specification run', () => {
       subject: task('api'),
       step: 'implement',
       attempt: 1,
-      input: { result: 'done' },
+      input: {},
       actor: claude,
     });
     const reviewed = await work(dependencies, task('api'), { result: 'pass' });
@@ -246,7 +246,7 @@ describe('after the first start', () => {
       context: [{ kind: 'specification-document', id: 'requirements', required: true }],
     });
     await approve(dependencies, 'api');
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     dependencies.references.specificationDocuments.delete('requirements');
 
     await refused(dependencies, start(dependencies, 'api'), 'WORKFLOW_TASK_CONTEXT_UNRESOLVED');

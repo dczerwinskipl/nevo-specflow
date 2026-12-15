@@ -147,12 +147,12 @@ describe('Tasks of a Specification', () => {
   it('completes the wait step when the last Task ends and hands over to the owner', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     const reviewed = await work(dependencies, task('api'), { result: 'pass' });
     expect(reviewed.position).toEqual({ state: 'terminal', outcome: 'completed' });
     expect(reviewed.specification).toBeUndefined();
 
-    await work(dependencies, task('screen'), { result: 'done' });
+    await work(dependencies, task('screen'));
     const last = await work(dependencies, task('screen'), { result: 'pass' });
 
     expect(last.specification).toEqual({
@@ -170,7 +170,7 @@ describe('Tasks of a Specification', () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
     for (const id of ['api', 'screen']) {
-      await work(dependencies, task(id), { result: 'done' });
+      await work(dependencies, task(id));
       await work(dependencies, task(id), { result: 'pass' });
     }
 
@@ -221,7 +221,7 @@ describe('ready Tasks', () => {
   it('never starts a Task or records attention for it just because it is ready', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     await work(dependencies, task('api'), { result: 'pass' });
 
     const inspection = await inspectExecution(dependencies, SPEC);
@@ -294,7 +294,7 @@ describe('waiting for Tasks', () => {
     };
     const dependencies = memoryDependencies(withAbandon);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     const dropped = await work(dependencies, task('api'), { result: 'drop' });
 
     expect(dropped.position).toEqual({ state: 'terminal', outcome: 'abandoned' });
@@ -358,7 +358,7 @@ describe('waiting for Tasks', () => {
     });
     Object.assign(edited, { store: dependencies.store });
 
-    await work(edited, task('api'), { result: 'done' });
+    await work(edited, task('api'));
     const reviewed = await work(edited, task('api'), { result: 'pass' });
 
     expect(reviewed.position).toEqual({ state: 'terminal', outcome: 'completed' });
@@ -371,7 +371,7 @@ describe('waiting for Tasks', () => {
   it('leaves a Specification that works on a new breakdown alone when a running Task ends', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     await returnToStep(dependencies, {
       actor: owner,
       subject: specification,

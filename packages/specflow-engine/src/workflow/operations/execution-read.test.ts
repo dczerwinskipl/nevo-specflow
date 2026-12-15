@@ -655,7 +655,7 @@ describe('the list row and the Overview agree', () => {
     const completed = scenario().dependencies;
     await specificationWithTasks(completed);
     for (const id of ['api', 'screen']) {
-      await work(completed, task(id), { result: 'done' });
+      await work(completed, task(id));
       await work(completed, task(id), { result: 'pass' });
     }
 

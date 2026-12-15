@@ -1,5 +1,5 @@
 ---
-id: adr.0034-held-suspension-of-an-agent-attempt
+id: adr.0035-held-suspension-of-an-agent-attempt
 type: adr
 title: 'An agent suspension with uncommitted work waits for the owner'
 status: current
@@ -23,7 +23,7 @@ related:
   - architecture.workflow.workflow-definitions-and-gates
 ---
 
-# 0034 — An agent suspension with uncommitted work waits for the owner
+# 0035 — An agent suspension with uncommitted work waits for the owner
 
 ## Status
 
@@ -100,8 +100,20 @@ attempt changes nothing, and the hold is read from the journal, not from the Tur
 - The seeds' Task `implement` step declares the escalation `blocked-by-specification`, so an agent
   can suspend implementation; its `implemented` transition now has `result: done` (the core requires
   a result on every transition of a step that has one with a result).
+- **A finish without a result (owner decision round 5, rule B)** takes the step's one ordinary
+  transition, however many escalating ones the step has; two or more ordinary transitions, or only
+  escalating ones, need the result named. An escalation is never taken without its result, even when
+  the ordinary transition is unavailable (that finish is refused for the ordinary transition's
+  reason), so an escalating work-step transition must declare a `result`. Escalation is read from
+  `escalate`, never from names; no definition declares a default result. One Engine function
+  (`transitionWithoutResult`) decides it for every finish, and the projections mark the transitions
+  `withoutResult` and `escalates`, so `implement` still finishes without `--result`. See
+  [workflow definitions and gates](../workflow/workflow-definitions-and-gates.md#finish-without-a-result).
+  Of the existing definitions (the Engine seeds, `.nevo/definitions`, the demo seed and the test
+  fixtures), none has a step with only escalating transitions, so none changes how it finishes.
 - `workflow actions` shows the held suspension with its Confirm digest; `workflow confirm` and
-  `workflow reject` decide it. A CLI `workflow stop` is not part of this decision.
+  `workflow reject` decide it. A CLI `workflow stop` is not part of this decision: it is a known
+  limitation of this slice, followed up in #377.
 
 ## Rejected
 

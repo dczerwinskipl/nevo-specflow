@@ -92,7 +92,7 @@ const WRITERS: readonly {
           subject: task('api'),
           step: step?.state === 'active' ? step.step : '',
           attempt: step?.state === 'active' ? step.attempt : 0,
-          input: { result: 'done' },
+          input: {},
           actor: claude,
         });
     },

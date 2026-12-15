@@ -137,7 +137,7 @@ describe('setTaskStatus', () => {
       subject: task('api'),
       step: 'implement',
       attempt: started.context.attempt,
-      input: { result: 'done' },
+      input: {},
       actor: claude,
     });
     expect(finished.position).toEqual({ state: 'ready', step: 'review' });
@@ -164,7 +164,7 @@ describe('setTaskStatus', () => {
   it('completes the wait step when the last open Task is cancelled', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     await work(dependencies, task('api'), { result: 'pass' });
 
     const cancelled = await decide(dependencies, 'screen', 'cancelled', 'Not needed.');
@@ -314,7 +314,7 @@ describe('setTaskStatus', () => {
     [
       'changing a Task whose run ended',
       async (d) => {
-        await work(d, task('api'), { result: 'done' });
+        await work(d, task('api'));
         await work(d, task('api'), { result: 'pass' });
 
         return decide(d, 'api', 'on-hold');
@@ -380,14 +380,14 @@ describe('escalation to the Specification', () => {
       actor: claude,
     });
     await work(dependencies, specification, { result: 'pass' }, owner);
-    await work(dependencies, task('api'), { result: 'done' });
-    await work(dependencies, task('web'), { result: 'done' });
+    await work(dependencies, task('api'));
+    await work(dependencies, task('web'));
   };
 
   it('holds the Task and moves the waiting Specification to the breakdown with the feedback', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
 
     const escalated = await escalate(dependencies, 'The API contract contradicts the overview.');
 
@@ -496,7 +496,7 @@ describe('escalation to the Specification', () => {
       },
       owner,
     );
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     await escalate(dependencies, 'Split the API Task.');
     await startSpecification(dependencies);
     await finishStep(dependencies, {
@@ -571,7 +571,7 @@ describe('escalation to the Specification', () => {
   it('requires feedback', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
 
     await expect(escalate(dependencies)).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
   });
@@ -579,7 +579,7 @@ describe('escalation to the Specification', () => {
   it('keeps the owner item of a Specification that is not waiting when a Task escalates', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     await returnToStep(dependencies, {
       actor: owner,
       subject: specification,
@@ -608,7 +608,7 @@ describe('escalation to the Specification', () => {
   it('shows the escalated Task to the spec writer step that starts after a return', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     await returnToStep(dependencies, {
       actor: owner,
       subject: specification,
@@ -638,7 +638,7 @@ describe('escalation to the Specification', () => {
   it('records no item while a Specification step is worked on, and refuses the wait while escalated', async () => {
     const dependencies = memoryDependencies(await withoutEscalationTransition());
     await specificationWithTasks(dependencies);
-    await work(dependencies, task('api'), { result: 'done' });
+    await work(dependencies, task('api'));
     await returnToStep(dependencies, {
       actor: owner,
       subject: specification,

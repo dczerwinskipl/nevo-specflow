@@ -108,7 +108,7 @@ const finishImplement = (dependencies: Dependencies) =>
     subject: task('api'),
     step: 'implement',
     attempt: 1,
-    input: { result: 'done' },
+    input: {},
     actor: owner,
   });
 
@@ -153,6 +153,8 @@ describe('exit gates', () => {
 
     dependencies.references.gateDocuments.splice(0, 1, research('# Notes\n'));
     const applied = dependencies.store.applied.length;
+    // Rule B: a finish without a result takes the ordinary transition, refused by its gate; the
+    // escalating transition beside it is never taken instead.
     await expect(finishImplement(dependencies)).rejects.toMatchObject({
       code: 'WORKFLOW_GATE_UNSATISFIED',
       phase: 'exit',

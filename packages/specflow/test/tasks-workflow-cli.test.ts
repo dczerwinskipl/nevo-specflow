@@ -216,8 +216,6 @@ describe('tasks and workflow against a real project', () => {
       'implement',
       '--attempt',
       '1',
-      '--result',
-      'done',
       '--json',
     ]);
     expect(finished.exit).toBe(0);
@@ -234,8 +232,6 @@ describe('tasks and workflow against a real project', () => {
       'implement',
       '--attempt',
       '1',
-      '--result',
-      'done',
       '--json',
     ]);
     expect(repeated.exit).toBe(0);

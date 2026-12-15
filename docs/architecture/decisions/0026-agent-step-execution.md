@@ -41,7 +41,7 @@ D20) and the owner decision of 2026-11-27 (the owner talks to an open attempt fr
 D23, superseding the rule of this PR that refused an owner message during an open attempt), and the
 owner decisions of 2026-12-02 (the agent profile as a mandatory reference and the layers of what an
 agent works with, D13; one meaning for owner messages, D23). D15 is amended by
-[ADR 0034](0034-held-suspension-of-an-agent-attempt.md) for escalating finishes with uncommitted
+[ADR 0035](0035-held-suspension-of-an-agent-attempt.md) for escalating finishes with uncommitted
 work only.
 Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
 and actors), [ADR 0024](0024-tasks-are-resources.md) (Tasks as resources) and
@@ -319,7 +319,7 @@ step. **Owner decision 2026-11-21:** the attempt commit also runs when the resul
 the owner's confirmation, so the owner decides on committed work and no agent work is left
 uncommitted by a Reject.
 
-**Amended by ADR 0034 (owner decision 2026-12-15, #328):** an agent's escalating finish (a
+**Amended by ADR 0035 (owner decision 2026-12-15, #328):** an agent's escalating finish (a
 suspension of a Task's step) that leaves uncommitted work is not committed at the finish: it is
 held inside the open attempt for the owner (`held-suspension`). Confirm commits the work as work in
 progress (`Nevo-Outcome: suspended`, `Nevo-Work: commit`), Reject continues the attempt with no Git
@@ -414,7 +414,7 @@ applies exactly what the owner was shown (`confirmsDigest`, else `WORKFLOW_CONFI
 **Reject** returns the run to the step, ready, with the owner's feedback as its handoff. Both are
 idempotent by a request id. An agent finish outside an agent attempt that takes such a decision is
 refused (`WORKFLOW_OWNER_DECISION_REQUIRED`). A person's own finish needs no confirmation. A held
-suspension ([ADR 0034](0034-held-suspension-of-an-agent-attempt.md)) is decided with the same
+suspension ([ADR 0035](0035-held-suspension-of-an-agent-attempt.md)) is decided with the same
 Confirm and Reject but is not D17: its attempt is still active, and a transition that also needs
 D17 waits for that confirmation after the suspension's Confirm.
 

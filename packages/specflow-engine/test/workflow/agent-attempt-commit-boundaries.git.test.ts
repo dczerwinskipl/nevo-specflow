@@ -261,7 +261,7 @@ it('commits only Task A’s paths at its Return while Task B’s taken-over reco
     subject: taskA,
     step: 'implement',
     attempt: 1,
-    input: { result: 'done' },
+    input: {},
     actor: owner,
   });
   expect(implemented.postActions).toMatchObject([

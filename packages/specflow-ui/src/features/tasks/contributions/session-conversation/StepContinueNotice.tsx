@@ -25,6 +25,8 @@ import { usePolling } from '../../execution/agent/usePolling';
 import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
 import { useHeldSuspension } from '../../execution/agent/useHeldSuspension';
 import { stopCauseText } from '../../execution/agent/stopCause';
+import { useAgentTitles } from '../../execution/agent/modelTitles';
+import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionStepState';
@@ -53,6 +55,7 @@ export function StepContinueNotice({
 }: SessionWorkflowNoticeContext) {
   const { t, i18n } = useTranslation();
   const now = useNow();
+  const titles = useAgentTitles(specId);
   const showStep = useShowStep(specId, step.taskId, collection);
   const { taskId } = step;
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -235,10 +238,20 @@ export function StepContinueNotice({
   // in full); the reset only while it is ahead.
   const stopped =
     !missing && !proposal && view.turn.end
-      ? stopCauseText(t, view.turn.end, i18n.language, now)
+      ? stopCauseText(
+          t,
+          view.turn.end,
+          i18n.language,
+          now,
+          agentNameParts({
+            provider: view.provider,
+            providerTitle: titles.session?.(view.sessionId)?.providerTitle,
+            catalogue: titles.catalogue,
+          }).provider,
+        )
       : undefined;
   const state = stopped
-    ? t('workflowExecution.sessionNotice.state.cause', { attempt, cause: stopped.short })
+    ? t('workflowExecution.sessionNotice.state.cause', { attempt, cause: stopped.text })
     : t(
         missing
           ? 'workflowExecution.sessionNotice.state.missing'

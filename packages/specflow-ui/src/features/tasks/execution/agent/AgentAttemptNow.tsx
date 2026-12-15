@@ -54,6 +54,7 @@ import { useAgentAttemptCommands } from './useAgentAttemptCommands';
 import { NowExecutor } from '../NowExecutor';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { stopCauseText } from './stopCause';
+import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 
 const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
 const STRONG = 'font-medium text-content-primary';
@@ -670,7 +671,15 @@ function useAgentAttemptNowParts({
     const rowState: ActiveWorkState = applying ? 'working' : 'interrupted';
     const rowAt = missing ? view.turn.boundAt : (view.turn.endedAt ?? view.turn.boundAt);
     const stopped =
-      !missing && view.turn.end ? stopCauseText(t, view.turn.end, i18n.language, now) : undefined;
+      !missing && view.turn.end
+        ? stopCauseText(
+            t,
+            view.turn.end,
+            i18n.language,
+            now,
+            agentNameParts(agentOf(view.provider, view.sessionId, view.model)).provider,
+          )
+        : undefined;
     const explanation = missing ? (
       <InlineNote tone="attention">
         <span className={STRONG}>{t('workflowExecution.agentAttempt.missing.title')}</span>{' '}
@@ -692,7 +701,7 @@ function useAgentAttemptNowParts({
       <InlineNote tone="attention">
         {/* Why it stopped, from the Session's record of its Turn; the generic line without one. */}
         <span className={STRONG}>
-          {stopped ? stopped.sentence : t('workflowExecution.agentAttempt.noResult.title')}
+          {stopped ? stopped.text : t('workflowExecution.agentAttempt.noResult.title')}
         </span>{' '}
         {stopped?.reset ? `${stopped.reset} ` : null}
         {t('workflowExecution.agentAttempt.noResult.body')}

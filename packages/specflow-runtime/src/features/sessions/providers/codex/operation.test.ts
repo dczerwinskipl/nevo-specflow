@@ -281,7 +281,8 @@ it('publishes native rolling rate-limit updates as window updates of the account
   ]);
 });
 
-it('says when a usage-limit stop resets only from a window this invocation saw exhausted', async () => {
+// codexErrorInfo names no rate-limit bucket, so no window can be tied to the stop: no reset time.
+it('reports a usage-limit stop without a reset, even after an exhausted window of the invocation', async () => {
   const f = fixture();
   await f.ready();
   const update = (usedPercent: number, resetsAt: number) =>
@@ -294,8 +295,6 @@ it('says when a usage-limit stop resets only from a window this invocation saw e
         },
       },
     });
-  // Not exhausted: its later reset is not the stop's.
-  update(94, 1796480000);
   update(100, 1796474576);
   f.push({
     method: 'turn/completed',
@@ -312,11 +311,9 @@ it('says when a usage-limit stop resets only from a window this invocation saw e
   await f.operation.done;
   expect(f.facts.at(-1)).toMatchObject({
     outcome: 'failed',
-    error: {
-      reason: 'provider-limit',
-      limit: { kind: 'usage', resetsAt: '2026-12-05T12:42:56.000Z' },
-    },
+    error: { reason: 'provider-limit', limit: { kind: 'usage' } },
   });
+  expect(f.facts.at(-1)).not.toHaveProperty('error.limit.resetsAt');
 });
 
 it('retains independent native result evidence if canonical persistence fails', async () => {

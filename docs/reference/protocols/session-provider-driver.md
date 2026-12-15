@@ -139,10 +139,10 @@ A failure the provider classified as a limit adds the provider-neutral reason `p
 `limit {kind: usage | rate | budget | unspecified, resetsAt?}` (code stays PROVIDER_FAILED); the
 adapter maps only the provider's structured classification (an HTTP status, an error kind, a
 rate-limit event of the same Turn), never error text. `resetsAt` only when the provider reported it
-for that stop or for a usage window the same invocation reported exhausted on the same account. A
-limit stop never writes the account's limits store. Codex limitation: its limit error does not name
-the rate-limit bucket (`limitId`) it hit, so the reset is the latest one of any bucket the same
-invocation reported at 100% used; with two exhausted buckets the reset can belong to the other one. Any other provider failure keeps no reason.
+for that stop, or from the window of the bucket the Turn's error names. A limit stop never writes
+the account's limits store. Codex: its limit error (`codexErrorInfo`) does not name the rate-limit
+bucket (`limitId`) it hit, so no window can be tied to the stop and a Codex limit stop has no
+`resetsAt`. Any other provider failure keeps no reason.
 Before admission map unavailable/auth/invalid/unsupported into the corresponding API error;
 after admission store the error with truthful Turn terminal/unknown state.
 Native structured codes/status are preferred; arbitrary stderr prose is diagnostic evidence.

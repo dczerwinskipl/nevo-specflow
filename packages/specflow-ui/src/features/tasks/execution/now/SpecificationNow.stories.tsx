@@ -89,7 +89,7 @@ export const StopCauses: Story = {
   play: async ({ canvasElement }) => {
     const needsYou = await findGroup(canvasElement, 'Needs you');
     await expect(
-      within(needsYou).getByText(/^Stopped: usage limit reached\. The limit resets at /),
+      within(needsYou).getByText(/^\S.* reached its usage limit\. Limit resets /),
     ).toBeVisible();
     await expect(within(needsYou).getByText('Stopped by you.')).toBeVisible();
   },

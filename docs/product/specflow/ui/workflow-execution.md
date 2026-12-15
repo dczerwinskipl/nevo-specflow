@@ -829,16 +829,18 @@ Every other subject in the same checkout shows one note above its own content in
 
 - **Stopped without a result**: the row reads "Interrupted, needs your decision" (yellow,
   "stopped … ago"); an attention note that leads with why the agent stopped, from the attempt's
-  `turn.end` (the Session's structured record of the Turn, never its error text): "You stopped the
-  agent before it proposed a result.", "The agent stopped because the provider's usage limit was
-  reached." (rate, spending or an unclassified limit likewise), "… because the provider needs you to
-  sign in again.", "… because the provider reported an error. Its session shows what was said.",
-  "… because SpecFlow shut down while it worked.", "The agent's process stopped before SpecFlow
-  recorded how its turn ended.", "The agent stopped before it finished; SpecFlow has no record of
-  why." (an interruption SpecFlow cannot attribute), "The agent's turn failed before it proposed a result. Its session
-  shows why.", or "The agent stopped without proposing a result." (it finished its Turn without a
-  result, or no cause is recorded); after a limit, "The limit resets at <time>." only when the
-  provider reported the reset for that stop and it is still ahead. The note says what stopped the
+  `turn.end` (the Session's structured record of the Turn, never its error text), in one short
+  sentence that names the attempt's provider when it is known: "Stopped by you.", "Claude reached
+  its usage limit." ("Codex reached its rate limit.", "… its spending limit.", "… a limit."; without
+  a known provider "Usage limit reached."), "Claude required signing in again.", "Codex reported
+  an error.", "Stopped when SpecFlow shut down.", "The agent's process stopped unexpectedly.",
+  "Interrupted." (an interruption SpecFlow cannot attribute), "The turn failed.", or "Finished
+  without a result." (Polish: "Zatrzymano na Twoje żądanie.", "Osiągnięto limit użycia Claude.",
+  "Osiągnięto limit częstotliwości żądań Codex.", "Przerwano."); with no cause recorded, "The
+  agent stopped without proposing a result." After a limit, "Limit resets at 2:20 PM." ("…
+  tomorrow at 10:00 AM.", "… on Wednesday at 10:00 AM."; "Limit odnowi się o 14:20.", "… jutro o
+  10:00.", "… w środę o 10:00.") only when the provider reported the reset for that stop and it is
+  still ahead. The note says what stopped the
   agent then, never whether the provider can run now: Resume agent stays, and only Continue's own
   check (shown before the action) can refuse it. Then what Continue
   and Take over do; a quiet line "Kept so far: <documents as links> and N changed files. **See the
@@ -902,8 +904,8 @@ and optional details folded away; at most one icon.
 - **The agent can be resumed** (the projection's active attempt works in this Session, no Turn runs
   in it): the step title; "Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
   start"), where the attempt's `turn.end` names why it stopped in a few words instead of
-  "Interrupted" ("Attempt 2 · Stopped: usage limit reached", "· Stopped by you", "· Stopped: the
-  provider reported an error"), followed by "The limit resets at <time>." while a reported reset is
+  "Interrupted" ("Attempt 2 · Claude reached its usage limit.", "· Stopped by you.", "· Codex
+  reported an error."), followed by "Limit resets at <time>." while a reported reset is
   ahead (the conversation's outcome event says the cause in full); "You can also resume with a message." while a Composer message would continue the
   attempt; **Resume agent** (or **Retry start**) as the primary action and **Open the Task** as a
   quiet text action (the Specification Overview or the Task, where the reasons, the kept work and

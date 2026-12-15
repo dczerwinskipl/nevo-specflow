@@ -155,9 +155,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   started … ago"), never "stopped", with one sentence under it: nothing can be saved in the checkout
   until the outcome is known, and Check outcome asks the machine running SpecFlow again. An
   interrupted row whose attempt records why its agent stopped (`activeWorks[].stop`, issue #249) says
-  it in one sentence under its line, in the row's existing detail ("Stopped: usage limit reached.
-  The limit resets at 18:00.", "Stopped by you.", "Stopped: the provider reported an error."); the
-  reset only when the provider reported it for that stop and it is still ahead. It never says
+  it in one short sentence under its line, in the row's existing detail, naming the provider when
+  it is known ("Claude reached its usage limit. Limit resets at 6:00 PM.", "Stopped by you.",
+  "Codex reported an error.", "Interrupted."); the reset only when the provider reported it for that stop and it is still ahead. It never says
   whether the provider is available now; Resume agent and Take over… stay. A person's own attempt (started in person or taken over, issue
   #252) is In progress, the person mark in the active tone without motion, "You're working on it"
   ("Ann is working on it" for someone else), never counted as needing you.

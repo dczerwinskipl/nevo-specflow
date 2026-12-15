@@ -294,13 +294,9 @@ export const EndedAtProviderLimit: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(
-        "The agent stopped because the provider's usage limit was reached.",
-        {},
-        wait,
-      ),
+      await within(now).findByText(/^\S.* reached its usage limit\.$/, {}, wait),
     ).toBeVisible();
-    await expect(now).toHaveTextContent(/The limit resets at .*\d{2}:\d{2}/);
+    await expect(now).toHaveTextContent(/Limit resets .*\d{1,2}:\d{2}/);
     await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
   },
 };

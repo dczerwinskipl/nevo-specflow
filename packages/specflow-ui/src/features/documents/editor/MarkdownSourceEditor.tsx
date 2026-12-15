@@ -95,14 +95,10 @@ export function MarkdownSourceEditor({
       language={plainText ? 'plain' : 'markdown'}
       label={label}
       readOnly={readOnly}
+      scrolling={supportsSplit ? 'own' : 'container'}
       wrapLines={wrapLines}
       setup={setup}
-      className={cn(
-        'm-2 min-h-0 flex-1 overflow-hidden',
-        !supportsSplit &&
-          'h-[calc(var(--mobile-workspace-viewport-height,100dvh)-var(--mobile-workspace-header-height,3.5rem)-1rem)] flex-none',
-        codeSurfaceClassName,
-      )}
+      className={cn('m-2 overflow-hidden', supportsSplit && 'min-h-0 flex-1', codeSurfaceClassName)}
       mountProps={{ 'data-document-source': '', tabIndex: -1 }}
     />
   );

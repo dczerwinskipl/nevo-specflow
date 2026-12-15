@@ -52,6 +52,8 @@ export const appearances = {
           'inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(255, 255, 255, 0.04)',
         '--shadow-material': '0 12px 30px -15px #0008',
         '--shadow-material-clear': '0 2px 6px -3px rgba(0, 0, 0, 0.4)',
+        '--shadow-floating-nav':
+          '0 12px 32px -2px rgba(0, 0, 0, 0.85), 0 4px 12px -1px rgba(0, 0, 0, 0.65)',
         '--shadow-sheet':
           'inset 0 1px 0 rgb(255 255 255 / 0.09), inset 0 0 0 1px rgb(255 255 255 / 0.025), 0 -8px 24px rgb(0 0 0 / 0.2)',
         /* Neutral ambient lighting, independent of the brand. */
@@ -84,6 +86,8 @@ export const appearances = {
           'inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(35, 39, 47, 0.06)',
         '--shadow-material': '0 12px 32px -17px #242b3b46',
         '--shadow-material-clear': '0 2px 6px -3px rgba(39, 45, 54, 0.16)',
+        '--shadow-floating-nav':
+          '0 8px 20px -4px rgba(15, 23, 42, 0.24), 0 2px 6px -1px rgba(15, 23, 42, 0.14)',
         '--shadow-sheet':
           'inset 0 1px 0 rgb(255 255 255 / 0.8), inset 0 0 0 1px rgb(35 39 47 / 0.06), 0 -8px 24px rgb(36 43 59 / 0.08)',
         '--background-image-app-base':

@@ -20,6 +20,7 @@
  */
 .material-clear,
 .mobile-floating-navigation > button,
+.mobile-floating-navigation__group,
 .workspace-floating-pill {
   position: relative;
   background: var(--color-material-clear);
@@ -29,6 +30,7 @@
 
 .material-clear::before,
 .mobile-floating-navigation > button::before,
+.mobile-floating-navigation__group::before,
 .workspace-floating-pill::before {
   position: absolute;
   z-index: 2;
@@ -116,6 +118,7 @@
   :is(
     .material-clear,
     .mobile-floating-navigation > button,
+    .mobile-floating-navigation__group,
     .workspace-floating-pill,
     .material-frosted,
     .material-dense,
@@ -136,6 +139,7 @@
   :is(
     .material-clear,
     .mobile-floating-navigation > button,
+    .mobile-floating-navigation__group,
     .workspace-floating-pill,
     .material-frosted,
     .material-dense,

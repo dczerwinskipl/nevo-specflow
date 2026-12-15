@@ -46,12 +46,27 @@ export function attachSourceScroll(
   restoredState: SourceViewState | undefined,
   owner: () => SourceScrollOwner,
 ) {
-  const scroller = editor.scrollDOM;
+  const workspaceScroller = editor.dom.closest<HTMLElement>('.mobile-workspace-scroll');
+  const scroller = workspaceScroller ?? editor.scrollDOM;
+  const contentOffset = () => {
+    if (!workspaceScroller) {
+      return editor.documentPadding.top;
+    }
+
+    return Math.max(
+      0,
+      editor.contentDOM.getBoundingClientRect().top -
+        workspaceScroller.getBoundingClientRect().top +
+        workspaceScroller.scrollTop,
+    );
+  };
+
   const readAnchor = (): ScrollAnchor => {
-    const beforeMeasure = Math.max(0, scroller.scrollTop - editor.documentPadding.top);
+    const offset = contentOffset();
+    const beforeMeasure = Math.max(0, scroller.scrollTop - offset);
     const initialBlock = editor.lineBlockAtHeight(beforeMeasure);
     // CodeMirror can flush a pending measurement in lineBlockAtHeight and adjust the scroll.
-    const top = Math.max(0, scroller.scrollTop - editor.documentPadding.top);
+    const top = Math.max(0, scroller.scrollTop - offset);
     const block = top === beforeMeasure ? initialBlock : editor.lineBlockAtHeight(top);
 
     return {
@@ -63,6 +78,7 @@ export function attachSourceScroll(
 
   const applyAnchor = (raw: ScrollAnchor) => {
     const next = clampAnchor(raw, editor.state.doc.lines);
+    const offset = contentOffset();
     if (next.line === undefined) {
       scroller.scrollTop = next.ratio * (scroller.scrollHeight - scroller.clientHeight);
     } else if (next.line === 1 && next.offset === 0) {
@@ -70,9 +86,7 @@ export function attachSourceScroll(
     } else {
       const block = editor.lineBlockAt(editor.state.doc.line(next.line).from);
       // Round up: a fractional scrollTop floors into the previous line.
-      scroller.scrollTop = Math.ceil(
-        block.top + next.offset * block.height + editor.documentPadding.top,
-      );
+      scroller.scrollTop = Math.ceil(block.top + next.offset * block.height + offset);
     }
 
     // Measure the new viewport before checking the anchor, even if the scroll event is pending.
@@ -91,7 +105,7 @@ export function attachSourceScroll(
     : undefined;
   const restore = requestAnimationFrame(() => {
     if (!initial && restoredState && !restoredState.scrollSnapshot) {
-      editor.scrollDOM.scrollTop = restoredState.scrollTop;
+      scroller.scrollTop = restoredState.scrollTop;
       editor.scrollDOM.scrollLeft = restoredState.scrollLeft;
     }
   });
@@ -109,7 +123,7 @@ export function attachSourceScroll(
 
     // A caret that was off screen stays there: it scrolls into view at the first keystroke.
     const caret = editor.lineBlockAt(editor.state.selection.main.head);
-    const top = caret.top + editor.documentPadding.top;
+    const top = caret.top + contentOffset();
     if (top + caret.height < scroller.scrollTop || top > scroller.scrollTop + before) {
       return;
     }

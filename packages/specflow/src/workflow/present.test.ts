@@ -700,6 +700,18 @@ describe('an agent result that waits for the owner (D17)', () => {
       'Position: ready to start "breakdown-review"',
       'Next: needs the owner: "breakdown-review" (owner-action)',
     ]);
+    // A rejected suspension (#328): nothing committed, the same attempt continues.
+    expect(
+      rejectLines({
+        subject,
+        position: { state: 'active', step: 'implement', attempt: 1 },
+        continues: { step: 'implement', attempt: 1 },
+        postActions: [],
+      }),
+    ).toEqual([
+      "Rejected: the agent's suspension of Task build; nothing was committed",
+      "The agent's attempt implement#1 continues: your reason waits for its next Turn (Continue in the Runtime).",
+    ]);
     expect(
       positionLine({ state: 'awaiting-confirmation', step: 'breakdown-review', attempt: 1 }),
     ).toBe('waiting for the owner to confirm the result of "breakdown-review" (attempt 1)');

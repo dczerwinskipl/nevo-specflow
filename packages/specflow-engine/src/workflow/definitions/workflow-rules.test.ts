@@ -504,6 +504,27 @@ describe('checkWorkflow', () => {
     ).toEqual([]);
   });
 
+  it('accepts a work delegation only on an escalating transition (#328)', () => {
+    const delegated = { delegated: ['commit' as const] };
+    const escalation = annotated(
+      review.transitions[1]!,
+      { escalate: true, work: delegated },
+      { id: 'escalated', result: 'spec' },
+    );
+    expect(
+      checkWorkflow(
+        withSteps([implement, { ...review, transitions: [...review.transitions, escalation] }]),
+      ),
+    ).toEqual([]);
+
+    const plain = annotated(review.transitions[1]!, { work: delegated });
+    expect(
+      checkWorkflow(withSteps([implement, { ...review, transitions: [plain] }])).map(
+        (issue) => issue.location,
+      ),
+    ).toContain('/steps/1/transitions/0/work');
+  });
+
   describe('wait steps', () => {
     const finished: WorkflowTransition = {
       ...implement.transitions[0]!,

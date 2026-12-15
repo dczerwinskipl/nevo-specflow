@@ -100,14 +100,15 @@ function assertExpectedPosition(loaded: LoadedSubject, expected: ExpectedPositio
   }
 }
 
+/** What a held suspension refuses of a start (`assertNoHeldSuspension`). */
+const HELD_START = 'no new attempt can start in its checkout now';
+
 /**
  * Start (or resume) the next step of a subject. The single start path: a quick start from an
  * attention item, a manual start and an automatic continuation all end here. A started subject is
  * active, so no attention is derived for it any more. `created`: the subject's run record is new
  * (seeded into `snapshot`), so the change creates it.
  */
-/** What a held suspension refuses of a start (`assertNoHeldSuspension`). */
-const HELD_START = 'no new attempt can start in its checkout now';
 
 async function startSubject(
   dependencies: WorkflowDependencies,

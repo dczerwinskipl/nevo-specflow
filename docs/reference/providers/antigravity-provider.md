@@ -123,16 +123,14 @@ includes thinking tokens (`total_tokens` = input + output) and no cache-write co
 
 A resume the CLI refuses fails the Turn before anything is bound or sent: `PROVIDER_UNAVAILABLE`
 with reason `native-resume-refused` (Turn end cause `native-resume-refused`, ADR 0036). The adapter
-reads it from the phase, never from the `error` text:
+reads it from the phase, never from the `error` text: on a resume, the first frame is a `result`
+of status `ERROR` with `num_turns` 0 and no `init` before it. A missing, invalid or deleted
+conversation answers this way (the probe below); the CLI gives no finer code, so the refusal never
+says the conversation is gone. The same frame on a new conversation, or a `result` after a Turn
+ran, stays an unclassified provider error.
 
-- **Refused before the conversation opens.** On a resume, the first frame is a `result` of status
-  `ERROR` with `num_turns` 0 and no `init` before it. A missing, invalid or deleted conversation
-  answers this way (the probe below); the CLI gives no finer code, so the refusal never says the
-  conversation is gone. The same frame on a new conversation, or a `result` after a Turn ran, stays
-  an unclassified provider error.
-- **Another conversation.** The `init` of a resume names another `conversation_id` than the
-  persisted one. The other conversation is never bound. No probe produced it: it is the adapter's
-  guard for a CLI that would answer a resume with another conversation.
+An `init` of a resume that names another `conversation_id` than the persisted one is a protocol
+error (no reason), not a refusal; the other conversation is never bound. No probe produced it.
 
 The refusal never marks the Session: Resume agent stays possible, and Switch agent leads.
 

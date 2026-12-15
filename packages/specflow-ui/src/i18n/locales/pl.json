@@ -2260,7 +2260,8 @@
         "delivered": "Przekazana agentowi w tej próbie. Nie pokazuje, czy ją uwzględnił.",
         "notDelivered": "Próba zakończyła się, zanim tę wiadomość udało się dostarczyć."
       },
-      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj."
+      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj.",
+      "continueResumeRefused": "{{agent}} nie kontynuuje: dostawca odmówił wznowienia rozmowy. Zmień agenta, wznów agenta ponownie albo przejmij krok."
     },
     "limitStop": {
       "usage": "Osiągnięto limit użycia.",

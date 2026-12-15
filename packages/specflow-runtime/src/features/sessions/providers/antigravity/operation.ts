@@ -136,15 +136,15 @@ export function createAntigravityOperation(
       const firstFrame = parseAntigravityFrame(first.value);
       // A resume Antigravity refuses (ADR 0036), by phase, never by text: an `ERROR` result of no
       // Turn instead of `init` (a missing or deleted conversation; recorded with CLI 1.5.25,
-      // docs/reference/providers/antigravity-provider.md), or an `init` of another conversation,
-      // which is never bound. The Turn ends refused before anything is bound or sent.
+      // docs/reference/providers/antigravity-provider.md). The Turn ends refused before anything
+      // is bound or sent. An `init` of another conversation is a protocol error, never bound.
       if (context.resume && refusedResume(firstFrame)) {
         throw resumeRefused();
       }
 
       const init = parseAntigravityInit(firstFrame);
       if (context.resume && context.nativeSessionId !== init.conversationId) {
-        throw resumeRefused();
+        throw new AntigravityProtocolError();
       }
 
       // Validate the selected account and effective native policy before binding

@@ -146,8 +146,7 @@ bucket (`limitId`) it hit, so no window can be tied to the stop and a Codex limi
 PROVIDER_UNAVAILABLE, ADR 0036), classified by the phase of the resume, never by error text: Codex's
 `thread/resume` answering JSON-RPC `-32600` or another thread's id
 ([Codex](../providers/codex-provider.md#resume-of-a-missing-thread)); Antigravity's resumed run
-whose first frame is a `result` `ERROR` with `num_turns` 0 before any `init`, or whose `init` names
-another conversation, which is never bound
+whose first frame is a `result` `ERROR` with `num_turns` 0 before any `init`
 ([Antigravity](../providers/antigravity-provider.md#resume-of-a-missing-conversation)). It is a
 fact about that Turn, not proof the conversation is gone. Claude has no such signal. Any other
 provider failure keeps no reason.

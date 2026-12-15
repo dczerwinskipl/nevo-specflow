@@ -430,22 +430,16 @@ describe('Antigravity operation lifecycle', () => {
     });
   });
 
-  it('ends a resume that names another conversation as refused, never binding it', async () => {
+  it('rejects a replacement native context when resuming an existing Session', async () => {
     const f = fixture({ resume: true });
     f.init('replacement-context');
     await f.operation.done;
     expect(f.writes).toEqual([]);
     expect(f.beforeInput).not.toHaveBeenCalled();
     expect(f.facts.some((fact) => fact.kind === 'correlation')).toBe(false);
-    expect(f.facts.at(-1)).toEqual({
-      kind: 'outcome',
-      outcome: 'failed',
-      error: {
-        code: 'PROVIDER_UNAVAILABLE',
-        message: 'Antigravity did not resume the conversation of this Session.',
-        reason: 'native-resume-refused',
-      },
-    });
+    // A protocol error, not a refused resume (ADR 0036: only Codex's id mismatch is one).
+    const last = f.facts.at(-1);
+    expect(last?.kind === 'outcome' && last.error?.reason).toBeFalsy();
   });
 
   // `agy --conversation <missing or deleted id>`, CLI 1.5.25 (recorded V2,

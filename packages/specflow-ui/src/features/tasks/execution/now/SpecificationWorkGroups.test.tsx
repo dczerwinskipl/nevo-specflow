@@ -341,12 +341,25 @@ describe('SpecificationWorkGroups', () => {
   // agent… leads, the same provider stays preselectable (the provider itself can run), and Resume
   // agent stays available in the ⋯ with why it is not the lead.
   it('leads a stopped row with Switch agent… after a refused resume', () => {
+    const onOpenTask = vi.fn();
     renderGroups({
       activeWorks: [work('T-4', 'stopped', { stop: { cause: 'native-resume-refused' } })],
+      onOpenTask,
     });
     const row = screen.getByRole('link', { name: /Task T-4/ }).closest('li')!;
     fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
-    expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-4', providerBlocked: false });
+    expect(commands.openSwitch).toHaveBeenCalledWith({
+      taskId: 'T-4',
+      providerBlocked: false,
+      whenUnavailable: expect.any(Function) as () => void,
+    });
+    // The row cannot know whether the interrupt can run: when it cannot, Switch agent… opens the
+    // Task's Now, where Resume agent leads (it still can).
+    const [{ whenUnavailable }] = commands.openSwitch.mock.calls[0] as [
+      { readonly whenUnavailable: () => void },
+    ];
+    whenUnavailable();
+    expect(onOpenTask).toHaveBeenCalledWith('T-4', 'now');
     fireEvent.pointerDown(within(row).getByRole('button', { name: 'More for Task T-4' }), {
       button: 0,
       pointerType: 'mouse',

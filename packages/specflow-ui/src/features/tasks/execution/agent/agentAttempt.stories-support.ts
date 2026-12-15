@@ -36,6 +36,8 @@ export type AttemptCase =
   | 'refused'
   | 'continue-refused'
   | 'resume-refused'
+  /** A refused resume whose interrupt cannot run (its facts unreadable): Resume agent leads. */
+  | 'resume-refused-no-switch'
   | 'session-gone'
   | 'return-requested'
   | 'return-stop-failed'
@@ -177,7 +179,7 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
                 ? { state: 'session-missing' as const }
                 : c === 'stopped-limit'
                   ? { ...ended, end: limitStop() }
-                  : c === 'resume-refused'
+                  : c === 'resume-refused' || c === 'resume-refused-no-switch'
                     ? { ...ended, end: resumeRefusedStop() }
                     : ended),
   };
@@ -188,7 +190,7 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
     attempt: 2,
     sessionId: SESSION_ID,
     // Codex and Antigravity report a refused resume, Claude never: the story shows Codex.
-    ...(c === 'resume-refused'
+    ...(c === 'resume-refused' || c === 'resume-refused-no-switch'
       ? { provider: 'codex', model: 'gpt-5-codex' }
       : { provider: 'claude', model: 'claude-sonnet' }),
     turn,
@@ -231,7 +233,9 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
         ? { kind: 'unavailable', reason: 'agent-working' }
         : c === 'unknown'
           ? { kind: 'unavailable', reason: 'outcome-unknown' }
-          : { kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) },
+          : c === 'resume-refused-no-switch'
+            ? { kind: 'unavailable', reason: 'facts-unreadable' }
+            : { kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) },
     ...(c === 'return-requested' || c === 'return-stop-failed' || c === 'return-next-action'
       ? {
           returnRequest: {

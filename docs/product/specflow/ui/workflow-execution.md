@@ -1343,7 +1343,11 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   rozmowy."), Switch agent… leads on the Task's Now, the Specification's NOW row and the
   Session's notice (owner, #218 PR 2 option a). Resume agent stays available in the ⋯, its muted
   second line "Provider refused to resume" / "Dostawca odmówił wznowienia": the provider may
-  honour a later resume, and the refusal never says the conversation is gone. The dialog then
+  honour a later resume, and the refusal never says the conversation is gone. A refusal prefers
+  Switch agent… only while it can run: when the interrupt cannot run (its work's commit failed,
+  the facts are unreadable…), Resume agent leads on the Task's Now and the Session's notice. The
+  Specification's NOW row cannot know that before it reads the Task: its Switch agent… then opens
+  the Task's Now, where Resume agent leads and the note says why Switch agent… waits. The dialog
   keeps the same agent preselectable: the provider itself can run, only its conversation was not
   resumed. When
   neither can run, neither is a button: the note says why, and what removes the blocker (Retry

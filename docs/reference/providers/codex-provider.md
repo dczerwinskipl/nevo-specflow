@@ -124,8 +124,7 @@ by the `thread/resume` request itself, or a resumed thread whose id is not the o
 refused resume (`PROVIDER_UNAVAILABLE` with reason `native-resume-refused`, Turn end cause
 `native-resume-refused`). Any other failure stays a provider error (`PROVIDER_UNAVAILABLE`, cause
 `provider-error`). The refusal never says the thread is gone, and it never marks the Session.
-`CodexRpcError` keeps the JSON-RPC error's `code` and its `data` when that serializes to at most
-4 KiB (classification only; never shown or persisted), never its `message`.
+`CodexRpcError` keeps only the JSON-RPC error's `code`, never its `message` or `data`.
 
 Evidence (V1, 2026-12-15, Windows x64, `codex-cli 0.167.0-alpha.3.2`, the Codex desktop app's
 bundled `%LOCALAPPDATA%/OpenAI/Codex/bin/<build>/codex.exe`, the one discovery picks):

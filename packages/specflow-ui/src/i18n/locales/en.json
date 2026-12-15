@@ -2260,7 +2260,8 @@
         "delivered": "Given to the agent in this attempt. This does not show whether it acted on it.",
         "notDelivered": "The attempt ended before this message could be delivered."
       },
-      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue."
+      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue.",
+      "continueResumeRefused": "{{agent}} did not continue: the provider refused to resume its conversation. Switch agent, resume the agent again or take over the step."
     },
     "limitStop": {
       "usage": "Usage limit reached.",

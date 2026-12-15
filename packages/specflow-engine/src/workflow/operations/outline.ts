@@ -54,11 +54,16 @@ function producesTasks(step: WorkflowStep): boolean {
 
 /**
  * The one step every transition of `step` leads to. None when a transition ends the run (the run
- * may stop there) or when two transitions lead to different steps.
+ * may stop there) or when two transitions lead to different steps. An escalating transition does
+ * not count: it puts the Task on hold instead of moving it on.
  */
 export function onlyTarget(step: WorkflowStep): string | undefined {
   let only: string | undefined;
-  for (const { target } of step.transitions) {
+  for (const { target, annotations } of step.transitions) {
+    if (annotations.escalate) {
+      continue;
+    }
+
     if (target.kind !== 'step' || (only !== undefined && target.step !== only)) {
       return undefined;
     }

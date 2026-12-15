@@ -613,7 +613,10 @@ describe('Task positions', () => {
       position: { kind: 'active', step: { id: 'implement' }, attempt: { actor: owner } },
       actions: {
         finish: {
-          transitions: [{ id: 'implemented', target: { kind: 'step', step: 'review' } }],
+          transitions: [
+            { id: 'implemented', result: 'done', target: { kind: 'step', step: 'review' } },
+            { id: 'blocked-by-specification', result: 'needs-spec-change' },
+          ],
         },
         return: { targets: [{ step: 'implement', label: 'Back to implementation' }] },
       },

@@ -144,6 +144,8 @@ describe('exit gates', () => {
           },
         ],
       }),
+      // The step's exit gates hold for every transition out of it.
+      expect.objectContaining({ id: 'blocked-by-specification', unavailable: 'gate-unsatisfied' }),
     ]);
 
     dependencies.references.gateDocuments.push(research(undefined));

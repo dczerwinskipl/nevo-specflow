@@ -2180,6 +2180,7 @@
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
       "TURN_CONFLICT": "Inny agent lub zmiana specyfikacji wciąż zapisuje w tym checkoucie. Poczekaj, aż się zakończy, albo sprawdź wynik tury o nieznanym wyniku, a potem wyślij wiadomość ponownie.",
       "PROCESS_STOPPED": "Proces agenta zatrzymał się, zanim SpecFlow zdążył zapisać, jak zakończyła się tura.",
+      "RUNTIME_STOPPED": "SpecFlow został wyłączony lub uruchomiony ponownie w trakcie pracy agenta, więc jego tura się zatrzymała.",
       "provider-limit": {
         "usage": "Osiągnięto limit użycia dostawcy, więc agent się zatrzymał.",
         "rate": "Osiągnięto limit zapytań dostawcy, więc agent się zatrzymał.",

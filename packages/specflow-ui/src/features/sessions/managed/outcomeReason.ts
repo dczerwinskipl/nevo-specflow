@@ -12,7 +12,7 @@ const knownReasons = [
   'checkout-write-locked-no-readonly',
 ] as const;
 /** Error codes the Runtime records without words of its own in the conversation. */
-const explainedCodes = ['TURN_CONFLICT', 'PROCESS_STOPPED'] as const;
+const explainedCodes = ['TURN_CONFLICT', 'PROCESS_STOPPED', 'RUNTIME_STOPPED'] as const;
 
 const includes = <T extends string>(list: readonly T[], value: string | undefined): value is T =>
   value !== undefined && (list as readonly string[]).includes(value);

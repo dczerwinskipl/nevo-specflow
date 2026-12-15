@@ -393,6 +393,12 @@ export const ProviderLimitSchema = Type.Object(
 export type ProviderLimit = Static<typeof ProviderLimitSchema>;
 /** `TurnError.reason` of a Turn the provider stopped because one of its limits was reached. */
 export const PROVIDER_LIMIT_REASON = 'provider-limit';
+
+/**
+ * The Turn error code of a Turn the Runtime itself stopped (its shutdown abort, its restart settle);
+ * outcome `interrupted`.
+ */
+export const RUNTIME_STOPPED = 'RUNTIME_STOPPED';
 export const TurnErrorSchema = Type.Object(
   {
     code: text(64),

@@ -62,6 +62,15 @@ describe('outcome cause', () => {
     );
   });
 
+  it('words a Turn the Runtime stopped itself in the UI language, not with its message', () => {
+    const t = createSpecFlowI18n('pl').t;
+    const error = { code: 'RUNTIME_STOPPED', message: 'Interrupted by Runtime restart.' };
+    expect(outcomeCause('interrupted', error, [], t)).toBe(
+      t('managedSession.outcomeReason.RUNTIME_STOPPED'),
+    );
+    expect(outcomeCause('interrupted', error, [], t)).not.toBe(error.message);
+  });
+
   it("falls back to the Runtime's message, then to the outcome in plain words", () => {
     const t = createSpecFlowI18n('en').t;
     expect(

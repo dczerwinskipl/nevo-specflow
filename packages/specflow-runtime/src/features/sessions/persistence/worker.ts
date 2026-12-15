@@ -36,7 +36,7 @@ import { createSessionTelemetry } from './telemetry';
 import { createSessionManagement } from './session-management';
 import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionCatalogue } from './catalogue';
-import { RUNTIME_STOPPED } from '../providers/stop';
+import { RUNTIME_STOPPED } from '@nevo/specflow-contracts/sessions';
 import { answeredQuestion } from './answered-question';
 import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './brief-deliveries';
 

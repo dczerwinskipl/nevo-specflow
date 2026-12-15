@@ -1,10 +1,5 @@
+import { RUNTIME_STOPPED } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../persistence/protocol';
-
-/**
- * The error code of a Turn the Runtime ended because it shut down (or a restart found it never
- * dispatched): the stop's cause is SpecFlow's own, said by its code, never by its message.
- */
-export const RUNTIME_STOPPED = 'RUNTIME_STOPPED';
 
 /**
  * The outcome of an operation SpecFlow aborted: `interrupted` with {@link RUNTIME_STOPPED} when the

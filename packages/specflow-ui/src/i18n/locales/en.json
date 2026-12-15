@@ -2180,6 +2180,7 @@
       "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
       "TURN_CONFLICT": "Another agent or a specification change is still writing to this checkout. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
       "PROCESS_STOPPED": "The agent process stopped before SpecFlow could record how the Turn ended.",
+      "RUNTIME_STOPPED": "SpecFlow shut down or restarted while the agent worked, so its Turn stopped.",
       "provider-limit": {
         "usage": "The provider's usage limit was reached, so the agent stopped.",
         "rate": "The provider's rate limit was reached, so the agent stopped.",

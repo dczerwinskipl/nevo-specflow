@@ -1,10 +1,10 @@
 import {
   PROVIDER_LIMIT_REASON,
+  RUNTIME_STOPPED,
   type TurnError,
   type TurnOutcome,
 } from '@nevo/specflow-contracts/sessions';
 import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
-import { RUNTIME_STOPPED } from '../../sessions/providers/stop';
 
 /** Error codes of a failure of the provider or its process, with no finer classification. */
 const PROVIDER_ERROR_CODES: ReadonlySet<string> = new Set([

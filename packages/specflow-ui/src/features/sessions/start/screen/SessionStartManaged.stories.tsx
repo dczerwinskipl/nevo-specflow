@@ -16,6 +16,7 @@ import {
 import { providerDescriptor } from '../catalogue/startCatalogue.stories-support';
 import { catalogueReads, creates, ManagedStartPreview } from './sessionStart.stories-support';
 import { providerLimitsScenario } from '../../limits/providerLimits.stories-support';
+import { readControlledLimits } from '../../limits/controlledLimits.stories-support';
 
 /**
  * A Specification's New Session on the managed (project) Runtime (`/specs/$specId/sessions/new`):
@@ -684,6 +685,22 @@ export const ManagedLongNameAndStatusEn: Story = {
 
 /** The agent tiles' provider limits (issue #261), read while the picker is shown. */
 const limitsLoaded = (canvas: Canvas) => canvas.findAllByText('5 h');
+
+/** Real New Session host with the existing quota read deferred for geometry checks. */
+export const ColdLimitsHostProbe: Story = {
+  tags: ['!contract'],
+  args: {
+    readProviderLimits: readControlledLimits,
+    defaults: {
+      agent: {
+        providerId: 'claude',
+        modelId: 'claude-sonnet',
+        effort: 'high',
+        mode: 'acceptEdits',
+      },
+    },
+  },
+};
 
 /**
  * Typical usage: each tile shows its account's limits as two bars, one per window length ("5 h",

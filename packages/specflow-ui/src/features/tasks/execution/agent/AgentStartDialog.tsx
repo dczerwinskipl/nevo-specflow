@@ -494,14 +494,18 @@ export function AgentStartDialog({
         stabilizeSize={
           Boolean(option) && !check.isPending && (!fresh || catalogue.status === 'ready')
         }
-        sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}:${choice.modelId}:${choice.effort ?? ''}`}
+        sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}`}
       >
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="grid gap-6" aria-busy={check.isPending}>
+          <div
+            className="grid content-start gap-6"
+            data-start-scroll-content=""
+            aria-busy={check.isPending}
+          >
             {check.isPending ? (
               <p role="status" className="text-body-sm text-content-secondary">
                 {t('workflowExecution.agent.checking')}

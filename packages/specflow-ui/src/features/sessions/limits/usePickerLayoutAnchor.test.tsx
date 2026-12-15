@@ -36,7 +36,7 @@ function prepare(readonly = false) {
         <section data-agent-configuration="">
           <div ref={root}>
             <div data-choice-card="">
-              <label>
+              <label data-choice-summary="">
                 <input name="provider" aria-label="A" type="radio" value="a" defaultChecked />
                 <span data-choice-header="">A</span>
               </label>
@@ -187,4 +187,45 @@ it('retains the focused readonly decision after clicking its selected provider l
   fixture.change(152);
   expect(screen.getByTestId('configuration').getBoundingClientRect().top).toBe(100);
   expect(fixture.viewport.scrollTop).toBe(152);
+});
+
+it('releases measured ownership when only the component width changes', () => {
+  const fixture = prepare(true);
+  const summary = fixture.view.container.querySelector<HTMLElement>('[data-choice-summary]')!;
+  expect(summary.style.minHeight).not.toBe('');
+  const root = fixture.view.container.querySelector<HTMLElement>('[data-agent-configuration]')!;
+  const before = root.getBoundingClientRect();
+  vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({ ...before, width: 320 });
+  fixture.change(0);
+  expect(summary.style.minHeight).toBe('');
+  expect(fixture.viewport.style.overflowAnchor).toBe('');
+});
+
+it('keeps the menu-to-trigger focus return owned without a timed grace window', () => {
+  const fixture = prepare();
+  const dialog = document.createElement('div');
+  dialog.setAttribute('role', 'dialog');
+  dialog.tabIndex = -1;
+  dialog.dataset.testPortal = '';
+  document.body.append(dialog);
+  dialog.append(fixture.view.container);
+  const menu = document.createElement('div');
+  menu.id = 'model-menu';
+  menu.setAttribute('role', 'menu');
+  menu.dataset.testPortal = '';
+  const item = document.createElement('button');
+  menu.append(item);
+  document.body.append(menu);
+  act(() => item.focus());
+  fixture.owner.setAttribute('aria-expanded', 'false');
+  menu.remove();
+  expect(document.activeElement).toBe(document.body);
+  fixture.change(40);
+  act(() => dialog.focus());
+  fixture.change(40);
+  expect(fixture.owner.getBoundingClientRect().top).toBe(100);
+  act(() => fixture.owner.focus());
+  expect(document.activeElement).toBe(fixture.owner);
+  fireEvent.blur(window);
+  expect(fixture.viewport.style.overflowAnchor).toBe('');
 });

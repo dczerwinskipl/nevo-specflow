@@ -10,12 +10,9 @@ import {
   type LimitsReading,
   type LimitWindowSelection,
 } from '../../limits/limitWindows';
-import { useProviderLimitsState, type ProviderLimitsSource } from '../../limits/useProviderLimits';
 import type { StartCatalogue, StartProvider } from '../catalogue/startCatalogue';
 import { useAgentPickerLayout, type AgentPickerLayout } from './useAgentPickerLayout';
 import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
-import { usePickerLayoutAnchor } from '../../limits/usePickerLayoutAnchor';
-import { PickerLimitsFeedback } from '../../limits/PickerLimitsFeedback';
 
 /**
  * Which agent runs the new Session: a radio group of compact cards (`ChoiceTile` `compact`: the
@@ -23,39 +20,15 @@ import { PickerLimitsFeedback } from '../../limits/PickerLimitsFeedback';
  * life of a Session, so the Composer never offers this choice. Unavailable agents stay listed,
  * greyed out, but cannot be chosen; why, and how to fix it, is said once under the cards.
  *
- * With `limits` each available agent's tile also shows its account's limits (`AgentTileLimits`),
- * read while the picker is shown (`useProviderLimits`) and matched to the catalogue by provider id.
+ * The owning AgentConfiguration reads account limits; this pure picker matches its readings to
+ * catalogue providers and presents each available agent's actual windows (AgentTileLimits).
  * Identity and quota facts share a compact row when their actual content fits the picker. Narrow
  * hosts keep cards; each card's quota group chooses one or two columns from its available measure.
  */
-export function AgentPicker({
-  limits,
-  ...picker
-}: AgentTilesProps & {
-  /** Where the providers' account limits of this start are read; none shows no limits. */
-  limits?: ProviderLimitsSource;
-}) {
-  return limits ? (
-    <AgentPickerWithLimits {...picker} limits={limits} />
-  ) : (
-    <AgentTiles {...picker} />
-  );
-}
-
-/** The picker reading its limits while it is mounted (a picker without a source reads nothing). */
-function AgentPickerWithLimits({
-  limits,
-  ...picker
-}: AgentTilesProps & { limits: ProviderLimitsSource }) {
-  const root = usePickerLayoutAnchor(picker.providerId);
-  const state = useProviderLimitsState(limits);
-
-  return (
-    <div ref={root} className="contents">
-      <PickerLimitsFeedback state={state} />
-      <AgentTiles {...picker} readings={state.readings} />
-    </div>
-  );
+export function AgentPicker(
+  picker: AgentTilesProps & { readings?: ReadonlyMap<string, LimitsReading> },
+) {
+  return <AgentTiles {...picker} />;
 }
 
 interface AgentTilesProps {

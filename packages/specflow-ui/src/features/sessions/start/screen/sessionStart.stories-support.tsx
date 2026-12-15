@@ -213,14 +213,18 @@ export function StartedSessionPreview(props: {
 /** The provider catalogue reads of the current story, with what each asked for. */
 export const catalogueReads: ProviderCatalogueContext[] = [];
 
-function managedApi(providers: ProviderDescriptor[], limits: ProviderLimits): ManagedSessionsApi {
+function managedApi(
+  providers: ProviderDescriptor[],
+  limits: ProviderLimits,
+  readProviderLimits?: () => Promise<ProviderLimits>,
+): ManagedSessionsApi {
   return {
     providers: (context: ProviderCatalogueContext) => {
       catalogueReads.push(context);
 
       return Promise.resolve({ items: providers });
     },
-    providerLimits: () => Promise.resolve(limits),
+    providerLimits: readProviderLimits ?? (() => Promise.resolve(limits)),
   } as unknown as ManagedSessionsApi;
 }
 
@@ -246,12 +250,15 @@ function associationsApi(outcome: 'ok' | 'failed' | 'never'): SessionAssociation
 export function ManagedStartPreview({
   providers = managedProviders,
   limits = noLimits,
+  readProviderLimits,
   outcome = 'ok',
   defaults,
 }: {
   providers?: ProviderDescriptor[];
   /** The providers' account limits the agent tiles read (none by default). */
   limits?: ProviderLimits;
+  /** Deferred quota delivery through the existing service port in host-geometry stories. */
+  readProviderLimits?: () => Promise<ProviderLimits>;
   outcome?: 'ok' | 'failed' | 'never';
   defaults?: SessionStartDefaults;
 }) {
@@ -286,6 +293,7 @@ export function ManagedStartPreview({
         owner={owner}
         providers={providers}
         limits={limits}
+        readProviderLimits={readProviderLimits}
         outcome={outcome}
         defaults={defaults}
         onOpenSession={setOpened}
@@ -298,6 +306,7 @@ function ManagedStartScreen({
   owner,
   providers,
   limits,
+  readProviderLimits,
   outcome,
   defaults,
   onOpenSession,
@@ -305,11 +314,15 @@ function ManagedStartScreen({
   owner: string;
   providers: ProviderDescriptor[];
   limits: ProviderLimits;
+  readProviderLimits?: () => Promise<ProviderLimits>;
   outcome: 'ok' | 'failed' | 'never';
   defaults?: SessionStartDefaults;
   onOpenSession: (sessionId: string) => void;
 }) {
-  const api = useMemo(() => managedApi(providers, limits), [providers, limits]);
+  const api = useMemo(
+    () => managedApi(providers, limits, readProviderLimits),
+    [providers, limits, readProviderLimits],
+  );
   const associations = useMemo(() => associationsApi(outcome), [outcome]);
   const source = useManagedStartSource(owner, api, associations, storyPinned);
 

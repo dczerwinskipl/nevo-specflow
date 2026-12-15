@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
+import { retainPickerPrefix } from './retainPickerPrefix';
+import { retainStartScrollCapacity } from './retainStartScrollCapacity';
 
 interface ActiveAnchor {
   owner: HTMLElement;
@@ -7,6 +9,11 @@ interface ActiveAnchor {
   contentTop: number;
   scrollTop: number;
   previousAnchoring: string;
+  containerWidth: number;
+  viewportWidth: number;
+  returningFromMenu: boolean;
+  prefix?: ReturnType<typeof retainPickerPrefix>;
+  capacity?: ReturnType<typeof retainStartScrollCapacity>;
 }
 
 function scrollViewport(element: HTMLElement): HTMLElement | undefined {
@@ -34,6 +41,8 @@ export function usePickerLayoutAnchor(providerId: string) {
       if (anchor) {
         anchor.viewport.removeEventListener('scroll', onScroll);
         anchor.viewport.style.overflowAnchor = anchor.previousAnchoring;
+        anchor.prefix?.release();
+        anchor.capacity?.release();
       }
 
       anchor = undefined;
@@ -59,7 +68,13 @@ export function usePickerLayoutAnchor(providerId: string) {
         return true;
       }
 
-      return ownsMenu(focused, current);
+      return (
+        ownsMenu(focused, current) ||
+        (current.returningFromMenu &&
+          (!focused ||
+            focused === document.body ||
+            focused === current.owner.closest('[role="dialog"]')))
+      );
     };
 
     const adjust = () => {
@@ -73,6 +88,30 @@ export function usePickerLayoutAnchor(providerId: string) {
         return;
       }
 
+      if (
+        Math.abs(element.getBoundingClientRect().width - anchor.containerWidth) > 0.5 ||
+        Math.abs(anchor.viewport.getBoundingClientRect().width - anchor.viewportWidth) > 0.5
+      ) {
+        clear();
+
+        return;
+      }
+
+      const beforeMaximum = Math.max(
+        0,
+        anchor.viewport.scrollHeight - anchor.viewport.clientHeight,
+      );
+      if (
+        anchor.capacity &&
+        anchor.scrollTop > beforeMaximum &&
+        Math.abs(anchor.viewport.scrollTop - beforeMaximum) < 1
+      ) {
+        anchor.capacity.ensure(anchor.scrollTop);
+        anchor.viewport.scrollTop = anchor.scrollTop;
+      }
+
+      anchor.prefix?.update();
+
       // Content movement is independent of the reader's scroll delta, including when a native
       // scroll event and a layout change arrive in the same frame.
       const current = anchor.visual.getBoundingClientRect().top + anchor.viewport.scrollTop;
@@ -85,7 +124,9 @@ export function usePickerLayoutAnchor(providerId: string) {
           : 0;
       const delta = current - anchor.contentTop - clamp;
       if (Math.abs(delta) > 0.5) {
-        anchor.viewport.scrollTop += delta;
+        const desired = anchor.viewport.scrollTop + delta;
+        anchor.capacity?.ensure(desired);
+        anchor.viewport.scrollTop = desired;
         anchor.scrollTop = anchor.viewport.scrollTop;
       }
 
@@ -147,14 +188,31 @@ export function usePickerLayoutAnchor(providerId: string) {
         return;
       }
 
+      const sameInteraction = anchor?.viewport === viewport;
+      const prefix = sameInteraction ? anchor?.prefix : undefined;
+      const capacity = sameInteraction ? anchor?.capacity : undefined;
+      if (prefix && anchor) {
+        prefix.retarget(visual);
+        anchor.prefix = undefined;
+      }
+
+      if (capacity && anchor) {
+        anchor.capacity = undefined;
+      }
+
       clear();
       anchor = {
+        prefix: prefix ?? retainPickerPrefix(element, visual, viewport),
+        capacity: capacity ?? retainStartScrollCapacity(viewport),
         owner,
         visual,
         viewport,
         contentTop: rect.top + viewport.scrollTop,
         scrollTop: viewport.scrollTop,
         previousAnchoring: viewport.style.overflowAnchor,
+        containerWidth: element.getBoundingClientRect().width,
+        viewportWidth: bounds.width,
+        returningFromMenu: false,
       };
       // Exactly one owner adjusts this viewport while the active control is being preserved.
       viewport.style.overflowAnchor = 'none';
@@ -182,15 +240,28 @@ export function usePickerLayoutAnchor(providerId: string) {
               adjust();
             });
       content?.observe(viewport, { childList: true, subtree: true, characterData: true });
+
+      return true;
     };
 
     const onFocus = (event: FocusEvent) => {
       if (anchor && ownsFocus(anchor)) {
+        if (ownsMenu(event.target, anchor)) {
+          anchor.returningFromMenu = true;
+        } else if (event.target === anchor.owner || anchor.owner.contains(event.target as Node)) {
+          anchor.returningFromMenu = false;
+        }
+
+        // Radix may remove the focused menu item before restoring its trigger. That semantic
+        // focus-return interval is still this interaction; a real outside focus/pointer ends it.
+        adjust();
+
         return;
       }
 
-      clear();
-      begin(event.target);
+      if (!begin(event.target)) {
+        clear();
+      }
     };
 
     const onPointer = (event: PointerEvent) => {
@@ -210,22 +281,24 @@ export function usePickerLayoutAnchor(providerId: string) {
         }
       }
 
-      clear();
       // Already-focused triggers and provider labels need not emit another focusin.
       if (event.target instanceof Element) {
         const owner =
           event.target.closest<HTMLElement>('button, input[name="provider"]') ??
           event.target.closest('label')?.querySelector<HTMLElement>('input[name="provider"]');
-        if (owner) {
-          begin(owner);
+        if (owner && begin(owner)) {
+          return;
         }
       }
+
+      clear();
     };
 
     begin(document.activeElement);
     document.addEventListener('focusin', onFocus, true);
     document.addEventListener('pointerdown', onPointer, true);
     window.addEventListener('resize', clear);
+    window.addEventListener('blur', clear);
     window.visualViewport?.addEventListener('resize', clear);
 
     return () => {
@@ -233,6 +306,7 @@ export function usePickerLayoutAnchor(providerId: string) {
       document.removeEventListener('focusin', onFocus, true);
       document.removeEventListener('pointerdown', onPointer, true);
       window.removeEventListener('resize', clear);
+      window.removeEventListener('blur', clear);
       window.visualViewport?.removeEventListener('resize', clear);
     };
   }, [providerId]);

@@ -187,9 +187,9 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
     step: 'implement',
     attempt: 2,
     sessionId: SESSION_ID,
-    // Both Codex and Antigravity report a refused resume; the story shows Antigravity.
+    // Codex and Antigravity report a refused resume, Claude never: the story shows Codex.
     ...(c === 'resume-refused'
-      ? { provider: 'antigravity', model: 'agy-1' }
+      ? { provider: 'codex', model: 'gpt-5-codex' }
       : { provider: 'claude', model: 'claude-sonnet' }),
     turn,
     turns: 1,

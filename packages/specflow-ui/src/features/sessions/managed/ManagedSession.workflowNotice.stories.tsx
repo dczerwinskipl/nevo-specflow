@@ -626,6 +626,60 @@ function stoppedSession(manage = true): SessionSnapshot {
 }
 
 /**
+ * A Codex Session whose provider refused to resume its conversation (ADR 0036): the transcript ends
+ * in that failed outcome, as the attempt's `turn.end` says. Claude never reports it.
+ */
+function resumeRefusedSession(): SessionSnapshot {
+  const served = stoppedSession();
+
+  return {
+    ...served,
+    session: {
+      ...served.session,
+      providerId: 'codex',
+      modelId: 'gpt-5-codex',
+      providerTitle: 'Codex',
+      modelTitle: 'GPT-5 Codex',
+    },
+    entries: served.entries
+      .filter((entry) => !(entry.kind === 'commentary' && entry.notice))
+      .map((entry) =>
+        entry.kind === 'outcome'
+          ? {
+              ...entry,
+              text: { text: 'failed', complete: true },
+              error: {
+                code: 'PROVIDER_UNAVAILABLE',
+                message: 'Codex did not resume the thread of this Session.',
+                reason: 'native-resume-refused',
+              },
+            }
+          : entry,
+      ),
+  };
+}
+
+/** The refused-resume Session served as Codex names it: its catalogue entry and titles. */
+function resumeRefusedApi() {
+  const served = resumeRefusedSession();
+  const api = transcriptApi(served);
+
+  return {
+    ...api,
+    providers: () =>
+      Promise.resolve({
+        items: [
+          {
+            ...providerFixture('codex'),
+            models: [{ modelId: 'gpt-5-codex', title: 'GPT-5 Codex', efforts: ['high'] }],
+          },
+        ],
+      }),
+    snapshot: () => Promise.resolve(served),
+  };
+}
+
+/**
  * The stopped Session whose Turn the provider refused for its usage limit (#249): the transcript
  * ends in that failed outcome, as the attempt's `turn.end` says.
  */
@@ -1169,7 +1223,11 @@ export const ContinueRefused: Story = {
  * agent… is the one primary, Resume agent stays available in the `⋯` with why.
  */
 export const ResumeRefused: Story = {
-  args: { notice: 'resume-refused', owner: 'workflow-step-story-resume-refused' },
+  args: {
+    notice: 'resume-refused',
+    owner: 'workflow-step-story-resume-refused',
+    api: resumeRefusedApi(),
+  },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1182,7 +1240,11 @@ export const ResumeRefused: Story = {
 
 /** The same at 375 px. */
 export const ResumeRefusedMobile: Story = {
-  args: { notice: 'resume-refused', owner: 'workflow-step-story-resume-refused-mobile' },
+  args: {
+    notice: 'resume-refused',
+    owner: 'workflow-step-story-resume-refused-mobile',
+    api: resumeRefusedApi(),
+  },
   globals: NARROW_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

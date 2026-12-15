@@ -1303,9 +1303,10 @@ async function specificationWorkspace(
                     title: SESSION_TITLE,
                     status: 'quiet',
                     taskIds: [TASK],
-                    providerId: 'claude',
-                    providerTitle: 'Claude',
-                    modelTitle: 'Sonnet 5',
+                    // A refused resume is Codex's (or Antigravity's), never Claude's.
+                    ...(scenario === 'attempt-resume-refused'
+                      ? { providerId: 'codex', providerTitle: 'Codex', modelTitle: 'GPT-5 Codex' }
+                      : { providerId: 'claude', providerTitle: 'Claude', modelTitle: 'Sonnet 5' }),
                     updatedAt: '2026-11-13T10:00:00.000Z',
                     lastActivityAt: '2026-11-13T10:00:00.000Z',
                   },

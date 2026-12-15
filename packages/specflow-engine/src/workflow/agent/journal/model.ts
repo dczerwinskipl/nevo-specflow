@@ -291,6 +291,58 @@ export interface AgentPostActionRecord {
    * read as finished work.
    */
   readonly suspended?: AgentSuspendedCommit;
+  /**
+   * `attempt-commit` of an attempt the owner interrupted (ADR 0037): the commit is labelled work in
+   * progress (`Nevo-Outcome: interrupted`), never read as finished work. At most one of `suspended`
+   * and `interrupted` is set.
+   */
+  readonly interrupted?: AgentInterruptedCommit;
+}
+
+/**
+ * How an interrupted attempt's commit came to be (`Nevo-Work`, `Nevo-Delegated`): `work: commit`
+ * when it carries the agent's work in progress (absent when it records only SpecFlow's own records);
+ * `by`: who decided to commit it (the owner's interrupt; `definition` is reserved for a delegation
+ * no actor uses yet).
+ */
+export interface AgentInterruptedCommit {
+  readonly work?: 'commit';
+  readonly by: 'owner' | 'definition';
+}
+
+/**
+ * The owner's interrupt of the open attempt (ADR 0037), recorded before anything else is written:
+ *
+ * - `interrupting`: the decision is recorded; the run change (the attempt's `interrupted` outcome) may
+ *   or may not have been written. The attempt's paths are held as for a pending attempt commit, and
+ *   no Turn, Continue, Take over, Return or owner message of it is accepted. The same request, or
+ *   recovery, completes it;
+ * - `interrupted`: the run change is written and the attempt commit (work in progress) is its post
+ *   action.
+ *
+ * `judged` is the work the interrupt was judged on: the declared files with their hashes (what the
+ * commit takes besides SpecFlow's own entries, `declared`) and the attempt's ledger paths then
+ * (`ledger`); `invocationId` the last Turn it was judged with (recovery re-checks it); `digest` the
+ * `interruptsDigest` the owner named; `undelivered` the owner messages not confirmed as read then.
+ */
+export interface AgentInterruption {
+  readonly state: 'interrupting' | 'interrupted';
+  readonly work: 'none' | 'commit';
+  readonly stepTitle: string;
+  readonly invocationId: string;
+  readonly judged: {
+    readonly declared: readonly AgentDeclaredPath[];
+    readonly ledger: readonly string[];
+  };
+  readonly digest: string;
+  readonly undelivered: readonly string[];
+  readonly decision: {
+    /** The digest of the owner's request (its kind, attempt, request id, work and digest). */
+    readonly requestDigest: string;
+    readonly actor: OwnerActor;
+    readonly at: string;
+    readonly by: 'owner';
+  };
 }
 
 /**
@@ -416,6 +468,8 @@ export interface AgentAttemptJournal {
   readonly continueRefusal?: AgentContinueRefusal;
   /** The suspension the agent proposed with uncommitted work, and the owner's decision on it. */
   readonly suspension?: AgentSuspension;
+  /** Only once the owner interrupted the attempt (ADR 0037). */
+  readonly interruption?: AgentInterruption;
 }
 
 /**
@@ -455,14 +509,15 @@ export function attemptCommitWaitOf(journal: AgentAttemptJournal): AttemptCommit
 }
 
 /**
- * The attempt ended: its proposal was published, the owner's return was applied, or the owner took
- * it over.
+ * The attempt ended: its proposal was published, the owner's return was applied, the owner took it
+ * over, or the owner's interrupt was written.
  */
 export function isAttemptResolved(journal: AgentAttemptJournal): boolean {
   return (
     journal.proposal?.state === 'finalized' ||
     journal.returnRequest?.state === 'applied' ||
-    journal.takeOver !== undefined
+    journal.takeOver !== undefined ||
+    journal.interruption?.state === 'interrupted'
   );
 }
 
@@ -744,6 +799,15 @@ const JournalSchema = Type.Object(
                 closed,
               ),
             ),
+            interrupted: Type.Optional(
+              Type.Object(
+                {
+                  work: Type.Optional(Type.Literal('commit')),
+                  by: Type.Union([Type.Literal('owner'), Type.Literal('definition')]),
+                },
+                closed,
+              ),
+            ),
             ownerCommits: Type.Optional(
               Type.Array(
                 Type.Object(
@@ -770,6 +834,37 @@ const JournalSchema = Type.Object(
     takeOver: Type.Optional(
       Type.Object(
         { actor: ActorSchema, at: timestamp, attempt: Type.Integer({ minimum: 2 }) },
+        closed,
+      ),
+    ),
+    interruption: Type.Optional(
+      Type.Object(
+        {
+          state: Type.Union([Type.Literal('interrupting'), Type.Literal('interrupted')]),
+          work: Type.Union([Type.Literal('none'), Type.Literal('commit')]),
+          stepTitle: text(1000),
+          invocationId: uuid,
+          judged: Type.Object(
+            {
+              declared: declaredPaths,
+              ledger: Type.Array(text(AGENT_DIRTY_PATH_LENGTH_MAX), {
+                maxItems: AGENT_DIRTY_PATHS_MAX,
+              }),
+            },
+            closed,
+          ),
+          digest: sha256,
+          undelivered: Type.Array(uuid, { maxItems: AGENT_OWNER_MESSAGES_MAX }),
+          decision: Type.Object(
+            {
+              requestDigest: sha256,
+              actor: ActorSchema,
+              at: timestamp,
+              by: Type.Literal('owner'),
+            },
+            closed,
+          ),
+        },
         closed,
       ),
     ),
@@ -818,13 +913,34 @@ export function parseAgentAttemptJournal(value: unknown, operationId: string): A
         journal.returnRequest?.state === 'applied' ||
         journal.returnRequest?.state === 'requested')) ||
     (journal.postActions !== undefined &&
-      (proposal?.state !== 'finalized' ||
+      ((proposal?.state !== 'finalized' && journal.interruption?.state !== 'interrupted') ||
         journal.postActions.some(
           (action) =>
             action.operationId !== agentPostActionId(journal.operationId, action.kind) ||
             (action.state !== 'pending') !== (action.outcomes !== undefined) ||
-            (action.state !== 'pending') !== (action.runs !== undefined),
+            (action.state !== 'pending') !== (action.runs !== undefined) ||
+            (action.suspended !== undefined && action.interrupted !== undefined),
         )))
+  ) {
+    throw invalidAgentAttemptJournal();
+  }
+
+  // An interrupt ends an open attempt that nothing else ended, and only the owner decides it; once
+  // written, its commit is the attempt's one post action, labelled interrupted.
+  const interruption = journal.interruption;
+  if (
+    interruption !== undefined &&
+    (interruption.decision.actor.class !== 'human' ||
+      !bound(interruption.invocationId) ||
+      proposal?.state === 'finalized' ||
+      proposal?.state === 'held' ||
+      proposal?.state === 'pending' ||
+      journal.returnRequest?.state === 'applied' ||
+      journal.returnRequest?.state === 'requested' ||
+      journal.takeOver !== undefined ||
+      journal.confirmation !== undefined ||
+      (interruption.state === 'interrupting') !== (journal.postActions === undefined) ||
+      (journal.postActions ?? []).some((action) => action.interrupted === undefined))
   ) {
     throw invalidAgentAttemptJournal();
   }

@@ -4,11 +4,20 @@
  * attempt's trailers. A suspended attempt's commit (#328) says `work in progress, suspended` and
  * carries `Nevo-Outcome: suspended` (with `Nevo-Work: commit` when it holds the agent's work, and
  * `Nevo-Delegated: definition` when the workflow definition, not the owner, decided to commit it), so
- * it never reads as a finished step; `Nevo-Action: attempt-commit` stays for every reader. Pure.
+ * it never reads as a finished step; an interrupted attempt's commit (ADR 0037) says `work in
+ * progress, interrupted` with `Nevo-Outcome: interrupted`, the same way. `Nevo-Action:
+ * attempt-commit` stays for every reader. Pure.
  */
 import { COMMIT_SUBJECT_MAX } from '../../../../version-control/commits/commit-message';
 import type { StoredMessage } from '../../../../specs/manual-commit';
-import type { AgentAttemptJournal, AgentSuspendedCommit } from '../../journal/model';
+import type { AgentAttemptJournal } from '../../journal/model';
+
+/** A commit of work in progress: how the attempt ended, and how its commit came to be. */
+export interface WorkInProgressCommit {
+  readonly outcome: 'suspended' | 'interrupted';
+  readonly work?: 'commit';
+  readonly by?: 'owner' | 'definition';
+}
 
 const codePoints = (text: string): number => Array.from(text).length;
 
@@ -24,21 +33,21 @@ export function attemptCommitMessage(
   journal: AgentAttemptJournal,
   stepTitle: string,
   slug: string,
-  suspended?: AgentSuspendedCommit,
+  wip?: WorkInProgressCommit,
 ): StoredMessage {
   const scope = `spec(${scopeOf(journal)}): `;
   const title = oneLine(stepTitle) || journal.step;
   const n = String(journal.attempt);
-  const wip = suspended !== undefined ? ' work in progress, suspended' : '';
+  const label = wip !== undefined ? ` work in progress, ${wip.outcome}` : '';
   const candidates = [
     {
-      subject: `${scope}${title}${wip} (attempt ${n}) by agent in ${slug}`,
+      subject: `${scope}${title}${label} (attempt ${n}) by agent in ${slug}`,
       title: true,
       slug: true,
     },
-    { subject: `${scope}${title}${wip} (attempt ${n}) by agent`, title: true, slug: false },
-    { subject: `${scope}attempt ${n}${wip} by agent in ${slug}`, title: false, slug: true },
-    { subject: `${scope}attempt ${n}${wip} by agent`, title: false, slug: false },
+    { subject: `${scope}${title}${label} (attempt ${n}) by agent`, title: true, slug: false },
+    { subject: `${scope}attempt ${n}${label} by agent in ${slug}`, title: false, slug: true },
+    { subject: `${scope}attempt ${n}${label} by agent`, title: false, slug: false },
   ];
   const chosen =
     candidates.find((candidate) => codePoints(candidate.subject) <= COMMIT_SUBJECT_MAX) ??
@@ -68,9 +77,9 @@ export function attemptCommitMessage(
       'Nevo-Step': `${journal.step}#${String(journal.attempt)}`,
       ...(actor.details.model !== undefined ? { 'Nevo-Model': actor.details.model } : {}),
       ...(journal.subject.kind === 'task' ? { 'Nevo-Task': journal.subject.taskId } : {}),
-      ...(suspended !== undefined ? { 'Nevo-Outcome': 'suspended' } : {}),
-      ...(suspended?.work !== undefined ? { 'Nevo-Work': suspended.work } : {}),
-      ...(suspended?.by === 'definition' ? { 'Nevo-Delegated': 'definition' } : {}),
+      ...(wip !== undefined ? { 'Nevo-Outcome': wip.outcome } : {}),
+      ...(wip?.work !== undefined ? { 'Nevo-Work': wip.work } : {}),
+      ...(wip?.by === 'definition' ? { 'Nevo-Delegated': 'definition' } : {}),
     },
   };
 }

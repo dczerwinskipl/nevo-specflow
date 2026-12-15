@@ -81,6 +81,7 @@ type AttributionCode = Extract<
   | 'WORKFLOW_NESTED_REPOSITORY'
   | 'WORKFLOW_OWNER_WORK_UNCOMMITTED'
   | 'WORKFLOW_OWNER_STATE_UNCOMMITTED'
+  | 'WORKFLOW_INTERRUPT_WORK_CHANGED'
 >;
 
 /** An attribution refusal: what it refuses is in `code`, the paths in `attribution`. */

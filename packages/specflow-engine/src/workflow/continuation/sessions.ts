@@ -108,6 +108,17 @@ function policyRefuses(
   );
 }
 
+/**
+ * Whether a new attempt of `step` would continue an attempt the owner interrupted (ADR 0037): the
+ * run's last record is an attempt of that step that ended `interrupted`. Such a continuation always
+ * starts in a new Session.
+ */
+export function continuesInterrupted(run: WorkflowRun | undefined, step: string): boolean {
+  const last = run?.attempts.at(-1);
+
+  return last?.step === step && last.outcome?.kind === 'interrupted';
+}
+
 export function sessionChoices(input: {
   /** Absent before the run exists (a first start): a new Session. */
   readonly run?: WorkflowRun;
@@ -116,6 +127,11 @@ export function sessionChoices(input: {
   readonly archetype: AgentArchetype;
 }): SessionChoices {
   const { definition, step, archetype } = input;
+  // A continuation of an interrupted attempt has its own Session: none is offered to reuse.
+  if (continuesInterrupted(input.run, step.id)) {
+    return { preferred: FRESH, reuse: [] };
+  }
+
   const attempts = input.run ? agentAttempts(input.run) : [];
   const current = attempts.at(-1);
   const steps = groupSteps(definition, step);

@@ -16,6 +16,7 @@ import {
   detectedChangedPaths,
   type AttributionFacts,
 } from './attribution';
+import { assertNotInterrupted } from '../interruption/lock-out';
 
 export {
   AttributionRefusalError,
@@ -129,6 +130,7 @@ export async function admitAgentTurn(
   }
 
   const journal = await dependencies.journal.read(attemptId);
+  assertNotInterrupted(journal);
   if (journal?.proposal?.state === 'held') {
     throw suspensionHeldRefusal();
   }

@@ -145,7 +145,11 @@ export async function commitAgentAttempt(
             journal,
             action.stepTitle,
             found.specification.slug,
-            action.suspended,
+            action.interrupted !== undefined
+              ? { outcome: 'interrupted', ...action.interrupted }
+              : action.suspended !== undefined
+                ? { outcome: 'suspended', ...action.suspended }
+                : undefined,
           ),
         },
         // The one commit exempt from this attempt's hold of its paths: its own.
@@ -214,7 +218,8 @@ export function attemptCommitRunner(
 ): AgentPostActionRunner {
   return {
     run(journal, action) {
-      return journal.proposal?.state === 'finalized'
+      return journal.proposal?.state === 'finalized' ||
+        journal.interruption?.state === 'interrupted'
         ? commitAgentAttempt(engine, journal, action, options)
         : Promise.resolve([]);
     },

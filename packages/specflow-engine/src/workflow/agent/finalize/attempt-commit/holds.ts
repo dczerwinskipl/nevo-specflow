@@ -108,23 +108,34 @@ function holdOf(
   const selected = selectAttemptLedgerEntries(entries, invocations);
   const ledger = [...new Set([...selected.paths, ...selected.mixed])].sort();
   const action = journal.postActions?.find((entry) => entry.kind === 'attempt-commit');
-  // A held suspension holds the work its proposal was judged on (what Confirm commits).
+  // A held suspension holds the work its proposal was judged on (what Confirm commits); an
+  // interrupt being applied, the work it was judged on (what its commit takes).
+  const interrupting =
+    journal.interruption?.state === 'interrupting' ? journal.interruption : undefined;
   const declared = [
-    ...new Set((action?.declared ?? heldDeclaredOf(journal)).map((entry) => entry.path)),
+    ...new Set(
+      (action?.declared ?? interrupting?.judged.declared ?? heldDeclaredOf(journal)).map(
+        (entry) => entry.path,
+      ),
+    ),
   ].sort();
+  const judgedLedger = interrupting?.judged.ledger ?? [];
 
   return {
     wait,
     invocations,
-    ledger,
+    ledger: [...new Set([...ledger, ...judgedLedger])].sort(),
     declared,
-    paths: [...new Set([...ledger, ...declared])].sort(),
+    paths: [...new Set([...ledger, ...judgedLedger, ...declared])].sort(),
   };
 }
 
 /**
- * The named wait of one attempt journal, while its own commit is pending or failed, or while its
- * suspension waits for the owner (`held-suspension`: the attempt is open, nothing is committed).
+ * The named wait of one attempt journal, while its own commit is pending or failed, while its
+ * suspension waits for the owner (`held-suspension`: the attempt is open, nothing is committed), or
+ * while the owner's interrupt of it is being applied (`interrupting`: held as a pending commit, so
+ * every admission holds its paths from the first durable record until its commit's own hold
+ * replaces it, ADR 0037).
  */
 function namedWaitOf(journal: AgentAttemptJournal): SpecificationAttemptCommitWait | undefined {
   const named = {
@@ -143,6 +154,14 @@ function namedWaitOf(journal: AgentAttemptJournal): SpecificationAttemptCommitWa
       ...named,
       stepTitle: journal.suspension?.stepTitle ?? journal.step,
       suspension,
+    };
+  }
+
+  if (journal.interruption?.state === 'interrupting') {
+    return {
+      reason: 'attempt-commit-pending',
+      ...named,
+      stepTitle: journal.interruption.stepTitle,
     };
   }
 

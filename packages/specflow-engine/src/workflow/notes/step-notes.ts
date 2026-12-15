@@ -30,8 +30,8 @@ import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '.
  *   ad-hoc Turns' changes are not work under review and are left out. A deciding attempt that ended
  *   without its commit (taken over, returned, abandoned) stays in, marked (`endedWithoutCommit`): its
  *   resolution may have been committed without its fix (ADR 0032 P3). One that suspended its step
- *   (an escalating transition, #328) is marked `suspended`: what it committed is unfinished,
- *   unverified work in progress.
+ *   (an escalating transition, #328) is marked `suspended`, and one the owner interrupted (ADR 0037)
+ *   `interrupted`: what it committed is unfinished, unverified work in progress.
  *
  * - *origin* (a Task subject only): a `done` note whose deciding event resolved it `task-created` or
  *   `task-updated` naming this Task, by anyone: why the Task exists or what it was changed to cover.
@@ -176,6 +176,7 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
                 ? { endedWithoutCommit: ended }
                 : {}),
               ...(suspended ? { suspended: true as const } : {}),
+              ...(ended === 'interrupted' ? { interrupted: true as const } : {}),
             },
           },
         },

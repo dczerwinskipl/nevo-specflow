@@ -126,6 +126,20 @@ function runSelected(
   return singleFlight(attemptId, () => runSelectedNow(dependencies, attemptId, selection));
 }
 
+/**
+ * Whether the attempt's last Turn is proven ended, so its commit may run: its claim settled by the
+ * finalize section, or, for an attempt the owner interrupted (ADR 0037), no claim at all (a Turn
+ * whose process never started; the interrupt refuses an unsettled one).
+ */
+async function isLastTurnSettled(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+): Promise<boolean> {
+  const phase = (await dependencies.finalize.claim(journal.turns.at(-1)!.invocationId))?.phase;
+
+  return phase === 'settled' || (phase === undefined && journal.interruption !== undefined);
+}
+
 async function runSelectedNow(
   dependencies: AgentAttemptDependencies,
   attemptId: string,
@@ -137,7 +151,7 @@ async function runSelectedNow(
   if (
     !journal ||
     !isAttemptResolved(journal) ||
-    (await dependencies.finalize.claim(journal.turns.at(-1)!.invocationId))?.phase !== 'settled'
+    !(await isLastTurnSettled(dependencies, journal))
   ) {
     return [];
   }
@@ -294,8 +308,7 @@ export async function recoverAgentPostActions(
     }
 
     try {
-      const lastTurn = journal.turns.at(-1)!.invocationId;
-      if ((await dependencies.finalize.claim(lastTurn))?.phase !== 'settled') {
+      if (!(await isLastTurnSettled(dependencies, journal))) {
         continue;
       }
 
@@ -377,9 +390,7 @@ export async function retryAgentAttemptCommit(
     }
 
     // The commit runs only once the finalize section settled the last Turn's claim.
-    if (
-      (await dependencies.finalize.claim(journal.turns.at(-1)!.invocationId))?.phase !== 'settled'
-    ) {
+    if (!(await isLastTurnSettled(dependencies, journal))) {
       throw new SpecificationBusyError(
         `The agent's Turn of ${input.step}#${String(input.attempt)} is still being finalized; its commit runs once it is.`,
         { cause: 'agent-turn' },

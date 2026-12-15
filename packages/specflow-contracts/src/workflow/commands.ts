@@ -10,6 +10,8 @@ import {
   AgentAttemptWorkSchema,
   AgentOptionSchema,
   AgentUnavailableOptionSchema,
+  AGENT_INTERRUPT_UNAVAILABLE_REASONS,
+  StartBlockerSchema,
   BlockingTaskSchema,
   ExitBlockerSchema,
   LAUNCH_BLOCKERS,
@@ -535,6 +537,19 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_SUSPENDED_WORK_CHANGED',
   /**
+   * The owner interrupted the agent attempt (ADR 0037): no Turn, Continue, Take over, Return or
+   * owner message of it is accepted any more. Repeat the interrupt request to complete it, retry
+   * its commit, or run the step with an agent.
+   */
+  'WORKFLOW_ATTEMPT_INTERRUPTED',
+  /**
+   * The interrupt of an agent attempt: its work cannot be attributed to it now (changed since it
+   * stopped, mixed with another author's change, too large to verify, partially staged, an
+   * unregistered or hand-edited SpecFlow file, a nested repository); `details.attribution` names the
+   * paths. Nothing was written: undo the edit and interrupt again, or take the attempt over.
+   */
+  'WORKFLOW_INTERRUPT_WORK_CHANGED',
+  /**
    * Agent step execution attribution (B3, B6): the checkout has uncommitted changes SpecFlow cannot attribute
    * (`WORKFLOW_DIRTY_BASELINE`, at the start), files changed since the agent's last Turn ended
    * (`WORKFLOW_BASELINE_CHANGED`, at Continue), new files in a Specification directory without a
@@ -928,6 +943,93 @@ export type TakeOverAgentStepExecutionResult = Static<
   typeof TakeOverAgentStepExecutionResultSchema
 >;
 
+/**
+ * The owner's interrupt of the active agent attempt `step#attempt` (ADR 0037, Switch agent): it ends
+ * without a result, the run rests ready at the same step, and its work (`work: commit`) is committed
+ * as work in progress under the attempt's own attribution; `none` only when it left nothing of its
+ * own. `interruptsDigest` is the digest the owner was shown (`agentAttempt.interrupt.digest`, or the
+ * check's): a changed attempt is refused `WORKFLOW_CONFIRMATION_CHANGED`. `requestId` is the
+ * idempotency key: the same request again completes or replays it.
+ */
+export const InterruptAgentStepExecutionRequestSchema = Type.Object(
+  {
+    requestId: RequestIdSchema,
+    step: StepId,
+    attempt: Type.Integer({ minimum: 1 }),
+    work: literals(['none', 'commit'] as const),
+    interruptsDigest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+  },
+  { additionalProperties: false },
+);
+export type InterruptAgentStepExecutionRequest = Static<
+  typeof InterruptAgentStepExecutionRequestSchema
+>;
+
+export const InterruptAgentStepExecutionResultSchema = Type.Object(
+  {
+    subject: WorkflowSubjectSchema,
+    /** The agent attempt that ended `interrupted`. */
+    interrupted: Type.Object({
+      attemptId: Type.String(),
+      step: StepId,
+      attempt: Type.Integer({ minimum: 1 }),
+    }),
+    position: WorkflowRunPositionSchema,
+    /** What the commit of its work reported (`attempt-commit`). */
+    postActions: Type.Array(PostActionResultSchema),
+    replayed: Type.Optional(Type.Literal(true)),
+  },
+  { additionalProperties: false },
+);
+export type InterruptAgentStepExecutionResult = Static<
+  typeof InterruptAgentStepExecutionResultSchema
+>;
+
+/** Most paths an interrupt check names (`count` is their total). */
+export const AGENT_INTERRUPT_PATHS_MAX = 50;
+
+/**
+ * `GET .../workflow/agent-execution/interrupt/check?step&attempt`: whether the interrupt of that
+ * agent attempt can run now, with the checkout read (explain before action).
+ *
+ * - `interrupt`: `available` with the work it commits (`work`, the first `paths` of `count`, sorted)
+ *   and the `digest` to send; or `unavailable` with the refusal's `code`, the projection's `reason`
+ *   when it has one, the `message` and the `paths` it names.
+ * - `successor`: the next attempt of the step as it would be judged once the attempt is interrupted
+ *   and its work committed: its readiness and entry gates (`blockers`), and the agent option of a new
+ *   Session (Session reuse is not offered to a continuation). A refusal here does not refuse the
+ *   interrupt; it says the next agent will not start until it is fixed.
+ */
+export const AgentInterruptCheckSchema = Type.Object(
+  {
+    interrupt: Type.Union([
+      Type.Object({
+        kind: Type.Literal('available'),
+        work: literals(['none', 'commit'] as const),
+        paths: Type.Array(Type.String(), { maxItems: AGENT_INTERRUPT_PATHS_MAX }),
+        count: Type.Integer({ minimum: 0 }),
+        digest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+      }),
+      Type.Object({
+        kind: Type.Literal('unavailable'),
+        code: Type.String(),
+        reason: Type.Optional(literals(AGENT_INTERRUPT_UNAVAILABLE_REASONS)),
+        message: Type.String(),
+        paths: Type.Optional(Type.Array(Type.String(), { maxItems: AGENT_INTERRUPT_PATHS_MAX })),
+      }),
+    ]),
+    successor: Type.Optional(
+      Type.Object({
+        step: StepId,
+        agent: AgentOptionSchema,
+        blockers: Type.Optional(Type.Array(StartBlockerSchema, { maxItems: 100 })),
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type AgentInterruptCheck = Static<typeof AgentInterruptCheckSchema>;
+
 const AttemptOutcomeSchema = Type.Union([
   Type.Object({
     kind: Type.Literal('transition'),
@@ -943,6 +1045,8 @@ const AttemptOutcomeSchema = Type.Union([
   }),
   Type.Object({ kind: Type.Literal('abandoned') }),
   Type.Object({ kind: Type.Literal('taken-over') }),
+  /** The owner interrupted the attempt (ADR 0037); the next attempt of its step continues it. */
+  Type.Object({ kind: Type.Literal('interrupted') }),
 ]);
 
 export const AGENT_ATTEMPT_EVENT_KINDS = [
@@ -972,6 +1076,8 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   'suspension-held',
   'suspension-confirmed',
   'suspension-rejected',
+  /** The owner interrupted the attempt (ADR 0037): it ended without a result. */
+  'interrupted',
 ] as const;
 
 /**
@@ -985,8 +1091,38 @@ export const AgentAttemptHistorySchema = Type.Object({
   model: Type.Optional(Type.String()),
   sessionId: Type.String(),
   turns: Type.Integer({ minimum: 0 }),
-  ended: literals(['active', 'finished', 'returned', 'taken-over', 'abandoned'] as const),
+  ended: literals([
+    'active',
+    'finished',
+    'returned',
+    'taken-over',
+    'abandoned',
+    'interrupted',
+  ] as const),
   takenOverBy: Type.Optional(Type.Object({ attempt: Type.Integer({ minimum: 1 }) })),
+  /**
+   * The attempt continues the step's previous attempt, which the owner interrupted (ADR 0037),
+   * derived from the run's records.
+   */
+  continues: Type.Optional(
+    Type.Object({
+      attemptId: Type.Optional(Type.String()),
+      step: StepId,
+      attempt: Type.Integer({ minimum: 1 }),
+    }),
+  ),
+  /**
+   * The owner's interrupt of the attempt (ADR 0037): when, whether it committed the agent's work
+   * (`work`) and the owner messages not confirmed as read then (`undelivered`, their texts).
+   */
+  interruption: Type.Optional(
+    Type.Object({
+      state: literals(['interrupting', 'interrupted'] as const),
+      at: Type.String(),
+      work: literals(['none', 'commit'] as const),
+      undelivered: Type.Array(Type.String(), { maxItems: 40 }),
+    }),
+  ),
   /** The owner's attempt that handed the step to the agent (Hand to agent). */
   handedOverFrom: Type.Optional(Type.Object({ attempt: Type.Integer({ minimum: 1 }) })),
   returnRequest: Type.Optional(

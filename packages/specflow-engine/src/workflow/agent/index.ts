@@ -16,6 +16,21 @@ export {
   type RejectAgentResultResult,
 } from './confirmation/confirmation';
 export {
+  interruptAgentAttempt,
+  recoverInterruption,
+  type InterruptAgentAttemptInput,
+  type InterruptAgentAttemptResult,
+} from './interruption/interrupt';
+export {
+  AGENT_INTERRUPT_PATHS_MAX,
+  checkAgentInterrupt,
+  interruptedAttemptOf,
+  interruptOptionOf,
+  type AgentInterruptCheck,
+  type AgentInterruptCheckInput,
+  type AgentInterruptSuccessor,
+} from './interruption/read';
+export {
   openAgentAttempts,
   type AgentAttemptDependencies,
   type AgentFinalizeDependencies,

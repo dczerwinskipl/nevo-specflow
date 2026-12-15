@@ -47,15 +47,22 @@ export function unreadableAttemptJournals(): WorkflowError {
 export function specificationWaitOf(
   holds: AttemptCommitHolds,
   specId: string,
+  ownExecution?: string,
 ): SpecificationAttemptCommitWait | undefined {
   if (!holds.readable) {
     throw unreadableAttemptJournals();
   }
 
   // A held suspension (`held-suspension`) holds its paths only: the owner's Confirm and Reject, and
-  // the workflow writes of the Specification's other subjects, go on (ADR 0026 D15 amendment).
+  // the workflow writes of the Specification's other subjects, go on (ADR 0026 D15 amendment). A
+  // write made for one of the waiting attempt's own Turns (`ownExecution`: the run change of the
+  // owner's interrupt, ADR 0037) is that attempt's own entry, which its commit takes: never refused
+  // by its own wait.
   return holds.holds.find(
-    (hold) => hold.wait.subject.specId === specId && hold.wait.reason !== 'held-suspension',
+    (hold) =>
+      hold.wait.subject.specId === specId &&
+      hold.wait.reason !== 'held-suspension' &&
+      (ownExecution === undefined || !hold.invocations.has(ownExecution)),
   )?.wait;
 }
 
@@ -98,6 +105,7 @@ export async function checkoutHeldSuspensions(
 export async function specificationAttemptCommitWait(
   engine: SpecFlowEngine,
   specId: string,
+  ownExecution?: string,
 ): Promise<SpecificationAttemptCommitWait | undefined> {
   const found = await resolveSpecification(engine, specId);
   if (found.status !== 'available') {
@@ -106,7 +114,7 @@ export async function specificationAttemptCommitWait(
 
   const holds = (await engine.attemptCommitHolds?.(found.workspaceId)) ?? NO_ATTEMPT_COMMIT_HOLDS;
 
-  return specificationWaitOf(holds, specId);
+  return specificationWaitOf(holds, specId, ownExecution);
 }
 
 /** The refusal of a workflow write while `wait` holds the Specification. */

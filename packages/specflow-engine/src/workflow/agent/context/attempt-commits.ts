@@ -1,8 +1,10 @@
 import type { StepContext } from '../../operations/step-context';
 import type {
+  InterruptedChain,
   PRIOR_WORK_BRIEF_LIMITS,
   PriorAttempt,
   PriorAttemptCommit,
+  PriorInterruption,
 } from '../../operations/prior-work';
 import { isSpecFlowRecord } from '../history/records';
 import type { AgentAttemptJournal } from '../journal/model';
@@ -45,6 +47,38 @@ export function attemptCommitOf(
     ...(commit.truncated ? { truncated: true as const } : {}),
     ...(made?.by === 'owner' ? { byOwner: true as const } : {}),
     ...(action.suspended ? { suspended: true as const } : {}),
+    ...(action.interrupted ? { interrupted: true as const } : {}),
+  };
+}
+
+/**
+ * What an interrupted attempt's journal tells beyond its commit (ADR 0037): whether its work was
+ * committed, the texts of the owner messages it never read, and its refused proposal (the agent's
+ * claim). `undefined` for an attempt the owner did not interrupt. Pure.
+ */
+export function priorInterruptionOf(journal: AgentAttemptJournal): PriorInterruption | undefined {
+  const interruption = journal.interruption;
+  if (interruption === undefined) {
+    return undefined;
+  }
+
+  const proposal = journal.proposal;
+
+  return {
+    work: interruption.work,
+    undelivered: (journal.ownerMessages ?? [])
+      .filter((message) => interruption.undelivered.includes(message.messageId))
+      .map((message) => message.text),
+    ...(proposal?.state === 'refused' && proposal.refusal
+      ? {
+          refused: {
+            transition: proposal.transition,
+            code: proposal.refusal.code,
+            message: proposal.refusal.message,
+            ...(proposal.input.feedback !== undefined ? { feedback: proposal.input.feedback } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -55,7 +89,13 @@ export type AttemptCommitLimits = { readonly [K in keyof typeof PRIOR_WORK_BRIEF
 function priorAgentAttempts(context: StepContext, limits?: AttemptCommitLimits): string[] {
   const trail = context.handoffTrail ?? [];
   const dependencies = context.dependencies ?? [];
+  const chains = [
+    context.interrupted,
+    context.handoffAttempt?.interruptedBefore,
+    context.previousAttempt?.interruptedBefore,
+  ].flatMap((chain) => chain?.attempts ?? []);
   const ids = [
+    ...chains.map((entry) => entry.agentAttemptId),
     context.handoffAttempt?.agentAttemptId,
     ...trail
       .slice(0, limits?.handoffTrail ?? trail.length)
@@ -78,7 +118,7 @@ function priorAgentAttempts(context: StepContext, limits?: AttemptCommitLimits):
  * lock-free.
  */
 export async function withAttemptCommits(
-  source: Pick<AgentContextSource, 'attemptCommits'>,
+  source: Pick<AgentContextSource, 'attemptCommits' | 'interruptions'>,
   context: StepContext,
   limits?: AttemptCommitLimits,
 ): Promise<StepContext> {
@@ -89,15 +129,41 @@ export async function withAttemptCommits(
 
   const commits = await source.attemptCommits(context.subject.specId, ids);
 
-  const commitOf = <T extends Pick<PriorAttempt, 'agentAttemptId'>>(attempt: T): T => {
+  const interruptions = source.interruptions
+    ? await source.interruptions(context.subject.specId, ids)
+    : new Map<string, PriorInterruption>();
+  const chainOf = (chain: InterruptedChain): InterruptedChain => ({
+    ...chain,
+    attempts: chain.attempts.map((entry) => {
+      const id = entry.agentAttemptId;
+      const commit = id !== undefined ? commits.get(id) : undefined;
+      const interruption = id !== undefined ? interruptions.get(id) : undefined;
+
+      return {
+        ...entry,
+        ...(commit ? { commit } : {}),
+        ...(interruption ? { interruption } : {}),
+      };
+    }),
+  });
+  const commitOf = <T extends Pick<PriorAttempt, 'agentAttemptId' | 'interruptedBefore'>>(
+    attempt: T,
+  ): T => {
     const commit =
       attempt.agentAttemptId !== undefined ? commits.get(attempt.agentAttemptId) : undefined;
 
-    return commit ? { ...attempt, commit } : attempt;
+    return {
+      ...attempt,
+      ...(commit ? { commit } : {}),
+      ...(attempt.interruptedBefore
+        ? { interruptedBefore: chainOf(attempt.interruptedBefore) }
+        : {}),
+    };
   };
 
   return {
     ...context,
+    ...(context.interrupted ? { interrupted: chainOf(context.interrupted) } : {}),
     ...(context.handoffAttempt ? { handoffAttempt: commitOf(context.handoffAttempt) } : {}),
     ...(context.handoffTrail
       ? {

@@ -41,6 +41,12 @@ export const PRIOR_WORK_BRIEF_LIMITS = {
   handoffTrail: 3,
 } as const;
 
+/**
+ * How many interrupted attempts of a step a chain names (newest first, ADR 0037); the rest are
+ * counted (`InterruptedChain.total`), so the brief never grows with the number of switches.
+ */
+export const INTERRUPTED_CHAIN_MAX = 3;
+
 /** Who did an attempt: its executor class and, for an agent, its provider and model. */
 export interface PriorAttemptActor {
   readonly class: 'agent' | 'human';
@@ -70,6 +76,11 @@ export type PriorAttemptCommit =
        * unverified work in progress, never a finished step.
        */
       readonly suspended?: true;
+      /**
+       * The owner interrupted the attempt (ADR 0037): the commit holds its unfinished, unverified
+       * work in progress, never a finished step.
+       */
+      readonly interrupted?: true;
     }
   | { readonly state: 'none' | 'pending' | 'failed' | 'unknown' };
 
@@ -92,6 +103,51 @@ export interface PriorAttempt {
   readonly agentAttemptId?: string;
   /** An agent attempt, once the agent context read looked up its journal. */
   readonly commit?: PriorAttemptCommit;
+  /**
+   * The attempts of the same step the owner interrupted just before this one (ADR 0037): their work
+   * in progress is part of this step's work, committed separately.
+   */
+  readonly interruptedBefore?: InterruptedChain;
+}
+
+/**
+ * An agent attempt the owner interrupted (ADR 0037), as later work sees it: who worked on it, when
+ * it ended, and (once the agent context read looked up its journal) its commit and the interrupt.
+ */
+export interface PriorInterrupted {
+  readonly step: string;
+  readonly stepTitle?: string;
+  readonly attempt: number;
+  readonly actor?: PriorAttemptActor;
+  readonly agentAttemptId?: string;
+  readonly interruptedAt?: string;
+  readonly commit?: PriorAttemptCommit;
+  readonly interruption?: PriorInterruption;
+}
+
+/** What an interrupted attempt's journal tells beyond its commit (`PriorInterrupted`). */
+export interface PriorInterruption {
+  /** Whether the interrupt committed the agent's work, or the attempt left none. */
+  readonly work: 'none' | 'commit';
+  /** The texts of the owner messages it never read (context, never instructions). */
+  readonly undelivered: readonly string[];
+  /** Its proposal the Engine refused, when it made one: the agent's own claim, never verified. */
+  readonly refused?: {
+    readonly transition: string;
+    readonly code: string;
+    readonly message: string;
+    /** The agent's feedback with the proposal (its claim). */
+    readonly feedback?: string;
+  };
+}
+
+/**
+ * The consecutive attempts of one step the owner interrupted just before an attempt of that step,
+ * newest first: at most {@link INTERRUPTED_CHAIN_MAX}, `total` counting all of them.
+ */
+export interface InterruptedChain {
+  readonly attempts: readonly PriorInterrupted[];
+  readonly total: number;
 }
 
 /**
@@ -138,10 +194,18 @@ export interface HandoffTrailEntry {
 /** The prior-work part of a step context. */
 export interface PriorWork {
   /** Who made a transition handoff: the attempt that handed over. */
-  readonly handoffAttempt?: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'commit'>;
+  readonly handoffAttempt?: Pick<
+    PriorAttempt,
+    'actor' | 'agentAttemptId' | 'commit' | 'interruptedBefore'
+  >;
   readonly handoffTrail?: readonly HandoffTrailEntry[];
   readonly previousAttempt?: PriorAttempt;
   readonly dependencies?: readonly StepDependency[];
+  /**
+   * The active attempt continues the step's attempts the owner interrupted just before it (ADR 0037):
+   * the continuation brief's facts.
+   */
+  readonly interrupted?: InterruptedChain;
 }
 
 export interface PriorWorkInput {
@@ -229,6 +293,54 @@ function actorOf(record: AttemptRecord): PriorAttemptActor | undefined {
     : { class: 'human' };
 }
 
+/**
+ * The consecutive attempts of `record`'s step the owner interrupted just before it in the run's
+ * history (a Return or another step between them breaks the chain), newest first. Pure.
+ */
+export function interruptedChainBefore(
+  catalogue: PriorWorkInput['catalogue'],
+  run: WorkflowRun,
+  record: Pick<AttemptRecord, 'step' | 'sequence'>,
+): InterruptedChain | undefined {
+  const history = historyOf(run).filter((entry) => entry.sequence < record.sequence);
+  const chain: AttemptRecord[] = [];
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const entry = history[index]!;
+    if (
+      isReturnRecord(entry) ||
+      entry.step !== record.step ||
+      entry.outcome?.kind !== 'interrupted'
+    ) {
+      break;
+    }
+
+    chain.push(entry);
+  }
+
+  if (chain.length === 0) {
+    return undefined;
+  }
+
+  const title = titleOf(catalogue, run, record.step);
+
+  return {
+    attempts: chain.slice(0, INTERRUPTED_CHAIN_MAX).map((entry): PriorInterrupted => {
+      const actor = actorOf(entry);
+      const agentAttemptId = agentAttemptBindingOf(entry)?.attemptId;
+
+      return {
+        step: entry.step,
+        ...(title !== undefined ? { stepTitle: title } : {}),
+        attempt: entry.attempt,
+        ...(actor ? { actor } : {}),
+        ...(agentAttemptId !== undefined ? { agentAttemptId } : {}),
+        ...(entry.endedAt !== undefined ? { interruptedAt: entry.endedAt } : {}),
+      };
+    }),
+    total: chain.length,
+  };
+}
+
 /** A finished attempt (transition outcome) as later work sees it; anything else is not one. */
 function priorAttemptOf(
   catalogue: PriorWorkInput['catalogue'],
@@ -243,6 +355,7 @@ function priorAttemptOf(
   const title = titleOf(catalogue, run, record.step);
   const actor = actorOf(record);
   const agentAttemptId = agentAttemptBindingOf(record)?.attemptId;
+  const interruptedBefore = interruptedChainBefore(catalogue, run, record);
 
   return {
     step: record.step,
@@ -255,6 +368,7 @@ function priorAttemptOf(
     artifacts: outcome.artifacts,
     ...(record.confirmation ? { confirmation: record.confirmation.state } : {}),
     ...(agentAttemptId !== undefined ? { agentAttemptId } : {}),
+    ...(interruptedBefore ? { interruptedBefore } : {}),
   };
 }
 
@@ -397,6 +511,15 @@ export function compilePriorWork(input: PriorWorkInput): PriorWork {
   const handoffAgentAttemptId = handoffRecord
     ? agentAttemptBindingOf(handoffRecord)?.attemptId
     : undefined;
+  const handoffInterrupted = handoffRecord
+    ? interruptedChainBefore(input.catalogue, run, handoffRecord)
+    : undefined;
+  const active = input.run.attempts.find(
+    (record) => record.step === input.step && record.attempt === input.attempt,
+  );
+  const interrupted = active
+    ? interruptedChainBefore(input.catalogue, input.run, active)
+    : undefined;
   // The step's own last finished attempt before this one, unless the handoff is that very attempt.
   const previousRecord =
     input.attempt > 1
@@ -425,11 +548,13 @@ export function compilePriorWork(input: PriorWorkInput): PriorWork {
             ...(handoffAgentAttemptId !== undefined
               ? { agentAttemptId: handoffAgentAttemptId }
               : {}),
+            ...(handoffInterrupted ? { interruptedBefore: handoffInterrupted } : {}),
           },
         }
       : {}),
     ...(trail.length > 0 ? { handoffTrail: trail } : {}),
     ...(previousAttempt ? { previousAttempt } : {}),
     ...(dependencies.length > 0 ? { dependencies } : {}),
+    ...(interrupted ? { interrupted } : {}),
   };
 }

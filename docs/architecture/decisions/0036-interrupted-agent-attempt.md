@@ -41,9 +41,11 @@ It does not change the held suspension (0035), Take over, Return or the attempt 
 attempt.
 
 Delivered in steps. The first delivers decisions 1 to 8, 10 to 12 and the Engine, Runtime, CLI and
-HTTP surface of 9. The continuation brief's end cause of the interrupted Turn, `workflow previous`
-(9), the native-resume classification (13), the owner's UI and the renaming of the Specification
-NOW state follow in later steps of issue 218.
+HTTP surface of 9, the continuation brief with the end cause of the interrupted Turn included.
+`workflow previous` (9), the native-resume classification (13), the owner's UI and the renaming of
+the Specification NOW state follow in later steps of issue 218, as do: the successor check listing
+dirty paths of other subjects, `interrupt/check` reporting `checkout-busy` through the lock-free
+holder read, and the display variants of an interrupted attempt's notes.
 
 ## Context
 
@@ -162,6 +164,8 @@ without the earlier work, because prior work counts only attempts that ended wit
   actions are in ⋯. Switch agent is primary after a limit or a refused resume.
 - The Specification NOW state formerly named `interrupted` (an open attempt whose Turn ended
   without a result) is renamed `stopped`.
+- An agent attempt whose start crashed after it was bound to the run and before its journal was
+  written has no journal to judge: it cannot be interrupted, and the owner takes it over instead.
 - Stash, discard and restore of an interrupted attempt's work are not part of this decision. They
   come as further dispositions of the same operation (#328 S3b/S3c).
 

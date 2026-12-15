@@ -359,9 +359,11 @@ the step allows, in a new Session) continues its work
   interrupted attempt of the step, `sessionChoices` offers no Session to reuse (`preferred: fresh`)
   and a start naming one is refused `WORKFLOW_EXECUTOR_NOT_ALLOWED`. Its link to the interrupted
   attempt is the record just before it (`continuesOf`); its prior work carries `interrupted` (at
-  most `INTERRUPTED_CHAIN_MAX` = 3 consecutive interrupted attempts, newest first, and their total),
-  and every finished `PriorAttempt` carries `interruptedBefore`, so Review's handoff names the
-  work-in-progress commits too.
+  most `INTERRUPTED_CHAIN_MAX` = 3 interrupted attempts of the step just before it, newest first,
+  and their total; same-step attempts the owner took over or whose result the owner rejected are
+  passed over, a Return, another step or any other same-step attempt ends the chain), and every
+  finished `PriorAttempt` carries `interruptedBefore`, so Review's handoff names the
+  work-in-progress commits too, also after the owner took over and finished the step.
 - **Reads.** `interruptOptionOf` (Git-free availability for the attempt view),
   `checkAgentInterrupt` (with the checkout read, and `successor`: the next attempt's agent option,
   readiness and entry gates judged on the run with the interrupt applied in memory),

@@ -14,6 +14,7 @@ import {
   AGENT_SCRATCH_DIRECTORY,
   type AgentFormContext,
 } from '@nevo/specflow-contracts/runtime';
+import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
 import type {
   AgentWriteScope,
   ContextDocument,
@@ -59,9 +60,20 @@ import {
  * read that shows all of it. Document paths are printed as the Engine gives them, already relative
  * to the workspace the Turn runs in.
  */
+/**
+ * How the last Turn of the interrupted attempt a continuation follows ended, as its Session recorded
+ * it (`end` absent: the agent proposed a result in it). Absent from the input when nothing is
+ * recorded.
+ */
+export interface InterruptedTurnEnding {
+  readonly end?: AgentTurnEnd;
+}
+
 export interface BriefInput {
   readonly context: StepContext;
   readonly scope: AgentWriteScope;
+  /** Why the interrupted attempt's last Turn ended (`continuation`), when its Session recorded it. */
+  readonly interruptedTurn?: InterruptedTurnEnding;
   /** The workspace documentation search the agent may use: its root and how it ranks. */
   readonly docsSearch?: { readonly root: string; readonly mode: 'hybrid' | 'lexical' };
   /**
@@ -791,7 +803,76 @@ const CONTINUATION_FILES_SHOWN = 30;
  * untrusted (left out for a role that judges independently, an `own` or `fresh` Session policy),
  * the owner messages it never read as context only, what is uncertain, and how to read more.
  */
-function renderContinuation(context: StepContext, fullRead: string): string[] {
+const LIMIT_KIND: Readonly<Record<string, string>> = {
+  usage: 'usage limit',
+  rate: 'rate limit',
+  budget: 'spending limit',
+  unspecified: 'limit',
+};
+
+/**
+ * Why the interrupted attempt's last Turn ended, as one fact from its Session's record (#249,
+ * `turnEndOf`); unknown when nothing is recorded.
+ */
+function turnEndSentence(turn: InterruptedTurnEnding | undefined): string {
+  if (!turn) {
+    return 'Why its last Turn ended is unknown: its Session recorded no outcome SpecFlow can read.';
+  }
+
+  const end: AgentTurnEnd | undefined = turn.end;
+  if (!end) {
+    return 'Its last Turn ended after the agent proposed a result.';
+  }
+
+  const phrase = ((): string => {
+    switch (end.cause) {
+      case 'owner-stopped':
+        return 'stopped by the owner';
+      case 'runtime-interrupted':
+        return 'SpecFlow shut down or restarted while it worked';
+      case 'process-stopped':
+        return 'its process stopped before SpecFlow recorded how the Turn ended';
+      case 'interrupted':
+        return 'it stopped before it finished, for a reason SpecFlow cannot attribute';
+      case 'provider-limit':
+        return `the provider reported its ${LIMIT_KIND[end.limit?.kind ?? 'unspecified'] ?? 'limit'} was reached${end.limit?.resetsAt !== undefined ? ` (it said the limit resets at ${oneLine(end.limit.resetsAt)})` : ''}`;
+      case 'provider-auth':
+        return 'the provider needed the owner to sign in again';
+      case 'provider-error':
+        return 'the provider reported an error';
+      case 'failed':
+        return 'the Turn failed';
+      case 'no-result':
+        return 'the agent finished without proposing a result';
+    }
+  })();
+
+  return `Its last Turn ended: ${phrase}.`;
+}
+
+/**
+ * The ids of the notes the interrupted attempt `latest` resolved (its step and attempt), from the
+ * step's resolved notes; the ids past the cap are not named.
+ */
+function notesResolvedBy(
+  notes: StepNotes | undefined,
+  latest: InterruptedChain['attempts'][number],
+): readonly string[] {
+  return (notes?.resolved ?? [])
+    .filter(
+      (entry) =>
+        entry.decision?.interrupted === true &&
+        entry.decision.step === latest.step &&
+        entry.decision.attempt === latest.attempt,
+    )
+    .map((entry) => entry.note.id);
+}
+
+function renderContinuation(
+  context: StepContext,
+  fullRead: string,
+  turn: InterruptedTurnEnding | undefined,
+): string[] {
   const chain = context.interrupted;
   const latest = chain?.attempts[0];
   if (!chain || !latest) {
@@ -801,7 +882,7 @@ function renderContinuation(context: StepContext, fullRead: string): string[] {
   const independent = context.archetype?.sessionPolicy !== undefined;
   const commit = latest.commit;
   const facts: string[] = [
-    `You continue step ${stepName(latest)} after ${interruptedPhrase(latest)}, which the owner interrupted${latest.interruptedAt !== undefined ? ` at ${oneLine(latest.interruptedAt)}` : ''}. SpecFlow does not record why its last Turn ended.`,
+    `You continue step ${stepName(latest)} after ${interruptedPhrase(latest)}, which the owner interrupted${latest.interruptedAt !== undefined ? ` at ${oneLine(latest.interruptedAt)}` : ''}. ${turnEndSentence(turn)}`,
   ];
   if (commit?.state === 'committed') {
     const files = commit.files ?? [];
@@ -822,6 +903,13 @@ function renderContinuation(context: StepContext, fullRead: string): string[] {
   }
 
   facts.push('SpecFlow records no build or test result for it.');
+  const resolved = notesResolvedBy(context.notes, latest);
+  if (resolved.length > 0) {
+    facts.push(
+      `Notes it resolved: ${resolved.map(oneLine).join(', ')} (resolved by an interrupted attempt; verify the fix before relying on it).`,
+    );
+  }
+
   for (const entry of chain.attempts.slice(1)) {
     facts.push(
       `Before it: ${interruptedPhrase(entry)}, interrupted: ${interruptedCommitPhrase(entry)}.`,
@@ -1167,7 +1255,7 @@ function renderNotes(
           : []),
         ...(decision.interrupted
           ? [
-              '  Warning: the owner interrupted that attempt; its work is unfinished and unverified work in progress - verify before relying on it.',
+              '  Warning: the owner interrupted that attempt; anything it changed is unfinished and unverified - verify before relying on it.',
             ]
           : []),
         ...task,
@@ -1470,7 +1558,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     add('previous-attempt', renderPreviousAttempt(context.previousAttempt, reads.stepContext));
   }
 
-  add('continuation', renderContinuation(context, reads.stepContext));
+  add('continuation', renderContinuation(context, reads.stepContext, input.interruptedTurn));
 
   if (agent?.taskContext) {
     add('task-context', [

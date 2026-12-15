@@ -55,8 +55,11 @@ async function approvedTasks(spec: Spec) {
   return { kind: 'task', specId: spec.specId, taskId: 'a' } as const;
 }
 
-/** Task `a`'s agent attempt at `implement`, whose Turn changed `src/app.ts` and ended without a result. */
-async function stoppedAttempt(title: string) {
+/**
+ * Task `a`'s agent attempt at `implement`, whose Turn changed `src/app.ts` (and created `src/lib.ts`
+ * with `lib`) and ended without a result.
+ */
+async function stoppedAttempt(title: string, options: { lib?: boolean } = {}) {
   await autoCommitDocuments(false);
   const spec = await newSpecification(title);
   const subject = await approvedTasks(spec);
@@ -67,7 +70,12 @@ async function stoppedAttempt(title: string) {
     step: 'implement',
     archetype: 'implementer',
     propose: false,
-    work: () => writeFile(join(root, 'src', 'app.ts'), 'export const app = "half done";\n'),
+    work: async () => {
+      await writeFile(join(root, 'src', 'app.ts'), 'export const app = "half done";\n');
+      if (options.lib === true) {
+        await writeFile(join(root, 'src', 'lib.ts'), 'export const lib = 1;\n');
+      }
+    },
   });
   await attempt.finalize(attempt.agent);
 
@@ -193,5 +201,49 @@ it('completes an interrupt whose run change was written before the crash, withou
     interruptAgentAttempt(agent, interruptInput(subject, digest, requestId)),
   ).resolves.toMatchObject({ position: { state: 'ready', step: 'implement' } });
   expect(attemptCommits(attempt.attemptId)).toHaveLength(1);
+  expect(git(root, 'status', '--porcelain')).toBe('');
+});
+
+it('refuses a partially staged file, or one Git lists twice, and leaves what the owner staged as it was', async () => {
+  const { subject, attempt } = await stoppedAttempt('Interrupt staged', { lib: true });
+  const agent = await openAgentAttempts(engine);
+  const check = await checkAgentInterrupt(agent, { subject, step: 'implement', attempt: 1 });
+  const digest = check.interrupt.kind === 'available' ? check.interrupt.digest : '';
+  const app = join(root, 'src', 'app.ts');
+
+  // The owner stages the agent's new file as it is, and another content of `src/app.ts`: `MM`.
+  git(root, 'add', 'src/lib.ts');
+  await writeFile(app, 'export const app = "staged by hand";\n');
+  git(root, 'add', 'src/app.ts');
+  await writeFile(app, 'export const app = "half done";\n');
+  expect(git(root, 'status', '--porcelain', '--', 'src/app.ts')).toBe('MM src/app.ts');
+  await expect(interruptAgentAttempt(agent, interruptInput(subject, digest))).rejects.toMatchObject(
+    {
+      code: 'WORKFLOW_INTERRUPT_WORK_CHANGED',
+      attribution: { paths: ['src/app.ts'] },
+    },
+  );
+  expect(git(root, 'diff', '--cached', '--name-only').split('\n')).toEqual([
+    'src/app.ts',
+    'src/lib.ts',
+  ]);
+  expect(git(root, 'show', ':src/app.ts')).toContain('staged by hand');
+
+  // Removed from the index and untracked at once (`D ` and `??`): refused as well.
+  git(root, 'rm', '--cached', '--quiet', 'src/app.ts');
+  await expect(interruptAgentAttempt(agent, interruptInput(subject, digest))).rejects.toMatchObject(
+    {
+      code: 'WORKFLOW_INTERRUPT_WORK_CHANGED',
+      attribution: { paths: ['src/app.ts'] },
+    },
+  );
+
+  // Staged as the agent left it: the work-in-progress commit takes both files.
+  git(root, 'add', 'src/app.ts');
+  await expect(
+    interruptAgentAttempt(agent, interruptInput(subject, digest)),
+  ).resolves.toMatchObject({ position: { state: 'ready', step: 'implement' } });
+  const [commit] = attemptCommits(attempt.attemptId);
+  expect(filesOf(commit!)).toEqual(expect.arrayContaining(['src/app.ts', 'src/lib.ts']));
   expect(git(root, 'status', '--porcelain')).toBe('');
 });

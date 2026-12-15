@@ -428,13 +428,14 @@ records alone (`operations/prior-work.ts`, no stored data of its own); the brief
   its feedback and commit, so a retry in a fresh Session knows its earlier work (left out when the
   handoff is that very attempt).
 - `continuation` (an attempt after attempts of its step the owner interrupted, ADR 0036): the facts
-  from records (who, when, its work-in-progress commit with up to 30 files, or that it left no work;
-  that no build or test result is recorded; older interrupted attempts one line each and their
+  from records (who, when, why its last Turn ended as its Session recorded it (`turn.end`'s cause,
+  with the limit's reset time when the provider reported one; unknown when nothing is recorded),
+  its work-in-progress commit with up to 30 files, or that it left no work; that no build or test
+  result is recorded; the notes it resolved; older interrupted attempts one line each and their
   count), then the previous agent's claims fenced as untrusted (its refused proposal and feedback;
   left out for an archetype whose `sessionPolicy` is `own` or `fresh`, which is told to judge the
   work itself), the owner messages it never read as context only (at most 5), the uncertainties
-  and how to read more. Each part has a budget, so the section stays within about 6 KiB. The end
-  cause of its last Turn is not stated yet.
+  and how to read more. Each part has a budget, so the section stays within about 6 KiB.
 - A finished prior attempt after interrupted attempts of its step (`interruptedBefore`) adds, in
   `handoff` and `previous-attempt`, that the step's work spans their work-in-progress commits too.
 - In `handoff`: who handed over (`handoffAttempt`) and, for an agent attempt, its commit, so a

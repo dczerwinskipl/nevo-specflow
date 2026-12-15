@@ -9,6 +9,7 @@ import {
   renderAgentBrief,
   renderBriefSections,
   type BriefInput,
+  type InterruptedTurnEnding,
 } from './render';
 
 const base = {
@@ -1615,16 +1616,78 @@ describe('agent brief: continuing interrupted work (ADR 0036)', () => {
       },
     ],
   } as const;
-  const continuation = (archetype?: StepContext['archetype']) =>
+  const continuation = (
+    archetype?: StepContext['archetype'],
+    extra: { interruptedTurn?: InterruptedTurnEnding; notes?: unknown } = {},
+  ) =>
     composeAgentBrief({
       context: {
         ...base,
         subject: { kind: 'specification', specId: 'S1' },
         interrupted: chain,
         ...(archetype ? { archetype } : {}),
+        ...(extra.notes ? { notes: extra.notes } : {}),
       } as unknown as StepContext,
       scope,
+      ...(extra.interruptedTurn ? { interruptedTurn: extra.interruptedTurn } : {}),
     }).find((section) => section.id === 'continuation');
+
+  it("states why the last Turn ended from its Session's record, and unknown without one", () => {
+    expect(
+      continuation(undefined, {
+        interruptedTurn: {
+          end: {
+            cause: 'provider-limit',
+            limit: { kind: 'usage', resetsAt: '2026-12-15T12:00:00Z' },
+          },
+        },
+      })!.lines.join('\n'),
+    ).toContain(
+      'Its last Turn ended: the provider reported its usage limit was reached (it said the limit resets at 2026-12-15T12:00:00Z).',
+    );
+    expect(
+      continuation(undefined, { interruptedTurn: { end: { cause: 'owner-stopped' } } })!.lines.join(
+        '\n',
+      ),
+    ).toContain('Its last Turn ended: stopped by the owner.');
+    expect(continuation()!.lines.join('\n')).toContain('Why its last Turn ended is unknown');
+  });
+
+  it('names the notes the interrupted attempt resolved', () => {
+    const resolved = (id: string, attempt: number) => ({
+      note: {
+        schemaVersion: 1,
+        id,
+        kind: 'issue',
+        title: 'The login form ignores the locale',
+        body: 'Seen in src/login.ts.',
+        source: { step: 'draft', attempt, attemptId: 'att-1', sessionId: 's' },
+        target: {},
+        createdAt: '2026-12-10T08:00:00.000Z',
+      },
+      status: 'done',
+      target: {},
+      decision: {
+        change: { kind: 'resolve', resolution: 'implemented', reason: 'Fixed.' },
+        step: 'draft',
+        stepTitle: 'Draft',
+        attempt,
+        interrupted: true,
+      },
+    });
+    const text = continuation(undefined, {
+      notes: {
+        open: [],
+        openTotal: 0,
+        resolved: [resolved('note-1', 1), resolved('note-2', 2)],
+        resolvedTotal: 2,
+        resolvedOmitted: [],
+      },
+    })!.lines.join('\n');
+
+    expect(text).toContain('Notes it resolved: note-1 (resolved by an interrupted attempt');
+    expect(text).not.toContain('note-2');
+  });
 
   it('states the facts apart from the claims, and the undelivered messages as context only', () => {
     const text = continuation()!.lines.join('\n');

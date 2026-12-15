@@ -73,6 +73,26 @@ function history() {
 
       return builder;
     },
+    /** An attempt that ended without a transition (`interrupted`, `taken-over`). */
+    ended(step: string, actor: WorkflowActor, kind: 'interrupted' | 'taken-over') {
+      const attempt = attempts.filter((record) => record.step === step).length + 1;
+      attempts.push({
+        step,
+        attempt,
+        sequence: (sequence += 1),
+        startedAt: 't',
+        endedAt: `t-${String(attempt)}`,
+        actor,
+        hostData: {
+          kind: 'agent-attempt',
+          attemptId: `${step}-${String(attempt)}`,
+          workspaceId: 'w',
+        },
+        outcome: { kind },
+      });
+
+      return builder;
+    },
     /** The owner's return from a ready position. */
     returnRecord(to: string, feedback: string) {
       returns.push({
@@ -414,6 +434,45 @@ describe('compilePriorWork', () => {
       expect.objectContaining({ actor: { class: 'human' }, feedback: 'Done by hand' }),
     ]);
     expect(work.dependencies?.[1]?.steps[0]?.agentAttemptId).toBeUndefined();
+  });
+});
+
+describe('interrupted work before an attempt', () => {
+  it("keeps an interrupted attempt's work across a Take over for the review of the step", () => {
+    const { run, attempt } = history()
+      .ended('implement', agent(), 'interrupted')
+      .ended('implement', agent('sonnet'), 'taken-over')
+      .finish('implement', owner, 'implemented', 'Finished by hand')
+      .active('review');
+
+    const work = priorWork(run, 'review', attempt);
+
+    expect(work.handoffAttempt?.interruptedBefore).toMatchObject({
+      attempts: [{ step: 'implement', attempt: 1, agentAttemptId: 'implement-1' }],
+      total: 1,
+    });
+  });
+
+  it('passes over a rejected result of the step but stops at a Return', () => {
+    const rejected = history()
+      .ended('implement', agent(), 'interrupted')
+      .finish('implement', agent(), 'implemented', 'Done', {
+        confirmation: { state: 'rejected', feedback: 'No' } as AttemptRecord['confirmation'],
+      })
+      .active('implement');
+
+    expect(
+      priorWork(rejected.run, 'implement', rejected.attempt).interrupted?.attempts.map(
+        (entry) => entry.attempt,
+      ),
+    ).toEqual([1]);
+
+    const returned = history()
+      .ended('implement', agent(), 'interrupted')
+      .returnRecord('implement', 'Start over')
+      .active('implement');
+
+    expect(priorWork(returned.run, 'implement', returned.attempt).interrupted).toBeUndefined();
   });
 });
 

@@ -33,7 +33,8 @@ const CAUSES: Readonly<Record<InterruptPathCause, string>> = {
 /**
  * Whether Git's status of a path says its index entry is neither the HEAD entry nor the blob of the
  * worktree content now: both sides changed (`MM`, `AM`, `RM`, `AD`, ...). An unknown status counts
- * as diverged (fail closed).
+ * as diverged (fail closed), as does a path Git listed twice (`D ` and `??`), which the facts leave
+ * without a status.
  */
 export function isIndexDiverged(fact: Pick<DirtyPathFact, 'status'>): boolean {
   const status = fact.status;

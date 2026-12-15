@@ -456,7 +456,7 @@ export interface AgentAttemptView {
     | { readonly kind: 'available' }
     | {
         readonly kind: 'unavailable';
-        readonly reason: 'agent-working' | 'outcome-unknown' | 'return-requested';
+        readonly reason: 'agent-working' | 'outcome-unknown' | 'return-requested' | 'interrupting';
       };
   /** What the attempt left so far (nothing is rolled back). */
   readonly work: AgentAttemptWork;

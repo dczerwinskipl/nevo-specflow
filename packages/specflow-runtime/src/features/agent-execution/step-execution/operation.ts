@@ -856,6 +856,12 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     active: ActiveAgentAttempt,
     state: AgentAttemptView['turn']['state'],
   ): Promise<AgentAttemptView['takeOver']> {
+    if (active.journal.interruption) {
+      // The owner's interrupt has started (ADR 0036): it completes, and the Engine refuses a Take
+      // over of the attempt meanwhile.
+      return { kind: 'unavailable', reason: 'interrupting' };
+    }
+
     if (active.journal.returnRequest?.state === 'requested') {
       return { kind: 'unavailable', reason: 'return-requested' };
     }

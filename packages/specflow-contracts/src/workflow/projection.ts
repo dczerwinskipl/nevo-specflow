@@ -653,13 +653,19 @@ export const AgentAttemptViewSchema = Type.Object({
   /**
    * Whether Take over (F17) is possible now: only once the agent's process is proven ended
    * (`agent-working`: its Turn runs or is stopping; `outcome-unknown`: SpecFlow cannot tell whether
-   * it still runs; `return-requested`: the owner's return waits to apply).
+   * it still runs; `return-requested`: the owner's return waits to apply; `interrupting`: the
+   * owner's interrupt of the attempt has started, ADR 0036).
    */
   takeOver: Type.Union([
     Type.Object({ kind: Type.Literal('available') }),
     Type.Object({
       kind: Type.Literal('unavailable'),
-      reason: literals(['agent-working', 'outcome-unknown', 'return-requested'] as const),
+      reason: literals([
+        'agent-working',
+        'outcome-unknown',
+        'return-requested',
+        'interrupting',
+      ] as const),
     }),
   ]),
   /**

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { WorkspaceExecutionIntent } from '../../../execution/model';
 import type { ExecutionCatalogue } from '../../definitions/catalogue';
 import { sessionChoices } from '../../continuation/sessions';
-import { WorkflowError } from '../../errors';
+import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { finishStep } from '../../operations/finish';
 import {
   claude,
@@ -22,11 +22,15 @@ import { finalizeAgentAttempt } from '../finalize/finalize';
 import { agentAttemptHistoryOf, continuesOf } from '../history/attempt';
 import { parseAgentAttemptJournal, type AgentAttemptJournal } from '../journal/model';
 import { memoryAgentDependencies } from '../memory.test-support';
+import { retryAgentAttemptCommit } from '../finalize/post-actions';
 import { recordAgentOwnerMessage } from '../owner/messages';
+import { returnDuringAgentAttempt } from '../owner/return';
+import { assertAgentTurnAdmissible } from '../owner/settle';
 import { takeOverAgentAttempt } from '../owner/take-over';
 import { recoverAgentAttempts } from '../recovery';
 import { startAgentAttempt } from '../start';
 import { interruptAgentAttempt } from './interrupt';
+import { assertNotInterrupted } from './lock-out';
 import { interruptOptionOf, interruptedAttemptOf } from './read';
 import { isIndexDiverged } from './verify';
 
@@ -286,6 +290,19 @@ describe('the owner interrupts an agent attempt (ADR 0036)', () => {
         }),
       ),
     ).toBe('WORKFLOW_ATTEMPT_INTERRUPTED');
+    expect(
+      await refusalOf(
+        returnDuringAgentAttempt(fixture.dependencies, {
+          subject: API,
+          step: 'implement',
+          feedback: 'Start over.',
+          actor: owner,
+        }),
+      ),
+    ).toBe('WORKFLOW_ATTEMPT_INTERRUPTED');
+    expect(
+      await refusalOf(assertAgentTurnAdmissible(fixture.dependencies, ATTEMPT_ID, INVOCATION_1)),
+    ).toBe('WORKFLOW_ATTEMPT_INTERRUPTED');
     fixture.claims.set(INVOCATION_2, { phase: 'dispatched' });
     fixture.state.claimDispatched = true;
     expect(
@@ -403,6 +420,165 @@ describe('the owner interrupts an agent attempt (ADR 0036)', () => {
         broken: [],
       }).interrupted,
     ).toMatchObject({ total: 1, attempts: [{ attempt: 1, agentAttemptId: ATTEMPT_ID }] });
+  });
+});
+
+describe('interrupt refusals before anything is recorded', () => {
+  type Setup = (fixture: Fixture) => Promise<void> | void;
+  // Read past the journal's validation: only the state the refusal reads matters here.
+  const publish = (fixture: Fixture, change: Partial<AgentAttemptJournal>) => {
+    const base = fixture.dependencies.journal;
+    (fixture.dependencies as { journal: unknown }).journal = {
+      ...base,
+      read: async (id: string) => {
+        const journal = await base.read(id);
+
+        return journal && { ...journal, ...change };
+      },
+    };
+  };
+
+  const rows: readonly (readonly [number, string, Setup])[] = [
+    [
+      3,
+      'WORKFLOW_ATTEMPT_COMMIT_REQUIRED',
+      (fixture) => {
+        (fixture.dependencies.workflow.holds as { attemptCommit: unknown }).attemptCommit = () =>
+          Promise.resolve({
+            reason: 'attempt-commit-failed',
+            attemptId: OTHER_REQUEST,
+            subject: { specId: API.specId },
+            step: 'breakdown',
+            attempt: 1,
+            stepTitle: 'Breakdown',
+          });
+      },
+    ],
+    [
+      4,
+      'WORKFLOW_SPECIFICATION_BUSY',
+      (fixture) => {
+        (fixture.dependencies as { admission: unknown }).admission = () => ({
+          admitWrite: () =>
+            Promise.reject(
+              new SpecificationBusyError('Another agent works in the checkout.', {
+                cause: 'agent-turn',
+                sessionId: 'session-b',
+              }),
+            ),
+        });
+      },
+    ],
+    [
+      7,
+      'WORKFLOW_SPECIFICATION_BUSY',
+      (fixture) => {
+        fixture.state.openWrites = ['op-1'];
+      },
+    ],
+    [
+      8,
+      'WORKFLOW_SUSPENSION_HELD',
+      (fixture) => publish(fixture, { proposal: { state: 'held' } as never }),
+    ],
+    [
+      9,
+      'WORKFLOW_POSITION_INVALID',
+      (fixture) => publish(fixture, { proposal: { state: 'pending' } as never }),
+    ],
+    [
+      10,
+      'WORKFLOW_POSITION_INVALID',
+      (fixture) =>
+        publish(fixture, {
+          returnRequest: { state: 'requested', step: 'implement', requestedAt: 't' } as never,
+        }),
+    ],
+    [
+      12,
+      'WORKFLOW_STATE_CORRUPT',
+      (fixture) => {
+        fixture.state.attribution = { paths: [code('b')], incomplete: true };
+      },
+    ],
+  ];
+
+  it.each(rows)('row %i refuses %s and records nothing', async (_row, refusal, setup) => {
+    const fixture = await stoppedAttempt();
+    fixture.claims.set(INVOCATION_1, { phase: 'settled' });
+    const digest = await digestOf(fixture);
+    await setup(fixture);
+
+    expect(await refusalOf(interrupt(fixture, { digest }))).toBe(refusal);
+    expect(journalOf(fixture).interruption).toBeUndefined();
+    expect(fixture.state.postActionRuns).toEqual([]);
+  });
+});
+
+describe('the lock-out of an interrupted attempt', () => {
+  const journal = (
+    interruption: AgentAttemptJournal['interruption'],
+    postActions?: AgentAttemptJournal['postActions'],
+  ) => ({ step: 'implement', attempt: 1, interruption, ...(postActions ? { postActions } : {}) });
+
+  it.each([
+    ['interrupting', journal({ state: 'interrupting' } as never), 'repeat the interrupt'],
+    ['interrupted', journal({ state: 'interrupted' } as never), 'Run the step again'],
+    [
+      'interrupted with a failed commit',
+      journal({ state: 'interrupted' } as never, [{ state: 'failed' }] as never),
+      'retry the commit',
+    ],
+  ])('refuses while %s, naming what to do', (_state, value, remedy) => {
+    expect(() => {
+      assertNotInterrupted(value);
+    }).toThrow(expect.objectContaining({ code: 'WORKFLOW_ATTEMPT_INTERRUPTED' }) as Error);
+    expect(() => {
+      assertNotInterrupted(value);
+    }).toThrow(remedy);
+  });
+
+  it('lets an attempt that was never interrupted through', () => {
+    expect(() => {
+      assertNotInterrupted(journal(undefined));
+    }).not.toThrow();
+    expect(() => {
+      assertNotInterrupted(undefined);
+    }).not.toThrow();
+  });
+});
+
+describe('Retry commit of an interrupted attempt', () => {
+  it('runs the work-in-progress commit again after it failed', async () => {
+    const fixture = await stoppedAttempt();
+    fixture.state.postActionResults = [
+      {
+        action: 'attempt-commit',
+        status: 'failed',
+        code: 'DOCUMENT_COMMIT_REFUSED',
+        message: 'No.',
+      },
+    ];
+    await interrupt(fixture);
+    expect(journalOf(fixture).postActions).toMatchObject([{ state: 'failed' }]);
+    expect(await positionOf(fixture.workflow, API)).toMatchObject({
+      state: 'ready',
+      step: 'implement',
+    });
+
+    fixture.state.postActionResults = [{ action: 'attempt-commit', status: 'completed' }];
+    const retried = await retryAgentAttemptCommit(fixture.dependencies, {
+      subject: API,
+      step: 'implement',
+      attempt: 1,
+      actor: owner,
+    });
+
+    expect(retried.postActions).toEqual([{ action: 'attempt-commit', status: 'completed' }]);
+    expect(fixture.state.postActionRuns).toHaveLength(2);
+    expect(journalOf(fixture).postActions).toMatchObject([
+      { state: 'done', interrupted: { work: 'commit', by: 'owner' } },
+    ]);
   });
 });
 

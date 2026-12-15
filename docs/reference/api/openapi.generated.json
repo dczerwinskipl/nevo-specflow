@@ -18340,6 +18340,12 @@
                             "enum": [
                               "return-requested"
                             ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "interrupting"
+                            ]
                           }
                         ]
                       }

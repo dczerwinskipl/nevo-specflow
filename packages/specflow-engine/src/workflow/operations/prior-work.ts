@@ -294,8 +294,9 @@ function actorOf(record: AttemptRecord): PriorAttemptActor | undefined {
 }
 
 /**
- * The consecutive attempts of `record`'s step the owner interrupted just before it in the run's
- * history (a Return or another step between them breaks the chain), newest first. Pure.
+ * The attempts of `record`'s step the owner interrupted just before it in the run's history, newest
+ * first: same-step attempts the owner took over or whose result the owner rejected are passed over,
+ * a Return, another step or any other same-step attempt breaks the chain. Pure.
  */
 export function interruptedChainBefore(
   catalogue: PriorWorkInput['catalogue'],
@@ -306,15 +307,21 @@ export function interruptedChainBefore(
   const chain: AttemptRecord[] = [];
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const entry = history[index]!;
-    if (
-      isReturnRecord(entry) ||
-      entry.step !== record.step ||
-      entry.outcome?.kind !== 'interrupted'
-    ) {
+    if (isReturnRecord(entry) || entry.step !== record.step) {
       break;
     }
 
-    chain.push(entry);
+    if (entry.outcome?.kind === 'interrupted') {
+      chain.push(entry);
+      continue;
+    }
+
+    // An attempt the owner took over, or whose result the owner rejected, keeps the step's work in
+    // the checkout: the step's earlier interrupted work stays part of it. Anything else (a Return,
+    // an abandoned or returned attempt) ends the chain.
+    if (entry.outcome?.kind !== 'taken-over' && entry.confirmation?.state !== 'rejected') {
+      break;
+    }
   }
 
   if (chain.length === 0) {

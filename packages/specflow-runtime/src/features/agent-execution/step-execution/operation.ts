@@ -625,6 +625,18 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     checkout: boolean,
   ): Promise<AgentOption> {
     const launch = continueLaunch(active);
+    // A suspension held for the owner (#328): Confirm or Reject decides it before any Turn runs,
+    // whatever became of the Session; that is what the owner acts on first.
+    if (active.journal.proposal?.state === 'held') {
+      return {
+        kind: 'unavailable',
+        reason: 'held-suspension',
+        detail:
+          'The agent proposes to suspend this step and waits for you: confirm or reject it first.',
+        launch,
+      };
+    }
+
     if (state === 'session-missing' && active.launch?.session !== 'fresh') {
       return {
         kind: 'unavailable',
@@ -643,17 +655,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             ? "SpecFlow cannot tell whether the agent's process is still running; check its outcome before continuing."
             : 'The agent is still working on this attempt.',
         cause: state === 'unknown' ? 'attempt-outcome-unknown' : 'attempt-working',
-        launch,
-      };
-    }
-
-    // A suspension held for the owner (#328): Confirm or Reject decides it before any Turn runs.
-    if (active.journal.proposal?.state === 'held') {
-      return {
-        kind: 'unavailable',
-        reason: 'held-suspension',
-        detail:
-          'The agent proposes to suspend this step and waits for you: confirm or reject it first.',
         launch,
       };
     }

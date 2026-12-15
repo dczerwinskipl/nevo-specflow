@@ -45,15 +45,32 @@ sessions:
   providers:
     claude:
       # enabled by default once allowed; `enabled: false` turns it off on this machine
-      # optional absolute native executable; default ~/.local/bin/claude.exe
+      # optional absolute native executable; default: discovered on PATH, then the native
+      # installer's ~/.local/bin/claude.exe and the npm global package
       executable: C:/Users/example/.local/bin/claude.exe
 ```
 
 Disabled Claude (not allowed by the project, or turned off on this machine) inspects no login and
 launches no process. An unsupported installation leaves the
-provider unavailable; Runtime and other providers stay usable. Startup warms discovery; ordinary
-snapshots launch no subprocess. Discovery and caching follow
-[provider compatibility](compatibility.md).
+provider unavailable; Runtime and other providers stay usable. Ordinary snapshots launch no
+subprocess. Discovery and caching follow [provider compatibility](compatibility.md), with this probe
+policy:
+
+- **Once at start.** The Runtime starts the first discovery when it starts, in the background; it
+  does not wait for it. Only a catalogue read (`GET /api/session-providers`) that comes before that
+  discovery ended waits for it.
+- **Every later read answers at once** with the last known descriptor, never waiting for a probe.
+  At most every 30 s a read starts a background check of the installation (the executable's hash is
+  cached by its real path, size and modification time, so an unchanged ~300 MB binary is hashed
+  once; the login fingerprint is derived off the event loop). The CLI probes run again, in the
+  background, only when that identity changed (a new or updated binary, another login or policy),
+  when the last probe is older than 15 minutes, or when the descriptor was invalidated (a Turn's
+  launch found the login rejected, the installation changed or the protocol unsupported). A Turn
+  whose process was lost or failed is no such evidence: the descriptor keeps its readiness and
+  models, and the next read probes again in the background.
+- **Check again** (`?recheck=true`, the owner's explicit recheck) probes now and is awaited.
+- **A Turn never runs on a stale answer**: validation and launch read the installation again and
+  probe again first when its identity differs from the one probed.
 
 ## Supported installation and login
 
@@ -83,11 +100,40 @@ currently verified login is protected.
 | `acceptEdits` | `acceptEdits` | `workspace-write` | Read, Glob, Grep, AskUserQuestion, Edit, Write, Bash |
 | `auto`        | `auto`        | `workspace-write` | as above                                             |
 | `manual`      | `default`     | `workspace-write` | as above                                             |
-| `dontAsk`     | `dontAsk`     | `workspace-write` | as above (Bash is refused rather than asked)         |
+| `dontAsk`     | `dontAsk`     | `workspace-write` | as above (what would ask is refused)                 |
 | `plan`        | `plan`        | `read-only`       | Read, Glob, Grep, AskUserQuestion                    |
 
-`acceptEdits` is the default writable mode when managed execution is available; each mode is probed
-and can be unavailable independently. `bypassPermissions` is not admitted. Model IDs, titles and
+`acceptEdits` is the default writable mode when managed execution is available: a writable Turn
+without a native mode runs in it. Agent step execution creates its fresh Session in `auto` when the
+catalogue lists `auto` ready and authorized for the chosen model (`providerModes[].modelIds`), and
+in `acceptEdits` otherwise; the agent option names it as `workMode`. Claude is launched with a PATH
+from which the Runtime drops empty and relative entries (the user's PATH is not changed), so the
+host-side approval of allowlisted product CLI calls is judged on that PATH. That approval fails
+closed (ADR 0026, D20): it is bound to the identity of the file a bare `nevo-specflow` resolves to
+at Turn start (canonical real path, size, modification time, sha256), re-verified at each decision,
+and withheld when the executable is missing, unreadable or inside the workspace, or when trust
+information is missing. **The native mode decides each Bash call** (ADR 0026 D20, owner decision
+2026-11-26, superseding "Bash always asks"): SpecFlow adds no Bash rule, so `auto` runs Claude's
+classifier (it reports a slow check as `system/permission_check_status`), `manual` and `acceptEdits`
+run Claude's read-only commands and ask about the rest, and only what Claude itself asks reaches
+the host. Measured with 2.1.312 and these arguments, twelve typical commands asked 0 times in
+`auto`, 4 in `acceptEdits`, 5 in `manual` (12 in `auto` with the former `ask: [Bash]`). Of
+those requests the host approves a command made only of allowlisted
+`nevo-specflow` calls (joined by `&&`, `;`, `|` or new lines, optionally after `cd <absolute folder
+in the worktree>`, literal quoted words, output redirections only into `.nevo/local/scratch/` or
+`/dev/null`, `--…-file` values and input files inside the worktree, relative paths only after that
+absolute `cd`, quoted here-documents); the command is parsed, not pattern-matched, and anything outside that subset goes to
+the owner (ADR 0026, D20). Edit and Write inside the worktree never reach the host in `acceptEdits`
+or `auto`: Claude's own check allows them (dogfood rounds 2 and 3: 0 of 472 owner prompts were file
+edits); Claude refuses file tools outside the worktree itself. SpecFlow installs no permission
+hook (`disableAllHooks: true`). A Bash command above
+7000 bytes is denied with its size, the limit and `--content-file` as the remedy. Each mode is probed and can be unavailable
+independently. When native initialization reports `supportsAutoMode` (Claude 2.1.312 and later),
+`auto` offers only the models it marks; Claude would run any other model in `default`, so such a
+choice is refused before launch (`MODEL_UNSUPPORTED` with `details.reason: mode-model-unsupported`),
+and the catalogue lists the models `auto` runs as its `providerModes[].modelIds` so a client offers
+no such pair. An older CLI that reports the field for no model keeps every model in `auto`; a silent
+fallback to `default` is still refused by the `system/status` frame check. `bypassPermissions` is not admitted. Model IDs, titles and
 per-model effort lists come from native initialization, never a static list; an effort outside the
 model's list is rejected before dispatch.
 
@@ -95,11 +141,15 @@ model's list is rejected before dispatch.
 
 - Safe/restricted mode, the selected permission mode, the explicit tool inventory above, strict
   empty MCP, no setting sources, disabled hooks and slash commands, permission prompts over stdio.
-- Fixed settings: `permissions.ask: [Bash]` (every Bash call requires a host request in
-  `acceptEdits`, `auto` and `manual`) and `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`.
+- Fixed settings: no Bash rule of SpecFlow's own (the native mode decides; no `Bash(...)` rule is
+  ever forwarded, as allow or ask), only an attempt Turn's scoped read-tool `allow` rules, and
+  `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`.
 - User frames are `client_composed: true`, suppressing path-mention and slash-command
   interpretation.
 - Native `system/init` must report the expected version, cwd, mode, tool inventory and no MCP.
+  A `system/status` frame (also before init) must report the selected mode when it reports one;
+  a silent fallback to another mode is refused. A refusal names the failing field and Claude
+  version; it becomes the provider's unavailable reason and is appended to the Turn's loss message.
   Only the builtin `agents-md`, `telemetry` and `plugin-authoring` plugins with exact builtin
   source are accepted; any other plugin is refused. The telemetry plugin can perform auxiliary
   network activity; the guarantee concerns restricted workspace effects, and native private
@@ -110,7 +160,9 @@ model's list is rejected before dispatch.
 Before launch one store transaction reserves an independent native UUID, workspace and account scope
 with the Turn. A fenced dispatch-intent transaction precedes the first user frame. Correlation must
 match the reserved ID. Confirmed contexts resume only in the same workspace and account; an
-unconfirmed possible dispatch is never replayed as a new conversation. Native IDs and account
+unconfirmed possible dispatch is never resumed or rebound. Once its Turn has settled (no process of
+it runs on), the next Turn starts a new native context under a new reservation instead of refusing
+the Session for good. Native IDs and account
 binding are not exposed.
 
 ## Questions and permissions
@@ -130,15 +182,65 @@ binding are not exposed.
 Terminal facts are held until the process owner has stopped the tree; a protocol outcome with
 unverified settlement stays unknown. Abort with positive settlement becomes cancelled or
 interrupted. Cancellation attempts native interrupt first, with a bounded forced-stop fallback; a
-forced stop without a native result keeps the Engine claim unknown. A writer outcome is published
-only after Engine settles the receipt.
+forced stop without a native result keeps the Engine claim unknown. The one exception is SpecFlow's
+own stop of a process whose output it refused (below): once its tree is proven stopped it settles
+`interrupted` (`host-stopped`). A writer outcome is published only after Engine settles the
+receipt.
 
 Native `api_error` results (including HTTP 429) become safe structured failures; native error prose
-is excluded. Loss without an authoritative outcome stays unknown. Provider-supplied thinking text is
+is excluded. Loss without an authoritative outcome (Claude ended on its own, the connection
+failed, or a tree that cannot be proven stopped) stays unknown. Provider-supplied thinking text is
 reasoning content; numeric `system/thinking_tokens` frames, foreground `tool_progress` metadata
 (including the 30-second heartbeat whose parent is the open tool call itself) and
-`system/permission_denied` for an open tool call (its error tool result follows) are validated and
-ignored, and final native usage remains authoritative.
+`system/permission_denied` for an open tool call (its error tool result follows) and the
+`system/post_turn_summary` Claude sends before its result (2.1.312) are validated and ignored, and final native usage remains authoritative.
+Result `usage` is per invocation (a resume reports only its own tokens; the cumulative `modelUsage`
+is not used) and its `input_tokens` excludes cache reads and cache writes; `total_cost_usd` is
+cumulative.
+
+A frame type or `system` subtype the adapter does not know is ignored, never interpreted, at any
+point of the Turn (before `system/init` too): the Turn shows one warning per kind ("Claude sent
+output SpecFlow does not know (kind)") and the Runtime logs the kind, never the content
+([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md#trust-model-and-its-limits)).
+`command_lifecycle` is known and ignored silently. Frames SpecFlow acts on stay strict: a malformed
+init, tool call or result, permission request, user echo or result, invalid JSON, a broken stream,
+and background work (`system/task_started`, `task_progress`, `task_notification`) end the Turn.
+Such an end is SpecFlow's own stop: once the process tree is proven stopped the Turn settles
+`interrupted` with the refusal as its reason (settlement `host-stopped`), and an agent attempt's
+claim settles with it ([ADR 0027](../../architecture/decisions/0027-locks-released-only-on-positive-evidence.md):
+the stop is positive evidence). Only a tree that cannot be proven stopped keeps it unknown.
+
+## Telemetry
+
+Per-invocation Turn tokens and cache counters, session-cumulative cost and plan limit windows; see
+[Session telemetry](../api/session-telemetry.md). During a Turn, a native `rate_limit_event` updates
+the window it reports (`five_hour` or `seven_day`) of the account's shared limits.
+
+Account limits are also read without a Turn, by an explicit refresh or the Runtime's automatic
+refresh ([cadence and bounds](../../architecture/ai/session-telemetry-observations.md#automatic-account-limits-refresh)):
+a separate process with the launch profile above, initialized without a prompt, asks Claude Code's
+experimental `get_usage` control request once with `skip_behaviors` (no scan of local transcripts)
+and is disposed. It sends no prompt, consumes no model tokens and writes no transcript; the CLI
+fetches the plan usage itself. Only the `five_hour` and `seven_day` rows are read (`utilization`,
+0-100, and `resets_at`, truncated to whole seconds), with the window identities of
+`rate_limit_event`. A read updates only the windows its answer reports: a window with no value
+(for example `seven_day: null`) keeps its last observation, which turns stale on its own. The read
+runs only for the checked installation and its current login. The
+request is experimental (the Agent SDK names it
+`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`): availability is probed by asking, with
+no version gate and no forced upgrade. An unknown-request error (an older CLI), a "not supported
+in this context" error or an answer of another shape makes the read unavailable for that
+executable until it changes (a login renewal keeps the verdict); any other error answer is a
+failed read with backoff. `rate_limits: null` (no reading yet) records nothing and is not a
+failure. In every case the last observation stays, turning stale, and Claude stays ready.
+
+An automatic read runs with the installation of the last successful check and its login, without
+reading the credentials again; one inspection follows it before publication. When Claude Code has
+renewed its access token since (the login fingerprint changed, the executable and account did
+not), that inspection runs the check again instead of failing. Claude Code treats an access token
+within five minutes of its expiry as expired and renews it itself, so a read in that window may
+rewrite `.credentials.json`, as any Claude process could (not verified for `get_usage`); with a
+token valid for longer, a read left the file unchanged (measured with Claude Code 2.1.312).
 
 ## Limits
 

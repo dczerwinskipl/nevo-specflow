@@ -63,7 +63,7 @@ export function createDemoSpecs(state: DemoState, documents: Pick<DemoDocuments,
       throw new DemoTargetError(
         409,
         'DEMO_WORKSPACE_UNAVAILABLE',
-        'Wybrane środowisko pracy nie jest już dostępne.',
+        'The selected workspace is no longer available.',
       );
     }
 
@@ -219,6 +219,7 @@ export function createDemoSpecs(state: DemoState, documents: Pick<DemoDocuments,
         });
         liveOptions.baseRefs.push({
           ref: localBranchRef(branch),
+          projectConfig: { status: 'usable' },
           checkedOutWorkspaceId: workspaceId,
         });
       } else {
@@ -242,7 +243,7 @@ export function createDemoSpecs(state: DemoState, documents: Pick<DemoDocuments,
           title: input.title.trim(),
           updatedAt: state.now(),
           progress: { completed: 0, total: 0 },
-          readyForWork: false,
+          workflow: { kind: 'not-started' },
           signals: [],
           currentExecutions: [],
         },

@@ -108,9 +108,16 @@ async function expectActionRowClear(canvas: Canvas) {
 
 /** Picks an option of a picker field, whichever control (Select or Combobox) it is. */
 async function pick(canvas: Canvas, field: string, option: string | RegExp) {
-  await userEvent.click(await canvas.findByRole('combobox', { name: field }));
-  await userEvent.click(await body().findByRole('option', { name: option }));
-  await waitFor(() => expect(body().queryByRole('listbox')).toBeNull());
+  const paired = field === 'Model' || field === 'Effort';
+  await userEvent.click(
+    await canvas.findByRole(paired ? 'button' : 'combobox', {
+      name: paired ? new RegExp(`^${field === 'Model' ? 'Wybrany model' : field}:`) : field,
+    }),
+  );
+  await userEvent.click(
+    await body().findByRole(paired ? 'menuitemradio' : 'option', { name: option }),
+  );
+  await waitFor(() => expect(body().queryByRole(paired ? 'menu' : 'listbox')).toBeNull());
 }
 
 const claudeModelA = {
@@ -129,13 +136,13 @@ export const Open: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(canvas.getByRole('heading', { level: 1, name: 'Nowa sesja' })).toBeVisible();
-    await expect(
-      await canvas.findByRole('heading', { level: 2, name: 'Rozpocznij sesję' }),
-    ).toBeVisible();
+    // One title: the form repeats none.
+    await expect(await canvas.findByRole('form', { name: 'Rozpocznij sesję' })).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Rozpocznij sesję' })).toBeNull();
     // The three field rows exist before a model is chosen; Effort and Work mode wait for it.
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toBeEnabled();
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toBeDisabled();
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('Domyślny');
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: /^Effort:/ })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('Domyślny');
     const modes = canvas.getByRole('radiogroup', { name: 'Tryb pracy' });
     await expect(modes).toBeVisible();
     for (const mode of within(modes).getAllByRole('radio')) {
@@ -148,7 +155,7 @@ export const Open: Story = {
     await expect(composer(canvas)).toBeDisabled();
     await expect(composer(canvas)).toHaveAttribute(
       'placeholder',
-      'Wybierz agenta i rozpocznij sesję',
+      'Rozpocznij sesję, aby wysłać wiadomość',
     );
     await expect(canvas.queryByRole('button', { name: /Wybierz tryb pracy/ })).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Wyślij' })).toBeDisabled();
@@ -165,14 +172,12 @@ export const ClaudeModelChosen: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('radio', { name: /Claude/ })).toBeChecked();
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toBeEnabled();
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('Domyślny');
+    await expect(canvas.getByRole('button', { name: /^Effort:/ })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('Domyślny');
     // The provider's default mode is preselected.
     await expect(canvas.getByRole('radio', { name: 'Accept edits' })).toBeChecked();
     await expect(startButton(canvas)).toBeEnabled();
-    await expect(
-      canvas.getByText('Sesja otworzy się bez wiadomości, a agent nada jej nazwę po pierwszej.'),
-    ).toBeVisible();
+    await expect(canvas.queryByText(/bez wiadomości/)).toBeNull();
     // Context mirrors the choice (field value and executor row); the Composer stays inactive.
     await expect(inContext(canvas, 'claude model A')).toBe(true);
     await expect(composer(canvas)).toBeDisabled();
@@ -180,7 +185,7 @@ export const ClaudeModelChosen: Story = {
   },
 };
 
-/** Thirteen models: the Model field is the searchable Combobox, filtered by typing. */
+/** Thirteen models: the compact Menu scrolls and uses native keyboard typeahead without a search field. */
 export const AntigravityLongModelList: Story = {
   args: {
     defaults: {
@@ -195,16 +200,16 @@ export const AntigravityLongModelList: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('radio', { name: /Antigravity/ })).toBeChecked();
-    const model = canvas.getByRole('combobox', { name: 'Model' });
-    await expect(model.tagName).toBe('INPUT');
+    const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
+    await expect(model.tagName).toBe('BUTTON');
     await userEvent.click(model);
-    await expect(await body().findAllByRole('option')).toHaveLength(13);
+    await expect(await body().findAllByRole('menuitemradio')).toHaveLength(13);
     // The repeated title is told apart by its id.
     await expect(body().getAllByText('agy-12')).toHaveLength(1);
     await expect(body().getAllByText('agy-13')).toHaveLength(1);
-    const options = within(await body().findByRole('listbox'));
-    await userEvent.click(await options.findByRole('option', { name: /Gemini 2 Pro/ }));
-    await waitFor(() => expect(body().queryByRole('listbox')).toBeNull());
+    const options = within(await body().findByRole('menu'));
+    await userEvent.click(await options.findByRole('menuitemradio', { name: /Gemini 2 Pro/ }));
+    await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
     await expect(canvas.getByRole('radio', { name: 'Planowanie' })).toBeChecked();
     await expect(startButton(canvas)).toBeEnabled();
   },
@@ -220,7 +225,7 @@ export const Starting: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('button', { name: 'Rozpoczynanie…' })).toBeDisabled();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeDisabled();
     await expect(provider(canvas, /Claude/)).toBeDisabled();
     await expect(composer(canvas)).toBeDisabled();
     await expect(inContext(canvas, 'claude model A')).toBe(true);
@@ -316,7 +321,7 @@ export const StartFailed: Story = {
       'Nie udało się rozpocząć sesji',
     );
     await expect(provider(canvas, /Claude/)).toBeChecked();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
       'claude model A',
     );
     await expect(startButton(canvas)).toBeEnabled();
@@ -325,15 +330,17 @@ export const StartFailed: Story = {
   },
 };
 
-/** Scenario (e): no executor is available; every tile says why and nothing can start. */
+/** Scenario (e): no agent is available; every card says why and nothing can start. */
 export const NoProviderAvailable: Story = {
   args: { catalogue: noProviderCatalogue },
   play: async ({ canvas }) => {
     await settle();
-    await expect(await canvas.findByText('Żaden wykonawca nie jest teraz dostępny.')).toBeVisible();
+    await expect(
+      await canvas.findByRole('heading', { name: 'Żaden agent nie jest dostępny' }),
+    ).toBeVisible();
     await expect(provider(canvas, /Codex/)).toBeDisabled();
     await expect(canvas.getAllByText('Nie zalogowano do CLI.')).toHaveLength(3);
-    await expect(startButton(canvas)).toBeDisabled();
+    await expect(canvas.queryByRole('button', { name: 'Rozpocznij sesję' })).toBeNull();
     await expect(composer(canvas)).toBeDisabled();
     await expect(canvas.getByText('nie wybrano')).toBeVisible();
   },
@@ -362,22 +369,19 @@ export const StartSessionsDisabled: Story = {
 };
 
 /**
- * The whole flow by interaction, with the allocation it sends: the agent names the Session, so the
+ * The whole flow by interaction, with the allocation it sends: no name is supplied, so the
  * Session opens as "New session" with the ready empty state and a focused Composer, and no effort
  * is sent at the provider default.
  */
-export const AgentNamesSession: Story = {
+export const UnnamedSession: Story = {
   play: async ({ canvas }) => {
     await settle();
     // (a) The Specification is the pinned, read-only context: no first message, no workspace section.
     await expect(await canvas.findByText('Logowanie SSO')).toBeVisible();
     await expect(canvas.queryByRole('textbox', { name: 'Pierwsza wiadomość' })).toBeNull();
     await expect(canvas.queryByText('Miejsce pracy')).toBeNull();
-    // (c) The default is legible before starting: the agent names the Session, no name field.
-    await expect(
-      canvas.getByText('Agent nada sesji nazwę na podstawie Twojej pierwszej wiadomości.'),
-    ).toBeVisible();
-    await expect(canvas.queryByRole('textbox', { name: 'Nazwa sesji' })).toBeNull();
+    // (c) The name is optional: an empty field starts an unnamed Session.
+    await expect(canvas.getByRole('textbox', { name: /Nazwa sesji/ })).toHaveValue('');
     // (b) Tiles, then the labelled fields.
     await expect(provider(canvas, /Codex/)).toBeChecked();
     await expect(startButton(canvas)).toBeDisabled();
@@ -398,9 +402,8 @@ export const AgentNamesSession: Story = {
     await expect(canvas.queryByRole('button', { name: 'Rozpocznij sesję' })).toBeNull();
     await expect(canvas.getByRole('heading', { level: 1, name: 'Nowa sesja' })).toBeVisible();
     await waitFor(() => expect(composer(canvas)).toHaveFocus());
-    // The first message is written in the Session itself and reaches the Runtime. (Naming the
-    // Session from it is not part of this composition: the Session screen has no naming state yet,
-    // see the contract's section 10; `Session Naming Status` stories cover that flow.)
+    // The first message is written in the Session itself and reaches the Runtime.
+    // Sending it does not promise automatic naming.
     await userEvent.type(composer(canvas), firstMessage);
     await userEvent.click(canvas.getByRole('button', { name: 'Wyślij' }));
     await waitFor(() =>
@@ -410,34 +413,26 @@ export const AgentNamesSession: Story = {
   },
 };
 
-/** Scenario (c) alternative: an own name, switching back keeps the text but the agent names it. */
+/** Scenario (c) alternative: an own name in the optional field; blank means unnamed. */
 export const OwnName: Story = {
   play: async ({ canvas }) => {
     await settle();
     await canvas.findByText('Logowanie SSO');
     await pick(canvas, 'Model', 'codex model A');
-    await userEvent.click(canvas.getByRole('switch', { name: 'Nadaj własną nazwę' }));
-    const field = canvas.getByRole('textbox', { name: 'Nazwa sesji' });
-    await expect(canvas.getByRole('switch', { name: 'Nadaj własną nazwę' })).toBeChecked();
+    const field = canvas.getByRole('textbox', { name: /Nazwa sesji/ });
     await expect(field).toHaveAttribute('maxlength', '256');
-    await expect(canvas.getByText('Do 256 znaków.')).toBeVisible();
-    // A chosen own name must not be blank.
-    await expect(startButton(canvas)).toBeDisabled();
-    await expect(canvas.getByText('Wpisz nazwę albo pozwól agentowi ją nadać.')).toBeVisible();
-    await userEvent.type(field, 'Przegląd SSO — błędy');
+    await expect(field).toHaveAttribute('placeholder', 'Nowa sesja');
+    await expect(canvas.queryByText(/Nazwę możesz nadać później/)).toBeNull();
+    // Whitespace is not an own name: Start stays possible and the Session stays unnamed.
+    await userEvent.type(field, '   ');
     await expect(startButton(canvas)).toBeEnabled();
-    // Switching back hides the field and keeps the text; the agent names the Session again.
-    await userEvent.click(canvas.getByRole('switch', { name: 'Nadaj własną nazwę' }));
-    await expect(canvas.queryByRole('textbox', { name: 'Nazwa sesji' })).toBeNull();
-    await expect(
-      canvas.getByText('Agent nada sesji nazwę na podstawie Twojej pierwszej wiadomości.'),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole('switch', { name: 'Nadaj własną nazwę' }));
-    await expect(canvas.getByRole('textbox', { name: 'Nazwa sesji' })).toHaveValue(
-      'Przegląd SSO — błędy',
-    );
+    await expect(canvas.queryByText(/Nazwę możesz nadać później/)).toBeNull();
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Przegląd SSO — błędy');
+    await expect(canvas.queryByText(/z Twoją nazwą/)).toBeNull();
+    await expect(startButton(canvas)).toBeEnabled();
     // Enter in the name field starts the Session; the own name is the title at once.
-    await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa sesji' }), '{Enter}');
+    await userEvent.type(field, '{Enter}');
     await expect(
       await canvas.findByRole('heading', { level: 1, name: 'Przegląd SSO — błędy' }),
     ).toBeVisible();
@@ -450,8 +445,10 @@ export const OwnNameMobile: Story = {
   play: async ({ canvas }) => {
     await settle(375, 812);
     await canvas.findByText('Logowanie SSO').catch(() => undefined);
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Nadaj własną nazwę' }));
-    await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa sesji' }), 'x'.repeat(240));
+    await userEvent.type(
+      await canvas.findByRole('textbox', { name: /Nazwa sesji/ }),
+      'x'.repeat(240),
+    );
     await expect(canvas.getByText('Pozostało znaków: 16.')).toBeVisible();
     await expectNoHorizontalScroll();
   },
@@ -464,9 +461,9 @@ export const EffortAndMode: Story = {
     await canvas.findByText('Logowanie SSO');
     await pick(canvas, 'Model', 'codex model A');
     // The effort field opens with the provider default chosen.
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('Domyślny');
+    await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('Domyślny');
     await pick(canvas, 'Effort', 'high');
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('high');
+    await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('high');
     // Only the modes the chosen model runs are listed.
     await userEvent.click(canvas.getByRole('radio', { name: 'Ask' }));
     await expect(canvas.getByRole('radio', { name: 'Ask' })).toBeChecked();
@@ -489,7 +486,7 @@ export const AllocationFails: Story = {
     await userEvent.click(startButton(canvas));
     await expect(await canvas.findByRole('alert')).toBeVisible();
     await expect(provider(canvas, /Codex/)).toBeChecked();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
       'codex model A',
     );
     await expect(canvas.queryByText('Nadawanie nazwy…')).toBeNull();
@@ -511,7 +508,7 @@ export const UnknownOutcome: Story = {
     await pick(canvas, 'Model', 'codex model A');
     await userEvent.click(startButton(canvas));
     await expect(await canvas.findByRole('button', { name: 'Sprawdź wynik' })).toBeEnabled();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeDisabled();
     await expect(provider(canvas, /Codex/)).toBeDisabled();
     await expect(
       canvas.getByText('Operacja jest zachowana pod tym samym identyfikatorem.'),
@@ -529,9 +526,7 @@ export const NarrowOpen: Story = {
   globals: mobile,
   play: async ({ canvas }) => {
     await settle(375, 812);
-    await expect(
-      await canvas.findByRole('heading', { level: 2, name: 'Rozpocznij sesję' }),
-    ).toBeVisible();
+    await expect(await canvas.findByRole('form', { name: 'Rozpocznij sesję' })).toBeVisible();
     // No Composer before Start on a phone: it would only take space from the form.
     await expect(canvas.queryByRole('textbox', { name: 'Wiadomość' })).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Kontekst' })).toBeVisible();
@@ -560,7 +555,7 @@ export const NarrowStartFlow: Story = {
     await settle(375, 812);
     await pick(canvas, 'Model', 'codex model A');
     // The model and the work mode fields fit the 375 px column.
-    const model = canvas.getByRole('combobox', { name: 'Model' });
+    const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
     await expect(model.getBoundingClientRect().right).toBeLessThanOrEqual(375);
     const modes = canvas.getByRole('radiogroup', { name: 'Tryb pracy' });
     await expect(modes.getBoundingClientRect().right).toBeLessThanOrEqual(375);
@@ -580,7 +575,9 @@ export const NarrowNoProviderAvailable: Story = {
   globals: mobile,
   play: async ({ canvas }) => {
     await settle(375, 812);
-    await expect(await canvas.findByText('Żaden wykonawca nie jest teraz dostępny.')).toBeVisible();
+    await expect(
+      await canvas.findByRole('heading', { name: 'Żaden agent nie jest dostępny' }),
+    ).toBeVisible();
     await expectNoHorizontalScroll();
   },
 };

@@ -1,0 +1,31 @@
+{
+  "searchableDocuments": 285,
+  "nonProposalDocuments": 192,
+  "chunks": 2773,
+  "nonProposalChunks": 1744,
+  "matchedVectors": 2773,
+  "corpusChunkHashesSha256": "cb352bc20fd675c4ea7cb8471ebdaf41b0e9b1593feb21261a0421ba51ae761d",
+  "identity": {
+    "chunkerVersion": 1,
+    "protocol": "openai-compatible",
+    "model": "qwen3-embedding:0.6b",
+    "space": "fp-f0677f1c6344f121",
+    "dimensions": 1024
+  },
+  "embeddingModel": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+  "profile": {
+    "minSimilarity": 0.36,
+    "minScore": 0.01,
+    "minQueryLength": 4
+  },
+  "implementation": "dd44439b693c38594130508755c26679641cbbda",
+  "rerankerRevision": "77d193c791ed757ca307ee72715aa132723da912",
+  "rerankerModel": "Qwen/Qwen3-Reranker-8B",
+  "quantization": {
+    "type": "nf4",
+    "doubleQuantization": true,
+    "compute": "float16"
+  },
+  "modelBatchSize": 16,
+  "modelMaxTokens": 8192
+}

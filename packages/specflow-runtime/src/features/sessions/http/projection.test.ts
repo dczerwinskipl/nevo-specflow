@@ -5,7 +5,7 @@ import type {
   SessionSnapshot,
   SessionChange,
 } from '@nevo/specflow-contracts/sessions';
-import { effective, effectiveEvent } from './projection';
+import { effective, effectiveEvent, listedSession } from './projection';
 
 const identity = { projectId: 'project', sessionId: 'session' };
 
@@ -98,8 +98,40 @@ it.each(['active', 'waitingForUser', 'unknown'] as const)(
     f.snapshot.activeTurn = { turnId: 'turn', state, revision: 1, startedAt: 'now' };
     expect(f.project().session.capabilities.start).toBe(false);
     expect(f.snapshot.session.capabilities.cancel).toBe(state !== 'unknown');
+    // A message to the attempt waits only for a Turn whose outcome is unknown.
+    expect(f.snapshot.session.capabilities.message).toBe(state !== 'unknown');
   },
 );
+it.each(['active', 'waitingForUser'] as const)(
+  'admits a message to the open attempt while its Turn is %s, where Start waits (ADR 0026 D23)',
+  (state) => {
+    const f = fixture();
+    f.snapshot.activeTurn = { turnId: 'turn', state, revision: 1, startedAt: 'now' };
+    expect(f.project().session.capabilities).toMatchObject({ start: false, message: true });
+  },
+);
+it('gates a message to the attempt by Manage, ExecuteWrite for a writable Session, and archive', () => {
+  expect(fixture().project().session.capabilities.message).toBe(true);
+  expect(fixture('workspace-write', false).project().session.capabilities.message).toBe(false);
+  expect(fixture('read-only', false).project().session.capabilities.message).toBe(true);
+  expect(fixture('read-only', true, false).project().session.capabilities.message).toBe(false);
+  const archived = fixture();
+  archived.snapshot.session.archivedAt = 'now';
+  expect(archived.project().session.capabilities.message).toBe(false);
+});
+it('with no Turn running, admits a message (a Continue) only while the provider can run a Turn', () => {
+  const unauthenticated = fixture();
+  unauthenticated.provider.readiness = 'authenticationRequired';
+  expect(unauthenticated.project().session.capabilities.message).toBe(false);
+  const unavailable = fixture();
+  unavailable.provider.readiness = 'unavailable';
+  expect(unavailable.project().session.capabilities.message).toBe(false);
+  // The agent works: the message goes into its running Turn, whatever the catalogue says now.
+  const working = fixture();
+  working.provider.readiness = 'authenticationRequired';
+  working.snapshot.activeTurn = { turnId: 'turn', state: 'active', revision: 1, startedAt: 'now' };
+  expect(working.project().session.capabilities.message).toBe(true);
+});
 it('applies the same effective Start rule to streamed Turn projections', () => {
   const f = fixture();
   const event: SessionChange = {
@@ -261,4 +293,37 @@ it('keeps Cancel on a Session change (rename) emitted during an active Turn', ()
     cancel: true,
     start: false,
   });
+});
+
+it('names the provider mode of a list row by its catalogue title, keeping the mode ids internal', () => {
+  const f = fixture();
+  f.provider.providerModes = [
+    {
+      modeId: 'auto',
+      nativeMode: 'auto',
+      title: 'Auto',
+      mode: 'workspace-write',
+      readiness: 'ready',
+    },
+  ];
+  const row = (providerModeId?: string) =>
+    listedSession(
+      {
+        sessionId: 'session',
+        providerId: 'controlled',
+        readiness: 'ready',
+        createdAt: 'now',
+        updatedAt: 'now',
+        association: { kind: 'none' },
+        mode: 'workspace-write',
+        ...(providerModeId ? { providerModeId } : {}),
+      } as never,
+      () => f.provider,
+    );
+
+  expect(row('auto')).toMatchObject({ providerModeTitle: 'Auto' });
+  expect(row('auto')).not.toHaveProperty('providerModeId');
+  expect(row('auto')).not.toHaveProperty('mode');
+  expect(row('manual')).not.toHaveProperty('providerModeTitle');
+  expect(row()).not.toHaveProperty('providerModeTitle');
 });

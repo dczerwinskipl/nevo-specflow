@@ -8,7 +8,11 @@ import { Type, type Static } from 'typebox';
  * generation, and there are no preconditions on it: a client compares the revisions of the tree,
  * an article and a search to tell whether they describe the same documentation.
  */
-export const CorpusRevisionSchema = Type.String({ minLength: 1 });
+export const CorpusRevisionSchema = Type.String({
+  minLength: 1,
+  description:
+    'Opaque digest of effective docs configuration and included document paths/content hashes; NOT Git HEAD, an index generation or an HTTP ETag. Compare across tree, article and search.',
+});
 
 /**
  * A document left out of the workspace's documentation: its own frontmatter is invalid, or its id
@@ -34,14 +38,16 @@ export const WorkspaceDocsSkippedSchema = Type.Array(WorkspaceDocsSkippedDocumen
  *   (missing, moved, being closed, or the Runtime is closing);
  * - `DOCS_NOT_CONFIGURED` (`503`): the checkout's `docs.root` is not a directory;
  * - `DOCS_UNAVAILABLE` (`503`): the checkout's documentation settings or `docs.yaml` are invalid or
- *   a link, reading it failed, or the Runtime serves no project documentation (demo data, no
- *   Engine).
+ *   a link, or reading it failed;
+ * - `DOCS_NOT_SERVED` (`503`): the Runtime serves no project documentation at all (demo data, no
+ *   Engine); asking again cannot change that.
  */
 export const WorkspaceDocsErrorCodeSchema = Type.Union([
   Type.Literal('DOCS_WORKSPACE_NOT_FOUND'),
   Type.Literal('DOCS_WORKSPACE_UNAVAILABLE'),
   Type.Literal('DOCS_NOT_CONFIGURED'),
   Type.Literal('DOCS_UNAVAILABLE'),
+  Type.Literal('DOCS_NOT_SERVED'),
 ]);
 export type WorkspaceDocsErrorCode = Static<typeof WorkspaceDocsErrorCodeSchema>;
 

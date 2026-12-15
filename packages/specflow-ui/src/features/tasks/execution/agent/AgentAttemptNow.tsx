@@ -1,0 +1,990 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { CircleStop } from 'lucide-react';
+import { Button, InlineNote, Typography } from '@nevo/ui';
+import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import type {
+  AgentAttemptView,
+  AgentStepExecutionResult,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
+import { useAppServices } from '../../../../app/useAppServices';
+import { useSpecificationWorkspace } from '../../../specs/read-model';
+import { useCheckoutGitState } from '../../../git/read-model';
+import type { WorkflowSubjectRef } from '../api';
+import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } from '../presentation';
+import { useAgentTitles } from './modelTitles';
+import type { NowLinks } from '../StartBlockerLines';
+import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
+import { workflowRefusalOf } from '../refusal';
+import { TextAction } from '../../../../shared/actions';
+import { KeptDocuments } from './KeptDocuments';
+import { SessionLink } from './AgentSession';
+import { useCheckContinueAgain } from './useCheckContinueAgain';
+import {
+  agentStageOf,
+  continuableAttemptOf,
+  continueRefusal,
+  needsPolling,
+  ownRefusal,
+  providerChecking,
+  shownContinueRefusal,
+} from './agentAttempt';
+import { usePolling } from './usePolling';
+import { useSessionFacts } from './useSessionFacts';
+import { AttemptCommitNote } from './AttemptCommitNote';
+import { TakeOverDialog } from './TakeOverDialog';
+import { ContinueDialog } from './ContinueDialog';
+import { ContinueRefused } from './ContinueRefused';
+import { useOpenSession } from './useOpenSession';
+import { useStartedSessionIntent } from './startedSessionIntent';
+import { useNowStale, useStaleReason } from '../now/nowStale';
+import {
+  useConfirmationAttemptCommit,
+  useFinishedAttemptCommit,
+  useHeldAttemptCommit,
+  type AttemptCommitHold,
+} from './useAttemptCommit';
+import { ConfirmApplies, NotDeliveredMessages } from './ConfirmationParts';
+import { useResultConfirmation } from './useResultConfirmation';
+import { useHeldSuspension } from './useHeldSuspension';
+import { LastHandoff } from '../progress/LastHandoff';
+import { commitLine } from '../progress/handoffView';
+import { useAgentAttemptCommands } from './useAgentAttemptCommands';
+import { NowExecutor } from '../NowExecutor';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { stopCauseText } from './stopCause';
+import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
+
+const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
+const STRONG = 'font-medium text-content-primary';
+const CODE = <span className={MONO} />;
+
+/** What the agent's working Turn waits for from the owner (`turn.waitingForOwner`). */
+interface WaitingForOwner {
+  readonly kind?: 'question' | 'permission';
+}
+
+/**
+ * The Turn waits for the owner: the projection's `waitingForOwner`, else the Session's own state
+ * (`attention`: a question or permission is pending) while the projection does not carry it.
+ */
+function waitingForOwnerOf(
+  view: AgentAttemptView,
+  sessionStatus: string | undefined,
+): WaitingForOwner | undefined {
+  const projected = view.turn.waitingForOwner;
+  if (projected) {
+    return { kind: projected.kind };
+  }
+
+  return sessionStatus === 'attention' ? {} : undefined;
+}
+
+/** What an agent's attempt (or its result waiting for the owner) adds to the Now block. */
+export interface AgentNow {
+  /** Who works on the step: the shared executor row (agent, the state of its work, its Session). */
+  readonly executor?: ReactNode;
+  readonly note: ReactNode;
+  readonly actions?: ReactNode;
+  readonly dialogs?: ReactNode;
+  /** The ⋯ menu stays only while the agent works or has stopped; a stop waiting for proof locks it. */
+  readonly keepsMenu: boolean;
+  /** The proposal replaces the last hand-off while the owner decides. */
+  readonly showHandoff: boolean;
+  /** What the attempt that handed over committed, said in the Last hand-off row. */
+  readonly handoffCommit?: string;
+  /**
+   * The agent's process runs (working, or stopping): the Now's state line leads with the
+   * in-progress status mark, as a Task in progress does everywhere.
+   */
+  readonly activity?: 'agent-working' | 'agent-stopping';
+}
+
+/**
+ * The take-over dialog with the title of the agent's Session and the agent's uncommitted work as
+ * the checkout's Git state names it now (the attempt's `paths`, the same files the Repository block
+ * counts as the agent's work). Opening the dialog reads that state again; until a read made since
+ * it opened answers (browser clock only), and while it cannot tell the files apart (`incomplete`),
+ * the dialog names no files.
+ */
+function TakeOverDialogFor({
+  specId,
+  attemptId,
+  openedAt,
+  sessionId,
+  gone,
+  ...dialog
+}: Omit<
+  React.ComponentProps<typeof TakeOverDialog>,
+  'session' | 'sessionGone' | 'paths' | 'open'
+> & {
+  readonly specId: string;
+  readonly attemptId: string;
+  /** When the owner opened the dialog (`Date.now()`); `undefined` while it is closed. */
+  readonly openedAt: number | undefined;
+  readonly sessionId: string;
+  readonly gone: boolean;
+}) {
+  const { t } = useTranslation();
+  const { specificationApi } = useAppServices();
+  const workspace = useSpecificationWorkspace(specId, specificationApi).data;
+  const git = useCheckoutGitState(specId);
+  const open = openedAt !== undefined;
+  const { refetch } = git;
+  useEffect(() => {
+    if (open) {
+      void refetch();
+    }
+  }, [open, refetch]);
+  // An incomplete state cannot tell the attempt's files apart: as unknown as an unread one.
+  const current =
+    git.state !== undefined && !git.state.incomplete && open && git.dataUpdatedAt >= openedAt;
+  const paths = current
+    ? (git.state?.attempts.find((entry) => entry.attemptId === attemptId)?.paths ?? [])
+    : undefined;
+  const sessionTitle =
+    workspace?.sessions.find((session) => session.id === sessionId)?.title ??
+    t('workflowExecution.agentAttempt.sessionFallback');
+
+  return (
+    <TakeOverDialog
+      {...dialog}
+      open={open}
+      paths={paths}
+      sessionGone={gone}
+      session={
+        gone ? (
+          <span className="text-content-muted line-through">{sessionTitle}</span>
+        ) : (
+          <SessionLink sessionId={sessionId} title={sessionTitle} />
+        )
+      }
+    />
+  );
+}
+
+/** Why SpecFlow did not accept the agent's result, one reason per line in plain words. */
+function RefusalReasons({
+  refusal,
+}: {
+  readonly refusal: NonNullable<NonNullable<AgentAttemptView['proposal']>['refusal']>;
+}) {
+  const { t } = useTranslation();
+  const paths = refusal.paths ?? [];
+  const key = (
+    {
+      WORKFLOW_UNDECLARED_CHANGES: 'undeclared',
+      WORKFLOW_UNREGISTERED_DOCUMENTS: 'unregistered',
+      WORKFLOW_ENGINE_FILE_EDITED: 'engineFile',
+      WORKFLOW_NESTED_REPOSITORY: 'nested',
+    } as const
+  )[refusal.code as 'WORKFLOW_UNDECLARED_CHANGES'];
+  const general = (
+    {
+      WORKFLOW_GATE_UNSATISFIED: 'gate',
+      WORKFLOW_TASKS_OPEN: 'tasksOpen',
+    } as const
+  )[refusal.code as 'WORKFLOW_GATE_UNSATISFIED'];
+
+  return (
+    <ul className="mt-1 grid list-disc gap-0.5 pl-5">
+      {key && paths.length > 0 ? (
+        paths.map((path) => (
+          <li key={path}>
+            <Trans
+              i18nKey={`workflowExecution.agentAttempt.refused.${key}`}
+              values={{ path }}
+              components={{ code: CODE }}
+            />
+          </li>
+        ))
+      ) : (
+        <li>
+          {general ? (
+            t(`workflowExecution.agentAttempt.refused.${general}`)
+          ) : (
+            <>
+              {t('workflowExecution.agentAttempt.refused.other')}{' '}
+              <span className={MONO}>({refusal.code})</span>
+            </>
+          )}
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/**
+ * The Now block of a step an agent runs (workflow-execution.md "While the agent works", "After the
+ * agent stops" and "Pending owner confirmation"): the position line with the agent's Session, the
+ * note that explains the state, and the actions the owner has: Stop agent, Check outcome, Continue
+ * or Retry start, Confirm and Reject. The note puts what resolves a blocker inside it; the action row
+ * holds the main action and at most one secondary.
+ *
+ * A Return during the attempt is a request (`returnRequest`): the step goes back once the agent's
+ * process is proven ended. Take over (`takeOver`) joins Continue once it is.
+ */
+export function useAgentAttemptNow(input: {
+  readonly headingId: string;
+  readonly subject: WorkflowSubjectRef;
+  readonly projection: WorkflowActionProjection;
+  readonly links: NowLinks;
+}): AgentNow | undefined {
+  const { t } = useTranslation();
+  const now = useAgentAttemptNowParts(input);
+  // The Last hand-off keeps the commit of the attempt that handed over, also while the next step
+  // runs: one line in every state ("Work committed · 4bd0b9e").
+  const handoffCommit = commitLine(t, useFinishedAttemptCommit(input.subject, input.projection));
+  if (now?.showHandoff === false || now?.handoffCommit || !handoffCommit) {
+    return now;
+  }
+
+  return now
+    ? { ...now, handoffCommit }
+    : { note: null, keepsMenu: true, showHandoff: true, handoffCommit };
+}
+
+function useAgentAttemptNowParts({
+  subject,
+  projection,
+  links,
+  headingId,
+}: {
+  readonly headingId: string;
+  readonly subject: WorkflowSubjectRef;
+  readonly projection: WorkflowActionProjection;
+  readonly links: NowLinks;
+}): AgentNow | undefined {
+  const { position, agentAttempt: view, actions } = projection;
+  // A stale page changes nothing: Stop, Continue, Take over and Check outcome wait for a read (F6).
+  const stale = useNowStale();
+  const staleReason = useStaleReason();
+  const attemptCommit = useFinishedAttemptCommit(subject, projection);
+  const confirmationCommit = useConfirmationAttemptCommit(subject, projection);
+  // A Continue or Retry start that went through opens the Session the agent now works in. Closing
+  // the Continue dialog while it is sent, leaving or switching the subject withdraws it.
+  const openSession = useOpenSession();
+  const continueIntent = useStartedSessionIntent<AgentStepExecutionResult>(
+    `${subject.specId}:${subject.taskId ?? ''}`,
+    (result) => openSession?.(result.sessionId),
+  );
+  const { t, i18n } = useTranslation();
+  const now = useNow();
+  const commands = useAgentAttemptCommands(subject, headingId, continueIntent);
+  const checkAgain = useCheckContinueAgain(commands);
+  const titles = useAgentTitles(subject.specId);
+  const sessionFacts = useSessionFacts(subject.specId, view?.sessionId ?? '');
+  // Task titles for the kept documents ("Kept so far: Sign-in screen: task.md"): the Tasks of the
+  // Specification, and the drafts this attempt produced.
+  const { specificationApi } = useAppServices();
+  const specTasks = useSpecificationWorkspace(subject.specId, specificationApi).data?.taskGroups;
+  const taskTitle = (taskId: string): string | undefined =>
+    [
+      view?.work.changes?.tasks.find((task) => task.id === taskId)?.title,
+      specTasks?.flatMap((group) => group.tasks).find((task) => task.id === taskId)?.title,
+    ].find((title) => title !== undefined && title !== '');
+  // The attempt whose commit holds the specification's workflow: this subject's or another's.
+  const heldStepTitle = (hold: AttemptCommitHold) =>
+    hold.subject.taskId !== undefined && hold.subject.taskId !== subject.taskId
+      ? t('workflowExecution.attemptCommit.stepOfTask', {
+          step: hold.stepTitle || hold.step,
+          task: taskTitle(hold.subject.taskId) ?? hold.subject.taskId,
+        })
+      : hold.stepTitle || hold.step;
+  const held = useHeldAttemptCommit(projection, heldStepTitle);
+  const holdTarget: WorkflowSubjectRef = held
+    ? {
+        specId: held.hold.subject.specId,
+        ...(held.hold.subject.taskId !== undefined ? { taskId: held.hold.subject.taskId } : {}),
+      }
+    : subject;
+  const holdCommands = useAgentAttemptCommands(holdTarget, headingId);
+  const heldNote = held ? (
+    <AttemptCommitNote
+      commit={held.view}
+      retrying={holdCommands.retryCommit.isPending}
+      error={holdCommands.retryCommit.error}
+      onRetry={() =>
+        holdCommands.retryCommit.mutate({ step: held.hold.step, attempt: held.hold.attempt })
+      }
+    />
+  ) : null;
+  // The confirmation's own note already speaks for its attempt's commit.
+  const heldElsewhere =
+    held !== undefined &&
+    !(
+      position.kind === 'awaiting-confirmation' &&
+      held.hold.subject.taskId === subject.taskId &&
+      held.hold.step === position.step.id &&
+      held.hold.attempt === position.attempt.number
+    );
+  // A Continue refused only because the Runtime was still checking the provider passes by itself:
+  // the block reads again, and the refusal gives way to what the new read says (the projection
+  // carries the provider's readiness itself, `checking` included).
+  const continueChecking =
+    commands.continueAttempt.isError &&
+    providerChecking(workflowRefusalOf(commands.continueAttempt.error).agent);
+  usePolling(needsPolling(projection) || continueChecking, async () => {
+    await commands.refresh();
+    if (continueChecking) {
+      commands.continueAttempt.reset();
+    }
+  });
+  // Confirm and Reject, the same in the agent's Session (its notice reuses this owner).
+  const confirmation = useResultConfirmation({ projection, commands, size: 'sm' });
+  // A suspension the agent proposed with unfinished work waits for the same decision (#328).
+  const suspension = useHeldSuspension({ projection, commands });
+  /** When the owner opened the take-over dialog; `undefined` while it is closed. */
+  const [takeOverOpenedAt, setTakeOverOpenedAt] = useState<number | undefined>();
+  const setTakingOver = (open: boolean) => setTakeOverOpenedAt(open ? Date.now() : undefined);
+  const [continuingWithNote, setContinuingWithNote] = useState(false);
+  const when = (at: string, timeOnlyToday = false) =>
+    formatWhen(t, at, i18n.language, { timeOnlyToday });
+  // The agent as every screen names it: its Session's titles, else the catalogue's.
+  const agentOf = (provider: string, sessionId: string, model?: string) => {
+    const session = titles.session?.(sessionId);
+
+    return {
+      provider,
+      model,
+      providerTitle: session?.providerTitle,
+      modelTitle: session?.modelTitle,
+      effort: session?.effort,
+      catalogue: titles.catalogue,
+    };
+  };
+
+  // The Task, so the row's `⋯` is named after it ("More for ‹title›"), as on the Specification.
+  const subjectTitle = subject.taskId ? taskTitle(subject.taskId) : undefined;
+  // Who works on the step and how its work stands: the Specification NOW's agent-work row, its
+  // state named as the Specification's `activeWorks` names it (owner, 2026-12-11). The attempt's
+  // decisions are the row's commands, never a second action row.
+  const row = (
+    state: ActiveWorkState,
+    at: string,
+    view: AgentAttemptView,
+    options: Omit<
+      React.ComponentProps<typeof NowExecutor>,
+      'agent' | 'state' | 'at' | 'sessionId' | 'sessionGone' | 'subject' | 'primary'
+    > & { readonly primary?: boolean } = {},
+  ) => (
+    <NowExecutor
+      // The attempt's recorded titles first ("Claude Code"), as the Specification's row reads them.
+      agent={{
+        ...agentOf(view.provider, view.sessionId, view.model),
+        ...(position.kind === 'active' && position.attempt.actor.class === 'agent'
+          ? agentOfActor(position.attempt.actor, titles)
+          : {}),
+        provider: view.provider,
+      }}
+      state={state}
+      at={at}
+      sessionId={view.sessionId}
+      sessionGone={ownRefusal(view.continue) === 'session-gone'}
+      subject={subjectTitle}
+      {...options}
+      primary={options.primary ?? false}
+    />
+  );
+  // Stop acts on this agent's attempt in its Session: the row's `⋯`, as on the Specification.
+  const stopOf = (attemptId: string) => ({
+    onPress: () => commands.stop.mutate(attemptId),
+    busy: commands.stop.isPending,
+  });
+
+  if (position.kind === 'awaiting-confirmation' && confirmation) {
+    const { attempt, proposal } = position;
+    const sessionId = attempt.actor.class === 'agent' ? attempt.actor.details.sessionId : undefined;
+    const provider = attempt.actor.class === 'agent' ? attempt.actor.details.provider : undefined;
+    const finished = when(attempt.endedAt ?? attempt.startedAt);
+    // Confirm and Reject wait while the commit of the agent's work runs or failed; the one note below
+    // says why for both.
+    const { result, failed } = confirmation;
+    const text = t('workflowExecution.confirmation.line', { at: finished });
+    // A made commit is one line of the result; a running or failed one keeps its own note.
+    const committedLine = commitLine(t, confirmationCommit);
+    const decisions = (
+      <>
+        {confirmation.confirm}
+        {confirmation.reject}
+      </>
+    );
+    const inRow = Boolean(sessionId && provider);
+
+    return {
+      executor:
+        sessionId && provider ? (
+          <NowExecutor
+            agent={{
+              ...agentOf(provider, sessionId),
+              ...(attempt.actor.class === 'agent' ? agentOfActor(attempt.actor, titles) : {}),
+            }}
+            state="awaiting-confirmation"
+            at={attempt.endedAt ?? attempt.startedAt}
+            sessionId={sessionId}
+            // Confirm and Reject lead; the Session is the row's `⋯`.
+            sessionInMenu
+            actions={decisions}
+            primary={false}
+            subject={subjectTitle}
+          />
+        ) : (
+          // No Session to name: the quiet position line, as for a person's attempt.
+          <Typography as="p" variant="body-sm" className="text-content-muted">
+            {text}
+          </Typography>
+        ),
+      note: (
+        <div className="grid gap-3">
+          {/* The agent's result is the hand-off waiting for the owner, in the info tone. */}
+          <LastHandoff
+            heading={t('workflowExecution.confirmation.resultHeading')}
+            outcome={result}
+            lines={[
+              attempt.actor.class === 'agent' ? actorLabel(t, attempt.actor, {}, titles) : '',
+              finished,
+            ].filter(Boolean)}
+            {...(proposal.feedback?.trim() && links.feedback
+              ? {
+                  onOpenFeedback: () =>
+                    links.feedback?.({ step: position.step.id, attempt: attempt.number }),
+                }
+              : {})}
+            {...(committedLine ? { commit: committedLine } : {})}
+            tone="waiting"
+          />
+          <ConfirmApplies confirmation={position} links={links} />
+          {position.notDelivered?.length ? (
+            <NotDeliveredMessages
+              messages={position.notDelivered}
+              {...(confirmation.rejectWith
+                ? {
+                    onSendBack: () =>
+                      confirmation.rejectWith?.(position.notDelivered!.join('\n\n')),
+                  }
+                : {})}
+            />
+          ) : null}
+          {heldElsewhere ? heldNote : null}
+          {confirmationCommit && !committedLine ? (
+            <AttemptCommitNote
+              commit={confirmationCommit}
+              retrying={commands.retryCommit.isPending}
+              error={commands.retryCommit.error}
+              onRetry={() =>
+                commands.retryCommit.mutate({ step: position.step.id, attempt: attempt.number })
+              }
+            />
+          ) : null}
+          {failed ? <WorkflowRefusalAlert error={failed} /> : null}
+        </div>
+      ),
+      // In the row when there is one; else the Now's action row.
+      actions: inRow ? false : decisions,
+      dialogs: confirmation.dialog,
+      keepsMenu: true,
+      showHandoff: false,
+    };
+  }
+
+  if (heldElsewhere && (!view || position.kind !== 'active')) {
+    // One notice for the whole block: nothing of the workflow changes until the commit ran.
+    return { note: heldNote, keepsMenu: true, showHandoff: true };
+  }
+
+  if (!view || position.kind !== 'active') {
+    // A made commit is a line of the Last hand-off; a failed one keeps its note and Retry commit.
+    const handoffCommit = commitLine(t, attemptCommit);
+    if (handoffCommit) {
+      return { note: null, keepsMenu: true, showHandoff: true, handoffCommit };
+    }
+
+    return attemptCommit
+      ? {
+          note: (
+            <AttemptCommitNote
+              commit={attemptCommit}
+              retrying={commands.retryCommit.isPending}
+              error={commands.retryCommit.error}
+              onRetry={() =>
+                attemptCommit.state === 'failed'
+                  ? commands.retryCommit.mutate({
+                      step: attemptCommit.step,
+                      attempt: attemptCommit.attempt,
+                    })
+                  : undefined
+              }
+            />
+          ),
+          keepsMenu: true,
+          showHandoff: true,
+        }
+      : undefined;
+  }
+
+  const stepTitle = position.step.title;
+  const stage = agentStageOf(view);
+  const attempt = position.attempt.number;
+  const sent = { step: view.step, attempt: view.attempt };
+  const failed = commands.stop.isError
+    ? commands.stop.error
+    : commands.continueAttempt.isError
+      ? commands.continueAttempt.error
+      : commands.checkOutcome.isError
+        ? commands.checkOutcome.error
+        : undefined;
+  const refusal = continueRefusal(view);
+  const returnRequest = view.returnRequest;
+  // The target's title, never its id; the Return menu is gone while the request waits.
+  const returnTarget =
+    actions.return?.targets.find((target) => target.step === returnRequest?.to)?.title ??
+    t('workflowExecution.agentAttempt.earlierStep');
+
+  if (returnRequest?.state === 'requested') {
+    // The Return waits for proof that the agent's process ended; Stop again only when stopping failed.
+    const stopFailed = returnRequest.stop === 'failed';
+    const applies = returnRequest.appliesOn === 'next-action';
+
+    return {
+      // Stopping for the return, as the Specification's row says it; once stopped, interrupted
+      // (the owner's next action applies the return). The note under the block says the return.
+      executor: row(
+        applies ? 'interrupted' : 'stopping',
+        applies ? (view.turn.endedAt ?? view.turn.boundAt) : view.turn.boundAt,
+        view,
+        {
+          actions: stopFailed ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={CircleStop}
+              onClick={() => commands.stop.mutate(view.attemptId)}
+              disabled={commands.stop.isPending || stale}
+              {...staleReason}
+              aria-busy={commands.stop.isPending}
+            >
+              {t('workflowExecution.agentAttempt.stopAgain')}
+            </Button>
+          ) : applies ? undefined : (
+            <Button variant="secondary" size="sm" disabled aria-busy>
+              {t('workflowExecution.agentAttempt.returning')}
+            </Button>
+          ),
+        },
+      ),
+      note: (
+        <div className="grid gap-2">
+          {stopFailed ? (
+            <InlineNote tone="attention" role="alert">
+              {t('workflowExecution.agentAttempt.returnStopFailed', { target: returnTarget })}
+            </InlineNote>
+          ) : (
+            <InlineNote tone="info" icon={applies ? undefined : 'loader'}>
+              {t(
+                applies
+                  ? 'workflowExecution.agentAttempt.returnNextAction'
+                  : 'workflowExecution.agentAttempt.returnNote',
+                { target: returnTarget },
+              )}
+            </InlineNote>
+          )}
+          {failed ? <WorkflowRefusalAlert error={failed} /> : null}
+        </div>
+      ),
+      // Stop again and Returning… are the row's; once the agent stopped the Now's actions return.
+      actions: stopFailed || !applies ? false : undefined,
+      // Once the agent stopped, the owner's next action applies the return: Return in the Workflow
+      // inspector, the ⋯ menu kept for the other operations.
+      keepsMenu: applies,
+      showHandoff: true,
+    };
+  }
+
+  // The agent proposes to suspend the step with unfinished work (#328): Confirm commits it as work
+  // in progress and suspends the step, Reject continues the same attempt with the owner's reason.
+  if (suspension && view.proposal?.state === 'held') {
+    const { held } = suspension;
+
+    return {
+      executor: row('awaiting-confirmation', view.turn.endedAt ?? view.turn.boundAt, view, {
+        actions: (
+          <>
+            {suspension.confirm}
+            {suspension.reject}
+          </>
+        ),
+        sessionInMenu: true,
+      }),
+      note: (
+        <div className="grid gap-2">
+          <InlineNote tone="attention" role="status">
+            <span className={STRONG}>
+              {t('workflowExecution.suspension.title', { result: suspension.result })}
+            </span>{' '}
+            {t('workflowExecution.suspension.body', { count: held.count })}
+            {held.feedback?.trim() ? (
+              <span className="mt-1 block">
+                {t('workflowExecution.suspension.reason', { reason: held.feedback.trim() })}
+              </span>
+            ) : null}
+          </InlineNote>
+          {held.paths.length > 0 ? (
+            <Typography as="p" variant="body-sm" className="text-content-secondary">
+              {t('workflowExecution.suspension.files', { count: held.count })}{' '}
+              <span className={MONO}>{held.paths.slice(0, 3).join(', ')}</span>
+              {held.count > 3
+                ? ` ${t('workflowExecution.suspension.more', { count: held.count - 3 })}`
+                : null}
+              {links.attempt ? (
+                <>
+                  <span aria-hidden="true" className="text-content-muted">
+                    {' · '}
+                  </span>
+                  <TextAction onClick={links.attempt}>
+                    {t('workflowExecution.agentAttempt.seeAttempt')}
+                  </TextAction>
+                </>
+              ) : null}
+            </Typography>
+          ) : null}
+          {suspension.failed ? <WorkflowRefusalAlert error={suspension.failed} /> : null}
+        </div>
+      ),
+      actions: false,
+      dialogs: suspension.dialog,
+      keepsMenu: true,
+      showHandoff: true,
+    };
+  }
+
+  // The agent stopped or never got its Turn: Continue or Retry start, as the agent's Session offers it.
+  const continuable = continuableAttemptOf(projection);
+  if (continuable) {
+    const missing = continuable.stage.stage === 'session-missing';
+    const proposal = continuable.stage.stage === 'stopped' ? continuable.stage.proposal : undefined;
+    const exit = position.exits.find((candidate) => candidate.id === proposal?.transition);
+    const result = exit ? transitionLabel(exit) : proposal ? humanizeId(proposal.transition) : '';
+    // As the Specification's row names it: a result being applied is the agent still working;
+    // stopped, refused or never started is interrupted, its note under the block says which.
+    const applying = proposal?.state === 'pending';
+    const rowState: ActiveWorkState = applying ? 'working' : 'interrupted';
+    const rowAt = missing ? view.turn.boundAt : (view.turn.endedAt ?? view.turn.boundAt);
+    const stopped =
+      !missing && view.turn.end
+        ? stopCauseText(
+            t,
+            view.turn.end,
+            i18n.language,
+            now,
+            agentNameParts(agentOf(view.provider, view.sessionId, view.model)).provider,
+          )
+        : undefined;
+    const explanation = missing ? (
+      <InlineNote tone="attention">
+        <span className={STRONG}>{t('workflowExecution.agentAttempt.missing.title')}</span>{' '}
+        {t('workflowExecution.agentAttempt.missing.body')}
+      </InlineNote>
+    ) : proposal?.state === 'refused' && proposal.refusal ? (
+      <InlineNote tone="danger" role="alert">
+        <span className={STRONG}>
+          {t('workflowExecution.agentAttempt.refused.title', { result })}
+        </span>
+        <RefusalReasons refusal={proposal.refusal} />
+        <span className="mt-1 block">{t('workflowExecution.agentAttempt.refused.next')}</span>
+      </InlineNote>
+    ) : proposal?.state === 'pending' ? (
+      <InlineNote tone="info" icon="loader">
+        {t('workflowExecution.agentAttempt.applying', { result })}
+      </InlineNote>
+    ) : refusal ? null : (
+      <InlineNote tone="attention">
+        {/* Why it stopped, from the Session's record of its Turn; the generic line without one. */}
+        <span className={STRONG}>
+          {stopped ? stopped.text : t('workflowExecution.agentAttempt.noResult.title')}
+        </span>{' '}
+        {stopped?.reset ? `${stopped.reset} ` : null}
+        {t('workflowExecution.agentAttempt.noResult.body')}
+      </InlineNote>
+    );
+    const continuing = commands.continueAttempt.isPending;
+    // The projection does not read the checkout: a Continue the start refused (its baseline)
+    // answers with the reason, shown here in place of a generic refusal.
+    const { shown: shownRefusal, answered: answeredRefusal } = shownContinueRefusal(
+      view,
+      commands.continueAttempt.error,
+    );
+    const { work } = view;
+    const docNames = work.documents.map((path) => path.split('/').at(-1) ?? path);
+    const filePaths = [...new Set([...(work.changed?.paths ?? []), ...work.declared])].filter(
+      (path) => !work.documents.includes(path) && !work.mixed.includes(path),
+    );
+    const kept =
+      docNames.length > 0 || filePaths.length > 0 ? (
+        <Typography as="p" variant="body-sm" className="text-content-secondary">
+          {t('workflowExecution.agentAttempt.keptLead')}{' '}
+          <KeptDocuments
+            paths={work.documents}
+            openDocument={links.document}
+            taskTitle={taskTitle}
+          />
+          {filePaths.length > 0
+            ? t(
+                docNames.length > 0
+                  ? 'workflowExecution.agentAttempt.keptFiles'
+                  : 'workflowExecution.agentAttempt.keptFilesOnly',
+                { count: filePaths.length },
+              )
+            : null}
+          {links.attempt ? (
+            <>
+              {/* A separator, so the last kept file name and the link never read as one. */}
+              <span aria-hidden="true" className="text-content-muted">
+                {' · '}
+              </span>
+              <TextAction onClick={links.attempt}>
+                {t('workflowExecution.agentAttempt.seeAttempt')}
+              </TextAction>
+            </>
+          ) : null}
+        </Typography>
+      ) : null;
+    const canTakeOver = view.takeOver.kind === 'available';
+
+    const resume = applying ? null : (
+      <Button
+        size="sm"
+        // Play: the agent resumes (as every agent start and resume).
+        leadingIcon="circle-play"
+        onClick={() => {
+          // A missing Turn is retried as it was; a Continue asks for an optional note first.
+          if (missing) {
+            commands.continueAttempt.mutate(sent);
+          } else {
+            commands.continueAttempt.reset();
+            setContinuingWithNote(true);
+          }
+        }}
+        // A shown refusal (the projection's or the one a Continue answered with) disables it.
+        {...(stale ? { variant: 'secondary' as const, ...staleReason } : {})}
+        disabled={shownRefusal !== undefined || continuing || stale}
+        aria-busy={continuing}
+      >
+        {continuing
+          ? t('workflowExecution.agent.submitting')
+          : missing
+            ? t('workflowExecution.agentAttempt.retryStart')
+            : t('workflowExecution.agentAttempt.continue')}
+      </Button>
+    );
+    const takeOver = canTakeOver ? (
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => setTakingOver(true)}
+        disabled={stale}
+        {...staleReason}
+      >
+        {t('workflowExecution.agentAttempt.takeOver')}
+      </Button>
+    ) : null;
+
+    return {
+      // Resume agent (or Retry start) and Take over… lead the row; the Session is its `⋯`. While
+      // the result is applied, the row is the working agent's: Open session.
+      executor: row(rowState, rowAt, view, {
+        ...(resume || takeOver
+          ? {
+              actions: (
+                <>
+                  {resume}
+                  {takeOver}
+                </>
+              ),
+            }
+          : {}),
+        sessionInMenu: !applying,
+        primary: applying,
+      }),
+      note: (
+        <div className="grid gap-2">
+          {explanation}
+          {returnRequest?.state === 'refused' ? (
+            <InlineNote tone="attention">
+              {t('workflowExecution.agentAttempt.returnRefused', {
+                target: returnTarget,
+                reason: returnRequest.refusal?.message ?? '',
+                code: returnRequest.refusal?.code ?? '',
+              })}
+            </InlineNote>
+          ) : null}
+          {shownRefusal ? (
+            <ContinueRefused
+              refusal={shownRefusal}
+              specId={subject.specId}
+              step={stepTitle}
+              onCheckAgain={checkAgain.check}
+              checking={checkAgain.checking}
+            />
+          ) : null}
+          {kept}
+          {failed && !answeredRefusal ? <WorkflowRefusalAlert error={failed} /> : null}
+        </div>
+      ),
+      actions: false,
+      dialogs: (
+        <>
+          <ContinueDialog
+            open={continuingWithNote}
+            onOpenChange={(open) => {
+              // The owner closed it while the Continue is sent: it is not followed.
+              if (!open) {
+                continueIntent.cancel();
+              }
+
+              setContinuingWithNote(open);
+            }}
+            stepTitle={stepTitle}
+            attempt={attempt}
+            {...(sessionFacts.providerModeTitle
+              ? { workMode: sessionFacts.providerModeTitle }
+              : {})}
+            pending={continuing}
+            // Answered or refused, the Now block says what happened, as for a Continue without a
+            // note (a refusal's reason is shown there, with Check again).
+            onContinue={(note) =>
+              commands.continueAttempt.mutate(
+                { ...sent, ...(note !== undefined ? { note } : {}) },
+                { onSettled: () => setContinuingWithNote(false) },
+              )
+            }
+          />
+          {canTakeOver ? (
+            <TakeOverDialogFor
+              specId={subject.specId}
+              attemptId={view.attemptId}
+              sessionId={view.sessionId}
+              gone={ownRefusal(view.continue) === 'session-gone'}
+              openedAt={takeOverOpenedAt}
+              onOpenChange={setTakingOver}
+              stepTitle={stepTitle}
+              nextAttempt={attempt + 1}
+              pending={commands.takeOver.isPending}
+              error={commands.takeOver.error}
+              onConfirm={() =>
+                commands.takeOver.mutate(sent, { onSuccess: () => setTakingOver(false) })
+              }
+            />
+          ) : null}
+        </>
+      ),
+      keepsMenu: true,
+      showHandoff: true,
+    };
+  }
+
+  switch (stage.stage) {
+    case 'working': {
+      // A pending question or permission: the agent does nothing until the owner answers it, so
+      // the note never says there is nothing to do (dogfood #189, N4).
+      const waiting = waitingForOwnerOf(view, sessionFacts.status);
+      if (waiting && !failed) {
+        const what = waiting.kind ?? 'input';
+
+        return {
+          // Answer the question opens the Session and leads; Stop agent is the row's `⋯`.
+          executor: row('waiting-for-owner', view.turn.boundAt, view, {
+            sessionLabel: t(`workflowExecution.agentAttempt.waiting.open.${what}`),
+            stop: stopOf(view.attemptId),
+            primary: !stale,
+          }),
+          note: (
+            <InlineNote tone="attention" role="status">
+              <span className={STRONG}>
+                {t(`workflowExecution.agentAttempt.waiting.title.${what}`)}
+              </span>{' '}
+              {t('workflowExecution.agentAttempt.waiting.body')}
+            </InlineNote>
+          ),
+          actions: false,
+          dialogs: null,
+          keepsMenu: true,
+          showHandoff: true,
+        };
+      }
+
+      return {
+        // Open session leads (the owner's primary while the agent works); Stop agent is the `⋯`.
+        executor: row('working', view.turn.boundAt, view, {
+          stop: stopOf(view.attemptId),
+          primary: !stale,
+        }),
+        note: failed ? <WorkflowRefusalAlert error={failed} /> : null,
+        actions: false,
+        dialogs: null,
+        keepsMenu: true,
+        showHandoff: true,
+        activity: 'agent-working',
+      };
+    }
+
+    case 'stopping':
+      return {
+        // As the Specification's row: Open session only while the stop is proven.
+        executor: row('stopping', view.turn.boundAt, view),
+        note: (
+          <InlineNote tone="info" icon="loader">
+            {t('workflowExecution.agentAttempt.stoppingNote', { step: stepTitle })}
+          </InlineNote>
+        ),
+        actions: false,
+        dialogs: null,
+        keepsMenu: false,
+        showHandoff: true,
+        activity: 'agent-stopping',
+      };
+    case 'unknown':
+      return {
+        // Check outcome and Open session, as the Specification's row; no primary while unknown.
+        executor: row('outcome-unknown', view.turn.boundAt, view, {
+          actions: (
+            <Button
+              size="sm"
+              variant="secondary"
+              leadingIcon="refresh"
+              onClick={() =>
+                commands.checkOutcome.mutate({
+                  sessionId: view.sessionId,
+                  turnId: view.turn.turnId,
+                })
+              }
+              disabled={commands.checkOutcome.isPending || stale}
+              {...staleReason}
+              aria-busy={commands.checkOutcome.isPending}
+            >
+              {commands.checkOutcome.isPending
+                ? t('workflowExecution.agent.checkingAgain')
+                : t('workflowExecution.agentAttempt.checkOutcome')}
+            </Button>
+          ),
+        }),
+        note: (
+          <div className="grid gap-2">
+            <InlineNote tone="danger" role="alert">
+              <span className={STRONG}>{t('workflowExecution.agentAttempt.unknown.title')}</span>{' '}
+              {t('workflowExecution.agentAttempt.unknown.body')}
+            </InlineNote>
+            {failed ? <WorkflowRefusalAlert error={failed} /> : null}
+          </div>
+        ),
+        actions: false,
+        dialogs: null,
+        keepsMenu: false,
+        showHandoff: true,
+      };
+    case 'session-missing':
+    case 'stopped':
+      // Offered above (`continuableAttemptOf`); unreachable here.
+      return undefined;
+  }
+}

@@ -6,6 +6,7 @@ import type {
   WorkSummary,
   SessionSnapshot,
   TurnSummary,
+  TurnError,
   TurnOutcome,
   SessionChange,
   RefreshTelemetry,
@@ -17,15 +18,20 @@ import type {
   SessionInfo,
   ToolOperation,
   SessionListFilter,
+  SessionListOrder,
+  NoticeSeverity,
+  RequestOrigin,
 } from '@nevo/specflow-contracts/sessions';
 import type { NativeProcessIdentity } from '../providers/process/process-identity';
 import type { WorkAggregate } from '../lifecycle/work-aggregate';
 import type { AssociationWrite } from './associations';
+import type { SessionListPosition } from './catalogue';
 
 export type { AssociationWrite, StoredAssociation } from './associations';
 export type {
   SessionIdentity,
   SessionListRow,
+  SessionListPosition,
   SessionListScan,
   SessionListSummary,
   StoredListSummary,
@@ -60,7 +66,15 @@ export type DriverFact =
   | MeasurementFact
   | { kind: 'interaction-expired'; key: string }
   | { kind: 'correlation'; providerSessionId: string }
-  | { kind: 'work-open'; key: string; workKind: WorkSummary['kind']; title: string }
+  | {
+      kind: 'work-open';
+      key: string;
+      workKind: WorkSummary['kind'];
+      title: string;
+      /** A permission: the operation it asks for and its subject (`WorkSummary.subject`). */
+      operation?: ToolOperation;
+      subject?: string;
+    }
   | { kind: 'work-update'; key: string; state: WorkSummary['state'] }
   | {
       kind: 'action-open';
@@ -69,8 +83,16 @@ export type DriverFact =
       title: string;
       /** Only from the provider's own tool identity; Runtime records `other` when absent. */
       operation?: ToolOperation;
+      /** What it acts on (`ToolActionSummary.subject`): workspace-relative, never absolute. */
+      subject?: string;
     }
-  | { kind: 'action-update'; key: string; state: WorkSummary['state'] }
+  | {
+      kind: 'action-update';
+      key: string;
+      state: WorkSummary['state'];
+      /** A failed action: the provider's own short reason, and a stable one when known. */
+      error?: { code: string; message: string; reason?: string };
+    }
   | {
       kind: 'usage';
       sampleId: string;
@@ -84,6 +106,11 @@ export type DriverFact =
       key: string;
       channel: 'commentary' | 'reasoning' | 'answer' | 'tool-input' | 'tool-output';
       text: string;
+      /**
+       * Commentary SpecFlow writes itself (a relayed provider error, a stopped process, a
+       * recovery), never the agent's words: the conversation shows it as a notice of this severity.
+       */
+      notice?: NoticeSeverity;
     }
   | {
       kind: 'interaction';
@@ -98,8 +125,23 @@ export type DriverFact =
             'interactionId' | 'turnId' | 'workId' | 'revision'
           >;
     }
-  | { kind: 'outcome'; outcome: TurnOutcome; error?: { code: string; message: string } }
-  | { kind: 'lost'; message: string };
+  | {
+      kind: 'outcome';
+      outcome: TurnOutcome;
+      error?: TurnError;
+    }
+  | { kind: 'lost'; message: string }
+  /**
+   * The agent read an owner message written into its running Turn (`ProviderOperation.input`), at
+   * this point of the Turn: the conversation records it as the owner's own `request`. `key` is the
+   * message id the input named.
+   */
+  | { kind: 'owner-message'; key: string; text: string }
+  /**
+   * The provider compacted (summarised) the native conversation: what SpecFlow delivered into it is
+   * no longer there verbatim, so its brief delivery registry is forgotten (`brief-deliveries.ts`).
+   */
+  | { kind: 'context-compacted' };
 
 export type StoreCommand =
   | {
@@ -111,17 +153,68 @@ export type StoreCommand =
       input: unknown;
     }
   /** `association` is an opaque sidecar written verbatim in the same transaction. */
-  | { op: 'create'; actor: string; input: CreateSession; association?: AssociationWrite }
+  | {
+      op: 'create';
+      actor: string;
+      input: CreateSession;
+      association?: AssociationWrite;
+      /** In-process only (agent step execution): the id the trusted host chose for the Session. */
+      sessionId?: string;
+    }
+  /** `boolean`: a Session with this id exists (archived included). */
+  | { op: 'has-session'; sessionId: string }
+  /** `boolean`: the Session's conversation has this entry (an owner message's entry is its id). */
+  | { op: 'has-entry'; sessionId: string; entryId: string }
+  /** `boolean`: the Session has this Turn (in any state). */
+  | { op: 'has-turn'; sessionId: string; turnId: string }
+  /**
+   * Whether the Session exists and, once its Turn ended, how (`TurnEnding`): the outcome, the error
+   * it recorded and whether a stop request (`cancel`) asked for it. No `ending` while the Turn has
+   * not ended, its outcome is unknown, or the Session does not have it.
+   */
+  | { op: 'turn-ending'; sessionId: string; turnId: string }
+  /**
+   * The questions of the Turn the owner answered but whose answers never reached the agent (their
+   * Work did not complete: the Turn ended before the native batch was answered), in the order
+   * asked; `WorkSummary['question'][]`.
+   */
+  | { op: 'undelivered-answers'; sessionId: string; turnId: string }
+  /**
+   * The brief sections in effect in the native conversation the Session's next Turn resumes, with
+   * the registry state they were read at (`BriefDeliveries`).
+   */
+  | { op: 'brief-deliveries'; sessionId: string }
   | {
       op: 'start';
       actor: string;
       sessionId: string;
       input: StartTurn;
+      /**
+       * Effective per-Turn mode when the coordinator narrows a conversational Turn (e.g. read-only
+       * fallback while another writer holds the checkout), without mutating `input` (idempotency
+       * fingerprint) or `session.mode`.
+       */
+      effectiveMode?: SessionInfo['mode'];
+      effectiveProviderModeId?: string;
       nativeWorkspace?: string;
       nativeScope?: string;
       nativeContextMode?: 'reserved' | 'provider-assigned';
       nativeWorkspaceIdentity?: string;
       effectBinding?: string;
+      /**
+       * In-process only (agent step execution): the Turn and invocation ids the trusted host chose before the
+       * Turn exists, because the Engine binds them to an agent attempt first. Never from a request.
+       */
+      ids?: { turnId: string; invocationId: string };
+      /** In-process only (agent step execution): the Turn's `request` entry is SpecFlow's brief. */
+      origin?: RequestOrigin;
+      /** In-process only: the owner's messages the brief carries, recorded after it in order. */
+      ownerMessages?: { messageId: string; text: string }[];
+      /**
+       * In-process only (agent step execution): the brief sections this Turn delivers, recorded once
+       * the provider answered it, and the registry state its request was composed against.
+       */
+      briefDelivery?: BriefDelivery & { basis: string };
     }
   | { op: 'dispatch-intent'; sessionId: string; turnId: string; invocationId: string }
   /** The invocation's native-stop evidence, recorded once, before the dispatch barrier. */
@@ -146,7 +239,7 @@ export type StoreCommand =
       binding?: string;
       source: 'native-result' | 'not-dispatched' | 'native-stopped';
       outcome: TurnOutcome;
-      error?: { code: string; message: string };
+      error?: TurnError;
       recovered?: boolean;
     }
   | {
@@ -196,14 +289,6 @@ export type StoreCommand =
       failed?: boolean;
       expectedGeneration?: string;
     }
-  | {
-      op: 'telemetry-observations';
-      sessionId: string;
-      measurements: Extract<DriverFact, { kind: 'measurement' }>[];
-      expectedScope?: string;
-      expectedGeneration?: string;
-      observedAt?: string;
-    }
   | { op: 'telemetry-observation-fence'; sessionId: string; scope: string; generation: string }
   | {
       op: 'telemetry-retire-observations';
@@ -213,6 +298,24 @@ export type StoreCommand =
       observedGeneration: string;
       expectedFence?: { scope: string; generation: string };
     }
+  /** Automatic account-limits refresh: its plan, a full read of the account and a failed read. */
+  | { op: 'provider-limits-plan'; providerId: string; account: string; watched: string[] }
+  /**
+   * The shared limits reading of each provider's current account, in order (`undefined` for a
+   * provider without one); reads only, no Session needed.
+   */
+  | {
+      op: 'provider-limits-read';
+      accounts: { providerId: string; account: string | undefined }[];
+    }
+  | {
+      op: 'provider-limits-observe';
+      providerId: string;
+      account: string;
+      measurements: Extract<DriverFact, { kind: 'measurement' }>[];
+      observedAt: string;
+    }
+  | { op: 'provider-limits-failed'; providerId: string; account: string }
   | { op: 'telemetry-expiry-deadline'; sessionId: string }
   | { op: 'telemetry-expire'; sessionId: string }
   /** `SessionIdentity`, including the home `specId` of an associated Session. */
@@ -230,12 +333,25 @@ export type StoreCommand =
       origin: 'workflow';
     }
   /**
-   * `SessionListScan`: at most `scanBudget` (<= 500) index rows after `after` (a created_seq) or
-   * after the row a signed `cursor` of the same filter names (never both).
+   * `SessionListScan`: at most `scanBudget` (<= 500) index rows in `order` (default `created`)
+   * after the row `after` names or after the row a signed `cursor` of the same filter and order
+   * names (never both).
    */
-  | { op: 'list'; filter: SessionListFilter; after?: number; cursor?: string; scanBudget: number }
-  /** A signed list cursor continuing after `after`, bound to the store, project and filter. */
-  | { op: 'list-cursor'; filter: SessionListFilter; after: number }
+  | {
+      op: 'list';
+      filter: SessionListFilter;
+      order?: SessionListOrder;
+      after?: SessionListPosition;
+      cursor?: string;
+      scanBudget: number;
+    }
+  /** A signed list cursor continuing after `after`, bound to the store, project, filter and order. */
+  | {
+      op: 'list-cursor';
+      filter: SessionListFilter;
+      order?: SessionListOrder;
+      after: SessionListPosition;
+    }
   /** `StoredListSummary[]` for at most 100 Sessions, decoding only those rows. */
   | { op: 'summaries'; sessionIds: string[] }
   | { op: 'history'; sessionId: string; actor: string; before: string; limit: number }
@@ -275,9 +391,11 @@ export interface SnapshotSource {
   olderOrdinal?: number;
 }
 export interface EventBatch {
+  /** At most three events right after the cursor. */
   events: SessionChange[];
   latest: number;
-  oldest: number;
+  /** The events right after the cursor are past retention: the reader needs a fresh snapshot. */
+  expired: boolean;
 }
 export interface WorkerRequest {
   id: number;
@@ -301,6 +419,10 @@ export interface StoredSession {
   snapshot: SessionSnapshot;
   ordinal: number;
 }
+/** A Turn's brief delivery: each section's fingerprint, `null` for a withdrawn one. */
+export interface BriefDelivery {
+  sections: { section: string; sha256: string | null }[];
+}
 export interface StoredTurn {
   nativeContextMode?: 'reserved' | 'provider-assigned';
   effectBinding?: string;
@@ -316,6 +438,11 @@ export interface StoredTurn {
    * Turn that never launched its process, and for Turns recorded before Runtime kept it.
    */
   nativeProcess?: NativeProcessIdentity;
+  /**
+   * The brief sections this Turn delivers, until the provider's first answer records them in the
+   * Session's brief delivery registry (then removed). Absent: none, or recorded already.
+   */
+  briefDelivery?: BriefDelivery;
 }
 /** A nonterminal Turn whose outcome positive evidence may establish: an Engine claim, or a
  * recorded native process, or both. */

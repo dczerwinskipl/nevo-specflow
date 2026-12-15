@@ -3,6 +3,7 @@ import type { DocumentContainer } from './container';
 
 /** A regular file of the container root as the reader observed it (registry file excluded). */
 export interface ObservedFile {
+  readonly kind?: import('@nevo/specflow-contracts/documents').ContentKind;
   /** Relative to the container root, `/` separators. */
   readonly path: string;
   /** The revision a client holds: the sha256 for files up to the content-hash limit. */
@@ -38,6 +39,7 @@ export interface PlanningSnapshot {
 }
 
 export interface PlanningOptions {
+  readonly operationId?: string;
   /**
    * The folder revision of an existing folder (`sha256` over the sorted `path:revision` of the
    * files under it and their registry entries). Folder operations compare it with

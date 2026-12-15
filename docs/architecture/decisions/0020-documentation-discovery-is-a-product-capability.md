@@ -42,6 +42,19 @@ now **proposals**: the `docs.yaml` key `nonAuthoritative` is `proposals`, the `s
 `--include-proposals` (CLI) and `includeProposals` (HTTP). The text below keeps the original names
 as the record of the decision.
 
+**Optional verification amendment (2026-11-29, #156).** The documentation capability also owns
+`ai.reranking`, merged per key from project and local configuration like embeddings. This extends
+the two-namespace configuration restriction below; other capabilities' namespaces remain outside
+`docs` validation. No verifier endpoint is configured by default. A configured endpoint requires
+an explicit model-calibrated `minScore`; `minQueryLength` defaults to zero and `timeoutMs` to 3000.
+The verifier filters vector-only candidates after fusion, preserves word matches and the retained
+order, does not backfill, and applies the same policy to omitted proposals. When verification is
+needed, failure yields lexical `endpoint-unreachable` within the caller's remaining budget.
+Workspace verification uses only Runtime-owned settings. `semantic status` and `semantic index`
+continue to concern embeddings and index state; verification is checked on demand by `search`.
+See [ADR 0021](0021-product-neutral-ai-semantic-search-engine.md#optional-candidate-verification)
+and the [configuration reference](../../reference/configuration/documentation-and-embeddings.md#optional-verification-of-vector-only-results).
+
 ## Context
 
 - **Discovery already works, but only as repository tooling.** `tools/docs` (`nevo-repo-docs`)

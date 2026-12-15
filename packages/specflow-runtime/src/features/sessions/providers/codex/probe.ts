@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { SessionError } from '../../errors';
+import { ProviderUnavailableError } from '../unavailable';
 import { createInvocationScope, launchOwnedProcess } from '../process';
 import type { inspectCodexInstallation } from './installation';
 import { codexArguments } from './installation';
@@ -19,18 +20,22 @@ import { codexModes } from './modes';
 
 async function closeProbe(peer: CodexPeer) {
   if ((await peer.close()).process.state !== 'stopped') {
-    throw new SessionError('PROVIDER_UNAVAILABLE', 'Codex probe process settlement is unknown.');
+    throw new ProviderUnavailableError(
+      'PROCESS_SETTLEMENT_UNVERIFIED',
+      'Codex probe process settlement could not be verified.',
+    );
   }
 }
 
 async function executionBoundary(
   options: Awaited<ReturnType<typeof inspectCodexInstallation>> & { signal: AbortSignal },
+  launch: typeof launchOwnedProcess,
 ) {
   const invocationId = randomUUID();
   const scope = await createInvocationScope(join(options.home, 'probe-temporary'), invocationId);
   const workspace = join(scope.directory, 'boundary');
   await mkdir(workspace);
-  const owner = await launchOwnedProcess({
+  const owner = await launch({
     ...options,
     invocationId,
     scope,
@@ -62,10 +67,11 @@ export async function probeCodex(
     temporaryRoot: string;
     signal: AbortSignal;
   },
+  launch: typeof launchOwnedProcess = launchOwnedProcess,
 ) {
   const invocationId = randomUUID();
   const scope = await createInvocationScope(options.temporaryRoot, invocationId);
-  const owner = await launchOwnedProcess({
+  const owner = await launch({
     ...options,
     scope,
     invocationId,
@@ -134,15 +140,12 @@ export async function probeCodex(
       }
     }
 
-    const limits = rpcObject(await peer.request('account/rateLimits/read', {}, options.signal));
-    if (limits.ordinaryUsageAllowed === false) {
-      throw new SessionError(
-        'PROVIDER_UNAVAILABLE',
-        'Codex account usage is currently unavailable.',
-      );
-    }
+    // Verify the rate-limits RPC is reachable, but do not fail the probe when
+    // `ordinaryUsageAllowed` is false (e.g. a 100% 5-hour or weekly quota window):
+    // the provider remains ready and telemetry surfaces the active limit windows.
+    rpcObject(await peer.request('account/rateLimits/read', {}, options.signal));
 
-    const boundary = await executionBoundary(options);
+    const boundary = await executionBoundary(options, launch);
 
     return { models, modes, boundary };
   } finally {

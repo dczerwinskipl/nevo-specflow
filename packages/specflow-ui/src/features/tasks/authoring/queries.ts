@@ -1,12 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { invalidateSpecificationWorkspace } from '../../specs/read-model';
+import { specificationActionsKey } from '../read-model/specificationActions';
 
 /**
  * Task authoring caches, under the Specification scope like the Task detail
  * (`['specifications', specId, 'task', taskId]`).
  */
 export const taskAuthoringKeys = {
-  specificationActions: (specId: string) => ['specifications', specId, 'workflow-actions'] as const,
+  specificationActions: specificationActionsKey,
   all: (specId: string) => ['specifications', specId, 'task-authoring'] as const,
   taskActions: (specId: string, taskId: string) =>
     [...taskAuthoringKeys.all(specId), taskId, 'actions'] as const,
@@ -32,5 +33,20 @@ export async function invalidateAfterTaskChange(queryClient: QueryClient, specId
       exact: true,
     }),
     invalidateSpecificationWorkspace(queryClient, specId),
+  ]);
+}
+
+/**
+ * After a Task document is saved: exit gates and process artifacts read the Task's documents, so
+ * its projection and document tree are refreshed. So is the Specification's projection: its
+ * breakdown's drafts gate reads each draft's task.md (the Overview's "Done when").
+ */
+export async function invalidateAfterTaskDocumentSave(queryClient: QueryClient, specId: string) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: taskAuthoringKeys.all(specId) }),
+    queryClient.invalidateQueries({
+      queryKey: taskAuthoringKeys.specificationActions(specId),
+      exact: true,
+    }),
   ]);
 }

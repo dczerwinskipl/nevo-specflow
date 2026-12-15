@@ -30,6 +30,10 @@ export const iconNames = [
   'circle-check',
   'triangle-alert',
   'circle-alert',
+  'circle-pause',
+  'ban',
+  'circle-play',
+  'circle',
   'users',
   'workflow',
   'list-checks',
@@ -81,6 +85,7 @@ export const typographyVariantNames = [
   'body-sm',
   'label-md',
   'label-sm',
+  'section-title',
   'section-label',
   'code-md',
 ] as const;

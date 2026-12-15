@@ -28,6 +28,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
   useQuery: () => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() }),
   useQueryClient: () => ({
     setQueryData: vi.fn(),
+    getQueryData: vi.fn(),
     invalidateQueries: vi.fn(() => Promise.resolve()),
   }),
 }));
@@ -57,7 +58,7 @@ const choice: AgentChoice = {
   effort: 'provider-default',
   mode: 'plan',
 };
-const name: SessionNameChoice = { mode: 'agent', value: '' };
+const name: SessionNameChoice = { mode: 'unnamed', value: '' };
 const completed = { kind: 'completed' } as CreateSubmitOutcome;
 
 beforeEach(() => submit.mockReset());

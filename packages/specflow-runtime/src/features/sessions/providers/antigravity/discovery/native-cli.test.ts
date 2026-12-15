@@ -204,7 +204,7 @@ it.runIf(process.platform === 'win32' && process.arch === 'x64' && !!executable)
         },
         toolPermission: 'proceed-in-sandbox',
         allowNonWorkspaceAccess: false,
-        enableTerminalSandbox: true,
+        enableTerminalSandbox: false,
         permissions: { allow: bridge.discoveryPermissionRules },
       }),
     );
@@ -234,7 +234,6 @@ it.runIf(process.platform === 'win32' && process.arch === 'x64' && !!executable)
             '--output-format',
             'stream-json',
             '--disable-slash-commands',
-            '--sandbox',
             '--mode',
             'accept-edits',
             '--model',

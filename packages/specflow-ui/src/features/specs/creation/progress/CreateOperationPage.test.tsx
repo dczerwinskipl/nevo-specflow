@@ -23,6 +23,8 @@ import { createSpecErrorCodes } from '../errors/createSpecErrors';
 import { initialWorkspaceChoice } from '../workspace/model/workspaceChoice';
 import { openAfterCreatedMs } from './CreateOperationPage';
 import { archetypeSelectionFixture } from '../workspace/model/createRequest.test-support';
+import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
+import { agentOptions } from '../../../tasks/execution/agent/agentStart.stories-support';
 
 const operationId = '00000000-0000-4000-8000-000000000001';
 const created: CreatedSpec = {
@@ -97,10 +99,12 @@ const silentOperations: OperationsApi = {
 function renderPage(
   http: { post?: ReturnType<typeof vi.fn>; get?: ReturnType<typeof vi.fn> },
   operationsApi: OperationsApi = silentOperations,
+  extraServices: Partial<Parameters<typeof createSpecFlowAppServices>[0]> = {},
 ) {
   const onOpen = vi.fn();
   const onBackToForm = vi.fn();
   const onBackToSpecifications = vi.fn();
+  const onOpenSession = vi.fn();
   const client = {
     post: http.post ?? vi.fn(),
     get: http.get ?? vi.fn(),
@@ -115,6 +119,7 @@ function renderPage(
       }),
     ),
     operationsApi,
+    ...extraServices,
   });
   const queryClient = createSpecFlowQueryClient();
   const treeWith = (open: (created: unknown) => void) => (
@@ -129,6 +134,7 @@ function renderPage(
                   onOpen={open}
                   onBackToForm={onBackToForm}
                   onBackToSpecifications={onBackToSpecifications}
+                  onOpenSession={onOpenSession}
                 />
               </AppShell>
             </AppWorkspaceProvider>
@@ -144,6 +150,7 @@ function renderPage(
     onOpen,
     onBackToForm,
     onBackToSpecifications,
+    onOpenSession,
     rerender: () => view.rerender(tree),
     /** As a route does: a new `onOpen` function on every render. */
     rerenderWithNewOnOpen: () => view.rerender(treeWith((value) => void onOpen(value))),
@@ -460,6 +467,9 @@ describe('CreateOperationPage', () => {
     const get = vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND'));
     const { onOpen } = renderPage({ post, get });
     expect(await heading('Specification created')).toBeTruthy();
+    // The completion page is the durable confirmation; a toast would repeat its heading. The only
+    // plain "Specification created" is the top bar naming the finished page.
+    expect(screen.getAllByText('Specification created')).toHaveLength(1);
     const items = within(
       screen.getByRole('group', { name: 'Specification creation progress' }),
     ).getAllByRole('listitem');
@@ -495,6 +505,139 @@ describe('CreateOperationPage', () => {
     }
 
     expect(Date.now() - started).toBeLessThan(openAfterCreatedMs + 1000);
+  });
+
+  it('created but not committed (Git disabled): says so, stays on the page, opens on the button', async () => {
+    store({ target: { kind: 'existing', workspaceId: created.workspaceId } });
+    const uncommitted: CreatedSpec = { ...created, uncommitted: true };
+    const { onOpen } = renderPage({
+      post: vi.fn().mockResolvedValue(uncommitted),
+      get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+    });
+    expect(await heading('Specification created')).toBeTruthy();
+    const notice = (await screen.findByText('The specification files are not committed')).closest(
+      '[role="status"]',
+    );
+    expect(notice?.textContent).toContain('Close refuses while they are uncommitted');
+    expect(
+      screen.getByText('Done, but the files are not committed yet.', {
+        selector: 'p:not(.sr-only)',
+      }),
+    ).toBeTruthy();
+    const steps = within(
+      screen.getByRole('group', { name: 'Specification creation progress' }),
+    ).getAllByRole('listitem');
+    // No branch is reserved and nothing is saved in Git.
+    expect(steps.map((item) => item.textContent)).not.toContainEqual(
+      expect.stringMatching(/branch|in Git/),
+    );
+    await new Promise((resolve) => setTimeout(resolve, openAfterCreatedMs + 300));
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open specification' }));
+    expect(onOpen).toHaveBeenCalledWith(uncommitted);
+  });
+
+  it('opens the started agent Session automatically after successful Create', async () => {
+    store({ target: { kind: 'new-worktree' } });
+    const started: CreatedSpec = {
+      ...created,
+      firstStep: {
+        status: 'started',
+        step: { id: 'gather', title: 'Gather requirements' },
+        sessionId: 'session-started',
+        attemptId: 'attempt-1',
+      },
+    };
+    const { onOpen, onOpenSession } = renderPage({
+      post: vi.fn().mockResolvedValue(started),
+      get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+    });
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledWith('session-started'), {
+      timeout: openAfterCreatedMs + 1500,
+    });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('created but not committed while the agent started: stays, and offers its Session beside the specification', async () => {
+    store({ target: { kind: 'existing', workspaceId: created.workspaceId } });
+    const startedUncommitted: CreatedSpec = {
+      ...created,
+      uncommitted: true,
+      firstStep: {
+        status: 'started',
+        step: { id: 'gather', title: 'Gather requirements' },
+        sessionId: 'session-1',
+        attemptId: 'attempt-1',
+      },
+    };
+    const { onOpen, onOpenSession } = renderPage({
+      post: vi.fn().mockResolvedValue(startedUncommitted),
+      get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+    });
+    await screen.findByText('The specification files are not committed');
+    // The page stays, so it never says the Session is being opened.
+    expect(screen.queryByText(/Opening its session/)).toBeNull();
+    const actions = screen
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter((label) => label === 'Open session' || label === 'Open specification');
+    expect(actions).toEqual(['Open session', 'Open specification']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
+    expect(onOpenSession).toHaveBeenCalledWith('session-1');
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('agent not started: Run with agent opens the Session of the start it sent', async () => {
+    store({ target: { kind: 'existing', workspaceId: created.workspaceId } });
+    const notStarted: CreatedSpec = {
+      ...created,
+      firstStep: {
+        status: 'not-started',
+        step: { id: 'gather', title: 'Gather requirements' },
+        code: 'WORKFLOW_AGENT_UNAVAILABLE',
+        agent: { kind: 'unavailable', reason: 'checkout-busy', detail: 'An agent is working.' },
+      },
+    };
+    const defaults = createSpecFlowAppServices();
+    const startAgentExecution = vi.fn(() =>
+      Promise.resolve({
+        kind: 'started' as const,
+        subject: { kind: 'specification' as const, specId: created.specId },
+        attemptId: 'a1',
+        step: 'gather',
+        attempt: 1,
+        sessionId: 'session-9',
+        turnId: 't1',
+        session: 'fresh' as const,
+      }),
+    );
+    const { onOpen, onOpenSession } = renderPage(
+      {
+        post: vi.fn().mockResolvedValue(notStarted),
+        get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+      },
+      silentOperations,
+      {
+        managedSessionsApi: {
+          ...defaults.managedSessionsApi,
+          providers: () => Promise.resolve({ items: managedProviders }),
+        },
+        workflowExecutionApi: {
+          ...defaults.workflowExecutionApi,
+          checkAgentExecution: () =>
+            Promise.resolve({ position: { step: 'gather' }, agent: agentOptions.fresh }),
+          startAgentExecution,
+        },
+      },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Run with agent…' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Run with agent' }));
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledWith('session-9'));
+    expect(startAgentExecution).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('success: the button opens the specification at once', async () => {
@@ -579,6 +722,52 @@ describe('CreateOperationPage', () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it('says why the result is not confirmed when the Runtime was busy', async () => {
+    store();
+    const post = vi.fn().mockRejectedValue(httpError(503, 'CONTROL_LOCK_BUSY'));
+    const get = vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND'));
+    renderPage({ post, get });
+    expect(await heading('Result not confirmed yet')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'SpecFlow was busy or recovering from a stop and did not confirm the result.',
+        { selector: 'p:not(.sr-only)' },
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Check the result' })).toBeTruthy();
+  });
+
+  it('sends a lost operation again with Retry, under the same id', async () => {
+    store();
+    const post = vi.fn().mockResolvedValue(accepted);
+    // Unknown at first (sent), unknown after it was accepted (lost), unknown on Retry (sent again).
+    const get = vi
+      .fn()
+      .mockRejectedValueOnce(httpError(404, 'CREATE_NOT_FOUND'))
+      .mockRejectedValueOnce(httpError(404, 'CREATE_NOT_FOUND'))
+      .mockRejectedValueOnce(httpError(404, 'CREATE_NOT_FOUND'))
+      .mockResolvedValue(created);
+    renderPage({ post, get });
+    expect(await heading('Result not confirmed yet')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'SpecFlow has no record of this operation: it may have stopped before starting it.',
+        { selector: 'p:not(.sr-only)' },
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check the result' })).toBeNull();
+    // The whole page agrees the operation is gone: no "checking", no "continues on the server".
+    expect(screen.getByText('This operation is gone')).toBeTruthy();
+    expect(screen.queryByText(/continues on the server/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Back to Create' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Open specification' })).toBeTruthy(),
+    );
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1]?.[1]).toMatchObject({ operationId });
+  });
+
   it('says it is still working, calmly, after a while', async () => {
     store();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -616,6 +805,36 @@ describe('CreateOperationPage', () => {
       expect(onOpen).toHaveBeenCalledWith(created);
     });
 
+    it('offers Try again and Back to form for a Create the Runtime stopped before it existed', async () => {
+      store();
+      const post = vi.fn().mockResolvedValue(accepted);
+      renderPage({
+        post,
+        get: vi
+          .fn()
+          .mockResolvedValue({ ...accepted, status: 'failed', code: 'CREATE_INTERRUPTED' }),
+      });
+      expect(await screen.findByText('Creation stopped with the Runtime')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Back to form' })).toBeTruthy();
+    });
+
+    it('names the cause and the exact command when Git of the stopped Create may still run', async () => {
+      renderPage({
+        get: vi.fn().mockResolvedValue({
+          ...accepted,
+          status: 'recovery-required',
+          code: 'CREATE_GIT_UNSETTLED',
+        }),
+      });
+      expect(await screen.findByText(/while Git was working on this specification/)).toBeTruthy();
+      expect(
+        screen.getByText(
+          `nevo-specflow specs recover ${operationId} --confirmed-stopped --confirmed-git-stopped`,
+        ),
+      ).toBeTruthy();
+    });
+
     it('shows a failure the server reports', async () => {
       renderPage({
         get: vi
@@ -636,8 +855,27 @@ describe('CreateOperationPage', () => {
       expect(screen.getByText('This operation does not exist')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Back to Create' }));
       expect(onBackToForm).toHaveBeenCalledOnce();
+      expect(onBackToForm).toHaveBeenCalledWith(undefined);
       expect(post).not.toHaveBeenCalled();
       expect(screen.queryByRole('alert')).toBeNull();
+      // No hidden "retry the same operation" text: nothing here can be sent again.
+      expect(screen.queryByText(/Retry the same operation/)).toBeNull();
+    });
+
+    it('keeps the draft this browser holds for an operation the server does not know', async () => {
+      storage().saveDraft({
+        operationId,
+        title: 'Payment limits',
+        goal: 'Goal',
+        choice: initialWorkspaceChoice,
+      });
+      const { onBackToForm } = renderPage({
+        get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+      });
+      expect(await heading('Operation not found', false)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Create' }));
+      expect(onBackToForm).toHaveBeenCalledWith(operationId);
+      expect(storage().loadDraft(operationId)).toMatchObject({ title: 'Payment limits' });
     });
   });
 

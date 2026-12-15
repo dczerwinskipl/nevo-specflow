@@ -1,6 +1,8 @@
 import { newRun } from '@nevo/workflow';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { sha256Hex } from '../../hash';
+import { TASK_CONTEXT_ENTRIES_MAX } from '../limits';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { abandonSpecification } from './abandon';
 import { finishStep } from './finish';
@@ -9,6 +11,8 @@ import {
   claude,
   memoryDependencies,
   owner,
+  RESTRICTED_ARCHETYPE,
+  restrictTaskTypes,
   seedExecutionCatalogue,
   SPEC,
   specificationWithTasks,
@@ -96,6 +100,22 @@ describe('a Task without a Specification run', () => {
     });
     expect(edited.task).toMatchObject({ title: 'API v2', type: 'implementation' });
     expect(edited.task.summary).toBeUndefined();
+    // The generated task.md is its baseline; a metadata edit neither rewrites it nor its record.
+    const baseline = [
+      {
+        id: 'task',
+        path: 'task.md',
+        type: 'task',
+        baselineRevision: sha256Hex('# API\n\nThe API.\n'),
+      },
+    ];
+    expect(created.task.documents).toEqual(baseline);
+    expect(edited.task.documents).toEqual(baseline);
+    expect(dependencies.store.applied[1]?.documents).toBeUndefined();
+
+    // Given first text is authored: no baseline is recorded.
+    const given = await create(dependencies, 'docs', { document: 'Scope: the docs.' });
+    expect(given.task.documents).toEqual([{ id: 'task', path: 'task.md', type: 'task' }]);
     expect(await approve(dependencies, 'api')).toEqual({ subject: task('api'), status: 'ready' });
 
     const started = await start(dependencies, 'api');
@@ -139,7 +159,7 @@ describe('a Task without a Specification run', () => {
     [
       'a type the live archetype no longer allows',
       (dependencies: Dependencies) => {
-        dependencies.references.archetypeId = 'architecture';
+        dependencies.references.archetypeId = RESTRICTED_ARCHETYPE;
       },
       'WORKFLOW_TASK_TYPE_NOT_ALLOWED',
     ],
@@ -172,7 +192,7 @@ describe('a Task without a Specification run', () => {
       'WORKFLOW_TASK_CONTEXT_UNRESOLVED',
     ],
   ])('refuses the first start for %s', async (_name, change, code) => {
-    const dependencies = memoryDependencies(catalogue);
+    const dependencies = memoryDependencies(restrictTaskTypes(catalogue));
     await create(dependencies, 'screen', {
       type: 'ui-implementation',
       context: [
@@ -189,9 +209,9 @@ describe('a Task without a Specification run', () => {
   });
 
   it('takes the policy from the Specification run once it started, not the live archetype', async () => {
-    const dependencies = memoryDependencies(catalogue);
+    const dependencies = memoryDependencies(restrictTaskTypes(catalogue));
     await specificationWithTasks(dependencies);
-    dependencies.references.archetypeId = 'architecture';
+    dependencies.references.archetypeId = RESTRICTED_ARCHETYPE;
 
     await expect(create(dependencies, 'web', { type: 'ui-implementation' })).resolves.toMatchObject(
       { task: { type: 'ui-implementation' } },
@@ -305,9 +325,179 @@ describe('creating and editing Tasks', () => {
     });
   });
 
-  it('refuses a type the live archetype does not allow', async () => {
+  it('names a refused entry by its position in the list sent, though task.md is read first (#359)', async () => {
     const dependencies = memoryDependencies(catalogue);
-    dependencies.references.archetypeId = 'architecture';
+    const created = await create(dependencies, 'web', {
+      context: [{ kind: 'path', path: 'packages/specflow-engine/src', required: false }],
+    });
+
+    await expect(
+      editTask(dependencies, {
+        specId: SPEC,
+        taskId: 'web',
+        expectedRevision: created.revision,
+        context: [
+          { kind: 'path', path: 'packages/specflow-engine/src', required: false },
+          { kind: 'specification-document', id: 'ux', required: true },
+          { kind: 'task-document', id: 'task', required: false },
+        ],
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_TASK_CONTEXT_UNRESOLVED',
+      unresolved: [{ index: 1, key: 'specification-document:ux', reason: 'not-found' }],
+    });
+    // The stored list stays as written; only its reading puts task.md first.
+    expect(created.task.context).toEqual([
+      { kind: 'path', path: 'packages/specflow-engine/src', required: false },
+    ]);
+  });
+
+  it('keeps the whole task.md outside the context budget, so the effective list of a full one is written back (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const others = Array.from({ length: TASK_CONTEXT_ENTRIES_MAX }, (_, index) => ({
+      kind: 'instructions' as const,
+      text: `Rule ${String(index)}.`,
+      required: true,
+    }));
+    const created = await create(dependencies, 'web', { context: others });
+    expect(created.task.context).toEqual(others);
+
+    // The editor sends the effective list: task.md first, then the full budget, one marked optional.
+    const effective = [
+      { kind: 'task-document' as const, id: 'task', required: true },
+      ...others.map((entry, index) => (index === 0 ? { ...entry, required: false } : entry)),
+    ];
+    const edited = await editTask(dependencies, {
+      specId: SPEC,
+      taskId: 'web',
+      expectedRevision: created.revision,
+      context: effective,
+      actor: owner,
+    });
+    expect(edited.task.context).toEqual(effective);
+
+    await expect(
+      editTask(dependencies, {
+        specId: SPEC,
+        taskId: 'web',
+        expectedRevision: edited.revision,
+        context: [...others, { kind: 'instructions', text: 'One too many.', required: true }],
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(
+        `51 entries besides the whole task.md; the budget is ${String(TASK_CONTEXT_ENTRIES_MAX)} entries`,
+      ) as string,
+    });
+  });
+
+  it('creates a Task with the full budget plus the whole task.md, and refuses one entry over it (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const others = Array.from({ length: TASK_CONTEXT_ENTRIES_MAX }, (_, index) => ({
+      kind: 'instructions' as const,
+      text: `Rule ${String(index)}.`,
+      required: true,
+    }));
+    const full = [{ kind: 'task-document' as const, id: 'task', required: true }, ...others];
+    const created = await create(dependencies, 'web', { context: full });
+    expect(created.task.context).toEqual(full);
+
+    await expect(
+      create(dependencies, 'api', {
+        context: [...others, { kind: 'instructions', text: 'One too many.', required: true }],
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(
+        `51 entries besides the whole task.md; the budget is ${String(TASK_CONTEXT_ENTRIES_MAX)} entries`,
+      ) as string,
+    });
+  });
+
+  it('resolves context sections and refuses one that does not, naming the candidates', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    // Anonymized from a dogfood breakdown: an architecture section and an API draft section.
+    dependencies.references.documentTexts.set(
+      'specification-document:overview',
+      [
+        '# Architecture',
+        '',
+        '## Policy resolution',
+        'The effective policy wins.',
+        '',
+        '# API draft',
+        '',
+        '## Service provider interface',
+        'Providers implement one port.',
+        '',
+        '## Policy resolution',
+        'The API exposes the effective policy.',
+      ].join('\n'),
+    );
+
+    await create(dependencies, 'web', {
+      document: '# Web\n\n## Acceptance\nIt renders.\n',
+      context: [
+        { kind: 'task-document', id: 'task', section: 'acceptance', required: true },
+        {
+          kind: 'specification-document',
+          id: 'overview',
+          section: 'architecture/policy-resolution',
+          required: true,
+        },
+        {
+          kind: 'specification-document',
+          id: 'overview',
+          section: 'service-provider-interface',
+          required: true,
+        },
+      ],
+    });
+
+    const refusal = create(dependencies, 'cli', {
+      context: [
+        {
+          kind: 'specification-document',
+          id: 'overview',
+          section: 'policy-resolution',
+          required: true,
+        },
+        { kind: 'specification-document', id: 'overview', section: 'deployment', required: false },
+      ],
+    });
+    await expect(refusal).rejects.toMatchObject({
+      code: 'WORKFLOW_TASK_CONTEXT_UNRESOLVED',
+      unresolved: [
+        {
+          index: 0,
+          key: 'specification-document:overview#policy-resolution',
+          reason: 'section-ambiguous',
+          candidates: ['architecture/policy-resolution', 'api-draft/policy-resolution'],
+        },
+        {
+          index: 1,
+          key: 'specification-document:overview#deployment',
+          reason: 'section-not-found',
+          candidates: [
+            'architecture',
+            'architecture/policy-resolution',
+            'api-draft',
+            'api-draft/service-provider-interface',
+            'api-draft/policy-resolution',
+          ],
+        },
+      ],
+    });
+    await expect(refusal).rejects.toThrow(
+      /give the full id of one: architecture\/policy-resolution, api-draft\/policy-resolution/u,
+    );
+  });
+
+  it('refuses a type the live archetype does not allow', async () => {
+    const dependencies = memoryDependencies(restrictTaskTypes(catalogue));
+    dependencies.references.archetypeId = RESTRICTED_ARCHETYPE;
 
     await refused(
       dependencies,

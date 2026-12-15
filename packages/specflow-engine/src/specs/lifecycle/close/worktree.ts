@@ -22,7 +22,12 @@ export type CloseWorktreeResult =
  */
 export async function closeWorktree(
   engine: SpecFlowEngine,
-  request: { readonly operationId: string; readonly specId: string },
+  request: {
+    readonly operationId: string;
+    readonly specId: string;
+    /** Person-initiated: finish after the content was already merged externally (#157). */
+    readonly finishAfterExternalMerge?: boolean;
+  },
 ): Promise<CloseWorktreeResult> {
   const admitted = await reserveCloseOperation(engine, { ...request, kind: 'worktree-close' });
   await requireQuietCheckoutBeforeClose(engine, admitted.journal);
@@ -119,8 +124,7 @@ export async function closeWorkspace(
       binding.generation !== journal.reboundRevision ||
       canonical.specId !== occupant.specId ||
       canonical.slug !== occupant.slug ||
-      canonical.location !== occupant.location ||
-      canonical.status !== occupant.status
+      canonical.location !== occupant.location
     ) {
       throw new CloseOperationError(
         'CLOSE_RECOVERY_REQUIRED',

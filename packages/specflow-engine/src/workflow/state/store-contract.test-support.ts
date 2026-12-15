@@ -1,7 +1,9 @@
+import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
 
 import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
 import { FEEDBACK_MAX } from '../limits';
+import { decisionEntriesOf } from './decision-requests';
 import type { AttemptRecord, SpecificationExecutionRecord, TaskRunRecord } from './model';
 import type { ExecutionChange, ExecutionSnapshot, WorkflowStore } from './store';
 
@@ -47,6 +49,41 @@ export const runRecord = (taskId: string, specId = SPEC): TaskRunRecord => ({
     attempts: [],
     returns: [],
   },
+});
+
+/** An agent note of the first breakdown attempt, created at `createdAt`. */
+export const agentNote = (id: string, createdAt: string): AgentNote => ({
+  schemaVersion: 1,
+  id,
+  kind: 'issue',
+  title: `Note ${id.slice(0, 4)}`,
+  body: 'The login form ignores the locale.',
+  source: { step: 'breakdown', attempt: 1, attemptId: 'attempt-1', sessionId: 'session-1' },
+  target: {},
+  refs: [{ path: 'src/login.ts', line: 3 }],
+  createdAt,
+  actor: { provider: 'claude' },
+});
+
+/** An owner's event of a note's lifecycle (`change` resolve by default) at `at`. */
+export const agentNoteEvent = (
+  id: string,
+  noteId: string,
+  at: string,
+  change: AgentNoteEvent['change'] = {
+    kind: 'resolve',
+    resolution: 'already-addressed',
+    reason: 'Fixed earlier.',
+  },
+  previous: string | null = null,
+): AgentNoteEvent => ({
+  schemaVersion: 1,
+  id,
+  noteId,
+  previous,
+  at,
+  author: { kind: 'owner', actorId: 'local:ann', trust: 'local' },
+  change,
 });
 
 export const endedAttempt = (
@@ -421,8 +458,127 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
     it('applies an empty change as nothing', async () => {
       const store = await seeded();
       const before = await store.read(SPEC);
-      await store.apply(SPEC, {});
+      expect(await store.apply(SPEC, {})).toEqual({});
       expect(await store.read(SPEC)).toEqual(before);
+    });
+
+    it("returns each change's own commit operation id", async () => {
+      const store = create();
+      const first = await store.apply(SPEC, {
+        specification: { expected: null, next: record('requirements') },
+      });
+      const snapshot = await store.read(SPEC);
+      const second = await store.apply(SPEC, {
+        specification: {
+          expected: snapshot.specification?.revision ?? null,
+          next: record('solution'),
+        },
+      });
+      expect(first).toEqual({ operationId: expect.any(String) as unknown });
+      expect(second).toEqual({ operationId: expect.any(String) as unknown });
+      expect(second.operationId).not.toBe(first.operationId);
+    });
+  });
+
+  describe(`${name}: agent notes`, () => {
+    const first = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-09T10:00:00.000Z');
+    const second = agentNote('1c0b9d8e-7f6a-4b5c-8d3e-2f1a0b9c8d7e', '2026-12-09T09:00:00.000Z');
+
+    it('creates notes outside the snapshot and reads them back oldest first', async () => {
+      const store = create();
+      const before = await store.read(SPEC);
+      const applied = await store.apply(SPEC, { notes: [first] });
+      await store.apply(SPEC, { notes: [second] });
+
+      expect(applied.operationId).toEqual(expect.any(String));
+      expect(await store.readNotes(SPEC)).toEqual({ notes: [second, first], events: [] });
+      expect(await store.readNotes(OTHER_SPEC)).toEqual({ notes: [], events: [] });
+      expect(await store.read(SPEC)).toEqual(before);
+    });
+
+    it('creates the events of a note beside it, never rewrites one, and keeps them out of the snapshot', async () => {
+      const store = create();
+      await store.apply(SPEC, { notes: [first] });
+      const before = await store.read(SPEC);
+      const event = agentNoteEvent(
+        '2d1c0e9f-8a7b-4c6d-9e4f-3a2b1c0d9e8f',
+        first.id,
+        '2026-12-10T08:00:00.000Z',
+      );
+      const applied = await store.apply(SPEC, { noteEvents: [event], operationId: event.id });
+
+      expect(applied.operationId).toBe(event.id);
+      expect(await store.readNotes(SPEC)).toEqual({ notes: [first], events: [event] });
+      expect(await store.read(SPEC)).toEqual(before);
+      await expect(
+        store.apply(SPEC, {
+          noteEvents: [{ ...event, change: { kind: 'reopen', reason: 'Changed.' } }],
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+      await expect(
+        store.apply(SPEC, {
+          noteEvents: [{ ...event, id: '3e2d1f0a-9b8c-4d7e-8f5a-4b3c2d1e0f9a', at: 'not a time' }],
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+      expect((await store.readNotes(SPEC)).events).toEqual([event]);
+    });
+
+    it('reads every decision request when asked, a partial or inconsistent history included (#328 S2)', async () => {
+      const store = create();
+      const note = (id: string, minute: number) =>
+        agentNote(id, `2026-12-10T08:${String(minute).padStart(2, '0')}:00.000Z`);
+      const plain = note('0a000000-0000-4000-8000-000000000001', 1);
+      const escalated = note('0a000000-0000-4000-8000-000000000002', 2);
+      // A decision without its escalate, and a resolution naming a decision without either (a fork
+      // or an older write): the history still makes each one a decision request.
+      const decidedOnly = note('0a000000-0000-4000-8000-000000000003', 3);
+      const carriedOnly = note('0a000000-0000-4000-8000-000000000004', 4);
+      const at = '2026-12-10T09:00:00.000Z';
+      const v2 = (event: AgentNoteEvent): AgentNoteEvent => ({ ...event, schemaVersion: 2 });
+      const events = [
+        agentNoteEvent('0b000000-0000-4000-8000-000000000001', plain.id, at),
+        v2(
+          agentNoteEvent('0b000000-0000-4000-8000-000000000002', escalated.id, at, {
+            kind: 'escalate',
+            reason: 'Keep SAML?',
+          }),
+        ),
+        v2(
+          agentNoteEvent('0b000000-0000-4000-8000-000000000003', decidedOnly.id, at, {
+            kind: 'decide',
+            instruction: 'Drop SAML.',
+            route: { kind: 'in-place' },
+          }),
+        ),
+        v2(
+          agentNoteEvent('0b000000-0000-4000-8000-000000000004', carriedOnly.id, at, {
+            kind: 'resolve',
+            resolution: 'already-addressed',
+            reason: 'Carried out.',
+            decision: '0b000000-0000-4000-8000-0000000000ff',
+          }),
+        ),
+      ];
+      await store.apply(SPEC, { notes: [plain, escalated, decidedOnly, carriedOnly] });
+      await store.apply(SPEC, { noteEvents: events });
+
+      const requests = (files: Awaited<ReturnType<WorkflowStore['readNotes']>>) =>
+        decisionEntriesOf(files, new Map()).map((entry) => entry.note.id);
+      const narrow = await store.readNotes(SPEC, 'decision-requests');
+      // One definition: the narrow read selects exactly the notes the fold calls decision requests.
+      expect(requests(narrow)).toEqual(requests(await store.readNotes(SPEC)));
+      expect(requests(narrow)).toEqual([escalated.id, decidedOnly.id, carriedOnly.id]);
+      expect(narrow.events).toEqual(expect.arrayContaining(events.slice(1)));
+    });
+
+    it('never rewrites a note', async () => {
+      const store = create();
+      await store.apply(SPEC, { notes: [first] });
+
+      await expect(
+        store.apply(SPEC, { notes: [{ ...first, title: 'Changed' }] }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+      expect((await store.readNotes(SPEC)).notes).toEqual([first]);
     });
   });
 }

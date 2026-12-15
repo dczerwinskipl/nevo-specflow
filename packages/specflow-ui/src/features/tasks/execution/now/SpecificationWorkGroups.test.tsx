@@ -1,0 +1,358 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
+import type { AttentionItem } from '../../../specs/read-model';
+import type { AttentionEntry } from './AttentionWorkRow';
+import { needsYouAttention } from './AttentionWorkRow';
+import type { NextWork } from './nowModel';
+import { NowStaleProvider } from './nowStale';
+import { SpecificationWorkGroups } from './SpecificationWorkGroups';
+
+/** The row commands' operations, observed (each is the existing operation of the Task). */
+const commands = vi.hoisted(() => ({
+  stop: vi.fn(),
+  checkOutcome: vi.fn(),
+  openAgent: vi.fn(),
+  starting: new Set<string>(),
+  failures: new Map<string, unknown>(),
+}));
+vi.mock('./useTaskRowCommands', () => ({
+  RowMovedOn: class RowMovedOn extends Error {},
+  useTaskRowCommands: () => ({
+    stop: { mutate: commands.stop, isPending: false },
+    checkOutcome: { mutate: commands.checkOutcome, isPending: false },
+    openAgent: { mutate: commands.openAgent, isPending: false },
+    starting: (taskId: string) => commands.starting.has(taskId),
+    failureOf: (taskId: string) => commands.failures.get(taskId),
+    dialogs: null,
+  }),
+}));
+vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
+const git = vi.hoisted((): { state: unknown } => ({ state: undefined }));
+vi.mock('../../../git/read-model', () => ({ useCheckoutGitState: () => ({ state: git.state }) }));
+vi.mock('../../../git', () => ({ CommitPanel: () => null }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  commands.starting.clear();
+  commands.failures.clear();
+  git.state = undefined;
+});
+
+const work = (
+  taskId: string,
+  state: ActiveWork['state'],
+  fields: Partial<ActiveWork> = {},
+): ActiveWork => ({
+  taskId,
+  taskTitle: `Task ${taskId}`,
+  step: { id: 'implement', title: 'Implement' },
+  attempt: 1,
+  state,
+  needsOwner: [
+    'waiting-for-owner',
+    'awaiting-confirmation',
+    'interrupted',
+    'outcome-unknown',
+  ].includes(state),
+  actor:
+    state === 'owner-working'
+      ? { actorId: 'user:local' }
+      : { provider: 'claude', providerTitle: 'Claude Code' },
+  activityAt: new Date().toISOString(),
+  ...(state === 'owner-working' ? {} : { sessionId: `session-${taskId}` }),
+  ...fields,
+});
+
+const fresh = (taskId: string): NextWork['rows'][number] => ({
+  taskId,
+  title: `Task ${taskId}`,
+  typeTitle: 'Backend',
+  label: { kind: 'fresh' },
+  humanOnly: false,
+});
+
+const entry = (item: Partial<AttentionItem> & { readonly id: string }, onClick = vi.fn()) =>
+  ({
+    item: { kind: 'task', title: `Item ${item.id}`, reason: 'Why', actionLabel: '', ...item },
+    icon: 'circle-alert',
+    action: { label: 'Act', onClick },
+    renderKey: item.id,
+  }) as AttentionEntry;
+
+function renderGroups(
+  props: {
+    readonly activeWorks?: readonly ActiveWork[];
+    readonly attention?: readonly AttentionEntry[];
+    readonly next?: NextWork | 'failed';
+    readonly ownRow?: ReactNode;
+    readonly onOpenTask?: (taskId: string, section?: 'now') => void;
+  },
+  stale = false,
+) {
+  return render(
+    <LocalizationProvider instance={createSpecFlowI18n('en')}>
+      <NowStaleProvider value={stale}>
+        <SpecificationWorkGroups
+          specId="spec-1"
+          activeWorks={props.activeWorks ?? []}
+          attention={props.attention ?? []}
+          next={props.next ?? { rows: [], count: 0 }}
+          readAt={0}
+          {...(props.ownRow ? { ownRow: props.ownRow } : {})}
+          fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
+          onOpenTask={props.onOpenTask ?? vi.fn()}
+          onOpenReadyTasks={vi.fn()}
+        />
+      </NowStaleProvider>
+    </LocalizationProvider>,
+  );
+}
+
+const disabled = (button: HTMLElement) => (button as HTMLButtonElement).disabled;
+const group = (name: string) => screen.queryByRole('group', { name });
+const filled = () =>
+  screen
+    .queryAllByRole('button')
+    .filter((button) => button.className.includes('bg-action-primary'));
+
+describe('SpecificationWorkGroups', () => {
+  it('renders Needs you, In progress and Next in order, never an empty group', () => {
+    const { container } = renderGroups({
+      activeWorks: [work('T-1', 'awaiting-confirmation'), work('T-2', 'working')],
+      next: { rows: [fresh('T-3')], count: 1 },
+    });
+
+    expect(
+      [...container.querySelectorAll('[data-now-group]')].map((node) =>
+        node.getAttribute('data-now-group'),
+      ),
+    ).toEqual(['needs-you', 'in-progress', 'next']);
+    cleanup();
+
+    renderGroups({ activeWorks: [work('T-2', 'working')] });
+    expect(group('Needs you')).toBeNull();
+    expect(group('Next')).toBeNull();
+    expect(group('In progress')).not.toBeNull();
+  });
+
+  it('bounds In progress at 4 rows with Show N more, naming the hidden ones that need you', () => {
+    renderGroups({
+      activeWorks: ['1', '2', '3', '4', '5', '6'].map((id) => work(`T-${id}`, 'working')),
+    });
+    const inProgress = group('In progress')!;
+
+    expect(within(inProgress).getAllByRole('listitem')).toHaveLength(4);
+    fireEvent.click(within(inProgress).getByRole('button', { name: 'Show 2 more' }));
+    expect(within(inProgress).getAllByRole('listitem')).toHaveLength(6);
+  });
+
+  it("offers each open attempt's commands by its state", () => {
+    renderGroups({
+      activeWorks: [
+        work('T-1', 'waiting-for-owner'),
+        work('T-2', 'awaiting-confirmation'),
+        work('T-3', 'interrupted'),
+        work('T-4', 'working'),
+        work('T-5', 'stopping'),
+        work('T-6', 'owner-working'),
+      ],
+    });
+    const names = (taskId: string) =>
+      within(screen.getByRole('link', { name: new RegExp(`Task ${taskId}`) }).closest('li')!)
+        .queryAllByRole('button')
+        .map((button) => button.textContent || button.getAttribute('aria-label'));
+
+    // Stop agent is the row's ⋯ operation (owner, 2026-12-11).
+    expect(names('T-1')).toEqual(['Answer the question', 'More for Task T-1']);
+    expect(names('T-2')).toEqual(['Review result']);
+    expect(names('T-3')).toEqual(['Resume agent', 'Take over…']);
+    expect(names('T-4')).toEqual(['Open session', 'More for Task T-4']);
+    expect(names('T-5')).toEqual(['Open session']);
+    expect(names('T-6')).toEqual(['Finish Implement…']);
+
+    fireEvent.pointerDown(
+      within(screen.getByRole('link', { name: /Task T-4/ }).closest('li')!).getByRole('button', {
+        name: 'More for Task T-4',
+      }),
+      { button: 0, pointerType: 'mouse' },
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
+    expect(commands.stop).toHaveBeenCalledWith('T-4');
+  });
+
+  it('fills one command: the first Needs you row, passing on a row without an available one', () => {
+    renderGroups({
+      attention: [{ ...entry({ id: 'a', code: 'task-broken' }), action: undefined }],
+      activeWorks: [work('T-2', 'working')],
+      next: { rows: [fresh('T-3')], count: 1 },
+    });
+
+    // The Needs you row has no command: In progress's first command is the primary.
+    expect(filled().map((button) => button.textContent)).toEqual(['Open session']);
+  });
+
+  it('has no primary and holds every agent start while an outcome is unknown', () => {
+    renderGroups({
+      activeWorks: [work('T-1', 'outcome-unknown')],
+      next: { rows: [fresh('T-3')], count: 1 },
+    });
+    const next = group('Next')!;
+
+    expect(filled()).toEqual([]);
+    expect(disabled(within(next).getByRole('button', { name: 'Run with agent' }))).toBe(true);
+    expect(next.textContent).toContain('Waits until Task T-1’s outcome is known');
+  });
+
+  it('shows a start in flight as Creating session… with a disabled Starting…', () => {
+    commands.starting.add('T-3');
+    renderGroups({ next: { rows: [fresh('T-3')], count: 1 } });
+    const next = group('Next')!;
+
+    expect(next.textContent).toContain('Creating session…');
+    expect(disabled(within(next).getByRole('button', { name: 'Starting…' }))).toBe(true);
+  });
+
+  it('opens the agent start of a Next row and offers View all beyond three', () => {
+    renderGroups({
+      next: { rows: [fresh('T-3'), fresh('T-4'), fresh('T-5')], count: 5 },
+    });
+    const next = group('Next')!;
+
+    expect(within(next).getByRole('button', { name: /View all/ })).toBeTruthy();
+    fireEvent.click(within(next).getAllByRole('button', { name: 'Run with agent' })[0]!);
+    expect(commands.openAgent).toHaveBeenCalledWith('T-3');
+    // The first Next row holds the primary when nothing comes before it.
+    expect(filled()).toEqual([within(next).getAllByRole('button', { name: 'Run with agent' })[0]]);
+  });
+
+  it('keeps Run with agent visible but disabled while a start is held, with one reason', () => {
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <SpecificationWorkGroups
+          specId="spec-1"
+          activeWorks={[]}
+          attention={[]}
+          next={{ rows: [fresh('T-3'), fresh('T-4')], count: 2 }}
+          readAt={0}
+          fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
+          onOpenTask={vi.fn()}
+          startHeld
+        />
+      </LocalizationProvider>,
+    );
+    const next = group('Next')!;
+
+    const starts = within(next).getAllByRole('button', { name: 'Run with agent' });
+    expect(starts.map(disabled)).toEqual([true, true]);
+    expect(
+      within(next).getAllByText('Start available after the current execution finishes.'),
+    ).toHaveLength(1);
+  });
+
+  it('disables state-changing commands on a stale page, keeps navigation and fills none', () => {
+    renderGroups(
+      {
+        activeWorks: [work('T-4', 'working')],
+        next: { rows: [fresh('T-3')], count: 1 },
+      },
+      true,
+    );
+
+    expect(disabled(screen.getByRole('button', { name: 'Run with agent' }))).toBe(true);
+    expect(disabled(screen.getByRole('button', { name: 'Open session' }))).toBe(false);
+    expect(filled()).toEqual([]);
+  });
+
+  it('leads with the checkout blocker, whose Commit changes… is the primary before In progress', () => {
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}] };
+    renderGroups({ activeWorks: [work('T-4', 'working')] });
+
+    expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
+    expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
+  });
+
+  // T3 review M2: a command that did not happen says why on its row (never silently).
+  it("says on the row why a command did not happen, with the Task's link", async () => {
+    const { RowMovedOn } = await import('./useTaskRowCommands');
+    const onOpenTask = vi.fn();
+    commands.failures.set('T-3', new RowMovedOn());
+    renderGroups({ next: { rows: [fresh('T-3')], count: 1 }, onOpenTask });
+    const row = screen.getByRole('link', { name: /Task T-3/ }).closest('li')!;
+
+    expect(within(row).getByRole('alert').textContent).toContain('This task moved on');
+    fireEvent.click(within(row).getByRole('link', { name: 'Open task' }));
+    expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
+  });
+
+  // T3 review M7: the commands decided on the Task open it at its NOW.
+  it('opens the Task at its NOW for Resume agent, Take over… and Finish', () => {
+    const onOpenTask = vi.fn();
+    renderGroups({
+      activeWorks: [work('T-3', 'interrupted'), work('T-6', 'owner-working')],
+      onOpenTask,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Take over…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish Implement…' }));
+
+    expect(onOpenTask.mock.calls).toEqual([
+      ['T-3', 'now'],
+      ['T-6', 'now'],
+    ]);
+  });
+
+  // T3 review M5: a step only a person may do offers the Task's manual start, never the agent.
+  it('offers a human-only Next row the start on its Task, not Run with agent', () => {
+    const onOpenTask = vi.fn();
+    renderGroups({
+      next: { rows: [{ ...fresh('T-3'), humanOnly: true }], count: 1 },
+      onOpenTask,
+    });
+    const next = group('Next')!;
+
+    expect(within(next).queryByRole('button', { name: 'Run with agent' })).toBeNull();
+    fireEvent.click(within(next).getByRole('button', { name: 'Start on the task…' }));
+    expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
+  });
+
+  // T3 review M8: what an unknown outcome holds and what Check outcome does, on its row.
+  it('explains an unknown outcome on its row', () => {
+    renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
+    const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
+
+    expect(row.textContent).toContain('Nothing can be saved in this checkout');
+    expect(row.textContent).toContain('Check outcome asks');
+  });
+
+  it('says that Next could not be read instead of showing none', () => {
+    renderGroups({ next: 'failed' });
+
+    expect(screen.getByText('The ready tasks could not be read.')).toBeTruthy();
+  });
+});
+
+describe('needsYouAttention', () => {
+  it('keeps the items that block every way forward and leaves out those another row shows', () => {
+    const entries = [
+      entry({ id: 'owner', code: 'owner-action' }),
+      entry({ id: 'model', code: 'model-missing' }),
+      entry({ id: 'context', code: 'context-unresolved', targetId: 'T-9' }),
+      entry({ id: 'confirm', code: 'awaiting-confirmation', targetId: 'T-1' }),
+      entry({ id: 'session', kind: 'session', code: 'session-input', targetId: 'session-T-2' }),
+      entry({ id: 'adhoc', kind: 'session', code: 'session-input', targetId: 'other' }),
+      entry({ id: 'wait', kind: 'specification', code: 'wait-ready-to-settle' }),
+      entry({ id: 'new', code: 'something-new' }),
+    ];
+
+    expect(
+      needsYouAttention(entries, [
+        work('T-1', 'awaiting-confirmation'),
+        work('T-2', 'waiting-for-owner'),
+      ]).map(({ item }) => item.id),
+    ).toEqual(['context', 'adhoc', 'new']);
+  });
+});

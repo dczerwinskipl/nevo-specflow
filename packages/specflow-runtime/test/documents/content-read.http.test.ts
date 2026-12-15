@@ -52,6 +52,27 @@ async function app(source: DocumentReadSource) {
 }
 
 describe('GET /api/specs/:specId/documents/:documentId', () => {
+  it('invalidates JSON ETags for authoring metadata without changing the saved-content revision', async () => {
+    let authoring: DocumentContent['authoring'] = { state: 'draft', revision: 'a'.repeat(64) };
+    const server = await app({ read: () => Promise.resolve(content({ authoring })) });
+    try {
+      const url = '/api/specs/admission/documents/report?revision=v2';
+      const before = await server.inject(url);
+      expect(before.statusCode).toBe(200);
+      const etag = String(before.headers.etag);
+      expect((await server.inject({ url, headers: { 'if-none-match': etag } })).statusCode).toBe(
+        304,
+      );
+      authoring = { state: 'ready', revision: 'b'.repeat(64) };
+      const after = await server.inject({ url, headers: { 'if-none-match': etag } });
+      expect(after.statusCode).toBe(200);
+      expect(after.headers.etag).not.toBe(etag);
+      expect(after.json()).toMatchObject({ revision: 'v2', authoring });
+    } finally {
+      await server.close();
+    }
+  });
+
   it('serves the DocumentContent and passes ?revision to the source', async () => {
     const seen: (string | undefined)[] = [];
     const server = await app({

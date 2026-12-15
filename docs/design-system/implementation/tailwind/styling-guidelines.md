@@ -19,9 +19,12 @@ related:
 
 # Tailwind styling guidelines
 
-The workspace uses Tailwind CSS 4. Semantic design tokens and the shared theme live in
-`packages/nevo-ui/src/design-system.css`. The package includes `@source './';` so Tailwind sees
-classes authored inside the reusable library when a consumer imports the stylesheet.
+The workspace uses Tailwind CSS 4. Geometry and typography tokens live in
+`packages/nevo-ui/src/design-system.css`; colour, material, depth and ambient tokens are generated
+per theme from TypeScript into `tokens.generated.css` (see
+[Themes, appearance and brand](../theming.md)). Consume themed shadows as `shadow-(--shadow-…)`,
+never as the inlined `shadow-<name>` theme utility. The package includes `@source './';` so Tailwind
+sees classes authored inside the reusable library when a consumer imports the stylesheet.
 The sans-serif face (`--font-sans`, Inter) is shipped by the design system itself; see
 [Typography and shipped fonts](../library-packaging.md#typography-and-shipped-fonts).
 
@@ -59,6 +62,15 @@ Compose conditional classes explicitly through a `clsx` / `cn` helper. Keep the
 conditions readable; if a component needs a large conditional class matrix, that is a
 signal to split it (see [React guidelines](../react/component-guidelines.md)).
 
+Reusable Nevo components and their consumers use the exported `cn` helper. It preserves `clsx`
+inputs and resolves conflicting utilities in argument order, with consumer classes last. Nevo's
+named typography sizes are registered with the merger separately from colours. Spacing and radius
+utilities accept named theme tokens without a duplicated token inventory. Background-image names
+come from the appearance tokens, so an ambient image does not replace the background colour;
+themed shadow variables are resolved independently. Do not use Tailwind's leading or trailing `!`
+modifier. Keep state/specificity policy with the component owner rather than escalating selectors
+in consumers.
+
 ## 6. Source detection
 
 Tailwind's content/source scanning must see every file that produces classes. Don't
@@ -71,7 +83,7 @@ forked into an application stylesheet.
 
 A utility whose theme token does not exist (for example `text-body-xs` or `text-content-info`)
 compiles to nothing, so the element silently inherits its surroundings. Use only roles defined in
-the Nevo UI `@theme`. `pnpm --filter @nevo/ui check:token-classes` lists semantic colour,
+the Nevo UI `@theme` (including the generated one). `pnpm --filter @nevo/ui check:token-classes` lists semantic colour,
 typography and spacing utilities without a matching token in `packages/nevo-ui/src`,
 `packages/specflow-ui/src` and `examples` (`--strict` exits non-zero; pass directories to narrow
 the scan). Nevo UI itself is held to zero violations by its unit tests.

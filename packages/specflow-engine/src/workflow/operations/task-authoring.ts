@@ -6,7 +6,7 @@ import type { ExecutionSnapshot } from '../state/store';
 import { taskDecisionRefusal } from '../tasks/tasks';
 import type { LoadedTask, WorkflowDependencies } from './loaded-execution';
 import { dependencyRule, dependencyView } from './task-dependencies';
-import { effectiveContextOf, isAwaited, unresolvedContext } from './task-policy';
+import { defaultContextOf, effectiveContextOf, isAwaited, unresolvedContext } from './task-policy';
 
 /**
  * The authoring part of the action projection: what the owner may do to a Task as a resource
@@ -58,7 +58,13 @@ export type TaskActionUnavailableReason =
    * The Specification's workflow ended (completed or abandoned): its Tasks stay as they are for
    * audit, so they are neither edited nor removed (`WORKFLOW_SPECIFICATION_ENDED`).
    */
-  | 'specification-ended';
+  | 'specification-ended'
+  /**
+   * With Git on, an agent attempt of the Specification waits for its own commit (D15): no workflow
+   * write of the Specification is admitted until it ran (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`;
+   * `ActionProjection.attemptCommit` names the attempt).
+   */
+  | 'attempt-commit';
 
 /** The owner's Task lifecycle actions (`setTaskStatus`, `editTask`, `removeTask`). */
 export interface TaskLifecycleActions {
@@ -103,6 +109,11 @@ export interface TaskAuthoringFacts {
     /** No explicit list: the default context; an edit writes these entries out. */
     readonly isDefault: boolean;
     readonly entries: readonly TaskContextEntryState[];
+    /**
+     * The default context as the Engine would read it now: `entries` while `isDefault`, else the
+     * list `context: null` returns to (read-only; a client never derives it).
+     */
+    readonly defaultEntries: readonly TaskContextEntry[];
   };
   /** The other Tasks in list order; empty when the dependencies cannot change (started). */
   readonly dependencyCandidates: readonly DependencyCandidate[];
@@ -236,11 +247,17 @@ async function contextStates(
 ): Promise<TaskAuthoringFacts['context']> {
   const effective = await effectiveContextOf(dependencies, specId, task);
   const issues = new Map(
-    (await unresolvedContext(dependencies, specId, task)).map((issue) => [issue.index, issue]),
+    (await unresolvedContext(dependencies, specId, task.taskId, task)).map((issue) => [
+      issue.index,
+      issue,
+    ]),
   );
 
   return {
     isDefault: effective.isDefault,
+    defaultEntries: effective.isDefault
+      ? effective.entries
+      : await defaultContextOf(dependencies, specId, task),
     entries: effective.entries.map((entry, index): TaskContextEntryState => {
       const issue = issues.get(index);
       if (!issue) {

@@ -24,6 +24,9 @@
       ],
       "@nevo/specflow-contracts/*": ["../specflow-contracts/src/*"],
       "@nevo/ui": ["../nevo-ui/src/index.ts"],
+      "@nevo/ui/design-system/theme-preference": [
+        "../nevo-ui/src/design-system/themePreference.ts"
+      ],
       "@nevo/ui/*": ["../nevo-ui/src/*"]
     }
   },

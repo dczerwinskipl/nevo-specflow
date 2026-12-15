@@ -1,4 +1,6 @@
 import {
+  contextBudgetEntries,
+  TASK_CONTEXT_ENTRIES_MAX,
   TASK_MAIN_DOCUMENT,
   TASK_RESOURCE_SCHEMA_VERSION,
   TaskIndexFileSchema,
@@ -8,10 +10,16 @@ import {
 import { Value } from 'typebox/value';
 import { parse, stringify } from 'yaml';
 
+import { sha256Hex } from '../../hash';
 import { foldPathKey, validateDocumentPath } from '../../specs/document-rules/document-paths';
 import { WorkflowError } from '../../workflow/errors';
 import { RECORD_BYTES_MAX } from '../../workflow/limits';
-import { TASK_MANIFEST_FILE, type TaskIndex, type TaskManifest } from './model';
+import {
+  TASK_MANIFEST_FILE,
+  type TaskDocumentEntry,
+  type TaskIndex,
+  type TaskManifest,
+} from './model';
 
 /**
  * Strict text format of `tasks/index.yaml` and `tasks/<id>/task.yaml`. Every read checks the shape of
@@ -113,7 +121,11 @@ export function contextPathProblem(path: string): string | undefined {
   return undefined;
 }
 
-/** The identity of a context entry: its kind and its reference (or text). */
+/**
+ * The identity of a context entry: its kind and its reference (or text); a document reference that
+ * names a section is `<kind>:<id>#<section>`, so the whole document and each of its sections are
+ * different entries.
+ */
 export function contextKey(entry: TaskContextEntry): string {
   switch (entry.kind) {
     case 'path':
@@ -121,7 +133,7 @@ export function contextKey(entry: TaskContextEntry): string {
     case 'instructions':
       return `instructions:${entry.text}`;
     default:
-      return `${entry.kind}:${entry.id}`;
+      return `${entry.kind}:${entry.id}${entry.section !== undefined ? `#${entry.section}` : ''}`;
   }
 }
 
@@ -129,8 +141,10 @@ export function contextKey(entry: TaskContextEntry): string {
  * Every rule of one manifest the schema does not express, as messages (empty when it is valid):
  * the `task` document is registered as `task.md` of type `task`; document ids and paths are unique
  * and every path is a portable document path below the Task folder other than `task.yaml`; the Task
- * does not depend on itself; context paths are repository-relative and no context entry is listed
- * twice. Used by the parser and, for input, by the Task operations.
+ * does not depend on itself; context paths are repository-relative, no context entry is listed
+ * twice and the context holds at most `TASK_CONTEXT_ENTRIES_MAX` entries besides the whole `task.md`
+ * (outside the budget: the effective context always holds it). Used by the parser and, for input, by
+ * the Task operations.
  */
 export function taskManifestProblems(manifest: TaskManifest): string[] {
   const problems: string[] = [];
@@ -156,6 +170,13 @@ export function taskManifestProblems(manifest: TaskManifest): string[] {
 
   if (manifest.dependsOn.includes(manifest.id)) {
     problems.push('the Task depends on itself');
+  }
+
+  const budgeted = contextBudgetEntries(manifest.context ?? []);
+  if (budgeted > TASK_CONTEXT_ENTRIES_MAX) {
+    problems.push(
+      `the context holds ${String(budgeted)} entries besides the whole task.md; the budget is ${String(TASK_CONTEXT_ENTRIES_MAX)} entries (the whole task.md is outside it)`,
+    );
   }
 
   const entries = new Set<string>();
@@ -221,4 +242,14 @@ export function serializeTaskManifest(manifest: TaskManifest): string {
  */
 export function initialTaskDocument(manifest: Pick<TaskManifest, 'title' | 'summary'>): string {
   return `# ${manifest.title}\n${manifest.summary === undefined ? '' : `\n${manifest.summary}\n`}`;
+}
+
+/**
+ * The `task.md` registry entry of a new Task whose first text the Engine generates
+ * ({@link initialTaskDocument}): it records the revision of exactly that text as the document's
+ * baseline, so the document reads `baseline` until a person or an agent changes it. A write of the
+ * Engine that regenerates the text must record the new revision the same way.
+ */
+export function generatedTaskMainDocument(text: string): TaskDocumentEntry {
+  return { ...TASK_MAIN_DOCUMENT, baselineRevision: sha256Hex(text) };
 }

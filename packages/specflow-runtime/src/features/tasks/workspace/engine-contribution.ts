@@ -1,8 +1,19 @@
-import { readTaskProgressForRead, type AttentionItem } from '@nevo/specflow-engine';
+import {
+  listingFailureOf,
+  readSpecificationListingsForRead,
+  type AttentionItem,
+  type SpecificationListing,
+  type SpecificationListingFailure,
+} from '@nevo/specflow-engine';
+import type { CurrentSpecWorkflow } from '@nevo/specflow-contracts/specs/overview';
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
-import type {
-  WorkspaceAttention,
-  WorkspaceTaskGroup,
+import {
+  attentionPlacementOf,
+  isDecisionAttentionCode,
+  type ActiveWork,
+  type RecentResults,
+  type WorkspaceAttention,
+  type WorkspaceTaskGroup,
 } from '@nevo/specflow-contracts/specs/workspace';
 
 import {
@@ -11,12 +22,30 @@ import {
   type TaskEngine,
 } from '../engine/sources';
 import type { InspectionBasis } from '../engine/projection';
-import { isReadable, namedTaskIds, taskBoardOf } from '../presentation/board';
+import {
+  isReadable,
+  itemTaskIds,
+  namedTaskIds,
+  namedTaskTitles,
+  taskBoardOf,
+} from '../presentation/board';
 import {
   DEFAULT_DASHBOARD_GROUPING,
   type DashboardGrouping,
 } from '../presentation/default-grouping';
 import { overviewSummary } from '../presentation/group-tasks';
+import {
+  ATTEMPT_INTERRUPTED,
+  ATTEMPT_OUTCOME_UNKNOWN,
+  activeWorksOf,
+  openAgentAttemptsOf,
+  openOwnerAttemptsOf,
+  openSpecificationAttemptOf,
+  specificationAttemptAttentionOf,
+  type AgentTurnActivity,
+  type AgentTurnActivitySource,
+} from './active-works';
+import { workspaceRecentResultsOf } from './recent-results';
 
 /** The shape of the Specification workspace `tasks` section (the Specs feature consumes it). */
 export type WorkspaceTasksSection =
@@ -31,9 +60,14 @@ export type WorkspaceTasksSection =
         readonly onHold: number;
         readonly attention: WorkspaceAttention[];
         readonly overview: TaskOverview;
+        readonly activeWorks: ActiveWork[];
+        readonly recentResults: RecentResults;
       };
     }
-  | { readonly state: 'unavailable'; readonly reason: 'not_implemented' | 'source_unavailable' };
+  | {
+      readonly state: 'unavailable';
+      readonly reason: 'not_implemented' | 'source_unavailable' | 'source_busy' | 'source_recovery';
+    };
 
 /** The `tasks` contribution: the section and the preparation state the Tasks imply. */
 export interface WorkspaceTasksContribution {
@@ -60,7 +94,16 @@ export function workspaceAttentionOf(
     action: item.action,
     ...(item.secondaryAction ? { secondaryAction: item.secondaryAction } : {}),
     ...(item.taskIds ? { taskIds: [...item.taskIds] } : {}),
+    ...(item.brokenTaskIds ? { brokenTaskIds: [...item.brokenTaskIds] } : {}),
     ...(item.blocking ? { blocking: item.blocking.map((task) => ({ ...task })) } : {}),
+    ...(item.blocks
+      ? {
+          blocks:
+            'taskIds' in item.blocks
+              ? { ...item.blocks, taskIds: [...item.blocks.taskIds] }
+              : { finish: item.blocks.finish },
+        }
+      : {}),
   };
   if (item.subject.kind === 'task') {
     const { taskId } = item.subject;
@@ -76,6 +119,18 @@ export function workspaceAttentionOf(
     };
   }
 
+  // The Specification's decision item (#328 S2) is its own row beside the workflow item.
+  if (item.notes !== undefined) {
+    return {
+      id: 'specification-decision',
+      kind: 'specification',
+      title: item.notes[0]?.title ?? 'Specification',
+      priority: 'normal',
+      ...common,
+      notes: item.notes.map((note) => ({ ...note })),
+    };
+  }
+
   return {
     id: 'specification-attention',
     kind: 'specification',
@@ -88,31 +143,51 @@ export function workspaceAttentionOf(
 /**
  * The workspace `tasks` section (the Overview's Tasks) of one Engine reading (`tasks: 'all'`): the
  * configured grouping with a per-row attention mark, the progress with cancelled and on hold apart,
- * the attention projection, and the Overview summary (each Task it names by id and title) with
- * Now's explanation when the Specification is stuck. Pure.
+ * the attention projection, the Overview summary (its Tasks as the Tasks page rows) with Now's
+ * explanation when the Specification is stuck, and the newest completed results. Pure.
  */
 export function workspaceTasksOf(
   basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
   grouping: DashboardGrouping = DEFAULT_DASHBOARD_GROUPING,
+  turns: ReadonlyMap<string, AgentTurnActivity> = new Map(),
+  /** The Specification's title and the Turn of its own open agent attempt, when one is read. */
+  specification?: { readonly title: string; readonly turn?: AgentTurnActivity },
 ): WorkspaceTasksContribution {
   const board = taskBoardOf(basis, grouping);
   const titles = new Map(
     board.rows.flatMap((row) => (row.title !== undefined ? [[row.id, row.title] as const] : [])),
   );
+  // The active works (an agent's or a person's) and the items an interrupted attempt adds: the same
+  // reading as the attention.
+  const active = activeWorksOf({
+    attempts: openAgentAttemptsOf(basis),
+    ownerAttempts: openOwnerAttemptsOf(basis),
+    attention: board.attention,
+    turns,
+  });
+  // The Specification's own agent attempt adds its item here, so the Overview and the list row
+  // (which reads these items) say the same.
+  const own = specificationAttemptAttentionOf({
+    specId: basis.reading.inspection.specId,
+    specificationTitle: specification?.title ?? basis.reading.inspection.specId,
+    attempt: openSpecificationAttemptOf(basis),
+    turn: specification?.turn,
+    attention: board.attention,
+  });
   const named = namedTaskIds(board.attention);
-  // A broken Task without a readable title shows its id.
-  const titled = board.groups.map((group) => ({
-    ...group,
-    tasks: group.tasks.map((row) => ({ ...row, title: row.title ?? row.id })),
-  }));
-  const groups: WorkspaceTaskGroup[] = titled.map((group) => ({
+  for (const item of active.attention) {
+    named.add(item.targetId!);
+  }
+
+  const groups: WorkspaceTaskGroup[] = board.groups.map((group) => ({
     id: group.id,
     name: group.name,
     summary: group.summary,
     collapsed: group.collapsed,
     tasks: group.tasks.map((row) => ({
       id: row.id,
-      title: row.title,
+      // A broken Task without a readable title shows its id.
+      title: row.title ?? row.id,
       status: row.status,
       ...(isReadable(row) ? { type: row.type, dependsOn: row.dependsOn } : {}),
       ...(named.has(row.id) ? { attention: true } : {}),
@@ -130,33 +205,108 @@ export function workspaceTasksOf(
       data: {
         groups,
         ...board.progress,
-        attention: board.attention.map((item) => workspaceAttentionOf(item, titles)),
-        overview: { ...overviewSummary(titled), ...(stuck ? { stuck } : {}) },
+        attention: [
+          ...board.attention.map((item) => workspaceAttentionOf(item, titles)),
+          ...(own ? [own] : []),
+          ...active.attention,
+        ],
+        overview: overviewOf(board, stuck),
+        activeWorks: active.works,
+        recentResults: workspaceRecentResultsOf(basis),
       },
     },
     preparationState: basis.reading.preparation,
   };
 }
 
+/** The Overview summary with the titles of the Tasks its rows' and the attention's facts name. */
+function overviewOf(
+  board: ReturnType<typeof taskBoardOf>,
+  stuck: TaskOverview['stuck'],
+): TaskOverview {
+  const summary = overviewSummary(board.groups);
+
+  return {
+    ...summary,
+    ...(stuck ? { stuck } : {}),
+    ...namedTaskTitles(
+      board.rows,
+      summary.rows.flatMap((row) => row.tasks),
+      board.attention,
+    ),
+  };
+}
+
+/**
+ * Where each active agent attempt's Turn is (agent step execution's reading, one per Task, read
+ * in parallel: up to the project's concurrent agents run at once). A Turn that cannot be read is
+ * left out, so its attempt reads as working rather than failing the section.
+ */
+async function turnsOf(
+  agentTurns: AgentTurnActivitySource,
+  specId: string,
+  basis: InspectionBasis,
+): Promise<ReadonlyMap<string, AgentTurnActivity>> {
+  const active = openAgentAttemptsOf(basis).filter((attempt) => attempt.position === 'active');
+  const read = await Promise.all(
+    active.map(async (attempt) => {
+      const turn = await agentTurns({ kind: 'task', specId, taskId: attempt.taskId }).catch(
+        () => undefined,
+      );
+
+      return turn ? [[attempt.taskId, turn] as const] : [];
+    }),
+  );
+
+  return new Map(read.flat());
+}
+
 const unavailable: WorkspaceTasksContribution = {
   section: { state: 'unavailable', reason: 'source_unavailable' },
 };
 
+/** Another writer holds the project control lock longer than the read waits: a retry soon can succeed. */
+const busy: WorkspaceTasksContribution = {
+  section: { state: 'unavailable', reason: 'source_busy' },
+};
+
+/** The lock is held by a process nothing proves stopped (or is corrupt): only recovery helps. */
+const recovery: WorkspaceTasksContribution = {
+  section: { state: 'unavailable', reason: 'source_recovery' },
+};
+
 /**
- * Project mode's `tasks` contribution: one Engine reading of every Task. An execution the Engine
- * cannot read now (also a busy lock) degrades only this section (`source_unavailable`).
+ * The `tasks` contribution (a project Runtime's Engine, or the demo's in memory): one Engine
+ * reading of every Task. An execution the Engine cannot read now degrades only this section:
+ * `source_busy` while another writer holds the control lock, else `source_unavailable`.
  */
 export function createEngineWorkspaceTasks(
   source: TaskEngine,
+  agentTurns?: AgentTurnActivitySource,
 ): (specId: string) => Promise<WorkspaceTasksContribution> {
   return async (specId) => {
     try {
       const basis = await inspectSpecification(source, specId, 'all');
+      if (!basis) {
+        return unavailable;
+      }
 
-      return basis ? workspaceTasksOf(basis) : unavailable;
+      const [turns, turn] = agentTurns
+        ? await Promise.all([
+            turnsOf(agentTurns, specId, basis),
+            openSpecificationAttemptOf(basis)
+              ? agentTurns({ kind: 'specification', specId }).catch(() => undefined)
+              : undefined,
+          ])
+        : [undefined, undefined];
+
+      return workspaceTasksOf(basis, DEFAULT_DASHBOARD_GROUPING, turns, {
+        title: basis.specificationTitle,
+        ...(turn ? { turn } : {}),
+      });
     } catch (error) {
       if (error instanceof TaskSourceUnavailableError) {
-        return unavailable;
+        return error.retryable ? busy : error.recovery ? recovery : unavailable;
       }
 
       throw error;
@@ -164,39 +314,221 @@ export function createEngineWorkspaceTasks(
   };
 }
 
-export type TaskProgressSource = (
-  specIds: readonly string[],
-) => Promise<ReadonlyMap<string, { completed: number; total: number } | null>>;
+/**
+ * A Specifications list row's open attempts (dogfood round 5, D9), from the same reading as the
+ * workspace `tasks` section: the Requires attention items they add (`attempt-interrupted`,
+ * `attempt-outcome-unknown`: the Specification's own and its Tasks'), so an interrupted attempt
+ * needs the owner there as on the Overview, and the Tasks' active works, so the row counts the
+ * running Tasks as the Overview's Now does. `undefined` when the Tasks cannot be read now.
+ */
+export function createEngineRowAttempts(
+  source: TaskEngine,
+  agentTurns?: AgentTurnActivitySource,
+): (
+  specId: string,
+) => Promise<{ attention: WorkspaceAttention[]; works: ActiveWork[] } | undefined> {
+  const tasks = createEngineWorkspaceTasks(source, agentTurns);
+
+  return async (specId) => {
+    const { section } = await tasks(specId);
+
+    return section.state === 'available'
+      ? {
+          attention: section.data.attention.filter(
+            (item) => item.code === ATTEMPT_INTERRUPTED || item.code === ATTEMPT_OUTCOME_UNKNOWN,
+          ),
+          works: section.data.activeWorks,
+        }
+      : undefined;
+  };
+}
 
 /**
- * The Specs Overview `progress` of the listed Specifications, the Engine's `TaskProgress`
- * (`readTaskProgress`: no action projection, no document read): the definitions are loaded once,
- * each Specification is read on its own. One whose execution cannot be
- * read has `null` (not projected), never a guessed count; the other rows are unaffected.
+ * The Specs list facts of one Specification's execution (`OverviewExecutionRecord` of the Specs
+ * feature): its Task progress, where its workflow run stands, how many attention items it has and
+ * the one it leads with (`overviewExecutionOf`: the same record as the Overview's, with the titles
+ * of the Tasks it names).
  */
-export function createEngineTaskProgress(source: TaskEngine): TaskProgressSource {
+export interface OverviewExecutionFacts {
+  readonly progress: { readonly completed: number; readonly total: number };
+  readonly workflow: CurrentSpecWorkflow;
+  readonly attention: number;
+  readonly firstAttention?: {
+    readonly first: WorkspaceAttention;
+    readonly taskTitles?: Record<string, string>;
+  };
+}
+
+/** The list facts of one Specification, or why its execution could not be read. */
+export type OverviewExecutionRead =
+  | ({ readonly kind: 'read' } & OverviewExecutionFacts)
+  | { readonly kind: 'unreadable'; readonly reason: SpecificationListingFailure };
+
+export type OverviewExecutionSource = (
+  specIds: readonly string[],
+) => Promise<ReadonlyMap<string, OverviewExecutionRead>>;
+
+type CurrentStepHandoff = NonNullable<Extract<CurrentSpecWorkflow, { kind: 'step' }>['handoff']>;
+
+/** Where the Specification's run stands, as the Specs list contract carries it. Pure. */
+export function overviewWorkflowOf(listing: SpecificationListing): CurrentSpecWorkflow {
+  const { standing } = listing;
+  if (standing.kind === 'not-started') {
+    return {
+      kind: 'not-started',
+      ...(standing.steps ? { stepCount: standing.steps } : {}),
+      ...(standing.firstStep !== undefined ? { firstStep: standing.firstStep } : {}),
+    };
+  }
+
+  if (standing.kind === 'ended') {
+    return {
+      kind: 'ended',
+      outcome: standing.outcome,
+      ...(standing.steps ? { stepCount: standing.steps } : {}),
+      ...(standing.abandonedAt !== undefined ? { abandonedAt: standing.abandonedAt } : {}),
+    };
+  }
+
+  // The list names the hand-off, not what it said: the feedback is the Overview's.
+  const given = standing.handoff;
+  const handoff: CurrentStepHandoff | undefined =
+    given?.kind === 'transition'
+      ? (({ feedback: _feedback, ...rest }) => ({
+          ...rest,
+          from: { ...rest.from },
+          artifacts: [...rest.artifacts],
+        }))(given)
+      : given
+        ? { kind: 'return', at: given.at }
+        : undefined;
+
+  return {
+    kind: 'step',
+    state: standing.state,
+    ...(standing.step ? { step: { ...standing.step } } : {}),
+    ...(standing.attempt ? { attempt: structuredClone(standing.attempt) } : {}),
+    ...(handoff ? { handoff } : {}),
+    ...(standing.state === 'waiting' ? { tasks: { ...listing.tasks } } : {}),
+  };
+}
+
+/**
+ * The list facts of one listing: its lead attention item as the Overview's record
+ * (`workspaceAttentionOf`), with the titles of the Tasks it names. Agent launch settings
+ * (`attentionPlacementOf` `launch-dialog`: a missing model or provider) are the agent start
+ * dialog's, never the list's attention (owner decision Q2), so they are neither counted nor led
+ * with. The lead is the first item the Overview shows as Needs you (a blocking one before a decision
+ * item), else the first counted. Pure.
+ */
+export function overviewExecutionOf(listing: SpecificationListing): OverviewExecutionFacts {
+  const counted = listing.attention.filter(
+    (item) => attentionPlacementOf({ code: item.reason }) !== 'launch-dialog',
+  );
+  // A decision item (#328 S2) blocks no way forward: a blocking item leads before it.
+  const needsYou = counted.filter(
+    (item) => attentionPlacementOf({ code: item.reason }) === 'needs-you',
+  );
+  const first =
+    needsYou.find((item) => !isDecisionAttentionCode(item.reason)) ?? needsYou[0] ?? counted[0];
+  const titles = listing.taskTitles;
+  const named = first
+    ? [...(first.subject.kind === 'task' ? [first.subject.taskId] : []), ...itemTaskIds(first)]
+    : [];
+  const taskTitles = Object.fromEntries(
+    named.flatMap((taskId) => {
+      const title = titles.get(taskId);
+
+      return title === undefined ? [] : [[taskId, title] as const];
+    }),
+  );
+
+  return {
+    progress: { completed: listing.progress.completed, total: listing.progress.total },
+    workflow: overviewWorkflowOf(listing),
+    attention: counted.length,
+    ...(first
+      ? {
+          firstAttention: {
+            first: workspaceAttentionOf(first, titles),
+            ...(Object.keys(taskTitles).length > 0 ? { taskTitles } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+/** Where an unexpected list read failure is reported (the Runtime's logger). */
+export interface OverviewExecutionLog {
+  warn(details: object, message: string): void;
+  error(details: object, message: string): void;
+}
+
+/**
+ * The Specs list facts of the listed Specifications, ONE Engine read of all of them
+ * (`readSpecificationListings`: one short project control lock section per Specification, the
+ * Overview's rules without its action projections, no Git): the definitions are loaded once. One
+ * whose execution cannot be read says why (`unreadable`), never a guessed position or count; the
+ * other rows are unaffected. A file that cannot be read is logged as a warning, an unexpected
+ * failure as an error, each with the Specification and the error.
+ */
+export function createEngineOverviewExecution(
+  source: TaskEngine,
+  log?: OverviewExecutionLog,
+): OverviewExecutionSource {
   return async (specIds) => {
-    const progress = new Map<string, { completed: number; total: number } | null>();
+    const facts = new Map<string, OverviewExecutionRead>();
     if (specIds.length === 0) {
-      return progress;
+      return facts;
     }
+
+    const all = (reason: SpecificationListingFailure, error: unknown) => {
+      report(log, reason, error, specIds);
+
+      return new Map(specIds.map((specId) => [specId, { kind: 'unreadable', reason } as const]));
+    };
 
     let workflow;
     try {
       workflow = await source.openWorkflow();
-    } catch {
-      return new Map(specIds.map((specId) => [specId, null]));
+    } catch (error) {
+      return all(listingFailureOf(error), error);
+    }
+
+    let listings;
+    try {
+      listings = await readSpecificationListingsForRead(workflow, specIds);
+    } catch (error) {
+      return all(listingFailureOf(error), error);
     }
 
     for (const specId of specIds) {
-      try {
-        const { completed, total } = (await readTaskProgressForRead(workflow, specId)).progress;
-        progress.set(specId, { completed, total });
-      } catch {
-        progress.set(specId, null);
+      const read = listings.get(specId);
+      if (read?.kind === 'read') {
+        facts.set(specId, { kind: 'read', ...overviewExecutionOf(read.listing) });
+      } else {
+        const reason = read?.reason ?? 'unexpected';
+        report(log, reason, read?.error, [specId]);
+        facts.set(specId, { kind: 'unreadable', reason });
       }
     }
 
-    return progress;
+    return facts;
   };
+}
+
+function report(
+  log: OverviewExecutionLog | undefined,
+  reason: SpecificationListingFailure,
+  error: unknown,
+  specIds: readonly string[],
+) {
+  if (reason === 'unexpected') {
+    log?.error({ err: error, specIds }, 'The workflow of a listed Specification could not be read');
+  } else if (reason === 'filesystem') {
+    log?.warn(
+      { err: error, specIds },
+      'The workflow files of a listed Specification could not be read',
+    );
+  }
 }

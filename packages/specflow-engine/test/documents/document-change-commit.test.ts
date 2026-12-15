@@ -371,6 +371,169 @@ describe('Engine commit port: document-change (real Git)', () => {
     ]);
     expect(foreign[0]!.state).toBe('foreign');
   }, 120000);
+
+  it('matches committed blobs for tracked CRLF files when .gitattributes later adds text=auto eol=lf', async () => {
+    const { root, engine } = await project();
+    const commits = createGitCommitPort(engine);
+
+    // 1. Commit a CRLF file before .gitattributes exists so the index stores i/crlf.
+    await write(root, 'src/legacy.cs', 'class A {}\r\n');
+    git(root, 'add', 'src/legacy.cs');
+    commitStaged(root, 'add legacy crlf file');
+
+    // 2. Introduce `.gitattributes` with `text=auto eol=lf` without renormalizing existing files.
+    await write(root, '.gitattributes', '* text=auto eol=lf\n');
+    git(root, 'add', '.gitattributes');
+    commitStaged(root, 'add gitattributes');
+
+    // Unchanged tracked CRLF file must still report working === head.
+    const unchanged = await commits.pathFacts(root, ['src/legacy.cs']);
+    expect(unchanged[0]!.head).not.toBeNull();
+    expect(unchanged[0]!.working).toBe(unchanged[0]!.head);
+
+    // 3. Edit the file while preserving CRLF and commit via the Engine commit port.
+    await write(root, 'src/legacy.cs', 'class A { int X; }\r\n');
+    const beforeCommit = await commits.pathFacts(root, ['src/legacy.cs']);
+    expect(beforeCommit[0]!.working).not.toBe(beforeCommit[0]!.head);
+
+    const result = await commits.commit(request(root, ['src/legacy.cs']));
+
+    // Git preserved CRLF in the commit because the index held i/crlf under `text=auto`.
+    // Verification must match the preserved CRLF blob instead of failing with commit-content-mismatch.
+    const afterCommit = await commits.pathFacts(root, ['src/legacy.cs'], result.sha);
+    expect(afterCommit[0]!.head).not.toBeNull();
+    expect(afterCommit[0]!.working).toBe(afterCommit[0]!.head);
+    expect(await commits.blobMatchesWorkingFile(root, result.sha, 'src/legacy.cs')).toBe(true);
+    expect(await commits.inspectPaths(root, ['src/legacy.cs'])).toEqual({
+      state: 'committed',
+      sha: result.sha,
+    });
+
+    // A subsequent edit (still CRLF) must still be detected as different from the commit.
+    await write(root, 'src/legacy.cs', 'class A { int Y; }\r\n');
+    const modifiedAgain = await commits.pathFacts(root, ['src/legacy.cs'], result.sha);
+    expect(modifiedAgain[0]!.working).not.toBe(modifiedAgain[0]!.head);
+    expect(await commits.blobMatchesWorkingFile(root, result.sha, 'src/legacy.cs')).toBe(false);
+  }, 120000);
+
+  it('handles tracked mixed-EOL files and never false-matches a historical LF commit under text=auto', async () => {
+    const { root, engine } = await project();
+    const commits = createGitCommitPort(engine);
+
+    // 1. Historical commit holds the LF version of the file.
+    await write(root, 'src/mixed.cs', 'line1\nline2\n');
+    git(root, 'add', 'src/mixed.cs');
+    commitStaged(root, 'historical lf');
+    const historicalLfSha = git(root, 'rev-parse', 'HEAD');
+
+    // 2. Later commit (before .gitattributes) stores mixed EOL so index has i/mixed.
+    await write(root, 'src/mixed.cs', 'line1\r\nline2\n');
+    git(root, 'add', 'src/mixed.cs');
+    commitStaged(root, 'tracked mixed eol');
+    const mixedHeadSha = git(root, 'rev-parse', 'HEAD');
+
+    // 3. Add `.gitattributes` `* text=auto eol=lf`.
+    await write(root, '.gitattributes', '* text=auto eol=lf\n');
+    git(root, 'add', '.gitattributes');
+    commitStaged(root, 'add gitattributes');
+
+    // `working` must reflect the preserved mixed-EOL blob regardless of which commit `at` is passed:
+    // it matches mixedHeadSha and must NOT false-match historicalLfSha (whose LF OID equals
+    // index-unaware `git hash-object`).
+    const againstHead = await commits.pathFacts(root, ['src/mixed.cs'], mixedHeadSha);
+    const againstHistorical = await commits.pathFacts(root, ['src/mixed.cs'], historicalLfSha);
+    expect(againstHead[0]!.working).toBe(againstHead[0]!.head);
+    expect(againstHistorical[0]!.working).toBe(againstHead[0]!.working);
+    expect(againstHistorical[0]!.working).not.toBe(againstHistorical[0]!.head);
+    expect(await commits.blobMatchesWorkingFile(root, mixedHeadSha, 'src/mixed.cs')).toBe(true);
+    expect(await commits.blobMatchesWorkingFile(root, historicalLfSha, 'src/mixed.cs')).toBe(false);
+
+    // Editing while keeping mixed EOL and committing must verify cleanly.
+    await write(root, 'src/mixed.cs', 'line1\r\nline2\nline3\r\n');
+    const committed = await commits.commit(request(root, ['src/mixed.cs']));
+    const after = await commits.pathFacts(root, ['src/mixed.cs'], committed.sha);
+    expect(after[0]!.working).toBe(after[0]!.head);
+    expect(await commits.blobMatchesWorkingFile(root, committed.sha, 'src/mixed.cs')).toBe(true);
+  }, 120000);
+
+  it.each([
+    ['ident', '* text=auto eol=lf ident\n', '$Id: abc $\r\n'],
+    ['working-tree-encoding', '* text=auto eol=lf working-tree-encoding=UTF-8\n', 'hello\r\n'],
+    ['custom filter', '* text=auto eol=lf filter=custom\n', 'hello\r\n'],
+    ['filter literally named unspecified', '* text=auto eol=lf filter=unspecified\n', 'hello\r\n'],
+  ])(
+    'fails closed (never uses --no-filters) when %s is active alongside text=auto on a tracked CRLF file',
+    async (_label, attributes, content) => {
+      const { root, engine } = await project();
+      const commits = createGitCommitPort(engine);
+
+      await write(root, 'src/transformed.cs', content);
+      git(root, 'add', 'src/transformed.cs');
+      commitStaged(root, 'add crlf file');
+      const headSha = git(root, 'rev-parse', 'HEAD');
+
+      await write(root, '.gitattributes', attributes);
+      git(root, 'add', '.gitattributes');
+      commitStaged(root, 'add transform attribute');
+
+      const [fact] = await commits.pathFacts(root, ['src/transformed.cs'], headSha);
+      expect(fact!.working).not.toBe(fact!.head);
+      expect(await commits.blobMatchesWorkingFile(root, headSha, 'src/transformed.cs')).toBe(false);
+    },
+    120000,
+  );
+
+  it('fails closed when a clean filter or UTF-16LE encoding introduces CRLF from a non-CRLF working file', async () => {
+    const { root, engine } = await project();
+    const commits = createGitCommitPort(engine);
+
+    // 1. Historical commit holds LF content for both files.
+    await write(root, 'src/filtered.txt', 'hello\n');
+    await write(root, 'src/utf16.txt', 'hello\n');
+    git(root, 'add', 'src/filtered.txt', 'src/utf16.txt');
+    commitStaged(root, 'historical lf');
+    const historicalLfSha = git(root, 'rev-parse', 'HEAD');
+
+    // 2. Subsequent commit stores CRLF in the index (`i/crlf`) before `.gitattributes`.
+    await write(root, 'src/filtered.txt', 'hello\r\n');
+    await write(root, 'src/utf16.txt', 'hello\r\n');
+    git(root, 'add', 'src/filtered.txt', 'src/utf16.txt');
+    commitStaged(root, 'index crlf');
+
+    // 3. Configure a clean filter that converts LF -> CRLF and a UTF-16LE working-tree-encoding.
+    git(
+      root,
+      'config',
+      'filter.lf2crlf.clean',
+      `node -e "process.stdin.on('data', d => process.stdout.write(d.toString('utf8').replace(/\\r?\\n/g, '\\r\\n')))"`,
+    );
+    await write(
+      root,
+      '.gitattributes',
+      'src/filtered.txt text=auto eol=lf filter=lf2crlf\nsrc/utf16.txt text=auto eol=lf working-tree-encoding=UTF-16LE\n',
+    );
+    git(root, 'add', '.gitattributes');
+    commitStaged(root, 'add transforms');
+
+    // 4. Put LF on disk for `filtered.txt` (`w/lf`) and UTF-16LE CRLF bytes on disk for `utf16.txt` (`w/-text`).
+    // Index-unaware `hash-object` would return the historical LF OID for both, whereas `git add` stores CRLF.
+    await write(root, 'src/filtered.txt', 'hello\n');
+    await writeFile(join(root, 'src/utf16.txt'), Buffer.from('hello\r\n', 'utf16le'));
+
+    const facts = await commits.pathFacts(
+      root,
+      ['src/filtered.txt', 'src/utf16.txt'],
+      historicalLfSha,
+    );
+    expect(facts[0]!.working).not.toBe(facts[0]!.head);
+    expect(facts[1]!.working).not.toBe(facts[1]!.head);
+    expect(await commits.blobMatchesWorkingFile(root, historicalLfSha, 'src/filtered.txt')).toBe(
+      false,
+    );
+    expect(await commits.blobMatchesWorkingFile(root, historicalLfSha, 'src/utf16.txt')).toBe(
+      false,
+    );
+  }, 120000);
 });
 
 // A clean filter that sleeps is the hung-Git scenario. The process-group kill is POSIX; Windows

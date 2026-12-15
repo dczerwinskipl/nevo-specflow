@@ -15,8 +15,9 @@ import { WorkModeField } from './WorkModeField';
  * Effort and Work mode. Always all three once a provider is chosen, so choosing a model never adds
  * rows; Effort and Work mode stay disabled until a model decides which efforts and modes exist (a
  * provider that offers no model choice shows Model disabled at the provider default and decides
- * them itself). The same composition serves the start form and Create's agent section; the Composer
- * keeps its compact pickers. The provider itself is chosen with `ProviderChoice`.
+ * them itself). This labelled-field composition is distinct from the shared start configuration
+ * (`AgentConfiguration`) and the Composer's compact picker. The provider itself is supplied by
+ * its owner.
  */
 export function AgentFields({
   catalogue,

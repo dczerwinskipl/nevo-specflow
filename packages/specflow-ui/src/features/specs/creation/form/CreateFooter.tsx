@@ -10,7 +10,7 @@ import { Button, InlineNote } from '@nevo/ui';
  *
  * A Create blocked by the form's own values (`submitBlocked`) stays a focusable submit button marked
  * `aria-disabled`: activating it submits the form, whose owner then leads to the field instead of
- * sending anything. `onGuide` adds the same lead as a quiet action after the reason. Only an
+ * sending anything. `onGuide` makes that reason the quiet action, without repeating a second instruction. Only an
  * operation in progress or a locked form disables the button (`submitDisabled`).
  */
 export function CreateFooter({
@@ -21,6 +21,8 @@ export function CreateFooter({
   submitDisabled,
   submitBlocked = false,
   onGuide,
+  guideLabel,
+  blockedDescriptionId,
 }: {
   submitRef?: RefObject<HTMLButtonElement | null>;
   /** Translated reason Create is unavailable; undefined shows `note` instead. */
@@ -32,6 +34,9 @@ export function CreateFooter({
   submitBlocked?: boolean;
   /** Leads to the field that holds `prerequisite`; absent when no field can fix it. */
   onGuide?: () => void;
+  /** Names what the lead does when it is concrete ("Enter the name"); else "Go to the field". */
+  guideLabel?: string;
+  blockedDescriptionId?: string;
 }) {
   const { t } = useTranslation();
   const prerequisiteId = useId();
@@ -40,32 +45,38 @@ export function CreateFooter({
     <footer
       role="group"
       aria-label={t('create.formRegion')}
-      // One line while both fit (down to 320 px): the hint takes the free space and wraps when long,
+      // On very narrow surfaces the hint gets its own row, so actionable copy stays readable.
+      // Otherwise the hint takes the free space and wraps when long,
       // the button stays at the end. A label too long for the row moves the button to its own line,
       // where its label wraps instead of overflowing.
       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 @lg:gap-x-4"
     >
-      <div className="flex min-w-0 flex-1 basis-28 flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex min-w-0 flex-1 basis-28 @max-[22rem]/app-content:basis-full flex-wrap items-center gap-x-2 gap-y-1">
         {prerequisite ? (
-          <>
+          onGuide ? (
+            <Button
+              id={prerequisiteId}
+              variant="ghost"
+              size="sm"
+              title={guideLabel ?? t('create.guide.goToField')}
+              onClick={onGuide}
+            >
+              {prerequisite}
+            </Button>
+          ) : (
             <InlineNote id={prerequisiteId} className="min-w-0">
               {prerequisite}
             </InlineNote>
-            {onGuide ? (
-              <Button variant="ghost" size="sm" onClick={onGuide}>
-                {t('create.guide.goToField')}
-              </Button>
-            ) : null}
-          </>
-        ) : (
+          )
+        ) : note ? (
           <InlineNote icon={null}>{note}</InlineNote>
-        )}
+        ) : null}
       </div>
-      <div className="min-w-0 max-w-full">
+      <div className="ml-auto min-w-0 max-w-full">
         <Button
           ref={submitRef}
           type="submit"
-          aria-describedby={prerequisite ? prerequisiteId : undefined}
+          aria-describedby={blockedDescriptionId ?? (prerequisite ? prerequisiteId : undefined)}
           aria-disabled={submitBlocked && !submitDisabled ? true : undefined}
           disabled={submitDisabled}
         >

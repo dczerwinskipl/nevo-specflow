@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { guardCloseReservations } from './close-guard';
-import { createMemoryWorkflowStore } from './memory-store.test-support';
+import { createMemoryWorkflowStore } from './memory-store';
 import type { WorkflowStore } from './store';
 
 describe('guardCloseReservations', () => {
@@ -21,6 +21,7 @@ describe('guardCloseReservations', () => {
 
     await expect(store.apply('closing', {})).rejects.toMatchObject({
       code: 'WORKFLOW_SPECIFICATION_BUSY',
+      busy: { cause: 'close' },
     });
     expect(applied).toEqual([]);
     await store.apply('other', {});

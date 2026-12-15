@@ -8,7 +8,10 @@ const sideNavigationRowVariants = tv({
   base: 'group relative flex w-full min-w-0 items-center rounded-control',
   variants: {
     state: {
-      active: 'bg-surface-selected text-content-primary hover:bg-surface-selected',
+      // A thin glass pane: translucent fill and top light, no border or contact shadow, so the active
+      // row never reads as a button.
+      active:
+        'bg-navigation-active text-content-primary shadow-(--shadow-navigation-active) backdrop-blur-sm hover:bg-navigation-active',
       ancestor: 'text-content-primary hover:bg-surface-hover',
       none: 'text-content-secondary hover:bg-surface-hover hover:text-content-primary',
     },

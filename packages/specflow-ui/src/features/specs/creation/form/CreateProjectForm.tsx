@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Field, Separator, TextArea, TextInput, cn } from '@nevo/ui';
+import { Alert, Button, Field, Separator, TextArea, TextInput, cn } from '@nevo/ui';
 import { isApiError } from '../../../../api';
-import { FlowParentBack } from '../../../../app/navigation/ApplicationLocation';
+import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
 import type { RequestAttempt } from '../../../../shared/operations/retainedRequest';
+import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { projectCreationKeys } from '../api/api.project';
 import { documentCatalogueKeys } from '../../../documents/read-model';
 import { CreateFooter } from './CreateFooter';
@@ -16,6 +17,8 @@ import { CreateLeaveDialog } from './CreateLeaveDialog';
 import { CreateShell } from '../CreateShell';
 import {
   useCreateOperationStorage,
+  type CreateDraftAgent,
+  type CreateFormDraft,
   type SentCreateRequest,
 } from '../operation/createOperationStorage';
 import {
@@ -27,6 +30,7 @@ import { startCreate } from '../operation/startCreate';
 import { useCreateLeaveGuard } from './useCreateLeaveGuard';
 import { useCreateOptions } from '../options/useCreateOptions';
 import { ArchetypeSection, type ArchetypeCatalogueState } from '../options/ArchetypeSection';
+import { archetypeAvailabilityProblem } from '../../archetypeAvailability';
 import {
   archetypeSelection,
   documentsToCreate,
@@ -51,28 +55,52 @@ import {
   requestChoiceSnapshot,
 } from '../workspace/model/createRequest';
 import type { WorkspaceChoice } from '../workspace/model/workspaceChoice';
+import { activeTile } from '../workspace/model/workspaceTiles';
 import { useWorkspacePlace } from '../workspace/useWorkspacePlace';
+import type { FreshChoice } from '../../../tasks';
+import { useCreateAgents } from '../start/useCreateAgents';
+import {
+  agentCanStart,
+  restoreProviderDraft,
+  startableAgents,
+  useProviderDrafts,
+} from '../../../sessions';
+import { CreateFirstStepNotice } from './CreateFirstStepNotice';
+import { CreateAgentStepSection } from './CreateAgentStepSection';
 
 /**
  * The Create form of a project Runtime: the specification name, an optional goal and where it
- * lives (new worktree, main workspace or an existing one). Submitting only prepares the request
+ * lives (new worktree, main workspace or an existing one). The agent path (`agentPath`) is the same
+ * form with one extension: the independent Agent section after the workspace, its readiness rule, its submit
+ * label and note, and the "then run the first step with this agent" intent in the request. Submitting only prepares the request
  * (`startCreate`: retained operation id, stored request and draft) and hands over to the progress
  * page, which sends, watches and reports it. Each concern has its own owner: the options
  * (`useCreateOptions`), the place choice (`useWorkspacePlace`) and the operation (the page); this
  * component wires the first two to the form fields.
  *
- * Opening Create always shows an empty form, whatever the ledger holds: an unfinished operation is
- * reached from the operations list or its own page, never by this entry. Only the explicit "Back to
- * form" of an operation's page (`restoreDraftOf`) seeds the fields, once, from that operation's draft.
+ * The fields start from `initialDraft` when the start flow carries one (Back from the other form,
+ * "Back to form" of an operation's page); otherwise the form is empty.
  */
 export function CreateProjectForm({
   onStarted,
-  restoreDraftOf,
+  initialDraft,
+  draftEdited = false,
+  agentPath = false,
+  onBack,
+  onUseManual,
 }: {
   /** The request is stored: continue on the page of this operation. */
   onStarted: (operationId: string) => void;
-  /** The operation whose draft to restore ("Back to form"); absent for a plain entry. */
-  restoreDraftOf?: string;
+  /** The values the fields start from; absent: an empty form. */
+  initialDraft?: CreateFormDraft | undefined;
+  /** The draft holds the owner's own entries (from the other form): leaving Create asks first. */
+  draftEdited?: boolean;
+  /** Create with an agent: the Agent section, its rule, label and note, and the intent. */
+  agentPath?: boolean;
+  /** Back to the ways to start, with the draft as it is now. */
+  onBack: (draft: CreateFormDraft) => void;
+  /** The agent path's **Use Manually**: the manual form with the draft as it is now. */
+  onUseManual?: (draft: CreateFormDraft) => void;
 }) {
   const { t } = useTranslation();
   const text = useMessage();
@@ -86,11 +114,21 @@ export function CreateProjectForm({
   const { announce, region } = useAnnouncer();
   const [unprepared, setUnprepared] = useState(false);
 
-  const [draft] = useState(() => (restoreDraftOf ? storage.loadDraft(restoreDraftOf) : undefined));
+  const draft = initialDraft;
   const [title, setTitle] = useState(draft?.title ?? '');
   const [goal, setGoal] = useState(draft?.goal ?? '');
   // Back to form after the archetypes changed: the choice is kept (if it still exists) with the
   // new default ticks; after an unknown archetype the default archetype is selected.
+  // The agent the owner picked (absent: the first one that can start, derived below).
+  const [agentChoice, setAgentChoice] = useState<FreshChoice | undefined>(() =>
+    draft?.agent
+      ? {
+          providerId: draft.agent.providerId,
+          modelId: draft.agent.modelId,
+          ...(draft.agent.effort ? { effort: draft.agent.effort } : {}),
+        }
+      : undefined,
+  );
   const [archetypeChoice, setArchetypeChoice] = useState<ArchetypeChoice>(() => {
     const restored = draft?.archetype ?? initialArchetypeChoice;
 
@@ -112,7 +150,7 @@ export function CreateProjectForm({
   const archetypeState: ArchetypeCatalogueState = catalogue
     ? { status: 'ready', catalogue }
     : archetypes.isError
-      ? { status: 'error', retry: () => void archetypes.refetch() }
+      ? { status: 'error', retry: () => refreshArchetypes() }
       : { status: 'loading' };
 
   const createOptions = useCreateOptions({
@@ -144,15 +182,61 @@ export function CreateProjectForm({
   }
 
   const edited =
+    draftEdited ||
     fieldsSnapshot !== initialFields ||
     (initialChoice !== undefined && choiceSnapshot !== initialChoice);
 
-  // The draft is consumed by the first render: a reload of the form starts clean again.
-  useEffect(() => {
-    if (draft) {
-      storage.clearDraft(draft.operationId);
-    }
-  }, [draft, storage]);
+  // The agent path: the agents that can start (one read, shared with the start screen) and the one
+  // the Specification's first step runs with, by default the first that can start. When a separate
+  // worktree is selected, checkout-bound providers are marked unavailable before Create runs.
+  const tile = workspaceOptions ? activeTile(place.choice, workspaceOptions) : null;
+  const createAgents = useCreateAgents(agentPath, tile === 'new' || tile === 'existing');
+  const { agents } = createAgents;
+  const readyAgents = agents.status === 'ready' ? agents : undefined;
+  const startable = readyAgents ? startableAgents(readyAgents.catalogue) : [];
+  const defaultAgent = startable[0];
+  const agent: FreshChoice = agentChoice ?? {
+    providerId: defaultAgent?.id ?? '',
+    modelId:
+      readyAgents?.providers.find((provider) => provider.providerId === defaultAgent?.id)?.models[0]
+        ?.modelId ?? '',
+  };
+  const providerDrafts = useProviderDrafts<FreshChoice>(
+    (remembered) =>
+      readyAgents
+        ? restoreProviderDraft(
+            remembered,
+            readyAgents.catalogue.providers.find((item) => item.id === remembered.providerId),
+            undefined,
+          )
+        : remembered,
+    draft?.providerDrafts,
+  );
+  const chosenProvider = readyAgents?.providers.find(
+    (item) => item.providerId === agent.providerId,
+  );
+  const chosenModel = chosenProvider?.models.find((item) => item.modelId === agent.modelId);
+  const firstStep = archetype?.firstStep;
+  // The project's limit of agents at once, checked as Run with agent checks it: explained in the
+  // Agent section before submit instead of a Create whose agent then does not start.
+  const admissionApi = projectCreationApi.agentAdmission;
+  const admission = useQuery({
+    queryKey: projectCreationKeys.agentAdmission,
+    queryFn: ({ signal }) => admissionApi!(signal),
+    enabled: agentPath && admissionApi !== undefined,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const agentBlocker = admission.data?.blocker;
+  const admissionState =
+    !agentPath || admissionApi === undefined || admission.isError
+      ? ('ready' as const)
+      : admission.isPending
+        ? ('loading' as const)
+        : agentBlocker
+          ? ('blocked' as const)
+          : ('ready' as const);
 
   // Only unsaved edits ask before leaving; an operation outlives this screen (it has its page).
   const leaveGuard = useCreateLeaveGuard({
@@ -162,6 +246,8 @@ export function CreateProjectForm({
   });
 
   const locked = createOptions.forbidden;
+  const unavailableArchetypes = archetypeAvailabilityProblem(catalogue);
+  const unavailableArchetypesId = useId();
   const { prerequisite, problemField, canSubmit } = projectCreateReadiness({
     title,
     goal,
@@ -169,15 +255,63 @@ export function CreateProjectForm({
     choice: place.choice,
     forbidden: createOptions.forbidden,
     archetypesLoading: archetypes.isPending,
-    archetypesFailed: archetypes.isError && !catalogue,
+    archetypesFailed: archetypes.isError,
     archetype,
-    noArchetypes: catalogue?.archetypes.length === 0,
+    archetypeUnavailable: unavailableArchetypes,
+    ...(agentPath
+      ? {
+          agent: {
+            firstStep,
+            agents: agents.status,
+            anyAvailable: startable.length > 0,
+            chosenAvailable: readyAgents
+              ? agentCanStart(readyAgents.catalogue, agent.providerId)
+              : false,
+            modelValid: Boolean(
+              chosenProvider &&
+              (chosenModel ?? (chosenProvider.models.length === 0 && !agent.modelId)),
+            ),
+            effortValid:
+              agent.effort === undefined || Boolean(chosenModel?.efforts?.includes(agent.effort)),
+            admission: admissionState,
+          },
+        }
+      : {}),
   });
 
   // Back from a name the Engine refused (invalid or too long path): the name says so until edited.
   const [nameRefused, setNameRefused] = useState(draft?.failure?.kind === 'name-invalid');
   const nameRef = useRef<HTMLInputElement>(null);
   const archetypeRef = useRef<HTMLDivElement>(null);
+  const providersRef = useRef<HTMLDivElement>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement>(null);
+  const effortTriggerRef = useRef<HTMLButtonElement>(null);
+  const catalogueRefreshFocus = useRef<HTMLElement | null>(null);
+
+  function refreshArchetypes() {
+    const active = document.activeElement;
+    catalogueRefreshFocus.current =
+      active instanceof HTMLElement && archetypeRef.current?.contains(active) ? active : null;
+    void archetypes.refetch();
+  }
+
+  useEffect(() => {
+    if (archetypes.isFetching) {
+      return;
+    }
+
+    const origin = catalogueRefreshFocus.current;
+    catalogueRefreshFocus.current = null;
+    if (
+      origin &&
+      !archetypes.isError &&
+      catalogue?.archetypes.length &&
+      (document.activeElement === origin ||
+        (!origin.isConnected && document.activeElement === document.body))
+    ) {
+      firstChoiceControl(archetypeRef.current)?.focus();
+    }
+  }, [archetypes.isFetching, archetypes.isError, catalogue]);
   const reason = prerequisite ? text(prerequisite) : undefined;
   const { tried, guide } = useCreateGuide({
     problemField,
@@ -188,12 +322,17 @@ export function CreateProjectForm({
         revealControl(nameRef.current);
       } else if (field === 'archetype') {
         revealControl(firstChoiceControl(archetypeRef.current));
-      } else if (
-        field !== 'provider' &&
-        field !== 'model' &&
-        field !== 'effort' &&
-        field !== 'mode'
-      ) {
+      } else if (field === 'provider') {
+        revealControl(firstChoiceControl(providersRef.current));
+      } else if (field === 'model') {
+        revealControl(modelTriggerRef.current ?? firstChoiceControl(providersRef.current));
+      } else if (field === 'effort') {
+        const effort = effortTriggerRef.current;
+        revealControl(
+          (effort && !effort.disabled ? effort : modelTriggerRef.current) ??
+            firstChoiceControl(providersRef.current),
+        );
+      } else {
         place.handleRef.current?.focusProblem(field);
       }
     },
@@ -219,6 +358,38 @@ export function CreateProjectForm({
       dismissFailure: () => undefined,
       fallbackFocus: () => submitRef.current?.focus(),
     });
+
+  /** The draft as it is now: what Back and Use Manually carry to the next screen. */
+  const currentDraft = (): CreateFormDraft => ({
+    title,
+    goal,
+    choice: place.choice,
+    archetype: archetypeChoice,
+    ...(agentPath || agentChoice || draft?.agent ? { agent } : {}),
+    providerDrafts: providerDrafts.drafts,
+  });
+
+  /** The agent as the progress page names it: the agent and model the form showed, and the step. */
+  const agentDraft = (): CreateDraftAgent => {
+    const provider = readyAgents?.providers.find(
+      (candidate) => candidate.providerId === agent.providerId,
+    );
+    const model = provider?.models.find((candidate) => candidate.modelId === agent.modelId);
+    // The shared formatter, with the effort the picker shows ("Claude Code · Opus 5.5 · high").
+    const label = agentDisplayName({
+      provider: agent.providerId,
+      providerTitle: provider?.title,
+      model: agent.modelId || undefined,
+      modelTitle: model?.title,
+      effort: agent.effort,
+    });
+
+    return {
+      ...agent,
+      ...(label ? { label } : {}),
+      ...(firstStep ? { firstStepTitle: firstStep.title } : {}),
+    };
+  };
 
   /** What the form says this Create does, so the progress page can state it without guessing. */
   const factsOf = (choice: WorkspaceChoice) => {
@@ -246,8 +417,19 @@ export function CreateProjectForm({
         archetypeTitle: archetype.title,
         documentFiles: documentsToCreate(archetype, archetypeChoice),
         ...factsOf(place.choice),
+        ...(agentPath ? { agent: agentDraft() } : {}),
       },
       selection: archetypeSelection(catalogue, archetype, archetypeChoice),
+      ...(agentPath
+        ? {
+            firstStep: {
+              run: 'agent' as const,
+              provider: agent.providerId,
+              ...(agent.modelId ? { model: agent.modelId } : {}),
+              ...(agent.effort ? { effort: agent.effort } : {}),
+            },
+          }
+        : {}),
       slug,
       buildTarget: () =>
         workspaceOptions ? buildCreateTarget(place.choice, workspaceOptions, title) : undefined,
@@ -273,8 +455,10 @@ export function CreateProjectForm({
           if (!canSubmit) {
             // Blocked by the form's values (a click, Enter or Space on Create, Enter in a field):
             // nothing is prepared or sent; lead to the first faulty field instead.
-            if (!locked) {
+            if (!locked && !unavailableArchetypes) {
               guide();
+            } else if (reason) {
+              announce(reason);
             }
 
             return;
@@ -286,24 +470,26 @@ export function CreateProjectForm({
       footer={
         <CreateFooter
           submitRef={submitRef}
-          prerequisite={reason}
-          note={t('create.project.footNote')}
-          submitLabel={t('create.submit.create')}
+          prerequisite={unavailableArchetypes ? undefined : reason}
+          blockedDescriptionId={unavailableArchetypes ? unavailableArchetypesId : undefined}
+          note=""
+          submitLabel={agentPath ? t('create.agentStep.submit') : t('create.submit.create')}
           submitDisabled={locked}
           submitBlocked={!canSubmit}
           onGuide={problemField && !locked ? guide : undefined}
+          {...(problemField === 'name' ? { guideLabel: t('create.guide.enterName') } : {})}
         />
       }
     >
-      <div className={cn('grid gap-8', createFormWidth)}>
+      <div className={cn('grid gap-6', createFormWidth)}>
         <CreateFormHeader
           headingRef={headingRef}
-          lead={<FlowParentBack view="new-specification" />}
+          lead={
+            <FlowBack label={t('create.start.backToStart')} onBack={() => onBack(currentDraft())} />
+          }
           heading={t('create.heading.specification')}
-          subheading={t('create.subheading.withArchetype')}
         />
-        <Separator />
-        {/* What is created (left), then where (right): DOM order is the reading and Tab order. */}
+        {/* Reading and Tab order follow the independent sections. */}
         <div className={createFormColumns}>
           <div className={createFormColumn}>
             <div className="grid gap-4">
@@ -317,7 +503,12 @@ export function CreateProjectForm({
                   onChange={(event) => {
                     setUnprepared(false);
                     setNameRefused(false);
-                    nameEdited.current = true;
+                    // Only a name once typed is a name left empty: a keyboard's empty input
+                    // events (composition, autocorrect) on a fresh field are not.
+                    if (event.target.value.trim()) {
+                      nameEdited.current = true;
+                    }
+
                     setTitle(event.target.value);
                   }}
                   onBlur={() => setNameLeft(nameEdited.current)}
@@ -332,30 +523,64 @@ export function CreateProjectForm({
               <Field className={createControlWidth}>
                 <Field.Label>{t('create.project.goalLabel')}</Field.Label>
                 <TextArea
+                  minRows={3}
+                  maxRows={10}
+                  autoGrow
                   value={goal}
                   maxLength={createGoalMaxLength}
                   disabled={locked}
                   onChange={(event) => setGoal(event.target.value)}
                   placeholder={t('create.project.goalPlaceholder')}
                 />
-                <Field.Description>{t('create.project.goalHelp')}</Field.Description>
+                <Field.Description>
+                  {agentPath ? t('create.agentStep.goalHelp') : t('create.project.goalHelp')}
+                </Field.Description>
               </Field>
             </div>
             <Separator />
             <div ref={archetypeRef} className="min-w-0">
               <ArchetypeSection
+                firstStepNotice={
+                  agentPath && archetype ? (
+                    <CreateFirstStepNotice
+                      firstStep={firstStep}
+                      onUseManual={() => onUseManual?.(currentDraft())}
+                    />
+                  ) : undefined
+                }
                 state={archetypeState}
+                unavailableReasonId={unavailableArchetypesId}
                 choice={archetypeChoice}
                 locked={locked}
                 onChange={setArchetypeChoice}
+                onRefresh={refreshArchetypes}
+                refreshing={archetypes.isFetching}
                 error={
-                  tried && catalogue && !archetype ? t('create.prerequisite.archetype') : undefined
+                  tried && catalogue && catalogue.archetypes.length > 0 && !archetype
+                    ? t('create.prerequisite.archetype')
+                    : undefined
                 }
               />
+              {archetypes.isError && catalogue && (
+                <Alert
+                  tone="attention"
+                  role="alert"
+                  title={t('create.archetype.refreshFailed')}
+                  className="mt-3 max-w-content-narrow"
+                >
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={archetypes.isFetching}
+                    onClick={refreshArchetypes}
+                  >
+                    {t('common.retry')}
+                  </Button>
+                </Alert>
+              )}
             </div>
           </div>
-          {/* Between the stacked columns only: side by side, the gap separates them. */}
-          <Separator className="@min-[62rem]:hidden" />
+          <Separator />
           <div className={createFormColumn}>
             <CreateWorkspaceSection
               headingId={gitHeadingId}
@@ -367,6 +592,26 @@ export function CreateProjectForm({
               onAnnounce={announce}
               showRequired={tried}
             />
+            {agentPath && (
+              <>
+                <Separator />
+                <CreateAgentStepSection
+                  firstStep={firstStep}
+                  agents={agents}
+                  refreshing={createAgents.refreshing}
+                  onRefresh={createAgents.refresh}
+                  choice={agent}
+                  onChoice={(next) => setAgentChoice(providerDrafts.select(agent, next))}
+                  providersRef={providersRef}
+                  modelTriggerRef={modelTriggerRef}
+                  effortTriggerRef={effortTriggerRef}
+                  blocker={agentBlocker}
+                  blockerCheckFailed={admission.isError}
+                  checkingBlocker={admission.isFetching}
+                  onCheckBlocker={() => void admission.refetch()}
+                />
+              </>
+            )}
           </div>
         </div>
         {unprepared && (

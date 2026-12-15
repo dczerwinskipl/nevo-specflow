@@ -22,6 +22,7 @@ import {
   inspectPendingDisposal,
   readWorkspaceSpecification,
   closeSpecification,
+  type GitClosePlan,
 } from '../src/testing';
 import { createGitTestProject, git, commitStaged } from './support/git-project';
 
@@ -118,6 +119,7 @@ describe('E2.I02 workspace-owned integration destination', () => {
       )?.instanceId,
       branch: 'feature/x',
     });
+    expect(record.startedFrom).toBe('feature/x');
     const options = await inspectCreateOptions(engine);
     expect(
       options.workspaces.find((item) => item.workspaceId === created.workspaceId),
@@ -185,11 +187,11 @@ describe('E2.I02 workspace-owned integration destination', () => {
     expect(git(feature.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceCommit);
     expect(git(feature.workspaceRoot, 'rev-parse', 'HEAD')).not.toBe(originalFeatureHead);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(developHead);
-    expect((await readWorkspaceSpecification(feature.workspaceRoot, child.specId)).status).toBe(
-      'draft',
+    expect((await readWorkspaceSpecification(feature.workspaceRoot, child.specId)).location).toBe(
+      'active',
     );
-    expect((await readWorkspaceSpecification(feature.workspaceRoot, sibling.specId)).status).toBe(
-      'draft',
+    expect((await readWorkspaceSpecification(feature.workspaceRoot, sibling.specId)).location).toBe(
+      'active',
     );
     const registry = await engine.readRegistry();
     for (const id of [child.specId, sibling.specId]) {
@@ -412,7 +414,9 @@ describe('E2.I02 workspace-owned integration destination', () => {
     expect((await engine.readRegistry()).revision).toBe(finalRevision);
     expect(git(feature.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceHead);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
-    expect(git(root, 'rev-parse', 'refs/heads/' + settled.plan.source.branch)).toBe(sourceHead);
+    expect(
+      git(root, 'rev-parse', 'refs/heads/' + (settled.plan as GitClosePlan).source.branch),
+    ).toBe(sourceHead);
     await expect(lstat(child.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
   }, 180000);
 
@@ -507,7 +511,6 @@ describe('E2.I02 workspace-owned integration destination', () => {
     ).toBe('');
     const archived = await readWorkspaceSpecification(feature.workspaceRoot, child.specId);
     expect(archived.location).toBe('archive');
-    expect(archived.status).toBe('archived');
     expect(git(feature.workspaceRoot, 'ls-files', '--', 'specs/active/' + child.slug)).toBe('');
     expect(
       git(

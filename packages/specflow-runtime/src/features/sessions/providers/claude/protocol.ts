@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import { PROVIDER_LIMIT_REASON, type ProviderLimit } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import { claudeReadTools } from './modes';
 import { nativeDecimal } from '../decimal';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
+import { claudeToolError, claudeToolFailureReason, claudeToolSubject, firstLine } from './subjects';
 
 /** Claude Code's own tool names. Glob finds files by pattern and Grep searches file contents. */
 export const claudeToolOperations: NativeToolOperations = {
@@ -16,10 +18,58 @@ export const claudeToolOperations: NativeToolOperations = {
 };
 
 type ObjectValue = Record<string, unknown>;
+/** A native value safe to name in a reason: a short identifier, never free native prose. */
+export const shown = (value: unknown) =>
+  typeof value === 'string' && /^[A-Za-z0-9_.:@/-]{1,64}$/.test(value) ? value : 'an unknown value';
+
+/** The frame a line carried, by its identifiers only: `type` or `type/subtype`. */
+export function claudeFrameName(frame: Record<string, unknown>): string {
+  return shown(frame.type) + (frame.subtype === undefined ? '' : '/' + shown(frame.subtype));
+}
+
+/**
+ * The opaque identity of a Claude plan window (`five_hour`, `seven_day`), shared by the native
+ * `rate_limit_event` and the read-only usage read so both update the same account window.
+ */
+export function claudeLimitWindowId(windowType: 'five_hour' | 'seven_day'): string {
+  return createHash('sha256')
+    .update('claude:' + windowType)
+    .digest('hex');
+}
+
+/**
+ * The limit a `rejected` `rate_limit_event` names, provider-neutral: Claude's plan windows
+ * (`five_hour`, `seven_day…`) are usage limits, `overage` a spending budget, any other type a limit
+ * Claude did not classify. `resetsAt` (Unix seconds) only when it is a valid time.
+ */
+export function claudeRejectedLimit(info: ObjectValue): ProviderLimit {
+  const type = typeof info.rateLimitType === 'string' ? info.rateLimitType : '';
+  const kind =
+    type === 'five_hour' || type.startsWith('seven_day')
+      ? 'usage'
+      : type === 'overage'
+        ? 'budget'
+        : 'unspecified';
+  const resetsAt = info.resetsAt;
+
+  return typeof resetsAt === 'number' &&
+    Number.isSafeInteger(resetsAt) &&
+    resetsAt >= 0 &&
+    resetsAt <= 253402300799
+    ? { kind, resetsAt: new Date(resetsAt * 1000).toISOString() }
+    : { kind };
+}
+
 export class ClaudeProtocolError extends Error {
-  constructor() {
+  /**
+   * What was refused, as a sentence naming only identifiers (frame type, subtype, field, tool),
+   * never native prose. Absent: the operation names the frame it was reading instead.
+   */
+  readonly detail: string | undefined;
+  constructor(detail?: string) {
     super('Claude output violates the supported protocol.');
     this.name = 'ClaudeProtocolError';
+    this.detail = detail;
   }
 }
 export function object(value: unknown): ObjectValue {
@@ -69,6 +119,91 @@ function blocks(message: unknown): ObjectValue[] {
   return content.map(object);
 }
 
+/** The frame types SpecFlow reads (it acts on them, or validates and ignores them). */
+const KNOWN_FRAME_TYPES: ReadonlySet<string> = new Set([
+  'system',
+  'assistant',
+  'user',
+  'result',
+  'rate_limit_event',
+  'tool_progress',
+  'control_request',
+  'control_response',
+  'control_cancel_request',
+]);
+/** Claude started work that outlives the Turn's own calls: refused, never ignored. */
+const BACKGROUND_TASK_SUBTYPES = ['task_started', 'task_progress', 'task_notification'] as const;
+/** The `system` subtypes SpecFlow reads. */
+const KNOWN_SYSTEM_SUBTYPES: ReadonlySet<string> = new Set([
+  'init',
+  'status',
+  'compact_boundary',
+  'api_retry',
+  'session_state_changed',
+  // Claude's own one-line summary of the finished Turn (2.1.312); it carries no effect.
+  'post_turn_summary',
+  'permission_denied',
+  'task_summary',
+  'permission_check_status',
+  'thinking_tokens',
+  // Background work SpecFlow does not support (it turns background tasks off): known and refused.
+  ...BACKGROUND_TASK_SUBTYPES,
+]);
+/**
+ * Frames known to carry nothing SpecFlow acts on (Claude's own bookkeeping), ignored without a
+ * warning: `command_lifecycle` (seen 2026-12-01 with Claude 2.1.312, before `system/init`).
+ */
+const HARMLESS_FRAME_TYPES: ReadonlySet<string> = new Set(['command_lifecycle']);
+/**
+ * `system` subtypes known to carry nothing SpecFlow acts on (Claude's own VCS/publishing
+ * bookkeeping), ignored without a warning: `vcs_state_changed` and `code_change_published`
+ * (seen 2026-12-09 with Claude 2.1.337 during Git operations).
+ */
+const HARMLESS_SYSTEM_SUBTYPES: ReadonlySet<string> = new Set([
+  'vcs_state_changed',
+  'code_change_published',
+]);
+
+/**
+ * What SpecFlow does with a frame it does not act on (ADR 0026, owner 2026-12-01): a frame type or
+ * `system` subtype it does not know never ends the Turn. It is ignored, never interpreted, so it
+ * cannot cause an effect; the Turn says once per kind that it was ignored and the Runtime logs it.
+ * `harmless`: a known frame of Claude's own bookkeeping, ignored silently. Undefined: a frame
+ * SpecFlow reads, validated strictly as before (a malformed one still ends the Turn).
+ */
+export function ignoredClaudeFrame(
+  frame: Record<string, unknown>,
+): { readonly kind: string; readonly harmless: boolean } | undefined {
+  if (typeof frame.type !== 'string') {
+    return undefined;
+  }
+
+  if (HARMLESS_FRAME_TYPES.has(frame.type)) {
+    return { kind: frame.type, harmless: true };
+  }
+
+  if (!KNOWN_FRAME_TYPES.has(frame.type)) {
+    return { kind: boundedKind(frame.type), harmless: false };
+  }
+
+  if (frame.type === 'system' && HARMLESS_SYSTEM_SUBTYPES.has(String(frame.subtype))) {
+    return { kind: `system/${String(frame.subtype)}`, harmless: true };
+  }
+
+  if (frame.type === 'system' && !KNOWN_SYSTEM_SUBTYPES.has(String(frame.subtype))) {
+    return {
+      kind: `system/${typeof frame.subtype === 'string' ? boundedKind(frame.subtype) : 'without a subtype'}`,
+      harmless: false,
+    };
+  }
+
+  return undefined;
+}
+
+/** A frame type or subtype as it is shown: only a short identifier, never content. */
+const boundedKind = (value: string): string =>
+  /^[A-Za-z0-9_.:-]{1,64}$/u.test(value) ? value : 'an unreadable name';
+
 /** Full-message stream-json mode: partial stream events are deliberately not requested.
  * Only a structured result establishes success. A bounded pending text message avoids
  * publishing the final assistant response twice (assistant + result).
@@ -78,21 +213,51 @@ export function createClaudeProtocol(
   expectedSessionId: string,
   allowedTools: readonly string[] = claudeReadTools,
   freshContext = false,
+  /** The Turn's workspace: subjects and reasons name paths relative to it. */
+  workspace?: string,
+  /** The Runtime log: a frame SpecFlow does not know was ignored (once per kind and Turn). */
+  onIgnored?: (kind: string) => void,
 ) {
   identifier(expectedSessionId);
+  /** The kinds of unknown frames this Turn ignored (each said once). */
+  const ignored = new Set<string>();
   const seen = new Map<string, string>();
   const tools = new Map<string, { parent: string; key: string; name: string }>();
   const groups = new Map<string, { remaining: number; failed: boolean }>();
   let correlated = false;
   let terminal = false;
+  /**
+   * How many results this Turn reopened after (`reopen`): an owner message Claude took after its
+   * result runs on in the same process, as one more result of the same Turn.
+   */
+  let round = 0;
+  /**
+   * This Turn's usage so far: every result of a reopened Turn reports only its own part. A
+   * counter one result omitted is unknown for the Turn (missing is not zero): it is dropped.
+   */
+  const turnUsage: Extract<DriverFact, { kind: 'usage' }>['counters'] = {};
+  /** Results of this Turn so far, with or without usage. */
+  let usageResults = 0;
+  const suffix = () => (round === 0 ? '' : ':' + String(round + 1));
   let busy = false;
   let ordinal = 0;
   let limitOrdinal = 0;
+  /**
+   * The limit Claude reported this Turn's requests refused (`rate_limit_event` with status
+   * `rejected`): its kind and, when Claude said it, when it resets. Read only to explain a result
+   * that failed for a limit; never written to the account's limits.
+   */
+  let rejectedLimit: ProviderLimit | undefined;
+  /** Claude's assistant frame reported the structured error `rate_limit` in this Turn. */
+  let rateLimitError = false;
+  /** Claude's assistant frame reported the structured error `authentication_failed`. */
+  let authenticationError = false;
   let pending: { key: string; text: string; messageId: string } | undefined;
   async function text(
     key: string,
     channel: Extract<DriverFact, { kind: 'text' }>['channel'],
     value: string,
+    notice?: Extract<DriverFact, { kind: 'text' }>['notice'],
   ) {
     const bytes = Buffer.from(value);
     for (let start = 0; start < bytes.length;) {
@@ -101,7 +266,13 @@ export function createClaudeProtocol(
         end--;
       }
 
-      await emit({ kind: 'text', key, channel, text: bytes.subarray(start, end).toString('utf8') });
+      await emit({
+        kind: 'text',
+        key,
+        channel,
+        text: bytes.subarray(start, end).toString('utf8'),
+        ...(notice ? { notice } : {}),
+      });
       start = end;
     }
   }
@@ -111,11 +282,12 @@ export function createClaudeProtocol(
       return;
     }
 
+    // Named by its own first line, so the Work history heads its phase with what the agent said.
     await emit({
       kind: 'work-open',
       key: pending.key,
       workKind: 'commentary',
-      title: 'Claude commentary',
+      title: firstLine(pending.text, 200) ?? 'Commentary',
     });
     await text(pending.key, 'commentary', pending.text);
     await emit({ kind: 'work-update', key: pending.key, state: 'completed' });
@@ -150,13 +322,54 @@ export function createClaudeProtocol(
         return;
       }
 
-      if (
-        !['init', 'status', 'compact_boundary', 'api_retry', 'session_state_changed'].includes(
-          string(frame.subtype),
-        )
-      ) {
-        throw new ClaudeProtocolError();
+      if (frame.subtype === 'task_summary') {
+        // Claude's own one-line summary of what the running Turn does (2.1.312; null once it ends).
+        // Progress only, it carries no effect.
+        if (
+          frame.detail !== null &&
+          (typeof frame.detail !== 'string' || Buffer.byteLength(frame.detail) > 4096)
+        ) {
+          throw new ClaudeProtocolError(
+            'Its task_summary frame has a detail that is not a short text.',
+          );
+        }
+
+        return;
       }
+
+      if (frame.subtype === 'permission_check_status') {
+        // Claude's own permission check of one open call of this Turn took longer than 4 s
+        // (2.1.312, auto mode's classifier): progress only. Its decision follows as that call's
+        // result, or as a permission request to the host. A subagent's call is never one of ours.
+        if (
+          frame.agent_id !== undefined ||
+          !['checking', 'done'].includes(String(frame.status)) ||
+          !tools.has(identifier(frame.tool_use_id))
+        ) {
+          throw new ClaudeProtocolError(
+            'Its permission_check_status frame is not for an open tool call of this Turn.',
+          );
+        }
+
+        return;
+      }
+
+      if ((BACKGROUND_TASK_SUBTYPES as readonly string[]).includes(string(frame.subtype))) {
+        throw new ClaudeProtocolError(
+          `It started background work (${shown(frame.subtype)}), which SpecFlow does not support.`,
+        );
+      }
+
+      if (frame.subtype === 'compact_boundary') {
+        // Claude compacted the conversation (automatically or by /compact): the brief sections
+        // SpecFlow delivered are no longer in it verbatim, so the next Turn gets the full brief.
+        await emit({ kind: 'context-compacted' });
+
+        return;
+      }
+
+      // The other known subtypes (init, status, api_retry, session_state_changed,
+      // post_turn_summary) carry nothing more to publish; an unknown one never reaches here.
 
       return;
     }
@@ -170,6 +383,10 @@ export function createClaudeProtocol(
       }
 
       const info = object(frame.rate_limit_info);
+      if (info.status === 'rejected') {
+        rejectedLimit = claudeRejectedLimit(info);
+      }
+
       const windowSeconds =
         info.rateLimitType === 'five_hour'
           ? 18000
@@ -221,9 +438,7 @@ export function createClaudeProtocol(
         value: {
           windows: [
             {
-              windowId: createHash('sha256')
-                .update('claude:' + String(info.rateLimitType))
-                .digest('hex'),
+              windowId: claudeLimitWindowId(windowSeconds === 18000 ? 'five_hour' : 'seven_day'),
               scope: 'account',
               unit: 'percent',
               used,
@@ -241,6 +456,13 @@ export function createClaudeProtocol(
       // SDK error assistant prose can include private diagnostics. A structured result
       // below owns its public failure classification, never the arbitrary error text.
       if (frame.error !== undefined) {
+        // Only the structured error kind is read, never the text.
+        if (frame.error === 'rate_limit') {
+          rateLimitError = true;
+        } else if (frame.error === 'authentication_failed') {
+          authenticationError = true;
+        }
+
         return;
       }
 
@@ -248,7 +470,9 @@ export function createClaudeProtocol(
       const messageId = identifier(message.id);
       const id = identifier(frame.uuid);
       if (frame.parent_tool_use_id !== undefined && frame.parent_tool_use_id !== null) {
-        throw new ClaudeProtocolError();
+        throw new ClaudeProtocolError(
+          'It sent a subagent message, which this profile does not allow.',
+        );
       }
 
       if (pending && pending.messageId !== messageId) {
@@ -269,7 +493,9 @@ export function createClaudeProtocol(
         } else if (block.type === 'thinking') {
           reasoning += string(block.thinking);
         } else if (block.type !== 'tool_use' && block.type !== 'redacted_thinking') {
-          throw new ClaudeProtocolError();
+          throw new ClaudeProtocolError(
+            `Its assistant message has a content block of type ${shown(block.type)}, which SpecFlow does not know.`,
+          );
         }
       }
 
@@ -301,13 +527,21 @@ export function createClaudeProtocol(
         }
 
         groups.set(parent, { remaining: toolBlocks.length, failed: false });
-        await emit({ kind: 'work-open', key: parent, workKind: 'tool', title: 'Claude tools' });
+        // Named by its first tool (its subject follows from that ToolAction).
+        await emit({
+          kind: 'work-open',
+          key: parent,
+          workKind: 'tool',
+          title: identifier(toolBlocks[0]!.name),
+        });
         for (const block of toolBlocks) {
           const toolId = identifier(block.id);
           const key = 'tool:' + toolId;
           const name = identifier(block.name);
           if (!allowedTools.includes(name)) {
-            throw new ClaudeProtocolError();
+            throw new ClaudeProtocolError(
+              `It called the tool ${name}, which this Turn does not allow.`,
+            );
           }
 
           const input = object(block.input);
@@ -315,20 +549,24 @@ export function createClaudeProtocol(
             name === 'Bash' &&
             (input.run_in_background === true || input.dangerouslyDisableSandbox === true)
           ) {
-            throw new ClaudeProtocolError();
+            throw new ClaudeProtocolError(
+              'It ran a Bash command in the background or outside the sandbox, which this profile does not allow.',
+            );
           }
 
           if (tools.has(toolId)) {
-            throw new ClaudeProtocolError();
+            throw new ClaudeProtocolError('It opened the same tool call twice.');
           }
 
           tools.set(toolId, { parent, key, name });
+          const subject = claudeToolSubject(name, input, workspace);
           await emit({
             kind: 'action-open',
             key,
             parentKey: parent,
             title: name,
             operation: nativeToolOperation(claudeToolOperations, name),
+            ...(subject ? { subject } : {}),
           });
           await text(key, 'tool-input', JSON.stringify(input));
         }
@@ -346,7 +584,7 @@ export function createClaudeProtocol(
         const toolId = identifier(block.tool_use_id);
         const tool = tools.get(toolId);
         if (!tool) {
-          throw new ClaudeProtocolError();
+          throw new ClaudeProtocolError('It sent a tool result for a call that is not open.');
         }
 
         if (block.is_error !== undefined && typeof block.is_error !== 'boolean') {
@@ -360,6 +598,17 @@ export function createClaudeProtocol(
           kind: 'action-update',
           key: tool.key,
           state: block.is_error ? 'failed' : 'completed',
+          ...(block.is_error
+            ? {
+                error: {
+                  code: 'TOOL_FAILED',
+                  message: claudeToolError(output, workspace),
+                  ...(claudeToolFailureReason(output)
+                    ? { reason: claudeToolFailureReason(output)! }
+                    : {}),
+                },
+              }
+            : {}),
         });
         tools.delete(toolId);
         const group = groups.get(tool.parent)!;
@@ -378,7 +627,10 @@ export function createClaudeProtocol(
     }
 
     if (frame.type !== 'result') {
-      throw new ClaudeProtocolError();
+      // A known type that is not the Turn's to publish here (a control frame the operation owns).
+      throw new ClaudeProtocolError(
+        `It sent a ${shown(frame.type)} frame where SpecFlow does not take one.`,
+      );
     }
 
     if (
@@ -390,7 +642,9 @@ export function createClaudeProtocol(
         'error_max_structured_output_retries',
       ].includes(string(frame.subtype))
     ) {
-      throw new ClaudeProtocolError();
+      throw new ClaudeProtocolError(
+        `It sent a result of subtype ${shown(frame.subtype)}, which SpecFlow does not know.`,
+      );
     }
 
     if (typeof frame.is_error !== 'boolean') {
@@ -410,12 +664,14 @@ export function createClaudeProtocol(
       frame.deferred_tool_use != null ||
       (frame.origin != null && object(frame.origin).kind !== 'human')
     ) {
-      throw new ClaudeProtocolError();
+      throw new ClaudeProtocolError(
+        `Its result ends with terminal reason ${shown(terminalReason ?? 'none')} and stop reason ${shown(frame.stop_reason ?? 'none')}, or with deferred or non-owner work, which SpecFlow does not support.`,
+      );
     }
 
     const success = frame.subtype === 'success' && frame.is_error === false && !interrupted;
     if (success && (!correlated || tools.size)) {
-      throw new ClaudeProtocolError();
+      throw new ClaudeProtocolError('It reported success while tool calls were still open.');
     }
 
     if (!success) {
@@ -423,35 +679,60 @@ export function createClaudeProtocol(
     } else {
       const answer = frame.result === undefined ? pending?.text : string(frame.result);
       if (answer) {
-        await text('answer', 'answer', answer);
+        await text('answer' + suffix(), 'answer', answer);
       }
 
       pending = undefined;
     }
 
     // Result usage is invocation-total. Assistant and partial-event usage are intentionally
-    // excluded: adding those samples would count the same tokens twice.
-    if (frame.usage !== undefined) {
-      const native = object(frame.usage);
-      const counters: Extract<DriverFact, { kind: 'usage' }>['counters'] = {};
-      for (const [key, target] of [
-        ['input_tokens', 'inputTokens'],
-        ['output_tokens', 'outputTokens'],
-        ['cache_read_input_tokens', 'cachedTokens'],
-        ['cache_creation_input_tokens', 'cacheWriteTokens'],
-      ] as const) {
-        const value = native[key];
-        if (value !== undefined) {
-          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    // excluded: adding those samples would count the same tokens twice. `modelUsage` must not
+    // be used either: it is cumulative across `--resume` and includes subagent models, while
+    // `usage` restarts with every invocation. Counters keep Claude's meaning (input excludes
+    // cache reads and writes); `providers/usage.ts` owns that and the normalized total.
+    const native = frame.usage === undefined ? undefined : object(frame.usage);
+    const reported = new Set<keyof typeof turnUsage>();
+    for (const [key, target] of [
+      ['input_tokens', 'inputTokens'],
+      ['output_tokens', 'outputTokens'],
+      ['cache_read_input_tokens', 'cachedTokens'],
+      ['cache_creation_input_tokens', 'cacheWriteTokens'],
+    ] as const) {
+      const value = native?.[key];
+      if (value !== undefined) {
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+          throw new ClaudeProtocolError();
+        }
+
+        reported.add(target);
+        if (usageResults === 0 || turnUsage[target] !== undefined) {
+          turnUsage[target] = (turnUsage[target] ?? 0) + value;
+          if (!Number.isSafeInteger(turnUsage[target])) {
             throw new ClaudeProtocolError();
           }
-
-          counters[target] = value;
         }
       }
-
-      await emit({ kind: 'usage', sampleId: 'claude-result', basis: 'turn-total', counters });
     }
+
+    for (const key of Object.keys(turnUsage) as (keyof typeof turnUsage)[]) {
+      if (!reported.has(key)) {
+        delete turnUsage[key];
+      }
+    }
+
+    // A later result of the same Turn (`reopen`) reports its own part: added to the earlier
+    // ones and published as the Turn's total, which supersedes the earlier total. A later
+    // result without usage still supersedes it, leaving only what every result reported.
+    if (native !== undefined || usageResults > 0) {
+      await emit({
+        kind: 'usage',
+        sampleId: 'claude-result' + suffix(),
+        basis: 'turn-total',
+        counters: { ...turnUsage },
+      });
+    }
+
+    usageResults++;
 
     if (frame.total_cost_usd !== undefined) {
       // Native result cost restores earlier spend on resume. It is an API cost
@@ -473,7 +754,7 @@ export function createClaudeProtocol(
           basis: 'provider-reported' as const,
           meaning: 'api-equivalent' as const,
         };
-        if (freshContext) {
+        if (freshContext && round === 0) {
           await emit({
             kind: 'measurement',
             sampleId: 'claude-cost-baseline',
@@ -486,7 +767,7 @@ export function createClaudeProtocol(
 
         await emit({
           kind: 'measurement',
-          sampleId: 'claude-result-cost',
+          sampleId: 'claude-result-cost' + suffix(),
           metric: 'cost',
           basis: 'session-cumulative',
           value,
@@ -506,17 +787,28 @@ export function createClaudeProtocol(
           : {
               kind: 'outcome',
               outcome: 'failed',
-              error: {
-                code: frame.api_error_status === 401 ? 'PROVIDER_AUTH_REQUIRED' : 'PROVIDER_FAILED',
-                message:
-                  frame.api_error_status === 429
-                    ? 'Claude quota or rate limit prevented the operation.'
-                    : frame.api_error_status === 401
-                      ? 'Claude authentication is required.'
-                      : 'Claude reported an unsuccessful result.',
-              },
+              error:
+                frame.api_error_status === 401 || authenticationError
+                  ? {
+                      code: 'PROVIDER_AUTH_REQUIRED',
+                      message: 'Claude authentication is required.',
+                    }
+                  : frame.api_error_status === 429 || rateLimitError
+                    ? {
+                        code: 'PROVIDER_FAILED',
+                        message: 'Claude quota or rate limit prevented the operation.',
+                        reason: PROVIDER_LIMIT_REASON,
+                        limit: rejectedLimit ?? { kind: 'unspecified' },
+                      }
+                    : {
+                        code: 'PROVIDER_FAILED',
+                        message: 'Claude reported an unsuccessful result.',
+                      },
             },
     );
+    rejectedLimit = undefined;
+    rateLimitError = false;
+    authenticationError = false;
     tools.clear();
     groups.clear();
     seen.clear();
@@ -526,6 +818,38 @@ export function createClaudeProtocol(
   return {
     get terminal() {
       return terminal;
+    },
+    /**
+     * Publishes the commentary read so far, before an owner message Claude just took (it echoes the
+     * message after the step it follows), so the conversation keeps their order.
+     */
+    async flush() {
+      if (busy || terminal) {
+        throw new ClaudeProtocolError();
+      }
+
+      await flushCommentary();
+    },
+    /**
+     * The result just read is not the Turn's last: Claude took an owner message after it and runs on
+     * in the same process (`--replay-user-messages` echoes it), so its outcome is superseded by the
+     * next result's. Only right after a result.
+     */
+    async reopen() {
+      if (!terminal || busy) {
+        throw new ClaudeProtocolError();
+      }
+
+      terminal = false;
+      round++;
+      // The new round consumes tokens before its result reports them: until then the Turn's
+      // usage is unknown, so a Turn ending without that result never reads as complete.
+      await emit({
+        kind: 'usage',
+        sampleId: 'claude-reopen' + suffix(),
+        basis: 'turn-total',
+        counters: {},
+      });
     },
     async accept(line: string) {
       if (terminal) {
@@ -551,6 +875,24 @@ export function createClaudeProtocol(
 
         if (typeof frame.type !== 'string') {
           throw new ClaudeProtocolError();
+        }
+
+        // A frame SpecFlow does not act on is ignored before anything reads it: no correlation, no
+        // deduplication, no effect. An unknown one is said once per kind in the Turn and logged.
+        const skipped = ignoredClaudeFrame(frame);
+        if (skipped) {
+          if (!skipped.harmless && !ignored.has(skipped.kind)) {
+            ignored.add(skipped.kind);
+            onIgnored?.(skipped.kind);
+            await text(
+              `ignored-frame:${skipped.kind}${suffix()}`,
+              'commentary',
+              `Claude sent output SpecFlow does not know (${skipped.kind}). SpecFlow ignored it and the Turn went on.`,
+              'warning',
+            );
+          }
+
+          return;
         }
 
         if (frame.type === 'system' && frame.subtype === 'thinking_tokens') {
@@ -653,7 +995,7 @@ export function createClaudeProtocol(
 
       await flushCommentary();
       if (reason) {
-        await text('provider-error', 'commentary', reason);
+        await text('provider-error', 'commentary', reason, 'error');
       }
 
       await emit({

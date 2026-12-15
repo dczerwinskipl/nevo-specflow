@@ -1,6 +1,10 @@
-import type { TaskListResponse } from '@nevo/specflow-contracts/specs/workspace';
-import type { SpecificationWorkspaceData, TaskProgressData } from '../../specs/read-model';
-import type { TaskLifecycle } from '../read-model';
+import type {
+  TaskListEntry,
+  TaskListResponse,
+  TaskListRow,
+} from '@nevo/specflow-contracts/specs/workspace';
+import type { TaskProgressData } from '../../specs/read-model';
+import type { TaskAttentionFacts, TaskLifecycle } from '../read-model';
 
 /** One Task row of the Tasks page, as the Runtime presents it. */
 export interface TaskListRowView {
@@ -8,14 +12,24 @@ export interface TaskListRowView {
   /** Absent for a broken Task whose manifest cannot be read. */
   readonly title?: string;
   readonly typeTitle?: string;
+  /** The Task type id and the step its run stands on or starts next (none before its first start). */
+  readonly typeId?: string;
+  readonly stepId?: string;
+  /** Where its run stands (`facts.position.state`): `ready` after a step is a Task to continue. */
+  readonly runState?: TaskListRow['facts']['position']['state'];
   readonly dependsOn?: readonly string[];
   /** The status line's id (`draft`, `waiting`, …) and lifecycle. */
-  readonly statusId?: string;
-  readonly lifecycle?: TaskLifecycle;
+  readonly statusId: string;
+  readonly lifecycle: TaskLifecycle;
   /** It waits for these dependencies (that can all still complete). */
   readonly waitingFor?: readonly string[];
-  /** A person has to act on it: the attention item's reason, when the read carries one. */
-  readonly attention?: { readonly reason?: string };
+  /** The reason recorded when it was put on hold, verbatim (only while on hold). */
+  readonly holdReason?: string;
+  /**
+   * A person has to act on it: the row's Engine item (its own, or the Specification's
+   * `task-escalated` that names it), as the Runtime delivers it.
+   */
+  readonly attention?: TaskAttentionFacts;
   /** The Specification's `tasks-stuck` names it. */
   readonly blocksSpecification?: boolean;
   readonly broken?: boolean;
@@ -31,83 +45,68 @@ export interface TaskListGroupView {
 export interface TaskListView {
   readonly groups: readonly TaskListGroupView[];
   readonly progress?: TaskProgressData;
-  /** With `?blocking=specification`: how many Tasks match out of all listed. */
-  readonly filter?: { readonly matched: number; readonly total: number };
+  /**
+   * With a filter (`?blocking=specification` or `?group=<groupId>`): which one, and how many Tasks
+   * match out of all listed.
+   */
+  readonly filter?:
+    | { readonly blocking: 'specification'; readonly matched: number; readonly total: number }
+    | { readonly group: string; readonly matched: number; readonly total: number };
+  /** The titles of the Tasks the rows' facts name, also of Tasks a filter leaves out. */
+  readonly taskTitles?: Readonly<Record<string, string>>;
+}
+
+/**
+ * One Task row as the Runtime presents it, on the Tasks page and in the Overview's preview (the
+ * same `TaskListEntry`). Its attention is the row's own `attention` (the Engine item that names the
+ * Task, which the Runtime resolves), never rebuilt from the response's attention list.
+ */
+export function taskRowViewOf(task: TaskListEntry): TaskListRowView {
+  const attention: TaskAttentionFacts | undefined = task.attention
+    ? {
+        reason: task.attention.reason,
+        message: task.attention.message,
+        ...(task.attention.stepTitle !== undefined ? { stepTitle: task.attention.stepTitle } : {}),
+        ...(task.attention.blocks ? { blocks: task.attention.blocks } : {}),
+      }
+    : undefined;
+  const common = {
+    id: task.id,
+    ...(task.title !== undefined ? { title: task.title } : {}),
+    statusId: task.status.id,
+    lifecycle: task.status.lifecycle,
+    ...(attention !== undefined ? { attention } : {}),
+    ...(task.blocksSpecification ? { blocksSpecification: true } : {}),
+  };
+  if ('broken' in task) {
+    return { ...common, broken: true };
+  }
+
+  return {
+    ...common,
+    typeTitle: task.type.title,
+    typeId: task.type.id,
+    ...('step' in task.facts.position ? { stepId: task.facts.position.step } : {}),
+    runState: task.facts.position.state,
+    dependsOn: task.dependsOn,
+    ...(task.holdReason !== undefined ? { holdReason: task.holdReason } : {}),
+    ...(task.facts.dependencyWait && task.facts.dependencyWait.waitingFor.length > 0
+      ? { waitingFor: task.facts.dependencyWait.waitingFor }
+      : {}),
+  };
 }
 
 /** The project Runtime's Tasks page read, rendered as delivered (no grouping in the UI). */
 export function taskListViewOf(response: TaskListResponse): TaskListView {
-  const reasons = new Map(
-    response.attention.flatMap((item) =>
-      item.subject.kind === 'task' ? [[item.subject.taskId, item.message] as const] : [],
-    ),
-  );
-
   return {
     groups: response.groups.map((group) => ({
       id: group.id,
       name: group.name,
       collapsed: group.collapsed,
-      rows: group.tasks.map((task): TaskListRowView => {
-        const reason = reasons.get(task.id);
-        const common = {
-          id: task.id,
-          ...(task.title !== undefined ? { title: task.title } : {}),
-          statusId: task.status.id,
-          lifecycle: task.status.lifecycle,
-          ...(reason !== undefined ? { attention: { reason } } : {}),
-          ...(task.blocksSpecification ? { blocksSpecification: true } : {}),
-        };
-        if ('broken' in task) {
-          return { ...common, broken: true };
-        }
-
-        return {
-          ...common,
-          typeTitle: task.type.title,
-          dependsOn: task.dependsOn,
-          ...(task.facts.dependencyWait && task.facts.dependencyWait.waitingFor.length > 0
-            ? { waitingFor: task.facts.dependencyWait.waitingFor }
-            : {}),
-        };
-      }),
+      rows: group.tasks.map(taskRowViewOf),
     })),
     progress: response.progress,
-    ...(response.filter
-      ? { filter: { matched: response.filter.matched, total: response.filter.total } }
-      : {}),
-  };
-}
-
-/**
- * The demo Runtime has no Tasks page read; its workspace read carries the same grouping data
- * (groups with their `collapsed` flag and per-row attention mark), rendered as delivered.
- */
-export function taskListViewOfWorkspace(
-  data: SpecificationWorkspaceData,
-  blocking: boolean,
-): TaskListView {
-  const total = data.taskGroups.reduce((count, group) => count + group.tasks.length, 0);
-
-  return {
-    // The demo has no `tasks-stuck`: nothing blocks the Specification.
-    groups: blocking
-      ? []
-      : data.taskGroups.map((group) => ({
-          id: group.id,
-          name: group.name,
-          collapsed: group.collapsed ?? false,
-          rows: group.tasks.map((task) => ({
-            id: task.id,
-            title: task.title,
-            ...(task.typeTitle ? { typeTitle: task.typeTitle } : {}),
-            ...(task.dependsOn ? { dependsOn: task.dependsOn } : {}),
-            ...(task.statusId ? { statusId: task.statusId } : {}),
-            ...(task.lifecycle ? { lifecycle: task.lifecycle } : {}),
-            ...(task.attention ? { attention: {} } : {}),
-          })),
-        })),
-    ...(data.taskProgress ? { progress: data.taskProgress } : {}),
-    ...(blocking ? { filter: { matched: 0, total } } : {}),
+    ...(response.filter ? { filter: response.filter } : {}),
+    ...(response.taskTitles ? { taskTitles: response.taskTitles } : {}),
   };
 }

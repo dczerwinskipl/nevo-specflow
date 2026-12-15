@@ -46,10 +46,13 @@ sessions:
   providers:
     codex:
       # enabled by default once allowed; `enabled: false` turns it off on this machine
-      # optional absolute native executable; default: first codex.exe on the projected PATH
+      # optional absolute native executable; default: discovered on PATH, then in the Codex
+      # desktop app (%LOCALAPPDATA%/OpenAI/Codex/bin/*/codex.exe) and the npm global package
       executable: C:/path/to/codex.exe
 ```
 
+How the executable is found, verified and reported is in
+[executable discovery](executable-discovery.md); a configured `executable` is never replaced.
 Windows x64 only; other platforms are unavailable through this adapter. Machine-managed
 configuration (`%PROGRAMDATA%/OpenAI/Codex/{requirements,config,managed_config}.toml`) must be
 absent.
@@ -82,6 +85,13 @@ Discovery never submits inference or edits user files.
 - Initialization must report the expected private home. Effective thread and Turn settings must
   preserve the selected workspace, sandbox, approval reviewer, native mode and model. Unknown
   lifecycle or tool protocols are refused.
+- Separate Specification Git worktrees (`supportsSessionWorkspaces: true`) are supported: each
+  invocation inspects and validates the target Specification worktree (`outsideProject`,
+  per-workspace `preflight` and installation fingerprint), launches `codex app-server` with that
+  worktree as `cwd` and untrusted project entry, and verifies `thread/start`, `thread/resume`,
+  `writableRoots` and patch targets against it. Provider discovery and readiness still run against
+  the Runtime's primary checkout, so an invalid installation or configuration state in the primary
+  checkout makes Codex unavailable even for a separate worktree.
 
 ## Authentication
 
@@ -132,4 +142,13 @@ silently replayed. The Job Object owns processes; it is not a filesystem sandbox
 ## Telemetry
 
 Cumulative tokens, latest native context occupancy/capacity and read-only account-limit refresh
-(no thread or Turn start or resume); see [Session telemetry](../api/session-telemetry.md).
+(no thread or Turn start or resume), explicit or by the Runtime's
+[automatic refresh](../../architecture/ai/session-telemetry-observations.md#automatic-account-limits-refresh);
+see [Session telemetry](../api/session-telemetry.md).
+During a Turn, native `account/rateLimits/updated` notifications are sparse rolling updates of one
+bucket: they update only the windows they report, of the bucket named by `limitId` (the
+`rateLimitsByLimitId` key of the read). An update without a `limitId` or with an invalid window
+cannot be attributed and is ignored; it never fails the Turn.
+Native input already includes cached input and output includes reasoning (`totalTokens` = input +
+output); cache writes are not mapped. Occupancy is the last request's `totalTokens`, never the
+thread total.

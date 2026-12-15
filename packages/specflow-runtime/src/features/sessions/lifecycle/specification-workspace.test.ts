@@ -261,16 +261,21 @@ describe("A Specification's Session workspace", () => {
       supportsSessionWorkspaces: false,
     });
 
-    expect(await runtime!.providers('S1')).toEqual([
-      expect.objectContaining({
-        providerId: 'controlled',
-        readiness: 'unavailable',
-        reasonCode: 'SPECIFICATION_WORKTREE_UNSUPPORTED',
-      }),
-    ]);
-    // A standalone start keeps the Runtime's checkout: the provider is listed as it reports itself.
+    const [inWorktree] = await runtime!.providers('S1');
+    expect(inWorktree).toMatchObject({
+      providerId: 'controlled',
+      readiness: 'unavailable',
+      reasonCode: 'SPECIFICATION_WORKTREE_UNSUPPORTED',
+      capabilities: { sessionWorkspaces: false },
+    });
+    // A standalone start keeps the Runtime's checkout: the provider is listed as it reports itself,
+    // while advertising that it does not support separate Specification worktrees.
     const [standalone] = await runtime!.providers();
-    expect(standalone).toMatchObject({ providerId: 'controlled', readiness: 'ready' });
+    expect(standalone).toMatchObject({
+      providerId: 'controlled',
+      readiness: 'ready',
+      capabilities: { sessionWorkspaces: false },
+    });
     expect(standalone).not.toHaveProperty('reasonCode');
     for (const mode of ['read-only', 'workspace-write'] as const) {
       await expect(create(mode, 'S1')).rejects.toMatchObject({

@@ -1,18 +1,53 @@
+function copyWithExecCommand(text: string): boolean {
+  if (
+    typeof document === 'undefined' ||
+    !document.body ||
+    typeof document.execCommand !== 'function'
+  ) {
+    return false;
+  }
+
+  const active =
+    typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '0';
+  textarea.style.left = '-9999px';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  try {
+    textarea.focus({ preventScroll: true });
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    textarea.remove();
+    active?.focus({ preventScroll: true });
+  }
+}
+
 /**
- * Puts `text` on the clipboard. Resolves to whether it did: `navigator.clipboard` is missing outside
- * secure contexts and the browser may refuse the write, so a caller says so instead of reporting a
- * copy that did not happen. Never rejects.
+ * Puts `text` on the clipboard. Uses the Async Clipboard API when available and falls back to
+ * `document.execCommand('copy')` in non-secure HTTP contexts (for example over LAN/Tailscale).
+ * Resolves to whether the copy succeeded and never rejects.
  */
 export async function copyText(text: string): Promise<boolean> {
   try {
-    if (!navigator.clipboard?.writeText) {
-      return false;
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+
+      return true;
     }
-
-    await navigator.clipboard.writeText(text);
-
-    return true;
   } catch {
-    return false;
+    // Fall through to execCommand fallback below.
   }
+
+  return copyWithExecCommand(text);
 }

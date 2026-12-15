@@ -12,10 +12,16 @@ export const agentArchetypeFile = (): AgentArchetypeDefinitionFile => ({
   id: 'reviewer',
   title: 'Reviewer',
   description: 'Independent, evidence-based review of a scoped change.',
-  profile: 'nevo-agents:reviewer',
+  profile: '.agents/skills/reviewer/SKILL.md',
+  sessionPolicy: 'own',
   preferredProvider: 'codex',
   providers: [
-    { provider: 'codex', model: 'gpt-5.5', effort: 'high' },
+    {
+      provider: 'codex',
+      model: 'gpt-5.5',
+      effort: 'high',
+      permissions: { allow: ['Read', 'Bash(nevo-specflow documents:*)'] },
+    },
     { provider: 'claude', model: 'claude-opus-5-5' },
     { provider: 'antigravity' },
   ],
@@ -48,7 +54,8 @@ export const workflowFile = (): WorkflowDefinitionFile => ({
       executors: ['agent', 'human'],
       archetype: 'implementer',
       purpose: 'Make the change.',
-      transitions: [{ id: 'done', to: { step: 'review' }, continuation: 'auto', session: 'fresh' }],
+      sessionGroup: 'implementation',
+      transitions: [{ id: 'done', to: { step: 'review' }, continuation: 'auto' }],
     },
     {
       id: 'review',
@@ -58,14 +65,13 @@ export const workflowFile = (): WorkflowDefinitionFile => ({
       archetype: 'reviewer',
       purpose: 'Review the change.',
       transitions: [
-        { id: 'accept', result: 'pass', to: { terminal: 'completed' } },
+        { id: 'accept', result: 'pass', to: { terminal: 'completed' }, confirmation: 'owner' },
         {
           id: 'reject',
           result: 'fail',
           to: { step: 'implement' },
           feedback: 'required',
           continuation: 'auto',
-          session: 'reuse',
         },
         {
           id: 'escalated',
@@ -88,6 +94,22 @@ export const invalidAgentArchetypeFiles: [string, () => Json][] = [
     'an empty model',
     () => ({ ...agentArchetypeFile(), providers: [{ provider: 'codex', model: '' }] }),
   ],
+  ['an unknown session policy', () => ({ ...agentArchetypeFile(), sessionPolicy: 'reuse' })],
+  ['the removed independent facet', () => ({ ...agentArchetypeFile(), independent: true })],
+  [
+    'permissions with an empty rule',
+    () => ({
+      ...agentArchetypeFile(),
+      providers: [{ provider: 'codex', permissions: { allow: [''] } }],
+    }),
+  ],
+  [
+    'permissions with an unknown key',
+    () => ({
+      ...agentArchetypeFile(),
+      providers: [{ provider: 'codex', permissions: { allow: [], deny: [] } }],
+    }),
+  ],
 ];
 
 export const invalidTaskTypeFiles: [string, () => Json][] = [
@@ -99,6 +121,26 @@ const withStep = (step: Json): Json => ({ ...workflowFile(), steps: [step] });
 
 export const invalidWorkflowFiles: [string, () => Json][] = [
   ['an unknown subject', () => ({ ...workflowFile(), subject: 'project' })],
+  [
+    'the removed transition session',
+    () =>
+      withStep({
+        ...workflowFile().steps[0],
+        transitions: [{ id: 'done', to: { step: 'review' }, session: 'reuse' }],
+      }),
+  ],
+  [
+    'a session group that is not a local id',
+    () => withStep({ ...workflowFile().steps[0], sessionGroup: 'Not An Id' }),
+  ],
+  [
+    'an unknown confirmation',
+    () =>
+      withStep({
+        ...workflowFile().steps[0],
+        transitions: [{ id: 'done', to: { step: 'review' }, confirmation: 'agent' }],
+      }),
+  ],
   ['no steps', () => ({ ...workflowFile(), steps: [] })],
   ['a step without transitions', () => withStep({ ...workflowFile().steps[0], transitions: [] })],
   [

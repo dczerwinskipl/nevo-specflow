@@ -2,6 +2,7 @@ import { Icon } from '@nevo/ui';
 import codex from './provider-icons/codex.svg?url';
 import claude from './provider-icons/claude-color.svg?url';
 import antigravity from './provider-icons/antigravity-color.svg?url';
+import { productIcons } from '../../../shared/product-icons';
 
 const providerIcons: Readonly<Record<string, { url: string; kind: 'color' | 'mono' }>> = {
   codex: { url: codex, kind: 'mono' },
@@ -9,9 +10,13 @@ const providerIcons: Readonly<Record<string, { url: string; kind: 'color' | 'mon
   antigravity: { url: antigravity, kind: 'color' },
 };
 
-/** `default` is the 16px inline mark; `xl` is the design system's large glyph (`Icon` `xl`). */
+/**
+ * `default` is the 16px inline mark; `lg` the 28px mark that leads a choice (the start screen's
+ * agent picker); `xl` is the design system's large glyph (`Icon` `xl`).
+ */
 const sizeClasses = {
   default: { box: 'size-4', glyph: 'sm' },
+  lg: { box: 'size-7', glyph: 'md' },
   xl: { box: 'size-icon-xl', glyph: 'xl' },
 } as const;
 
@@ -31,7 +36,7 @@ export function SessionProviderIcon({
         aria-hidden="true"
         className={`inline-flex ${box} shrink-0 items-center justify-center`}
       >
-        <Icon name="chat" size={glyph} />
+        <Icon name={productIcons.agent} size={glyph} />
       </span>
     );
   }

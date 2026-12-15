@@ -2,6 +2,7 @@ import {
   DocsError,
   openCorpus,
   readCheckoutDocsSettings,
+  readHomeLocalDocsSemantic,
   type CreateEmbeddingProvider,
   type DocsConfiguration,
   type DocsCorpus,
@@ -60,6 +61,7 @@ export interface WorkspaceCorporaOptions {
   readonly projectHome: () => string;
   /** The Runtime's own `ai.embeddings` (C10); a checkout's are never read. */
   readonly trustedEmbeddings: DocsConfiguration['embeddings'];
+  readonly trustedReranking?: DocsConfiguration['reranking'];
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly createProvider?: CreateEmbeddingProvider;
   readonly log: FastifyBaseLogger;
@@ -210,7 +212,10 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
     const { root, projectHome } = resolution;
     let settings: ReturnType<typeof readCheckoutDocsSettings>;
     try {
-      settings = readCheckoutDocsSettings(root, { rejectLinks: true });
+      const homeLocalSemantic = readHomeLocalDocsSemantic(options.projectHome(), {
+        rejectLinks: true,
+      });
+      settings = readCheckoutDocsSettings(root, { rejectLinks: true, homeLocalSemantic });
     } catch (error) {
       return docsFailure(workspaceId, error);
     }
@@ -244,7 +249,11 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
         return docsFailure(workspaceId, error);
       }
 
-      const configuration: DocsConfiguration = { docs: settings.docs, embeddings };
+      const configuration: DocsConfiguration = {
+        docs: settings.docs,
+        embeddings,
+        ...(options.trustedReranking === undefined ? {} : { reranking: options.trustedReranking }),
+      };
       entry = open(workspaceId, root, settings.fingerprint, corpus, configuration, projectHome);
       entries.set(workspaceId, entry);
       for (const oldest of entries.keys()) {

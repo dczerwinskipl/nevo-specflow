@@ -1,71 +1,55 @@
 import { translateNow } from '../../../i18n/message';
 import { createContext, useContext } from 'react';
 import {
-  Alert,
-  Button,
   AppContent,
-  AppContentContainer,
-  AppWorkspace,
   AppWorkspaceBody,
   AppWorkspaceProvider,
-  WorkspaceHeader,
   defineSecondaryStack,
   useSecondaryNavigation,
   useSecondaryStack,
-  useWorkspaceCapabilities,
   type SecondaryData,
   type AppWorkspaceBack,
   type SecondaryScreenProps,
 } from '@nevo/ui';
-import { useTranslation } from 'react-i18next';
-import { ApplicationLocationIdentity } from '../../../app/navigation/ApplicationLocation';
 import { WorkspaceRouteLeaveGuard } from '../../../app/navigation/WorkspaceRouteLeaveGuard';
-import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { FullTaskData } from '../read-model/model';
-import { TaskContent } from '../detail/TaskContent';
-import { inspectionAnchor, type TaskInspectionAnchor } from '../detail/taskInspectionModel';
 import {
   TaskHistoryResourceInspection,
   type TaskHistoryResourceParams,
 } from '../detail/history/TaskHistoryResourceInspection';
 import { TaskHistory } from '../detail/history/TaskHistory';
-import type { TaskEvidenceParams } from '../detail/taskInspectionModel';
-import {
-  TaskInspection,
-  TaskEvidenceInspection,
-  TaskEvidenceHeader,
-  TaskResourceInspection,
-  TaskContextHeader,
-  TaskFlowHeader,
-  TaskResourceHeader,
-  TaskHistoryHeader,
-} from '../detail/TaskInspection';
-import { useTaskResources } from '../detail/useTaskPages';
-import { mergeTaskResources } from '../detail/TaskDetails';
-import { FullTaskView } from './FullTaskView';
-import { ProjectTaskWorkspace, type ProjectTaskWorkspaceProps } from './ProjectTaskWorkspace';
+import { TaskHistoryHeader, TaskResourceHeader } from '../detail/history/TaskReferenceInspection';
+import { taskDocumentStack } from '../../documents';
+import { ProjectTaskWorkspace } from './ProjectTaskWorkspace';
 import { TaskViewStateProvider } from '../detail/TaskViewState';
+import { feedbackStack } from '../execution/feedback/feedbackStack';
+import { useTaskActions } from '../authoring/useTaskAuthoring';
+import { taskAuthoringKeys } from '../authoring/queries';
+import { useWorkflowHistory } from '../execution/agent/useWorkflowHistory';
+import { definitionSteps } from '../execution/inspector/inspectorModel';
+import {
+  WorkflowInspectorHeader,
+  WorkflowInspectorScreen,
+  type WorkflowInspectorData,
+  type WorkflowInspectorPages,
+} from '../execution/inspector/workflowInspectorScreen';
+import { useRefreshFailed } from '../../specs/read-model';
+import { appI18n } from '../../../i18n';
+import type { LocationParent } from '../../../app/navigation/ApplicationLocation';
 
 interface TaskContextData {
   task: FullTaskData;
   specId: string;
-  itemId?: string;
-  anchor?: TaskInspectionAnchor;
+  /** The Task read kept failing while the last one is shown. */
+  stale?: boolean;
   historyResource?: TaskHistoryResourceParams;
 }
 interface RootParams {
   taskId: string;
-  itemId?: string;
-  anchor?: TaskInspectionAnchor;
   historyResource?: TaskHistoryResourceParams;
 }
 const Context = createContext<TaskContextData | null>(null);
 interface Pages {
-  work: Record<never, never>;
-  flow: Record<never, never>;
-  requirement: { id: string };
-  evidence: TaskEvidenceParams;
-  resource: { id: string };
   history: Record<never, never>;
   historyResource: TaskHistoryResourceParams;
 }
@@ -75,107 +59,9 @@ function useTaskContext(params: RootParams): SecondaryData<TaskContextData> {
   return data
     ? {
         status: 'ready',
-        data: {
-          ...data,
-          itemId: params.itemId,
-          anchor: params.anchor,
-          historyResource: params.historyResource,
-        },
+        data: { ...data, historyResource: params.historyResource },
       }
     : { status: 'loading' };
-}
-
-function WorkHeader({ data }: SecondaryScreenProps<TaskContextData, Record<never, never>>) {
-  return <TaskContextHeader task={data.task} />;
-}
-
-function RequirementHeader({
-  data,
-  params,
-}: SecondaryScreenProps<TaskContextData, { id: string }>) {
-  return <TaskContextHeader task={data.task} requirementId={params.id ?? data.itemId} />;
-}
-
-function WorkScreen({ data }: SecondaryScreenProps<TaskContextData, Record<never, never>>) {
-  return (
-    <AppContent className="w-content-standard max-w-full">
-      <AppWorkspaceBody padding="none" scroll="area">
-        <TaskInspection task={data.task} page="work" anchor={data.anchor} />
-      </AppWorkspaceBody>
-    </AppContent>
-  );
-}
-
-function FlowScreen({ data }: SecondaryScreenProps<TaskContextData, Record<never, never>>) {
-  return (
-    <AppContent className="w-content-standard max-w-full">
-      <AppWorkspaceBody padding="none" scroll="area">
-        <TaskInspection task={data.task} page="flow" />
-      </AppWorkspaceBody>
-    </AppContent>
-  );
-}
-
-function EvidenceScreen({
-  data,
-  params,
-}: SecondaryScreenProps<TaskContextData, TaskEvidenceParams>) {
-  return (
-    <AppContent className="w-content-standard max-w-full">
-      <AppWorkspaceBody padding="none" scroll="area">
-        <div className="p-4">
-          <TaskEvidenceInspection task={data.task} params={params} />
-        </div>
-      </AppWorkspaceBody>
-    </AppContent>
-  );
-}
-
-function RequirementScreen({
-  data,
-  params,
-}: SecondaryScreenProps<TaskContextData, Pages['requirement']>) {
-  const nav = useSecondaryStack<Pages>();
-
-  return (
-    <AppContent className="w-content-standard max-w-full">
-      <AppWorkspaceBody padding="none" scroll="area">
-        <TaskInspection
-          task={data.task}
-          page="requirement"
-          requirementId={params.id ?? data.itemId}
-          anchor={data.anchor}
-          onOpenEvidence={(evidence) => {
-            void nav.navTo('evidence', evidence);
-          }}
-        />
-      </AppWorkspaceBody>
-    </AppContent>
-  );
-}
-
-function ResourceScreen({
-  data,
-  params,
-}: SecondaryScreenProps<TaskContextData, Pages['resource']>) {
-  const pages = useTaskResources(data.specId, data.task.id, data.task.snapshot);
-  const resources = data.task.snapshot?.sections.resources;
-  const refs = mergeTaskResources(
-    resources?.state === 'available' ? resources.data.recommended : [],
-    pages.data?.pages.map((page) => page.items) ?? [],
-  );
-
-  return (
-    <AppContent className="w-content-standard max-w-full">
-      <AppWorkspaceBody padding="none" scroll="area">
-        <div className="p-4">
-          <TaskResourceInspection
-            resource={refs.find((ref) => ref.id === (params.id ?? data.itemId))}
-          />
-        </div>
-      </AppWorkspaceBody>
-    </AppContent>
-  );
 }
 
 function HistoryResourceScreen({
@@ -200,6 +86,19 @@ function HistoryResourceScreen({
 
 function HistoryScreen({ data }: SecondaryScreenProps<TaskContextData, Record<never, never>>) {
   const nav = useSecondaryStack<Pages>();
+  const navigation = useSecondaryNavigation();
+  // The agent's paths are checkout-relative; the Task's documents are its folder's.
+  const openDocument = (path: string) => {
+    const document = data.task.resource.documents.find((item) => path.endsWith(`/${item.path}`));
+    if (document) {
+      void navigation.openTab(taskDocumentStack, {
+        documentId: document.id,
+        name: document.path.split('/').at(-1) ?? document.id,
+      });
+    }
+
+    return document !== undefined;
+  };
 
   return (
     <AppContent className="w-content-standard max-w-full">
@@ -208,6 +107,11 @@ function HistoryScreen({ data }: SecondaryScreenProps<TaskContextData, Record<ne
           specId={data.specId}
           taskId={data.task.id}
           snapshot={data.task.snapshot}
+          onOpenDocument={openDocument}
+          // A feedback opened from the history is pushed: Back returns to the history.
+          onOpenFeedback={(ref) =>
+            void nav.navTo(feedbackStack, { specId: data.specId, taskId: data.task.id, ref })
+          }
           onOpenResource={(params) => {
             void nav.navTo('historyResource', params);
           }}
@@ -217,46 +121,12 @@ function HistoryScreen({ data }: SecondaryScreenProps<TaskContextData, Record<ne
   );
 }
 
-const stack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
-  id: 'task-inspection',
-  initial: 'work',
+/** The Task history as a pushed page (Narrow), and a material of one of its entries. */
+const historyStack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
+  id: 'task-history',
+  initial: 'history',
   useData: useTaskContext,
   screens: {
-    work: {
-      get title() {
-        return translateNow('taskDetails.stepDetails');
-      },
-      header: WorkHeader,
-      component: WorkScreen,
-    },
-    flow: {
-      get title() {
-        return translateNow('common.flow');
-      },
-      header: TaskFlowHeader,
-      component: FlowScreen,
-    },
-    requirement: {
-      get title() {
-        return translateNow('taskDetails.requirement');
-      },
-      header: RequirementHeader,
-      component: RequirementScreen,
-    },
-    evidence: {
-      get title() {
-        return translateNow('taskDetails.evidence');
-      },
-      header: TaskEvidenceHeader,
-      component: EvidenceScreen,
-    },
-    resource: {
-      get title() {
-        return translateNow('taskDetails.resource');
-      },
-      header: TaskResourceHeader,
-      component: ResourceScreen,
-    },
     historyResource: {
       get title() {
         return translateNow('taskDetails.resource');
@@ -273,189 +143,115 @@ const stack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
     },
   },
 });
-const workStack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
-  ...stack,
-  id: 'task-work',
-  initial: 'work',
-});
-const flowStack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
-  ...stack,
-  id: 'task-flow',
-  initial: 'flow',
-});
-const requirementStack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
-  ...stack,
-  id: 'task-requirement',
-  initial: 'requirement',
-});
-const resourcesStack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
-  ...stack,
-  id: 'task-resource',
-  initial: 'resource',
-});
-const historyStack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
-  ...stack,
-  id: 'task-history',
-  initial: 'history',
+
+/**
+ * The Task's inspector data: its projection, the steps of its read's definition section, its
+ * `/workflow/history`, and whether the page is stale (the Task read or its projection kept
+ * failing, F6), the reads the Task page already makes.
+ */
+function useTaskInspectorData({
+  taskId,
+}: {
+  taskId: string;
+}): SecondaryData<WorkflowInspectorData> {
+  const context = useContext(Context);
+  const specId = context?.specId ?? '';
+  const actions = useTaskActions(specId, taskId, context !== null);
+  const history = useWorkflowHistory({ specId, taskId });
+  const projectionStale = useRefreshFailed({
+    queryKey: taskAuthoringKeys.taskActions(specId, taskId),
+    isError: actions.isError,
+    hasData: actions.data !== undefined,
+    dataUpdatedAt: actions.dataUpdatedAt,
+    errorUpdateCount: actions.errorUpdateCount,
+  });
+  const projection = actions.data;
+  if (!context || !projection) {
+    return actions.isError
+      ? {
+          status: 'error',
+          message: appI18n.t('workflowExecution.inspector.unavailable'),
+          retry: () => void actions.refetch(),
+        }
+      : { status: 'loading' };
+  }
+
+  const work = context.task.snapshot?.sections.work;
+
+  return {
+    status: 'ready',
+    data: {
+      subject: { specId, taskId },
+      projection,
+      steps: work?.state === 'available' ? definitionSteps(work.data) : undefined,
+      history: history.data,
+      historyFailed: history.isError,
+      stale: projectionStale || context.stale === true,
+      // The Task's history, pushed over the inspector: Back returns to the Workflow.
+      openHistory: (push) => push(historyStack, { taskId }),
+    },
+  };
+}
+
+/** The Task's Workflow inspector (its NOW's "Workflow"). */
+const taskInspectorStack = defineSecondaryStack<
+  { taskId: string },
+  WorkflowInspectorData,
+  WorkflowInspectorPages
+>({
+  id: 'task-workflow-inspector',
+  initial: 'inspector',
+  useData: useTaskInspectorData,
+  screens: {
+    inspector: {
+      get title() {
+        return translateNow('workflowExecution.inspector.title');
+      },
+      header: WorkflowInspectorHeader,
+      component: WorkflowInspectorScreen,
+    },
+  },
 });
 
-const historyResourceStack = defineSecondaryStack<RootParams, TaskContextData, Pages>({
-  ...stack,
-  id: 'task-history-resource',
-  initial: 'historyResource',
-});
-
+/** The Full Task: the Task resource its Specification lists, in any Runtime. */
 export function FullTaskWorkspace(props: {
   readonly task: FullTaskData;
   readonly specId: string;
-  /** The header Back of the stacked page (Narrow): "Back to Tasks". */
+  /** The header Back of the stacked page (Narrow): "Back to Tasks" or "Back to Overview". */
   readonly back: AppWorkspaceBack;
+  /** The trail's parent crumb: the screen the Task was opened from (Back's own target). */
+  readonly trailParent?: LocationParent;
   readonly stale?: boolean;
   readonly onRetry?: () => void;
-  /** Reads the Task again; resolves with the latest Task (project mode: revision conflicts). */
-  readonly reload?: () => Promise<FullTaskData | undefined>;
+  /** Reads the Task again; resolves with the latest Task (revision conflicts). */
+  readonly reload: () => Promise<FullTaskData | undefined>;
 }) {
-  const { reload, ...rest } = props;
-
   return (
     <AppWorkspaceProvider scopeKey={`${props.specId}:${props.task.id}`}>
       <WorkspaceRouteLeaveGuard />
       <TaskViewStateProvider key={`${props.specId}:${props.task.id}`}>
-        <Context.Provider value={{ task: props.task, specId: props.specId }}>
-          {/* A project Runtime's Task is a resource the owner authors (Task authoring, T10). */}
-          {props.task.resource && reload ? (
-            <ProjectTaskWorkspaceWithHistory
-              {...rest}
-              resource={props.task.resource}
-              reload={reload}
-            />
-          ) : (
-            <Workspace {...rest} />
-          )}
+        <Context.Provider
+          value={{ task: props.task, specId: props.specId, stale: props.stale === true }}
+        >
+          <FullTaskWithHistory {...props} />
         </Context.Provider>
       </TaskViewStateProvider>
     </AppWorkspaceProvider>
   );
 }
 
-function ProjectTaskWorkspaceWithHistory(props: Omit<ProjectTaskWorkspaceProps, 'onOpenHistory'>) {
+function FullTaskWithHistory(props: Parameters<typeof FullTaskWorkspace>[0]) {
   const navigation = useSecondaryNavigation();
 
   return (
     <ProjectTaskWorkspace
       {...props}
+      resource={props.task.resource}
       onOpenHistory={() => void navigation.open(historyStack, { taskId: props.task.id })}
+      onOpenWorkflow={() => void navigation.open(taskInspectorStack, { taskId: props.task.id })}
+      onOpenFeedback={(ref) =>
+        void navigation.open(feedbackStack, { specId: props.specId, taskId: props.task.id, ref })
+      }
     />
-  );
-}
-
-function Workspace({
-  task,
-  specId,
-  back,
-  stale,
-  onRetry,
-}: {
-  task: FullTaskData;
-  specId: string;
-  back: AppWorkspaceBack;
-  stale?: boolean;
-  onRetry?: () => void;
-}) {
-  const { t } = useTranslation();
-  const { supportsSplit } = useWorkspaceCapabilities();
-  const navigation = useSecondaryNavigation();
-  const workspaceLabels = useWorkspaceLabels(task.title || task.id);
-
-  return (
-    <AppWorkspace split="primary" labels={workspaceLabels}>
-      <AppWorkspace.Primary
-        back={back}
-        header={
-          <WorkspaceHeader
-            title={t('specification.viewTasks')}
-            as="span"
-            identityContent={
-              <ApplicationLocationIdentity
-                title={t('specification.viewTasks')}
-                view="task"
-                specId={specId}
-                detailLabel={task.id}
-              />
-            }
-            icon="list-checks"
-            labels={{ moreActions: t('common.moreActions') }}
-            actions={
-              !supportsSplit
-                ? [
-                    {
-                      id: 'history',
-                      label: t('specification.taskFullHistoryHeading'),
-                      icon: 'clock',
-                      onPress: () => {
-                        void navigation.open(historyStack, { taskId: task.id });
-                      },
-                    },
-                  ]
-                : []
-            }
-          />
-        }
-      >
-        <AppContent className="w-content-xwide max-w-full">
-          <AppWorkspaceBody scroll="area" contentClassName="py-6">
-            <AppContentContainer align="start" size="full">
-              {stale ? (
-                <Alert tone="attention" title={t('taskDetails.pageFailed')}>
-                  <Button variant="secondary" size="sm" onClick={onRetry}>
-                    {t('common.retry')}
-                  </Button>
-                </Alert>
-              ) : null}
-              <FullTaskView task={task} specKey={specId}>
-                <TaskContent
-                  task={task}
-                  specKey={specId}
-                  onInspect={(page, id) => {
-                    void navigation.open(
-                      page === 'work' ? workStack : page === 'flow' ? flowStack : requirementStack,
-                      { taskId: task.id, itemId: id, anchor: inspectionAnchor(task.snapshot) },
-                    );
-                  }}
-                  onOpenResource={(resource) => {
-                    void navigation.open(resourcesStack, { taskId: task.id, itemId: resource.id });
-                  }}
-                />
-              </FullTaskView>
-            </AppContentContainer>
-          </AppWorkspaceBody>
-        </AppContent>
-      </AppWorkspace.Primary>
-      <AppWorkspace.Secondary
-        header={
-          <WorkspaceHeader
-            headingLevel={2}
-            title={t('specification.taskFullHistoryHeading')}
-            icon="clock"
-          />
-        }
-      >
-        <AppContent className="w-content-standard max-w-full">
-          <AppWorkspaceBody padding="none" scroll="area">
-            <TaskHistory
-              specId={specId}
-              taskId={task.id}
-              snapshot={task.snapshot}
-              onOpenResource={(params) => {
-                void navigation.open(historyResourceStack, {
-                  taskId: task.id,
-                  historyResource: params,
-                });
-              }}
-            />
-          </AppWorkspaceBody>
-        </AppContent>
-      </AppWorkspace.Secondary>
-    </AppWorkspace>
   );
 }

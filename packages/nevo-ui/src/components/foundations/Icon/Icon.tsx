@@ -2,12 +2,16 @@ import type { SVGAttributes } from 'react';
 import {
   Archive,
   ArrowRight,
+  Ban,
   CalendarDays,
   Check,
   ChevronDown,
   ChevronRight,
+  Circle,
   CircleAlert,
   CircleCheck,
+  CirclePause,
+  CirclePlay,
   Clock3,
   Database,
   Ellipsis,
@@ -108,6 +112,13 @@ export const iconRegistry = {
   'circle-check': CircleCheck,
   'triangle-alert': TriangleAlert,
   'circle-alert': CircleAlert,
+  'circle-pause': CirclePause,
+  // Something that cannot happen now (a Task that cannot start).
+  ban: Ban,
+  // An action that starts work (a workflow step), told apart from one that only opens something.
+  'circle-play': CirclePlay,
+  // An open checklist item: not met yet (a met one is `circle-check`).
+  circle: Circle,
   users: Users,
   workflow: Workflow,
   'list-checks': ListChecks,

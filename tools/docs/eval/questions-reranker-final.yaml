@@ -1,0 +1,94 @@
+# Independent questions frozen before evaluating Qwen3-Reranker-4B.
+# Earlier question sets are development/regression data after the 0.6B experiments.
+# Do not tune the final profile against these results or copy their wording into docs/.
+questions:
+  - question: How do I request the documentation tree belonging to a workspace?
+    lang: en
+    expected: [reference.api.workspace-docs]
+  - question: Which docs command sets the maximum number of search results?
+    lang: en
+    expected: [reference.cli.nevo-specflow-docs]
+  - question: Where are the HTTP routes for reading Specification documents at an exact revision?
+    lang: en
+    expected: [reference.api.specification-documents]
+  - question: How are late async responses kept from updating a different resource?
+    lang: en
+    expected: [engineering.shared.code-organization]
+  - question: Jak wznowić tworzenie specyfikacji przerwane przez awarię?
+    lang: pl
+    expected: [engineering.shared.specification-create-recovery]
+  - question: Gdzie ustawić maksymalną liczbę wyników wyszukiwania dokumentacji?
+    lang: pl
+    expected: [reference.cli.nevo-specflow-docs]
+  - question: Jakie są stany dokumentów w drzewie specyfikacji?
+    lang: pl
+    expected: [product.specflow.specification-documents]
+  - question: Kiedy workflow zatrzymuje się, żeby czekać na decyzję właściciela?
+    lang: pl
+    expected: [architecture.workflow.workflow-continuation-and-attention]
+  - question: worktre
+    lang: en
+    class: partial
+    expected: [reference.configuration.specflow-git-worktrees]
+  - question: handof
+    lang: en
+    class: partial
+    expected: [architecture.workflow.workflow-runs-and-handoffs]
+  - question: archetyp
+    lang: en
+    class: partial
+    expected: [product.specflow.ui.create-archetypes]
+  - question: uwierzytel
+    lang: pl
+    class: partial
+    expected: [product.specflow.ui.authentication-recovery]
+  - question: kontynuac
+    lang: pl
+    class: partial
+    expected: [architecture.workflow.workflow-continuation-and-attention]
+  - question: specyfikac
+    lang: pl
+    class: partial
+    expected: [product.specflow.specification-creation]
+  - question: documntation tre api
+    lang: en
+    class: typo
+    expected: [reference.api.workspace-docs]
+  - question: workflw exit gats
+    lang: en
+    class: typo
+    expected: [architecture.workflow.workflow-definitions-and-gates]
+  - question: session trn evnts
+    lang: en
+    class: typo
+    expected: [reference.api.sessions]
+  - question: przerwane tworznie specyfikacjii
+    lang: pl
+    class: typo
+    expected: [engineering.shared.specification-create-recovery]
+  - question: wygasle uwierzytelnienie sesjii
+    lang: pl
+    class: typo
+    expected: [product.specflow.ui.authentication-recovery]
+  - question: przekaznie zadnia do recenzji
+    lang: pl
+    class: typo
+    expected: [architecture.workflow.workflow-runs-and-handoffs]
+  - question: How do I deploy a Kafka broker cluster?
+    lang: en
+    expected: []
+  - question: How do I reset my company payroll password?
+    lang: en
+    expected: []
+  - question: How do I connect a Bluetooth headset?
+    lang: en
+    expected: []
+  - question: Jak zamówić nową kartę płatniczą?
+    lang: pl
+    expected: []
+  - question: Kiedy podlewać kaktusy zimą?
+    lang: pl
+    expected: []
+  - question: Gdzie odebrać paczkę z poczty?
+    lang: pl
+    expected: []

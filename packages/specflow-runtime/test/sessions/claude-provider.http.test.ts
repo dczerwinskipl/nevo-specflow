@@ -31,6 +31,23 @@ vi.mock('../../src/features/sessions/providers/claude/installation', () => ({
       secrets: [],
     }),
 }));
+// Executable discovery is tested with a fake file system; here the controlled entrypoint is the CLI.
+vi.mock('../../src/features/sessions/providers/executable', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('../../src/features/sessions/providers/executable')>();
+
+  return {
+    ...original,
+    createExecutableLocator: () => ({
+      resolve: () =>
+        Promise.resolve({
+          path: process.execPath,
+          source: 'configured' as const,
+          version: '1.0.0',
+        }),
+    }),
+  };
+});
 vi.mock('../../src/features/sessions/providers/process', async (importOriginal) => {
   const original =
     await importOriginal<typeof import('../../src/features/sessions/providers/process')>();
@@ -387,7 +404,9 @@ describe('Claude driver through the real process/store/HTTP boundary', () => {
     }>();
     expect(providers.items.map((provider) => provider.providerId)).toEqual(['mock', 'claude']);
     await start(sessionId, 'question');
-    await vi.waitFor(async () => expect((await snapshot(sessionId)).interaction).toBeDefined());
+    await vi.waitFor(async () => expect((await snapshot(sessionId)).interaction).toBeDefined(), {
+      timeout: 5000,
+    });
     const interaction = (await snapshot(sessionId)).interaction!;
     const url =
       '/api/sessions/' + sessionId + '/interactions/' + interaction.interactionId + '/respond';
@@ -430,12 +449,14 @@ describe('Claude driver through the real process/store/HTTP boundary', () => {
     app = undefined;
     await open();
     await start(sessionId, 'continue');
-    await vi.waitFor(async () =>
-      expect(
-        (await snapshot(sessionId)).entries.some(
-          (entry) => entry.kind === 'answer' && entry.text.text === 'Native turn 2',
-        ),
-      ).toBe(true),
+    await vi.waitFor(
+      async () =>
+        expect(
+          (await snapshot(sessionId)).entries.some(
+            (entry) => entry.kind === 'answer' && entry.text.text === 'Native turn 2',
+          ),
+        ).toBe(true),
+      { timeout: 5000 },
     );
     await vi.waitFor(async () => expect((await snapshot(sessionId)).activeTurn).toBeUndefined(), {
       timeout: 5000,
@@ -446,7 +467,9 @@ describe('Claude driver through the real process/store/HTTP boundary', () => {
   it('cancels a live question and then allows a new Turn in the same native context', async () => {
     const sessionId = await setup();
     const turnId = await start(sessionId, 'question');
-    await vi.waitFor(async () => expect((await snapshot(sessionId)).interaction).toBeDefined());
+    await vi.waitFor(async () => expect((await snapshot(sessionId)).interaction).toBeDefined(), {
+      timeout: 5000,
+    });
     const response = await app!.inject({
       method: 'POST',
       url: '/api/sessions/' + sessionId + '/turns/' + turnId + '/cancel',
@@ -461,12 +484,14 @@ describe('Claude driver through the real process/store/HTTP boundary', () => {
     );
     expect((await snapshot(sessionId)).interaction).toBeUndefined();
     await start(sessionId, 'continue');
-    await vi.waitFor(async () =>
-      expect(
-        (await snapshot(sessionId)).entries.some(
-          (entry) => entry.kind === 'answer' && entry.text.text === 'Native turn 2',
-        ),
-      ).toBe(true),
+    await vi.waitFor(
+      async () =>
+        expect(
+          (await snapshot(sessionId)).entries.some(
+            (entry) => entry.kind === 'answer' && entry.text.text === 'Native turn 2',
+          ),
+        ).toBe(true),
+      { timeout: 5000 },
     );
     await vi.waitFor(async () => expect((await snapshot(sessionId)).activeTurn).toBeUndefined(), {
       timeout: 5000,

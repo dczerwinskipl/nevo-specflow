@@ -1,14 +1,22 @@
-import { useId, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Typography } from '@nevo/ui';
 import { useMessage } from '../../../../i18n/message';
 import type { StartCatalogue } from '../catalogue/startCatalogue';
-import { selectProvider, type AgentChoice } from '../choice/agentChoice';
+import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
+import {
+  selectProvider,
+  selectModel,
+  listedModes,
+  providerDefaultEffort,
+  type AgentChoice,
+} from '../choice/agentChoice';
 import { newSessionReadiness } from '../choice/newSessionReadiness';
 import type { SessionNameChoice } from '../choice/sessionName';
-import { AgentFields } from '../fields/AgentFields';
-import { ProviderChoice } from '../fields/ProviderChoice';
-import { SessionNameSection } from '../fields/SessionNameSection';
+import { AgentAvailabilityNote } from '../diagnostics/AgentAvailabilityNote';
+import { AgentConfiguration } from '../fields/AgentConfiguration';
+import { WorkModeField } from '../fields/WorkModeField';
+import { SessionNameField } from '../fields/SessionNameField';
 import type { SessionStartPending } from '../source/sessionStartSource';
 import { ConfigurationNotice } from './ConfigurationNotice';
 import { pendingLabel } from './pendingLabel';
@@ -19,8 +27,10 @@ export type SessionStartStatus = 'idle' | 'starting' | 'failed';
 
 /**
  * Where a new Session is started, inside the Session screen's conversation column
- * (full-session.md "Starting a Session"): provider tiles, then the labelled Model, Effort and Work
- * mode fields (`AgentFields`), then the optional own name, then the note and **Start session**.
+ * (full-session.md "Starting a Session"), under the screen's one title (**New session**): the agent
+ * picker with the line about the agents that cannot start, the agent's Model, Effort and Work mode
+ * as one group, the optional name, then the note and **Start session**. With no agent available
+ * the form is only the picker and its message: nothing below it can be chosen.
  * Fully controlled: the owner holds the choice and runs the start, the form only presents it and
  * reports `onStart` once, when the choice is complete (or, while an earlier start is unresolved, to
  * resolve it).
@@ -34,8 +44,12 @@ export function SessionStartForm({
   status,
   pending,
   notice,
+  forTask,
+  purpose,
   configurationUnavailable = false,
+  refreshing = false,
   onRefresh,
+  limits,
   onStart,
 }: {
   catalogue: StartCatalogue;
@@ -48,31 +62,43 @@ export function SessionStartForm({
   pending?: SessionStartPending;
   /** Replaces the generic failure alert (a source's own, with its remedies). */
   notice?: ReactNode;
+  /** The title of the Task the Session is created for: said before Start, not after. */
+  forTask?: string;
+  /** What the Session is started for (its first message is prepared): said before Start. */
+  purpose?: string;
   configurationUnavailable?: boolean;
-  /** Reads the catalogue again; offered when the configuration is unreadable or no agent is usable. */
+  /** The catalogue is being read again. */
+  refreshing?: boolean;
+  /** Reads the catalogue again: the configuration is unreadable, or an agent may become available. */
   onRefresh?: () => void;
+  /** Where the picker reads the providers' account limits; none shows none. */
+  limits?: ProviderLimitsSource;
   onStart: () => void;
 }) {
   const { t } = useTranslation();
   const text = useMessage();
-  const titleId = useId();
   const agentId = useId();
+  const availabilityId = useId();
   const noteId = useId();
+  const picker = useRef<HTMLDivElement>(null);
+  // The chosen agent, else the first one that can be chosen: where focus returns from the details.
+  const focusPicker = () =>
+    picker.current?.querySelector<HTMLElement>('input:checked:not(:disabled)') ??
+    picker.current?.querySelector<HTMLElement>('input:not(:disabled)') ??
+    null;
   const working = status === 'starting' || pending?.checking === true;
   const locked = working || pending !== undefined;
   const { prerequisite, canStart } = newSessionReadiness({
     catalogue,
     agent,
-    name,
     configurationUnavailable,
   });
+  // Only a state the form does not show itself gets a note: a kept request or what blocks Start.
   const note = pending
     ? t('create.footer.operationKept')
     : prerequisite
       ? text(prerequisite)
-      : name.mode === 'agent'
-        ? t('sessionStart.footer.agentNames')
-        : t('sessionStart.footer.ready');
+      : undefined;
   const label =
     status === 'starting'
       ? t('sessionStart.form.starting')
@@ -80,6 +106,10 @@ export function SessionStartForm({
         ? pendingLabel(t, pending)
         : t('sessionStart.submit.start');
   const noAgent = !catalogue.providers.some((provider) => provider.available);
+  const provider = catalogue.providers.find((item) => item.id === agent.providerId);
+  const model = provider?.models.find((item) => item.id === agent.modelId);
+  const decidedByModel = locked || Boolean(provider?.models.length && !model);
+  const anyUnavailable = catalogue.providers.some((provider) => !provider.available);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -89,46 +119,85 @@ export function SessionStartForm({
   };
 
   return (
-    // A container: the provider tiles take their columns from the form's own width.
-    <form aria-labelledby={titleId} onSubmit={submit} className="@container">
+    // A container: the agent cards and the settings row take their layout from the form's width.
+    <form aria-label={t('sessionStart.form.title')} onSubmit={submit} className="@container">
       <div className="grid gap-6">
-        <div className="grid gap-1">
-          <Typography as="h2" variant="title-md" id={titleId}>
-            {t('sessionStart.form.title')}
-          </Typography>
-        </div>
-        <fieldset disabled={locked} className="grid min-w-0">
-          {/* A rendered `<legend>` takes no part in the fieldset's grid gap: its own margin gives the
-              label-to-control spacing of a DS `Field` (`gap-1.5`), like Model and Effort below. */}
-          <Typography as="legend" variant="label-md" id={agentId} className="mb-1.5 p-0">
-            {t('sessionStart.agent.heading')}
-          </Typography>
-          <ProviderChoice
+        <div className="grid min-w-0 gap-3">
+          <fieldset disabled={locked} className="grid min-w-0">
+            {/* A rendered `<legend>` takes no part in the fieldset's grid gap: its own margin gives
+                the label-to-control spacing of a DS `Field` (`gap-1.5`). */}
+            <Typography as="legend" variant="label-md" id={agentId} className="mb-1.5 p-0">
+              {t('sessionStart.agent.heading')}
+            </Typography>
+            <AgentConfiguration
+              catalogue={catalogue}
+              providerId={agent.providerId}
+              labelledBy={agentId}
+              describedBy={anyUnavailable ? availabilityId : undefined}
+              groupRef={picker}
+              limits={limits}
+              settings={
+                provider?.available
+                  ? {
+                      models: provider.models,
+                      modelId: agent.modelId,
+                      effort: agent.effort === providerDefaultEffort ? undefined : agent.effort,
+                      disabled: locked,
+                      placeholder: t('managedSession.model.placeholder'),
+                      onModelChange: (modelId) =>
+                        onAgentChange(selectModel(agent, provider, modelId)),
+                      onEffortChange: (effort) =>
+                        onAgentChange({ ...agent, effort: effort ?? providerDefaultEffort }),
+                    }
+                  : undefined
+              }
+              workMode={
+                provider?.available ? (
+                  <div className="w-fit min-w-40">
+                    <WorkModeField
+                      modes={listedModes(provider, model)}
+                      value={agent.mode}
+                      disabled={decidedByModel}
+                      onChange={(mode) => onAgentChange({ ...agent, mode })}
+                    />
+                  </div>
+                ) : undefined
+              }
+              onSelect={(providerId) =>
+                onAgentChange(
+                  selectProvider(
+                    agent,
+                    catalogue.providers.find((p) => p.id === providerId),
+                  ),
+                )
+              }
+            />
+          </fieldset>
+          {/* Outside the locked fieldset: the diagnostics stay readable while a start is resolved.
+              Always mounted: it is the live region that announces what a recheck changed. */}
+          <AgentAvailabilityNote
+            id={availabilityId}
             catalogue={catalogue}
-            providerId={agent.providerId}
-            labelledBy={agentId}
-            onSelect={(providerId) =>
-              onAgentChange(
-                selectProvider(
-                  agent,
-                  catalogue.providers.find((p) => p.id === providerId),
-                ),
-              )
-            }
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            focusFallback={focusPicker}
           />
-        </fieldset>
-        <AgentFields
-          catalogue={catalogue}
-          choice={agent}
-          locked={locked}
-          onChange={onAgentChange}
-        />
-        <SessionNameSection
-          choice={name}
-          locked={locked}
-          onChange={onNameChange}
-          headingLevel="h3"
-        />
+        </div>
+        {!noAgent && (
+          <>
+            <SessionNameField choice={name} locked={locked} onChange={onNameChange} />
+          </>
+        )}
+        {forTask !== undefined && !noAgent ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            {t('sessionStart.form.forTask', { title: forTask })}
+          </Typography>
+        ) : null}
+        {purpose !== undefined && !noAgent ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            {purpose}
+          </Typography>
+        ) : null}
         {configurationUnavailable && onRefresh && <ConfigurationNotice onRefresh={onRefresh} />}
         {notice ??
           (status === 'failed' && (
@@ -136,14 +205,16 @@ export function SessionStartForm({
               {t('sessionStart.form.failedBody')}
             </Alert>
           ))}
-        <StartFormActions
-          noteId={noteId}
-          note={note}
-          label={label}
-          disabled={working || (pending === undefined && !canStart)}
-          pending={working}
-          onRefresh={noAgent && !pending ? onRefresh : undefined}
-        />
+        {/* With no agent the message above is the whole answer; a kept request still needs its row. */}
+        {(!noAgent || pending) && (
+          <StartFormActions
+            noteId={noteId}
+            note={note}
+            label={label}
+            disabled={working || (pending === undefined && !canStart)}
+            pending={working}
+          />
+        )}
       </div>
     </form>
   );

@@ -1,8 +1,12 @@
 import {
   GateUnsatisfiedError,
+  SpecificationBusyError,
   TaskContextInvalidError,
   TaskContextUnresolvedError,
   TasksOpenError,
+  DecisionsOpenError,
+  type OpenDecision,
+  flushAllDocumentCommits,
   openWorkflow,
   type AwaitedContextEntry,
   type CloseBlocker,
@@ -10,12 +14,14 @@ import {
   type InvalidContextEntry,
   type OpenTask,
   type SpecFlowEngine,
+  type SpecificationBusy,
   type UnresolvedContextEntry,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
 
 import { engineAt } from './engine-at';
 import { gateLine } from './workflow/present';
+import { drainDocumentQueueAtExit } from './documents/drain';
 import { reportingRefusals } from './documents/report';
 import { ReportedFailure } from './exit-code';
 import { projectDocumentLookup } from './project-document-lookup';
@@ -42,6 +48,34 @@ export async function openExecution(cwd: string, projectRoot?: string): Promise<
   };
 }
 
+/**
+ * Runs a `tasks`, `workflow` or Abandon command body over a fresh {@link ExecutionSession}, refusals
+ * reported as {@link reportingWorkflowRefusals}. A `change` commits what it queued before the command
+ * exits: with automatic commits on, the execution store queues each change for the document queue,
+ * which in the Runtime its scheduler commits; a one-shot CLI process runs no scheduler, so without
+ * this drain the Task and `.execution` files would stay uncommitted (and journaled) after the command.
+ * With automatic commits off the queue is empty and the drain does nothing.
+ */
+export async function runExecution(
+  context: ExecutionOutput & { readonly cwd: string },
+  options: { readonly projectRoot?: string; readonly json?: boolean },
+  kind: 'read' | 'change',
+  body: (session: ExecutionSession) => Promise<void>,
+): Promise<void> {
+  await reportingWorkflowRefusals(context, options.json, async () => {
+    const session = await openExecution(context.cwd, options.projectRoot);
+    await body(session);
+    // Only after the change succeeded: a refused change wrote and queued nothing, and a failed one
+    // is reported at once (what it left journaled is the next executor's).
+    if (kind === 'change') {
+      await drainDocumentQueueAtExit(session.engine, flushAllForExit, context.stderr);
+    }
+  });
+}
+
+const flushAllForExit = (engine: SpecFlowEngine, deadlineMs: number) =>
+  flushAllDocumentCommits(engine, { deadlineMs });
+
 interface CodedError {
   readonly code: string;
   readonly message: string;
@@ -61,6 +95,10 @@ interface CodedError {
   readonly invalidContext?: readonly InvalidContextEntry[];
   /** `WORKFLOW_TASKS_OPEN`: the open Tasks a completion waits for, with why each is open. */
   readonly openTasks?: readonly OpenTask[];
+  /** `WORKFLOW_DECISIONS_OPEN`: the open decision requests a completion waits for (#328 S2). */
+  readonly openDecisions?: readonly OpenDecision[];
+  /** `WORKFLOW_SPECIFICATION_BUSY`: what holds the Specification (an agent Turn names its Session). */
+  readonly busy?: SpecificationBusy;
 }
 
 /**
@@ -94,6 +132,8 @@ function workflowRefusal(error: unknown): CodedError | undefined {
         : {}),
       ...(error instanceof TaskContextInvalidError ? { invalidContext: error.invalidContext } : {}),
       ...(error instanceof TasksOpenError ? { openTasks: error.openTasks } : {}),
+      ...(error instanceof DecisionsOpenError ? { openDecisions: error.openDecisions } : {}),
+      ...(error instanceof SpecificationBusyError ? { busy: error.busy } : {}),
     };
   }
 
@@ -117,8 +157,12 @@ const HINTS: Readonly<Record<string, string>> = {
     'The step is not allowed for the owner, or an agent attempt is still active.',
   WORKFLOW_GATE_UNSATISFIED:
     'Create or complete the documents the gates name (see "nevo-specflow workflow actions"), then repeat.',
+  WORKFLOW_ATTEMPT_COMMIT_REQUIRED:
+    'The commit of an agent attempt of this Specification has not run or failed, and nothing of its workflow changes until it is committed. Retry it with "nevo-specflow workflow retry-commit <spec-id> [--task <task-id>] --step <step-id> --attempt <n>" (the message and "nevo-specflow workflow actions" name the attempt), then repeat.',
   WORKFLOW_TASKS_OPEN:
     'Finish or cancel the open Tasks (see "nevo-specflow tasks list"), or abandon the Specification, then repeat.',
+  WORKFLOW_DECISIONS_OPEN:
+    'Decide each open decision request ("nevo-specflow notes list <spec-id> --decision any", "nevo-specflow notes decide"), let an agent carry it out and resolve it (or resolve or reject it yourself), then repeat.',
 };
 
 /**
@@ -168,6 +212,12 @@ export async function reportingWorkflowRefusals<T>(
       output.stderr(`  open task ${task.taskId}: ${task.cause}`);
     }
 
+    for (const decision of refusal.openDecisions ?? []) {
+      output.stderr(
+        `  open decision request ${decision.noteId}: ${decision.phase} "${decision.title}"`,
+      );
+    }
+
     // A refused own-document artifact names the gate alternative (the message carries it too).
     const effectiveHint =
       refusal.invalidContext !== undefined
@@ -189,6 +239,8 @@ export async function reportingWorkflowRefusals<T>(
             ...(refusal.awaited && refusal.awaited.length > 0 ? { awaited: refusal.awaited } : {}),
             ...(refusal.invalidContext ? { invalidContext: refusal.invalidContext } : {}),
             ...(refusal.openTasks ? { openTasks: refusal.openTasks } : {}),
+            ...(refusal.openDecisions ? { openDecisions: refusal.openDecisions } : {}),
+            ...(refusal.busy ?? {}),
             ...(effectiveHint ? { hint: effectiveHint } : {}),
           },
         }),

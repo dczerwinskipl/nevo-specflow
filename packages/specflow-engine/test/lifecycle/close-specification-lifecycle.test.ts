@@ -26,6 +26,7 @@ import {
   readWorkspaceSpecification,
   reserveCloseOperation,
 } from '../../src/testing';
+import { siblingSpecificationDirectories } from '../../src/specs/lifecycle/preflight';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 const cleanup: string[] = [];
@@ -140,7 +141,8 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
       blockers: [{ kind: 'draft-tasks', subjectIds: ['docs'] }],
     });
 
-    // "Next": the finish of a step commits the Specification's execution state (its post action).
+    // "Next": the finish of a step commits its own workflow state (its post action), never the
+    // Task another operation created (#259): that stays for the owner, or the Close, to commit.
     const started = await startSpecificationExecution(await openWorkflow(engine), {
       specId: spec.specId,
       archetype: 'feature',
@@ -169,7 +171,14 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(git(root, 'log', '-1', '--format=%b')).toContain(
       `Step ${started.context.step.id}, attempt ${started.context.attempt}.`,
     );
-    expect(dirty()).toEqual([]);
+    expect(
+      git(root, 'show', '--name-only', '--format=', 'HEAD').split('\n').filter(Boolean),
+    ).toEqual([`${directory}/.execution/specification.yaml`]);
+    expect(dirty()).toEqual([
+      `${directory}/tasks/docs/task.md`,
+      `${directory}/tasks/docs/task.yaml`,
+      `${directory}/tasks/index.yaml`,
+    ]);
 
     const abandoned = await abandonSpecification(await openWorkflow(engine), {
       specId: spec.specId,
@@ -281,9 +290,9 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
       status: 'completed',
       journal: { outcome: 'archive-only-closed' },
     });
-    expect((await readWorkspaceSpecification(a.workspaceRoot, a.specId)).status).toBe('draft');
-    expect((await readWorkspaceSpecification(a.workspaceRoot, b.specId)).status).toBe('archived');
-    expect((await readWorkspaceSpecification(a.workspaceRoot, c.specId)).status).toBe('draft');
+    expect((await readWorkspaceSpecification(a.workspaceRoot, a.specId)).location).toBe('active');
+    expect((await readWorkspaceSpecification(a.workspaceRoot, b.specId)).location).toBe('archive');
+    expect((await readWorkspaceSpecification(a.workspaceRoot, c.specId)).location).toBe('active');
     const after = await engine.readRegistry();
     expect(after.specBindings).toEqual(before.specBindings);
     expect(after.revision).toBe(before.revision);
@@ -315,6 +324,122 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(await inspectCloseOperation(engine, refusedOp)).toBeUndefined();
     expect(git(a.workspaceRoot, 'rev-parse', 'HEAD')).toBe(archivedHead);
     expect((await engine.readRegistry()).specBindings).toEqual(before.specBindings);
+  }, 120000);
+
+  it("#181: a sibling's own pending ledger entry and pre-existing staged file never block Close of another Specification sharing the checkout", async () => {
+    // Auto-commit is off (the default): A's workflow write sits in the ledger until a step finishes.
+    const { root, engine, spec: a } = await fixture(false, 'feature');
+    const registry = await engine.readRegistry();
+    const b = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'Closed while A has pending work',
+      created: '2026-11-20',
+      archetype: { id: 'minimal', version: 1 },
+      target: { kind: 'existing', workspaceId: registry.primaryWorkspaceId },
+    });
+    git(root, 'add', '--', b.relativeManifestPath, 'specs/active/' + b.slug + '/overview.md');
+    commitStaged(root, 'commit sibling specification B');
+
+    const owner = { class: 'human', details: { actorId: 'local:owner', trust: 'local' } } as const;
+    // A started step: ledger-held, uncommitted execution state under A's own directory.
+    await createTask(await openWorkflow(engine), {
+      specId: a.specId,
+      taskId: 'docs',
+      title: 'Document it',
+      type: 'implementation',
+      actor: owner,
+    });
+    // Fix 1's scenario: one of A's own execution-state files is STAGED (not just working-tree-dirty
+    // / untracked, as `createTask` alone leaves it) — the sibling isolation only ever exempts a
+    // sibling's own execution state, never its arbitrary documents, which must still refuse.
+    git(root, 'add', '--', 'specs/active/' + a.slug + '/tasks/docs/task.yaml');
+
+    const dirty = () =>
+      git(root, 'status', '--porcelain', '--untracked-files=all')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.slice(3))
+        .sort();
+    const beforeDirty = dirty();
+    expect(beforeDirty.length).toBeGreaterThan(0);
+
+    const result = await closeSpecification(engine, {
+      operationId: randomUUID(),
+      specId: b.specId,
+    });
+    expect(result).toMatchObject({
+      status: 'completed',
+      journal: { outcome: 'archived-in-primary' },
+    });
+
+    // A's ledger entry, its staged file, and every other one of its paths are untouched.
+    expect(dirty()).toEqual(
+      beforeDirty.filter((path) => !path.startsWith('specs/active/' + b.slug)),
+    );
+    expect((await readWorkspaceSpecification(root, a.specId)).location).toBe('active');
+    expect((await readWorkspaceSpecification(root, b.specId)).location).toBe('archive');
+
+    // A's own entries are never checked against another (now-closed) known directory: a later
+    // Close of A itself is still refused by D07 for A's own still-draft Task (`CLOSE_BLOCKED`), not
+    // by some unrelated Git/ledger error a broken ownership check (own entries matched to the wrong
+    // directory) would otherwise produce.
+    await expect(
+      closeSpecification(engine, { operationId: randomUUID(), specId: a.specId }),
+    ).rejects.toMatchObject({ code: 'CLOSE_BLOCKED', blockers: [{ kind: 'draft-tasks' }] });
+  }, 180000);
+
+  it('#181: an unexplained dirty path belonging to no registered Specification still refuses, naming it', async () => {
+    const { root, engine, spec: a } = await fixture(false);
+    const registry = await engine.readRegistry();
+    const b = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'Closed beside an unexplained dirty path',
+      created: '2026-11-20',
+      archetype: { id: 'minimal', version: 1 },
+      target: { kind: 'existing', workspaceId: registry.primaryWorkspaceId },
+    });
+    git(root, 'add', '--', b.relativeManifestPath, 'specs/active/' + b.slug + '/overview.md');
+    commitStaged(root, 'commit sibling specification B');
+    void a;
+
+    await writeFile(join(root, 'scratch-notes.txt'), 'not any Specification\n');
+    await expect(
+      closeSpecification(engine, { operationId: randomUUID(), specId: b.specId }),
+    ).rejects.toMatchObject({ code: 'CLOSE_PREFLIGHT', paths: ['scratch-notes.txt'] });
+    await rm(join(root, 'scratch-notes.txt'));
+  }, 120000);
+
+  it('#181 Fix 4: a physically-discovered Specification without a specBindings entry is excluded from the sibling set', async () => {
+    const { root, engine, spec: a } = await fixture(false);
+    const registry = await engine.readRegistry();
+    const b = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'Physically present, about to lose its binding',
+      created: '2026-11-20',
+      archetype: { id: 'minimal', version: 1 },
+      target: { kind: 'existing', workspaceId: registry.primaryWorkspaceId },
+    });
+    git(root, 'add', '--', b.relativeManifestPath, 'specs/active/' + b.slug + '/overview.md');
+    commitStaged(root, 'commit sibling specification B');
+
+    const live = await engine.readRegistry();
+    // B is physically discoverable (a valid manifest on disk) but its own registry binding is
+    // simulated absent: a physically-discovered but unregistered/orphan directory (Fix 4).
+    const withoutBinding = {
+      ...live,
+      specBindings: live.specBindings.filter((entry) => entry.specId !== b.specId),
+    };
+    expect(
+      await siblingSpecificationDirectories(root, live.primaryWorkspaceId, live, a.specId),
+    ).toEqual([{ specId: b.specId, directory: 'specs/active/' + b.slug }]);
+    expect(
+      await siblingSpecificationDirectories(
+        root,
+        live.primaryWorkspaceId,
+        withoutBinding,
+        a.specId,
+      ),
+    ).toEqual([]);
   }, 120000);
 
   it('I03: verifies registered incarnation before reading workspace manifests', async () => {
@@ -402,15 +527,15 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     const current = await engine.readRegistry();
     expect(current.revision).toBe(revision + 2);
     expect(current.workspaces.some((x) => x.workspaceId === workspaceId)).toBe(false);
-    for (const { specId, status } of [
-      { specId: a.specId, status: 'draft' },
-      { specId: b.specId, status: 'archived' },
-      { specId: c.specId, status: 'draft' },
+    for (const { specId, location } of [
+      { specId: a.specId, location: 'active' },
+      { specId: b.specId, location: 'archive' },
+      { specId: c.specId, location: 'active' },
     ]) {
       const binding = current.specBindings.find((x) => x.specId === specId);
       expect(binding?.workspaceId).toBe(registry.primaryWorkspaceId);
       expect(binding?.generation).toBe(revision + 1);
-      expect((await readWorkspaceSpecification(root, specId)).status).toBe(status);
+      expect((await readWorkspaceSpecification(root, specId)).location).toBe(location);
     }
 
     expect(git(root, 'rev-parse', 'HEAD')).not.toBe(primaryHead);
@@ -502,7 +627,7 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(registry.workspaces.some((x) => x.workspaceId === workspaceId)).toBe(true);
     expect(registry.specBindings.every((x) => x.workspaceId !== workspaceId)).toBe(true);
     for (const specId of [a.specId, b.specId]) {
-      expect((await readWorkspaceSpecification(root, specId)).status).toBe('draft');
+      expect((await readWorkspaceSpecification(root, specId)).location).toBe('active');
     }
   }, 120000);
 
@@ -550,15 +675,15 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     );
     const current = await engine.readRegistry();
     expect(current.revision).toBe(oldRevision + 2);
-    for (const { specId, status } of [
-      { specId: a.specId, status: 'draft' },
-      { specId: siblings[0]!.specId, status: 'archived' },
-      { specId: siblings[1]!.specId, status: 'draft' },
+    for (const { specId, location } of [
+      { specId: a.specId, location: 'active' },
+      { specId: siblings[0]!.specId, location: 'archive' },
+      { specId: siblings[1]!.specId, location: 'active' },
     ]) {
       expect(current.specBindings.find((x) => x.specId === specId)?.workspaceId).toBe(
         registry.primaryWorkspaceId,
       );
-      expect((await readWorkspaceSpecification(root, specId)).status).toBe(status);
+      expect((await readWorkspaceSpecification(root, specId)).location).toBe(location);
     }
 
     expect(git(root, 'status', '--porcelain')).toBe('');
@@ -601,8 +726,8 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(git(a.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceHead);
     expect((await engine.readRegistry()).specBindings).toEqual(before.specBindings);
     expect((await engine.readRegistry()).revision).toBe(before.revision);
-    expect((await readWorkspaceSpecification(a.workspaceRoot, a.specId)).status).toBe('draft');
-    expect((await readWorkspaceSpecification(a.workspaceRoot, b.specId)).status).toBe('draft');
+    expect((await readWorkspaceSpecification(a.workspaceRoot, a.specId)).location).toBe('active');
+    expect((await readWorkspaceSpecification(a.workspaceRoot, b.specId)).location).toBe('active');
     await expect(
       closeWorkspace(engine, { operationId: randomUUID(), workspaceId }),
     ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
@@ -649,8 +774,8 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
         (await engine.readRegistry()).workspaces.some((x) => x.workspaceId === a.workspaceId),
       ).toBe(true);
       expect(git(a.workspaceRoot, 'status', '--porcelain')).toBe('');
-      expect((await readWorkspaceSpecification(root, a.specId)).status).toBe('draft');
-      expect((await readWorkspaceSpecification(root, b.specId)).status).toBe('draft');
+      expect((await readWorkspaceSpecification(root, a.specId)).location).toBe('active');
+      expect((await readWorkspaceSpecification(root, b.specId)).location).toBe('active');
     } finally {
       await writeFile(markerPath, oldMarker);
     }
@@ -752,4 +877,26 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(git(root, 'rev-parse', 'HEAD')).toBe(sha);
     expect((await inspectCloseOperation(engine, operationId))?.archive?.committedHead).toBe(sha);
   }, 120000);
+
+  it('refuses finishAfterExternalMerge before any mutation (owner decision 2026-11-20): only Worktree Close may finish this way', async () => {
+    const { root, engine, spec } = await fixture(false);
+    const beforeHead = git(root, 'rev-parse', 'HEAD');
+    const operationId = randomUUID();
+
+    await expect(
+      closeSpecification(engine, {
+        operationId,
+        specId: spec.specId,
+        finishAfterExternalMerge: true,
+      }),
+    ).rejects.toMatchObject({ code: 'CLOSE_EXTERNAL_MERGE_UNSUPPORTED' });
+
+    // No mutation at all: Specification Close's contract requires ending up archived at the
+    // destination, which this mode never proves, so it refuses before touching Git, the
+    // Specification or the journal.
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(beforeHead);
+    expect(git(root, 'status', '--porcelain')).toBe('');
+    expect((await readWorkspaceSpecification(root, spec.specId)).location).toBe('active');
+    expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
+  }, 60000);
 });

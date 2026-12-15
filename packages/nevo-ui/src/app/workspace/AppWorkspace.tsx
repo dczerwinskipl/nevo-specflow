@@ -31,7 +31,7 @@ import {
   ITEM_TAB_COMPRESSED_WIDTH,
   ITEM_TABS_OVERFLOW_WIDTH,
 } from '../../components/navigation/ItemTabs/itemTabsLayout';
-import { workspaceSurfaceClassName } from '../../design-system/brandEnvironment';
+import { workspaceSurfaceClassName } from '../../design-system/environmentRecipes';
 import { cn } from '../../lib';
 import { useAppWorkspace } from '../shell/AppShell';
 import { AppContentScrollProvider } from './AppContent';
@@ -239,6 +239,14 @@ export interface AppWorkspacePrimaryRegionProps extends AppWorkspaceRegionProps 
    * Omit it on root screens (peer areas of the navigation): they keep the navigation trigger.
    */
   back?: AppWorkspaceBack;
+  /**
+   * Stacked layouts only: the material of Primary's sheet. `sheet` (default) is the bordered,
+   * rounded surface that fills the height below the header. `plain` keeps the same geometry and
+   * scrolling but drops the border, fill and shadow, so short content just ends on the workbench
+   * background instead of reading as an empty stretched card (for example a form reduced to one
+   * message). Split layouts ignore it: Primary is the workspace pane there.
+   */
+  stackedSurface?: 'sheet' | 'plain';
 }
 
 export interface AppWorkspaceSecondaryRegionProps extends AppWorkspaceRegionProps {
@@ -442,7 +450,11 @@ function resolveComposedWorkspace(children: ReactNode): {
       }
 
       const props = child.props as AppWorkspacePrimaryRegionProps;
-      primary = { header: props.header, content: props.children };
+      primary = {
+        header: props.header,
+        content: props.children,
+        ...(props.stackedSurface === 'plain' ? { stackedSurface: 'plain' as const } : {}),
+      };
       primaryBack = props.back;
     } else if (child.type === AppWorkspaceSecondary) {
       if (defaultSecondary) {
@@ -836,9 +848,12 @@ function MobileRuntimeSurfaceRegion({
   // branch mounts/unmounts the real `ScrollArea` viewport — never for `contentOwnsScroll`, which
   // has no such element at all. React invokes a callback ref with `null` on unmount, so switching
   // back to split/desktop (unmounting this component) already clears it without extra cleanup.
+  // The same element, as state, for the surface's content (`useAppContentScrollOwner`).
+  const [scrollElement, setScrollElementState] = useState<HTMLElement | null>(null);
   const setScrollElement = useCallback(
     (node: HTMLDivElement | null) => {
       viewportRef.current = node;
+      setScrollElementState(node);
       onScrollElementChange?.(node);
     },
     [onScrollElementChange],
@@ -857,6 +872,8 @@ function MobileRuntimeSurfaceRegion({
     [onSheetElementChange],
   );
   const headerRef = useRef<HTMLDivElement>(null);
+  // Once the header has scrolled away, the floating navigation row covers its band.
+  const coveredTop = useCallback(() => headerRef.current?.offsetHeight ?? 0, []);
   const [headerCovered, setHeaderCovered] = useState(false);
   const headerCoveredRef = useRef(false);
   const showHeader =
@@ -1045,12 +1062,18 @@ function MobileRuntimeSurfaceRegion({
                   <div className="mobile-workspace-sheet flex-1">
                     <div
                       className={cn(
-                        workspaceSurfaceClassName,
-                        'mobile-workspace-surface min-h-full overflow-hidden rounded-t-surface border border-b-0 border-workspace-edge',
+                        'mobile-workspace-surface min-h-full overflow-hidden',
+                        surface.stackedSurface === 'plain'
+                          ? 'mobile-workspace-surface--plain'
+                          : [
+                              workspaceSurfaceClassName,
+                              'rounded-t-surface border border-b-0 border-workspace-edge',
+                            ],
                       )}
+                      data-workspace-sheet={surface.stackedSurface ?? 'sheet'}
                       ref={setSheetElement}
                     >
-                      <AppContentScrollProvider>
+                      <AppContentScrollProvider element={scrollElement} coveredTop={coveredTop}>
                         <div
                           aria-labelledby={tabPanelId ? tabPanelLabelledBy : undefined}
                           className="min-h-full"
@@ -1404,8 +1427,9 @@ function AppWorkspaceRoot({
       const target = secondaryRegionRef.current?.querySelector<HTMLElement>(
         '[data-workspace-header-title="true"]',
       );
-      // The incoming surface is still translated off-screen here; letting focus scroll would shift
-      // the overflow-hidden workspace container against the running transform.
+      // The incoming surface is still translated off-screen here; focus must not scroll anything
+      // toward it against the running transform (the workspace container clips and is never
+      // scrolled, see `group/workspace`).
       (target ?? secondaryRegionRef.current)?.focus({ preventScroll: true });
     });
 
@@ -1506,7 +1530,13 @@ function AppWorkspaceRoot({
         <WorkspacePrimarySheetContext.Provider value={primarySheetElement}>
           <div
             className={cn(
-              'group/workspace relative flex h-full max-w-full items-stretch overflow-hidden',
+              // `overflow-clip`, not `overflow-hidden`: a hidden box is still a scroll container,
+              // so any programmatic scroll inside a surface (`scrollIntoView`, a focus without
+              // `preventScroll`) also scrolled this box toward the incoming Secondary while it was
+              // still translated off-screen, and on a phone the scroll and the running transform
+              // painted as two offset copies (#67; again from Work history's scroll to a stage).
+              // A clipped box is never scrolled, whoever asks.
+              'group/workspace relative flex h-full max-w-full items-stretch overflow-clip',
               state.mode === 'split' && navigationMode === 'drawer' && workspaceSurfaceClassName,
             )}
             data-layout={state.mode}
@@ -1572,8 +1602,10 @@ export {
   AppContentContainer,
   AppWorkspaceBody,
   AppWorkspaceHeader,
+  useAppContentScrollOwner,
   type AppContentContainerProps,
   type AppContentContainerSize,
+  type AppContentScrollOwner,
 } from './AppContent';
 export {
   AppWorkspaceSlots,

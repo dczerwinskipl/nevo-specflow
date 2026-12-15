@@ -50,3 +50,54 @@ export const HostExecution: Story = {
     await expect(args.onRespond).toHaveBeenCalledWith({ kind: 'permission', decision: 'allow' });
   },
 };
+
+/**
+ * Dogfood 4b: a question whose options the provider explains. Each explanation sits under its own
+ * option, never one run-on block in the prompt.
+ */
+export const QuestionWithExplainedOptions: Story = {
+  args: {
+    interaction: {
+      interactionId: 'question-1',
+      turnId: 'turn-1',
+      workId: 'work-2',
+      revision: 1,
+      kind: 'question',
+      header: 'Scope',
+      prompt:
+        'Which batches should this Specification deliver?\n\nSelect one option or enter your answer.',
+      allowText: true,
+      maxSelections: 1,
+      options: [
+        {
+          id: '0',
+          label: 'All batches A–E (Recommended)',
+          description: 'Full convergence: every batch lands in this Specification.',
+        },
+        {
+          id: '1',
+          label: 'Default + partial-word fix',
+          description: 'Only the default batch and the partial-word fix; the rest stay ideas.',
+        },
+        { id: '2', label: 'Default only' },
+      ],
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const first = canvas.getByRole('button', { name: 'All batches A–E (Recommended)' });
+    await expect(first).toHaveAccessibleDescription(
+      'Full convergence: every batch lands in this Specification.',
+    );
+    // One row per option, the explanation right under its own option.
+    const rows = canvas.getAllByRole('listitem');
+    await expect(rows).toHaveLength(3);
+    await expect(rows[1]).toHaveTextContent(/Default \+ partial-word fix.*Only the default batch/);
+    await expect(canvas.queryByText(/All batches A–E \(Recommended\): Full/)).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Default only' }));
+    await expect(args.onRespond).toHaveBeenCalledWith({
+      kind: 'question',
+      answer: { optionIds: ['2'] },
+    });
+  },
+};

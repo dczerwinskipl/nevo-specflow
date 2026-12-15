@@ -38,6 +38,31 @@ export function authorizeSessionReferences(
               data: {
                 ...sections.tasks.data,
                 attention: visibleAttention(sections.tasks.data.attention),
+                // A Session the caller may not view is neither linked nor said to wait.
+                activeWorks: sections.tasks.data.activeWorks.map((work) => {
+                  if (!work.sessionId || isAllowed(work.sessionId)) {
+                    return work;
+                  }
+
+                  const { sessionId: _hidden, ...visible } = work;
+
+                  return visible.state === 'waiting-for-owner'
+                    ? { ...visible, state: 'working' as const, needsOwner: false }
+                    : visible;
+                }),
+                // The result stays; only the Session the caller may not view is not linked.
+                recentResults: {
+                  ...sections.tasks.data.recentResults,
+                  items: sections.tasks.data.recentResults.items.map((item) => {
+                    if (!item.sessionId || isAllowed(item.sessionId)) {
+                      return item;
+                    }
+
+                    const { sessionId: _hidden, ...visible } = item;
+
+                    return visible;
+                  }),
+                },
               },
             }
           : sections.tasks,

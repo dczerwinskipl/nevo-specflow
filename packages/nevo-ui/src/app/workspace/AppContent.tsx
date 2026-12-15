@@ -1,30 +1,77 @@
-import { createContext, useContext, type HTMLAttributes, type PropsWithChildren } from 'react';
+import {
+  createContext,
+  useContext,
+  useMemo,
+  type HTMLAttributes,
+  type PropsWithChildren,
+} from 'react';
 import { tv } from 'tailwind-variants/lite';
 import { cn } from '../../lib';
 import { ScrollArea } from '../../components/layout/ScrollArea';
 
+/**
+ * The body's padding. Its inline part is exposed as `--app-body-padding-inline` for content that
+ * spans it to the sheet edges (`AccentBlock bleed`); change the inline padding through the variable,
+ * not with a `px-*` class, so the two never disagree.
+ */
+const bodyPadding = {
+  none: '[--app-body-padding-inline:0px]',
+  sm: 'p-3 px-(--app-body-padding-inline) [--app-body-padding-inline:--spacing(3)]',
+  md: 'p-4 px-(--app-body-padding-inline) [--app-body-padding-inline:--spacing(4)]',
+} as const;
+
 const appWorkspaceBodyVariants = tv({
   base: 'min-h-0 flex-1 overflow-y-auto',
   variants: {
-    padding: {
-      none: '',
-      sm: 'p-3',
-      md: 'p-4',
-    },
+    padding: bodyPadding,
   },
   defaultVariants: {
     padding: 'md',
   },
 });
 
-const AppContentScrollContext = createContext(false);
+/** The scroll an ancestor owns for the content: a stacked surface's page `ScrollArea`. */
+export interface AppContentScrollOwner {
+  /** The element that scrolls, once mounted. */
+  element: HTMLElement | null;
+  /**
+   * How much of the scroller's top edge the surface's own controls cover once its header has
+   * scrolled away (the floating navigation row): content brought to the top belongs below it.
+   */
+  coveredTop: () => number;
+}
 
-export function AppContentScrollProvider({ children }: PropsWithChildren) {
-  return <AppContentScrollContext.Provider value>{children}</AppContentScrollContext.Provider>;
+const AppContentScrollContext = createContext<AppContentScrollOwner | null>(null);
+
+export function AppContentScrollProvider({
+  element = null,
+  coveredTop,
+  children,
+}: PropsWithChildren<{ element?: HTMLElement | null; coveredTop?: () => number }>) {
+  const value = useMemo(
+    () => ({ element, coveredTop: coveredTop ?? (() => 0) }),
+    [element, coveredTop],
+  );
+
+  return (
+    <AppContentScrollContext.Provider value={value}>{children}</AppContentScrollContext.Provider>
+  );
+}
+
+/**
+ * The scroll an ancestor owns for this content (a stacked surface scrolls its whole page, header
+ * included), or `null` where the content owns its own scroll (a split surface, `scroll="content"`).
+ * A screen that keeps a reading position or brings an entry to the top reads and writes this
+ * element on a stacked layout and its own scroller otherwise. Primary and Secondary alike.
+ */
+export function useAppContentScrollOwner(): AppContentScrollOwner | null {
+  return useContext(AppContentScrollContext);
 }
 
 const appContentContainerVariants = tv({
-  base: '@container min-w-0 max-w-full',
+  // Named so a descendant can query this container exactly (`AccentBlock bleed="narrow"`); unnamed
+  // container queries still match it as the nearest container.
+  base: '@container/app-content min-w-0 max-w-full',
   variants: {
     align: {
       start: '',
@@ -50,7 +97,7 @@ export function AppContent({
   className,
   ...props
 }: PropsWithChildren<HTMLAttributes<HTMLDivElement>>) {
-  const ancestorOwnsScroll = useContext(AppContentScrollContext);
+  const ancestorOwnsScroll = useContext(AppContentScrollContext) !== null;
 
   return (
     <div
@@ -104,17 +151,14 @@ export function AppWorkspaceBody({
     scroll?: 'native' | 'area';
   }
 >) {
-  const ancestorOwnsScroll = useContext(AppContentScrollContext);
+  const ancestorOwnsScroll = useContext(AppContentScrollContext) !== null;
 
   if (scroll === 'area' && !ancestorOwnsScroll) {
     return (
       <ScrollArea
         {...props}
         className={cn('min-h-0 flex-1 w-full', className)}
-        contentClassName={cn(
-          padding === 'md' ? 'p-4' : padding === 'sm' ? 'p-3' : undefined,
-          contentClassName,
-        )}
+        contentClassName={cn(bodyPadding[padding], contentClassName)}
         tabIndex={tabIndex}
       >
         {children}

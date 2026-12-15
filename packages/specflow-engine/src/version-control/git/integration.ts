@@ -1,6 +1,7 @@
 import { GitCapabilityError } from '../../git/errors';
 import { executeGit } from '../../git/process';
 import { executeGitMutation } from '../../git/mutation';
+import { isGitLockContention, retryOnGitLockContention } from './ref-locks';
 
 export type GitRelationship = 'already-integrated' | 'fast-forward' | 'divergent';
 
@@ -166,29 +167,92 @@ export async function publishGitFastForward(input: {
     throw conflict('Target checkout is not clean immediately before publication.');
   }
 
-  const result = await executeGitMutation(root, [
-    '-c',
-    'core.hooksPath=' + disabledHooksDirectory,
-    'merge',
-    '--ff-only',
-    '--no-edit',
-    sourceCommit,
-  ]).catch((error: unknown) => {
-    if (error instanceof GitCapabilityError) {
-      throw error;
-    }
+  const merge = () =>
+    executeGitMutation(root, [
+      '-c',
+      'core.hooksPath=' + disabledHooksDirectory,
+      'merge',
+      '--ff-only',
+      '--no-edit',
+      sourceCommit,
+    ]).catch((error: unknown) => {
+      if (error instanceof GitCapabilityError) {
+        throw error;
+      }
 
-    throw new GitCapabilityError(
-      'GIT_OPERATION_UNCERTAIN',
-      'Git publication outcome cannot be established without reconciliation.',
-    );
-  });
+      throw new GitCapabilityError(
+        'GIT_OPERATION_UNCERTAIN',
+        'Git publication outcome cannot be established without reconciliation.',
+      );
+    });
+  let result = await merge();
+  if (result.exitCode !== 0 && isGitLockContention(result.stderr)) {
+    result = await afterLockContention(root, {
+      branch: expectedTargetBranch,
+      targetCommit: expectedTargetCommit,
+      sourceCommit,
+      merge,
+    });
+  }
+
   if (result.exitCode !== 0) {
     throw new GitCapabilityError(
       'GIT_OPERATION_UNCERTAIN',
       'Git fast-forward reported a failure; verify physical checkout before retrying.',
     );
   }
+}
+
+/** Whether the checkout's index and files are exactly `commit`'s (tracked paths). */
+async function checkoutMatches(root: string, commit: string): Promise<boolean> {
+  const [files, index] = await Promise.all([
+    executeGit(root, ['diff', '--quiet', commit, '--']),
+    executeGit(root, ['diff', '--cached', '--quiet', commit, '--']),
+  ]);
+
+  return files.exitCode === 0 && index.exitCode === 0;
+}
+
+/**
+ * A fast-forward another Git process's lock refused (an agent in another worktree, ADR 0028), from
+ * the state it left: still the target everywhere (the refusal came first, nothing happened), the
+ * merge runs again; the index and files already the source's but the branch still at the target
+ * (Git checks out first and moves the ref last), only the ref is moved, by compare-and-swap. Both are
+ * retried, bounded, while the lock is held; any other state is returned as the failure it is.
+ */
+async function afterLockContention(
+  root: string,
+  input: {
+    readonly branch: string;
+    readonly targetCommit: string;
+    readonly sourceCommit: string;
+    readonly merge: () => Promise<{ exitCode: number; stdout: string; stderr: string }>;
+  },
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  const failed = { exitCode: 1, stdout: '', stderr: 'unproven state after lock contention' };
+  const head = await executeGit(root, ['rev-parse', '--verify', 'HEAD']);
+  if (head.exitCode !== 0 || head.stdout.trim() !== input.targetCommit) {
+    return failed;
+  }
+
+  if (await checkoutMatches(root, input.targetCommit)) {
+    return retryOnGitLockContention(input.merge);
+  }
+
+  if (await checkoutMatches(root, input.sourceCommit)) {
+    return retryOnGitLockContention(() =>
+      executeGitMutation(root, [
+        'update-ref',
+        '-m',
+        'merge: Fast-forward',
+        'refs/heads/' + input.branch,
+        input.sourceCommit,
+        input.targetCommit,
+      ]),
+    );
+  }
+
+  return failed;
 }
 
 /** Post-publication HEAD, index and physical worktree proof. */
@@ -237,6 +301,51 @@ export async function verifyPublishedGitCheckout(input: {
   ]);
   if (status.exitCode !== 0 || status.stdout) {
     throw conflict('Target physical files differ from published index/HEAD.');
+  }
+}
+
+/** The object id Git has for `path` at `commit`, or `undefined` when the path does not exist there. */
+async function gitPathObjectOrAbsent(
+  root: string,
+  commit: string,
+  path: string,
+): Promise<string | undefined> {
+  const result = await executeGit(root, ['rev-parse', '--verify', commit + ':' + path]);
+  if (result.exitCode !== 0) {
+    return undefined;
+  }
+
+  const value = result.stdout.trim();
+
+  return OBJECT_ID.test(value) ? value : undefined;
+}
+
+/**
+ * Content equivalence of one arbitrary path between two commits, regardless of what the path names
+ * (a Specification's canonical subtree, or an ordinary application-code path from a whole-branch
+ * diff) — the unrestricted-path sibling {@link verifyGitTreePathEquivalent} needs for #157's
+ * finish-after-external-merge content proof, which has no ancestry to lean on and so must prove by
+ * content that the destination already has every path the source branch changed, not just the
+ * Specification's own folder. A path absent at BOTH commits (deleted on the source branch, and the
+ * destination mirrors the same deletion) is equivalent, not a mismatch; present at only one, or
+ * present at both with different content, is.
+ */
+export async function verifyGitPathContentEquivalent(
+  root: string,
+  sourceCommit: string,
+  destinationCommit: string,
+  path: string,
+): Promise<void> {
+  if (!OBJECT_ID.test(sourceCommit) || !OBJECT_ID.test(destinationCommit)) {
+    throw conflict('Invalid source or destination commit identity.');
+  }
+
+  const [source, destination] = await Promise.all([
+    gitPathObjectOrAbsent(root, sourceCommit, path),
+    gitPathObjectOrAbsent(root, destinationCommit, path),
+  ]);
+  if (source !== destination) {
+    throw conflict('Path differs between source and destination: ' + path);
   }
 }
 

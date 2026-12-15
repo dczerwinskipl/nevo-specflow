@@ -13,6 +13,7 @@ import type { SessionCoordinator } from '../lifecycle/coordinator';
 import type { SessionView } from '../persistence/protocol';
 import { authorizeSessionCapability, authorizedIdentity } from './authorization';
 import { effective } from './projection';
+import type { AgentStepOf } from './agent-step';
 import { contractRef } from '../../../server/shared-contracts';
 import { capabilityRefusal, sessionRouteErrors } from './route-docs';
 
@@ -24,6 +25,7 @@ const actor = (request: FastifyRequest) => request.authz.readContext().subject;
 export function registerSessionManagementRoutes(
   feature: FastifyInstance,
   coordinator: () => SessionCoordinator,
+  agentStepOf?: AgentStepOf,
 ): void {
   const authorize = (capability: 'manage' | 'delete') => async (request: FastifyRequest) => {
     await authorizeSessionCapability(
@@ -36,8 +38,9 @@ export function registerSessionManagementRoutes(
     );
   };
 
-  const project = (view: SessionView, request: FastifyRequest) => ({
-    session: effective(
+  const project = async (view: SessionView, request: FastifyRequest) => {
+    const identity = authorizedIdentity(request, view.session.sessionId);
+    const session = effective(
       {
         session: view.session,
         revision: 0,
@@ -48,9 +51,13 @@ export function registerSessionManagementRoutes(
       },
       request,
       coordinator().provider,
-      authorizedIdentity(request, view.session.sessionId),
-    ).session,
-  });
+      identity,
+    ).session;
+    const agentStep = await agentStepOf?.(request, identity);
+
+    return { session: agentStep ? { ...session, agentStep } : session };
+  };
+
   const command = (
     path: string,
     summary: string,
@@ -67,6 +74,12 @@ export function registerSessionManagementRoutes(
         schema: {
           tags: ['Sessions'],
           summary,
+          description:
+            path === 'rename'
+              ? 'Rename a Session without changing provider identity, Turn state or association. Requires session.manage; allowed even when archived. Nonblank title 1..256 characters. requestId replay is idempotent, changed title with same key conflicts.'
+              : path === 'archive'
+                ? 'Archive a Session after ensuring no Turn is nonterminal or unknown; never implicitly cancels a Turn. Archive is idempotent and retains original archivedAt. Archived Session is read-only except that history, telemetry and reads remain available.'
+                : 'Unarchive the Session, preserving history, identity and Specification association. No-op if already active. Replaying the same requestId is idempotent; changed input conflicts.',
           params,
           body,
           response: { 200: contractRef(SessionCommandResultSchema), ...capabilityRefusal },
@@ -108,6 +121,8 @@ export function registerSessionManagementRoutes(
       schema: {
         tags: ['Sessions'],
         summary: 'Delete a Session',
+        description:
+          'Hard-delete a Session and its Runtime-owned Turns, history, content, telemetry and associations as one transaction, without deleting provider-native or Engine execution records. Requires session.delete. Active or unknown Turn refuses 409 TURN_CONFLICT; detached unresolved write evidence is SESSION_DELETE_BLOCKED. Completed delete is 204; later reads and repeated delete give 404 SESSION_NOT_FOUND.',
         params,
         response: capabilityRefusal,
       },

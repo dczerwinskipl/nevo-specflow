@@ -1,11 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Typography } from '@nevo/ui';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useRuntimeMode } from '../../../../app/useRuntimeMode';
+import { useMessage } from '../../../../i18n/message';
 import {
   SessionStartScreen,
+  seedSessionDraft,
   startRouteRefusal,
+  takePreparedSessionMessage,
   useAuthOwner,
   useManagedStartSource,
   type ContextFact,
@@ -34,11 +37,14 @@ const loadingSource: SessionStartSource = {
  */
 export function NewSessionScreen({
   specId,
+  taskId,
   collection = 'current',
   onOpenSession,
   onOpenSpecification,
 }: {
   specId: string;
+  /** Started from a Task's Sessions: the Session is created with that Task (project Runtime). */
+  taskId?: string;
   /** The Specification's collection the start was opened from. */
   collection?: 'current' | 'archive';
   onOpenSession: (sessionId: string) => void;
@@ -76,6 +82,7 @@ export function NewSessionScreen({
           <ProjectNewSession
             key={specId}
             specId={specId}
+            {...(taskId ? { taskId } : {})}
             collection={collection}
             onOpenSession={onOpenSession}
             onOpenSpecification={onOpenSpecification}
@@ -113,6 +120,11 @@ function StartRefused({
               : 'sessionStart.sessionsDisabled',
           )}
         </Typography>
+        {refusal === 'sessions_disabled' ? (
+          <Typography as="p" variant="body-sm" className="wrap-anywhere text-content-secondary">
+            {t('sessionStart.sessionsDisabledHelp')}
+          </Typography>
+        ) : null}
       </div>
     </CreateFallback>
   );
@@ -151,6 +163,7 @@ function usePinnedSpecification(
 
 function ProjectNewSession(props: {
   specId: string;
+  taskId?: string;
   collection: 'current' | 'archive';
   onOpenSession: (sessionId: string) => void;
   onOpenSpecification: (specification: ContextSpecification) => void;
@@ -167,30 +180,59 @@ function ProjectNewSession(props: {
 function ProjectStartScreen({
   owner,
   specId,
+  taskId,
   collection,
   onOpenSession,
   onOpenSpecification,
 }: {
   owner: string;
   specId: string;
+  taskId?: string;
   collection: 'current' | 'archive';
   onOpenSession: (sessionId: string) => void;
   onOpenSpecification: (specification: ContextSpecification) => void;
 }) {
   const services = useAppServices();
   const fact = usePinnedSpecification(specId, collection);
-  const specification = useMemo(() => ({ specId, fact }), [specId, fact]);
-  const source = useManagedStartSource(
+  const specification = useMemo(
+    () => ({ specId, fact, ...(taskId ? { taskIds: [taskId] } : {}) }),
+    [specId, fact, taskId],
+  );
+  const managed = useManagedStartSource(
     owner,
     services.managedSessionsApi,
     services.sessionAssociationsApi,
     specification,
   );
+  // Started from a Task's Sessions: the form says which Task the Session is created for.
+  const taskTitle = useSpecificationWorkspace(specId)
+    .data?.taskGroups.flatMap((group) => group.tasks)
+    .find((task) => task.id === taskId)?.title;
+  const forTaskTitle = taskId === undefined ? undefined : (taskTitle ?? taskId);
+  // A first message another screen prepared for this start (a decision to carry out), taken once.
+  const [prepared] = useState(() => takePreparedSessionMessage(specId));
+  const text = useMessage();
+  const purpose = prepared ? text(prepared.purpose) : undefined;
+  const source = useMemo(
+    () => ({
+      ...managed,
+      ...(forTaskTitle === undefined ? {} : { forTask: { title: forTaskTitle } }),
+      ...(purpose === undefined ? {} : { purpose }),
+    }),
+    [managed, forTaskTitle, purpose],
+  );
 
   return (
     <SessionStartScreen
       source={source}
-      onOpenSession={onOpenSession}
+      onOpenSession={(sessionId) => {
+        // The prepared message waits in the new Session's Composer: the owner reviews and sends it.
+        if (prepared) {
+          seedSessionDraft(sessionStorageOrUndefined(), owner, sessionId, text(prepared.message));
+        }
+
+        onOpenSession(sessionId);
+      }}
       onOpenSpecification={onOpenSpecification}
     />
   );
@@ -216,4 +258,12 @@ function DemoNewSession({
       onOpenSpecification={onOpenSpecification}
     />
   );
+}
+
+function sessionStorageOrUndefined(): Storage | undefined {
+  try {
+    return typeof window === 'undefined' ? undefined : window.sessionStorage;
+  } catch {
+    return undefined;
+  }
 }

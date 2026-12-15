@@ -113,6 +113,7 @@ export function sessionBodyErrors(
 export const sessionRouteErrors = {
   /** `?sessionId=` looks the Session up; `?specId=` and `?sessionId=` together are refused. */
   providers: sessionErrors(...SESSION_ROUTE_REFUSALS, 'SESSION_NOT_FOUND'),
+  providerLimits: sessionErrors(...SESSION_ROUTE_REFUSALS),
   /** The list cursor, and an unfiltered list for a caller with only Specification grants. */
   list: sessionErrors(
     ...SESSION_ROUTE_REFUSALS,
@@ -233,14 +234,60 @@ export const capabilityRefusal = { 403: contractRef(AuthorizationForbiddenErrorR
  * Session coordinator and demo mode from the demo catalogue: one route, one description.
  */
 export const sessionReadDocs = {
-  providers: { tags: ['Session Providers'], summary: 'List the agent providers and models' },
-  snapshot: { tags: ['Sessions'], summary: 'Read a Session' },
-  history: { tags: ['Sessions'], summary: 'Read older conversation history of a Session' },
-  work: { tags: ['Sessions'], summary: 'Read the work of a Turn' },
-  actions: { tags: ['Sessions'], summary: 'Read the ToolActions of a work item' },
-  content: { tags: ['Sessions'], summary: 'Read content of a Session' },
-  telemetry: { tags: ['Session Telemetry'], summary: 'Read the telemetry of a Session' },
-  events: { tags: ['Sessions'], summary: 'Stream the events of a Session' },
+  providers: {
+    tags: ['Session Providers'],
+    summary: 'List the agent providers and models',
+    description:
+      "Read provider/model/mode availability for a standalone Session, a Specification or an existing Session. Query selects authorization context: session.create project-wide, spec.start-session plus session.create for a Specification, or session.manage at store-derived Session scope. A provider whose model/CLI is unsupported remains unavailable with a typed reason; catalog is advisory, not a Turn-start grant. Explicit recheck reprobes installed executables. A worktree-bound provider is unavailable when it cannot run outside Runtime's checkout. Cold discovery may take up to 30 seconds.",
+  },
+  providerLimits: {
+    tags: ['Session Providers'],
+    summary: 'Read the account limits of the agent providers',
+    description:
+      "Read the shared account limits (quota windows) of each enabled provider's current account without a Session, for choosing an agent: the same reading a Session of that account shows, with its availability, freshness, observation and stale times. Authorized like the provider catalogue read for the same start (session.create project-wide, or spec.start-session plus session.create for a Specification); limit values additionally require session.view-provider-limits at that start's scope, and without it every reading is unavailable NOT_AUTHORIZED with no values, timestamps or window IDs. A provider without account limits reads NOT_SUPPORTED; no reading of the current account yet reads NOT_OBSERVED. Reads stored state only and never asks a provider itself. A read whose caller sees the values counts as an open agent picker for 2 minutes: the Runtime's automatic refresh then reads those providers' current accounts at the active 5-minute cadence, also without a Session (an account without a reading promptly); read at least every minute while the picker is open. Cache-Control: no-store.",
+  },
+  snapshot: {
+    tags: ['Sessions'],
+    summary: 'Read a Session',
+    description:
+      'Read a bounded Session snapshot with up to 40 recent conversation entries, never a full transcript; revision and eventSeq establish the stream bootstrap boundary. Requires session.view at store-derived Session scope. Titles and provider/model labels are resolved at read time. Archived Sessions remain readable; mutations and Turn starts refuse where unsupported. User-facing capabilities reflect current authorization, not historical creator identity. Demo returns a read-only managed projection on the same route.',
+  },
+  history: {
+    tags: ['Sessions'],
+    summary: 'Read older conversation history of a Session',
+    description:
+      'Read a bounded older conversation page, keyed by signed before cursor from a Session snapshot or previous page. History cursors bind project, store generation, Session, actor and collection, expire after 24 hours and are not access grants. At most 40 entries and 256 KiB; a page may contain fewer due byte limits without skipping records. Cursor position is exclusive and includes an eventSeq observation boundary. Always reauthorize session.view. Empty with hasOlder false means end.',
+  },
+  work: {
+    tags: ['Sessions'],
+    summary: 'Read the work of a Turn',
+    description:
+      'Read a bounded Turn Work page with transactionally maintained counts and ToolAction digest. A missing counts aggregate for old Turns is unknown, not zero; never derive it from page length. Work identities are immutable, items are ordered by ordinal, not arrival timestamps. History cursors remain scoped to Turn, collection and current authorized Session. No provider raw payloads are exposed.',
+  },
+  actions: {
+    tags: ['Sessions'],
+    summary: 'Read the ToolActions of a work item',
+    description:
+      'Read a bounded page of ToolActions belonging to a tool Work item. Operation classification is recorded from trusted provider-native tool identities, never guessed from shell text or titles. A ToolAction without a known mapping is other. Requires session.view and membership in this Session. Signed pagination and retained revisions follow the Session history protocol.',
+  },
+  content: {
+    tags: ['Sessions'],
+    summary: 'Read content of a Session',
+    description:
+      'Read one immutable referenced content revision as bounded UTF-8 bytes; revision is required, offset defaults 0 and limitBytes max/default 64 KiB. Offset and returned nextOffset are byte counts and must fall on character boundaries, not JavaScript string indices. Old referenced revisions survive until Session delete. A missing revision refuses CONTENT_REVISION_UNAVAILABLE rather than silently returning newer content. Requires Session membership and session.view.',
+  },
+  telemetry: {
+    tags: ['Session Telemetry'],
+    summary: 'Read the telemetry of a Session',
+    description:
+      'Read the authorized bounded Session telemetry snapshot (usage, cost, limits and current context) without spawning a provider or scanning transcripts. Each reading separately reports availability, freshness, provenance and coverage; missing values never become zeros. Requires session.view; account limit values additionally require session.view-provider-limits and are redacted without it. Strong ETag over the authorized snapshot and access generation, Cache-Control: private, no-cache; If-None-Match may return 304 only after authorization. Readings survive restart; refresh does not run on GET. Stream changes arrive via existing Session SSE telemetry invalidations.',
+  },
+  events: {
+    tags: ['Sessions'],
+    summary: 'Stream the events of a Session',
+    description:
+      'Stream committed Session changes as SSE after a snapshot eventSeq, or Last-Event-ID. Stream reauthorizes each replay/live batch and at intervals no longer than one second while idle; a revocation closes without leaking more events. Events carry bounded projections/invalidation, not full content. Each id is a committed monotonically increasing event sequence; replay gaps/queue overflow send resync-required and close rather than skipping events, and so does a backlog of more than 200 events (one new snapshot catches up faster than the replay). Heartbeats about 15 seconds do not advance eventSeq. Clients fetch a new bounded snapshot on a gap.',
+  },
 };
 
 /**

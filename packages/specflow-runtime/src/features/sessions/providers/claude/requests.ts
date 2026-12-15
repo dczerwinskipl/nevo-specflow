@@ -7,8 +7,12 @@ import { ClaudeProtocolError, identifier, object } from './protocol';
 /** Literal caller text must not invoke slash commands or native @path/MCP expansion.
  * Supported by Claude >=2.1.248; certification must bind the installed executable.
  */
-export function claudeUserMessage(message: string, sessionId: string) {
+export function claudeUserMessage(message: string, sessionId: string, uuid?: string) {
   identifier(sessionId);
+  if (uuid !== undefined) {
+    identifier(uuid);
+  }
+
   if (!message.trim() || Buffer.byteLength(message) > 128 * 1024) {
     throw new ClaudeProtocolError();
   }
@@ -17,6 +21,8 @@ export function claudeUserMessage(message: string, sessionId: string) {
     type: 'user',
     session_id: sessionId,
     client_composed: true,
+    // Echoed back with `isReplay` once Claude takes it (`--replay-user-messages`).
+    ...(uuid !== undefined ? { uuid } : {}),
     message: { role: 'user', content: message },
     parent_tool_use_id: null,
   } as const;
@@ -112,19 +118,14 @@ export function prepareClaudeQuestion(frame: unknown) {
       throw new ClaudeProtocolError();
     }
 
-    const details = options
-      .filter((option) => option.description)
-      .map((option) => option.label + ': ' + option.description)
-      .join('\n');
+    // Each option's description travels with its option (the client shows it under that option),
+    // never folded into the prompt as one block.
     const prompt = [
       nativeText,
       question.multiSelect
         ? 'Select any applicable options or enter your answer.'
         : 'Select one option or enter your answer.',
-      details,
-    ]
-      .filter(Boolean)
-      .join('\n\n');
+    ].join('\n\n');
     if (Buffer.byteLength(prompt) > 8192) {
       throw new ClaudeProtocolError();
     }
@@ -134,10 +135,11 @@ export function prepareClaudeQuestion(frame: unknown) {
       labels: options.map((option) => option.label),
       interaction: {
         kind: 'question',
+        ...(question.header === undefined ? {} : { header: boundedText(question.header, 128) }),
         prompt,
         allowText: true,
         maxSelections: question.multiSelect ? options.length : 1,
-        options: options.map(({ id, label }) => ({ id, label })),
+        options,
       },
       native: {
         question: nativeText,

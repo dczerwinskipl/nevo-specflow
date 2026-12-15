@@ -103,22 +103,90 @@ export interface ClassifyRequest {
   readonly expectedRevision: string;
 }
 
+export interface AuthoringRequest {
+  readonly action: 'authoring';
+  readonly documentId: string;
+  readonly state: import('@nevo/specflow-contracts/documents').DocumentAuthoringState;
+  readonly expectedRevision: string;
+  readonly expectedAuthoringRevision: string;
+}
+
+/**
+ * Accept the initial content of a registered document as it is: its registry entry drops
+ * `baselineRevision`, so its content state is no longer `baseline`. The bytes never change.
+ */
+export interface AcceptInitialRequest {
+  readonly action: 'accept-initial';
+  readonly documentId: string;
+  readonly expectedRevision: string;
+}
+
 export type StructuralRequest = RenameRequest | MoveRequest | DeleteRequest | ClassifyRequest;
 
 export type DocumentChangeRequest =
-  SaveRequest | SaveAllRequest | CreateRequest | FolderRequest | StructuralRequest;
+  | SaveRequest
+  | SaveAllRequest
+  | CreateRequest
+  | FolderRequest
+  | StructuralRequest
+  | AuthoringRequest
+  | AcceptInitialRequest;
 
 function invalid(message: string): Error {
   return documentChangeError('operation-invalid', message);
 }
 
 /**
- * The flat wire shape of rename, move, delete and classify as one request per action. Which fields
- * apply to which action is decided here: a missing required field and a field that does not belong
- * are both `DOCUMENT_OPERATION_INVALID`.
+ * The flat wire shape of rename, move, delete, classify, authoring and accept-initial as one request
+ * per action. Which fields apply to which action is decided here: a missing required field and a
+ * field that does not belong are both `DOCUMENT_OPERATION_INVALID`.
  */
-export function normalizeDocumentOperationInput(input: DocumentOperationInput): StructuralRequest {
+export function normalizeDocumentOperationInput(
+  input: DocumentOperationInput,
+): StructuralRequest | AuthoringRequest | AcceptInitialRequest {
   const target = targetOf(input);
+  if (input.action === 'authoring') {
+    if (
+      target.kind !== 'document' ||
+      input.state === undefined ||
+      input.expectedAuthoringRevision === undefined ||
+      input.name !== undefined ||
+      input.type !== undefined ||
+      input.targetFolder !== undefined
+    ) {
+      throw invalid('Authoring requires a document, state and metadata revision only.');
+    }
+
+    return {
+      action: 'authoring',
+      documentId: target.documentId,
+      state: input.state,
+      expectedRevision: input.expectedRevision,
+      expectedAuthoringRevision: input.expectedAuthoringRevision,
+    };
+  }
+
+  if (input.state !== undefined || input.expectedAuthoringRevision !== undefined) {
+    throw invalid('Authoring fields do not apply to this action.');
+  }
+
+  if (input.action === 'accept-initial') {
+    if (
+      target.kind !== 'document' ||
+      input.name !== undefined ||
+      input.type !== undefined ||
+      input.targetFolder !== undefined
+    ) {
+      throw invalid('Accepting the initial content needs a document and its revision only.');
+    }
+
+    return {
+      action: 'accept-initial',
+      documentId: target.documentId,
+      expectedRevision: input.expectedRevision,
+    };
+  }
+
   const unexpected = (...fields: ('name' | 'targetFolder' | 'type')[]): void => {
     for (const field of fields) {
       if (input[field] !== undefined) {

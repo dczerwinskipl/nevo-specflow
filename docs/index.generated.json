@@ -479,11 +479,12 @@
       "status": "superseded",
       "file": "docs/ideas/specflow-engine/reusable-workflow-manual-execution/README.md",
       "read_when": [],
-      "summary": "Superseded planning dossier of PR #137. The neutral coordinator, executors and actors, attention and gates are ADR 0023; Tasks as resources are ADR 0024; the UI is the manual workflow execution product document. Still open: agent delegation (E6) and typed transition inputs (E5).",
+      "summary": "Superseded planning dossier of PR #137. The neutral coordinator, executors and actors, attention and gates are ADR 0023; Tasks as resources are ADR 0024; the UI is the manual workflow execution product document; agent delegation (E6) is ADR 0026 (agent step execution). Still open: typed transition inputs (E5).",
       "related": [
         "adr.0024-tasks-are-resources",
         "adr.0023-neutral-workflow-coordinator-and-manual-execution",
-        "ideas.specflow-engine.reusable-workflow.agent-execution",
+        "adr.0026-agent-step-execution",
+        "architecture.runtime.agent-step-execution",
         "ideas.specflow-engine.reusable-workflow.typed-inputs"
       ],
       "scope": "specflow",
@@ -698,6 +699,132 @@
       ]
     },
     {
+      "id": "architecture.ai.session-admission-and-providers",
+      "type": "architecture",
+      "title": "Session authorization, providers and demo boundaries",
+      "status": "current",
+      "file": "docs/architecture/ai/session-admission-and-providers.md",
+      "read_when": [
+        "reviewing session authorization, providers and demo boundaries"
+      ],
+      "summary": "Managed Session access scopes, provider capabilities, workspace execution admission, revoked streaming access and demo read-only semantics.",
+      "related": [
+        "reference.api.sessions",
+        "architecture.ai.session-storage-and-lifecycle",
+        "reference.protocols.session-provider-driver",
+        "architecture.runtime.authorization"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "server",
+        "security"
+      ],
+      "tags": [
+        "sessions",
+        "security",
+        "authorization",
+        "provider",
+        "workspace",
+        "demo"
+      ]
+    },
+    {
+      "id": "architecture.ai.session-association-and-list",
+      "type": "architecture",
+      "title": "Session association and filtered list semantics",
+      "status": "current",
+      "file": "docs/architecture/ai/session-association-and-list.md",
+      "read_when": [
+        "reviewing session association and filtered list semantics",
+        "changing Session association persistence, access scopes or deletion ownership"
+      ],
+      "summary": "Atomic Specification Session creation, persisted association schema and lifetime, store-derived authorization and signed bounded list cursors.",
+      "related": [
+        "reference.api.sessions",
+        "architecture.ai.session-storage-and-lifecycle",
+        "reference.protocols.session-provider-driver",
+        "architecture.runtime.authorization"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "server",
+        "security"
+      ],
+      "tags": [
+        "sessions",
+        "associations",
+        "authorization",
+        "pagination"
+      ]
+    },
+    {
+      "id": "architecture.ai.session-commands",
+      "type": "architecture",
+      "title": "Managed Session commands and lifecycle",
+      "status": "current",
+      "file": "docs/architecture/ai/session-commands.md",
+      "read_when": [
+        "reviewing managed session commands and lifecycle"
+      ],
+      "summary": "Create/Turn command semantics, interactive approvals, managed Session archive/delete and idempotent recoverable operations.",
+      "related": [
+        "reference.api.sessions",
+        "architecture.ai.session-storage-and-lifecycle",
+        "reference.protocols.session-provider-driver",
+        "architecture.runtime.authorization"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "server",
+        "security"
+      ],
+      "tags": [
+        "sessions",
+        "commands",
+        "turns",
+        "interaction",
+        "idempotency"
+      ]
+    },
+    {
+      "id": "architecture.ai.session-history-and-events",
+      "type": "architecture",
+      "title": "Session history, content ranges, Work digest and live events",
+      "status": "current",
+      "file": "docs/architecture/ai/session-history-and-events.md",
+      "read_when": [
+        "reviewing session history, content ranges, work digest and live events"
+      ],
+      "summary": "Bounded Session history and Work pages, signed durable cursors, UTF-8 content ranges, native tool classification and SSE resync guarantees.",
+      "related": [
+        "reference.api.sessions",
+        "architecture.ai.session-storage-and-lifecycle",
+        "reference.protocols.session-provider-driver",
+        "architecture.runtime.authorization"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "server",
+        "security"
+      ],
+      "tags": [
+        "sessions",
+        "history",
+        "cursor",
+        "work",
+        "sse",
+        "content"
+      ]
+    },
+    {
       "id": "architecture.ai.session-storage-and-lifecycle",
       "type": "architecture",
       "title": "Managed Session persistence and lifecycle design",
@@ -715,6 +842,8 @@
         "architecture.ai.provider-boundary",
         "architecture.runtime.ownership-and-lifecycle",
         "reference.api.sessions",
+        "architecture.ai.session-association-and-list",
+        "engineering.shared.session-recovery",
         "reference.protocols.session-provider-driver"
       ],
       "scope": "specflow",
@@ -730,6 +859,42 @@
         "durability",
         "recovery",
         "pagination"
+      ]
+    },
+    {
+      "id": "architecture.ai.session-telemetry-observations",
+      "type": "architecture",
+      "title": "Session telemetry observation, accounting and refresh",
+      "status": "current",
+      "file": "docs/architecture/ai/session-telemetry-observations.md",
+      "read_when": [
+        "implementing or reviewing native Session telemetry producers",
+        "changing telemetry accounting, limits, permissions or refresh",
+        "debugging stale counters and Session telemetry SSE invalidations"
+      ],
+      "summary": "Telemetry is measured and persisted by Session owners, with provenance, partial coverage, safe account fencing, authorized read-time projection and refresh that never executes a Turn.",
+      "related": [
+        "architecture.ai.session-storage-and-lifecycle",
+        "reference.api.session-telemetry",
+        "reference.api.sessions",
+        "reference.protocols.session-provider-driver",
+        "architecture.runtime.authorization"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "security",
+        "server"
+      ],
+      "tags": [
+        "sessions",
+        "telemetry",
+        "provider",
+        "cost",
+        "limits",
+        "freshness",
+        "refresh"
       ]
     },
     {
@@ -825,6 +990,50 @@
       ]
     },
     {
+      "id": "architecture.runtime.agent-step-execution",
+      "type": "architecture",
+      "title": "Agent step execution — broker, invocation capability and the agent attempt lifecycle",
+      "status": "current",
+      "file": "docs/architecture/runtime/agent-step-execution.md",
+      "read_when": [
+        "changing how an agent runs a workflow step (Run with agent), Continue, Stop, Return or Take over",
+        "changing the agent broker, the invocation capability or what an agent Turn may write",
+        "adding a product CLI command (it must be placed as a read, a brokered write or refused)",
+        "changing the finalize, the attempt commit or the recovery of an agent attempt",
+        "diagnosing an AGENT_* broker refusal or a WORKFLOW_* attribution refusal"
+      ],
+      "summary": "How one agent attempt of a Specification or Task step runs end to end: the owner route, the Engine start with the trusted agent actor, the Session and Turn, the per-Turn capability and the per-user local broker through which the agent's product CLI writes as the Turn's own claim, the derived scope, the finish proposal, the finalize that publishes the step and settles the claim in one lock section, the attempt commit, the owner's Stop, Return, Take over, Confirm, Reject and Retry commit, redaction, the provider allowlist, and recovery after a crash.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "architecture.workflow.workflow-kernel",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.runtime.workspace-execution-claims",
+        "architecture.runtime.specification-documents",
+        "architecture.ai.session-storage-and-lifecycle",
+        "reference.api.specification-workflow",
+        "reference.cli.specflow-specification-commands",
+        "reference.protocols.session-provider-driver"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "ai",
+        "security",
+        "cli"
+      ],
+      "tags": [
+        "agent-execution",
+        "broker",
+        "capability",
+        "claims",
+        "finalize",
+        "recovery",
+        "redaction",
+        "permissions"
+      ]
+    },
+    {
       "id": "architecture.runtime.authorization",
       "type": "architecture",
       "title": "Runtime authorization",
@@ -872,6 +1081,157 @@
         "architecture.runtime.ownership-and-lifecycle",
         "reference.cli.nevo-specflow-contract",
         "architecture.runtime.endpoint-policy"
+      ]
+    },
+    {
+      "id": "architecture.runtime.document-commit-policy",
+      "type": "architecture",
+      "title": "Document commit policy, ledger and workflow-state commits",
+      "status": "current",
+      "file": "docs/architecture/runtime/document-commit-policy.md",
+      "read_when": [
+        "changing git.commits.auto.documents, manual commit or the uncommitted ledger",
+        "reviewing workflow state commits and Close flush behavior"
+      ],
+      "summary": "Engine commit policy, manual commit selection, uncommitted ledger and workflow execution store commit boundaries.",
+      "related": [
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.document-write-and-commit-queue",
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "adr.0026-agent-step-execution",
+        "architecture.workflow.workflow-kernel"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "server"
+      ]
+    },
+    {
+      "id": "architecture.runtime.document-definitions",
+      "type": "architecture",
+      "title": "Document definitions and archetype constraints",
+      "status": "current",
+      "file": "docs/architecture/runtime/document-definitions.md",
+      "read_when": [
+        "changing document type or archetype definitions",
+        "implementing the definitions loader or scaffolding requirements"
+      ],
+      "summary": "Compiled framework invariants for overview, project-owned archetype and document type YAML definitions, versioning and template resolution.",
+      "related": [
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.document-manifest-and-registry",
+        "adr.0017-definitions-as-project-data"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "server"
+      ]
+    },
+    {
+      "id": "architecture.runtime.document-limits",
+      "type": "architecture",
+      "title": "Document limits and admission bounds",
+      "status": "current",
+      "file": "docs/architecture/runtime/document-limits.md",
+      "read_when": [
+        "validating document write/read limits",
+        "changing content size, path lengths or operation-queue capacity"
+      ],
+      "summary": "Single Engine-owned table of document byte, count, path and operation limits; admission enforces raw-byte bounds.",
+      "related": [
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.document-write-and-commit-queue",
+        "architecture.runtime.document-manifest-and-registry"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "server"
+      ]
+    },
+    {
+      "id": "architecture.runtime.document-manifest-and-registry",
+      "type": "architecture",
+      "title": "Document manifest, registry, identity and validation",
+      "status": "current",
+      "file": "docs/architecture/runtime/document-manifest-and-registry.md",
+      "read_when": [
+        "changing specification.yaml, document IDs, registration, folders or path validation",
+        "reviewing Task document containers, content kinds or missing/unclassified files"
+      ],
+      "summary": "Engine-owned Specification/Task manifest identity, registration, path safety, content kinds, validation results and Windows path refusal.",
+      "related": [
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.document-definitions",
+        "architecture.runtime.document-limits",
+        "adr.0015-specification-manifest-as-document-registry"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "server"
+      ]
+    },
+    {
+      "id": "architecture.runtime.document-operation-transport",
+      "type": "architecture",
+      "title": "Document operation transport, revision and commit projection",
+      "status": "current",
+      "file": "docs/architecture/runtime/document-operation-transport.md",
+      "read_when": [
+        "implementing document API response and header semantics",
+        "changing revisioned reads, raw downloads or document operations",
+        "verifying pending/failed/uncommitted commit state propagation"
+      ],
+      "summary": "HTTP-visible semantics of Specification and Task document reads and writes, exact revision requests, safe raw content, conditional caching and independent commit state.",
+      "related": [
+        "architecture.runtime.specification-documents",
+        "reference.api.specification-documents",
+        "reference.api.specflow-specification-operations",
+        "architecture.runtime.specflow-lifecycle"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "server",
+        "security"
+      ],
+      "tags": [
+        "documents",
+        "operations",
+        "etag",
+        "revisions",
+        "commits"
+      ]
+    },
+    {
+      "id": "architecture.runtime.document-write-and-commit-queue",
+      "type": "architecture",
+      "title": "Document writes, durable journal and commit queue",
+      "status": "current",
+      "file": "docs/architecture/runtime/document-write-and-commit-queue.md",
+      "read_when": [
+        "changing document writes, claim leases, queue jobs or interruption recovery",
+        "investigating document commit failures, retries and refusal"
+      ],
+      "summary": "State-changing document writes, admission, queue claiming, crash/retry paths and scoped Git commit consolidation.",
+      "related": [
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.document-limits",
+        "architecture.runtime.document-commit-policy",
+        "adr.0016-engine-owned-document-commits"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "server"
       ]
     },
     {
@@ -952,18 +1312,20 @@
     {
       "id": "architecture.runtime.specflow-lifecycle",
       "type": "architecture",
-      "title": "Specification Create, archive and shared-workspace lifecycle",
+      "title": "Specification Create and Close lifecycle",
       "status": "current",
       "file": "docs/architecture/runtime/specification-lifecycle.md",
       "read_when": [
-        "modifying Create, Close, Git integration or registry rebind",
-        "reviewing whole-workspace disposal and recovery invariants"
+        "distinguishing Specification Create, Specification Close and Worktree Close",
+        "locating Create recovery, Git integration and workspace disposal contracts"
       ],
-      "summary": "Implemented E2 Create and explicit Specification/workspace Close invariants, Git publication proof and CAS rebind.",
+      "summary": "Entry point to durable Specification Create, Specification Close, Worktree Close, Git integration, CAS rebind and interruption recovery.",
       "related": [
+        "architecture.runtime.specification-create-lifecycle",
+        "architecture.runtime.specification-close-lifecycle",
+        "architecture.runtime.specification-worktree-integration",
+        "engineering.shared.specification-create-recovery",
         "architecture.runtime.specification-documents",
-        "adr.0016-engine-owned-document-commits",
-        "architecture.runtime.specflow-project-home",
         "engineering.shared.specflow-git-recovery",
         "reference.api.specflow-specification-operations"
       ],
@@ -997,39 +1359,203 @@
       ]
     },
     {
+      "id": "architecture.runtime.specification-close-admission",
+      "type": "architecture",
+      "title": "Specification and workspace Close admission and refusal semantics",
+      "status": "current",
+      "file": "docs/architecture/runtime/specification-close-admission.md",
+      "read_when": [
+        "reviewing Specification Close versus Worktree and Workspace Close",
+        "explaining Close preview blockers or external merge outcomes",
+        "changing Git-off Close, local config protection or Session occupancy"
+      ],
+      "summary": "Scope-specific Close admission, Git-off archive-only mode, preview and refusal semantics, integration branch candidates, Session occupancy and externally merged worktree disposal.",
+      "related": [
+        "architecture.runtime.specflow-lifecycle",
+        "reference.api.specflow-specification-operations",
+        "architecture.runtime.specification-documents",
+        "reference.api.sessions",
+        "reference.configuration.specflow-git-worktrees"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "security"
+      ],
+      "tags": [
+        "specification",
+        "close",
+        "worktree",
+        "workspace",
+        "authorization",
+        "recovery"
+      ]
+    },
+    {
+      "id": "architecture.runtime.specification-close-lifecycle",
+      "type": "architecture",
+      "title": "Specification Close archive and refusal rules",
+      "status": "current",
+      "file": "docs/architecture/runtime/specification-close-lifecycle.md",
+      "read_when": [
+        "implementing or reviewing Specification Close and Abandon",
+        "distinguishing Specification Close from Workspace or Worktree Close"
+      ],
+      "summary": "Specification Close intents, exit gates, Abandon and archive-only operation when Git is disabled.",
+      "related": [
+        "architecture.runtime.specflow-lifecycle",
+        "architecture.runtime.specification-close-admission",
+        "architecture.workflow.workflow-kernel"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "security"
+      ]
+    },
+    {
+      "id": "architecture.runtime.specification-create-lifecycle",
+      "type": "architecture",
+      "title": "Specification Create admission and Git selection",
+      "status": "current",
+      "file": "docs/architecture/runtime/specification-create-lifecycle.md",
+      "read_when": [
+        "implementing Specification Create with a new or existing workspace",
+        "reviewing Create journal, Git selection and admission invariants"
+      ],
+      "summary": "Create intent, baseRef, workspace selection, journal retention, scaffold commit, Git-off behaviour and refusal boundaries.",
+      "related": [
+        "architecture.runtime.specflow-lifecycle",
+        "architecture.runtime.specification-create-options",
+        "engineering.shared.specflow-git-recovery"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "security"
+      ]
+    },
+    {
+      "id": "architecture.runtime.specification-create-options",
+      "type": "architecture",
+      "title": "Specification Create options and admission invariants",
+      "status": "current",
+      "file": "docs/architecture/runtime/specification-create-options.md",
+      "read_when": [
+        "implementing or reviewing Create options and validation",
+        "reviewing Git-off, branch protection or invalid Git policy behavior",
+        "checking Create UI authorization and workspace consistency"
+      ],
+      "summary": "Create options are advisory snapshots, not reservations. Their workspace, branch and base-config facts, permission boundaries and Git policy behavior are revalidated on admission.",
+      "related": [
+        "architecture.runtime.specflow-lifecycle",
+        "reference.api.specflow-specification-operations",
+        "reference.api.workspaces",
+        "architecture.runtime.authorization",
+        "reference.configuration.specflow-git-worktrees"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "security"
+      ],
+      "tags": [
+        "specification",
+        "create",
+        "worktree",
+        "authorization",
+        "git",
+        "admission"
+      ]
+    },
+    {
       "id": "architecture.runtime.specification-documents",
       "type": "architecture",
-      "title": "Specification documents layer - registry, archetypes, ownership and invariants",
+      "title": "Specification documents: ownership and invariants",
       "status": "current",
       "file": "docs/architecture/runtime/specification-documents.md",
       "read_when": [
-        "changing the Specification manifest, archetypes or document types",
-        "implementing document reads or document write operations in the Engine or Runtime",
-        "deciding where document logic lives"
+        "selecting authoritative document model, validation and write contracts",
+        "reviewing document security and recovery invariants"
       ],
-      "summary": "Ownership, manifest schema, identity and path rules, content kinds, validation results and invariants of the backend documents layer, the asynchronous commit queue for document writes and definitions as project data. The Engine owns all logic; Runtime and CLI are adapters.",
+      "summary": "Entry point to Engine-owned Specification and Task documents: manifest/registry, project definitions, admission bounds, write journal, commit queue and commit policy.",
       "related": [
-        "adr.0015-specification-manifest-as-document-registry",
-        "adr.0016-engine-owned-document-commits",
-        "adr.0017-definitions-as-project-data",
-        "adr.0018-engine-commit-policy-and-manual-commit",
+        "architecture.runtime.document-manifest-and-registry",
+        "architecture.runtime.document-definitions",
+        "architecture.runtime.document-limits",
+        "architecture.runtime.document-write-and-commit-queue",
+        "architecture.runtime.document-commit-policy",
         "product.specflow.specification-documents",
-        "reference.api.specification-documents",
-        "architecture.runtime.specflow-engine",
-        "architecture.runtime.specflow-lifecycle",
-        "architecture.principles.enforceable-invariants"
+        "adr.0016-engine-owned-document-commits"
       ],
       "scope": "specflow",
       "areas": [
         "runtime",
         "workflow",
         "server"
+      ]
+    },
+    {
+      "id": "architecture.runtime.specification-workspace-composition",
+      "type": "architecture",
+      "title": "Specification Workspace read composition",
+      "status": "current",
+      "file": "docs/architecture/runtime/specification-workspace-composition.md",
+      "read_when": [
+        "changing the Specification Workspace read composition",
+        "altering Workspace section availability, bounded projections or freshness",
+        "changing the visibility of Sessions or Tasks inside a Workspace"
+      ],
+      "summary": "Composition and degradation invariants for Specification Workspace: authoritative Engine identity, Task/Document sections, per-Session authorization, bounded activity and freshness.",
+      "related": [
+        "reference.api.specification-workspace",
+        "architecture.runtime.authorization",
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.task-read-composition",
+        "product.specflow.ui.data-loading-and-integration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "server",
+        "security",
+        "workflow",
+        "ui"
       ],
       "tags": [
         "specifications",
+        "workspace",
+        "tasks",
         "documents",
-        "archetypes",
-        "manifest"
+        "sessions",
+        "read-model"
+      ]
+    },
+    {
+      "id": "architecture.runtime.specification-worktree-integration",
+      "type": "architecture",
+      "title": "Worktree Close Git integration and rebind",
+      "status": "current",
+      "file": "docs/architecture/runtime/specification-worktree-integration.md",
+      "read_when": [
+        "changing worktree integration, publication proof, CAS rebind or disposal",
+        "reviewing external merge, conflict and recovery scenarios"
+      ],
+      "summary": "Physical Git proof, integration, CAS registry rebind, shared-worktree safety and disposal refusal rules.",
+      "related": [
+        "architecture.runtime.specflow-lifecycle",
+        "architecture.runtime.specification-close-admission",
+        "engineering.shared.specflow-git-recovery"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "security"
       ]
     },
     {
@@ -1068,6 +1594,78 @@
       ]
     },
     {
+      "id": "architecture.runtime.task-read-pagination-and-grouping",
+      "type": "architecture",
+      "title": "Task reads, history leases and Runtime grouping",
+      "status": "current",
+      "file": "docs/architecture/runtime/task-read-pagination-and-grouping.md",
+      "read_when": [
+        "implementing or reviewing Task detail and history paging",
+        "changing Task visibility, dashboard groups or attention overlays",
+        "changing Task commands or exact revision reads of documents"
+      ],
+      "summary": "Task detail and list read from Engine execution state, with scoped bounded history leases, authorized Session references, Runtime-owned grouping, optimistic writes and exact-version reads.",
+      "related": [
+        "architecture.runtime.task-read-composition",
+        "architecture.workflow.action-projections",
+        "reference.api.task-reads",
+        "reference.api.specification-documents",
+        "architecture.runtime.authorization"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "server",
+        "security",
+        "workflow",
+        "ui"
+      ],
+      "tags": [
+        "task",
+        "history",
+        "cursor",
+        "pagination",
+        "authorization",
+        "grouping"
+      ]
+    },
+    {
+      "id": "architecture.runtime.workspace-documentation-corpus",
+      "type": "architecture",
+      "title": "Workspace-scoped documentation corpus, freshness and search",
+      "status": "current",
+      "file": "docs/architecture/runtime/workspace-documentation-corpus.md",
+      "read_when": [
+        "implementing a workspace-scoped documentation reader",
+        "debugging lexical fallback, embedding refresh or stale corpus content",
+        "changing index storage, secure workspace isolation or read-time budget"
+      ],
+      "summary": "Runtime documentation reads use verified workspace checkouts and stable corpus revisions, with bounded search refresh, lexical fallback, isolated index ownership and scoped authorization.",
+      "related": [
+        "adr.0022-workspace-scoped-documentation-reader",
+        "reference.api.workspace-docs",
+        "reference.cli.nevo-specflow-docs",
+        "reference.configuration.documentation-and-embeddings",
+        "product.specflow.ui.documentation-reader",
+        "architecture.runtime.authorization"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "docs",
+        "security",
+        "ai"
+      ],
+      "tags": [
+        "docs",
+        "workspace",
+        "corpus",
+        "semantic-search",
+        "refresh",
+        "authorization"
+      ]
+    },
+    {
       "id": "architecture.runtime.workspace-execution-claims",
       "type": "architecture",
       "title": "Workspace execution claims",
@@ -1079,9 +1677,12 @@
         "diagnosing TURN_CONFLICT or SESSION_RECOVERY_REQUIRED from a Turn start or reconcile",
         "designing writer admission for workflow steps or external CLI agents"
       ],
-      "summary": "The Engine journal that admits every native agent execution as a project-wide writer claim: the intent, the phases admitted, dispatched, unknown and settled, settlement only on a proven not-dispatched or native-result receipt, the project-write resource that excludes Create, Close, document changes and manual commits, the archive move, the crash windows, and how Runtime maps the errors.",
+      "summary": "The Engine journal that admits every native agent execution as a writer claim on the checkout it runs in: the intent, the phases admitted, dispatched, unknown and settled, settlement only on a proven not-dispatched or native-result receipt, the checkout resource that excludes a second agent, a Close and the Create, document, manual-commit and workflow writes of that checkout while agents in other checkouts run concurrently, the project's limit of agents at once, the owned-claim admission of an agent Turn's own writes and of its finalize, the archive move, the crash windows, and how Runtime maps the errors.",
       "related": [
         "architecture.runtime.specflow-engine",
+        "architecture.runtime.agent-step-execution",
+        "adr.0026-agent-step-execution",
+        "adr.0028-agent-executions-scoped-to-their-checkout",
         "architecture.ai.session-storage-and-lifecycle",
         "architecture.runtime.specflow-lifecycle",
         "engineering.shared.specflow-git-recovery",
@@ -1101,6 +1702,67 @@
         "sessions",
         "admission",
         "crash-safety"
+      ]
+    },
+    {
+      "id": "architecture.ui.specflow-application-composition",
+      "type": "architecture",
+      "title": "SpecFlow UI application composition",
+      "status": "current",
+      "file": "docs/architecture/ui-application-composition.md",
+      "read_when": [
+        "changing SpecFlow UI routing, application service injection or feature ownership",
+        "modifying Task workbench and Specification Workspace read composition"
+      ],
+      "summary": "Router, feature ownership, service injection, TanStack Query state and Engine/Runtime-facing UI ownership boundaries.",
+      "related": [
+        "product.specflow.ui.application-architecture",
+        "product.specflow.ui.application-navigation-and-auth",
+        "architecture.runtime.specification-workspace-composition",
+        "architecture.runtime.task-read-composition",
+        "product.specflow.ui.data-loading-and-integration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "runtime",
+        "server"
+      ]
+    },
+    {
+      "id": "architecture.workflow.action-projections",
+      "type": "architecture",
+      "title": "Owner workflow actions and projection semantics",
+      "status": "current",
+      "file": "docs/architecture/workflow/workflow-action-projections.md",
+      "read_when": [
+        "changing manual owner workflow actions or projections",
+        "implementing gated Task/Specification completion and replay",
+        "rendering workflow documents, steps, Tasks and exit blockers in UI"
+      ],
+      "summary": "Workflow action projections are Engine-owned decisions over pinned definitions, gates and Task state. Owner commands carry trusted actor identity, deterministic attempts, idempotent finish and typed refusals.",
+      "related": [
+        "architecture.workflow.workflow-kernel",
+        "reference.api.specification-workflow",
+        "reference.api.specflow-specification-operations",
+        "architecture.runtime.task-read-composition",
+        "product.specflow.ui.workflow-execution",
+        "architecture.workflow.workflow-agent-attempts"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui",
+        "security"
+      ],
+      "tags": [
+        "workflow",
+        "task",
+        "transitions",
+        "gates",
+        "projection",
+        "authorization"
       ]
     },
     {
@@ -1126,27 +1788,176 @@
       ]
     },
     {
+      "id": "architecture.workflow.workflow-agent-attempts",
+      "type": "architecture",
+      "title": "Workflow agent attempts, owner confirmation and the attempt commit",
+      "status": "current",
+      "file": "docs/architecture/workflow/workflow-agent-attempts.md",
+      "read_when": [
+        "changing how an agent attempt starts, proposes, finalizes or commits (Run with agent)",
+        "implementing owner Confirm, Reject, Stop, Return or Take over of an agent attempt",
+        "reviewing attempt attribution, the attempt journal or the workflow history"
+      ],
+      "summary": "Engine side of agent step execution: attempt binding and journal, the finish proposal, attribution checks, finalize after the agent's process stopped, owner confirmation of owner-only decisions, Stop/Return/Take over, the workflow history and the attempt commit.",
+      "related": [
+        "architecture.workflow.workflow-kernel",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-storage-and-recovery",
+        "architecture.runtime.agent-step-execution",
+        "architecture.runtime.document-commit-policy",
+        "adr.0026-agent-step-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
+      ]
+    },
+    {
+      "id": "architecture.workflow.workflow-continuation-and-attention",
+      "type": "architecture",
+      "title": "Workflow continuation and owner attention",
+      "status": "current",
+      "file": "docs/architecture/workflow/workflow-continuation-and-attention.md",
+      "read_when": [
+        "changing automatic continuation and agent launch selection",
+        "reviewing Tasks-stuck, escalation, owner attention or no-continuation outcomes"
+      ],
+      "summary": "Pure continuation decisions, session reuse/fresh launch, Task attention and human handoff outcomes.",
+      "related": [
+        "architecture.workflow.workflow-kernel",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-runs-and-handoffs",
+        "architecture.workflow.workflow-tasks"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
+      ]
+    },
+    {
+      "id": "architecture.workflow.workflow-definitions-and-gates",
+      "type": "architecture",
+      "title": "Workflow definitions, executors and gates",
+      "status": "current",
+      "file": "docs/architecture/workflow/workflow-definitions-and-gates.md",
+      "read_when": [
+        "editing workflow YAML, task types or agent archetypes",
+        "modifying entry/exit gates (document, drafts, notes) or actor attribution",
+        "investigating Task completion blockers, exit-gate refusal or finish retries"
+      ],
+      "summary": "Task completion blockers from exit gates and executor admission, authoritative finish checks and idempotent retries; versioned project workflow definitions and entry-gate refusal semantics.",
+      "related": [
+        "architecture.workflow.workflow-kernel",
+        "architecture.workflow.workflow-runs-and-handoffs",
+        "architecture.workflow.workflow-tasks",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "adr.0017-definitions-as-project-data",
+        "architecture.workflow.workflow-agent-attempts"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
+      ]
+    },
+    {
       "id": "architecture.workflow.workflow-kernel",
       "type": "architecture",
-      "title": "Workflow kernel — Specification and Task execution",
+      "title": "Workflow kernel: Specification and Task execution",
       "status": "current",
       "file": "docs/architecture/workflow/workflow-kernel.md",
       "read_when": [
-        "changing workflow, agent archetype or task type definitions",
-        "implementing start, finish, return, continuation or attention behaviour",
-        "wiring the Runtime, CLI or UI to Specification or Task execution",
-        "adding a step kind, an effect, an attention reason or a new subject"
+        "choosing the authoritative workflow contract for a Specification or Task",
+        "changing neutral workflow extension points or host integration"
       ],
-      "summary": "One deterministic workflow core (the neutral @nevo/workflow coordinator, with the SpecFlow adapter in the Engine) drives both a Specification and each of its Tasks. Entry points only select the subject. Workflows, agent archetypes (preferred provider and a model per provider) and task types are project definitions. A step declares which executor classes may do it, and every attempt records its actor. A Task is a resource (tasks/index.yaml, task.yaml, task.md) with its own type, workflow and preparation status (draft, ready, on-hold, cancelled), changed only by explicit decisions, a declared approval effect or its own escalation; its run is created at its first start. The Engine decides continuations; anything it cannot carry out is attention for the owner, derived from the state on every inspection and never stored. Runs live in the Specification's `.execution/` folder; only the change journal is local. The writes are committed like the Specification's documents (the document commit policy, queue and ledger); with auto-commit off a step's finish commits them, and a Close takes what is left.",
+      "summary": "Entry point to the neutral workflow coordinator and Engine-owned definitions, Runs, Task resources, agent attempts, continuation and durable storage.",
       "related": [
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-runs-and-handoffs",
+        "architecture.workflow.workflow-tasks",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "architecture.workflow.workflow-storage-and-recovery",
+        "architecture.workflow.workflow-agent-attempts",
         "architecture.workflow.deterministic-workflow",
-        "adr.0019-workflow-kernel-and-automatic-continuation",
-        "adr.0024-tasks-are-resources",
-        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
-        "reference.api.specification-workflow",
-        "adr.0017-definitions-as-project-data",
-        "architecture.runtime.specflow-engine",
-        "ideas.specflow-engine.plan-06"
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
+      ]
+    },
+    {
+      "id": "architecture.workflow.workflow-runs-and-handoffs",
+      "type": "architecture",
+      "title": "Workflow attempts, returns and wait states",
+      "status": "current",
+      "file": "docs/architecture/workflow/workflow-runs-and-handoffs.md",
+      "read_when": [
+        "reviewing position and attempt transitions or handoffs",
+        "implementing owner return, wait or replay refusal"
+      ],
+      "summary": "Pinned Runs, step/attempt positions, handoff sequence, owner return and wait-step guard rules.",
+      "related": [
+        "architecture.workflow.workflow-kernel",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-tasks",
+        "architecture.workflow.workflow-continuation-and-attention"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
+      ]
+    },
+    {
+      "id": "architecture.workflow.workflow-storage-and-recovery",
+      "type": "architecture",
+      "title": "Workflow storage, journal and recovery",
+      "status": "current",
+      "file": "docs/architecture/workflow/workflow-storage-and-recovery.md",
+      "read_when": [
+        "changing .execution persistence, workflow mutation journal or recovery",
+        "verifying Git commit and journal boundaries for workflow state"
+      ],
+      "summary": "Pinned execution store, Task-resource persistence, Engine operation journals, commit policy and crash replay guarantees.",
+      "related": [
+        "architecture.workflow.workflow-kernel",
+        "architecture.workflow.workflow-runs-and-handoffs",
+        "architecture.runtime.document-commit-policy",
+        "architecture.workflow.workflow-agent-attempts",
+        "engineering.shared.specflow-git-recovery"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
+      ]
+    },
+    {
+      "id": "architecture.workflow.workflow-tasks",
+      "type": "architecture",
+      "title": "Task resources, preparation and completion",
+      "status": "current",
+      "file": "docs/architecture/workflow/workflow-tasks.md",
+      "read_when": [
+        "changing Task authoring, status, preparation, dependency or escalations",
+        "reviewing Task completion and Specification Task-set settlement"
+      ],
+      "summary": "Task index and manifests, creation, manual editing, start blockers, escalations and completion requirements.",
+      "related": [
+        "architecture.workflow.workflow-kernel",
+        "architecture.workflow.workflow-runs-and-handoffs",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "adr.0024-tasks-are-resources"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
       ]
     },
     {
@@ -1205,6 +2016,40 @@
         "design-system.implementation.react.component-guidelines",
         "product.specflow.ui.interaction-model",
         "architecture.principles.normative-language"
+      ]
+    },
+    {
+      "id": "ideas.demo-api-convergence",
+      "type": "architecture",
+      "title": "Unify demo and project Runtime HTTP contracts proposal",
+      "status": "draft",
+      "file": "docs/ideas/demo-api-convergence.md",
+      "read_when": [
+        "deciding whether demo needs a separate API surface",
+        "replacing demo creation, document writes or Session allocation with shared routes"
+      ],
+      "summary": "Proposed single HTTP and TypeBox contract for demo and project Runtime, with mode-specific in-memory ports, realistic capability reporting and isolated test scenarios.",
+      "related": [
+        "adr.0025-demo-runs-the-engine-in-memory",
+        "reference.api.specflow-specification-operations",
+        "reference.api.specification-documents",
+        "reference.api.sessions",
+        "reference.api.specification-creation-demo",
+        "ideas.documentation-maintainability"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "server",
+        "ui",
+        "testing"
+      ],
+      "tags": [
+        "demo",
+        "api",
+        "contracts",
+        "adapters",
+        "in-memory"
       ]
     },
     {
@@ -1283,6 +2128,40 @@
         "workbench",
         "worktree",
         "tooling"
+      ]
+    },
+    {
+      "id": "ideas.specflow-engine.close-hardening",
+      "type": "architecture",
+      "title": "Close hardening — shared-checkout state isolation and external-merge finish",
+      "status": "draft",
+      "file": "docs/ideas/specflow-engine/close-hardening-shared-checkout-and-external-merge.md",
+      "read_when": [
+        "implementing or reviewing GitHub",
+        "implementing or reviewing GitHub",
+        "touching lifecycle/preflight.ts, lifecycle/reservation.ts, uncommitted/hold.ts, lifecycle/model.ts, lifecycle/repository-mode.ts, lifecycle/archive-effects.ts or lifecycle/git/*",
+        "re-decomposing this package's tasks after PR"
+      ],
+      "summary": "Specification for two related Close hardening fixes bundled as one package: scoping the ledger/clean-tree preflight to the Specification being closed instead of the whole shared checkout (#181), and a new explicit Close mode that finishes a linked worktree after its content was already merged externally — e.g. a GitHub squash merge — without re-integrating (#157). Both are fixes to existing Close validation/flow, not new product surfaces.",
+      "related": [
+        "architecture.runtime.specflow-lifecycle",
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "adr.0013-engine-owned-commits-and-protected-branches",
+        "reference.configuration.specflow-git-worktrees",
+        "engineering.shared.specflow-git-recovery",
+        "architecture.principles.enforceable-invariants"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "security"
+      ],
+      "tags": [
+        "close",
+        "worktree",
+        "ledger",
+        "git-integration"
       ]
     },
     {
@@ -1432,10 +2311,13 @@
       "read_when": [
         "driving workflow steps from managed Sessions",
         "binding a Session or Turn to a workflow attempt",
-        "designing batch, handover, rebind or multi-instance behaviour for managed execution"
+        "designing batch, handover, rebind or multi-instance behaviour for managed execution",
+        "letting the owner choose or remember the agent of a workflow step"
       ],
-      "summary": "Open proposals for connecting managed Sessions to the workflow kernel: attempt association, readiness before dispatch, workflow finish from a Session, batch and handover, native resume after rebind (S07), and multi-instance runs. Session storage and dispatch claims are implemented.",
+      "summary": "Open proposals for connecting managed Sessions to the workflow kernel beyond agent step execution: unattended continuation, batch and handover, native resume after rebind (S07), multi-instance runs, and an owner-chosen agent per step. The attempt association, readiness before dispatch and the finish from a Session are implemented (ADR 0026).",
       "related": [
+        "adr.0026-agent-step-execution",
+        "architecture.runtime.agent-step-execution",
         "ideas.specflow-engine",
         "ideas.specflow-engine.execution-scopes",
         "ideas.specflow-engine.workspace-binding-lifecycle",
@@ -1710,29 +2592,6 @@
         "session-list",
         "workspace",
         "planning"
-      ]
-    },
-    {
-      "id": "product.specflow.ui.application-architecture",
-      "type": "architecture",
-      "title": "SpecFlow UI application architecture",
-      "status": "current",
-      "file": "docs/product/specflow/ui/application-architecture.md",
-      "read_when": [
-        "adding a SpecFlow UI screen or route",
-        "adding or changing remote data access, server-state, mutations, or application services",
-        "deciding how product navigation or route state is represented",
-        "deciding whether UI code belongs in the product app or Nevo UI",
-        "changing the product shell, localization, account menu, or brand composition"
-      ],
-      "summary": "The SpecFlow UI composition root, routing, remote-data and authentication boundaries, reusable Nevo UI boundary, navigation/account composition, and application-level framework decisions.",
-      "related": [
-        "design-system.principles.system-boundary",
-        "design-system.implementation.ownership-and-tooling",
-        "product.specflow.ui.interaction-model",
-        "product.specflow.ui.data-loading-and-integration",
-        "product.specflow.ui.specs-overview",
-        "product.shared.localization"
       ]
     },
     {
@@ -2164,6 +3023,341 @@
       ]
     },
     {
+      "id": "adr.0025-demo-runs-the-engine-in-memory",
+      "type": "adr",
+      "title": "The demo Runtime runs the Engine's workflow in memory",
+      "status": "current",
+      "file": "docs/architecture/decisions/0025-demo-runs-the-engine-in-memory.md",
+      "read_when": [],
+      "summary": "The `--demo` Runtime runs the real Engine workflow operations over an in-memory execution store seeded through Engine commands, and serves the project routes over it, so the UI shows the same Overview Now, Tasks page and Full Task in both modes. In-memory implementations sit behind the Engine's existing ports; no demo branch enters Engine logic or the UI. The snapshot-based demo Task screen and its sections are removed.",
+      "related": [
+        "adr.0019-workflow-kernel-and-automatic-continuation",
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "adr.0024-tasks-are-resources",
+        "architecture.workflow.workflow-kernel",
+        "architecture.runtime.task-read-composition",
+        "engineering.shared.code-organization",
+        "reference.api.task-reads",
+        "reference.api.specification-workflow"
+      ]
+    },
+    {
+      "id": "adr.0026-agent-step-execution",
+      "type": "adr",
+      "title": "Agent step execution — an agent runs one workflow step through a Runtime broker",
+      "status": "current",
+      "file": "docs/architecture/decisions/0026-agent-step-execution.md",
+      "read_when": [],
+      "summary": "The owner can let an agent run one Specification or Task step (\"Run with agent\"). The agent's product CLI writes through a per-user local broker of the Runtime, authenticated by a per-Turn capability and admitted as the Turn's own execution claim; its finish is a proposal the Engine finalizes with the claim settlement once the process is proven stopped; the Engine commits the attempt's attributable work as one commit at finish; decisions only the owner takes wait for Confirm or Reject. Access to owner routes is the configured authentication mode only; the protocol is cooperative, not containment.",
+      "related": [
+        "adr.0028-agent-executions-scoped-to-their-checkout",
+        "architecture.runtime.agent-step-execution",
+        "architecture.workflow.workflow-kernel",
+        "architecture.runtime.workspace-execution-claims",
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.specflow-lifecycle",
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "adr.0024-tasks-are-resources",
+        "reference.api.specification-workflow",
+        "reference.cli.specflow-specification-commands",
+        "product.specflow.specification-creation"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ai",
+        "security",
+        "cli"
+      ],
+      "tags": [
+        "agent-execution",
+        "broker",
+        "capability",
+        "claims",
+        "commits",
+        "confirmation",
+        "trust-model"
+      ]
+    },
+    {
+      "id": "adr.0027-locks-released-only-on-positive-evidence",
+      "type": "adr",
+      "title": "A lock is released only on positive evidence that its owner is gone",
+      "status": "current",
+      "file": "docs/architecture/decisions/0027-locks-released-only-on-positive-evidence.md",
+      "read_when": [],
+      "summary": "The Project Home control lock, and the unfinished journal of a Create, are released or taken over without an operator exactly when the recorded owner is provably gone: its PID is not running, or a different process now has that PID (another start or creation time, another boot). A live owner is never overridden; an owner that cannot be judged fails closed and is left to the operator command. The Runtime applies the rule at startup and every waiter applies it while it waits; a Create the Runtime accepted is recorded before the Engine reserves anything and is resumed or settled at the next start.",
+      "related": [
+        "adr.0016-engine-owned-document-commits",
+        "architecture.runtime.document-write-and-commit-queue",
+        "architecture.ai.provider-process-ownership",
+        "engineering.shared.specification-create-recovery"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli"
+      ],
+      "tags": [
+        "control-lock",
+        "crash-recovery",
+        "create",
+        "executor-identity",
+        "native-stop"
+      ]
+    },
+    {
+      "id": "adr.0028-agent-executions-scoped-to-their-checkout",
+      "type": "adr",
+      "title": "An agent execution claims its checkout, not the project",
+      "status": "current",
+      "file": "docs/architecture/decisions/0028-agent-executions-scoped-to-their-checkout.md",
+      "read_when": [],
+      "summary": "The execution claim of an agent Turn is the checkout it runs in (`checkout:<workspaceId>`), no longer the whole project. Agents of Specifications in different worktrees run at the same time; the same checkout (the Tasks of one Specification, Specifications sharing a checkout) stays exclusive. Workflow writes are admitted against the claim of the Specification's own checkout; the definitions install stays project-wide. The project caps agents at once with `sessions.maxConcurrentAgents` (default 3). The UI's `project-busy` becomes `checkout-busy`, plus `agent-limit`.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0027-locks-released-only-on-positive-evidence",
+        "architecture.runtime.workspace-execution-claims",
+        "architecture.runtime.agent-step-execution",
+        "architecture.runtime.configuration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "agent-execution",
+        "claims",
+        "concurrency",
+        "worktrees",
+        "configuration"
+      ]
+    },
+    {
+      "id": "adr.0029-owner-commit-of-checkout-files",
+      "type": "adr",
+      "title": "The owner commits chosen files of a checkout, an agent's failed or taken-over work included",
+      "status": "current",
+      "file": "docs/architecture/decisions/0029-owner-commit-of-checkout-files.md",
+      "read_when": [],
+      "summary": "The owner reads the Git state of a Specification's checkout (branch, base, every uncommitted file by kind: saved in SpecFlow, changed outside SpecFlow, a failed or taken-over agent attempt's work, and which actions wait) and commits chosen files of it. The commit is the manual commit of ADR 0018 with what the owner chose, not only ledger paths: the same lease, claims, journal, verification and queue rule, a revision precondition, and files saved together committed together. A failed attempt commit's hold does not refuse it; the attempt records the commit and is released only when none of its work stays uncommitted. Supersedes \"a manual commit takes ledger paths only\" for this commit.",
+      "related": [
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "adr.0016-engine-owned-document-commits",
+        "adr.0026-agent-step-execution",
+        "adr.0027-locks-released-only-on-positive-evidence",
+        "reference.api.specification-documents"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui"
+      ],
+      "tags": [
+        "manual-commit",
+        "git",
+        "uncommitted",
+        "attempt-commit",
+        "take-over"
+      ]
+    },
+    {
+      "id": "adr.0030-session-policy-and-session-groups",
+      "type": "adr",
+      "title": "Session policy, session groups and the owner's Session choice",
+      "status": "current",
+      "file": "docs/architecture/decisions/0030-session-policy-and-session-groups.md",
+      "read_when": [],
+      "summary": "Which Session a new agent attempt works in is decided by three separate things: the agent archetype's sessionPolicy (any, own or fresh; a constraint), the work step's sessionGroup (a preference read from the run's recorded history) and the start's own selection (a new Session, the run's current Session or the group's). One resolution serves the projection, the explicit check and the start; clients get resolved options, never policy to interpret. The selection is part of the start request's digest. Replaces the transition's `session: reuse` and the archetype's `independent` facet; amends ADR 0026 D18, ADR 0019 decision 7 and ADR 0023 decision 8.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0019-workflow-kernel-and-automatic-continuation",
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "product.specflow.ui.workflow-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui"
+      ],
+      "tags": [
+        "session",
+        "session-policy",
+        "session-group",
+        "agent-step-execution",
+        "archetype",
+        "idempotency"
+      ]
+    },
+    {
+      "id": "adr.0031-agent-notes",
+      "type": "adr",
+      "title": "Agent notes are committed, create-only records of a Specification",
+      "status": "current",
+      "file": "docs/architecture/decisions/0031-agent-notes.md",
+      "read_when": [],
+      "summary": "An agent records a non-blocking observation (an issue outside its Task, an idea) with `notes add`: one immutable YAML file under the Specification's `.execution/notes/`, written through the broker operation `notes.add`, whose source (step, attempt, Session, Task; for an ad-hoc Session's Turn, the Session) the broker fills from the Turn's binding. Note registration is a capability of its own, independent of code modification, in every attempt scope and in the ad-hoc scope of a Specification's Session. Notes are not in the workflow snapshot, do not block a retry and are taken by owner commits once their Turn holds no attempt commit (a narrow amendment of the #259 rule of ADR 0029); an ad-hoc note follows the commit policy of the Specification's writes.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0029-owner-commit-of-checkout-files",
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "architecture.runtime.agent-step-execution",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.workflow.workflow-storage-and-recovery",
+        "architecture.runtime.document-commit-policy"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui"
+      ],
+      "tags": [
+        "agent-notes",
+        "broker",
+        "scope",
+        "execution-state",
+        "owner-commit",
+        "ledger"
+      ]
+    },
+    {
+      "id": "adr.0032-agent-note-lifecycle",
+      "type": "adr",
+      "title": "Agent notes have a lifecycle of append-only events",
+      "status": "current",
+      "file": "docs/architecture/decisions/0032-agent-note-lifecycle.md",
+      "read_when": [],
+      "summary": "An agent note (ADR 0031) is resolved, rejected, reopened or retargeted by an append-only event file `.execution/notes/<noteId>.<eventId>.yaml`, never by editing the note. A pure fold of the events gives the stored status and the effective status: a note resolved with a Task reads open again when that Task is removed or cancelled, and a fork of the history (merged checkouts) is shown, never decided by timestamp. Agents change notes through the broker (`notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`) within their scope; the owner through HTTP and the CLI. Event files are committed exactly like note files, so an `implemented` resolution is trustworthy only when it was committed by its attempt's commit together with the fix. An agent attempt's brief carries the notes in its scope and the owner's handling instructions (S3); an ad-hoc Session gets them from `notes --help`.",
+      "related": [
+        "adr.0031-agent-notes",
+        "adr.0026-agent-step-execution",
+        "adr.0029-owner-commit-of-checkout-files",
+        "architecture.runtime.agent-step-execution",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.workflow.workflow-storage-and-recovery",
+        "architecture.runtime.document-commit-policy"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli"
+      ],
+      "tags": [
+        "agent-notes",
+        "broker",
+        "scope",
+        "execution-state",
+        "owner-commit",
+        "ledger",
+        "lifecycle"
+      ]
+    },
+    {
+      "id": "adr.0033-task-scope-permission-and-readiness",
+      "type": "adr",
+      "title": "Task scope: declared permission and readiness condition",
+      "status": "current",
+      "file": "docs/architecture/decisions/0033-task-scope-permission-and-readiness.md",
+      "read_when": [],
+      "summary": "A Task's scope is its whole `task.md`. A Task's own agent attempt changes it only when its step declares `taskScope: edit` (#360); the Engine judges every Task document change of an agent attempt, the broker refuses earlier. A producing step may require each draft Task's scope to be past its generated first text with an exit gate `scope: drafts`, `content: non-baseline` (#361); `accept-initial` is a documents operation that accepts a document's initial content as it is. The gate is judged on the state the finish would leave, and a refused finish applies nothing.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0017-definitions-as-project-data",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-tasks",
+        "architecture.runtime.agent-step-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli"
+      ],
+      "tags": [
+        "tasks",
+        "task-scope",
+        "gates",
+        "broker",
+        "scope",
+        "documents",
+        "content-state",
+        "breakdown"
+      ]
+    },
+    {
+      "id": "adr.0034-decision-requests-are-escalated-agent-notes",
+      "type": "adr",
+      "title": "Decision requests are escalated agent notes",
+      "status": "current",
+      "file": "docs/architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md",
+      "read_when": [],
+      "summary": "When an agent meets something only the owner may decide, it records a decision request: an agent note with an `escalate` event, always about the whole Specification. The owner decides it with a `decide` event (an instruction, and either in place or a return to a checkpoint applied in the same change); a Specification step agent or a Specification Session carries the decision out and resolves the note naming that decision. While any decision request is open, no transition completes the Specification. The owner may also create notes and decision requests.",
+      "related": [
+        "adr.0031-agent-notes",
+        "adr.0032-agent-note-lifecycle",
+        "adr.0026-agent-step-execution",
+        "architecture.workflow.workflow-tasks",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "architecture.workflow.action-projections"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "agent-notes",
+        "decision-requests",
+        "escalation",
+        "completion-guard",
+        "attention",
+        "returns"
+      ]
+    },
+    {
+      "id": "adr.0035-held-suspension-of-an-agent-attempt",
+      "type": "adr",
+      "title": "An agent suspension with uncommitted work waits for the owner",
+      "status": "current",
+      "file": "docs/architecture/decisions/0035-held-suspension-of-an-agent-attempt.md",
+      "read_when": [],
+      "summary": "An agent's escalating finish (a suspension of a Task's step) that leaves uncommitted work is held inside its open attempt for the owner. Confirm publishes the escalation and commits the work as work in progress (`Nevo-Outcome: suspended`, `Nevo-Work: commit`); Reject refuses the proposal and the same attempt continues with the owner's reason. Without work the suspension takes effect at once. While it is held no attempt starts in its checkout and its attempt cannot be returned, continued or its Specification abandoned. A definition may delegate the commit (`work.delegated: [commit]`).",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0029-owner-commit-of-checkout-files",
+        "adr.0032-agent-note-lifecycle",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.workflow.workflow-definitions-and-gates"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "agent",
+        "escalation",
+        "suspension",
+        "attempt-commit",
+        "confirmation",
+        "git"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",
@@ -2202,6 +3396,23 @@
       ]
     },
     {
+      "id": "design-system.implementation.react.component-feedback-and-content",
+      "type": "engineering",
+      "title": "Feedback and document content components",
+      "status": "current",
+      "file": "docs/design-system/implementation/react/component-feedback-and-content.md",
+      "read_when": [
+        "implementing or reviewing initial content appearance, status glyphs, progress position, notices, empty states and Markdown document rendering"
+      ],
+      "summary": "Component contracts for initial content appearance, status glyphs, progress position, notices, empty states and Markdown document rendering.",
+      "related": [
+        "design-system.implementation.react.component-guidelines",
+        "design-system.implementation.react.component-authoring-contract",
+        "design-system.principles.system-boundary"
+      ],
+      "scope": "nevo-ui"
+    },
+    {
       "id": "design-system.implementation.react.component-guidelines",
       "type": "engineering",
       "title": "React component guidelines",
@@ -2219,8 +3430,45 @@
         "design-system.principles.ui-ux-guidelines",
         "design-system.implementation.tailwind.styling-guidelines",
         "design-system.principles.system-boundary",
-        "engineering.shared.testing"
+        "engineering.shared.testing",
+        "design-system.implementation.react.component-feedback-and-content",
+        "design-system.implementation.react.component-input-and-overlay-patterns",
+        "design-system.implementation.react.component-tree-and-scrolling"
       ]
+    },
+    {
+      "id": "design-system.implementation.react.component-input-and-overlay-patterns",
+      "type": "engineering",
+      "title": "Input selection and overlay patterns",
+      "status": "current",
+      "file": "docs/design-system/implementation/react/component-input-and-overlay-patterns.md",
+      "read_when": [
+        "implementing or reviewing choice surfaces, SegmentedControl layouts, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets"
+      ],
+      "summary": "Component contracts for choice surfaces, SegmentedControl layouts, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets.",
+      "related": [
+        "design-system.implementation.react.component-guidelines",
+        "design-system.implementation.react.component-authoring-contract",
+        "design-system.principles.system-boundary"
+      ],
+      "scope": "nevo-ui"
+    },
+    {
+      "id": "design-system.implementation.react.component-tree-and-scrolling",
+      "type": "engineering",
+      "title": "Tree panes and scrolling regions",
+      "status": "current",
+      "file": "docs/design-system/implementation/react/component-tree-and-scrolling.md",
+      "read_when": [
+        "implementing or reviewing tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics"
+      ],
+      "summary": "Component contracts for tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics.",
+      "related": [
+        "design-system.implementation.react.component-guidelines",
+        "design-system.implementation.react.component-authoring-contract",
+        "design-system.principles.system-boundary"
+      ],
+      "scope": "nevo-ui"
     },
     {
       "id": "design-system.implementation.react.item-tabs",
@@ -2323,6 +3571,27 @@
       "related": [
         "design-system.implementation.react.component-guidelines",
         "design-system.principles.ui-ux-guidelines"
+      ]
+    },
+    {
+      "id": "design-system.implementation.theming",
+      "type": "engineering",
+      "title": "Themes, appearance and brand",
+      "status": "current",
+      "file": "docs/design-system/implementation/theming.md",
+      "read_when": [
+        "changing a colour, material, depth or ambient token",
+        "adding a theme or an appearance",
+        "styling a floating, overlay or form surface",
+        "switching or reading the theme in an application",
+        "scoping a runtime brand colour"
+      ],
+      "summary": "Nevo UI colours come from three separate layers: theme (light or dark palette), appearance (materials, control depth, ambient light) and brand (one primary colour). One TypeScript source generates the CSS; materials are unlayered recipes; the theme preference is applied before the first paint and kept by ThemeProvider.",
+      "related": [
+        "design-system.implementation.tailwind.styling-guidelines",
+        "design-system.implementation.library-packaging",
+        "design-system.implementation.react.component-input-and-overlay-patterns",
+        "design-system.implementation.storybook.guidelines"
       ]
     },
     {
@@ -2520,6 +3789,24 @@
       ]
     },
     {
+      "id": "engineering.repository.documentation-maintenance",
+      "type": "engineering",
+      "title": "Maintaining documentation",
+      "status": "current",
+      "file": "docs/engineering/repository/documentation-maintenance.md",
+      "read_when": [
+        "substantially changing, extending or restructuring a current document",
+        "reviewing a pull request that changes current documentation",
+        "deciding whether a long document should be shortened or split"
+      ],
+      "summary": "Documentation is maintained continuously, in the pull request that changes it: a substantial change to a current document includes a keep/shorten/split judgement, a check that the contract still matches the code, resolvable links, retrieval metadata that still fits, and no duplicated rules. Reviewers do not audit untouched documents, but flag ones the change makes inconsistent. There is no separate periodic audit.",
+      "related": [
+        "adr.0007-documentation-architecture-and-taxonomy",
+        "architecture.principles.normative-language",
+        "engineering.repository.pull-requests"
+      ]
+    },
+    {
       "id": "engineering.repository.dogfooding",
       "type": "engineering",
       "title": "Dogfooding the product build",
@@ -2708,6 +3995,29 @@
       ]
     },
     {
+      "id": "engineering.shared.session-recovery",
+      "type": "engineering",
+      "title": "Managed Session operator recovery",
+      "status": "current",
+      "file": "docs/engineering/shared/session-recovery.md",
+      "read_when": [
+        "containing an unknown Session Turn whose native process cannot be proven stopped",
+        "recovering an old Session record without native process identity"
+      ],
+      "summary": "Read-only evidence collection, provider-process containment and offline backup for unknown managed Session Turns; no forced settlement, dispatch replay or database-row edits.",
+      "related": [
+        "architecture.ai.session-storage-and-lifecycle",
+        "architecture.ai.provider-process-ownership",
+        "architecture.runtime.workspace-execution-claims"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "testing"
+      ]
+    },
+    {
       "id": "engineering.shared.specflow-git-recovery",
       "type": "engineering",
       "title": "Durable Engine Git mutations, process coordination and recovery",
@@ -2731,6 +4041,29 @@
       ]
     },
     {
+      "id": "engineering.shared.specification-create-recovery",
+      "type": "engineering",
+      "title": "Interrupted Specification Create recovery",
+      "status": "current",
+      "file": "docs/engineering/shared/specification-create-recovery.md",
+      "read_when": [
+        "an Engine Create reports OPERATION_INTERRUPTED or recovery-required",
+        "inspecting or clearing stale Create journal resources"
+      ],
+      "summary": "Operator steps for resuming or safely clearing an interrupted Create without orphaning workspace or Git effects.",
+      "related": [
+        "architecture.runtime.specflow-lifecycle",
+        "architecture.runtime.specification-create-lifecycle",
+        "engineering.shared.specflow-git-recovery"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "testing"
+      ]
+    },
+    {
       "id": "engineering.shared.testing",
       "type": "engineering",
       "title": "Testing",
@@ -2747,6 +4080,49 @@
         "engineering.shared.code-organization",
         "engineering.shared.effects-and-io",
         "engineering.cli.testing"
+      ]
+    },
+    {
+      "id": "ideas.audits.current-document-dispositions-2026-11-23",
+      "type": "engineering",
+      "title": "Current documentation disposition coverage after the P2 split",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-23-current-document-dispositions.md",
+      "read_when": [
+        "continuing the per-document maintainability audit in issue 206"
+      ],
+      "summary": "Complete current-document coverage inventory with bounded P2 decisions, navigation/ADR structure acceptance, and explicit source-review work still tracked in issue 206; not a claim that the whole audit is complete.",
+      "related": [
+        "ideas.audits.documentation-maintainability-2026-11-22"
+      ],
+      "scope": "repo",
+      "areas": [
+        "docs",
+        "testing"
+      ]
+    },
+    {
+      "id": "ideas.audits.documentation-maintainability-2026-11-22",
+      "type": "engineering",
+      "title": "Current-document maintainability audit and refactor ledger",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-22-documentation-maintainability.md",
+      "read_when": [
+        "reviewing the documentation maintainability refactor PR stack",
+        "planning follow-up audits of long current documents and retrieval benchmarking"
+      ],
+      "summary": "Evidence and disposition ledger for the Create, Task, document-engine, workflow and UI documentation split, with reviewed P2 ownership changes, retained cohesive contracts, and explicit remaining audit coverage.",
+      "related": [
+        "ideas.documentation-maintainability",
+        "architecture.runtime.specflow-lifecycle",
+        "architecture.runtime.specification-documents",
+        "architecture.workflow.workflow-kernel",
+        "reference.cli.nevo-specflow-docs"
+      ],
+      "scope": "repo",
+      "areas": [
+        "docs",
+        "testing"
       ]
     },
     {
@@ -2771,6 +4147,36 @@
         "server",
         "ui",
         "security"
+      ]
+    },
+    {
+      "id": "ideas.documentation-maintainability",
+      "type": "engineering",
+      "title": "Documentation maintainability and context-budget refactor proposal",
+      "status": "draft",
+      "file": "docs/ideas/documentation-maintainability.md",
+      "read_when": [
+        "planning a documentation refactor without losing domain invariants",
+        "reviewing the cost and authority of documentation retrieved by agents"
+      ],
+      "summary": "Proposed improvements to oversized architecture/product documents, API operation lookup and documentation quality checks.",
+      "related": [
+        "adr.0007-documentation-architecture-and-taxonomy",
+        "architecture.principles.normative-language",
+        "reference.cli.nevo-specflow-docs",
+        "ideas.demo-api-convergence"
+      ],
+      "scope": "repo",
+      "areas": [
+        "docs",
+        "testing"
+      ],
+      "tags": [
+        "documentation",
+        "maintainability",
+        "authority",
+        "discovery",
+        "token-budget"
       ]
     },
     {
@@ -3557,7 +4963,8 @@
         "ideas.specflow-engine.workflow-api-requirements",
         "adr.0024-tasks-are-resources",
         "adr.0023-neutral-workflow-coordinator-and-manual-execution",
-        "ideas.specflow-engine.reusable-workflow.agent-execution"
+        "adr.0026-agent-step-execution",
+        "architecture.runtime.agent-step-execution"
       ],
       "scope": "specflow",
       "areas": [
@@ -3576,40 +4983,27 @@
     {
       "id": "ideas.specflow-engine.reusable-workflow.agent-execution",
       "type": "engineering",
-      "title": "Agent-assisted deterministic Specification and Task execution",
-      "status": "draft",
+      "title": "Agent execution of workflow steps (superseded contract)",
+      "status": "superseded",
       "file": "docs/ideas/specflow-engine/reusable-workflow-manual-execution/agent-assisted-execution.md",
       "read_when": [
-        "adding an Ask agent action beside manual Workflow execution",
-        "implementing agent-written Specification documents and Task resources",
-        "integrating Managed Sessions with Workflow start and finish"
+        "following an old link to the \"Ask agent\" contract or its decisions D11 to D21"
       ],
-      "summary": "Owner-delegated execution of one declared Workflow step by an agent, including Specification authoring, Task descriptions, dependencies and context, with durable Session and attempt correlation and shared Engine validation.",
+      "summary": "Superseded working contract of agent execution (PR #169, E6). Implemented as agent step execution: the decisions are ADR 0026, the Runtime side is the agent step execution architecture page, the Engine side the workflow kernel's agent attempts.",
       "related": [
-        "adr.0024-tasks-are-resources",
-        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
-        "product.specflow.ui.workflow-execution",
-        "ideas.specflow-engine.plan-06",
-        "architecture.workflow.workflow-kernel",
-        "architecture.runtime.workspace-execution-claims",
-        "reference.api.workspace-docs",
-        "reference.cli.nevo-specflow-docs"
+        "adr.0026-agent-step-execution",
+        "architecture.runtime.agent-step-execution",
+        "architecture.workflow.workflow-kernel"
       ],
       "scope": "specflow",
       "areas": [
         "workflow",
         "runtime",
-        "ai",
-        "ui",
-        "cli",
-        "security",
-        "testing"
+        "ai"
       ],
       "tags": [
-        "agent-execution",
-        "task-authoring",
-        "managed-sessions",
-        "deterministic"
+        "superseded",
+        "agent-execution"
       ]
     },
     {
@@ -3656,7 +5050,7 @@
       "related": [
         "adr.0024-tasks-are-resources",
         "architecture.workflow.workflow-kernel",
-        "ideas.specflow-engine.reusable-workflow.agent-execution"
+        "adr.0026-agent-step-execution"
       ],
       "scope": "specflow",
       "areas": [
@@ -4048,6 +5442,401 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration",
+      "type": "engineering",
+      "title": "Specification and Task Overview — Work orchestration and context recovery",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration.md",
+      "read_when": [
+        "designing Specification or Task Overview",
+        "redesigning NOW, workflow navigation or related resource previews"
+      ],
+      "summary": "Owner dogfooding evidence and a selected main-plus-secondary design direction for mobile-first work orchestration, context recovery and task focus.",
+      "related": [
+        "ideas.specflow-ui",
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.specification-sessions"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "dogfooding",
+        "information-architecture",
+        "sessions",
+        "tasks"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.current-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — current implemented screens (owner visual review)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/current/README.md",
+      "read_when": [
+        "reviewing the look of the implemented Overview redesign in PR 357"
+      ],
+      "summary": "Screenshots of the screens as implemented on the PR 357 branch after T1–T6 (Storybook, demo data), for the owner's visual review. The Workflow panel and the Task screen's NOW are shown as built but are not accepted and are being redesigned.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.design"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "screenshots",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.design",
+      "type": "engineering",
+      "title": "Specification and Task Overview — work orchestration design (mock v4)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/design.md",
+      "read_when": [
+        "implementing the redesigned Specification or Task Overview",
+        "reviewing the Overview work-orchestration Storybook mock"
+      ],
+      "summary": "Design of the redesigned Specification Overview and Task Overview as rendered in the Storybook mock (v4): one NOW grammar, the owner decisions of 2026-12-10, the open O4/O5 variants, contract gaps and the doc impacts to apply during implementation.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "product.specflow.ui.specification-overview"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "storybook-mock",
+        "design",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.final-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — final screens of PR 357 (before / after)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/final/README.md",
+      "read_when": [
+        "checking what PR 357 changed on the Specification Overview, the Task screen and the Workflow panel"
+      ],
+      "summary": "Before (main at the merge base) / after (the production components of PR 357, after the visual round) screenshots of the Specification Overview, the Task screen, the Workflow panel, the Return dialog, the Tasks page and the Task-filtered Sessions page.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-screens"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "screenshots"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+      "type": "engineering",
+      "title": "Specification and Task Overview redesign — implementation specification",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/implementation-spec.md",
+      "read_when": [
+        "planning or implementing the redesigned Specification or Task Overview",
+        "changing the workspace read, the workflow outline or Session activity order for the Overview"
+      ],
+      "summary": "Bounded, decision-complete implementation specification of the accepted Overview redesign (design v4): verified contract gaps G1–G9 with the backend read contracts they need, a refresh budget, observable UI acceptance per region and state for both subjects, the attention classification, Session activity ordering as an independent unit, the authoritative docs to update and the review units. Reduced on 2026-12-11 to the Overview UX: read contracts and existing commands only; no change to workflow, permission, task.md or task creation rules.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.review",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "ideas.specflow-ui.overview-work-orchestration.spec-review",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope-proposal",
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.workflow-execution",
+        "product.specflow.ui.interaction-model"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "task-md",
+        "brief",
+        "specification",
+        "implementation"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+      "type": "engineering",
+      "title": "Specification and Task Overview — owner visual review of the implemented screens (2026-12-11)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/owner-visual-review.md",
+      "read_when": [
+        "revising the look of the Overview redesign in PR 357"
+      ],
+      "summary": "Owner's visual review of the 28 current screenshots of PR 357: changes required. The Main + Secondary layout, Sessions before Tasks, dark mode and the routes after a finished session are good. Tasks, NOW, progress bars, Sessions, the Task screen's side sections and the Workflow panel need a visual pass, and the fixtures must show an ordinary working day.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.current-screens",
+        "ideas.specflow-ui.overview-work-orchestration.design"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "review"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.review",
+      "type": "engineering",
+      "title": "Specification and Task Overview — work orchestration mock, independent UX review",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/review.md",
+      "read_when": [
+        "deciding the open O4 and O5 questions of the Overview redesign",
+        "implementing the redesigned Specification or Task Overview"
+      ],
+      "summary": "Independent UX review of the Overview work-orchestration Storybook mock across four design rounds. The v4 verdict is owner-decision-required: O4 (progress D vs B) and O5 (task scope authority) remain open. The review also lists the minor items to hand over to implementation.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "ideas.specflow-ui.overview-work-orchestration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "storybook-mock",
+        "review",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.spec-review",
+      "type": "engineering",
+      "title": "Specification and Task Overview redesign — independent review of the implementation specification",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/spec-review.md",
+      "read_when": [
+        "revising the Overview redesign implementation specification",
+        "planning tasks from the Overview redesign implementation specification"
+      ],
+      "summary": "Independent review of the Overview redesign implementation specification against the owner decisions, the accepted design, the UX review handoff, the task-scope analysis and the code. Verdict: changes-required (six material findings, all fixable in the spec without the owner), and the six owner questions are still open. Includes corrections to Q1–Q6.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.review",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "task-md",
+        "specification",
+        "review"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.task-plan",
+      "type": "engineering",
+      "title": "Specification and Task Overview redesign — task plan",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/task-plan.md",
+      "read_when": [
+        "implementing or reviewing a task of the Overview redesign",
+        "checking the order, dependencies or verification of the Overview redesign tasks"
+      ],
+      "summary": "Decomposition of the reduced Overview implementation specification (28ad31909) into seven review units inside one PR: read additions, Session activity order, the NOW grammar, shared section headers and hit areas, screen composition, inspector and navigation, and the closing docs, stories, screenshots and mock removal. Each task names its goal, files, contracts, acceptance, targeted tests, docs, dependencies, profile, size and risks.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.review",
+        "ideas.specflow-ui.overview-work-orchestration.spec-review"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "task-plan",
+        "implementation"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.task-scope",
+      "type": "engineering",
+      "title": "Task scope authority — summary vs task.md analysis",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/task-scope-analysis.md",
+      "read_when": [
+        "deciding whether task.md or the task summary holds a Task's scope"
+      ],
+      "summary": "Facts on how the agent brief, initial task.md generation and editing paths treat the task summary and task.md, with risks and owner questions.",
+      "related": [],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "tasks",
+        "task-md",
+        "brief",
+        "overview"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.task-scope-proposal",
+      "type": "engineering",
+      "title": "Task scope protection and acceptance — solution proposal",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/task-scope-proposal.md",
+      "read_when": [
+        "deciding whether an agent may change a Task's scope (task.md) and how a workflow grants it",
+        "deciding how a workflow requires a Task's scope to be prepared, and how initial content is accepted",
+        "planning the task-scope units of the Overview redesign after the owner accepted this proposal"
+      ],
+      "summary": "Not pursued now, moved to issues (2026-12-11); kept as a discovery record. Proposal for owner acceptance, before any Engine change: two separate mechanisms for the Task scope. (1) Scope change is a permission, declared explicitly per workflow step, enforced at the agent write admission, never inferred from archetype or profile names. (2) Scope readiness is a workflow condition, declared as a document gate with a new content condition, plus an explicit \"accept initial content as scope\" operation. Current facts, options, recommendation, contract changes, what stays unchanged, tests and owner questions.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "architecture.workflow.workflow-tasks",
+        "architecture.runtime.agent-step-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "task-md",
+        "scope",
+        "agent-scope",
+        "gates",
+        "workflow-definition",
+        "permissions",
+        "breakdown"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.visual-round-design",
+      "type": "engineering",
+      "title": "Specification and Task Overview — visual round mock handover (Workflow panel stepper)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/visual-round-design.md",
+      "read_when": [
+        "deciding or implementing the visual round after the owner's visual review of PR 357"
+      ],
+      "summary": "Handover of the visual-round mock answering the owner's visual review: Workflow panel as a vertical stepper, shared NOW pattern, Tasks rows with real state, progress bars, Sessions filter, lighter Task screen. Independently reviewed (pass); one owner decision: side column A/B.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-screens"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "storybook-mock"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.visual-round-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — visual round before/after screens (owner acceptance)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/visual-round/README.md",
+      "read_when": [
+        "accepting the visual round of the Overview redesign in PR 357"
+      ],
+      "summary": "Before (current production) / after (reviewed mock) whole-screen screenshots answering the owner's visual review, plus the Workflow panel stepper states. One decision: side column A or B.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-design",
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "screenshots"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.storybook-rework",
       "type": "engineering",
       "title": "Storybook rework — open follow-ups",
@@ -4076,6 +5865,169 @@
         "components",
         "testing",
         "agents"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.task-scope-readiness.final-screenshots",
+      "type": "engineering",
+      "title": "Task scope readiness (#361) — final screenshots",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/task-scope-readiness/screenshots/final/README.md",
+      "read_when": [
+        "checking how the implemented UI of issue 361 looks against the accepted mock"
+      ],
+      "summary": "Screenshots of the production UI for issue 361: the Task scope field in New task, Use as scope on the Task scope row in each state, and the breakdown's drafts gate listing the Tasks to fix (also in the Finish dialog with a failing draft unticked, and on another document type).",
+      "related": [],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "task-md",
+        "scope",
+        "breakdown",
+        "gates",
+        "new-task",
+        "screenshots"
+      ]
+    },
+    {
+      "id": "ideas.agent-access-policy",
+      "type": "product",
+      "title": "Agent access policy separate from the provider mode",
+      "status": "draft",
+      "file": "docs/ideas/specflow-runtime/agent-access-policy.md",
+      "read_when": [
+        "deciding who may run agent Sessions in provider Auto mode",
+        "confining agent writes or commands to the Specification worktree",
+        "adding roles or per-user limits to agent execution"
+      ],
+      "summary": "Proposed second axis next to the provider mode. An admin-assigned access policy (\"Full access\" or \"Workspace only\") that the user cannot change, enforced with the provider's native sandbox and deny rules where possible.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0028-agent-executions-scoped-to-their-checkout"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "ai",
+        "security",
+        "ui"
+      ],
+      "tags": [
+        "agent",
+        "sessions",
+        "authorization",
+        "permissions",
+        "auto-mode",
+        "sandbox",
+        "roles"
+      ]
+    },
+    {
+      "id": "ideas.audits.2026-11-22-sessions-workflow",
+      "type": "product",
+      "title": "Sessions and workflow follow-ups — issue 184",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-22-sessions-workflow.md",
+      "read_when": [
+        "reviewing the disposition and verification of issue 184"
+      ],
+      "summary": "Current-main verification of the Sessions and workflow observations from audit 168.",
+      "related": [],
+      "scope": "specflow",
+      "areas": [
+        "ui"
+      ],
+      "tags": [
+        "audit",
+        "ux",
+        "sessions",
+        "workflow"
+      ]
+    },
+    {
+      "id": "ideas.audits.shell-geometry-2026-11",
+      "type": "product",
+      "title": "App Shell geometry decisions",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-shell-geometry.md",
+      "read_when": [
+        "changing the width or position of the Specifications list, Create Specification or a Specification screen",
+        "changing AppWorkspace fit, the Focused frame or the Bounded workspace rule",
+        "adding a section to Specification Overview or changing its columns",
+        "picking up an open UX finding about the shell, the navigator or mobile"
+      ],
+      "summary": "Owner decisions of November 2026 on SpecFlow screen geometry: one Focused frame that grows to 1440 px for the Specifications list and Create, full width inside a Specification, a two-column Create and Specification Overview, the alternatives that were rejected and why, and the UX findings left open for later work.",
+      "related": [
+        "design-system.principles.layout-and-containment",
+        "design-system.implementation.react.secondary-navigation",
+        "product.specflow.specification-creation",
+        "product.specflow.ui.interaction-model",
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.specs-overview"
+      ]
+    },
+    {
+      "id": "ideas.audits.workflow-workbench-decisions-2026-11",
+      "type": "product",
+      "title": "Workflow and Task workbench decisions (November 2026)",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-workflow-workbench-decisions.md",
+      "read_when": [
+        "changing how a Task status, Requires attention or a document state is presented",
+        "changing the Overview Now, the Overview Tasks section, the Tasks page or the Full Task sections",
+        "changing the Close dialog, Close with Git off or the demo Runtime's workflow",
+        "looking for why one of these behaves the way it does"
+      ],
+      "summary": "Owner and coordinator decisions of the November 2026 UX round on the workflow and Task workbench: one status presentation model, Requires attention as \"the user must act\", the Now block, Task rows on the Overview and the Tasks page, Full Task sections, one document content state model, the Close dialog, Close with Git off as archive only, and the demo running the Engine. Each entry names the document that owns the rule.",
+      "related": [
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.workflow-execution",
+        "product.specflow.ui.documents-archetypes",
+        "product.specflow.ui.shell-geometry",
+        "architecture.workflow.workflow-kernel",
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.specflow-lifecycle",
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "adr.0025-demo-runs-the-engine-in-memory"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "decisions",
+        "status",
+        "attention",
+        "now-block",
+        "tasks",
+        "documents",
+        "close",
+        "demo"
+      ]
+    },
+    {
+      "id": "ideas.semantic-docs.reader-followups",
+      "type": "product",
+      "title": "Documentation reader pending verification and search follow-ups",
+      "status": "draft",
+      "file": "docs/ideas/semantic-docs/reader-followups.md",
+      "read_when": [
+        "planning reader mobile verification or relevance calibration",
+        "tracking unimplemented reader improvements"
+      ],
+      "summary": "Unfinished device verification, relevance cutoff default, light theme and embedding endpoint concurrency considerations.",
+      "related": [
+        "product.specflow.ui.documentation-reader",
+        "reference.configuration.documentation-and-embeddings"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "docs"
       ]
     },
     {
@@ -4669,6 +6621,33 @@
       ]
     },
     {
+      "id": "product.specflow.document-authoring-state",
+      "type": "product",
+      "title": "Explicit document authoring state",
+      "status": "current",
+      "file": "docs/product/specflow/document-authoring-state.md",
+      "read_when": [
+        "changing document authoring state or its presentation"
+      ],
+      "summary": "Owner-approved advisory Draft/Ready declarations, creation defaults, sticky saved-content semantics, discreet tree glyph and compact document metadata dropdown.",
+      "related": [
+        "architecture.runtime.document-manifest-and-registry",
+        "product.specflow.ui.documents-tree",
+        "product.specflow.ui.documents-editor-mode"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "documents",
+        "authoring",
+        "draft",
+        "ready"
+      ]
+    },
+    {
       "id": "product.specflow.overview",
       "type": "product",
       "title": "Product overview",
@@ -4686,6 +6665,52 @@
       ]
     },
     {
+      "id": "product.specflow.specification-create-admission-and-errors",
+      "type": "product",
+      "title": "Specification Create Git admission and error feedback",
+      "status": "current",
+      "file": "docs/product/specflow/specification-create-admission-and-errors.md",
+      "read_when": [
+        "reviewing Create branch protection, blocked submission or uncertain failure copy"
+      ],
+      "summary": "User-visible specification Create Git admission and error feedback with immutable operation identity, authoritative inspection and explicit refusal/unknown-outcome boundaries.",
+      "related": [
+        "product.specflow.specification-creation",
+        "architecture.runtime.specification-create-options",
+        "engineering.shared.specification-create-recovery",
+        "reference.api.specflow-specification-operations",
+        "reference.api.operation-progress"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ]
+    },
+    {
+      "id": "product.specflow.specification-create-progress",
+      "type": "product",
+      "title": "Specification Create progress, retry and return paths",
+      "status": "current",
+      "file": "docs/product/specflow/specification-create-progress.md",
+      "read_when": [
+        "reviewing Create submission, progress, operation monitoring or return-to-form behavior"
+      ],
+      "summary": "User-visible specification Create progress, retry and return paths with immutable operation identity, authoritative inspection and explicit refusal/unknown-outcome boundaries.",
+      "related": [
+        "product.specflow.specification-creation",
+        "architecture.runtime.specification-create-options",
+        "engineering.shared.specification-create-recovery",
+        "reference.api.specflow-specification-operations",
+        "reference.api.operation-progress"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ]
+    },
+    {
       "id": "product.specflow.specification-creation",
       "type": "product",
       "title": "Create Specification and select its workspace",
@@ -4693,13 +6718,15 @@
       "file": "docs/product/specflow/specification-creation.md",
       "read_when": [
         "designing the Create Specification screen",
-        "describing branch defaults, target selection or uncertain responses"
+        "describing branch defaults, target selection or workspace placement"
       ],
-      "summary": "User-facing E2 Create choices and recovery wording without inferred future Git or workflow behavior.",
+      "summary": "Create form choices, accessible blocked submission and workspace/branch defaults; links to the separate Git refusal and progress/retry owners.",
       "related": [
         "reference.api.specflow-specification-operations",
         "reference.api.operation-progress",
-        "architecture.runtime.specflow-lifecycle"
+        "architecture.runtime.specflow-lifecycle",
+        "product.specflow.specification-create-admission-and-errors",
+        "product.specflow.specification-create-progress"
       ],
       "scope": "specflow",
       "areas": [
@@ -4764,70 +6791,239 @@
       ]
     },
     {
+      "id": "product.specflow.ui.application-architecture",
+      "type": "product",
+      "title": "SpecFlow UI application architecture",
+      "status": "current",
+      "file": "docs/product/specflow/ui/application-architecture.md",
+      "read_when": [
+        "choosing UI module ownership or route responsibilities",
+        "locating application service, navigation or account behavior"
+      ],
+      "summary": "Guide to the SpecFlow UI composition root, ownership, routing, server state, product navigation, authentication and localization.",
+      "related": [
+        "architecture.ui.specflow-application-composition",
+        "product.specflow.ui.application-navigation-and-auth",
+        "design-system.principles.system-boundary",
+        "product.specflow.ui.data-loading-and-integration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.application-navigation-and-auth",
+      "type": "product",
+      "title": "SpecFlow UI navigation, authentication and localization",
+      "status": "current",
+      "file": "docs/product/specflow/ui/application-navigation-and-auth.md",
+      "read_when": [
+        "changing login and guarded UI navigation",
+        "reviewing product menu, localization, account and accessibility"
+      ],
+      "summary": "Product routes, navigation shell, account/login recovery, localization, branding and keyboard-accessible product transitions.",
+      "related": [
+        "product.specflow.ui.application-architecture",
+        "architecture.ui.specflow-application-composition",
+        "product.specflow.ui.specs-overview",
+        "product.specflow.ui.interaction-model",
+        "product.shared.localization"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "security"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.create-archetypes",
+      "type": "product",
+      "title": "Create Specification archetype selection",
+      "status": "current",
+      "file": "docs/product/specflow/ui/create-archetypes.md",
+      "read_when": [
+        "changing Create archetype selection or catalogue presentation",
+        "implementing Create method and progress interactions"
+      ],
+      "summary": "Archetype selector behavior, catalogue text, selection/defaults, Create submit and creation progress navigation.",
+      "related": [
+        "product.specflow.ui.documents-archetypes",
+        "product.specflow.ui.documents-tree",
+        "product.specflow.specification-creation"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.document-editor-client-behavior",
+      "type": "product",
+      "title": "Document editor save, commit and Close interaction behavior",
+      "status": "current",
+      "file": "docs/product/specflow/ui/document-editor-client-behavior.md",
+      "read_when": [
+        "implementing document editor save and commit feedback",
+        "mapping document errors into user-visible recovery steps"
+      ],
+      "summary": "Editor feedback, commit queue and manual-commit affordances, conflict draft retention and Close blocker presentation for Specification documents.",
+      "related": [
+        "product.specflow.specification-documents",
+        "product.specflow.ui.documents-editor-mode",
+        "architecture.runtime.document-operation-transport",
+        "reference.api.specification-documents"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "documents",
+        "editor",
+        "commits",
+        "recovery",
+        "close"
+      ]
+    },
+    {
       "id": "product.specflow.ui.documentation-reader",
       "type": "product",
-      "title": "Documentation reader (UI)",
+      "title": "Documentation reader UI",
       "status": "current",
       "file": "docs/product/specflow/ui/documentation-reader.md",
       "read_when": [
-        "designing or implementing the read-only reader of the project documentation in the UI",
-        "choosing how a workspace is chosen or switched for documentation",
-        "presenting documentation search results, proposals or blocked links"
+        "choosing the reader UI contract for search, navigation or layout",
+        "locating documentation access and rendering behavior"
       ],
-      "summary": "Screen contract of the read-only reader of the project documentation (docs.root) of one registered workspace: entry points, current workspace and picker, tree, search results, the article with contents, links and images, states and recovery, Wide/Compact/Narrow, and the facts the reader reads from the Runtime. Implemented in features/docs (Storybook SpecFlow/Screens/Documentation reader).",
+      "summary": "Entry point for workspace-scoped documentation reading, search, navigation, article rendering and failure states.",
       "related": [
-        "reference.api.workspace-docs",
-        "product.specflow.ui.interaction-model",
-        "product.specflow.ui.documents-editor-mode",
-        "product.shared.vocabulary",
-        "design-system.principles.layout-and-containment",
-        "design-system.principles.information-hierarchy"
+        "product.specflow.ui.documentation-reader-navigation",
+        "product.specflow.ui.documentation-reader-search",
+        "product.specflow.ui.documentation-reader-layout-and-states",
+        "architecture.runtime.workspace-documentation-corpus"
       ],
       "scope": "specflow",
       "areas": [
         "ui",
         "docs"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.documentation-reader-layout-and-states",
+      "type": "product",
+      "title": "Documentation reader layout, rendering and failure states",
+      "status": "current",
+      "file": "docs/product/specflow/ui/documentation-reader-layout-and-states.md",
+      "read_when": [
+        "changing reader responsive layout or article rendering",
+        "handling unavailable documents, corpus changes or keyboard accessibility"
       ],
-      "tags": [
-        "documentation",
-        "reader",
-        "workspace",
-        "worktree",
-        "search"
+      "summary": "Reader two-pane composition, article rendering, loading/error states, Runtime availability and accessibility requirements.",
+      "related": [
+        "product.specflow.ui.documentation-reader",
+        "product.specflow.ui.documentation-reader-navigation",
+        "product.specflow.ui.documentation-reader-search",
+        "architecture.runtime.workspace-documentation-corpus"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "docs"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.documentation-reader-navigation",
+      "type": "product",
+      "title": "Documentation reader navigation and workspace selection",
+      "status": "current",
+      "file": "docs/product/specflow/ui/documentation-reader-navigation.md",
+      "read_when": [
+        "implementing reader routes, Back or workspace switcher",
+        "reviewing navigation from Specification or Session into Documentation"
+      ],
+      "summary": "Route/Back semantics, workspace and Specification picker, links and image navigation, cross-screen entry intent and history behavior.",
+      "related": [
+        "product.specflow.ui.documentation-reader",
+        "product.specflow.ui.documentation-reader-search",
+        "product.specflow.ui.documentation-reader-layout-and-states",
+        "architecture.runtime.workspace-documentation-corpus"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "docs"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.documentation-reader-search",
+      "type": "product",
+      "title": "Documentation reader search experience",
+      "status": "current",
+      "file": "docs/product/specflow/ui/documentation-reader-search.md",
+      "read_when": [
+        "changing documentation search UI, query URL or proposal filter",
+        "reviewing result ranking explanations, empty states and mobile search field"
+      ],
+      "summary": "Workspace-scoped search query, ranking presentation, proposal filtering, no-word-match disclosure, empty and loading states and accessibility.",
+      "related": [
+        "product.specflow.ui.documentation-reader",
+        "product.specflow.ui.documentation-reader-navigation",
+        "product.specflow.ui.documentation-reader-layout-and-states",
+        "reference.cli.nevo-specflow-docs"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "docs"
       ]
     },
     {
       "id": "product.specflow.ui.documents-archetypes",
       "type": "product",
-      "title": "Documents and Create with archetypes (UI)",
+      "title": "Documents, archetypes and Create UI",
       "status": "current",
       "file": "docs/product/specflow/ui/documents-archetypes-ui.md",
       "read_when": [
-        "changing how the UI presents the archetype catalogue, document tree, document read or document operations",
-        "changing the Documents tree, its overview state, the New document or Assign type flows",
-        "changing the Archetype part of Create Specification or its progress page",
-        "changing read-only, save, conflict, image or binary states of a document tab"
+        "locating Documents tree, archetype selection or editor UI rules",
+        "reviewing cross-screen state and accessibility requirements"
       ],
-      "summary": "Product behaviour of the UI for Specification archetypes and documents on the existing screens: the Documents tree (registered, unclassified, dangling, protected overview, unmet requirements, Close-refusing issues), New document from a type and Assign type, the Archetype section of Create and its progress rows, and the document tab states (read-only reason on open, save, revision conflict, image, binary, missing file; tab labels stay file names).",
+      "summary": "Entry point for Documents tree, archetype Create, document tab states and cross-screen interaction contracts.",
       "related": [
-        "product.specflow.specification-documents",
-        "reference.api.specification-documents",
-        "product.specflow.ui.documents-editor-mode",
-        "product.specflow.specification-creation",
-        "product.specflow.ui.interaction-model",
-        "design-system.principles.layout-and-containment",
-        "design-system.principles.information-hierarchy"
+        "product.specflow.ui.documents-tree",
+        "product.specflow.ui.create-archetypes",
+        "product.specflow.ui.documents-cross-screen",
+        "product.specflow.ui.documents-editor-mode"
       ],
       "scope": "specflow",
       "areas": [
-        "ui"
+        "ui",
+        "workflow"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.documents-cross-screen",
+      "type": "product",
+      "title": "Documents UI cross-screen states and accessibility",
+      "status": "current",
+      "file": "docs/product/specflow/ui/documents-cross-screen-states.md",
+      "read_when": [
+        "reviewing Documents and Create consistency",
+        "changing Documents screen error/loading states or accessibility"
       ],
-      "tags": [
-        "documents",
-        "archetypes",
-        "requirements",
-        "create",
-        "editor"
+      "summary": "Shared document and archetype state matrix, transitions between Create, tree and editor, and screen accessibility guarantees.",
+      "related": [
+        "product.specflow.ui.documents-archetypes",
+        "product.specflow.ui.documents-tree",
+        "product.specflow.ui.create-archetypes",
+        "product.specflow.ui.documents-editor-mode"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
       ]
     },
     {
@@ -4847,6 +7043,28 @@
         "design-system.implementation.react.item-tabs",
         "design-system.implementation.react.secondary-navigation",
         "product.specflow.ui.ai-session-ux"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.documents-tree",
+      "type": "product",
+      "title": "Documents tree, classification and expected files",
+      "status": "current",
+      "file": "docs/product/specflow/ui/documents-tree.md",
+      "read_when": [
+        "changing Specification Documents tree or its visual hierarchy",
+        "reviewing expected, missing, unclassified or skipped document rendering"
+      ],
+      "summary": "Tree scan, registry and unclassified/missing states, type/registration actions, close-refusing issues and required documents.",
+      "related": [
+        "product.specflow.ui.documents-archetypes",
+        "product.specflow.ui.documents-cross-screen",
+        "architecture.runtime.document-manifest-and-registry"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
       ]
     },
     {
@@ -4898,9 +7116,11 @@
       "read_when": [
         "designing a UI screen, its navigation, or its back behavior",
         "choosing between an inline surface, an inspector, a sheet, and a page",
-        "defining what state is preserved across navigation"
+        "defining what state is preserved across navigation",
+        "choosing an icon for a product concept, or naming a page in its header and trail",
+        "choosing typography, action emphasis, colour, spacing, containers or disclosure on the Specification Overview, the Task page or a Session"
       ],
-      "summary": "Responsive shell with independent navigation and workspace breakpoints, the product hierarchy and routes, the reachability of every surface, starting a Session and the navigator, Back/Close semantics, and when to use floating, Secondary, pushed-detail, or full-workspace surfaces.",
+      "summary": "Responsive shell with independent navigation and workspace breakpoints, the product hierarchy and routes, the reachability of every surface, starting a Session and the navigator, Back/Close semantics, page identity and the product icon dictionary, the shared visual conventions of the Specification, Task and Session screens, and when to use floating, Secondary, pushed-detail, or full-workspace surfaces.",
       "related": [
         "product.specflow.ui.personas",
         "product.specflow.ui.ai-session-ux",
@@ -4930,23 +7150,56 @@
     {
       "id": "product.specflow.ui.shell-geometry",
       "type": "product",
-      "title": "App Shell geometry decisions",
+      "title": "SpecFlow screen geometry contract map",
       "status": "current",
       "file": "docs/product/specflow/ui/shell-geometry.md",
       "read_when": [
-        "changing the width or position of the Specifications list, Create Specification or a Specification screen",
-        "changing AppWorkspace fit, the Focused frame or the Bounded workspace rule",
-        "adding a section to Specification Overview or changing its columns",
-        "picking up an open UX finding about the shell, the navigator or mobile"
+        "locating the geometry owner for Specifications, Create, Overview or Full Session",
+        "changing the Focused frame or a screen's workspace sizing"
       ],
-      "summary": "Owner decisions of November 2026 on SpecFlow screen geometry: one Focused frame that grows to 1440 px for the Specifications list and Create, full width inside a Specification, a two-column Create and Specification Overview, the alternatives that were rejected and why, and the UX findings left open for later work.",
+      "summary": "Current geometry owners for the Focused frame, Create, Specification Overview, document workspaces and Session inspectors; historical alternatives are separate audit evidence.",
       "related": [
         "design-system.principles.layout-and-containment",
         "design-system.implementation.react.secondary-navigation",
         "product.specflow.specification-creation",
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.specification-overview",
-        "product.specflow.ui.specs-overview"
+        "product.specflow.ui.specs-overview",
+        "product.specflow.ui.full-session"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.specification-notes",
+      "type": "product",
+      "title": "Specification Notes page",
+      "status": "current",
+      "file": "docs/product/specflow/ui/specification-notes.md",
+      "read_when": [
+        "changing the Notes page of a Specification at /specs/:specId/notes",
+        "changing its rows, filters, details, actions, dialogs or the Overview's Agent notes preview"
+      ],
+      "summary": "The Notes page of one Specification: the agent notes from the list read with their effective status, the Open/Done/Rejected/All filter with counts, simplified rows, a note's details with its resolution, banners and history, the owner's Resolve, Reject, Reopen and Change target dialogs, the owner's New note, and decision requests (Decide, Ask for my decision, Carry out in a session, Needs you and the blocked completion), and the Overview preview.",
+      "related": [
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.specification-sessions",
+        "product.specflow.ui.documents-tree",
+        "adr.0032-agent-note-lifecycle",
+        "adr.0034-decision-requests-are-escalated-agent-notes"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "ai"
+      ],
+      "tags": [
+        "agent-notes",
+        "notes",
+        "lifecycle",
+        "resolve",
+        "reject",
+        "reopen",
+        "retarget",
+        "decision-requests"
       ]
     },
     {
@@ -4959,10 +7212,10 @@
         "changing the Specification Overview at /specs/:specId, its sections or their order",
         "changing the one/two-column arrangement, its threshold or focus behaviour",
         "changing Activity history placement or its open/closed default",
-        "changing the Overview Tasks summary or the Tasks page (/specs/:specId/tasks)",
+        "changing the Overview Tasks section (the full grouped list) and its links to the Tasks page",
         "changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)"
       ],
-      "summary": "Specification Overview as the control center of one Specification: summary, Now, Requires attention, the Tasks summary of the configured grouping, Sessions and Documents; the measured two-column arrangement from 1408 px of content width with 16 px hysteresis, focus restore across a crossing, Activity history as an on-demand Secondary, the preparation block, and the Tasks page (/specs/:specId/tasks) with its validated blocking filter.",
+      "summary": "Specification Overview as the control center of one Specification: summary, Now, Sessions and the full grouped Task list in Main; Documents, Documentation, Agent notes, Repository and Details in Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis), focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
       "related": [
         "product.specflow.ui.shell-geometry",
         "product.specflow.ui.interaction-model",
@@ -4971,6 +7224,7 @@
         "reference.api.specification-workspace",
         "reference.api.task-reads",
         "product.specflow.ui.specification-sessions",
+        "product.specflow.ui.specification-tasks",
         "product.specflow.ui.workflow-execution"
       ],
       "scope": "specflow",
@@ -4998,7 +7252,7 @@
         "changing its rows, Current/Archive collections, Show more paging, states or freshness",
         "changing a Session row shared with Continue session (provider mark, agent fact, status)"
       ],
-      "summary": "The implemented Sessions list of one Specification: rows of its associated Sessions from the paged Session list read, the shared Session row (provider mark, age, agent, Task count, effective readiness status), Current/Archive collections, explicit Show more paging that tolerates short and empty pages, states, New session gating and refresh-on-action freshness.",
+      "summary": "The implemented Sessions list of one Specification: rows of its associated Sessions from the paged Session list read, the shared Session row (provider mark, kind, agent, age, effective readiness status), Current/Archive collections, explicit Show more paging that tolerates short and empty pages, states, New session gating and refresh-on-action freshness.",
       "related": [
         "product.specflow.ui.full-session",
         "product.specflow.ui.specification-overview",
@@ -5022,6 +7276,29 @@
       ]
     },
     {
+      "id": "product.specflow.ui.specification-tasks",
+      "type": "product",
+      "title": "Specification Tasks page and Task row presentation",
+      "status": "current",
+      "file": "docs/product/specflow/ui/specification-tasks.md",
+      "read_when": [
+        "changing the Specification Tasks page, its URL filters or Task rows",
+        "changing Task status marks, supporting text or attention overlays"
+      ],
+      "summary": "Full Specification Task inventory, Runtime-owned groups, blocking/group and text filters, reusable Task rows, empty states and presented status/attention semantics.",
+      "related": [
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.workflow-execution",
+        "architecture.runtime.task-read-pagination-and-grouping",
+        "reference.api.task-reads"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ]
+    },
+    {
       "id": "product.specflow.ui.specs-overview",
       "type": "product",
       "title": "Specifications list (Specs Overview)",
@@ -5032,7 +7309,7 @@
         "deciding what a Specification row may show or link to",
         "adding a state or a responsive rule to the Specifications list"
       ],
-      "summary": "The Specifications list at \"/\": backend-owned Current sections (Requires attention, Active, Ready, Draft) or a flat list when the Runtime has no work status, the row anatomy and its information budget, Archive milestones, search with filtered counts and forced disclosure, responsive behaviour and states.",
+      "summary": "The Specifications list at \"/\": backend-owned Current sections from where each Specification's workflow run stands (Requires attention, In progress, Not started, Ended) or a flat list when the Runtime has no work status, the row anatomy (the current step, as the Overview's Now names it) and its information budget, Archive milestones, search with filtered counts and forced disclosure, responsive behaviour and states.",
       "related": [
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.shell-geometry",
@@ -5064,9 +7341,10 @@
         "changing Task authoring on the Full Task page (documents, context, dependencies, details)",
         "changing the first-start confirmation, Finish or Return dialogs, or exit gates in the UI",
         "changing Close specification or Abandon specification",
-        "adding Ask agent to a workflow step (E6) without redesigning the step panel"
+        "changing Run with agent (its Now block states, dialog, Stop, Continue, Take over, owner confirmation)",
+        "changing what Close lists as uncommitted changes"
       ],
-      "summary": "How a person runs a Specification and its Tasks entirely in the UI, without any Session: the projection-driven Now block with one main action, the Finish, Return and first-start dialogs, exit gates, Task authoring on the Full Task page (documents in the Secondary, context, dependencies, details), the lifecycle actions, and Close and Abandon with grouped blockers.",
+      "summary": "How a person runs a Specification and its Tasks entirely in the UI, without any Session: the projection-driven Now block with one main action, the Finish, Return and first-start dialogs, exit gates, Task authoring on the Full Task page (documents in the Secondary, context, dependencies, details), the lifecycle actions, Close and Abandon with grouped blockers, and Run with agent (the start dialog, attempt states, the attempt commit, owner confirmation, take over and history).",
       "related": [
         "product.specflow.ui.specification-overview",
         "product.specflow.ui.interaction-model",
@@ -5074,7 +7352,9 @@
         "reference.api.specification-workflow",
         "reference.api.task-reads",
         "adr.0024-tasks-are-resources",
-        "adr.0023-neutral-workflow-coordinator-and-manual-execution"
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "adr.0026-agent-step-execution",
+        "architecture.runtime.agent-step-execution"
       ],
       "scope": "specflow",
       "areas": [
@@ -5088,6 +7368,69 @@
         "now-block",
         "close",
         "abandon"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.workflow-workbench-decisions",
+      "type": "product",
+      "title": "Workflow and Task workbench contract map",
+      "status": "current",
+      "file": "docs/product/specflow/ui/workflow-workbench-decisions.md",
+      "read_when": [
+        "locating the product owner for Task status, attention, Now, document state or Close behavior"
+      ],
+      "summary": "Topic-to-owner map for the workflow and Task workbench: Task status, attention, Now, Task rows, document content and Close. Current contracts are linked without repeating their rules.",
+      "related": [
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.workflow-execution",
+        "product.specflow.ui.documents-archetypes",
+        "product.specflow.ui.shell-geometry",
+        "architecture.workflow.workflow-kernel",
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.specflow-lifecycle",
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "adr.0025-demo-runs-the-engine-in-memory"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "decisions",
+        "status",
+        "attention",
+        "now-block",
+        "tasks",
+        "documents",
+        "close",
+        "demo"
+      ]
+    },
+    {
+      "id": "ideas.audits.2026-11-21-create-first-run",
+      "type": "reference",
+      "title": "Create and first-run verification for UX package B",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-21-create-first-run.md",
+      "read_when": [
+        "reviewing UX package B issue 182 and its reproduction evidence"
+      ],
+      "summary": "Current-main reproduction, before/after decisions and verification evidence for the Create and first-run follow-ups from the November 16 audit. Evidence, not a second UX contract.",
+      "related": [
+        "product.specflow.specification-creation",
+        "product.specflow.ui.specs-overview",
+        "product.specflow.ui.documentation-reader"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "testing"
+      ],
+      "tags": [
+        "audit",
+        "first-run",
+        "create"
       ]
     },
     {
@@ -5280,7 +7623,7 @@
         "integrating the production Create Specification screen",
         "changing HTTP Create, Close and Workspace Close schemas"
       ],
-      "summary": "Implemented E2 endpoint routes, public payloads, response codes and authorization boundaries.",
+      "summary": "Create and Close operations for Specifications, linked worktrees and workspaces, including previews, admission and durable operation inspection.",
       "related": [
         "reference.api.specification-documents",
         "architecture.runtime.specflow-lifecycle",
@@ -5302,9 +7645,9 @@
       "status": "current",
       "file": "docs/reference/api/specification-creation-demo.md",
       "read_when": [
-        "implementing or testing the temporary Specification creation demo"
+        "integrating or testing demo-mode Specification creation, documents or Session allocation"
       ],
-      "summary": "Temporary Runtime-owned in-memory integration for creating demonstration Specifications, documents and allocated Session placeholders without real provider or worktree execution.",
+      "summary": "Demo-mode HTTP endpoints for in-memory Specification creation, document writes, workspace options, operation inspection and Session allocation.",
       "related": [
         "reference.api.specification-workspace",
         "product.specflow.ui.data-loading-and-integration",
@@ -5329,10 +7672,10 @@
       "file": "docs/reference/api/specification-documents.md",
       "read_when": [
         "implementing or consuming the archetype catalogue, document tree, document read or document operations",
-        "switching a client from the documents demo endpoints to the real backend",
+        "reading document revisions and raw content",
         "mapping document error codes in the UI"
       ],
-      "summary": "Contract of the Specification documents layer shared by the Runtime demo and the real backend: endpoints, schema outline, content kinds and raw-content headers, the write contract with asynchronous commit state, definition files and their problems, error codes and the explicit notes for clients. Exact schemas live in @nevo/specflow-contracts/documents.",
+      "summary": "Specification and Task document routes for tree browsing, exact-revision reads, document writes, asynchronous operations and Git commit status.",
       "related": [
         "architecture.runtime.specification-documents",
         "product.specflow.specification-documents",
@@ -5366,12 +7709,14 @@
         "changing the workflow action projection, a workflow command or its refusal codes",
         "rendering Close blockers or the Abandon action"
       ],
-      "summary": "The workflow action projection of a Specification and of a Task, the owner commands start, finish, return and abandon, the stable refusal codes with their HTTP status, and the blockers of a refused exit.",
+      "summary": "The workflow action projection of a Specification and of a Task, the owner commands start, finish, return and abandon, agent step execution (run with agent, check, stop, take over), Confirm and Reject of an agent's result, Retry commit, the workflow history, the stable refusal codes with their HTTP status, and the blockers of a refused exit.",
       "related": [
         "reference.api.openapi",
         "reference.api.specflow-specification-operations",
         "reference.api.authorization",
-        "reference.cli.specflow-specification-commands"
+        "reference.cli.specflow-specification-commands",
+        "architecture.runtime.agent-step-execution",
+        "adr.0026-agent-step-execution"
       ],
       "scope": "specflow",
       "areas": [
@@ -5415,7 +7760,7 @@
         "adding a new operation kind or a new feature-owned operation list",
         "changing the operation list schema, retention or status derivation"
       ],
-      "summary": "GET /api/specs/operations lists Specification Create operations from the Engine journals and the live progress registry: schema, status table, retention, authorization, ETag, query, error codes and the demo mirror.",
+      "summary": "Read authorized Specification Create operations with status filtering, ETag, conditional responses, stable errors and operation inspection.",
       "related": [
         "reference.api.specification-documents",
         "reference.api.operation-progress",
@@ -5456,12 +7801,12 @@
       "status": "current",
       "file": "docs/reference/api/task-reads.md",
       "read_when": [
-        "implementing the Task read ownership refactor",
-        "migrating Task schemas out of Specification Workspace",
+        "listing Tasks and reading Task details or history",
+        "understanding Task resource and history responses",
         "implementing scoped Task page tokens and continuation",
         "creating, editing, removing or deciding the status of a Task over HTTP"
       ],
-      "summary": "Compatible Task and Document HTTP ownership, application outcomes, page lease semantics, the Engine-backed project-mode reads and the owner's Task commands (create, edit, remove, status) with their refusal statuses.",
+      "summary": "Task inventory, detail, history, pagination and mutation endpoints, with authorization, revision preconditions and workflow admission rules.",
       "related": [
         "architecture.runtime.task-read-composition",
         "reference.api.specification-workspace",
@@ -5494,7 +7839,7 @@
         "changing the docs.view capability or the Runtime start refresh of the docs index",
         "diagnosing why a Runtime documentation search answers lexically, 404, 409, 410 or 503"
       ],
-      "summary": "The Runtime serves the documentation of each registered workspace: GET /api/workspaces/:workspaceId/docs lists its documents (active, inactive, skipped), .../docs/documents/:documentId reads one article (body without frontmatter, sections, related states; 410 for an inactive one) and .../docs/search ranks documents in the result of nevo-specflow docs search --json, with the proposals left out and the index progress. Every answer carries a corpusRevision; docs.view at the project scope, errors, the read-time refresh, the background catch-up and the start refresh.",
+      "summary": "Workspace documentation tree, article reads and search with corpus revisions, authorization, lexical fallback and index freshness.",
       "related": [
         "adr.0022-workspace-scoped-documentation-reader",
         "adr.0020-documentation-discovery-is-a-product-capability",
@@ -5654,9 +7999,10 @@
         "enabling semantic documentation search or configuring an embedding endpoint",
         "changing the semantic search step of nevo-specflow init",
         "diagnosing a docs or ai.embeddings configuration error",
-        "choosing a relevance cutoff (minSimilarity) for semantic search results"
+        "choosing a relevance cutoff (minSimilarity) for semantic search results",
+        "configuring optional verification of vector-only search results with ai.reranking"
       ],
-      "summary": "The docs namespace (root, search.semantic), the documentation settings file <docs.root>/docs.yaml (taxonomy, proposals, exclude) and the ai.embeddings endpoint (baseUrl, model, optional protocol, spaceId, dimensions, apiKeyEnv, queryInstruction, minSimilarity, batchSize, timeoutMs): which file holds them, how they merge, their validation and defaults, and documentation-only configuration.",
+      "summary": "The docs namespace (root, search.semantic), the documentation settings file <docs.root>/docs.yaml (taxonomy, proposals, exclude) and the ai.embeddings endpoint (baseUrl, model, optional protocol, spaceId, dimensions, apiKeyEnv, queryInstruction, minSimilarity, batchSize, timeoutMs): which file holds them, how they merge, their validation and defaults, optional ai.reranking candidate verification, and documentation-only configuration.",
       "related": [
         "adr.0020-documentation-discovery-is-a-product-capability",
         "adr.0021-product-neutral-ai-semantic-search-engine",
@@ -5691,6 +8037,36 @@
       "areas": [
         "configuration",
         "cli"
+      ]
+    },
+    {
+      "id": "reference.configuration.specification-definitions",
+      "type": "reference",
+      "title": "Project document types and Specification archetypes",
+      "status": "current",
+      "file": "docs/reference/configuration/specification-definitions.md",
+      "read_when": [
+        "defining a new document type for a project",
+        "creating a Specification archetype with required and optional documents",
+        "validating YAML definition files or template paths"
+      ],
+      "summary": "Project-scoped YAML definitions of document types and Specification archetypes, including validated examples, external template content and CLI validation.",
+      "related": [
+        "architecture.runtime.specification-documents",
+        "reference.api.specflow-specification-operations",
+        "reference.api.specification-documents"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "docs"
+      ],
+      "tags": [
+        "definitions",
+        "document-type",
+        "specification-archetype",
+        "yaml",
+        "templates"
       ]
     },
     {
@@ -5737,9 +8113,10 @@
       "read_when": [
         "enabling or reviewing the Antigravity Session adapter",
         "checking account binding, private configuration or file guards",
-        "changing Antigravity hooks, MCP questions, workspace discovery or Stop handling"
+        "changing Antigravity hooks, MCP questions, workspace discovery or Stop handling",
+        "changing how Antigravity plan limits are read (`agy usage --json`)"
       ],
-      "summary": "Antigravity adapter enablement, consumer keyring login, native modes, private profile, hook-enforced file and command permissions, private MCP questions and workspace discovery, Stop continuation, settlement and durable limits.",
+      "summary": "Antigravity adapter enablement, consumer keyring login, native modes, private profile, hook-enforced file and command permissions, private MCP questions and workspace discovery, Stop continuation, settlement and durable limits, and plan limits read with `agy usage --json`.",
       "related": [
         "reference.providers.compatibility",
         "reference.protocols.session-provider-driver",
@@ -5759,7 +8136,9 @@
         "providers",
         "sessions",
         "mcp",
-        "hooks"
+        "hooks",
+        "limits",
+        "telemetry"
       ]
     },
     {
@@ -5856,6 +8235,39 @@
         "compatibility",
         "discovery",
         "admission"
+      ]
+    },
+    {
+      "id": "reference.providers.executable-discovery",
+      "type": "reference",
+      "title": "Provider executable discovery and unavailability reasons",
+      "status": "current",
+      "file": "docs/reference/providers/executable-discovery.md",
+      "read_when": [
+        "a provider CLI is installed but the catalogue says it is not found or not working",
+        "adding or changing a provider's install locations or version check",
+        "changing what the provider catalogue says about an unavailable provider"
+      ],
+      "summary": "How the Runtime finds and verifies each provider's CLI (configured path, PATH, vendor install locations), which locations are trusted and why, how a candidate is chosen and cached, and the catalogue's unavailability reason codes with what the user can do about each.",
+      "related": [
+        "reference.providers.compatibility",
+        "reference.providers.claude",
+        "reference.providers.codex",
+        "reference.providers.antigravity",
+        "reference.api.sessions"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "security",
+        "configuration"
+      ],
+      "tags": [
+        "providers",
+        "discovery",
+        "executable",
+        "sessions"
       ]
     }
   ]

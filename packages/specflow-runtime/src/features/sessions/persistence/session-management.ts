@@ -14,6 +14,11 @@ const invocations = "SELECT json_extract(data,'$.invocationId') FROM turns WHERE
 export const SESSION_TABLE_OWNERSHIP: Readonly<Record<string, string | null>> = {
   meta: null,
   owner: null,
+  // Provider account limits belong to the account, shared by every Session of the provider.
+  provider_limits: null,
+  provider_limit_expiries: null,
+  provider_limit_snapshots: null,
+  provider_limit_failures: null,
   chunks: 'content IN (SELECT id FROM contents WHERE session=?1)',
   content_revisions: 'content IN (SELECT id FROM contents WHERE session=?1)',
   text_keys: 'turn IN (SELECT id FROM turns WHERE session=?1)',
@@ -38,6 +43,7 @@ export const SESSION_TABLE_OWNERSHIP: Readonly<Record<string, string | null>> = 
   contents: 'session=?1',
   entries: 'session=?1',
   turns: 'session=?1',
+  brief_deliveries: 'session=?1',
   provider_contexts: 'session=?1',
   // Association sidecar: Tasks before their association row, both before the Session row.
   session_association_tasks: 'session=?1',

@@ -1,4 +1,5 @@
 import { useContext, useMemo, type AriaAttributes, type ReactNode, type Ref } from 'react';
+import { Root as DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import {
   Button as AriaButton,
   ComboBox as AriaComboBox,
@@ -9,6 +10,7 @@ import {
   ListBoxItem as AriaListBoxItem,
   ListBoxSection as AriaListBoxSection,
   Popover as AriaPopover,
+  OverlayTriggerStateContext,
   type Key,
 } from 'react-aria-components';
 import { designSlot } from '@nevo/figma-capture/metadata';
@@ -16,13 +18,15 @@ import { floatingContentClassName } from '../../../design-system/floatingRecipes
 import { cn } from '../../../lib';
 import { Spinner } from '../../feedback/Spinner';
 import { Icon } from '../../foundations/Icon';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 import { Typography } from '../../foundations/Typography';
 import { useFieldControl } from '../Field';
 import {
-  optionDescriptionClassName,
+  dropdownOptionDescriptionClassName,
   optionItemClassName,
-  optionLabelWrappingClassName,
+  dropdownOptionLabelClassName,
   optionMetaClassName,
+  optionSelectionAccentClassName,
 } from '../shared/optionRecipes';
 import { isAriaInvalid } from '../shared/textControlState';
 import { textInputControlClassName } from '../TextInput/TextInput';
@@ -50,6 +54,8 @@ export interface ComboboxProps {
   onValueChange?: (value: string | null) => void;
   placeholder?: string;
   invalid?: boolean;
+  /** Use message only with a persistent visible error; invalid semantics and focus stay intact. */
+  invalidAppearance?: 'border' | 'message';
   disabled?: boolean;
   /**
    * Local filter `(optionText, query) => boolean`. Default: Polish-safe case/diacritic-insensitive
@@ -96,6 +102,7 @@ export function Combobox({
   inputRef,
   inputValue,
   invalid = false,
+  invalidAppearance = 'border',
   labels: labelOverrides,
   loading = false,
   menuTrigger = 'input',
@@ -143,6 +150,7 @@ export function Combobox({
     >
       <div className="relative w-full min-w-0">
         <ComboboxInput
+          invalidAppearance={invalidAppearance}
           autoFocus={autoFocus}
           id={field.id}
           inputRef={inputRef}
@@ -156,38 +164,72 @@ export function Combobox({
           <Icon name="chevron-down" size="sm" />
         </AriaButton>
       </div>
-      <AriaPopover
-        className={cn(floatingContentClassName, 'flex w-max max-w-[calc(100vw-1rem)] flex-col')}
-        containerPadding={8}
-        offset={8}
-        placement="bottom start"
-      >
-        <AriaListBox
-          // The popover (`p-1`) sizes to its content; the list keeps it at least as wide as the input.
-          className="scroll-area-viewport max-h-72 min-h-0 min-w-[calc(var(--trigger-width)-var(--spacing)*2)] flex-1 overflow-y-auto outline-none"
-          renderEmptyState={() =>
-            loading ? (
-              <div
-                className="flex items-center gap-2 px-control-padding-compact py-2 text-body-sm text-content-muted"
-                role="status"
-              >
-                <Spinner size="sm" />
-                {labels.loading}
-              </div>
-            ) : (
-              <div
-                className="px-control-padding-compact py-2 text-body-sm text-content-muted"
-                role="status"
-              >
-                {labels.noResults}
-              </div>
-            )
-          }
-        >
-          {children}
-        </AriaListBox>
-      </AriaPopover>
+      <ComboboxPopover labels={labels} loading={loading}>
+        {children}
+      </ComboboxPopover>
     </AriaComboBox>
+  );
+}
+
+function ComboboxPopover({
+  labels,
+  loading,
+  children,
+}: {
+  labels: ComboboxLabels;
+  loading: boolean;
+  children: ReactNode;
+}) {
+  const state = useContext(OverlayTriggerStateContext);
+  const scope = usePortalScope<HTMLElement>(undefined, { open: state?.isOpen });
+
+  return (
+    <>
+      {/* Register the React Aria portal with Radix too: it stays interactive inside a
+          modal, and Escape belongs to this list before the enclosing Dialog. */}
+      {scope.source}
+      <DismissableLayer asChild>
+        <AriaPopover
+          isOpen={state ? state.isOpen && scope.ready : undefined}
+          onOpenChange={(next) => state?.setOpen(next)}
+          {...scope.attributes}
+          ref={scope.ref}
+          style={scope.style}
+          className={cn(
+            floatingContentClassName,
+            'pointer-events-auto flex w-max max-w-[calc(100vw-1rem)] flex-col',
+          )}
+          containerPadding={8}
+          offset={8}
+          placement="bottom start"
+        >
+          <AriaListBox
+            // The popover (`p-1`) sizes to its content; the list keeps it at least as wide as the input.
+            className="scroll-area-viewport max-h-72 min-h-0 min-w-[calc(var(--trigger-width)-var(--spacing)*2)] flex-1 overflow-y-auto outline-none"
+            renderEmptyState={() =>
+              loading ? (
+                <div
+                  className="flex items-center gap-2 px-control-padding-compact py-2 text-body-sm text-content-muted"
+                  role="status"
+                >
+                  <Spinner size="sm" />
+                  {labels.loading}
+                </div>
+              ) : (
+                <div
+                  className="px-control-padding-compact py-2 text-body-sm text-content-muted"
+                  role="status"
+                >
+                  {labels.noResults}
+                </div>
+              )
+            }
+          >
+            {children}
+          </AriaListBox>
+        </AriaPopover>
+      </DismissableLayer>
+    </>
   );
 }
 
@@ -196,12 +238,14 @@ export function Combobox({
  * and ArrowDown), so a touch user does not get a keyboard with no list.
  */
 function ComboboxInput({
+  invalidAppearance,
   autoFocus,
   id,
   inputRef,
   insideField,
   placeholder,
 }: {
+  invalidAppearance: 'border' | 'message';
   autoFocus: boolean | undefined;
   id: string | undefined;
   inputRef: Ref<HTMLInputElement> | undefined;
@@ -212,6 +256,7 @@ function ComboboxInput({
 
   return (
     <AriaInput
+      data-invalid-appearance={invalidAppearance}
       autoFocus={autoFocus}
       className={cn(textInputControlClassName, 'pr-9 text-ellipsis placeholder:text-ellipsis')}
       id={id}
@@ -234,7 +279,7 @@ export interface ComboboxItemProps {
   textValue?: string;
   /** Secondary line under the label. Wraps; stays readable when the option is unavailable. */
   description?: ReactNode;
-  /** Trailing right-aligned slot (text or Badge). Never shown in the input. */
+  /** Metadata below the label (text or Badge), before the reason. Never shown in the input. */
   meta?: ReactNode;
   /**
    * Not selectable; put the reason in `description`. v1 divergence from `SelectItem`:
@@ -261,11 +306,7 @@ export function ComboboxItem({
 
   return (
     <AriaListBoxItem
-      className={cn(
-        optionItemClassName({ keepsReasonReadable, unavailable }),
-        'data-[focused]:bg-surface-hover data-[focused]:text-content-primary data-[hovered]:bg-surface-hover data-[hovered]:text-content-primary',
-        className,
-      )}
+      className={cn(optionItemClassName({ keepsReasonReadable, unavailable }), className)}
       data-unavailable={unavailable ? '' : undefined}
       id={value}
       isDisabled={unavailable}
@@ -273,46 +314,42 @@ export function ComboboxItem({
     >
       {({ isSelected }) => (
         <>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className={cn('flex min-w-0', keepsReasonReadable && 'opacity-50')}>
-              {/* Deliberately not an aria slot: a slotted label would become the whole accessible
-                  name and leave the visible description/meta out of it (WCAG 2.5.3).
-                  `text-label-sm` (weight 600), not `text-body-sm` (weight 400), whenever a
-                  description sits underneath — same canonical-table fix as `Select`'s own label
-                  (see that component's own doc comment); a plain option with no description keeps
-                  `text-body-sm` unchanged. */}
+          <span className="flex w-full min-w-0 flex-col items-start gap-0.5">
+            <span className={cn('flex w-full min-w-0', keepsReasonReadable && 'opacity-50')}>
+              {/* A slotted label would remove the visible metadata/reason from the accessible name. */}
               <span
                 className={cn(
-                  optionLabelWrappingClassName,
+                  dropdownOptionLabelClassName,
                   hasDescription ? 'text-label-sm' : 'text-body-sm',
-                  !structured && 'flex-1',
                 )}
                 data-combobox-item-part="label"
               >
                 {children}
               </span>
             </span>
+            {hasMeta ? (
+              <span
+                className={cn(optionMetaClassName, keepsReasonReadable && 'opacity-50')}
+                data-combobox-item-part="meta"
+              >
+                {meta}
+              </span>
+            ) : null}
             {hasDescription ? (
               <span
-                className={cn(optionDescriptionClassName, 'text-body-sm')}
+                className={cn(dropdownOptionDescriptionClassName, 'text-body-sm')}
                 data-combobox-item-part="description"
               >
                 {description}
               </span>
             ) : null}
           </span>
-          {hasMeta ? (
-            <span
-              className={cn(optionMetaClassName, keepsReasonReadable && 'opacity-50')}
-              data-combobox-item-part="meta"
-            >
-              {meta}
-            </span>
-          ) : null}
           {isSelected ? (
-            <span className="absolute right-control-padding-compact inline-flex text-content-primary">
-              <Icon name="check" size="sm" />
-            </span>
+            <span
+              aria-hidden="true"
+              className={optionSelectionAccentClassName}
+              data-selection-accent=""
+            />
           ) : null}
         </>
       )}

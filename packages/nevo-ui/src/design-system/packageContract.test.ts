@@ -17,6 +17,10 @@ describe('@nevo/ui package contract', () => {
     expect(targets).not.toHaveLength(0);
     expect(targets.every((target) => target.startsWith('./dist/'))).toBe(true);
     expect(manifest.exports['./styles.css']).toBe('./dist/styles.css');
+    expect(manifest.exports['./design-system/theme-preference']).toEqual({
+      types: './dist/design-system/themePreference.d.ts',
+      import: './dist/design-system/themePreference.js',
+    });
     expect(manifest.dependencies).not.toHaveProperty('react');
     expect(manifest.dependencies).not.toHaveProperty('react-dom');
     expect(manifest.peerDependencies).toMatchObject({ react: '>=19 <20', 'react-dom': '>=19 <20' });

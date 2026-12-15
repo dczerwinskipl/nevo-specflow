@@ -78,6 +78,40 @@ export function resolveSpecificationExecution(
   return { kind: 'resolved', workflow, taskTypes };
 }
 
+/** The entry step of the workflow an archetype's Specification would start, and who may do it. */
+export interface ArchetypeFirstStepInfo {
+  readonly id: string;
+  readonly title: string;
+  /** The step's executors include an agent. */
+  readonly agent: boolean;
+}
+
+/**
+ * The first step of a Specification archetype's workflow (what a first start would begin with), or
+ * undefined when the archetype's execution binding does not resolve (no workflow starts it).
+ */
+export function archetypeFirstStep(
+  catalogue: ExecutionCatalogue,
+  archetypeId: string,
+): ArchetypeFirstStepInfo | undefined {
+  const resolved = resolveSpecificationExecution(catalogue, archetypeId);
+  if (resolved.kind === 'problem') {
+    return undefined;
+  }
+
+  const { workflow } = resolved;
+  const entry = workflow.steps.find((step) => step.id === workflow.entryStep);
+  if (!entry) {
+    return undefined;
+  }
+
+  return {
+    id: entry.id,
+    title: entry.title,
+    agent: entry.kind === 'work' && entry.executors.includes('agent'),
+  };
+}
+
 export interface ExecutionEntities {
   readonly workflows: readonly WorkflowDefinition[];
   readonly archetypes: readonly AgentArchetype[];
@@ -106,12 +140,17 @@ function entitiesOf<T>(result: LoadResult, kind: string): T[] {
   return [...(result.definitions.get(kind)?.values() ?? [])].map((loaded) => loaded.entity as T);
 }
 
-/** The catalogue of a loaded definitions tree (no I/O). */
-export function resolveExecutionCatalogue(result: LoadResult): ExecutionCatalogue {
-  return createExecutionCatalogue({
+/** The execution entities of a loaded definitions tree (no I/O). */
+export function executionEntitiesOf(result: LoadResult): ExecutionEntities {
+  return {
     workflows: entitiesOf<WorkflowDefinition>(result, WORKFLOW_KIND),
     archetypes: entitiesOf<AgentArchetype>(result, AGENT_ARCHETYPE_KIND),
     taskTypes: entitiesOf<TaskType>(result, TASK_TYPE_KIND),
     specificationArchetypes: entitiesOf<ArchetypeDefinition>(result, SPECIFICATION_ARCHETYPE_KIND),
-  });
+  };
+}
+
+/** The catalogue of a loaded definitions tree (no I/O). */
+export function resolveExecutionCatalogue(result: LoadResult): ExecutionCatalogue {
+  return createExecutionCatalogue(executionEntitiesOf(result));
 }

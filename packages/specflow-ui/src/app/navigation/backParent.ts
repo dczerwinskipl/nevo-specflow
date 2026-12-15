@@ -37,8 +37,8 @@ export function specificationParentTarget(
     case 'overview':
       return { to: '/specs/$specId' as const, params, search };
     case 'tasks':
-      // Tasks is the Overview's Work section (the navigation's Tasks destination).
-      return { to: '/specs/$specId' as const, params, search, hash: 'tasks-heading' };
+      // The Tasks page: the navigation's Tasks destination.
+      return { to: '/specs/$specId/tasks' as const, params, search };
     case 'documents':
       return { to: '/specs/$specId/documents' as const, params, search };
     case 'sessions':
@@ -59,6 +59,15 @@ export function documentBackParent({
   sessionReturn: boolean;
 }): 'overview' | 'documents' {
   return !sessionReturn && returnTo === 'overview' ? 'overview' : 'documents';
+}
+
+/**
+ * A Task page's parent (spec §5.7 "Task Back to origin"): the Overview it was opened from (the
+ * visit's router state `specflowTaskReturnTo`), else the Tasks page, a deep link and any other
+ * origin included.
+ */
+export function taskBackParent(returnTo: unknown): 'overview' | 'tasks' {
+  return returnTo === 'overview' ? 'overview' : 'tasks';
 }
 
 /**

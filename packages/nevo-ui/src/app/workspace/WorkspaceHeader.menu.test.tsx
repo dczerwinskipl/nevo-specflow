@@ -137,7 +137,8 @@ describe('WorkspaceHeader open menu', () => {
     render(<WorkspaceHeader title="Doc" menu="complete" actions={[wrap, save]} />);
     const menu = openMenu();
     expect(menu.className).toContain('max-h-[var(--radix-dropdown-menu-content-available-height)]');
-    expect(menu.className).toContain('overflow-y-auto');
+    expect(menu.className).not.toContain('overflow-y-auto');
+    expect(menu.firstElementChild?.className).toContain('overflow-y-auto');
   });
 
   it('lists a danger action with its tone and never promotes it', () => {

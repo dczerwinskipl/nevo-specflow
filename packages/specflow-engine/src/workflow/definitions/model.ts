@@ -1,4 +1,10 @@
-import type { WorkflowEffect, WorkflowGateScope } from '@nevo/specflow-contracts/documents';
+import type {
+  SessionPolicy,
+  WorkflowEffect,
+  WorkflowGateContent,
+  WorkflowGateScope,
+  WorkflowNotesGateScope,
+} from '@nevo/specflow-contracts/documents';
 
 import type * as core from '@nevo/workflow';
 
@@ -23,8 +29,11 @@ export type WorkflowSubjectKind = 'specification' | 'task';
 
 /**
  * A condition the Engine checks before a step starts (entry) or finishes (exit); `../gates`
- * evaluates it. The only type today is `document`: the scope registers a document of
- * `documentType` whose file exists and has a heading for each of `requiredSections`. The core never
+ * evaluates it. A `document` gate (below) or a `notes` gate ({@link NotesGate}). `document`: the scope registers a document of
+ * `documentType` whose file exists and has a heading for each of `requiredSections` and, with
+ * `content: non-baseline`, no document of the type still holds only its initial content. A `drafts`
+ * scope (an exit gate of a step that produces Tasks) asks all of it of each draft Task the step owns
+ * after the finish. The core never
  * reads a gate: it is a SpecFlow annotation of the work step, so it is part of the definition's
  * revision and a run keeps the gates it was pinned with.
  */
@@ -34,17 +43,37 @@ export interface DocumentGate {
   readonly type: 'document';
   readonly label?: string;
   readonly documentType: string;
-  /** `subject`: the Task or Specification the run drives; `specification`: its Specification. */
+  /**
+   * `subject`: the Task or Specification the run drives; `specification`: its Specification;
+   * `drafts`: each draft Task the producing step owns after the finish (`ownsDraft`).
+   */
   readonly scope: WorkflowGateScope;
   readonly requiredSections: readonly string[];
+  /**
+   * `non-baseline`: the document that satisfies the gate (one registered document of the type with
+   * every required section) must also be past its initial content (content state not `baseline`).
+   * Absent when the file declares none, so the gate keeps its revision.
+   */
+  readonly content?: WorkflowGateContent;
 }
 
-export type EntryGate = DocumentGate;
-
-export interface ExitGate extends DocumentGate {
-  /** Only for the transitions of these results; absent: every transition of the step. */
-  readonly when?: readonly string[];
+/**
+ * A `notes` gate: no effectively open agent note of the Specification in `scope` (`specification`:
+ * notes whose effective target is the whole Specification, a note that fell back from a removed,
+ * cancelled or finished Task included; `all`: every open note), judged on every note in the state the
+ * check is about (`../gates/notes.ts`).
+ */
+export interface NotesGate {
+  readonly id: string;
+  readonly type: 'notes';
+  readonly label?: string;
+  readonly scope: WorkflowNotesGateScope;
 }
+
+export type EntryGate = DocumentGate | NotesGate;
+
+/** Only for the transitions of these results; absent: every transition of the step. */
+export type ExitGate = EntryGate & { readonly when?: readonly string[] };
 
 /** What SpecFlow declares on a workflow, beyond the neutral definition. */
 export interface SpecFlowAnnotations extends core.HostAnnotations {
@@ -55,6 +84,17 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
     readonly interaction: 'interactive' | 'autonomous';
     readonly produces?: 'tasks';
     /**
+     * The step's session group: a new agent attempt prefers the Session of the latest agent attempt
+     * of any step of the group in the same run. Absent: the step prefers a new Session.
+     */
+    readonly sessionGroup?: string;
+    /**
+     * Task workflows only. `edit`: an agent attempt of the step may change its Task's scope (the
+     * main document `task.md`). Absent: `task.md` is read-only for the step's agent attempts, and
+     * the definition keeps the revision it had before the annotation existed.
+     */
+    readonly taskScope?: 'edit';
+    /**
      * Absent when the step declares none, so a workflow without gates keeps the revision it had
      * before gates existed (its pinned runs stay valid).
      */
@@ -63,10 +103,20 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
   };
   readonly wait: Readonly<Record<string, never>>;
   readonly transition: {
-    readonly session: 'fresh' | 'reuse';
     readonly effects: readonly WorkflowEffect[];
     /** Task workflows only: the finish puts the Task on hold and escalates to the Specification. */
     readonly escalate: boolean;
+    /**
+     * `owner`: an agent's proposal for this transition waits for the owner's confirmation. Absent
+     * when the file declares none, so a workflow without it keeps its revision.
+     */
+    readonly confirmation?: 'owner';
+    /**
+     * Escalating Task work-step transitions only: what an agent's suspension with uncommitted work
+     * may do without the owner (`commit`: commit it as work in progress). Absent when the file
+     * declares none (every disposition then waits for the owner), so a workflow keeps its revision.
+     */
+    readonly work?: { readonly delegated: readonly 'commit'[] };
   };
   readonly return: { readonly effects: readonly WorkflowEffect[] };
 }
@@ -82,6 +132,8 @@ export interface AgentArchetypeProvider {
   readonly provider: string;
   readonly model?: string;
   readonly effort?: string;
+  /** Opaque provider tool rules allowed without a prompt; the Runtime interprets them. */
+  readonly permissions?: { readonly allow: readonly string[] };
 }
 
 export interface AgentArchetype {
@@ -91,6 +143,11 @@ export interface AgentArchetype {
   readonly profile?: string;
   readonly instructions?: string;
   readonly preferredProvider?: string;
+  /**
+   * Which Sessions a new attempt of this archetype may work in: `own` only Sessions in which only
+   * this archetype's agents worked in the run, `fresh` always a new one. Absent: `any`.
+   */
+  readonly sessionPolicy?: Exclude<SessionPolicy, 'any'>;
   readonly providers: readonly AgentArchetypeProvider[];
 }
 
@@ -108,4 +165,9 @@ export function providerOf(
   provider: string,
 ): AgentArchetypeProvider | undefined {
   return archetype.providers.find((entry) => entry.provider === provider);
+}
+
+/** The archetype's session policy, `any` when it declares none. */
+export function sessionPolicyOf(archetype: AgentArchetype): SessionPolicy {
+  return archetype.sessionPolicy ?? 'any';
 }

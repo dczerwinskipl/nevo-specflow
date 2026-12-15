@@ -255,6 +255,23 @@ export const MobileLongOidcName: Story = {
     },
   },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    const button = await canvas.findByRole('button', { name: /Northwind Workforce Identity SSO/ });
+    const label = button.lastElementChild;
+    assert(label instanceof HTMLElement, 'The OIDC action has a label.');
+    assert(getComputedStyle(label).whiteSpace !== 'nowrap', 'The OIDC name can wrap.');
+    const action = button.getBoundingClientRect();
+    const text = label.getBoundingClientRect();
+    assert(action.height >= 36, 'The action retains its minimum control height.');
+    assert(
+      text.top >= action.top && text.bottom <= action.bottom,
+      'The full label stays inside the growing action.',
+    );
+    assert(
+      label.scrollWidth <= label.clientWidth + 1,
+      'The OIDC name is not clipped horizontally.',
+    );
+  },
 };
 
 export const MobileSimilarLongOidcNames: Story = {

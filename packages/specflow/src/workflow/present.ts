@@ -4,17 +4,26 @@ import type {
   AttentionItem,
   ActionProjection,
   CloseBlocker,
+  ConfirmAgentResultResult,
   ContinuationDecision,
   FinishStepResult,
   GateStatus,
-  ReturnToStepResult,
+  PostActionResult,
+  PriorAttempt,
+  RejectAgentResultResult,
+  RetryAgentAttemptCommitResult,
+  OwnerReturnResult,
   RunPosition,
   SpecificationExitActions,
   StartBlocker,
   StartResult,
   StartableStep,
+  StepContext,
   WorkflowSubject,
+  TakeOverAgentAttemptResult,
 } from '@nevo/specflow-engine';
+import { draftGateLines } from '@nevo/specflow-engine';
+import type { AgentBrokerResult } from '@nevo/specflow-contracts/runtime';
 
 /** A step as a person reads it: `Title (id)`, or the id alone when there is no title. */
 export function named(step: { readonly id: string; readonly title?: string }): string {
@@ -34,6 +43,8 @@ export function positionLine(position: RunPosition): string {
       return `active on "${position.step}" (attempt ${position.attempt})`;
     case 'ready':
       return `ready to start "${position.step}"`;
+    case 'awaiting-confirmation':
+      return `waiting for the owner to confirm the result of "${position.step}" (attempt ${position.attempt})`;
     case 'terminal':
       return `ended: ${position.outcome}`;
   }
@@ -80,6 +91,18 @@ function scopeLabel(gate: GateStatus): string {
 
 /** One gate with its status: `[x]` satisfied, `[ ]` not, and why. */
 export function gateLine(gate: GateStatus): string {
+  if (gate.type === 'notes') {
+    const count = gate.openCount ?? 0;
+    const names = (gate.notes ?? []).map((note) => note.noteId);
+    const more = count > names.length ? ` and ${String(count - names.length)} more` : '';
+    const why =
+      gate.status === 'satisfied'
+        ? ''
+        : ` (${String(count)} open: ${names.join(', ')}${more}; see notes list --status open${gate.noteScope === 'all' ? '' : ' --specification'})`;
+
+    return `[${gate.status === 'satisfied' ? 'x' : ' '}] gate ${gate.id}: ${gate.label}${why}`;
+  }
+
   const why =
     gate.status === 'satisfied'
       ? ` (document ${gate.documentId ?? '?'})`
@@ -113,6 +136,32 @@ function positionLines(position: ActionPosition): string[] {
         `State: active on ${named(position.step)} (attempt ${position.attempt.number})`,
         `Worked by: ${position.attempt.actor.class}`,
       ];
+    case 'awaiting-confirmation': {
+      const { proposal, confirms } = position;
+      const transition = proposal.transition;
+
+      return [
+        `State: waiting for your confirmation of ${named(position.step)} (attempt ${position.attempt.number})`,
+        `The agent proposes: ${transition.label ?? transition.result ?? transition.id}` +
+          (transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''),
+        ...(proposal.feedback !== undefined ? [`Feedback: ${proposal.feedback}`] : []),
+        ...(confirms.approvesDrafts !== undefined
+          ? [
+              `Confirming approves ${String(confirms.approvesDrafts.length)} draft Tasks` +
+                (confirms.approvesDrafts.length > 0
+                  ? `: ${confirms.approvesDrafts.join(', ')}`
+                  : ''),
+            ]
+          : []),
+        ...(confirms.taskDecisions ?? []).map(
+          (decision) =>
+            `Confirming sets Task ${decision.taskId} ${decision.status}` +
+            (decision.reason !== undefined ? ` (${decision.reason})` : ''),
+        ),
+        ...(transition.gates ?? []).map((gate) => `  ${gateLine(gate)}`),
+      ];
+    }
+
     case 'waiting':
       return [
         `State: waiting on ${named(position.step)} for ${position.blockingTasks.count} of ${position.totalTasks} Tasks`,
@@ -149,10 +198,16 @@ export function actionLines(projection: ActionProjection): string[] {
   lines.push(...positionLines(projection.position));
   if (projection.attention) {
     lines.push(attentionLine(projection.attention));
+    const wait = projection.attention.waitAttempt;
+    if (wait) {
+      lines.push(
+        `Use workflow reevaluate-wait ${projection.subject.specId} --step "${wait.step}" --attempt ${wait.attempt}`,
+      );
+    }
   }
 
   const { start, finish, return: back } = projection.actions;
-  if (start) {
+  if (start && !start.unavailable) {
     lines.push(
       `Action: start "${start.step}"` +
         (start.expectedWorkflowRevision
@@ -161,12 +216,15 @@ export function actionLines(projection: ActionProjection): string[] {
     );
   }
 
-  if (finish) {
+  if (finish && !finish.unavailable) {
     for (const transition of finish.transitions) {
       lines.push(
         `Action: finish "${finish.step}" attempt ${finish.attempt}` +
-          (transition.result !== undefined ? ` --result ${transition.result}` : '') +
-          ` (${transition.id}${transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''}` +
+          (transition.result !== undefined && !transition.withoutResult
+            ? ` --result ${transition.result}`
+            : '') +
+          ` (${transition.id}${transition.escalates ? ', escalates to the Specification' : transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''}` +
+          `${transition.withoutResult && transition.result !== undefined ? `, or --result ${transition.result}` : ''}` +
           `${transition.feedback === 'required' ? ', feedback required' : ''}` +
           `${transition.unavailable ? `, unavailable: ${transition.unavailable}` : ''})`,
       );
@@ -180,11 +238,101 @@ export function actionLines(projection: ActionProjection): string[] {
         );
       }
 
+      lines.push(
+        ...(transition.openDecisions ?? []).map(
+          (decision) =>
+            `  open decision request ${decision.noteId}: ${decision.phase} "${decision.title}"`,
+        ),
+      );
+      if (transition.unavailable === 'decisions-open') {
+        lines.push(
+          '  hint: decide each one (notes decide), and let an agent carry it out and resolve it, or resolve or reject it yourself',
+        );
+      }
+
       lines.push(...(transition.gates ?? []).map((gate) => `  ${gateLine(gate)}`));
     }
   }
 
-  for (const target of back?.targets ?? []) {
+  // The decision-request facts (#328 S2): where a decision may return to, and who carries it out.
+  const decisions = projection.decisions;
+  if (decisions) {
+    lines.push(
+      `Decision checkpoints: ${
+        decisions.returns.length > 0
+          ? decisions.returns
+              .map((entry) => named({ id: entry.step, title: entry.title }))
+              .join(', ')
+          : 'none reached yet'
+      }`,
+      `Decisions carried out by: ${
+        decisions.executor.kind === 'step'
+          ? `step ${named({ id: decisions.executor.step, title: decisions.executor.title })}`
+          : `${
+              decisions.executor.held !== undefined
+                ? `no agent: ${named({ id: decisions.executor.held.step, title: decisions.executor.held.title })} ${
+                    decisions.executor.held.reason === 'awaiting-confirmation'
+                      ? 'waits for confirmation of its result'
+                      : 'is worked on by a person'
+                  }`
+                : `no workflow step${
+                    decisions.executor.until !== undefined
+                      ? ` before ${named({ id: decisions.executor.until.step, title: decisions.executor.until.title })}`
+                      : ''
+                  }`
+            }; carry decisions out in a session of the specification`
+      }`,
+    );
+  }
+
+  const { confirm, reject } = projection.actions;
+  // Every workflow write of the Specification waits for an agent attempt's own commit: one line
+  // says so, naming the attempt and its Retry commit; no action that writes is listed meanwhile.
+  const waiting = projection.attemptCommit;
+  if (waiting) {
+    const { subject, step, attempt } = waiting;
+    lines.push(
+      `Nothing of this Specification's workflow changes until the commit of the agent's work in ` +
+        `${step}#${String(attempt)}${subject.taskId !== undefined ? ` of Task ${subject.taskId}` : ''} ` +
+        `ran (${waiting.reason}${waiting.code !== undefined ? `, ${waiting.code}` : ''}): ` +
+        (waiting.reason === 'attempt-commit-failed'
+          ? 'it failed; fix the cause, then retry it. '
+          : 'it has not run (an interruption); retry it if it does not end by itself. ') +
+        `Action: retry-commit ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
+        `--step ${step} --attempt ${String(attempt)}`,
+    );
+  }
+
+  // A suspension the agent proposed with unfinished work waits for the owner (#328): what Confirm
+  // commits, with its digest; Reject refuses it and the same attempt continues.
+  const held = projection.heldSuspension;
+  if (held) {
+    const shown = held.paths.slice(0, 10);
+    const more = held.count - shown.length;
+    lines.push(
+      `The agent proposes to suspend "${held.stepTitle}" (${held.transition.label ?? held.transition.id}) with unfinished work in ${String(held.count)} file${held.count === 1 ? '' : 's'}; nothing starts in this checkout until you decide:`,
+      ...shown.map((path) => `  ${path}`),
+      ...(more > 0 ? [`  and ${String(more)} more`] : []),
+      ...(held.feedback !== undefined ? [`Reason: ${held.feedback}`] : []),
+      `Action: confirm "${held.step}" attempt ${String(held.attempt)} --confirms-digest ${held.confirmsDigest} (commits the work as work in progress and suspends the step)`,
+      `Action: reject "${held.step}" attempt ${String(held.attempt)} --rejects-digest ${held.confirmsDigest} --feedback <text> (the same attempt continues with your reason)`,
+    );
+  }
+
+  if (confirm && !confirm.unavailable && !held) {
+    // Confirm applies exactly what these lines show: the digest of it goes with the command.
+    const digest =
+      projection.position.kind === 'awaiting-confirmation'
+        ? ` --confirms-digest ${projection.position.confirmsDigest}`
+        : '';
+    lines.push(`Action: confirm "${confirm.step}" attempt ${confirm.attempt}${digest}`);
+  }
+
+  if (reject && !reject.unavailable && !held) {
+    lines.push(`Action: reject "${reject.step}" attempt ${reject.attempt} --feedback <text>`);
+  }
+
+  for (const target of back?.unavailable ? [] : (back?.targets ?? [])) {
     lines.push(
       `Action: return to ${named({ id: target.step, title: target.title })}${target.feedback === 'required' ? ' (reason required)' : ''}`,
     );
@@ -218,7 +366,9 @@ export function exitLines(exit: SpecificationExitActions): string[] {
   return [
     close.kind === 'allowed'
       ? 'Close: allowed (Git and workspace rules are checked by the close itself)'
-      : 'Close: blocked',
+      : close.kind === 'blocked'
+        ? 'Close: blocked'
+        : `Close: unavailable (${close.reason})`,
     ...(close.kind === 'blocked' ? blockerLines(close.blockers) : []),
     abandon.kind === 'allowed'
       ? 'Abandon: allowed ("specs abandon <spec-id> --reason <text> --yes")'
@@ -252,10 +402,197 @@ export function startLines(result: StartResult): string[] {
   ];
   for (const transition of context.finish.transitions) {
     lines.push(
-      `Finish with: ${transition.result !== undefined ? `--result ${transition.result}` : '(no result)'}` +
-        ` -> ${transition.id}${transition.targetTitle !== undefined ? ` (to ${transition.targetTitle})` : ''}` +
+      `Finish with: ${transition.result === undefined ? '(no result)' : transition.withoutResult ? `(no result) or --result ${transition.result}` : `--result ${transition.result}`}` +
+        ` -> ${transition.id}${transition.escalates ? ' (escalates to the Specification)' : transition.targetTitle !== undefined ? ` (to ${transition.targetTitle})` : ''}` +
         `${transition.feedback === 'required' ? ' (feedback required)' : ''}`,
     );
+  }
+
+  if (context.finish.tasks) {
+    lines.push(`Finish needs: --tasks-file <path>. ${context.finish.tasks.rule}`);
+    // The drafts gates of the step, in the brief's wording (#361).
+    lines.push(...draftGateLines(context.finish.tasks.draftGates ?? [], result.subject.specId));
+  }
+
+  return lines;
+}
+
+/** What the previous step handed over, complete: the agent brief points here when it leaves some out. */
+function handoffLines(context: StepContext): string[] {
+  const handoff = context.handoff;
+  if (!handoff) {
+    return [];
+  }
+
+  const feedback = handoff.feedback
+    ? ['Feedback:', ...handoff.feedback.split(/\r?\n/).map((line) => `  ${line}`)]
+    : ['Feedback: none'];
+  if (handoff.kind === 'return') {
+    return [`Handoff: returned to this step at ${handoff.at}`, ...feedback];
+  }
+
+  const from = context.handoffNames?.fromTitle;
+
+  return [
+    `Handoff: from step ${from !== undefined ? `${from} (${handoff.from.step})` : handoff.from.step} attempt ${String(handoff.from.attempt)}, transition ${handoff.transition}${handoff.result !== undefined ? `, result ${handoff.result}` : ''}`,
+    ...(handoff.artifacts.length > 0
+      ? ['Artifacts:', ...handoff.artifacts.map((artifact) => `  ${artifact}`)]
+      : []),
+    ...feedback,
+  ];
+}
+
+const indented = (text: string, depth: string): string[] =>
+  text.split(/\r?\n/).map((line) => `${depth}${line}`);
+
+/** An agent attempt's commit, every file the journal keeps; nothing for a person's attempt. */
+function attemptCommitLines(
+  attempt: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'commit'>,
+  depth: string,
+): string[] {
+  const commit = attempt.commit;
+  if (attempt.actor?.class === 'human' || !commit) {
+    return [];
+  }
+
+  if (commit.state === 'committed') {
+    return [
+      `${depth}Commit: ${commit.sha}${commit.byOwner ? ' (by the owner)' : ''}${
+        commit.suspended ? ' (work in progress, suspended)' : ''
+      }${
+        commit.files === undefined
+          ? ` (files: git show --stat ${commit.sha})`
+          : commit.truncated
+            ? ` (first ${String(commit.files.length)} files; all: git show --stat ${commit.sha})`
+            : ''
+      }`,
+      ...(commit.files ?? []).map((file) => `${depth}  ${file}`),
+    ];
+  }
+
+  return commit.state === 'unknown'
+    ? [
+        `${depth}Commit: not recorded here${attempt.agentAttemptId !== undefined ? `; git log --grep "Nevo-Attempt: ${attempt.agentAttemptId}"` : ''}`,
+      ]
+    : [`${depth}Commit: ${commit.state}`];
+}
+
+/**
+ * A prior attempt in full, `depth` deep: who, the result, the commit with every file the journal
+ * keeps, the artifacts and every line of its feedback (the full read the brief points to).
+ */
+function priorAttemptLines(attempt: PriorAttempt, depth: string): string[] {
+  const actor = attempt.actor
+    ? attempt.actor.class === 'human'
+      ? 'a person'
+      : `agent ${attempt.actor.provider ?? 'unknown'}${attempt.actor.model !== undefined ? `/${attempt.actor.model}` : ''}`
+    : 'the Engine';
+  const commitLines = attemptCommitLines(attempt, depth);
+
+  return [
+    `${depth}${named({ id: attempt.step, ...(attempt.stepTitle !== undefined ? { title: attempt.stepTitle } : {}) })} attempt ${String(attempt.attempt)} by ${actor}, transition ${attempt.transition}${attempt.result !== undefined ? `, result ${attempt.result}` : ''}${attempt.confirmation !== undefined ? `, ${attempt.confirmation}` : ''}`,
+    ...commitLines,
+    ...(attempt.artifacts.length > 0
+      ? [`${depth}Artifacts:`, ...attempt.artifacts.map((artifact) => `${depth}  ${artifact}`)]
+      : []),
+    ...(attempt.feedback
+      ? [`${depth}Feedback:`, ...indented(attempt.feedback, `${depth}  `)]
+      : [`${depth}Feedback: none`]),
+  ];
+}
+
+/** The prior work of the step context, complete: the trail, the previous attempt, dependencies. */
+function priorWorkLines(context: StepContext): string[] {
+  const lines: string[] = [];
+  // The commit of the attempt that handed over (for a review: the code the feedback is about).
+  const handoffCommit = context.handoffAttempt
+    ? attemptCommitLines(context.handoffAttempt, '  ')
+    : [];
+  if (handoffCommit.length > 0) {
+    lines.push('Handed over by the attempt with:', ...handoffCommit);
+  }
+
+  for (const entry of context.handoffTrail ?? []) {
+    lines.push(`Earlier handoff (passed on by ${entry.passedThroughBy}):`);
+    const handoff = entry.handoff;
+    lines.push(
+      ...(handoff.kind === 'attempt'
+        ? priorAttemptLines(handoff.attempt, '  ')
+        : [
+            `  The owner's ${handoff.by} at ${handoff.at}`,
+            ...(handoff.feedback
+              ? ['  Feedback:', ...indented(handoff.feedback, '    ')]
+              : ['  Feedback: none']),
+          ]),
+    );
+  }
+
+  if (context.previousAttempt) {
+    lines.push(
+      'Previous attempt of this step:',
+      ...priorAttemptLines(context.previousAttempt, '  '),
+    );
+  }
+
+  const dependencies = context.dependencies ?? [];
+  if (dependencies.length > 0) {
+    lines.push(`Dependencies (${String(dependencies.length)}):`);
+  }
+
+  for (const dependency of dependencies) {
+    lines.push(
+      `  ${dependency.id}${dependency.title !== undefined ? ` ${dependency.title}` : ''}: ${dependency.status}${
+        dependency.state !== undefined ? `, ${dependency.state}` : ''
+      }${dependency.outcome !== undefined ? ` (${dependency.outcome})` : ''}`,
+      ...dependency.steps.flatMap((step) => priorAttemptLines(step, '    ')),
+    );
+  }
+
+  return lines;
+}
+
+/**
+ * `workflow context`: what the active attempt works from; references by digest, never content. The
+ * handoff and the prior work are printed complete: this is the read the brief names where it cuts.
+ */
+export function contextLines(context: StepContext): string[] {
+  const lines = [
+    `Context: ${subjectLabel(context.subject)}, step ${named(context.step)} (attempt ${context.attempt})`,
+    ...handoffLines(context),
+    ...priorWorkLines(context),
+  ];
+  const agent = context.agent;
+  if (!agent) {
+    return lines;
+  }
+
+  lines.push(`Documents (${String(agent.documents.length)}):`);
+  for (const document of agent.documents) {
+    lines.push(
+      `  ${document.id} [${document.type}] ${document.path}${document.templateOnly ? ' (template only)' : ''}`,
+    );
+  }
+
+  lines.push(`Document types you may register (documents add --type <id>):`);
+  for (const type of agent.documentTypes) {
+    lines.push(
+      `  ${type.id}: ${type.title}. Use when ${type.useWhen}${type.defaultFilename ? ` (default ${type.defaultFilename})` : ''}`,
+    );
+  }
+
+  if (agent.taskContext) {
+    lines.push(`Task context (digest ${agent.taskContext.digest}):`);
+    for (const entry of agent.taskContext.entries) {
+      lines.push(
+        entry.kind === 'instructions'
+          ? `  instructions${entry.required ? '' : ' (optional)'}: ${entry.text}`
+          : `  ${entry.kind} ${entry.ref}${entry.section !== undefined ? `#${entry.section}` : ''}` +
+              `${entry.path !== undefined ? ` -> ${entry.path}` : ''}` +
+              `${entry.startLine !== undefined ? `:${String(entry.startLine)}-${String(entry.endLine)}` : ''}` +
+              `${entry.sha256 !== undefined ? ` sha256:${entry.sha256.slice(0, 12)} ${String(entry.bytes)} bytes` : ''}` +
+              `${entry.required ? '' : ' (optional)'}${entry.missing ? ' (missing)' : ''}`,
+      );
+    }
   }
 
   return lines;
@@ -270,28 +607,186 @@ export function finishLines(result: FinishStepResult): string[] {
     ...(result.specification ? [`Specification: ${continuationLine(result.specification)}`] : []),
     // The finish is recorded either way; the commit of the state reports on its own line: a failure,
     // or the state it left uncommitted because someone edited it since the Engine wrote it.
-    ...(result.postActions ?? []).flatMap((post) => {
-      if (post.status === 'failed') {
-        return [`Post action ${post.action} failed: ${post.code} ${post.message}`];
-      }
-
-      if (post.status === 'completed' && post.held) {
-        return [
-          `Workflow state left uncommitted (${post.held.paths.length} files), edited outside the ` +
-            `Engine since it wrote them: ${post.held.edited.join(', ')}. Commit them with Git; ` +
-            'Close takes them otherwise.',
-        ];
-      }
-
-      return [];
-    }),
+    ...postActionLines(result.postActions ?? []),
   ];
 }
 
-export function returnLines(result: ReturnToStepResult): string[] {
+/** The answer to an agent's finish proposal (`workflow finish` inside an agent Turn). */
+export type FinishProposalResult = Extract<
+  AgentBrokerResult,
+  { operation: 'workflow.finish' }
+>['result'];
+
+const PROPOSAL_PATHS_SHOWN = 100;
+
+/**
+ * `workflow finish` inside an agent Turn: the recorded proposal, the changed files it carries (what
+ * the attempt commit takes besides SpecFlow's own files), its informational notices, and that
+ * another finish of the Turn replaces it until the Turn ends.
+ */
+export function proposalLines(result: FinishProposalResult): string[] {
+  const { changes } = result;
+  const shown = changes.paths.slice(0, PROPOSAL_PATHS_SHOWN);
+  const more = changes.paths.length - shown.length;
+  const files = !changes.gitEnabled
+    ? ['Changed files: not tracked (the project does not use Git; SpecFlow commits nothing).']
+    : changes.paths.length === 0
+      ? [
+          `Changed files outside SpecFlow (${changes.source}): none; only SpecFlow's own files are committed.`,
+        ]
+      : [
+          result.escalates
+            ? `Changed files outside SpecFlow (${changes.source}), not committed now:`
+            : `Changed files outside SpecFlow (${changes.source}), committed with this attempt:`,
+          ...shown.map((path) => `- ${path}`),
+          ...(more > 0 ? [`- and ${String(more)} more (see --json)`] : []),
+        ];
+
+  return [
+    `Proposal ${result.kind}: ${result.transition}.`,
+    ...files,
+    ...result.notices.map((notice) => `Note: ${notice.message}`),
+    ...(result.escalates
+      ? [
+          'This result escalates: once this Turn ends the Task is suspended and escalated to the Specification instead of moving on.',
+          changes.gitEnabled && changes.paths.length > 0
+            ? 'With these changes nothing is committed yet: the step waits for the owner, who confirms the suspension (the work is then committed as work in progress) or rejects it (this same attempt then continues with the reason the owner gave).'
+            : 'Without changed files the suspension takes effect when this Turn ends.',
+          'Until then finishing again replaces it. Stop now, unless you change something and finish again.',
+        ]
+      : [
+          'It is applied once this Turn ends; until then finishing again replaces it. Stop now, unless you change something and finish again.',
+        ]),
+  ];
+}
+
+/** What the post actions of a finish (or a Retry commit) did, one line each that says something. */
+export function postActionLines(postActions: readonly PostActionResult[]): string[] {
+  return postActions.flatMap((post) => {
+    if (post.status === 'failed') {
+      return [`Post action ${post.action} failed: ${post.code} ${post.message}`];
+    }
+
+    if (post.action === 'attempt-commit') {
+      return post.status === 'completed' && post.commit?.sha !== undefined
+        ? [
+            `Committed the agent's attempt: ${post.commit.sha} (${String(post.commit.paths.length)} files)`,
+          ]
+        : [
+            `Nothing of the agent's attempt to commit (${post.status === 'skipped' ? post.reason : 'every file equals HEAD'})`,
+          ];
+    }
+
+    if (post.status === 'skipped' && post.reason === 'no-operation') {
+      return [
+        'No commit made now: this change was already recorded earlier, and SpecFlow no longer ' +
+          'knows which files it saved. If they are still uncommitted, commit them from Repository ' +
+          '(or `nevo-specflow commit`).',
+      ];
+    }
+
+    if (post.status === 'completed' && post.held) {
+      const shared = post.held.shared ?? [];
+      const inseparable = post.held.inseparable ?? [];
+
+      return [
+        ...(inseparable.length > 0
+          ? [
+              `Nothing of this change committed: earlier changes that cannot be separated from it ` +
+                `also wrote ${inseparable.join(', ')}. Commit them together from Repository (or ` +
+                '`nevo-specflow commit`).',
+            ]
+          : []),
+        ...(post.held.edited.length > 0
+          ? [
+              `Workflow state left uncommitted (${post.held.paths.length} files), edited outside the ` +
+                `Engine since it wrote them: ${post.held.edited.join(', ')}. Commit them with Git; ` +
+                'Close takes them otherwise.',
+            ]
+          : []),
+        ...(shared.length > 0
+          ? [
+              `Kept uncommitted: ${shared.join(', ')} holds changes that are not this change's own, ` +
+                'or whose other files are not committed yet. Commit it from Repository (or ' +
+                '`nevo-specflow commit`).',
+            ]
+          : []),
+      ];
+    }
+
+    return [];
+  });
+}
+
+/** `workflow retry-commit`: the attempt and what its commit did now. */
+export function retryCommitLines(
+  subject: WorkflowSubject,
+  step: string,
+  attempt: number,
+  result: RetryAgentAttemptCommitResult,
+): string[] {
+  return [
+    `Retried the commit of ${subjectLabel(subject)} ${step}#${String(attempt)}`,
+    ...postActionLines(result.postActions),
+  ];
+}
+
+/** `workflow confirm`: the agent's result applied as the owner's, what follows and what the owner's commit did. */
+export function confirmLines(result: ConfirmAgentResultResult): string[] {
+  return [
+    `${result.replayed ? 'Already confirmed' : 'Confirmed'}: ${subjectLabel(result.subject)} via "${result.transition}"`,
+    `Position: ${positionLine(result.position)}`,
+    `Next: ${continuationLine(result.continuation)}`,
+    ...(result.specification ? [`Specification: ${continuationLine(result.specification)}`] : []),
+    ...postActionLines(result.postActions),
+  ];
+}
+
+/** `workflow reject`: back at the step, with the owner's feedback as its handoff. */
+export function rejectLines(result: RejectAgentResultResult): string[] {
+  // A rejected suspension (#328): nothing was committed and the same attempt continues.
+  if (result.continues) {
+    return [
+      `${result.replayed ? 'Already rejected' : 'Rejected'}: the agent's suspension of ${subjectLabel(result.subject)}; nothing was committed`,
+      `The agent's attempt ${result.continues.step}#${String(result.continues.attempt)} continues: your reason waits for its next Turn (Continue in the Runtime).`,
+    ];
+  }
+
+  return [
+    `${result.replayed ? 'Already rejected' : 'Rejected'}: ${subjectLabel(result.subject)}; the agent's work was committed with its attempt`,
+    `Position: ${positionLine(result.position)}`,
+    ...(result.continuation ? [`Next: ${continuationLine(result.continuation)}`] : []),
+    ...postActionLines(result.postActions),
+  ];
+}
+
+export function returnLines(result: OwnerReturnResult): string[] {
+  if (result.kind === 'return-requested') {
+    return [
+      `Return requested: ${subjectLabel(result.subject)} back to ${result.to}`,
+      `The agent's Turn of ${result.step}#${String(result.attempt)} (Session ${result.sessionId}) may still run; the return applies once it has stopped.`,
+      'Stop the agent from the Runtime (Stop) if it is still working.',
+    ];
+  }
+
   return [
     `Returned: ${subjectLabel(result.subject)}`,
     `Position: ${positionLine(result.position)}`,
     `Next: ${continuationLine(result.continuation)}`,
+    ...postActionLines(result.postActions ?? []),
+  ];
+}
+
+/**
+ * `workflow take-over`: the agent attempt that ended and the owner's attempt that started. Nothing
+ * the agent wrote was committed: Close lists what stays uncommitted.
+ */
+export function takeOverLines(result: TakeOverAgentAttemptResult): string[] {
+  const { takenOver, context } = result;
+
+  return [
+    `Took over: ${subjectLabel(result.subject)} ${takenOver.step}#${String(takenOver.attempt)} (the agent's attempt ended)`,
+    `Active: ${named(context.step)}, attempt ${String(context.attempt)} (yours)`,
+    "The agent's changes are kept and not committed; Close lists what is uncommitted.",
   ];
 }

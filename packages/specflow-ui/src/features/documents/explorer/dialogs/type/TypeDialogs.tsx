@@ -17,6 +17,7 @@ export function TypeDialogs({
   resumable,
   operations,
   onClose,
+  onCreated,
   onDone,
 }: {
   request?: TypeRequest;
@@ -31,6 +32,8 @@ export function TypeDialogs({
   operations: Pick<DocumentOperationsActions, 'createDocument' | 'classify'>;
   /** Dismissed without a result. */
   onClose: () => void;
+  /** Reveal the confirmed destination, which may differ from the folder that opened the dialog. */
+  onCreated: (path: string) => void;
   /** The operation succeeded; `focus` is the tree key that takes focus, when the row stays. */
   onDone: (focus?: string) => void;
 }) {
@@ -49,7 +52,12 @@ export function TypeDialogs({
         error={dialogError}
         onClose={onClose}
         // Focus moves into the new document's tab (the tree operations do that).
-        onSubmit={(input) => operations.createDocument(input, () => onDone())}
+        onSubmit={(input) =>
+          operations.createDocument(input, () => {
+            onCreated(input.path);
+            onDone();
+          })
+        }
       />
     );
   }

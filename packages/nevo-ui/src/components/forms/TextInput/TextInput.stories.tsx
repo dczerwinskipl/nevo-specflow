@@ -121,7 +121,7 @@ export const InvalidFocused: Story = {
     await settleColorTransition();
     const style = getComputedStyle(input);
     assert(
-      style.borderTopColor === 'rgb(239, 68, 68)',
+      style.borderTopColor === resolvedColorToken('--color-border-error'),
       'Invalid border should remain visible while focused.',
     );
     assert(

@@ -1,12 +1,17 @@
+import { ArchetypeAvailabilityHelp } from '../../ArchetypeAvailabilityHelp';
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMessage } from '../../../../i18n/message';
+import { archetypeAvailabilityProblem } from '../../archetypeAvailability';
 import {
   Alert,
   Button,
   CheckboxField,
   Collapsible,
   InlineNote,
+  IconButton,
+  TextInput,
   RadioGroup,
   RadioGroupOption,
   Typography,
@@ -40,6 +45,10 @@ export function ArchetypeSection({
   locked,
   onChange,
   error,
+  onRefresh,
+  refreshing = false,
+  unavailableReasonId,
+  firstStepNotice,
 }: {
   state: ArchetypeCatalogueState;
   choice: ArchetypeChoice;
@@ -47,12 +56,18 @@ export function ArchetypeSection({
   onChange: (choice: ArchetypeChoice) => void;
   /** Why the choice blocks Create (none chosen once Create was tried), shown under the options. */
   error?: string;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  unavailableReasonId?: string;
+  firstStepNotice?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const text = useMessage();
   const headingId = useId();
   const errorId = useId();
   const catalogue = state.status === 'ready' ? state.catalogue : undefined;
   const archetype = selectedArchetype(catalogue, choice);
+  const unavailable = archetypeAvailabilityProblem(catalogue);
   const typeTitle = (typeId: string) =>
     catalogue?.documentTypes.find((type) => type.id === typeId)?.title ?? typeId;
   const typeUseWhen = (typeId: string) =>
@@ -65,9 +80,11 @@ export function ArchetypeSection({
         <Typography as="h2" id={headingId} variant="title-md">
           {t('create.archetype.title')}
         </Typography>
-        <Typography as="p" variant="body-md" className="text-content-secondary">
-          {t('create.archetype.intro')}
-        </Typography>
+        {!unavailable && (
+          <Typography as="p" variant="body-md" className="text-content-secondary">
+            {t('create.archetype.intro')}
+          </Typography>
+        )}
       </header>
       {state.status === 'loading' && (
         <p role="status" className="text-body-sm text-content-muted">
@@ -85,37 +102,71 @@ export function ArchetypeSection({
           </Button>
         </Alert>
       )}
-      {catalogue?.archetypes.length === 0 && (
-        // The project has no definitions yet: a neutral state with the command that installs them.
-        <InlineNote className="max-w-content-narrow">
-          {t('create.archetype.none')} <code>{t('create.archetype.installCommand')}</code>
-        </InlineNote>
+      {unavailable && (
+        <div className="grid gap-2">
+          <TextInput
+            aria-labelledby={headingId}
+            aria-describedby={unavailableReasonId}
+            value={t('create.archetype.unavailable')}
+            disabled
+          />
+          <div className="grid gap-1">
+            <InlineNote id={unavailableReasonId}>{text(unavailable)}</InlineNote>
+            <div className="flex items-center justify-between gap-3">
+              <ArchetypeAvailabilityHelp problem={unavailable} />
+              {onRefresh && (
+                <IconButton
+                  icon="refresh"
+                  aria-label={t('create.archetype.refresh')}
+                  size="sm"
+                  variant="ghost"
+                  disabled={refreshing}
+                  onClick={onRefresh}
+                />
+              )}
+            </div>
+          </div>
+        </div>
       )}
       {catalogue && catalogue.archetypes.length > 0 && (
-        <>
-          {/* Nothing selected until the user chooses (no default): the first radio is the tab stop. */}
-          <RadioGroup
-            value={archetype?.id ?? ''}
-            onValueChange={(id) => onChange(chooseArchetype(choice, id))}
-            aria-labelledby={headingId}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            disabled={locked}
-          >
-            {catalogue.archetypes.map((item) => (
-              <RadioGroupOption
-                key={item.id}
-                value={item.id}
-                label={item.title}
-                description={item.useWhen}
-              />
-            ))}
-          </RadioGroup>
-          {error && (
-            <p id={errorId} className="m-0 text-body-sm text-content-error">
-              {error}
-            </p>
-          )}
+        <div className="grid min-w-0 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+          <div className="grid min-w-0 gap-3">
+            {/* Catalogue default or sole option is selected; otherwise the first radio is the Tab stop. */}
+            <RadioGroup
+              value={archetype?.id ?? ''}
+              onValueChange={(id) => onChange(chooseArchetype(choice, id))}
+              aria-labelledby={headingId}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              disabled={locked}
+            >
+              {catalogue.archetypes.map((item) => (
+                <RadioGroupOption
+                  key={item.id}
+                  value={item.id}
+                  label={item.title}
+                  description={item.useWhen}
+                />
+              ))}
+            </RadioGroup>
+            {error && (
+              <p id={errorId} className="m-0 text-body-sm text-content-error">
+                {error}
+              </p>
+            )}
+            {archetype?.instructions?.trim() && (
+              <Collapsible key={archetype.id} className="-ml-control-padding-compact">
+                <Collapsible.Trigger className="px-0">
+                  {t('create.archetype.guidance', { archetype: archetype.title })}
+                </Collapsible.Trigger>
+                <Collapsible.Content>
+                  <p className="whitespace-pre-line text-body-sm text-content-secondary">
+                    {archetype.instructions}
+                  </p>
+                </Collapsible.Content>
+              </Collapsible>
+            )}
+          </div>
           {!archetype ? (
             // A neutral state, not an error: the documents follow from the archetype.
             <p className="m-0 border-l border-border-subtle pl-4 text-body-sm text-content-muted">
@@ -123,18 +174,6 @@ export function ArchetypeSection({
             </p>
           ) : (
             <div className="grid gap-3 border-l border-border-subtle pl-4">
-              {archetype.instructions?.trim() && (
-                <Collapsible key={archetype.id} className="-ml-control-padding-compact">
-                  <Collapsible.Trigger className="px-0">
-                    {t('create.archetype.guidance', { archetype: archetype.title })}
-                  </Collapsible.Trigger>
-                  <Collapsible.Content>
-                    <p className="whitespace-pre-line text-body-sm text-content-secondary">
-                      {archetype.instructions}
-                    </p>
-                  </Collapsible.Content>
-                </Collapsible>
-              )}
               <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" disabled={locked}>
                 <legend className="mb-2 p-0 text-title-sm text-content-primary">
                   {t('create.archetype.documents')}
@@ -180,7 +219,8 @@ export function ArchetypeSection({
               </fieldset>
             </div>
           )}
-        </>
+          {firstStepNotice && <div className="col-span-full">{firstStepNotice}</div>}
+        </div>
       )}
     </section>
   );

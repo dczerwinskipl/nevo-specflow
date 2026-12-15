@@ -5,7 +5,7 @@ import type { SpecFlowEngine } from '../../../application';
 import { GitCapabilityError } from '../../../git/errors';
 import { WorkspaceRegistryError } from '../../../project/workspace/registry/registry';
 import { inspectRegistryWorkspaces } from '../../workspaces/inspection';
-import { createLocalGitClient } from '../../../version-control/git/client';
+import { createLocalGitClient, type BaseProjectConfig } from '../../../version-control/git/client';
 import { validateBaseRef } from '../../../version-control/git/refs';
 import { engineCommitRefusal } from '../../../version-control/commits/branch-patterns';
 import {
@@ -19,8 +19,12 @@ import {
   type GitWorktreePolicy,
 } from '../../../version-control/worktrees/policy';
 import { runReadRequest } from '../../../project/request-verification-memo';
+import { listExecutionJournals } from '../../../execution/journal';
+import { holdsCheckout } from '../../../execution/model';
 
 export type CreateWorkspaceState = 'available' | 'unavailable' | 'detached' | 'dirty';
+type DefaultBaseConfig =
+  BaseProjectConfig | { readonly status: 'unusable'; readonly reason: 'ref-not-found' };
 export type CreateOptionsReason =
   | 'git-disabled'
   | 'git-unavailable'
@@ -33,7 +37,12 @@ export type CreateOptionsReason =
   /** Only with `git.enabled`: `git.commits.allowedBranches` is set and the branch matches none. */
   | 'branch-not-allowed'
   /** The Git section of the configuration is invalid: no Git fact and no policy value is served. */
-  | 'git-policy-invalid';
+  | 'git-policy-invalid'
+  /**
+   * An agent works in the checkout (its execution claim is unsettled, ADR 0028): a Create into it
+   * and a Create that names it as the integration destination are refused until the agent stops.
+   */
+  | 'agent-working';
 
 export interface CreateWorkspaceOption {
   readonly workspaceId: string;
@@ -55,6 +64,7 @@ export interface CreateWorkspaceOption {
 
 export interface CreateBaseRefOption {
   readonly ref: string;
+  readonly projectConfig: BaseProjectConfig;
   readonly checkedOutWorkspaceId?: string;
 }
 
@@ -68,6 +78,7 @@ export interface PublicCreateOptions {
     readonly branchProtected?: true;
   };
   readonly defaultBaseRef: string;
+  readonly defaultBaseConfig?: DefaultBaseConfig;
   readonly branchPattern: string;
   /** Effective folder (local `git.worktreesRoot` or the default) that receives new worktrees. */
   readonly worktreesRoot: { readonly path: string; readonly exists: boolean };
@@ -151,8 +162,9 @@ async function inspectCreateOptionsInRequest(
   const { policy, policyInvalid } = await readPolicyOrDegrade(engine, options);
   // Git facts are fetched ONLY when Git is enabled. A Git-disabled project answers
   // from the registry and filesystem checks alone and spawns no Git process.
-  // Otherwise: one `worktree list`, one `for-each-ref`, then bounded-parallel
-  // `status` for the workspaces that need it.
+  // Otherwise: one `worktree list`, one `for-each-ref`, bounded-parallel `status` for attached
+  // workspaces, one `rev-parse` per base ref and configured default, then `ls-tree` and (for regular
+  // files) `show` once per unique commit in this request. Identity verification itself stays Git-free.
   const gitEnabled = policy.enabled;
   const git = createLocalGitClient(engine.context.project.homeRoot);
   const [branchesResult, inspectedResult] = await Promise.allSettled([
@@ -213,20 +225,28 @@ async function inspectCreateOptionsInRequest(
       ? { ...common, state: 'dirty', selectable: true, branch, reason: 'dirty' }
       : { ...common, state: 'available', selectable: true, branch };
   });
-  // A concurrent rebind/registration invalidates the whole snapshot.
-  if ((await engine.readRegistry()).revision !== registry.revision) {
-    throw new WorkspaceRegistryError(
-      'REGISTRY_CONFLICT',
-      'Workspace registry changed during create-options inspection.',
+  // A checkout an agent works in takes no Create and is no integration destination now: said before
+  // the owner submits, not as a refusal after.
+  const held: string[] = [];
+  for await (const execution of listExecutionJournals(engine.context)) {
+    held.push(
+      ...workspaces
+        .filter((item) => holdsCheckout(execution, item.workspaceId))
+        .map((item) => item.workspaceId),
     );
   }
 
+  const agentHeld = (item: CreateWorkspaceOption): CreateWorkspaceOption =>
+    held.includes(item.workspaceId) && item.selectable
+      ? { ...item, selectable: false, reason: 'agent-working' }
+      : item;
+  const workspacesNow = workspaces.map(agentHeld);
   const checkedOut = new Map(
     workspaces
       .filter((item) => (item.state === 'available' || item.state === 'dirty') && item.branch)
       .map((item) => ['refs/heads/' + item.branch, item.workspaceId]),
   );
-  const integrationChoices = workspaces.map((item) => {
+  const integrationChoices = workspacesNow.map((item) => {
     const registration = registry.workspaces.find(
       (candidate) => candidate.workspaceId === item.workspaceId,
     );
@@ -234,7 +254,9 @@ async function inspectCreateOptionsInRequest(
     return {
       ...item,
       integrationSelectable:
-        item.state === 'available' && (item.kind === 'primary' || item.managed),
+        item.state === 'available' &&
+        !held.includes(item.workspaceId) &&
+        (item.kind === 'primary' || item.managed),
       ...(registration?.kind === 'linked' && registration.integrationDestination
         ? {
             integrationDestination: {
@@ -248,6 +270,70 @@ async function inspectCreateOptionsInRequest(
   // A local `git.worktreesRoot` inside the repository is an invalid Git setting like any other:
   // the read degrades (new worktrees unavailable) instead of failing as a whole.
   const worktreesRoot = await describeWorktreesRoot(engine, policy, options);
+
+  // Inspect committed bytes, never the checkout's possibly uncommitted configuration. Refs that
+  // share a commit share one inspection; sequential ref reads bound the number of Git processes.
+  const configurations = new Map<string, Promise<BaseProjectConfig>>();
+  const inspectConfig = async (ref: string): Promise<DefaultBaseConfig> => {
+    let commit: string;
+    try {
+      commit = await git.resolveCommit(ref);
+    } catch (error) {
+      if (error instanceof GitCapabilityError && error.code === 'BASE_REF_NOT_FOUND') {
+        return { status: 'unusable', reason: 'ref-not-found' };
+      }
+
+      throw error;
+    }
+
+    let inspected = configurations.get(commit);
+    if (!inspected) {
+      inspected = git.inspectBaseProjectConfig(commit);
+      configurations.set(commit, inspected);
+    }
+
+    return inspected;
+  };
+
+  const baseRefs: CreateBaseRefOption[] = [];
+  for (const ref of branches) {
+    if (!ref.startsWith('refs/heads/')) {
+      continue;
+    }
+
+    try {
+      validateBaseRef(ref);
+    } catch (error) {
+      if (error instanceof GitCapabilityError && error.code === 'GIT_POLICY_INVALID') {
+        continue;
+      }
+
+      throw error;
+    }
+
+    const projectConfig = await inspectConfig(ref);
+    // A branch deleted since for-each-ref is no longer an offered option.
+    if (projectConfig.status === 'unusable' && projectConfig.reason === 'ref-not-found') {
+      continue;
+    }
+
+    baseRefs.push({
+      ref,
+      projectConfig,
+      ...(checkedOut.get(ref) !== undefined ? { checkedOutWorkspaceId: checkedOut.get(ref) } : {}),
+    });
+  }
+
+  const defaultBaseConfig =
+    gitEnabled && gitReachable ? await inspectConfig(policy.baseRef) : undefined;
+
+  // A concurrent rebind/registration invalidates the whole snapshot.
+  if ((await engine.readRegistry()).revision !== registry.revision) {
+    throw new WorkspaceRegistryError(
+      'REGISTRY_CONFLICT',
+      'Workspace registry changed during create-options inspection.',
+    );
+  }
 
   return {
     primaryWorkspaceId: registry.primaryWorkspaceId,
@@ -264,6 +350,7 @@ async function inspectCreateOptionsInRequest(
               }
             : { status: 'unavailable', reason: 'git-unavailable' },
     defaultBaseRef: policy.baseRef,
+    ...(defaultBaseConfig ? { defaultBaseConfig } : {}),
     branchPattern: policy.branchPattern,
     worktreesRoot: worktreesRoot.value,
     ...(policy.integrationTargetBranch !== undefined
@@ -279,31 +366,7 @@ async function inspectCreateOptionsInRequest(
           },
         }
       : {}),
-    baseRefs: branches
-      .filter((ref) => {
-        if (!ref.startsWith('refs/heads/')) {
-          return false;
-        }
-
-        try {
-          validateBaseRef(ref);
-
-          return true;
-        } catch (error) {
-          if (error instanceof GitCapabilityError && error.code === 'GIT_POLICY_INVALID') {
-            return false;
-          }
-
-          throw error;
-        }
-      })
-      .map((ref) => ({
-        // Canonical form is accepted by Create even for names like feature/x.
-        ref,
-        ...(checkedOut.get(ref) !== undefined
-          ? { checkedOutWorkspaceId: checkedOut.get(ref) }
-          : {}),
-      })),
+    baseRefs,
   };
 }
 

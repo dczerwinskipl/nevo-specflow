@@ -1,35 +1,62 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const css = [
-  readFileSync(new URL('../design-system.css', import.meta.url), 'utf8'),
-  readFileSync(new URL('./brand-environment.generated.css', import.meta.url), 'utf8'),
-].join('\n');
+import { appearances, DEFAULT_APPEARANCE } from './appearances';
+import { DEFAULT_BRAND_PRIMARY, deriveBrandActions } from './brand';
+import { mixRgb, rgbFromHex, type RgbColor } from './color';
+import { brandDerivations, themeNames, themePalettes, type ThemeName } from './themes';
 
-function colorToken(name: string, visited = new Set<string>()): string {
-  if (visited.has(name)) {
-    throw new Error(`Circular color token reference: ${name}`);
-  }
-
-  visited.add(name);
-  const value = new RegExp(`--color-${name}:\\s*([^;]+);`, 'i').exec(css)?.[1]?.trim();
-  if (/^#[0-9a-f]{6}$/i.test(value ?? '') || /^rgba?\(/i.test(value ?? '')) {
-    return value!;
-  }
-
-  const reference = value?.match(/^var\(--color-([\w-]+)\)$/i)?.[1];
-  if (reference) {
-    return colorToken(reference, visited);
-  }
-
-  throw new Error(`Missing explicit color token: ${name}`);
-}
+const css = readFileSync(new URL('../design-system.css', import.meta.url), 'utf8');
 
 interface Rgba {
   r: number;
   g: number;
   b: number;
   a: number;
+}
+
+const opaque = ({ r, g, b }: RgbColor) => `rgba(${r}, ${g}, ${b}, 1)`;
+
+/** Brand roles as `brandScopeStyle` and the generated brand block derive them (sRGB). */
+function brandColors(theme: ThemeName, primary: string): Record<string, string> {
+  const actions = deriveBrandActions(primary);
+  const action = rgbFromHex(actions.actionPrimary);
+  const derivation = brandDerivations[theme];
+
+  return {
+    'action-primary': opaque(action),
+    'action-primary-hover': opaque(rgbFromHex(actions.actionPrimaryHover)),
+    'focus-ring': opaque(mixRgb(action, { r: 255, g: 255, b: 255 }, actions.focusRingWhite[theme])),
+    'surface-primary': opaque(
+      mixRgb(action, rgbFromHex(derivation.surfacePrimaryBase), 1 - derivation.surfacePrimaryBrand),
+    ),
+  };
+}
+
+function tokenValue(
+  theme: ThemeName,
+  name: string,
+  primary: string,
+  visited = new Set<string>(),
+): string {
+  if (visited.has(name)) {
+    throw new Error(`Circular color token reference: ${name}`);
+  }
+
+  visited.add(name);
+  const palette: Record<string, string> = themePalettes[theme];
+  const materials: Record<string, string> = appearances[DEFAULT_APPEARANCE].themes[theme];
+  const value = brandColors(theme, primary)[name] ?? palette[name] ?? materials[`--color-${name}`];
+  const reference = value?.match(/^var\(--color-([\w-]+)\)$/i)?.[1];
+  if (reference) {
+    return tokenValue(theme, reference, primary, visited);
+  }
+
+  if (!value || !(/^#[0-9a-f]{6}$/i.test(value) || /^rgba?\(/i.test(value))) {
+    throw new Error(`Missing explicit color token: ${theme} ${name}`);
+  }
+
+  return value;
 }
 
 function parseColor(value: string): Rgba {
@@ -69,94 +96,162 @@ function luminance(color: Rgba): number {
 }
 
 /** Contrast of a token over a stack of translucent surface tokens painted on the canvas. */
-function contrastOver(foregroundToken: string, surfaces: string[]): number {
-  let background = parseColor(colorToken('canvas'));
+function contrastOver(
+  theme: ThemeName,
+  foregroundToken: string,
+  surfaces: string[],
+  primary = DEFAULT_BRAND_PRIMARY,
+): number {
+  const color = (name: string) => parseColor(tokenValue(theme, name, primary));
+  let background = color('canvas');
   for (const surface of surfaces) {
-    background = composite(parseColor(colorToken(surface)), background);
+    background = composite(color(surface), background);
   }
 
-  const foreground = composite(parseColor(colorToken(foregroundToken)), background);
+  const foreground = composite(color(foregroundToken), background);
   const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
 
   return (values[0]! + 0.05) / (values[1]! + 0.05);
 }
 
-function contrast(foregroundToken: string, backgroundToken: string): number {
-  const canvas = parseColor(colorToken('canvas'));
-  const background = composite(parseColor(colorToken(backgroundToken)), canvas);
-  const foreground = composite(parseColor(colorToken(foregroundToken)), background);
-  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+const workspace = ['workspace-material'];
 
-  return (values[0]! + 0.05) / (values[1]! + 0.05);
-}
+/** Every background that carries body text: shell, workspace, rows, fields and panels. */
+const textBackgrounds: [string, string[]][] = [
+  ['canvas', []],
+  ['surface', ['surface']],
+  ['raised', ['surface-raised']],
+  ['workspace', workspace],
+  ['a subtle block on the workspace', [...workspace, 'surface-subtle']],
+  ['a field', [...workspace, 'surface-field']],
+  ['a hovered row', [...workspace, 'surface-hover']],
+  ['a selected row', [...workspace, 'surface-selected']],
+  ['the active navigation row', ['navigation-active']],
+  ['a menu', ['material-frosted']],
+  ['a dialog', ['material-dense']],
+  ['a drawer', ['material-inspector']],
+];
 
-describe('WCAG 2.2 AA semantic color pairs', () => {
+const hierarchy = ['content-primary', 'content-secondary', 'content-muted'] as const;
+
+const brandHues: [string, string][] = [
+  ['blue (default)', DEFAULT_BRAND_PRIMARY],
+  ['magenta', '#c026d3'],
+  ['green', '#16a34a'],
+  ['orange', '#ea580c'],
+  ['yellow', '#eab308'],
+  ['cyan', '#06b6d4'],
+  ['red', '#ef4444'],
+  ['purple', '#7c3aed'],
+  ['navy', '#000080'],
+  ['black', '#000000'],
+];
+
+describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {
+  const contrast = (foreground: string, surfaces: string[] = []) =>
+    contrastOver(theme, foreground, surfaces);
+
+  it.each(textBackgrounds)(
+    'keeps every text level at 4.5:1 and each step at least 1.2x apart on %s',
+    (_label, surfaces) => {
+      const [primary, secondary, muted] = hierarchy.map((token) => contrast(token, surfaces)) as [
+        number,
+        number,
+        number,
+      ];
+      expect(muted).toBeGreaterThanOrEqual(4.5);
+      expect(secondary).toBeGreaterThanOrEqual(4.5);
+      expect(primary / secondary).toBeGreaterThanOrEqual(1.2);
+      expect(secondary / muted).toBeGreaterThanOrEqual(1.2);
+    },
+  );
+
   it.each([
-    ['primary content on canvas', 'content-primary', 'canvas'],
-    ['secondary content on surface', 'content-secondary', 'surface-raised'],
-    ['muted content on surface', 'content-muted', 'surface-raised'],
-    ['placeholder content on a control', 'content-placeholder', 'surface-raised'],
-    ['link content on canvas', 'content-link', 'canvas'],
-    ['hovered link content on canvas', 'content-link-hover', 'canvas'],
-    ['primary Button content', 'content-on-primary', 'action-primary'],
-    ['secondary Button content', 'content-primary', 'action-secondary'],
-    ['ghost Button content', 'content-muted', 'canvas'],
-    ['destructive Button content', 'action-danger', 'canvas'],
-    ['info status content', 'status-info', 'canvas'],
-    ['success status content', 'status-success', 'canvas'],
-    ['attention status content', 'status-attention', 'canvas'],
-    ['danger status content', 'status-danger', 'canvas'],
-  ])('%s has at least 4.5:1 text contrast', (_label, foreground, background) => {
-    expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  const workspace = ['workspace-material'];
-  it.each([
-    ['muted on workspace', 'content-muted', workspace],
-    ['muted on raised', 'content-muted', ['surface-raised']],
-    ['muted on a field', 'content-muted', [...workspace, 'surface-control']],
-    ['muted on a hovered row', 'content-muted', [...workspace, 'surface-hover']],
-    ['muted on a selected row', 'content-muted', [...workspace, 'surface-selected']],
-    ['placeholder on a field', 'content-placeholder', [...workspace, 'surface-control']],
+    ['placeholder on a field', 'content-placeholder', [...workspace, 'surface-field']],
     ['placeholder on workspace', 'content-placeholder', workspace],
+    ['link content on canvas', 'content-link', []],
+    ['link content on workspace', 'content-link', workspace],
+    ['hovered link content on canvas', 'content-link-hover', []],
+    ['primary Button content', 'content-on-primary', ['action-primary']],
+    ['secondary Button content', 'content-secondary', [...workspace, 'action-secondary']],
     [
-      'primary on a pressed icon or checked row',
+      'hovered secondary Button content',
       'content-primary',
-      [...workspace, 'surface-selected'],
+      [...workspace, 'action-secondary-hover'],
     ],
-    ['secondary on a selected row', 'content-secondary', [...workspace, 'surface-selected']],
-    ['error text on workspace', 'status-danger', workspace],
-  ])('%s keeps 4.5:1 text contrast', (_label, foreground, surfaces) => {
-    expect(contrastOver(foreground, surfaces)).toBeGreaterThanOrEqual(4.5);
+    ['ghost Button content', 'content-muted', workspace],
+    ['destructive Button content on canvas', 'action-danger', []],
+    ['destructive Button content on workspace', 'action-danger', workspace],
+    ['destructive Button content in a dialog', 'action-danger', ['material-dense']],
+    ['destructive Button content on raised', 'action-danger', ['surface-raised']],
+    ['a danger menu item', 'action-danger', ['material-frosted']],
+    [
+      'a highlighted danger menu item',
+      'action-danger',
+      ['material-frosted', 'action-danger-subtle'],
+    ],
+    ['info status content', 'status-info', workspace],
+    ['success status content', 'status-success', workspace],
+    ['attention status content', 'status-attention', workspace],
+    ['danger status content', 'status-danger', workspace],
+    ['danger status text on workspace', 'status-danger', workspace],
+    ['error text on workspace', 'content-error', workspace],
+    ['error text in a dialog', 'content-error', ['material-dense']],
+    ['error text on raised', 'content-error', ['surface-raised']],
+  ])('%s has at least 4.5:1 text contrast', (_label, foreground, surfaces) => {
+    expect(contrast(foreground, surfaces)).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each([
     ['control border on workspace', workspace],
     ['control border on canvas', []],
+    ['control border on a field', [...workspace, 'surface-field']],
+    ['control border in a menu', ['material-frosted']],
+    ['control border in a dialog', ['material-dense']],
     ['control border on raised', ['surface-raised']],
-    ['control border on a field', [...workspace, 'surface-control']],
   ])('%s keeps 3:1 non-text contrast', (_label, surfaces) => {
-    expect(contrastOver('border-control', surfaces)).toBeGreaterThanOrEqual(3);
+    expect(contrast('border-control', surfaces)).toBeGreaterThanOrEqual(3);
   });
 
   it('keeps the Switch ON track, thumb and OFF-state thumb distinguishable from the surface', () => {
-    expect(contrastOver('action-primary', workspace)).toBeGreaterThanOrEqual(3);
-    expect(
-      contrastOver('content-primary', [...workspace, 'surface-control']),
-    ).toBeGreaterThanOrEqual(3);
-  });
-
-  it('keeps muted, placeholder and secondary as distinct roles by value', () => {
-    expect(colorToken('content-muted')).not.toBe(colorToken('content-placeholder'));
-    expect(colorToken('content-secondary')).not.toBe(colorToken('content-muted'));
-    expect(contrastOver('content-secondary', workspace)).toBeGreaterThan(
-      contrastOver('content-muted', workspace) + 3,
+    expect(contrast('action-primary', workspace)).toBeGreaterThanOrEqual(3);
+    expect(contrast('content-primary', [...workspace, 'surface-control'])).toBeGreaterThanOrEqual(
+      3,
     );
   });
 
-  it('keeps the shared focus indicator above 3:1 on dark surfaces', () => {
-    expect(contrast('focus-ring', 'canvas')).toBeGreaterThanOrEqual(3);
-    expect(contrast('focus-ring', 'surface-raised')).toBeGreaterThanOrEqual(3);
-    expect(css).toContain('outline: 2px solid var(--color-focus-ring)');
+  it('keeps the shared focus indicator above 3:1 on canvas, workspace and raised surfaces', () => {
+    expect(contrast('focus-ring')).toBeGreaterThanOrEqual(3);
+    expect(contrast('focus-ring', workspace)).toBeGreaterThanOrEqual(3);
+    expect(contrast('focus-ring', ['surface-raised'])).toBeGreaterThanOrEqual(3);
   });
+
+  describe.each(brandHues)('with a %s brand', (_label, primary) => {
+    it('keeps the white label on the primary action and its hover at 4.5:1', () => {
+      for (const fill of ['action-primary', 'action-primary-hover']) {
+        expect(
+          contrastOver(theme, 'content-on-primary', [fill], primary),
+          fill,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('keeps text on the brand surface (surface-primary) at 4.5:1', () => {
+      for (const foreground of ['content-primary', 'content-link']) {
+        expect(
+          contrastOver(theme, foreground, ['surface-primary'], primary),
+          foreground,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('keeps the focus ring at 3:1 on canvas and workspace', () => {
+      expect(contrastOver(theme, 'focus-ring', [], primary)).toBeGreaterThanOrEqual(3);
+      expect(contrastOver(theme, 'focus-ring', workspace, primary)).toBeGreaterThanOrEqual(3);
+    });
+  });
+});
+
+it('draws the focus indicator from the shared focus-ring token', () => {
+  expect(css).toContain('outline: 2px solid var(--color-focus-ring)');
 });

@@ -71,6 +71,8 @@ export const docsSearchEndpoint: FastifyPluginCallback<WorkspaceDocsEndpointOpti
       schema: {
         tags: ['Documentation'],
         summary: "Search a workspace's documentation",
+        description:
+          "Search this verified workspace's documentation corpus with ranked section hits. Requires docs.view at project scope. Search may return hybrid or lexical mode: a lexical fallback is normal 200, not a service failure. Every request performs bounded read-time index refresh (up to 16 chunks, 7000 ms post-corpus budget), then schedules background catch-up if needed. Only trusted Runtime ai.embeddings config supplies the embedding endpoint. Proposals are excluded by default; snippets are on unless disabled. corpusRevision allows clients to detect tree/article/search mismatch. The background index state is reported as reason/indexProgress, with no separate status endpoint. Cache-Control: no-store.",
         params: WorkspaceDocsParamsSchema,
         querystring: DocsSearchQuerySchema,
         response: { 200: WorkspaceDocsSearchSchema, ...workspaceDocsErrorResponses },
@@ -78,7 +80,7 @@ export const docsSearchEndpoint: FastifyPluginCallback<WorkspaceDocsEndpointOpti
     },
     async (request, reply) => {
       if (operations === undefined) {
-        return replyWithDocsError(reply, 'DOCS_UNAVAILABLE');
+        return replyWithDocsError(reply, 'DOCS_NOT_SERVED');
       }
 
       const { q, limit, includeProposals, snippets } = request.query;

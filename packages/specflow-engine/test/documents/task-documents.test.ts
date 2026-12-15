@@ -138,6 +138,15 @@ describe('Task documents', () => {
     const listed = await readTaskDocuments(project.engine, project.specId, 'brief');
     const taskMd = listed.documents.find((document) => document.id === 'task');
     expect(taskMd).toMatchObject({ path: 'task.md', required: true, file: { editable: true } });
+    // Only a read that asks says what may be done now: accepting (a no-op here) is free.
+    expect(taskMd).not.toHaveProperty('actions');
+    const withActions = await readTaskDocuments(project.engine, project.specId, 'brief', {
+      actions: true,
+    });
+    expect(withActions.documents[0]).toMatchObject({
+      id: 'task',
+      actions: { acceptInitial: { available: true } },
+    });
     const save = (expectedRevision: string, content: string) =>
       applyTaskDocumentChange(
         project.engine,

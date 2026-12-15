@@ -1,14 +1,20 @@
 import type {
   CreateSession,
+  ProviderDescriptor,
   StartTurn,
   RespondInteraction,
   SessionSnapshot,
   RenameSession,
   ArchiveSession,
   ReconcileTurnResult,
+  RequestOrigin,
+  TurnError,
+  TurnOutcome,
+  WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 import { SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
+import { failureDetails, type SessionLog } from './log';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SessionStore } from '../persistence/store';
 import {
@@ -26,11 +32,39 @@ import type {
 } from '../persistence/protocol';
 import type { SessionDriver, ProviderOperation, Invocation } from '../providers/driver';
 import { ProviderTimeouts } from '../providers/driver';
+import type { BriefDeliveries } from '../persistence/brief-deliveries';
 import { validateDriverFact } from '../providers/facts';
 import { nativeStopEvidence } from '../providers/process';
+import { stoppedOutcome } from '../providers/stop';
 import { executionBinding, type SessionEffects } from './effects';
 import { createManagedInvocation } from './managed-invocation';
+import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
+import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
 import { createSessionTelemetryService } from './telemetry';
+
+/** In-process options of a Turn start (agent step execution); never taken from a request. */
+export interface TurnStartOptions {
+  readonly ids?: { readonly turnId: string; readonly invocationId: string };
+  readonly agentAttempt?: { readonly attemptId: string };
+  /** The archetype's provider allowlist for this Turn (D20); applied only by a driver that supports it. */
+  readonly agentPermissions?: { readonly allow: readonly string[] };
+  /** In-process only (agent step execution): the Turn's request is SpecFlow's brief of this step. */
+  readonly origin?: RequestOrigin;
+  /**
+   * In-process only (agent step execution): the owner's messages the brief carries, recorded after
+   * it as the owner's own `request` entries, in order.
+   */
+  readonly ownerMessages?: readonly { readonly messageId: string; readonly text: string }[];
+  /**
+   * In-process only (agent step execution): the brief sections this Turn delivers and the registry
+   * state (`briefDeliveries().basis`) its request was composed against; recorded once the provider
+   * answered the Turn.
+   */
+  readonly briefDelivery?: {
+    readonly basis: string;
+    readonly sections: readonly { readonly section: string; readonly sha256: string | null }[];
+  };
+}
 
 interface ActiveInvocation {
   sessionId: string;
@@ -39,6 +73,14 @@ interface ActiveInvocation {
   operation?: ProviderOperation;
   done: Promise<void>;
   emit: (fact: DriverFact) => Promise<void>;
+  /** What to do once the agent read an owner message given with `deliver`, by its message id. */
+  readers: Map<string, () => Promise<void>>;
+}
+
+function inputClosed(): SessionError {
+  return new SessionError('TURN_CONFLICT', 'The Turn takes no more messages.', {
+    reason: 'turn-input-closed',
+  });
 }
 
 /** Where a Specification's Session was resolved to run: its workspace, root and checkout incarnation. */
@@ -74,6 +116,10 @@ export function createSessionCoordinator(
   workspaceOccupancy?: {
     beginTurn(workspaceId: string, sessionId: string): { end(): void } | undefined;
   },
+  /** Gives a write Turn of a Specification's Session its invocation capability (D11). */
+  invocationCapabilities?: InvocationCapabilities,
+  /** Where contained failures are reported (the Runtime's logger). */
+  log?: SessionLog,
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -81,8 +127,10 @@ export function createSessionCoordinator(
   const registry = new Map<string, SessionDriver>(
     driverList.map((driver) => [driver.describe().providerId, driver]),
   );
-  const telemetry = createSessionTelemetryService(store, (id) =>
-    available ? registry.get(id) : undefined,
+  const telemetry = createSessionTelemetryService(
+    store,
+    (id) => (available ? registry.get(id) : undefined),
+    () => (available ? [...registry.keys()] : []),
   );
   function driverFor(providerId: string) {
     const driver = available ? registry.get(providerId) : undefined;
@@ -284,8 +332,57 @@ export function createSessionCoordinator(
     }
   }
 
+  function readOnlyFallbackMode(
+    driver: SessionDriver,
+  ): { readonly mode: 'read-only'; readonly providerModeId?: string } | undefined {
+    const descriptor = driver.describe();
+    if (!descriptor.modes.includes('read-only')) {
+      return undefined;
+    }
+
+    if (!descriptor.providerModes?.length) {
+      return { mode: 'read-only' };
+    }
+
+    const readOnly = descriptor.providerModes.find(
+      (item) =>
+        item.mode === 'read-only' && item.readiness === 'ready' && item.authorized !== false,
+    );
+
+    return readOnly ? { mode: 'read-only', providerModeId: readOnly.modeId } : undefined;
+  }
+
   async function snapshot(sessionId: string, actor: string): Promise<SessionSnapshot> {
-    return (await call<SnapshotSource>({ op: 'snapshot', sessionId, actor })).snapshot;
+    const snap = (await call<SnapshotSource>({ op: 'snapshot', sessionId, actor })).snapshot;
+    if (!snap.session.archivedAt && effects?.hasActiveWriter) {
+      const driver = registry.get(snap.session.providerId);
+      if (driver) {
+        try {
+          const placement =
+            snap.session.providerId === 'mock'
+              ? { context: executionContext }
+              : await sessionExecutionContext(sessionId, driver);
+          if (
+            placement.context.kind === 'read-only' &&
+            (await effects.hasActiveWriter(placement.context.workspace, {
+              excludeSessionId: sessionId,
+            }))
+          ) {
+            return {
+              ...snap,
+              checkoutWriteLock: {
+                active: true,
+                readOnlyFallback: readOnlyFallbackMode(driver) !== undefined,
+              },
+            };
+          }
+        } catch {
+          // Advisory lock visibility only: never fail a snapshot read.
+        }
+      }
+    }
+
+    return snap;
   }
 
   function accepting() {
@@ -370,6 +467,32 @@ export function createSessionCoordinator(
     });
   }
 
+  /**
+   * {@link recover} of one Turn that just detached unknown in this Runtime; no proof keeps it
+   * unknown. Skipped once the Runtime is closing (startup recovery asks then): shutdown neither
+   * waits for it nor reports what closing interrupted.
+   */
+  async function settleDetached(sessionId: string, turnId: string) {
+    try {
+      const [candidate] = await call<EffectRecoveryCandidate[]>({
+        op: 'effect-candidates',
+        sessionId,
+        turnId,
+      });
+      if (candidate && !closed) {
+        await recover(candidate, 'runtime-recovery', candidate.invocationId);
+      }
+    } catch (error) {
+      // Missing proof remains unknown: Check outcome or startup recovery asks again.
+      if (!closed) {
+        log?.warn(
+          { ...failureDetails(error), sessionId, turnId },
+          'A Turn with an unknown outcome could not be settled when it ended.',
+        );
+      }
+    }
+  }
+
   return {
     store,
     telemetry,
@@ -410,8 +533,16 @@ export function createSessionCoordinator(
           afterSession = candidate.sessionId;
           try {
             await recover(candidate, 'runtime-recovery', candidate.invocationId);
-          } catch {
-            /* Missing proof remains unknown; continue past it without redispatch. */
+          } catch (error) {
+            // Missing proof remains unknown; continue past it without redispatch.
+            log?.warn(
+              {
+                ...failureDetails(error),
+                sessionId: candidate.sessionId,
+                turnId: candidate.turnId,
+              },
+              'A Turn with an unknown outcome could not be settled at startup.',
+            );
           }
         }
       }
@@ -449,7 +580,7 @@ export function createSessionCoordinator(
      * that Specification's separate worktree is listed unavailable
      * (`SPECIFICATION_WORKTREE_UNSUPPORTED`), as its create and Turn start would refuse it.
      */
-    async providers(specId?: string) {
+    async providers(specId?: string, options: { recheck?: boolean } = {}) {
       if (!available) {
         return [];
       }
@@ -460,9 +591,16 @@ export function createSessionCoordinator(
 
       return Promise.all(
         drivers.map(async (driver) => {
+          const withWorkspaceCapability = (descriptor: ProviderDescriptor): ProviderDescriptor => ({
+            ...descriptor,
+            capabilities: {
+              ...descriptor.capabilities,
+              sessionWorkspaces: !checkoutBound(driver),
+            },
+          });
           if (separate && checkoutBound(driver)) {
             return {
-              ...driver.describe(),
+              ...withWorkspaceCapability(driver.describe()),
               readiness: 'unavailable' as const,
               reasonCode: 'SPECIFICATION_WORKTREE_UNSUPPORTED' as const,
               reason:
@@ -472,13 +610,13 @@ export function createSessionCoordinator(
 
           try {
             if (driver.refresh) {
-              await bounded((signal) => driver.refresh!(signal));
+              await bounded((signal) => driver.refresh!(signal, options));
             }
 
-            return driver.describe();
+            return withWorkspaceCapability(driver.describe());
           } catch {
             return {
-              ...driver.describe(),
+              ...withWorkspaceCapability(driver.describe()),
               readiness: 'unavailable' as const,
               reason: 'Provider discovery could not be completed.',
             };
@@ -486,11 +624,33 @@ export function createSessionCoordinator(
         }),
       );
     },
+    /**
+     * Refuses a selection the provider cannot run now, with the provider's own reason, before
+     * anything else exists (agent step execution checks this before the Engine starts an attempt).
+     * `create` and `start` check the same again.
+     */
+    async validate(
+      selection: Invocation['selection'],
+      association?: { readonly specId: string },
+    ): Promise<void> {
+      accepting();
+      if (!available) {
+        throw new SessionError('PROVIDER_UNAVAILABLE', 'No Session provider is enabled.');
+      }
+
+      const driver = driverFor(selection.providerId);
+      await validate(driver, selection);
+      if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
+        throw worktreeProviderUnsupported();
+      }
+    },
     /** `association` is written verbatim; only a Turn start reads it (execution workspace). */
+    /** `options.sessionId` is in-process only (agent step execution): the Session's chosen id. */
     async create(
       actor: string,
       input: CreateSession,
       association?: AssociationWrite,
+      options: { readonly sessionId?: string } = {},
     ): Promise<{ sessionId: string }> {
       input = Object.freeze(structuredClone(input));
       association = association && Object.freeze(structuredClone(association));
@@ -517,9 +677,24 @@ export function createSessionCoordinator(
         throw worktreeProviderUnsupported();
       }
 
-      return call({ op: 'create', actor, input, ...(association ? { association } : {}) });
+      return call({
+        op: 'create',
+        actor,
+        input,
+        ...(association ? { association } : {}),
+        ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
+      });
     },
-    async start(actor: string, sessionId: string, input: StartTurn): Promise<{ turnId: string }> {
+    /**
+     * Starts a Turn. `options` are in-process only (agent step execution): the Turn and invocation ids chosen
+     * before the Turn exists and the agent attempt the Turn is bound to; such a Turn must write.
+     */
+    async start(
+      actor: string,
+      sessionId: string,
+      input: StartTurn,
+      options: TurnStartOptions = {},
+    ): Promise<{ turnId: string }> {
       input = Object.freeze(structuredClone(input));
       accepting();
       const cached = await call<{ turnId: string } | undefined>({
@@ -548,10 +723,15 @@ export function createSessionCoordinator(
         throw new SessionError('SESSION_ARCHIVED', 'Archived Sessions are read-only.');
       }
 
+      const inheritedProviderMode =
+        before.session.providerModeId &&
+        (input.mode === undefined || input.mode === before.session.mode)
+          ? before.session.providerModeId
+          : undefined;
       const selection = {
         providerId: before.session.providerId,
         mode: before.session.mode,
-        ...(before.session.providerModeId ? { providerModeId: before.session.providerModeId } : {}),
+        ...(inheritedProviderMode ? { providerModeId: inheritedProviderMode } : {}),
         ...(input.mode ? { mode: input.mode } : {}),
         ...(input.providerModeId ? { providerModeId: input.providerModeId } : {}),
         ...(before.session.modelId ? { modelId: before.session.modelId } : {}),
@@ -561,24 +741,60 @@ export function createSessionCoordinator(
       };
       const driver = driverFor(selection.providerId);
       await validate(driver, selection);
-      const writing = selection.mode === 'workspace-write';
+      let effectiveSelection: Invocation['selection'] = selection;
+      let writing = effectiveSelection.mode === 'workspace-write';
+      if (options.agentAttempt && !writing) {
+        throw new SessionError('SESSION_INPUT_INVALID', 'An agent attempt Turn writes.');
+      }
+
       const placement =
         selection.providerId === 'mock'
           ? { context: executionContext }
           : await sessionExecutionContext(sessionId, driver);
       const context = placement.context;
+      if (
+        writing &&
+        !options.agentAttempt &&
+        context.kind === 'read-only' &&
+        effects?.hasActiveWriter
+      ) {
+        const locked = await effects
+          .hasActiveWriter(context.workspace, { excludeSessionId: sessionId })
+          .catch(() => false);
+        if (locked) {
+          const fallback = readOnlyFallbackMode(driver);
+          if (!fallback) {
+            throw new SessionError(
+              'TURN_CONFLICT',
+              'Another writer holds this checkout, and this provider does not support read-only mode.',
+              { reason: 'checkout-write-locked-no-readonly' },
+            );
+          }
+
+          effectiveSelection = {
+            providerId: selection.providerId,
+            mode: fallback.mode,
+            ...(fallback.providerModeId ? { providerModeId: fallback.providerModeId } : {}),
+            ...(selection.modelId ? { modelId: selection.modelId } : {}),
+            ...(selection.effort ? { effort: selection.effort } : {}),
+          };
+          await validate(driver, effectiveSelection);
+          writing = false;
+        }
+      }
+
       // Held until the Turn's execution ends; released at once when it never starts.
       const turnHold = await beginTurnIn(placement.resolved, sessionId);
       let handedOver = false;
       try {
-        const native = selection.providerId !== 'mock' && context.kind === 'read-only';
+        const native = effectiveSelection.providerId !== 'mock' && context.kind === 'read-only';
         const nativeScope = driver.contextScope?.();
         const binding =
           writing && context.kind === 'read-only'
             ? executionBinding(
                 sessionId,
                 input.requestId,
-                selection,
+                effectiveSelection,
                 nativeScope ?? '',
                 context.workspaceIdentity!,
               )
@@ -588,6 +804,10 @@ export function createSessionCoordinator(
           actor,
           sessionId,
           input,
+          effectiveMode: effectiveSelection.mode,
+          ...(effectiveSelection.providerModeId
+            ? { effectiveProviderModeId: effectiveSelection.providerModeId }
+            : {}),
           ...(native
             ? {
                 nativeWorkspace: context.workspace,
@@ -597,6 +817,19 @@ export function createSessionCoordinator(
               }
             : {}),
           ...(binding ? { effectBinding: binding } : {}),
+          ...(options.ids ? { ids: options.ids } : {}),
+          ...(options.origin ? { origin: options.origin } : {}),
+          ...(options.ownerMessages?.length
+            ? { ownerMessages: options.ownerMessages.map((message) => ({ ...message })) }
+            : {}),
+          ...(options.briefDelivery
+            ? {
+                briefDelivery: {
+                  basis: options.briefDelivery.basis,
+                  sections: options.briefDelivery.sections.map((entry) => ({ ...entry })),
+                },
+              }
+            : {}),
         });
         if (!admitted.fresh) {
           return { turnId: admitted.turnId };
@@ -607,10 +840,13 @@ export function createSessionCoordinator(
         }
 
         const controller = new AbortController();
+        const readers = new Map<string, () => Promise<void>>();
         let seq = 0,
           tail = Promise.resolve();
         let uncertain = false;
-        const emit = async (fact: DriverFact) => {
+        const emit = async (reported: DriverFact) => {
+          // Whatever the provider reports, nothing shaped like an agent capability is stored.
+          const fact = redactFact(reported, redactAgentCapabilityShapes);
           validateDriverFact(fact);
           if (fact.kind === 'text' && utf8Bytes(fact.text) > SessionLimits.chunkBytes) {
             throw new SessionError(
@@ -643,6 +879,14 @@ export function createSessionCoordinator(
             }
 
             seq = next;
+            if (fact.kind === 'owner-message') {
+              // Delivered: the conversation's entry (its id is the message's) is the durable proof,
+              // committed first; the sender's record follows, and a restart in between is reconciled
+              // from that entry, so a delivered message is never sent again.
+              const reader = readers.get(fact.key);
+              readers.delete(fact.key);
+              await reader?.().catch(() => undefined);
+            }
           });
           tail = operation.catch(() => undefined);
           await operation;
@@ -653,6 +897,7 @@ export function createSessionCoordinator(
           invocationId: admitted.invocationId,
           controller,
           emit,
+          readers,
           done: Promise.resolve(),
         };
         active.set(admitted.turnId, live);
@@ -664,8 +909,9 @@ export function createSessionCoordinator(
               turnId: admitted.turnId,
               invocationId: admitted.invocationId,
               request: input,
-              selection,
-              executionContext: selection.providerId === 'mock' ? { kind: 'no-effects' } : context,
+              selection: effectiveSelection,
+              executionContext:
+                effectiveSelection.providerId === 'mock' ? { kind: 'no-effects' } : context,
               ...(admitted.providerContext
                 ? {
                     providerContext: admitted.providerContext,
@@ -695,9 +941,13 @@ export function createSessionCoordinator(
                 binding: binding!,
                 driver,
                 effects: effects!,
+                ...(invocationCapabilities ? { capabilities: invocationCapabilities } : {}),
+                ...(options.agentAttempt ? { agentAttempt: options.agentAttempt } : {}),
+                ...(options.agentPermissions ? { permissions: options.agentPermissions } : {}),
                 signal: controller.signal,
                 stop: () => controller.abort('persistence-loss'),
                 persist: emit,
+                ...(log ? { log } : {}),
                 finalize: async (result, source, recovered = false) => {
                   await call({
                     op: 'reconcile-effect',
@@ -768,20 +1018,20 @@ export function createSessionCoordinator(
 
             await emit({
               kind: 'outcome',
-              outcome: controller.signal.aborted
-                ? controller.signal.reason === 'shutdown'
-                  ? 'interrupted'
-                  : 'cancelled'
-                : 'failed',
               ...(controller.signal.aborted
-                ? {}
+                ? stoppedOutcome(controller.signal.reason)
                 : {
+                    outcome: 'failed' as const,
                     error: {
                       code: 'PROVIDER_FAILED',
                       message:
                         error instanceof SessionError
                           ? error.message
                           : 'Provider operation failed.',
+                      // A stable reason the client can word itself (e.g. the policy check).
+                      ...(error instanceof SessionError && error.details?.reason
+                        ? { reason: error.details.reason }
+                        : {}),
                     },
                   }),
             });
@@ -789,6 +1039,13 @@ export function createSessionCoordinator(
             turnHold?.end();
             if (active.get(admitted.turnId) === live) {
               active.delete(admitted.turnId);
+            }
+
+            // A write Turn left unknown is settled at once when the evidence Check outcome uses
+            // already proves it (ADR 0027), e.g. a claim admission that failed before any provider
+            // process existed; otherwise it stays unknown, as startup recovery would leave it.
+            if (writing && uncertain && !closed) {
+              await settleDetached(sessionId, admitted.turnId);
             }
           }
         })();
@@ -801,6 +1058,113 @@ export function createSessionCoordinator(
           turnHold?.end();
         }
       }
+    },
+    /** Whether the provider's running Turns take an owner message (`SessionDriver.supportsTurnInput`). */
+    acceptsTurnInput(providerId: string): boolean {
+      return available && registry.get(providerId)?.supportsTurnInput === true;
+    },
+    /**
+     * In-process only (agent step execution): writes an owner message into the running Turn
+     * `turnId`, which the agent reads at its next step; `onRead` runs once it did, before the
+     * conversation records the message as the owner's. Refused (`TURN_CONFLICT`, reason
+     * `turn-input-closed`) when the Turn is not running in this process or takes no more input.
+     */
+    async deliver(
+      sessionId: string,
+      turnId: string,
+      message: { readonly messageId: string; readonly text: string },
+      onRead: () => Promise<void>,
+    ): Promise<void> {
+      accepting();
+      const live = active.get(turnId);
+      if (
+        live?.sessionId !== sessionId ||
+        !live.operation?.input ||
+        live.controller.signal.aborted
+      ) {
+        throw inputClosed();
+      }
+
+      live.readers.set(message.messageId, onRead);
+      try {
+        await live.operation.input(message);
+      } catch {
+        live.readers.delete(message.messageId);
+
+        throw inputClosed();
+      }
+    },
+    /**
+     * In-process only: resolves once the Turn `turnId` running in this process ended (its settlement
+     * recorded), with whether it was stopped (cancelled, or the Runtime shut down). `undefined`: it
+     * is not running in this process.
+     */
+    turnEnded(turnId: string): Promise<{ readonly stopped: boolean }> | undefined {
+      const live = active.get(turnId);
+
+      return live?.done.then(
+        () => ({ stopped: live.controller.signal.aborted }),
+        () => ({ stopped: live.controller.signal.aborted }),
+      );
+    },
+    /** Whether the Session's conversation has the entry `entryId` (an owner message's delivery). */
+    hasEntry: (sessionId: string, entryId: string) =>
+      call<boolean>({ op: 'has-entry', sessionId, entryId }),
+    /** The Session's home Specification (`undefined`: a standalone Session). */
+    async homeSpecOf(sessionId: string): Promise<string | undefined> {
+      return (await call<{ specId?: string }>({ op: 'identity', sessionId })).specId;
+    },
+    /**
+     * Whether this Runtime runs the invocation now. An execution claim of an invocation it does not
+     * run (a crash left it `admitted` or `dispatched`) waits for its Session's recovery.
+     */
+    runsInvocation: (invocationId: string) =>
+      [...active.values()].some((live) => live.invocationId === invocationId),
+    /** Whether a Session with this id exists. */
+    hasSession: (sessionId: string) => call<boolean>({ op: 'has-session', sessionId }),
+    /**
+     * One store read for an agent attempt's Turn: whether its Session exists and, once the Turn
+     * ended, how the Session recorded it (outcome, error, and `stopRequested` when a stop request
+     * asked for it). No `ending` while it has not ended, its outcome is unknown, or it is not there.
+     */
+    turnEnding: (sessionId: string, turnId: string) =>
+      call<{
+        readonly session: boolean;
+        readonly ending?: {
+          readonly outcome: TurnOutcome;
+          readonly error?: TurnError;
+          readonly stopRequested?: true;
+        };
+      }>({ op: 'turn-ending', sessionId, turnId }),
+    /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
+    hasTurn: (sessionId: string, turnId: string) =>
+      call<boolean>({ op: 'has-turn', sessionId, turnId }),
+    /**
+     * The questions of the Turn `turnId` the owner answered whose answers never reached the agent
+     * (the Turn ended before the native batch was answered), in the order asked.
+     */
+    /**
+     * The brief sections SpecFlow delivered into the native conversation the Session's next Turn
+     * resumes (none when it starts a new one), with the registry state they were read at.
+     */
+    briefDeliveries: (sessionId: string) =>
+      call<BriefDeliveries>({ op: 'brief-deliveries', sessionId }),
+    undeliveredAnswers: (sessionId: string, turnId: string) =>
+      call<NonNullable<WorkSummary['question']>[]>({
+        op: 'undelivered-answers',
+        sessionId,
+        turnId,
+      }),
+    /** In-process workflow orchestration only: adds Tasks of its home Specification to a Session. */
+    async associateTasks(sessionId: string, specId: string, taskIds: readonly string[]) {
+      accepting();
+      await call({
+        op: 'associate-tasks',
+        sessionId,
+        specId,
+        taskIds: [...taskIds],
+        origin: 'workflow',
+      });
     },
     async cancel(actor: string, sessionId: string, turnId: string, requestId: string) {
       accepting();
@@ -890,6 +1254,12 @@ export function createSessionCoordinator(
       }
 
       closed = true;
+      // A provider's background discovery (its probe runs in the workspace) ends with the Runtime.
+      const driversClosing = Promise.all(
+        driverList.map((driver) =>
+          driver.close ? driver.close().catch(() => undefined) : Promise.resolve(),
+        ),
+      );
       const telemetryClosing = telemetry.close();
       void telemetryClosing.catch(() => undefined);
       for (const live of active.values()) {
@@ -900,7 +1270,7 @@ export function createSessionCoordinator(
       try {
         await telemetryClosing;
         await Promise.race([
-          Promise.all([...active.values()].map((live) => live.done)),
+          Promise.all([...active.values()].map((live) => live.done)).then(() => driversClosing),
           delay(5000, undefined, { signal: timeout.signal }).then(() => {
             throw new SessionError(
               'SESSION_RECOVERY_REQUIRED',

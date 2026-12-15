@@ -47,7 +47,10 @@ export interface TaskManifest {
   readonly origin: TaskOrigin;
   /** The registry; the `task` document (`task.md`) is required and cannot be removed. */
   readonly documents: readonly TaskDocumentEntry[];
-  /** Absent: the default context. An explicit list replaces it. */
+  /**
+   * Absent: the default context. An explicit list replaces it; it is read with the whole `task.md`
+   * first and required (`withTaskDocumentFirst`), whatever it holds.
+   */
   readonly context?: readonly TaskContextEntry[];
 }
 

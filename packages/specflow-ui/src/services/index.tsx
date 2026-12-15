@@ -57,7 +57,17 @@ import {
   type DocumentsApi,
 } from '../features/documents/api';
 import { createDemoDocumentsApi } from '../features/documents/api.demo';
+import {
+  checkoutGitReadOperation,
+  createRuntimeCheckoutGitApi,
+  type CheckoutGitApi,
+} from '../features/git/read-model';
 import { createProjectDocumentsApi } from '../features/documents/api.project';
+import {
+  agentNotesReadOperation,
+  createRuntimeAgentNotesApi,
+  type AgentNotesApi,
+} from '../features/notes/read-model';
 
 export interface SpecFlowAppServices {
   readonly managedSessionsApi: ManagedSessionsApi;
@@ -92,6 +102,10 @@ export interface SpecFlowAppServices {
   readonly projectCreationApi: ProjectCreationApi;
   /** Lists of long-running operations and their live progress (generic, best effort). */
   readonly operationsApi: OperationsApi;
+  /** The Git state of a Specification's checkout and the owner's commit of chosen files. */
+  readonly checkoutGitApi: CheckoutGitApi;
+  /** The agent notes of a Specification (read only, ADR 0031). */
+  readonly agentNotesApi: AgentNotesApi;
 }
 
 export interface SpecFlowServicesOptions {
@@ -116,6 +130,8 @@ export interface SpecFlowServicesOptions {
   readonly demoCreationApi?: DemoCreationApi;
   readonly projectCreationApi?: ProjectCreationApi;
   readonly operationsApi?: OperationsApi;
+  readonly checkoutGitApi?: CheckoutGitApi;
+  readonly agentNotesApi?: AgentNotesApi;
 }
 
 export function createSpecFlowAppServices(
@@ -188,6 +204,16 @@ export function createSpecFlowAppServices(
         createApiTransport(runtimeHttp, { operation: 'specs.create', codes: createSpecErrorCodes }),
       ),
     operationsApi: options.operationsApi ?? createRuntimeOperationsApi(runtimeHttp),
+    checkoutGitApi:
+      options.checkoutGitApi ??
+      createRuntimeCheckoutGitApi(
+        createApiTransport(runtimeHttp, { operation: checkoutGitReadOperation }),
+      ),
+    agentNotesApi:
+      options.agentNotesApi ??
+      createRuntimeAgentNotesApi(
+        createApiTransport(runtimeHttp, { operation: agentNotesReadOperation }),
+      ),
   };
 }
 

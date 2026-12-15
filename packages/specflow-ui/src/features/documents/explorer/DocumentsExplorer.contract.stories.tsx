@@ -291,6 +291,37 @@ async function openMenu(
   return within(await within(document.body).findByRole('menu'));
 }
 
+export const CreateAtEditedDestination: Story = {
+  args: { onAdd: fn(() => Promise.resolve()) },
+  play: async ({ canvas, userEvent, args }) => {
+    // Both destination ancestors are collapsed before opening Create in another folder.
+    await userEvent.click(canvas.getByRole('button', { name: /^decyzje$/ }));
+    await userEvent.click(canvas.getByRole('button', { name: /^architektura$/ }));
+    const menu = await openMenu(canvas, userEvent, 'notatki');
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Nowy dokument' }));
+    const dialog = within(
+      await within(document.body).findByRole('dialog', { name: 'Nowy dokument' }),
+    );
+    const path = dialog.getByRole('textbox', { name: 'Ścieżka' });
+    await userEvent.clear(path);
+    await userEvent.type(path, 'architektura/decyzje/notes');
+    await userEvent.click(dialog.getByRole('button', { name: 'Utwórz' }));
+    await waitFor(() =>
+      expect(args.onAdd).toHaveBeenCalledWith([
+        { path: 'architektura/decyzje/notes.md', content: '' },
+      ]),
+    );
+    await expect(canvas.getByRole('button', { name: /^architektura$/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(canvas.getByRole('button', { name: /^decyzje$/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  },
+};
+
 export const MenusPerNodeType: Story = {
   play: async ({ canvas, userEvent }) => {
     // Folder: creation + file operations, nothing hidden.

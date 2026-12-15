@@ -12,6 +12,7 @@ import type {
   ToolActionSummary,
   RefreshTelemetryReceipt,
   WorkDigest,
+  TurnError,
 } from '@nevo/specflow-contracts/sessions';
 import type { StoredSession, StoredTurn, StoreCommand, WorkerRequest } from './protocol';
 import { terminalizeTurn } from '../lifecycle/reducer';
@@ -35,8 +36,24 @@ import { createSessionTelemetry } from './telemetry';
 import { createSessionManagement } from './session-management';
 import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionCatalogue } from './catalogue';
+import { RUNTIME_STOPPED } from '@nevo/specflow-contracts/sessions';
+import { answeredQuestion } from './answered-question';
+import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './brief-deliveries';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const TELEMETRY_PUBLICATION_RETRY_MS = 1000;
+/**
+ * The change kinds that are meaningful Session activity and move `activity_at`: a Turn (start,
+ * settle, failure, cancel, restart recovery), a conversation entry, an interaction and a tool work
+ * item. Not `session` (rename, archive, unarchive) and not `telemetry`.
+ */
+const ACTIVITY_KINDS: ReadonlySet<SessionChange['kind']> = new Set([
+  'turn',
+  'conversation',
+  'interaction',
+  'work',
+]);
 
 /** Separate Worker entry: imported surface checks must not acquire a database. */
 export async function runSessionWorker(): Promise<void> {
@@ -198,7 +215,11 @@ export async function runSessionWorker(): Promise<void> {
     transactionChanges.add(s.snapshot.session.sessionId);
     s.snapshot.eventSeq++;
     s.snapshot.revision++;
-    s.snapshot.session.updatedAt = now();
+    // Telemetry is a measurement, not Session activity: it never moves `updatedAt` (list order).
+    if (kind !== 'telemetry') {
+      s.snapshot.session.updatedAt = now();
+    }
+
     const event = {
       sessionId: s.snapshot.session.sessionId,
       eventSeq: s.snapshot.eventSeq,
@@ -214,6 +235,22 @@ export async function runSessionWorker(): Promise<void> {
     run('DELETE FROM events WHERE session=? AND seq<=?', event.sessionId, event.eventSeq - 10000);
     run('DELETE FROM events WHERE session=? AND at<?', event.sessionId, Date.now() - 86400000);
     saveSession(s);
+    if (ACTIVITY_KINDS.has(kind)) {
+      touchActivity(event.sessionId);
+    }
+  }
+
+  /**
+   * Moves the Session's last meaningful activity (the `activity` list order) and its association
+   * copy, in the caller's transaction. It never decreases: a clock step back cannot move a Session
+   * down the list.
+   */
+  function touchActivity(sessionId: string): void {
+    run('UPDATE sessions SET activity_at=MAX(activity_at,?) WHERE id=?', now(), sessionId);
+    run(
+      'UPDATE session_associations SET activity_at=(SELECT activity_at FROM sessions WHERE id=?1) WHERE session=?1',
+      sessionId,
+    );
   }
 
   const content = createContentStorage({ get, all, run });
@@ -227,12 +264,23 @@ export async function runSessionWorker(): Promise<void> {
     existing?: string,
     digest?: WorkDigest,
     error?: ConversationEntry['error'],
+    notice?: ConversationEntry['notice'],
+    origin?: ConversationEntry['origin'],
+    /** An owner message to an open agent attempt: its entry is the message's id. */
+    delivered?: { readonly messageId: string },
   ): ConversationEntry {
+    if (delivered && get('SELECT id FROM entries WHERE id=?', delivered.messageId)) {
+      // Recorded already (a provider that echoes a message twice): kept once, where it was first.
+      return decode<ConversationEntry>(
+        get('SELECT data FROM entries WHERE id=?', delivered.messageId),
+      );
+    }
+
     const old = existing
       ? decode<ConversationEntry>(get('SELECT data FROM entries WHERE id=?', existing))
       : undefined;
     const item: ConversationEntry = {
-      id: old?.id ?? randomUUID(),
+      id: old?.id ?? delivered?.messageId ?? randomUUID(),
       ordinal: old?.ordinal ?? ++s.ordinal,
       revision: (old?.revision ?? 0) + 1,
       turnId: tid,
@@ -242,6 +290,9 @@ export async function runSessionWorker(): Promise<void> {
       ...(workId ? { workId } : {}),
       ...(digest ? { digest } : {}),
       ...(error ? { error } : {}),
+      ...(notice ? { notice } : {}),
+      ...((origin ?? old?.origin) ? { origin: origin ?? old!.origin! } : {}),
+      ...(delivered ? { delivery: 'delivered' as const } : {}),
     };
     run(
       'INSERT OR REPLACE INTO entries VALUES(?,?,?,?,?)',
@@ -348,7 +399,7 @@ export async function runSessionWorker(): Promise<void> {
     s: StoredSession,
     t: StoredTurn,
     outcome: 'completed' | 'failed' | 'cancelled' | 'interrupted',
-    error?: { code: string; message: string },
+    error?: TurnError,
   ): void {
     if (t.summary.state === 'terminal') {
       return;
@@ -405,6 +456,8 @@ export async function runSessionWorker(): Promise<void> {
       }
     }
 
+    // A dispatched request the model never answered may still be in the native transcript.
+    settleBriefDelivery({ get, run }, s.snapshot.session.sessionId, t, completedAt);
     saveTurn(s.snapshot.session.sessionId, t);
     refreshAttention(s, t);
     telemetry.terminal(s, t);
@@ -477,6 +530,7 @@ export async function runSessionWorker(): Promise<void> {
 
   const { applyFact } = createProviderFacts({
     get,
+    all,
     run,
     now,
     session,
@@ -527,7 +581,7 @@ export async function runSessionWorker(): Promise<void> {
       const undispatched = context && Number(context.dispatched) === 0;
       if (s.snapshot.session.providerId === 'mock' || (undispatched && !t.effectBinding)) {
         settle(s, t, 'interrupted', {
-          code: 'INTERRUPTED',
+          code: RUNTIME_STOPPED,
           message: undispatched
             ? 'Runtime stopped before native dispatch.'
             : 'Interrupted by Runtime restart.',
@@ -537,6 +591,9 @@ export async function runSessionWorker(): Promise<void> {
           "UPDATE interactions SET state='expired' WHERE turn=? AND state IN ('pending','admitted')",
           t.summary.turnId,
         );
+        // A Turn already unknown before this restart was settled then; settling it again would
+        // only publish an unchanged telemetry revision on every restart.
+        const settledBefore = t.summary.state === 'unknown';
         t.summary.state = 'unknown';
         t.summary.error = {
           code: 'OPERATION_UNKNOWN',
@@ -550,6 +607,11 @@ export async function runSessionWorker(): Promise<void> {
         };
         refreshAttention(s, t);
         saveTurn(String(row.session), t);
+        // Nothing more is awaited from the dead owner: what it never reported is missing.
+        if (!settledBefore) {
+          telemetry.terminal(s, t);
+        }
+
         emit(s, 'turn', { turn: t.summary, projection: projection(s) });
       }
     }
@@ -576,6 +638,26 @@ export async function runSessionWorker(): Promise<void> {
       return transaction(() => telemetry.migrate());
     }
 
+    if (c.op === 'provider-limits-plan') {
+      return telemetry.limitsRefreshPlan(c.providerId, c.account, c.watched);
+    }
+
+    if (c.op === 'provider-limits-read') {
+      return c.accounts.map(({ providerId, account }) =>
+        account === undefined ? undefined : telemetry.accountLimits(providerId, account),
+      );
+    }
+
+    if (c.op === 'provider-limits-observe') {
+      return transaction(() =>
+        telemetry.accountObservations(c.providerId, c.account, c.measurements, c.observedAt),
+      );
+    }
+
+    if (c.op === 'provider-limits-failed') {
+      return transaction(() => telemetry.accountRefreshFailed(c.providerId, c.account));
+    }
+
     if (c.op === 'telemetry-expiry-deadline') {
       return telemetry.expiryDeadline(session(c.sessionId));
     }
@@ -594,26 +676,6 @@ export async function runSessionWorker(): Promise<void> {
           c.expectedGeneration,
         ),
       );
-    }
-
-    if (c.op === 'telemetry-observations') {
-      return transaction(() => {
-        const scope = get(
-          'SELECT scope FROM provider_contexts WHERE session=?',
-          c.sessionId,
-        )?.scope;
-        if (scope && c.expectedScope !== scope) {
-          fail('PROVIDER_UNAVAILABLE', 'Provider account binding changed.');
-        }
-
-        return telemetry.observations(
-          session(c.sessionId),
-          c.measurements,
-          c.expectedScope,
-          c.observedAt,
-          c.expectedGeneration,
-        );
-      });
     }
 
     if (c.op === 'telemetry-retire-observations') {
@@ -765,19 +827,27 @@ export async function runSessionWorker(): Promise<void> {
         );
       }
 
+      const order = c.order ?? 'created';
+
       return catalogue.list(
         c.filter,
-        c.cursor !== undefined ? cursors.listBoundary(c.cursor, c.filter) : c.after,
+        order,
+        c.cursor !== undefined ? cursors.listBoundary(c.cursor, c.filter, order) : c.after,
         c.scanBudget,
       );
     }
 
     if (c.op === 'list-cursor') {
-      if (!Number.isSafeInteger(c.after) || c.after < 1) {
+      const order = c.order ?? 'created';
+      if (
+        !Number.isSafeInteger(c.after.createdSeq) ||
+        c.after.createdSeq < 1 ||
+        (order === 'activity' && (typeof c.after.activityAt !== 'string' || !c.after.activityAt))
+      ) {
         fail('SESSION_INPUT_INVALID', 'Invalid Session list cursor position.');
       }
 
-      return cursors.listCursor(c.filter, c.after);
+      return cursors.listCursor(c.filter, order, c.after);
     }
 
     if (c.op === 'summaries') {
@@ -788,6 +858,57 @@ export async function runSessionWorker(): Promise<void> {
       session(c.sessionId);
 
       return associations.read(c.sessionId);
+    }
+
+    if (c.op === 'has-session') {
+      return !!get('SELECT id FROM sessions WHERE id=?', c.sessionId);
+    }
+
+    if (c.op === 'has-entry') {
+      return !!get('SELECT id FROM entries WHERE id=? AND session=?', c.entryId, c.sessionId);
+    }
+
+    if (c.op === 'has-turn') {
+      return !!get('SELECT id FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
+    }
+
+    if (c.op === 'turn-ending') {
+      if (!get('SELECT id FROM sessions WHERE id=?', c.sessionId)) {
+        return { session: false };
+      }
+
+      const row = get('SELECT data FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
+      const stored = row ? decode<StoredTurn>(row) : undefined;
+      const summary = stored?.summary;
+
+      return summary?.state === 'terminal'
+        ? {
+            session: true,
+            ending: {
+              outcome: summary.outcome,
+              ...(summary.error ? { error: summary.error } : {}),
+              ...(stored!.cancelRequested ? { stopRequested: true } : {}),
+            },
+          }
+        : { session: true };
+    }
+
+    if (c.op === 'brief-deliveries') {
+      session(c.sessionId);
+
+      return readBriefDeliveries({ get, all }, c.sessionId);
+    }
+
+    if (c.op === 'undelivered-answers') {
+      // An answer is recorded on its question's Work when accepted; the Work completes only once
+      // the provider took it (`response-delivered`).
+      return all(
+        'SELECT data FROM work WHERE session=? AND turn=? ORDER BY ordinal',
+        c.sessionId,
+        c.turnId,
+      )
+        .map((row) => decode<WorkSummary>(row))
+        .flatMap((work) => (work.question && work.state !== 'completed' ? [work.question] : []));
     }
 
     if (c.op === 'associate-tasks') {
@@ -813,7 +934,16 @@ export async function runSessionWorker(): Promise<void> {
           return cached;
         }
 
-        const id = randomUUID(),
+        if (c.sessionId !== undefined && !UUID_PATTERN.test(c.sessionId)) {
+          fail('SESSION_INPUT_INVALID', 'A preassigned Session id must be a UUID.');
+        }
+
+        // The trusted host's chosen id names one Session: created once, whoever repeats the create.
+        if (c.sessionId !== undefined && get('SELECT id FROM sessions WHERE id=?', c.sessionId)) {
+          return { sessionId: c.sessionId };
+        }
+
+        const id = c.sessionId ?? randomUUID(),
           date = now();
         const createdSeq =
           Number(get('SELECT value FROM meta WHERE key=?', CREATED_SEQ_KEY)?.value ?? 0) + 1;
@@ -849,7 +979,7 @@ export async function runSessionWorker(): Promise<void> {
           },
         };
         run(
-          'INSERT INTO sessions(id,project,seq,ordinal,data,native,created_seq,archived_at,readiness,updated_at) VALUES(?,?,?,?,?,NULL,?,NULL,?,?)',
+          'INSERT INTO sessions(id,project,seq,ordinal,data,native,created_seq,archived_at,readiness,updated_at,provider,activity_at) VALUES(?,?,?,?,?,NULL,?,NULL,?,?,?,?)',
           id,
           options.projectId,
           0,
@@ -858,9 +988,11 @@ export async function runSessionWorker(): Promise<void> {
           createdSeq,
           s.snapshot.session.readiness,
           date,
+          s.snapshot.session.providerId,
+          date,
         );
         if (c.association) {
-          associations.write(id, createdSeq, c.actor, c.association, Date.now());
+          associations.write(id, createdSeq, date, c.actor, c.association, Date.now());
         }
 
         telemetry.create(s);
@@ -888,7 +1020,12 @@ export async function runSessionWorker(): Promise<void> {
           });
         }
 
-        const writing = (c.input.mode ?? s.snapshot.session.mode) === 'workspace-write';
+        const turnMode = c.effectiveMode ?? c.input.mode ?? s.snapshot.session.mode;
+        const turnProviderModeId =
+          c.effectiveMode !== undefined
+            ? c.effectiveProviderModeId
+            : (c.input.providerModeId ?? s.snapshot.session.providerModeId);
+        const writing = turnMode === 'workspace-write';
         if (
           writing &&
           (!c.nativeWorkspace ||
@@ -906,8 +1043,17 @@ export async function runSessionWorker(): Promise<void> {
           fail('SESSION_INPUT_INVALID', 'Read-only execution cannot carry a write claim binding.');
         }
 
-        const tid = randomUUID(),
-          invocationId = randomUUID(),
+        if (
+          c.ids !== undefined &&
+          (!UUID_PATTERN.test(c.ids.turnId) ||
+            !UUID_PATTERN.test(c.ids.invocationId) ||
+            get('SELECT id FROM turns WHERE id=?', c.ids.turnId))
+        ) {
+          fail('SESSION_INPUT_INVALID', 'Preassigned Turn ids must be new UUIDs.');
+        }
+
+        const tid = c.ids?.turnId ?? randomUUID(),
+          invocationId = c.ids?.invocationId ?? randomUUID(),
           date = now();
         let providerContext:
           { nativeSessionId: string; resume: boolean; scope: string } | undefined;
@@ -962,10 +1108,11 @@ export async function runSessionWorker(): Promise<void> {
             );
           }
 
-          if (previous?.dispatched && !previous.confirmed) {
-            fail('SESSION_RECOVERY_REQUIRED', 'An unconfirmed dispatch cannot be retried.');
-          }
-
+          // A dispatch Claude never confirmed (it stopped before naming its context) belongs to a
+          // Turn that has settled: no nonterminal Turn is left (checked above), so no process of it
+          // runs on. Nothing of that native context was confirmed, so there is nothing to resume:
+          // the next Turn starts a new native context under a new reservation (the old one may
+          // exist natively and is never reused). A dispatch still unsettled stays TURN_CONFLICT.
           const reservation = previous?.confirmed ? String(previous.native) : randomUUID();
           let nativeSessionId = reservation;
           if (previous?.confirmed) {
@@ -994,7 +1141,22 @@ export async function runSessionWorker(): Promise<void> {
           );
         }
 
+        if (c.briefDelivery) {
+          // Checked after the native context is admitted: composed against what this Turn resumes.
+          admitBriefDelivery({ get, all }, c.sessionId, c.briefDelivery);
+        }
+
         const t: StoredTurn = {
+          ...(c.briefDelivery
+            ? {
+                briefDelivery: {
+                  sections: c.briefDelivery.sections.map(({ section, sha256 }) => ({
+                    section,
+                    sha256,
+                  })),
+                },
+              }
+            : {}),
           ...(c.nativeContextMode ? { nativeContextMode: c.nativeContextMode } : {}),
           invocationId,
           ...(c.effectBinding ? { effectBinding: c.effectBinding } : {}),
@@ -1002,12 +1164,8 @@ export async function runSessionWorker(): Promise<void> {
           work: emptyWorkAggregate(),
           summary: {
             turnId: tid,
-            mode: c.input.mode ?? s.snapshot.session.mode,
-            ...((c.input.providerModeId ?? s.snapshot.session.providerModeId)
-              ? {
-                  providerModeId: c.input.providerModeId ?? s.snapshot.session.providerModeId,
-                }
-              : {}),
+            mode: turnMode,
+            ...(turnProviderModeId ? { providerModeId: turnProviderModeId } : {}),
             revision: 1,
             state: 'active',
             createdAt: date,
@@ -1018,7 +1176,34 @@ export async function runSessionWorker(): Promise<void> {
         run('INSERT INTO turns VALUES(?,?,?,?)', tid, c.sessionId, 'active', JSON.stringify(t));
         telemetry.start(s, t);
         refreshAttention(s, t);
-        entry(s, tid, 'request', t.summary.userMessage);
+        entry(
+          s,
+          tid,
+          'request',
+          t.summary.userMessage,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          c.origin,
+        );
+        for (const message of c.ownerMessages ?? []) {
+          entry(
+            s,
+            tid,
+            'request',
+            preview(body(c.sessionId, message.text)),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { messageId: message.messageId },
+          );
+        }
+
         emit(s, 'turn', { turn: t.summary, projection: projection(s) });
         const result = {
           turnId: tid,
@@ -1178,6 +1363,12 @@ export async function runSessionWorker(): Promise<void> {
         }
 
         w.state = 'waiting';
+        if (c.input.kind === 'permission') {
+          w.decision = c.input.decision === 'allow' ? 'allowed' : 'denied';
+        } else if (i.kind === 'question') {
+          w.question = answeredQuestion(i, c.input.answer);
+        }
+
         w.revision++;
         w.updatedAt = now();
         run('UPDATE work SET data=? WHERE id=?', JSON.stringify(w), w.workId);

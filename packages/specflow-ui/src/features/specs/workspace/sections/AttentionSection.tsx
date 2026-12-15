@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Button, Icon, InformationList, useContainerMinWidth, type IconName } from '@nevo/ui';
+import { Button, Icon, InformationList, useContainerMinWidth, type IconGlyph } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { translateMessage } from '../../../../i18n/message';
 import { OperationalRow, type CompactFactItem } from '../../../../shared/operational-list';
@@ -8,6 +8,7 @@ import type {
   SpecificationAttentionAction,
   SpecificationAttentionEntry,
 } from '../../extensions/specificationAttentionItems';
+import { usePendingActions } from '../../../../shared/state/pendingActions';
 
 /** Items shown before **Show N more** (UX contract: at most five). */
 const SHOWN = 5;
@@ -32,7 +33,7 @@ function Reason({
 }: {
   text: string;
   tone: keyof typeof toneClass;
-  icon?: IconName;
+  icon?: IconGlyph;
 }) {
   return (
     <span className={toneClass[tone]}>
@@ -56,23 +57,31 @@ export function AttentionSection({ items }: AttentionSectionProps) {
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const { matches: beside, setElement } = useContainerMinWidth(ACTION_BESIDE_MIN_WIDTH);
+  const running = usePendingActions();
 
   if (items.length === 0) {
     return null;
   }
 
   const text = (value: Parameters<typeof translateMessage>[1]) => translateMessage(t, value);
-  const button = (action: SpecificationAttentionAction, variant: 'secondary' | 'ghost') => (
-    <Button
-      variant={variant}
-      size="sm"
-      disabled={action.disabled}
-      title={action.disabledTitleKey ? t(action.disabledTitleKey) : undefined}
-      onClick={action.onClick}
-    >
-      {text(action.label)}
-    </Button>
-  );
+  const button = (action: SpecificationAttentionAction, variant: 'secondary' | 'ghost') => {
+    // Its command runs: busy and disabled until its owner clears it.
+    const busy = action.pendingKey !== undefined && running.has(action.pendingKey);
+
+    return (
+      <Button
+        variant={variant}
+        size="sm"
+        disabled={(action.disabled ?? false) || busy}
+        aria-busy={busy || undefined}
+        title={action.disabledTitleKey ? t(action.disabledTitleKey) : undefined}
+        onClick={action.onClick}
+      >
+        {text(action.label)}
+      </Button>
+    );
+  };
+
   const shown = expanded ? items : items.slice(0, SHOWN);
 
   return (

@@ -1,3 +1,4 @@
+import { isDocumentAuthoringRecord } from '../../../document-authoring';
 import { CATALOGUE_ID_PATTERN, DOCUMENT_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../../../hash';
@@ -133,11 +134,19 @@ function canonicalPlan(plan: DocumentChangePlan): Record<string, unknown> {
       ? {
           registry: {
             documents: plan.registry.documents.map((entry) => ({
+              ...(entry.authoring !== undefined
+                ? {
+                    authoring: {
+                      state: entry.authoring.state,
+                      generation: entry.authoring.generation,
+                    },
+                  }
+                : {}),
               id: entry.id,
               path: entry.path,
               type: entry.type,
-              ...(entry.templateRevision !== undefined
-                ? { templateRevision: entry.templateRevision }
+              ...(entry.baselineRevision !== undefined
+                ? { baselineRevision: entry.baselineRevision }
                 : {}),
             })),
             folders: [...plan.registry.folders],
@@ -566,27 +575,32 @@ function validateRegistry(value: unknown): PlannedRegistry {
       !isRecord(entry) ||
       !exactKeys(
         entry,
-        entry.templateRevision === undefined
-          ? ['id', 'path', 'type']
-          : ['id', 'path', 'type', 'templateRevision'],
+        ['id', 'path', 'type', 'baselineRevision', 'authoring'],
+        ['baselineRevision', 'authoring'],
       ) ||
+      (entry.authoring !== undefined && !isDocumentAuthoringRecord(entry.authoring)) ||
       typeof entry.id !== 'string' ||
       !DOCUMENT_ID.test(entry.id) ||
       typeof entry.path !== 'string' ||
       !validateDocumentPath(entry.path).ok ||
       typeof entry.type !== 'string' ||
       !CATALOGUE_ID.test(entry.type) ||
-      (entry.templateRevision !== undefined &&
-        (typeof entry.templateRevision !== 'string' || !SHA256.test(entry.templateRevision)))
+      (entry.baselineRevision !== undefined &&
+        (typeof entry.baselineRevision !== 'string' || !SHA256.test(entry.baselineRevision)))
     ) {
       throw invalid();
     }
 
     return {
+      ...(entry.authoring !== undefined
+        ? {
+            authoring: entry.authoring,
+          }
+        : {}),
       id: entry.id,
       path: entry.path,
       type: entry.type,
-      ...(entry.templateRevision !== undefined ? { templateRevision: entry.templateRevision } : {}),
+      ...(entry.baselineRevision !== undefined ? { baselineRevision: entry.baselineRevision } : {}),
     };
   });
 

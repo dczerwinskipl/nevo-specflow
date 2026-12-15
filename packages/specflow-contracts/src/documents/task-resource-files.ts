@@ -35,12 +35,30 @@ export const TASK_DEPENDENCIES_MAX = 100;
 /** Tasks of one Specification over all breakdowns and manual creations. */
 export const TASKS_PER_SPECIFICATION_MAX = 200;
 export const TASK_DOCUMENTS_MAX = 50;
+/**
+ * The budget of a Task's explicitly configured context entries. The whole-document `task.md` entry
+ * is outside it: the effective context always holds it (#359), so a list may name it on top of the
+ * budget ({@link TASK_CONTEXT_LIST_MAX}, {@link contextBudgetEntries}).
+ */
 export const TASK_CONTEXT_ENTRIES_MAX = 50;
+/** The length of a stored or written context list: the budget plus the whole `task.md` entry. */
+export const TASK_CONTEXT_LIST_MAX = TASK_CONTEXT_ENTRIES_MAX + 1;
 export const TASK_CONTEXT_NOTE_MAX_LENGTH = 500;
 export const TASK_CONTEXT_INSTRUCTIONS_MAX_LENGTH = 8000;
 export const TASK_ACTOR_ID_MAX_LENGTH = 200;
 /** A project (repository) document by its stable id, as `pnpm docs:get <id>` takes it. */
 export const PROJECT_DOCUMENT_ID_PATTERN = '^[a-z0-9][a-z0-9._-]{0,199}$';
+
+/**
+ * A section of a referenced document (`<document>#<section>`): a section id as `docs get
+ * <id>#<section>` and the semantic search chunker produce it (the heading slugs on its path joined by
+ * `/`, `~<n>` for a repeated sibling slug, `_top` for the text before the first heading) or only its
+ * last slug, which resolves when exactly one section ends in it. The Engine resolves it against the
+ * document's current text.
+ */
+const SECTION_SEGMENT = String.raw`[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?:~[1-9][0-9]{0,5})?`;
+export const TASK_CONTEXT_SECTION_PATTERN = `^(?:_top|${SECTION_SEGMENT}(?:/${SECTION_SEGMENT})*)$`;
+export const TASK_CONTEXT_SECTION_MAX_LENGTH = 500;
 
 /** The required main document of every Task. */
 export const TASK_MAIN_DOCUMENT = { id: 'task', path: 'task.md', type: 'task' } as const;
@@ -99,11 +117,21 @@ export const TaskStatusChangeSchema = closed({
 });
 export type TaskStatusChange = Static<typeof TaskStatusChangeSchema>;
 
+/** A lowercase sha256 hex digest (the revision of a file's bytes). */
+const sha256 = () => Type.String({ pattern: '^[0-9a-f]{64}$' });
+
 /** One registered document of the Task: path relative to the Task folder. */
 export const TaskDocumentEntrySchema = closed({
   id: Type.String({ pattern: DOCUMENT_ID_PATTERN }),
   path: text(DOCUMENT_PATH_MAX_LENGTH),
   type: Type.String({ pattern: CATALOGUE_ID_PATTERN }),
+  /**
+   * Engine-written, as `specification.yaml` records it: the revision (sha256 of the bytes) of the
+   * document's baseline, the initial content the Engine itself wrote (generated `task.md` from the
+   * title and summary). The content state is `baseline` while the file still has exactly this
+   * revision. Absent for a document created from given content.
+   */
+  baselineRevision: Type.Optional(sha256()),
 });
 export type TaskDocumentEntry = Static<typeof TaskDocumentEntrySchema>;
 
@@ -124,22 +152,37 @@ const referenceCommon = () => ({
   artifact: Type.Optional(Type.Boolean()),
 });
 
+/**
+ * A document reference may name one section of the document (with its subsections) instead of the
+ * whole document; a `path` reference never does.
+ */
+const documentReferenceCommon = () => ({
+  ...referenceCommon(),
+  section: Type.Optional(
+    Type.String({
+      minLength: 1,
+      maxLength: TASK_CONTEXT_SECTION_MAX_LENGTH,
+      pattern: TASK_CONTEXT_SECTION_PATTERN,
+    }),
+  ),
+});
+
 /** One entry of the typed, ordered context list of a Task. */
 export const TaskContextEntrySchema = Type.Union([
   closed({
     kind: Type.Literal('task-document'),
     id: Type.String({ pattern: DOCUMENT_ID_PATTERN }),
-    ...referenceCommon(),
+    ...documentReferenceCommon(),
   }),
   closed({
     kind: Type.Literal('specification-document'),
     id: Type.String({ pattern: DOCUMENT_ID_PATTERN }),
-    ...referenceCommon(),
+    ...documentReferenceCommon(),
   }),
   closed({
     kind: Type.Literal('project-document'),
     id: Type.String({ pattern: PROJECT_DOCUMENT_ID_PATTERN }),
-    ...referenceCommon(),
+    ...documentReferenceCommon(),
   }),
   /** A file, folder or glob relative to the repository root. */
   closed({
@@ -154,6 +197,35 @@ export const TaskContextEntrySchema = Type.Union([
   }),
 ]);
 export type TaskContextEntry = Static<typeof TaskContextEntrySchema>;
+
+/** The entry naming the whole `task.md` (not one of its sections). */
+export function isWholeTaskDocumentEntry(entry: TaskContextEntry): boolean {
+  return (
+    entry.kind === 'task-document' &&
+    entry.id === TASK_MAIN_DOCUMENT.id &&
+    entry.section === undefined
+  );
+}
+
+/**
+ * The entries of a context list that count against {@link TASK_CONTEXT_ENTRIES_MAX}: every entry
+ * but the whole `task.md`, which the effective context always holds.
+ */
+export function contextBudgetEntries(entries: readonly TaskContextEntry[]): number {
+  return entries.filter((entry) => !isWholeTaskDocumentEntry(entry)).length;
+}
+
+/**
+ * An explicit context list, stored or written: the budget, plus the whole `task.md` entry on top.
+ * The schema bounds only the length; the Engine enforces the budget itself
+ * ({@link contextBudgetEntries}) on create, edit and every `task.yaml` read. It is not encoded here
+ * (`contains`/`maxContains`) because the Runtime's request validation (Fastify's default Ajv) is
+ * draft-07, which has no `maxContains`.
+ */
+export const TaskContextListSchema = Type.Array(TaskContextEntrySchema, {
+  maxItems: TASK_CONTEXT_LIST_MAX,
+  description: `At most ${String(TASK_CONTEXT_ENTRIES_MAX)} entries besides the whole-document task.md entry, which the effective context always holds and which may be listed on top of them; the Engine enforces this budget.`,
+});
 
 export const TaskManifestFileSchema = closed({
   ...fileHeader(),
@@ -175,9 +247,7 @@ export const TaskManifestFileSchema = closed({
   /** The registry of the Task's documents; the `task` document (`task.md`) is required. */
   documents: Type.Array(TaskDocumentEntrySchema, { minItems: 1, maxItems: TASK_DOCUMENTS_MAX }),
   /** Absent: the default context (`task.md`, the Task's documents, the Specification overview). */
-  context: Type.Optional(
-    Type.Array(TaskContextEntrySchema, { maxItems: TASK_CONTEXT_ENTRIES_MAX }),
-  ),
+  context: Type.Optional(TaskContextListSchema),
 });
 export type TaskManifestFile = Static<typeof TaskManifestFileSchema>;
 

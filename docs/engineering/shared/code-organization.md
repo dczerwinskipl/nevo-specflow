@@ -176,7 +176,13 @@ Operations, validation and endpoints belong to the feature that owns the capabil
 seeded content), `features/sessions/demo/` (Session allocation, seeded details, references, context, and the
 read-only managed Session reads the Session routes serve without a coordinator),
 `features/specs/demo/` (workspace registry and Create options, atomic Create with idempotency and
-operation inspection, the scenario seam) and `features/tasks/demo/`. Each module exposes its demo
+operation inspection, the scenario seam), `features/workflow/demo/` (the Engine's real workflow
+operations over the in-memory store of `@nevo/specflow-engine/demo`, with the demo's lookups) and
+`features/tasks/demo/` (the Task Engine over that workflow and the seed, reached through Engine
+commands; the Task documents are `features/documents/demo/task-documents.ts`). The demo never
+reimplements Engine rules or projections: it injects in-memory implementations behind the
+Engine's ports and serves the project routes over them
+([ADR 0025](../../architecture/decisions/0025-demo-runs-the-engine-in-memory.md)). Each module exposes its demo
 surface through its barrel; a module needs another module's capability only through that barrel or
 an injected narrow function (for example Create validates and seeds documents through
 `documents.plan`/`append`, and the Session routes receive `documentPaths`). `src/demo/index.ts` is
@@ -335,7 +341,9 @@ have two adapters. Production fixture-based adapters remain forbidden.
   all consumers.
 - `src/shared/` holds only code that several features genuinely use (generic controls, the
   retained-request mechanism, the keyed store, notifications, `operations/`, and the product presentational
-  pieces `operational-list/` (`OperationalRow`, `OperationalGroupHeader`) and `workspace-section/`
+  pieces `operational-list/` (`OperationalRow`, `OperationalGroupHeader`, and `CollectionColumns`: the
+  collection column tracks, column header and stacking switch of the Specifications list, Tasks page and
+  Overview Task rows) and `workspace-section/`
   (`WorkspaceSection`) that Documents, Sessions, Tasks, Git and Specs all render, and
   `document-tree/`: the folder and document rows, levels, search field and roving keyboard that the
   Documents explorer and the documentation reader both render through; `document-reading/`: the
@@ -454,3 +462,42 @@ Do not leave temporary specification IDs, task IDs, line numbers, review referen
 breadcrumbs in production comments unless they are a durable public identifier such as an ADR or
 authoritative documentation ID. Historical implementation context belongs in Git/PR/spec history,
 not in code comments.
+
+## Architecture diagram authoring
+
+Architecture diagrams explain one concern at a time: logical component ownership, process
+boundaries, package dependencies, state location or execution order. The
+[architecture overview](../../architecture/overview.md) gives orientation; the subsystem
+owner document remains authoritative.
+
+**Choose the view, not a template.** Use the representation that answers the current
+question; a four-band architecture diagram is not a mandatory standard:
+
+- **What belongs where?** Use containment or responsibility groups. Stacked layers fit
+  Runtime or SpecFlow Engine ownership, but must not imply an invented call hierarchy.
+- **How do components collaborate?** Show only real dependencies, ports and messages.
+  For example, the SpecFlow workflow adapter invokes the neutral Workflow Kernel and
+  owns persistence and effects; an interaction diagram may explain that better than
+  another layered map.
+- **What happens during an operation?** Use sequence or state diagrams for Create,
+  Close, agent step execution and recovery, including ordering and failure paths.
+- **How is the UI organized?** Show peer vertical slices and their shared services,
+  not a mandatory layered call chain or a reusable design system as a product feature.
+
+**Layout.** For a layered view, use an outer single-column Mermaid `block-beta` layout
+for stacked bands. Inside a band, two columns fit pairs and three fit natural groups of
+three. Keep headings short and span the band's columns with `:2` or `:3`. Mermaid
+renderers can have span/label geometry issues; inspect the output rather than assuming
+the text fits. Every block and node in a Mermaid `block-beta` diagram must have a distinct ID;
+`pnpm docs:check` validates this. For direct package imports, prefer a compact list over a dense
+arrow graph.
+
+**Naming.** Diagram labels use component names such as SpecFlow Engine, Runtime and Workflow
+Kernel. Package identities such as `@nevo/specflow-engine`, `@nevo/specflow-runtime` and
+`@nevo/workflow` appear in surrounding dependency and code references. The diagrams describe
+responsibilities, not mandatory source folders or an additional domain contract.
+
+**Verification.** Keep the Mermaid source free of decorative styling and HTML labels.
+Run `pnpm docs:check` and `pnpm format:check`. Inspect the actual rendered diagrams in the Nevo
+documentation reader at narrow and desktop widths, including pan and fullscreen. A valid
+Mermaid parser result does not prove that labels fit inside the boxes.

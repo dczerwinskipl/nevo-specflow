@@ -33,7 +33,24 @@ export interface SessionsFeatureConfig {
   };
   /** Known providers that run no driver, listed in the catalogue with the reason. */
   withheld?: readonly WithheldSessionProvider[];
+  /**
+   * How many agents may write at once in this project (`sessions.maxConcurrentAgents`, project
+   * policy, default {@link DEFAULT_MAX_CONCURRENT_AGENTS}): each runs a native provider process. Two
+   * agents never share a checkout whatever the limit; this caps agents in different checkouts.
+   * Always set by the parser; a configuration built in code without it has the default.
+   */
+  maxConcurrentAgents?: number;
+  /**
+   * The repository's instructions for agents (`sessions.agentInstructions`, project policy): a
+   * repository-relative file every agent attempt's brief tells the agent to read first. Absent: the
+   * brief points to `AGENTS.md` at the repository root, when there is one.
+   */
+  agentInstructions?: string;
 }
+
+/** Three agents in three worktrees: parallel work without saturating a workstation by default. */
+export const DEFAULT_MAX_CONCURRENT_AGENTS = 3;
+const MAX_CONCURRENT_AGENTS_CEILING = 16;
 
 export interface SessionsConfigurationDocuments {
   /** The project config's `sessions` value. */
@@ -72,8 +89,15 @@ export function parseSessionsFeatureConfig(
     }
   }
 
+  const { maxConcurrentAgents, agentInstructions } = project;
+  const instructions = agentInstructions === undefined ? {} : { agentInstructions };
   if (!project.enabled) {
-    return { enabled: false, providers: { mock: { enabled: false } } };
+    return {
+      enabled: false,
+      providers: { mock: { enabled: false } },
+      maxConcurrentAgents,
+      ...instructions,
+    };
   }
 
   const effective = (providerId: SessionProviderId) =>
@@ -114,20 +138,48 @@ export function parseSessionsFeatureConfig(
       ...native('antigravity'),
     },
     ...(withheld.length > 0 ? { withheld } : {}),
+    maxConcurrentAgents,
+    ...instructions,
   };
 }
 
 function parseProject(value: unknown): {
   enabled: boolean;
   allowed: ReadonlySet<SessionProviderId>;
+  maxConcurrentAgents: number;
+  agentInstructions?: string;
 } {
   if (value === undefined) {
-    return { enabled: false, allowed: new Set() };
+    return {
+      enabled: false,
+      allowed: new Set(),
+      maxConcurrentAgents: DEFAULT_MAX_CONCURRENT_AGENTS,
+    };
   }
 
   const sessions = record(value, 'sessions');
-  onlyKeys(sessions, new Set(['enabled', 'providers']), 'sessions');
+  onlyKeys(
+    sessions,
+    new Set(['enabled', 'providers', 'maxConcurrentAgents', 'agentInstructions']),
+    'sessions',
+  );
+  const agentInstructions = repositoryPath(
+    sessions.agentInstructions,
+    'sessions.agentInstructions',
+  );
   boolean(sessions.enabled, 'sessions.enabled');
+  const limit = sessions.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS;
+  if (
+    typeof limit !== 'number' ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > MAX_CONCURRENT_AGENTS_CEILING
+  ) {
+    throw new RuntimeConfigError(
+      `sessions.maxConcurrentAgents must be a whole number from 1 to ${String(MAX_CONCURRENT_AGENTS_CEILING)}.`,
+    );
+  }
+
   const allowed = new Set<SessionProviderId>();
   for (const [providerId, entry] of providerEntries(sessions.providers)) {
     const path = `sessions.providers.${providerId}`;
@@ -151,7 +203,36 @@ function parseProject(value: unknown): {
     }
   }
 
-  return { enabled: sessions.enabled === true, allowed };
+  return {
+    enabled: sessions.enabled === true,
+    allowed,
+    maxConcurrentAgents: limit,
+    ...(agentInstructions === undefined ? {} : { agentInstructions }),
+  };
+}
+
+/** A file of the repository named by its path from the repository root, with `/` separators. */
+function repositoryPath(value: unknown, path: string): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > 500 ||
+    value.includes('\\') ||
+    value.includes('\0') ||
+    value.startsWith('/') ||
+    /^[A-Za-z]:/u.test(value) ||
+    value.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
+  ) {
+    throw new RuntimeConfigError(
+      `${path} must be a file of the repository, named by its path from the repository root with / separators (for example AGENTS.md or docs/agents.md).`,
+    );
+  }
+
+  return value;
 }
 
 function parseLocal(
@@ -167,7 +248,9 @@ function parseLocal(
       throw new RuntimeConfigError(
         key === 'enabled'
           ? `sessions.enabled is project policy and cannot be set in ${LOCAL_FILE}. A workstation turns off a provider with sessions.providers.<provider>.enabled: false.`
-          : `Unknown configuration key 'sessions.${key}' in ${LOCAL_FILE}.`,
+          : key === 'maxConcurrentAgents'
+            ? `sessions.maxConcurrentAgents is project policy and cannot be set in ${LOCAL_FILE}; it belongs in ${PROJECT_FILE}.`
+            : `Unknown configuration key 'sessions.${key}' in ${LOCAL_FILE}.`,
       );
     }
   }

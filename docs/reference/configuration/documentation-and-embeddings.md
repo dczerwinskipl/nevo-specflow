@@ -13,11 +13,13 @@ read_when:
   - changing the semantic search step of nevo-specflow init
   - diagnosing a docs or ai.embeddings configuration error
   - choosing a relevance cutoff (minSimilarity) for semantic search results
+  - configuring optional verification of vector-only search results with ai.reranking
 summary: >
   The docs namespace (root, search.semantic), the documentation settings file <docs.root>/docs.yaml
   (taxonomy, proposals, exclude) and the ai.embeddings endpoint (baseUrl, model, optional
   protocol, spaceId, dimensions, apiKeyEnv, queryInstruction, minSimilarity, batchSize, timeoutMs): which file
-  holds them, how they merge, their validation and defaults, and documentation-only configuration.
+  holds them, how they merge, their validation and defaults, optional ai.reranking candidate
+  verification, and documentation-only configuration.
 related:
   - adr.0020-documentation-discovery-is-a-product-capability
   - adr.0021-product-neutral-ai-semantic-search-engine
@@ -29,16 +31,17 @@ related:
 
 The documentation capability (`@nevo/specflow-docs`,
 [ADR 0020](../../architecture/decisions/0020-documentation-discovery-is-a-product-capability.md))
-owns two configuration namespaces, `docs` and `ai.embeddings`, and the documentation settings file
+owns the configuration namespaces `docs`, `ai.embeddings` and optional `ai.reranking`, and the documentation settings file
 `<docs.root>/docs.yaml`. The [`nevo-specflow docs`](../cli/nevo-specflow-docs.md) commands and
 Runtime config loading validate the namespaces with the same rules. All three files are optional; a
 missing file or key means the default.
 
-| Settings                | `.nevo/config.yaml` (project) | `.nevo/local/config.yaml` (local)    | `<docs.root>/docs.yaml` |
-| ----------------------- | ----------------------------- | ------------------------------------ | ----------------------- |
-| `docs` (root, search)   | allowed                       | rejected                             | —                       |
-| taxonomy, path prefixes | rejected                      | rejected (as part of `docs`)         | allowed                 |
-| `ai.embeddings`         | allowed (team default)        | allowed; the local value wins by key | —                       |
+| Settings                        | `.nevo/config.yaml` (project) | `.nevo/local/config.yaml` (local)               | `<docs.root>/docs.yaml` |
+| ------------------------------- | ----------------------------- | ----------------------------------------------- | ----------------------- |
+| `docs.root`                     | allowed                       | rejected                                        | —                       |
+| `docs.search.semantic`          | allowed (`false` prohibits)   | allowed (workstation preference, inherited)     | —                       |
+| taxonomy, path prefixes         | rejected                      | rejected (as part of `docs`)                    | allowed                 |
+| `ai.embeddings`, `ai.reranking` | allowed (team default)        | allowed; the local value wins by key (safe URL) | —                       |
 
 The `docs` command reads only these two namespaces and `docs.yaml`; other namespaces (including
 `runtime` and other `ai` keys) are neither required nor validated by it.
@@ -176,28 +179,39 @@ ai:
 ```
 
 An endpoint in the committed project configuration is used as it is, with no local confirmation:
-once `docs.search.semantic` is `true` and the endpoint is set (in either file), the first `search`,
-`semantic index` or Runtime start sends document sections (their text with the document's title, id,
-summary, scope, areas, tags and read_when) to it to embed them, and every search sends the query.
-Configure in `.nevo/config.yaml` only an endpoint every contributor may send the documentation to; a
-workstation that must not use it sets its own `baseUrl` and `model` in `.nevo/local/config.yaml`
-(`docs.search.semantic` is a project setting and cannot be turned off locally).
+once `docs.search.semantic` is enabled and the endpoint is set (in either file), the first
+`search`, `semantic index` or Runtime start sends document sections (their text with the document's
+title, id, summary, scope, areas, tags and read_when) to it to embed them, and every search sends
+the query. Configure in `.nevo/config.yaml` only an endpoint every contributor may send the
+documentation to; a workstation that must not use it sets `docs.search.semantic: false` or its own
+`baseUrl` and `model` in `.nevo/local/config.yaml`.
 
-The Runtime embeds only through the `ai.embeddings` of its own, trusted configuration (the two files
-of the checkout it runs in, normally Project Home). It never reads `ai.embeddings` from another
-checkout, so a branch's configuration can switch semantic search off for that workspace
-(`docs.search.semantic: false`) but never redirect where document text is sent. The CLI keeps using
-the configuration of the checkout it runs in. Semantic search is therefore on for a workspace only
-when that checkout opts in (`docs.search.semantic: true`) and the Runtime has a trusted
-`ai.embeddings` ([ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md)).
-If a worktree's own local configuration points the CLI at a different endpoint or model than the
-Runtime's, the two index identities differ and the CLI and the Runtime rebuild each other's shared
-index of that checkout: searches answer lexically with `index-building` until a rebuild finishes.
+The Runtime embeds only through the `ai.embeddings` (and `ai.reranking`) of its own, trusted
+Project Home configuration (loaded at Runtime start; changing the endpoint requires a Runtime
+restart). It never reads `ai.embeddings` or `.nevo/local/config.yaml` from another checkout, so a
+branch's configuration can prohibit semantic search for that workspace
+(`docs.search.semantic: false`) but never redirect where document text is sent. Semantic search is
+enabled for a workspace when its checkout does not prohibit it (`false`), either the checkout's
+`docs.search.semantic` or Project Home's local `docs.search.semantic` enables it (with Project
+Home's local value able to enable when omitted or turn it off locally), and the Runtime has a
+trusted `ai.embeddings` ([ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md)).
 
-The two files merge key by key, the local value winning; the example resolves to the remote
-endpoint and model with the project's `queryInstruction`. Either file alone may configure the
-endpoint. After merging, `baseUrl` and `model` are required; a minimal endpoint is
-`ai.embeddings: { baseUrl, model }`.
+In a linked worktree, the CLI keeps `docs.root`, `docs.yaml` and project-level
+`docs.search.semantic` checkout-specific, while inheriting Project Home's effective AI
+infrastructure (`ai.embeddings`, `ai.reranking`) and workstation `docs.search.semantic` by default
+so the CLI and Runtime share the same embedding space. A conscious, untracked worktree-local
+`.nevo/local/config.yaml` (not matching the Engine's unmodified Create copy) may override
+`docs.search.semantic`, `ai.embeddings` and `ai.reranking` for the CLI; if that override points the
+CLI at a different endpoint or model than the Runtime's, the two index identities differ and the
+CLI and Runtime rebuild each other's shared index of that checkout (`index-building` until a
+rebuild finishes).
+
+The layers merge key by key, higher layers winning; the example resolves to the remote endpoint and
+model with the project's `queryInstruction`. Whenever a higher layer changes `baseUrl` (under
+normalized URL comparison), any inherited `apiKeyEnv` from lower layers is dropped so credentials
+are never forwarded to a different endpoint unless the higher layer explicitly declares its own
+`apiKeyEnv`. Either file alone may configure the endpoint. After merging, `baseUrl` and `model` are
+required; a minimal endpoint is `ai.embeddings: { baseUrl, model }`.
 
 | Key                | Meaning                                                                                   | Default             |
 | ------------------ | ----------------------------------------------------------------------------------------- | ------------------- |
@@ -365,6 +379,50 @@ configuration with `runtime` is an initialized project; `init` refuses it.
 Enabling semantic search in an already initialized project is not offered by any command: edit
 the two files as shown.
 
+## Optional verification of vector-only results
+
+`ai.reranking` selects an external TEI-compatible `POST /rerank` endpoint. It is optional and has
+no default model or threshold. Like embeddings, it may be set in project or local configuration;
+local values override individual keys. The Runtime uses only its own trusted configuration for
+all workspace searches, never a workspace checkout's AI endpoints or secrets.
+
+```yaml
+ai:
+  reranking:
+    baseUrl: http://127.0.0.1:11436
+    minScore: 0.01
+    minQueryLength: 4
+    timeoutMs: 3000
+    # apiKeyEnv: RERANKING_API_KEY
+```
+
+`baseUrl` and `minScore` are required together. The URL must be HTTP(S), without credentials,
+query or fragment; `/rerank` is appended. `apiKeyEnv` names an upper-case environment variable,
+never a literal secret. `minScore` is a finite number from 0 to 1 inclusive. `timeoutMs` is a
+positive integer at most 3000 (default 3000), clipped to the remaining search answer budget.
+The service owns its model and instruction; calibrate the threshold whenever either changes.
+The example threshold is meaningful only for the evaluated Qwen3-Reranker-8B NF4 profile, together
+with the embedding cosine floor 0.36. It is not a universal answerability threshold.
+
+After ordinary ranking, only documents without a word match are verified, using their best
+section's embedding text (metadata and body). Verification removes hits below `minScore`, preserves
+ordering and word matches, and never fills the removed places with other candidates. Thus hybrid
+search may return fewer results or none. The same verification applies when counting omitted
+proposals; both rankings share one query embedding and one verification operation over distinct
+candidate texts (HTTP batches of at most 32, sharing one deadline). No verification request is made when there are no vector-only candidates.
+
+`minQueryLength` is an optional non-negative integer (default 0). It counts Unicode letters and
+numbers after NFKC normalization, ignoring punctuation, spaces and emoji. Below it only word
+matches are retained, in both proposal visibility rankings, without a verification request.
+The evaluated English/Polish profile uses 4: short labels such as UI or Git still match by words;
+short unknown terms require lexical evidence. Other language profiles may need a different bound.
+
+The normalized response must contain exactly one finite score in [0, 1] for every input index.
+When verification is needed, a missing API-key variable, endpoint failure, malformed response or timeout makes both rankings
+lexical with reason `endpoint-unreachable`; unverified vector hits are never returned. There is
+no reranker cache or index rebuild. A retained hit still does not guarantee that a document answers
+the question, particularly when its words match.
+
 ## Effective search mode
 
 `search` answers in `hybrid` mode only when `docs.search.semantic` is `true`, an endpoint is
@@ -393,17 +451,22 @@ recorded probe vector (reproduced by this checkout's endpoint) and the fingerpri
 documentation settings (`docs.root`, `docs.yaml`, `docs.search.semantic`). Any difference copies
 nothing and the index is built normally. The copy is written like any other write of the index
 (writer lock, write admission), and the following refresh re-embeds only what differs (see
-[seeding](../cli/nevo-specflow-docs.md#semantic-status-and-semantic-index)). The worktree's own
-`.nevo/local/config.yaml` decides the endpoint for the CLI; a seed only happens when it matches the
-Project Home's. The Runtime seeds a workspace's missing index from Project Home the same way, with
-these differences: it starts on the first documentation request after a workspace corpus opens; it
-runs once per opened instance, so again after the instance is evicted or the settings change; it
-runs only with semantic search on; and it embeds the probe through the Runtime's trusted endpoint,
-not the worktree's local configuration.
+[seeding](../cli/nevo-specflow-docs.md#semantic-status-and-semantic-index)). Because the CLI in a
+linked worktree inherits Project Home's effective AI configuration by default (ignoring unmodified
+Create copies of `.nevo/local/config.yaml`), seeding matches automatically unless a conscious
+worktree-local CLI override changes the endpoint or model. The Runtime seeds a workspace's missing
+index from Project Home the same way, with these differences: it starts on the first documentation
+request after a workspace corpus opens; it runs once per opened instance, so again after the
+instance is evicted or the settings change; it runs only with semantic search on; and it embeds the
+probe through the Runtime's trusted endpoint, not the worktree's local configuration.
 
-The local configuration is gitignored, so a new linked worktree would have none: when the Engine
-creates a linked worktree it copies Project Home's `.nevo/local/config.yaml` into it when the
-worktree has none, and records the copy's SHA-256. Close deletes `.nevo/local/cache/` with the
-worktree, and deletes the local configuration only while it still matches that recorded copy. A
-local configuration that was edited, that the Engine did not copy, or that cannot be read stops Close until it is moved
-or deleted by hand, so a worktree's own settings are never lost silently.
+The local configuration is gitignored, so when the Engine creates a linked worktree it copies
+Project Home's `.nevo/local/config.yaml` into it when the worktree has none, and records the copy's
+SHA-256. For documentation commands, an unmodified Create copy is ignored so updates to Project
+Home's `ai.embeddings`, `ai.reranking` and local `docs.search.semantic` propagate to existing
+worktrees automatically; a consciously edited (untracked) local configuration overrides the CLI,
+and an unreadable local configuration or copy record fails explicitly. Close deletes
+`.nevo/local/cache/` with the worktree, and deletes the local configuration only while it still
+matches that recorded copy. A local configuration that was edited, that the Engine did not copy, or
+that cannot be read stops Close until it is moved or deleted by hand, so a worktree's own settings
+are never lost silently.

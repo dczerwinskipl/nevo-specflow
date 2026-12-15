@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { assertAuthoringObservation, observeAuthoringDocument } from './authoring-observation';
 import { readBoundedBytes } from '../../bounded-read';
 import { sha256Hex } from '../../../hash';
 import { foldPathKey } from '../../document-rules/document-paths';
@@ -8,6 +10,7 @@ import {
   LEDGER_MAX_PATHS,
   LedgerCorruptError,
   SharedResourceError,
+  ownedTurnOf,
   publishJournal,
   readLedgerRecord,
   readPayload,
@@ -18,10 +21,11 @@ import { resourcesForDocumentChange } from '../changes/claims';
 import { documentChangeError } from '../changes/errors';
 import { DOCUMENT_CHANGE_JOURNAL_KIND } from '../changes/journal/kind';
 import type { DocumentChangeJournal } from '../changes/journal/model';
+import type { DocumentChangeAction } from '../changes/plan/model';
 import { isBarrierStage, isWriterStage } from '../changes/journal/stages';
 import { queueCapacityOf } from '../changes/queue-capacity';
 import { decodePlanWithEvidence, encodePlan } from '../changes/plan/codec';
-import { MANIFEST_MAX_BYTES } from '../limits';
+import { CONTENT_HASH_MAX_BYTES, MANIFEST_MAX_BYTES } from '../limits';
 import { WorkflowError } from '../../../workflow/errors';
 import type { LoadedDocumentContainer } from '../loaded-specification';
 import type { AdmittedDocumentChange } from './admission';
@@ -32,6 +36,8 @@ import {
   listDocumentChangeJournals,
   sweepSettledDocumentChanges,
 } from './journal-store';
+import { attemptCommitHeld } from '../attempt-commit-hold';
+import { foreignUncommitted } from './foreign-ledger';
 import type { WriteRuntime } from './writer-types';
 
 export type ReservationOutcome =
@@ -79,6 +85,16 @@ export async function reserveOnce(
 ): Promise<ReservationOutcome> {
   const { loaded, plan } = admitted;
   const encoded = encodePlan(plan);
+  const directory = join(loaded.workspaceRoot, ...plan.directory.split('/'));
+  // Large-file hashes belong outside the control lock. Small hash revisions retain an exact
+  // bounded content comparison inside it, including on filesystems with coarse timestamps.
+  const authoring = observesContent(plan.action)
+    ? await Promise.all(
+        plan.documents
+          .filter((document) => document.bytes > CONTENT_HASH_MAX_BYTES)
+          .map((document) => observeAuthoringDocument(rt.files.verified, directory, document)),
+      )
+    : [];
 
   return withJournalLock(rt.context, DOCUMENT_CHANGE_JOURNAL_KIND, async () => {
     const existing = await findDocumentChangeJournal(rt.context, operationId);
@@ -94,6 +110,18 @@ export async function reserveOnce(
 
     if ((await readManifestSha256(rt, loaded)) !== admitted.manifestSha256) {
       return { kind: 'replan' };
+    }
+
+    if (observesContent(plan.action)) {
+      for (const document of plan.documents) {
+        if (document.bytes <= CONTENT_HASH_MAX_BYTES) {
+          await observeAuthoringDocument(rt.files.verified, directory, document);
+        }
+      }
+    }
+
+    for (const observation of authoring) {
+      await assertAuthoringObservation(rt.files.verified, directory, observation);
     }
 
     // D03: a Task's files are written by its documents or by the Specification execution store,
@@ -127,7 +155,7 @@ export async function reserveOnce(
       await rt.deps.assertClaims(
         rt.context,
         resourcesForDocumentChange({ workspaceId: loaded.workspaceId }),
-        { kind: 'document-change', operationId },
+        { kind: 'document-change', operationId, ...ownedTurnOf(rt.options.ownedExecution) },
       );
     } catch (error) {
       if (error instanceof SharedResourceError) {
@@ -141,6 +169,38 @@ export async function reserveOnce(
       }
 
       throw error;
+    }
+
+    // An agent Turn's write (D11): under this lock no other writer can add a ledger entry, so what
+    // the ledger holds now is what the write would build on.
+    const owned = rt.options.ownedExecution;
+    if (owned !== undefined) {
+      const foreign = await foreignUncommitted(rt, loaded.workspaceId, plan, owned);
+      if (foreign !== undefined) {
+        return { kind: 'busy', error: foreign, waitable: false };
+      }
+    }
+
+    // D15: a path a waiting agent attempt commit takes is written by that attempt's Turns only
+    // (the owner's write included is refused), so its commit never meets another author's change.
+    // Before the attempt finished, its execution claim refused this write already (above).
+    const holds = await rt.engine.attemptCommitHolds?.(loaded.workspaceId);
+    const held =
+      holds !== undefined
+        ? attemptCommitHeld(
+            holds,
+            [
+              ...plan.paths.map((path) => path.path),
+              ...(observesContent(plan.action)
+                ? plan.documents.map((document) => plan.directory + '/' + document.path)
+                : []),
+            ],
+            'change',
+            (hold) => owned !== undefined && hold.invocations.has(owned.operationId),
+          )
+        : undefined;
+    if (held !== undefined) {
+      return { kind: 'busy', error: held, waitable: false };
     }
 
     const journals = (await listDocumentChangeJournals(rt.context)).filter(
@@ -258,6 +318,14 @@ export async function reserveOnce(
           : { commitMode: 'manual' as const }
         : {}),
       executor: await rt.executor(),
+      ...(owned !== undefined
+        ? {
+            agent: {
+              executionId: owned.operationId,
+              ...(owned.actor !== undefined ? { actor: owned.actor } : {}),
+            },
+          }
+        : {}),
       attempts: 0,
     };
     await publishJournal(rt.context, DOCUMENT_CHANGE_JOURNAL_KIND, journal);
@@ -326,6 +394,7 @@ function busy(
     | 'busy-create-or-close'
     | 'busy-agent-turn'
     | 'busy-agent-turn-unknown'
+    | 'busy-claim-not-held'
     | 'busy-task-resource-change',
   message: string,
   waitable: boolean,
@@ -345,4 +414,13 @@ function busy(
     ),
     waitable,
   };
+}
+
+/**
+ * A registry-only declaration about a document's content (its authoring state, or that its initial
+ * content is accepted): the bytes it declares about must still be the planned ones when it is
+ * reserved, and the path it names is the document's although the plan writes only the registry.
+ */
+function observesContent(action: DocumentChangeAction): boolean {
+  return action === 'authoring' || action === 'accept-initial';
 }

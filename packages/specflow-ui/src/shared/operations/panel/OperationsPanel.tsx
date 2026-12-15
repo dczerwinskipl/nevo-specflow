@@ -11,6 +11,7 @@ import {
   type OperationListItem,
 } from '../operationList';
 import { findOperationKind, type OperationKindRegistry } from './operationKinds';
+import { agentNotStarted } from './operationRowModel';
 import { dismissOperation, useDismissedOperations } from './operationsSession';
 import { useNow } from './relativeTime';
 
@@ -34,6 +35,10 @@ function transitionMessage(
 ): Message | undefined {
   if (from === item.status) {
     return undefined;
+  }
+
+  if (agentNotStarted(item)) {
+    return message('operations.announce.agentNotStarted', { name });
   }
 
   if (item.status === 'completed') {

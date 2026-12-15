@@ -192,4 +192,38 @@ describe('Antigravity private native profile', () => {
       JSON.parse(await readFile(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')),
     ).toMatchObject({ toolPermission: 'proceed-in-sandbox' });
   });
+
+  it('forwards the detected CLI version to native account inspection', async () => {
+    const test = await fixture();
+    const seen: (string | undefined)[] = [];
+    const inspectWithSpy = (version?: string) =>
+      inspectAntigravityInstallation(
+        {
+          workspace: test.workspace,
+          homeRoot: test.homeRoot,
+          executable: test.executable,
+          ...(version !== undefined ? { version } : {}),
+          signal: new AbortController().signal,
+        },
+        {
+          platform: 'win32',
+          architecture: 'x64',
+          host: { PATH: '/synthetic/path', HOME: test.root },
+          account: (options) => {
+            seen.push(options.version);
+
+            return Promise.resolve({
+              accountScope: 'synthetic-account-one',
+              authenticationFingerprint: 'synthetic-access-one',
+              source: 'windows-keyring',
+              authenticationMode: 'consumer',
+            });
+          },
+        },
+      );
+
+    await inspectWithSpy('1.5.25');
+    await inspectWithSpy(undefined);
+    expect(seen).toEqual(['1.5.25', undefined]);
+  });
 });

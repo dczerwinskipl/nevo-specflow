@@ -67,6 +67,23 @@ describe('Icon', () => {
     }
   });
 
+  it('registers the On hold and Cannot start status glyphs', () => {
+    expect(renderToStaticMarkup(<Icon name="circle-pause" />)).toContain('<svg');
+    expect(iconAssetRef('circle-pause', 'md')).toBe('Icon/circle-pause/md');
+    expect(isIconName('ban')).toBe(true);
+    expect(renderToStaticMarkup(<Icon name="ban" />)).toContain('<svg');
+  });
+
+  it('registers the start glyph', () => {
+    expect(renderToStaticMarkup(<Icon name="circle-play" />)).toContain('<svg');
+    expect(iconAssetRef('circle-play', 'sm')).toBe('Icon/circle-play/sm');
+  });
+
+  it('registers the open checklist glyph beside the met one', () => {
+    expect(renderToStaticMarkup(<Icon name="circle" />)).toContain('<svg');
+    expect(iconAssetRef('circle', 'sm')).toBe('Icon/circle/sm');
+  });
+
   it('tells a registered glyph name from data apart from an unknown one', () => {
     expect(isIconName('tag')).toBe(false);
     expect(isIconName('classify')).toBe(true);

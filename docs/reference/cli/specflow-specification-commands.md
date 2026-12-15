@@ -33,10 +33,13 @@ nevo-specflow specs close <spec-id> --preview
 nevo-specflow specs close <spec-id> --archive-only --yes
 nevo-specflow specs worktree close <spec-id> --preview
 nevo-specflow specs worktree close <spec-id> --yes
+nevo-specflow specs worktree close <spec-id> --finish-after-external-merge --yes
 nevo-specflow specs workspace close <workspace-id> --preview
 nevo-specflow specs workspace close <workspace-id> --yes
 nevo-specflow specs workspace inspect <workspace-id> <operation-id>
 nevo-specflow specs close-inspect <operation-id>
+nevo-specflow specs close-recover <operation-id> --preview
+nevo-specflow specs close-recover <operation-id> --confirmed-stopped
 nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopped --yes
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
 ```
@@ -67,6 +70,18 @@ Workspace Close takes `workspaceId`, not one of its Specs. Reuse the original
 `--operation-id` on retries. These commands work offline; the CLI does **not** call Runtime
 HTTP and its local OS-account trust is distinct from authenticated HTTP grants.
 
+`--finish-after-external-merge` on `specs worktree close` (#157) finishes after the branch was
+already merged externally (a GitHub squash merge, for example): person-initiated, never inferred, it
+proves by content that the destination already has everything the source branch changed, then
+finishes without merging again. A mismatch refuses with `CLOSE_EXTERNAL_MERGE_MISMATCH`, naming every
+differing or missing path; a retry of the same `--operation-id` that flips the flag is
+`CLOSE_CONFLICT`. `specs close` (Specification Close) does not offer this flag at all (owner decision
+2026-11-20): Specification Close's contract requires the Specification to end up canonically archived
+at the destination, which this mode never proves (it skips merge/integration entirely), so it refuses
+the combination explicitly with `CLOSE_EXTERNAL_MERGE_UNSUPPORTED` rather than reporting a false
+success. Close the worktree with `specs worktree close --finish-after-external-merge` instead, and
+close the Specification normally once its archive is integrated into the target branch.
+
 A Close that removes a linked worktree (Worktree and Workspace Close, `specs close` with integration)
 refuses with `CLOSE_BLOCKED` while a running Runtime owns the Project's Session store, because an agent
 Session Turn of that Runtime may work in the worktree and the CLI cannot see it. It also refuses when a
@@ -74,7 +89,33 @@ stopped Runtime left an unsettled native Turn in that worktree, or when the stor
 read. `specs close --preview` and `specs worktree close --preview` ask the same check and refuse the
 same way, listing the `session-turn-running` blocker next to any workflow blockers, so the preview
 names everything Close would refuse on. Close from the SpecFlow UI instead, or stop the Runtime and rerun with the same `--operation-id`
-([Specification lifecycle](../../architecture/runtime/specification-lifecycle.md#safe-integration-rebind-and-disposal)).
+([Specification lifecycle](../../architecture/runtime/specification-worktree-integration.md#safe-integration-rebind-and-disposal)).
+
+`specs close --preview` prints the plan as JSON, with its merge facts (`merge`: the source branch
+merged into the target branch with the commits ahead, or why nothing is merged). When Git is off for
+the project (`git.enabled: false`, or no `git:` block in `.nevo/config.yaml`), `specs close` only
+archives the Specification in place, without a commit, integration or repository precondition:
+the preview's `merge` is `{status: 'not-integrated', reason: 'git-off', checkout}` and, without
+`--json`, stderr adds `Without Git (Git is off for this project): the Specification is archived in
+place; nothing is committed or merged.` (for a linked worktree also `The archive stays uncommitted
+in the linked worktree: commit it there before closing the worktree with Git on.`); the Close
+prints `Outcome: archived-without-git` followed by the first line. `specs worktree close` and
+`specs workspace close` refuse with `CLOSE_INVALID` while Git is off. A Close with Git off that
+stopped after its archive intent is finished with `specs close-recover` (`--preview` reports the
+proven state read-only; `--confirmed-stopped` finishes the move and completes the Close), see
+[Specification lifecycle](../../architecture/runtime/specification-close-lifecycle.md#close-with-git-off).
+When a project that uses Git
+names no `git.integrationTargetBranch`, the preview (and `specs worktree close --preview`, `specs
+workspace close --preview`) refuses with `CLOSE_PREFLIGHT` and lists the local branches that could
+receive the Close on stderr. Each candidate is shown with the facts that make it one: the default
+branch of a remote, read from the local `refs/remotes/<remote>/HEAD` without fetching; the branch
+this worktree's branch started from; and the branch checked out in the main folder. The other local
+branches follow. Nothing is chosen for you and no branch name is assumed. The text depends on the
+Specification's checkout. For a linked worktree, closing merges its branch into the chosen branch.
+For the main folder, closing archives directly on the chosen branch, with nothing to merge. Set
+`git.integrationTargetBranch` in `.nevo/config.yaml`, then preview again. With `--json` the refusal
+is also printed on stdout as `{error: {code, message, repository}}`
+([Close](../api/specflow-specification-operations.md#close)).
 
 Usage errors of nested commands (for example a missing required option of `specs create`) now exit with code **2**
 like the top-level ones; they used to end the process with code 1. Operation failures still exit 1.
@@ -121,25 +162,25 @@ Home like the other `specs` commands (`--project-root <path>` requires a verifie
 the same inputs as the HTTP routes of the [documents reference](../api/specification-documents.md): a write names
 the revision of what it changes, and an `--operation-id <uuid>` (generated when omitted) makes a retry safe.
 
-| Command                                                                                                                    | Engine function                                              |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `specs documents list <spec-id>`                                                                                           | `readSpecificationDocumentTree`                              |
-| `specs documents read <spec-id> <document-id> [--task <task-id>]`                                                          | `readSpecificationDocument` / `readTaskDocument`             |
-| `specs documents validate <spec-id>`                                                                                       | `readSpecificationDocumentTree` (completeness, issues)       |
-| `specs documents add <spec-id> (--path <p> [--type <t>] (--content-file <f> \| --stdin) \| --template <id> [--path <p>])`  | `applyDocumentChange` (`create`)                             |
-| `specs documents folder <spec-id> <path>`                                                                                  | `applyDocumentChange` (`folder`)                             |
-| `specs documents save <spec-id> <document-id> --expected-revision <r> (--content-file <f> \| --stdin)`                     | `applyDocumentChange` (`save`)                               |
-| `specs documents rename <spec-id> <name> (--document <id> \| --folder <path>) --expected-revision <r>`                     | `applyDocumentChange` (`rename`)                             |
-| `specs documents move <spec-id> (--document <id> \| --folder <path>) (--to <folder> \| --to-root) --expected-revision <r>` | `applyDocumentChange` (`move`)                               |
-| `specs documents delete <spec-id> (--document <id> \| --folder <path>) --expected-revision <r>`                            | `applyDocumentChange` (`delete`)                             |
-| `specs documents classify <spec-id> <document-id> --type <t> --expected-revision <r>`                                      | `applyDocumentChange` (`classify`)                           |
-| `specs documents status <operation-id>`                                                                                    | `readDocumentOperationStatus`                                |
-| `specs documents flush [<spec-id>] [--wait-ms <ms>]`                                                                       | `flushDocumentCommits` / `flushAllDocumentCommits`           |
-| `specs documents retry <operation-id>`                                                                                     | `retryDocumentCommit`                                        |
-| `specs documents abandon <operation-id>`                                                                                   | `abandonDocumentCommit`                                      |
-| `specs documents recover <operation-id> (--resume \| --adopt \| --abandon) [--confirmed-stopped]`                          | `recoverOperation` (a document operation or a manual commit) |
-| `specs documents resolve <operation-id>`                                                                                   | `resolveLedgerOperation`                                     |
-| `specs documents recover --confirmed-stopped`                                                                              | `takeOverDocumentQueue`                                      |
+| Command                                                                                                                    | Engine function                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `specs documents list <spec-id>`                                                                                           | `readSpecificationDocumentTree`                                                                                                                                                          |
+| `specs documents read <spec-id> <document-id>[#<section>] [--task <task-id>]`                                              | `readSpecificationDocument` / `readTaskDocument`; with `#<section>` only that section (`resolveDocumentSection`)                                                                         |
+| `specs documents validate <spec-id>`                                                                                       | `readSpecificationDocumentTree` (completeness, issues)                                                                                                                                   |
+| `specs documents add <spec-id> (--path <p> [--type <t>] (--content-file <f> \| --stdin) \| --template <id> [--path <p>])`  | `applyDocumentChange` (`create`); `--path` is relative to the Specification folder (the Task folder with `--task`), and a path starting with `specs/` is refused `DOCUMENT_PATH_INVALID` |
+| `specs documents folder <spec-id> <path>`                                                                                  | `applyDocumentChange` (`folder`)                                                                                                                                                         |
+| `specs documents save <spec-id> <document-id> --expected-revision <r> (--content-file <f> \| --stdin)`                     | `applyDocumentChange` (`save`)                                                                                                                                                           |
+| `specs documents rename <spec-id> <name> (--document <id> \| --folder <path>) --expected-revision <r>`                     | `applyDocumentChange` (`rename`)                                                                                                                                                         |
+| `specs documents move <spec-id> (--document <id> \| --folder <path>) (--to <folder> \| --to-root) --expected-revision <r>` | `applyDocumentChange` (`move`)                                                                                                                                                           |
+| `specs documents delete <spec-id> (--document <id> \| --folder <path>) --expected-revision <r>`                            | `applyDocumentChange` (`delete`)                                                                                                                                                         |
+| `specs documents classify <spec-id> <document-id> --type <t> --expected-revision <r>`                                      | `applyDocumentChange` (`classify`)                                                                                                                                                       |
+| `specs documents status <operation-id>`                                                                                    | `readDocumentOperationStatus`                                                                                                                                                            |
+| `specs documents flush [<spec-id>] [--wait-ms <ms>]`                                                                       | `flushDocumentCommits` / `flushAllDocumentCommits`                                                                                                                                       |
+| `specs documents retry <operation-id>`                                                                                     | `retryDocumentCommit`                                                                                                                                                                    |
+| `specs documents abandon <operation-id>`                                                                                   | `abandonDocumentCommit`                                                                                                                                                                  |
+| `specs documents recover <operation-id> (--resume \| --adopt \| --abandon) [--confirmed-stopped]`                          | `recoverOperation` (a document operation or a manual commit)                                                                                                                             |
+| `specs documents resolve <operation-id>`                                                                                   | `resolveLedgerOperation`                                                                                                                                                                 |
+| `specs documents recover --confirmed-stopped`                                                                              | `takeOverDocumentQueue`                                                                                                                                                                  |
 
 Every command accepts `--project-root <path>` and `--json`; every write command also accepts `--operation-id`,
 `--wait` and `--wait-ms <ms>`.
@@ -150,6 +191,13 @@ Every command accepts `--project-root <path>` and `--json`; every write command 
   (`task.md`) and cannot be deleted or renamed. `list --task` prints the Task registry (`registryRevision`, each
   document with the `revision` a save names); `validate` has no Task scope. `read` prints the text (or, with
   `--json`, the document with its revision).
+- **Sections.** `read <spec-id> <document-id>#<section>` (also with `--task`) prints only that section: its heading
+  line to its last line, subsections included; with `--json` the document's `revision` stays the whole file's and
+  `section {id, startLine, endLine}` names the full section id and its lines in the file. Sections are those of
+  `docs get <id>#<section>` (the semantic search outline: heading slugs joined by `/`, `~<n>` for a repeated
+  sibling, `_top` before the first heading; a leading frontmatter block is not a section). A section resolves by
+  its full id, else by its last slug when exactly one section ends in it; otherwise the read fails naming the
+  document's sections (not found) or the matching full ids (ambiguous).
 - **Revisions.** `--expected-revision` is the `revision` of the document (or of the folder, for a folder
   target) that `list --json` shows. A stale revision is `DOCUMENT_REVISION_CONFLICT`.
 - **Templates.** `add --template <id>` renders the template of the Specification's archetype from the project's
@@ -159,7 +207,9 @@ Every command accepts `--project-root <path>` and `--json`; every write command 
   files and registry are on disk, the commit is `pending`. `--wait` drains the queue of the Specification's
   checkout first (at most `--wait-ms`, default 30 s) and prints the settled commit. `flush` drains without
   writing; without a Specification it drains every checkout with work.
-- **Drain at exit.** A command that queued commits (a write, `retry`, `recover --resume`) calls
+- **Drain at exit.** A command that queued commits (a write, `retry`, `recover --resume`, and every changing
+  `tasks` and `workflow` command and `specs abandon` once the change succeeded, whose execution-state writes
+  the queue commits with automatic commits on; a refused change queued nothing and does not drain) calls
   `flushAllDocumentCommits` with the 10 s shutdown deadline before it exits, so a one-shot agent does not leave
   commits behind. What does not finish stays journaled for the next executor and a note goes to stderr; the exit
   code is not affected.
@@ -197,22 +247,31 @@ missing or conflicting option, an unknown command, a malformed `--operation-id`)
 `nevo-specflow tasks ...` and `nevo-specflow workflow ...` create and drive the manual execution of a
 Specification and of its Tasks, offline, through the same Engine use cases as the Runtime
 (`createTask`, `editTask`, `removeTask`, `setTaskStatus`, `inspectExecution`, `inspectActions`,
-`startSpecificationExecution`, `startTaskExecution`, `finishStep`, `returnToStep`). A Task needs no Specification
+`startSpecificationExecution`, `startTaskExecution`, `finishStep`, `returnToStep`, and for agent
+attempts `readStepContext`, `confirmAgentResult`, `rejectAgentResult`, `retryAgentAttemptCommit`,
+`takeOverAgentAttempt`). A Task needs no Specification
 run. Every command accepts `--project-root <path>` and `--json`.
 
-| Command                                                                                                                                                                                        | Engine function                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `tasks list <spec-id>`                                                                                                                                                                         | `inspectExecution`                                   |
-| `tasks inspect <spec-id> <task-id>`                                                                                                                                                            | `inspectExecution`, `inspectActions`                 |
-| `tasks create <spec-id> --id <task-id> --title <t> --type <task-type> [--summary <s>] [--depends-on <id>]... [--context <kind:value>]... [--context-file <f>] [--content-file <f> \| --stdin]` | `createTask`                                         |
-| `tasks edit <spec-id> <task-id> --expected-revision <r> [--title <t>] [--summary <s> \| --clear-summary] [--depends-on <id>]... \| --no-dependencies] [context options \| --default-context]`  | `editTask`                                           |
-| `tasks remove <spec-id> <task-id> --expected-revision <r>`                                                                                                                                     | `removeTask`                                         |
-| `tasks status <spec-id> <task-id> approve\|hold\|resume\|cancel [--reason <text>]`                                                                                                             | `setTaskStatus`                                      |
-| `workflow actions <spec-id> [--task <task-id>]`                                                                                                                                                | `inspectActions` (read-only)                         |
-| `workflow start <spec-id> [--task <task-id> [--expected-workflow-revision <r>]]`                                                                                                               | `startSpecificationExecution` / `startTaskExecution` |
-| `workflow finish <spec-id> [--task <task-id>] --step <id> --attempt <n> [--result <r>] [--feedback <t>] [--artifact <ref>]... [--tasks-file <f>] [--task-decisions-file <f>]`                  | `finishStep`                                         |
-| `workflow return <spec-id> [--task <task-id>] --step <id> [--reason <text>]`                                                                                                                   | `returnToStep`                                       |
-| `specs abandon <spec-id> --reason <text> --yes`                                                                                                                                                | `abandonSpecification`                               |
+| Command                                                                                                                                                                                                             | Engine function                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tasks list <spec-id>`                                                                                                                                                                                              | `inspectExecution`                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `tasks inspect <spec-id> <task-id>`                                                                                                                                                                                 | `inspectExecution`, `inspectActions`                                                                                                                                                                                                                                                                                                                                                                                          |
+| `tasks create <spec-id> --id <task-id> --title <t> --type <task-type> [--summary <s>] [--depends-on <id>]... [--context <kind:value>]... [--context-file <f>] [--content-file <f> \| --stdin]`                      | `createTask`                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `tasks edit <spec-id> <task-id> --expected-revision <r> [--title <t>] [--summary <s> \| --clear-summary] [--depends-on <id>]... \| --no-dependencies] [context options \| --default-context]`                       | `editTask`                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `tasks remove <spec-id> <task-id> --expected-revision <r>`                                                                                                                                                          | `removeTask`                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `tasks status <spec-id> <task-id> approve\|hold\|resume\|cancel [--reason <text>]`                                                                                                                                  | `setTaskStatus`                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `workflow actions <spec-id> [--task <task-id>]`                                                                                                                                                                     | `inspectActions` (read-only)                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `workflow context <spec-id> [--task <task-id>]`                                                                                                                                                                     | `readStepContext` (read-only): the active attempt's handoff (complete), the prior work (earlier handoffs, the step's previous attempt, what the Task's dependencies delivered, with commits; complete), documents, document types and Task context as references with digests                                                                                                                                                 |
+| `workflow brief <spec-id> [--task <task-id>]`                                                                                                                                                                       | `renderCurrentAgentBrief` (read-only; an agent read in its Turn): the full brief of the current Turn of the active agent attempt, every section included, without the owner's messages that Turn carried; the recovery read an incremental brief names. When the Task context changed since the Turn started, the first line says so and the sections reflect the current files. Refused only without an active agent attempt |
+| `workflow start <spec-id> [--task <task-id> [--expected-workflow-revision <r>]]`                                                                                                                                    | `startSpecificationExecution` / `startTaskExecution`                                                                                                                                                                                                                                                                                                                                                                          |
+| `workflow finish <spec-id> [--task <task-id>] --step <id> --attempt <n> [--result <r>] [--feedback <t>] [--artifact <ref>]... [--tasks-file <f>] [--task-decisions-file <f>] [--changed <path>... \| --no-changes]` | `finishStep`; inside an agent Turn the agent's finish proposal: SpecFlow takes every changed file outside SpecFlow that it did not write, whoever changed it, and lists them in the answer; `--changed` (an explicit list) and `--no-changes` (none) are the strict forms, validated against them                                                                                                                             |
+| `workflow reevaluate-wait <spec-id> --step <id> --attempt <n>`                                                                                                                                                      | Re-evaluate the wait attempt shown by `workflow actions` after Task records were restored                                                                                                                                                                                                                                                                                                                                     |
+| `workflow confirm <spec-id> [--task <task-id>] --step <id> --attempt <n> --confirms-digest <sha256> [--request-id <uuid>]`                                                                                          | Confirm an agent's result that waits for the owner (D17), exactly as `workflow actions` showed it; for a held suspension (ADR 0035) its digest is the one `workflow actions` prints with the suspension, and the agent's work is committed as work in progress                                                                                                                                                                |
+| `workflow reject <spec-id> [--task <task-id>] --step <id> --attempt <n> --feedback <text> [--rejects-digest <d>] [--request-id <uuid>]`                                                                             | Reject it: the step is ready again with the feedback as its handoff; a held suspension (named by `--rejects-digest`, as `workflow actions` shows it) is refused instead and the same attempt continues (Continue it from the Runtime)                                                                                                                                                                                         |
+| `workflow return <spec-id> [--task <task-id>] --step <id> [--reason <text>]`                                                                                                                                        | `returnToStep`; during an agent Turn that may still run, a return request (`return-requested`)                                                                                                                                                                                                                                                                                                                                |
+| `workflow retry-commit <spec-id> [--task <task-id>] --step <id> --attempt <n>`                                                                                                                                      | `retryAgentAttemptCommit`: the failed or pending commit of a finished agent attempt, or a confirmation's owner commit                                                                                                                                                                                                                                                                                                         |
+| `workflow take-over <spec-id> [--task <task-id>] --step <id> --attempt <n>`                                                                                                                                         | `takeOverAgentAttempt`: end the stopped agent attempt `taken-over` and start yours; commits nothing                                                                                                                                                                                                                                                                                                                           |
+| `specs abandon <spec-id> --reason <text> --yes`                                                                                                                                                                     | `abandonSpecification`                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 - **Actor.** The CLI builds the actor itself: the owner `{class: human, actorId: local:<os-user>, trust: local}`,
   used for every write and for `workflow start|finish|return`. No option sets an actor, an executor class or a
@@ -224,13 +283,55 @@ run. Every command accepts `--project-root <path>` and `--json`.
   (`WORKFLOW_TASK_REVISION_CONFLICT` otherwise). `workflow actions` shows what a first Task start would pin;
   `--expected-workflow-revision` makes the start refuse (`WORKFLOW_DEFINITION_CHANGED`) when the workflow changed.
   `workflow finish` names the `--step` and `--attempt` it worked on, so a stale caller never finishes a newer
-  attempt; repeating the same finish returns the recorded result (`replayed`).
+  attempt; repeating the same finish returns the recorded result (`replayed`). Without `--result` the
+  finish takes the step's one ordinary result, however many escalating results the step has
+  (`workflow actions` prints that line without `--result`); a step with two or more ordinary results, or
+  only escalating ones, needs `--result`, and an escalating result is taken only when it is named.
+- **Confirm and Reject.** `workflow actions` shows a waiting agent result with its
+  `--confirms-digest`; `workflow confirm` applies exactly that (`WORKFLOW_CONFIRMATION_CHANGED` when a
+  draft changed since: read the actions again; with Git on, `workflow confirm` and `workflow reject`
+  are both `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` while the agent's attempt commit has not run or failed,
+  and `workflow actions` prints one line for both with the `retry-commit` action: run
+  `workflow retry-commit` first, also for a commit an interruption left pending). Both print their request id on stderr before they run;
+  after an interruption, repeat with `--request-id <uuid>` to replay (a confirm's commit runs again), or
+  run `workflow retry-commit --step <id> --attempt <n>` for a confirmed attempt.
+- **Agent attempts.** An agent step is started, continued and stopped from the UI or HTTP
+  (`.../workflow/agent-execution`), not from the CLI. The owner's CLI commands for it are
+  `workflow take-over` (once the agent's process is proven ended; while it may still run
+  `WORKFLOW_SPECIFICATION_BUSY`), `workflow retry-commit` (the remedy Close and `workflow actions`
+  name for an attempt whose commit failed or stays pending), `workflow return` (while the agent's Turn may still run
+  it records the request and prints `Return requested: ...`; the step returns once the agent's
+  process is proven stopped, and the offline CLI stops nothing, so stop the Turn from the UI) and
+  `workflow confirm|reject`. Run offline while an agent Turn holds the project, every other write
+  command is refused with `WORKFLOW_SPECIFICATION_BUSY` (`agent-turn`, naming the Session).
+- **Inside an agent Turn** (`NEVO_AGENT_CAPABILITY` set by the Runtime): every command is placed
+  before it runs (`packages/specflow/src/agent-broker/routing.ts`, table `AGENT_COMMANDS` of
+  `@nevo/specflow-contracts/documents`). Reads (`specs list`, `specs documents list|read|validate|status`,
+  `tasks list|inspect`, `workflow actions|context`, `project inspect`, `definitions list|show|validate`,
+  `commit status`, `docs list|get|find|context|search`) run locally and never open the Engine for
+  writing. Brokered writes (`specs documents add|save|classify`, `tasks create|edit|remove`,
+  `workflow finish`) are sent to the Runtime's agent broker, which admits only the Turn's scope;
+  the request id of a document write is `--operation-id` when given, else (and for Task drafts and the
+  finish) derived from the command, so a repeat replays.
+  Every other command is refused with `AGENT_SCOPE_REFUSED` before an Engine is opened, the owner
+  commands included (`workflow start|return|confirm|reject|retry-commit|take-over|reevaluate-wait`,
+  `tasks status`, `specs close|abandon|create`, `commit`, `definitions install`). An agent's
+  `tasks edit|remove` and `specs documents add|save|classify --task <id>` change only the draft
+  Tasks its producing step drafted (in any attempt); an approved or started Task is refused with the
+  remedy (a `cancelled` task decision in the finish, which the owner confirms). A broker
+  refusal prints `CODE: message` (`AGENT_*` codes, or the Engine's own) and exits 1; see
+  [agent step execution](../../architecture/runtime/agent-step-execution.md#broker).
 - **Context.** `--context <kind:value>` (repeatable) adds a required entry; kinds are `task-doc`, `spec-doc`,
-  `project-doc` (document ids), `path` and `instructions` (the text). `--context-file <path>` reads a YAML or JSON
+  `project-doc` (document ids), `path` and `instructions` (the text). A document kind may name one section of the
+  document: `spec-doc:architecture#policy-resolution`, `task-doc:task#acceptance`, `project-doc:<id>#<section>`
+  (`section:` in a context file; never on `path`). `--context-file <path>` reads a YAML or JSON
   list in the shape of the `context` of `task.yaml` (optional entries, notes); its entries come first. On `edit`,
-  context options replace the whole list and `--default-context` restores the default. The Engine checks that
+  context options replace the whole list and `--default-context` restores the default. A list need not name
+  `task.md`: the Engine always reads the whole `task.md` first and required, as the Task's scope, outside the list's budget of 50 other entries. The Engine checks that
   every entry resolves; a `project-doc` entry resolves to an active document of the project documentation
-  (a deprecated or superseded one does not). The prefix `artifact:` marks a reference as a **process artifact**
+  (a deprecated or superseded one does not). A section resolves by its full id (as `docs get <id>#<section>`
+  shows it), else by its last slug when exactly one section ends in it; otherwise the refusal says
+  `section-not-found` (listing the document's sections) or `section-ambiguous` (listing the matching full ids). The prefix `artifact:` marks a reference as a **process artifact**
   that another step or Task produces (`--context artifact:task-doc:findings`, `artifact: true` in a context
   file; not for `instructions`): it is accepted while missing and shown as awaited, and a required one still
   refuses a start until it exists (the refusal lists it as `awaited artifact`). Context is what the Task needs
@@ -238,14 +339,49 @@ run. Every command accepts `--project-root <path>` and `--json`.
 ... (required-own-artifact)`, with a hint to use an exit gate on the producing step and an entry gate on the
   consuming step); mark it optional or use gates.
 - **Step names.** Steps are printed as `Title (id)`; the id is what `--step` takes.
+- **Producing Tasks.** `workflow start` of a step that produces Tasks prints `Finish needs: --tasks-file <path>`
+  with the rule of that finish (the step context's `finish.tasks.rule`): the file lists every draft Task of the
+  step, not only the changed ones; an unlisted draft is cancelled. A later attempt, for example after a review
+  sends the step back, lists them all again.
 - **Gates.** `workflow actions` prints the gates of each finish transition and the entry gates of the next step
   as `[x]`/`[ ] gate <id>: <label>, <document type> in <Task|Specification> (<why>)`. A start or finish that a
   gate refuses (`WORKFLOW_GATE_UNSATISFIED`) prints the unsatisfied gates the same way; `--json` adds
-  `error.gate {phase, step, gates}`.
+  `error.gate {phase, step, gates}`. A `notes` gate prints as `[ ] gate <id>: <label> (<n> open: <note ids>; see
+notes list --status open [--specification])`, and its refusal names the notes with the `notes resolve`,
+  `notes reject` and (scope `specification`) `notes edit --target-task` commands that settle them. `notes list` and
+  `notes read` show a note whose Task was removed, cancelled or finished as about the Specification, naming the
+  Task it was recorded about; `notes add --target-task` refuses a cancelled Task.
 - **Open Tasks.** A Specification finish into `terminal completed` while Tasks are open is refused
   (`WORKFLOW_TASKS_OPEN`) and prints `open task <id>: <cause>` for each, with a hint to finish or cancel
   them (or abandon); `--json` adds `error.openTasks [{taskId, cause}]`. `workflow actions` shows such a
   transition as `unavailable: tasks-open`.
+- **Decision requests (#328 S2,
+  [ADR 0034](../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md)).**
+  - `notes add <spec-id> --kind <issue|idea> --title <text> (--body <text> | --body-file <file>) --decision
+[--recommend-return <step>]` records a decision request about the whole Specification (no `--target-task`).
+    Inside an agent Turn the Turn records it (a recommended checkpoint must be one of `workflow actions`'
+    `decisions.returns`); outside one the owner records it (no `--recommend-return`), and `--request-id <uuid>` makes
+    the same command again the same note. Without `--decision`, outside a Turn, the owner adds an ordinary note.
+  - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]` turns an
+    open ordinary note into a decision request (an agent, or the owner without `--recommend-return`).
+  - `notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]
+[--request-id <uuid>]` is the owner's decision on a decision request (a note never escalated is
+    refused `WORKFLOW_NOTE_STATE_INVALID`: escalate it first); with `--return` the Specification returns to that checkpoint in the
+    same change, with the decision as the return's feedback. Refused inside an agent Turn; refused
+    `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's, and
+    `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.
+  - `notes resolve ... --decision <decision-id>` names the owner's decision a resolution carries out (required for an
+    agent, refused for a replaced or conflicting decision). An agent cannot resolve, reject or retarget a request that
+    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`).
+  - `notes list --decision [awaiting-owner|awaiting-execution|any]` lists the open decision requests (`any`, the
+    default, lists both phases); a plain `notes list` adds a `Decision requests: <n> wait for the owner, <n> decided and
+not carried out.` line when there are any; `notes read` prints the
+    phase, what is to be decided, the recommendation, the decision in force with its id and route, and History.
+  - `workflow actions` prints `Decision checkpoints:` (`decisions.returns`) and `Decisions carried out by:` (the step,
+    or none before a human-only step), and a transition to `completed` while requests are open as `unavailable:
+decisions-open` with `open decision request <note-id>: <phase> "<title>"` lines. Such a finish is refused
+    `WORKFLOW_DECISIONS_OPEN` with the same lines and a hint; `--json` adds `error.openDecisions [{noteId, title,
+phase}]`.
 - **Task text.** `tasks create` takes the first text of `task.md` from `--content-file` or `--stdin`. Later
   changes and extra Task documents use `specs documents ... --task <task-id>`.
 - **Specification exit.** `workflow actions <spec-id>` also prints whether `Close` and `Abandon` are available and,
@@ -266,7 +402,7 @@ run. Every command accepts `--project-root <path>` and `--json`.
 after `abandon`) the Engine leaves its edits uncommitted and records them in a ledger. `nevo-specflow commit` commits
 exactly those paths with your message, through the same commit port, lease and claims as the commit queue, and never
 anything else (it is not `git commit -a`). The HTTP route is `POST /api/specs/:specId/commit`
-([documents reference](../api/specification-documents.md#commit-policy-uncommitted-changes-and-manual-commit)); the
+([documents reference](../api/specification-documents.md#write-and-observe-commits)); the
 `definitions` scope is the command line's alone.
 
 ```sh
@@ -293,7 +429,16 @@ nevo-specflow commit --scope all --spec payments --json
   `Nevo-Action: manual-commit`, `Nevo-Scope`, and `Nevo-Spec` / `Nevo-Documents` where they apply).
 - **Subset.** `--path` commits only the listed paths; the subset must be closed under shared operations (a file and the
   registry change of the operation that wrote it travel together) or the command refuses with the closure it needs.
-  `--ledger-revision` refuses unless the list is still the one you read (`commit status` prints it).
+  Once a path forgot its oldest operations (the ledger keeps the newest 50 per path), only the whole scope commits: a
+  subset is refused `MANUAL_COMMIT_SUBSET_INVALID` (cause `closure-unprovable`), naming the paths and the command that
+  commits the whole scope. `--ledger-revision` refuses unless the list is still the one you read (`commit status` prints it).
+- **Workflow commits.** With automatic commits off, `workflow finish`, `return`, `confirm`, `reject` and `retry-commit`
+  of a confirmed attempt commit only their own workflow changes; the changes of other operations (Task create, edit,
+  remove and status changes, a take-over) stay for this command. Their output says what stayed behind: a line
+  starting `Kept uncommitted:` names a shared file (the Task index, the Specification run record) that holds changes
+  that are not this change's own or whose other files are not committed yet, a line starting `Nothing of this change
+committed:` earlier changes that cannot be separated from it, and a line starting `No commit made now:` a change
+  that was already recorded earlier (a repeated request); all point to Repository or this command.
 - **Safety.** A listed path that was edited after the Engine wrote it, or a checkout on another branch than the one
   the changes were made on, refuses the whole request (`MANUAL_COMMIT_CONFLICT`); a protected branch is
   `BRANCH_PROTECTED`; while document commits of the scope are pending, failed or need recovery the command is
@@ -312,3 +457,26 @@ nevo-specflow commit --scope all --spec payments --json
 Exit codes: `0` committed, or nothing to commit, or a listing; `1` a refusal or any other failure (including
 `MANUAL_COMMIT_RECOVERY_REQUIRED`); `2` a usage error (no scope, `--scope specification` without `--spec`, `--spec`
 with `--scope definitions`, an unknown scope, a malformed `--operation-id`).
+
+## Accepting a document's initial content (#361)
+
+`specs documents accept-initial <spec-id> <document-id> --expected-revision <revision> [--task <task-id>] [--operation-id <uuid>] [--json]`
+
+Accepts a registered document's initial content (content state `baseline`: the text SpecFlow
+generated, such as a draft Task's `task.md`) as it is: the registry entry stops recording the
+baseline, the file stays byte for byte the same, and the content state becomes `authored`. A document
+already past its initial content is left as it is (no-op). `--task` names a Task's document (the
+Task's `task.md` is document `task`). `--expected-revision` is the file revision read last; a changed
+file is `DOCUMENT_REVISION_CONFLICT`. It is the remedy a `drafts` exit gate with
+`content: non-baseline` names besides writing the document. An agent Turn sends it through the
+broker (`documents.accept-initial`), admitted like `specs documents save`: a Task attempt whose step
+does not declare `taskScope: edit` cannot accept its `task.md`.
+
+## Explicit document authoring state (#232)
+
+`specs documents authoring <spec-id> <document-id> --state draft|ready --expected-revision <content-revision> --expected-authoring-revision <metadata-revision> [--operation-id <uuid>] [--json]`
+
+Declares the saved content of registered Specification text only; Tasks are refused. Read both
+validators from the current document/tree JSON. Save retains the declaration. An agent Turn
+uses the Runtime broker, its trusted actor and derived operation identity; this never opens a
+parallel writer around the claim. An uncertain retry repeats the exact body and operation ID.

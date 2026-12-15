@@ -1,0 +1,13 @@
+/*
+ * CRM link colours per theme (inline styles cannot vary by theme). Dark keeps the identity's
+ * secondary colour; light uses a darker shade of it, so links keep 4.5:1 on the light workspace.
+ */
+.crm-shell {
+  --color-content-link: #16e0cf;
+  --color-content-link-hover: color-mix(in oklab, #16e0cf, white 18%);
+}
+
+[data-nevo-theme='light'] .crm-shell {
+  --color-content-link: #0c7b72;
+  --color-content-link-hover: #0a6961;
+}

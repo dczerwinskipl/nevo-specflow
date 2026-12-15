@@ -3,7 +3,10 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  DocumentGateStatus,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
@@ -16,25 +19,49 @@ import type { WorkflowExecutionApi } from './api';
 import {
   SPEC,
   TASK,
+  BREAKDOWN_DRAFTS,
+  breakdownWithDraftsGate,
+  lastDraftFails,
+  testPlanDraftsGate,
   closeBlockers,
   dominik,
   specificationWorkflowProjection,
   taskWorkflowProjection,
+  withExits,
 } from './projections.stories-support';
 import { AbandonSpecificationDialog } from './specification/AbandonSpecificationDialog';
 import { CloseSpecificationDialog } from './specification/CloseSpecificationDialog';
+import { draftsGateFix } from './presentation';
 import { WorkflowNow } from './WorkflowNow';
 
 afterEach(cleanup);
 
 const never = () => new Promise<never>(() => undefined);
+const planned = {
+  operationId: 'op-1',
+  merge: {
+    status: 'integrates' as const,
+    sourceBranch: 'nevo-1/sso',
+    targetBranch: 'release/2026.11',
+    commitsAhead: 2,
+  },
+};
 
 function fakeExecutionApi(overrides: Partial<WorkflowExecutionApi> = {}) {
   return {
     start: vi.fn(never),
     finish: vi.fn(never),
     returnTo: vi.fn(never),
+    reevaluateWait: vi.fn(never),
     abandon: vi.fn(never),
+    checkAgentExecution: vi.fn(never),
+    startAgentExecution: vi.fn(never),
+    stopAgentExecution: vi.fn(never),
+    retryAttemptCommit: vi.fn(never),
+    confirmResult: vi.fn(never),
+    takeOverAgentExecution: vi.fn(never),
+    history: vi.fn(never),
+    rejectResult: vi.fn(never),
     closePreview: vi.fn(never),
     closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
     close: vi.fn(never),
@@ -65,6 +92,78 @@ function renderWith(
     </QueryClientProvider>,
   );
 }
+
+it.each([
+  ['keeps retry available after an unknown outcome', new Error('publication interrupted'), true],
+  ['drops retry after a stale attempt refusal', refusal('WORKFLOW_ATTEMPT_MISMATCH'), false],
+])('%s', async (_scenario, error, canRetry) => {
+  const waitAttempt = { step: 'wait-for-tasks', attempt: 3 };
+  const reevaluateWait = vi
+    .fn(() => Promise.resolve({ ...waitAttempt, status: 'already-settled' as const }))
+    .mockRejectedValueOnce(error);
+  const projection: WorkflowActionProjection = {
+    ...specificationWorkflowProjection('waiting'),
+    attention: {
+      subject: { kind: 'specification', specId: SPEC },
+      actor: 'owner',
+      reason: 'wait-ready-to-settle',
+      action: 'reevaluate-wait',
+      message: 'All tasks are closed.',
+      waitAttempt,
+    },
+  };
+  function Harness() {
+    const [published, setPublished] = useState(false);
+
+    return (
+      <>
+        <button type="button" onClick={() => setPublished(true)}>
+          Reload workflow
+        </button>
+        <WorkflowNow
+          subject={{ specId: SPEC }}
+          projection={
+            published
+              ? {
+                  ...specificationWorkflowProjection('waiting'),
+                  position: { kind: 'terminal', outcome: 'completed' },
+                }
+              : projection
+          }
+          headingId="now"
+          links={{}}
+          artifactOptions={[]}
+          specification={{ specId: SPEC }}
+          primaryAction={published ? <button type="button">Continue workflow</button> : undefined}
+        />
+      </>
+    );
+  }
+
+  renderWith(<Harness />, { execution: fakeExecutionApi({ reevaluateWait }) });
+
+  expect(screen.queryByText(/continues by itself/i)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'End wait' }));
+  await waitFor(() => expect(reevaluateWait).toHaveBeenCalledWith(SPEC, waitAttempt));
+  fireEvent.click(screen.getByRole('button', { name: 'Reload workflow' }));
+  await screen.findByRole('alert');
+  const continueAction = screen.getByRole('button', { name: 'Continue workflow' });
+  expect(continueAction.hasAttribute('disabled')).toBe(false);
+  expect(screen.queryByRole('button', { name: 'End wait' })).toBeNull();
+
+  if (canRetry) {
+    const retryAction = screen.getByRole('button', { name: 'Retry ending wait' });
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.indexOf(continueAction)).toBeLessThan(buttons.indexOf(retryAction));
+    fireEvent.click(retryAction);
+    await waitFor(() => expect(reevaluateWait).toHaveBeenNthCalledWith(2, SPEC, waitAttempt));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Retry ending wait' })).toBeNull();
+    });
+  } else {
+    expect(screen.queryByRole('button', { name: 'Retry ending wait' })).toBeNull();
+  }
+});
 
 /** The Task's Now block over its projection query (a command refreshes it). */
 function TaskNowHarness() {
@@ -104,12 +203,122 @@ function producingProjection(): WorkflowActionProjection {
   };
 }
 
+/** Another result of Acceptance that is available, so Finish step is the main action. */
+const backToBreakdown = {
+  id: 'rework',
+  label: 'Back to breakdown',
+  target: { kind: 'step' as const, step: 'breakdown' },
+  targetTitle: 'Breakdown',
+  feedback: 'optional' as const,
+};
+
+/** Acceptance while Tasks are open, with a result that does not complete the Specification. */
+function tasksOpenWithRework(): WorkflowActionProjection {
+  const base = specificationWorkflowProjection('tasks-open');
+
+  return {
+    ...base,
+    actions: {
+      ...base.actions,
+      finish: {
+        ...base.actions.finish!,
+        transitions: [...base.actions.finish!.transitions, backToBreakdown],
+      },
+    },
+  };
+}
+
 const finishButton = () =>
   within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', {
     name: 'Finish step',
   });
 
 describe('manual workflow execution', () => {
+  it.each(['gate action', 'next attempt'] as const)(
+    'resets the attachment lookup after a parent-controlled %s',
+    async (reason) => {
+      const gateAction = vi.fn();
+      function Harness() {
+        const [attempt, setAttempt] = useState(1);
+        const base = taskWorkflowProjection('spike-gate');
+        const projection: WorkflowActionProjection = {
+          ...base,
+          position:
+            base.position.kind === 'active'
+              ? { ...base.position, attempt: { ...base.position.attempt, number: attempt } }
+              : base.position,
+          actions: {
+            ...base.actions,
+            finish: { ...base.actions.finish!, attempt },
+          },
+        };
+
+        return (
+          <>
+            <button onClick={() => setAttempt(2)}>Publish next attempt</button>
+            <WorkflowNow
+              subject={{ specId: SPEC, taskId: TASK }}
+              projection={projection}
+              headingId="now"
+              links={{}}
+              artifactOptions={[
+                { value: 'overview.md', label: 'Overview' },
+                { value: 'notes.md', label: 'Notes' },
+              ]}
+              gateAction={() => ({ label: 'Create findings', onSelect: gateAction })}
+            />
+          </>
+        );
+      }
+
+      renderWith(<Harness />);
+      fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
+      fireEvent.click(screen.getByRole('radio', { name: /^Done/ }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Feedback (optional)' }), {
+        target: { value: 'Keep this evidence.' },
+      });
+      const lookup = screen.getByRole('combobox', { name: 'Attach document' });
+      act(() => lookup.focus());
+      fireEvent.change(lookup, { target: { value: 'overview' } });
+      fireEvent.keyDown(lookup, { key: 'ArrowDown', code: 'ArrowDown' });
+      fireEvent.click(await screen.findByRole('option', { name: /overview.md/ }));
+      fireEvent.change(lookup, { target: { value: 'notes' } });
+      await screen.findByRole('option', { name: /notes.md/ });
+      expect((lookup as HTMLInputElement).value).toBe('notes');
+
+      if (reason === 'gate action') {
+        // Dispatch the parent's gate action while the lookup is still open: closing via
+        // Escape first would clear its query independently and hide the regression.
+        fireEvent.click(
+          within(screen.getByRole('dialog', { hidden: true })).getByText('Create findings'),
+        );
+        expect(gateAction).toHaveBeenCalledOnce();
+      } else {
+        // External projection publication can occur while the modal owns interaction.
+        fireEvent.click(screen.getByText('Publish next attempt'));
+      }
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
+      expect(
+        screen.getByRole<HTMLInputElement>('combobox', { name: 'Attach document' }).value,
+      ).toBe('');
+      if (reason === 'gate action') {
+        const feedback = screen.getByRole<HTMLTextAreaElement>('textbox', {
+          name: 'Feedback (optional)',
+        });
+        expect(feedback.value).toBe('Keep this evidence.');
+        await waitFor(() => expect(document.activeElement).toBe(feedback));
+        expect(screen.getByRole('list', { name: 'Attached artifacts' }).textContent).toContain(
+          'overview.md',
+        );
+      } else {
+        expect(screen.queryByRole('list', { name: 'Attached artifacts' })).toBeNull();
+        expect(screen.queryByDisplayValue('Keep this evidence.')).toBeNull();
+      }
+    },
+  );
+
   it('finishes with a result that demands feedback only once feedback is given', async () => {
     const finish = vi.fn(() => never());
     renderWith(<TaskNowHarness />, {
@@ -138,7 +347,7 @@ describe('manual workflow execution', () => {
         {
           step: 'review',
           attempt: 1,
-          result: 'changes-requested',
+          result: 'fail',
           feedback: 'Keep the return URL.',
         },
       ),
@@ -160,7 +369,7 @@ describe('manual workflow execution', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Done/ }));
 
     expect(screen.getByRole('list', { name: 'Needed to finish with Done' }).textContent).toContain(
-      'A findings document · none registered yet',
+      'A findings document · not yet',
     );
     expect(finishButton().disabled).toBe(true);
     expect(
@@ -237,7 +446,6 @@ describe('manual workflow execution', () => {
         specTitle="Single sign-on"
         projection={specificationWorkflowProjection('close-blocked')}
         tasks={new Map([['t-02', { id: 't-02', title: 'Token exchange', state: 'In progress' }]])}
-        cancelledTasks={[]}
         onAbandonInstead={vi.fn()}
         onSeeWorkflow={vi.fn()}
         onSeeTasks={vi.fn()}
@@ -251,9 +459,11 @@ describe('manual workflow execution', () => {
       within(dialog)
         .getAllByRole('heading', { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(['Workflow · 1', 'Unfinished tasks · 1', 'Pending writes · 1']);
+    ).toEqual(['Workflow', 'Unfinished tasks · 1', 'Pending writes · 1']);
     expect(within(dialog).getByRole('button', { name: 'Abandon instead' })).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    // Workflow blockers are not re-checked from here: only Dismiss.
+    expect(within(dialog).queryByRole('button', { name: 'Check again' })).toBeNull();
     expect(within(dialog).getAllByRole('button', { name: 'Dismiss' })).toHaveLength(1);
   });
 
@@ -279,7 +489,6 @@ describe('manual workflow execution', () => {
         specTitle="Single sign-on"
         projection={specificationWorkflowProjection('close-blocked')}
         tasks={new Map([['t-02', { id: 't-02', title: 'Token exchange', state: 'In progress' }]])}
-        cancelledTasks={[]}
         onSeeWorkflow={vi.fn()}
         onSeeTasks={vi.fn()}
         onOpenTask={vi.fn()}
@@ -294,12 +503,7 @@ describe('manual workflow execution', () => {
         within(dialog)
           .getAllByRole('heading', { level: 3 })
           .map((heading) => heading.textContent),
-      ).toEqual([
-        'Running sessions · 1',
-        'Workflow · 1',
-        'Unfinished tasks · 1',
-        'Pending writes · 1',
-      ]),
+      ).toEqual(['Running sessions', 'Workflow', 'Unfinished tasks · 1', 'Pending writes · 1']),
     );
     expect(execution.closeOccupancy).toHaveBeenCalledWith(SPEC, expect.anything());
     expect(execution.closePreview).not.toHaveBeenCalled();
@@ -354,7 +558,8 @@ describe('manual workflow execution', () => {
 
     // The refreshed projection is the next attempt: the dialog of the finished one is gone.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByRole('status').textContent).toBe(
+    // Said once the lost finish settles, not while it still runs.
+    expect((await screen.findByRole('status')).textContent).toBe(
       'This step was already finished. What you can do now is shown below.',
     );
     expect(finish).toHaveBeenCalledTimes(1);
@@ -412,13 +617,76 @@ describe('manual workflow execution', () => {
       'The step is finished. specs/active/s/tasks/a/task.md changed outside SpecFlow after ' +
       'SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay ' +
       'uncommitted; the rest of the workflow state ' +
-      'is committed. Commit those files with Git; otherwise Close includes them.';
+      'is committed. Commit those files in Repository → Commit; otherwise Close includes them.';
     expect(screen.getByText(held)).toBeTruthy();
 
     // The next attempt is active: the earlier commit's note does not carry over into it.
     act(() => show(taskWorkflowProjection('rework')));
     expect(screen.queryByText(held)).toBeNull();
   });
+
+  it.each([
+    [
+      'a held shared file',
+      {
+        action: 'commit-execution-state' as const,
+        status: 'completed' as const,
+        commit: { paths: ['specs/active/s/.execution/tasks/a.yaml'] },
+        held: {
+          edited: [],
+          paths: ['specs/active/s/tasks/index.yaml'],
+          shared: ['specs/active/s/tasks/index.yaml'],
+        },
+      },
+      'The step is finished. The shared workflow files stay uncommitted because they also hold ' +
+        'other uncommitted workflow changes, and so do the files of any Task this change adds or ' +
+        'removes (specs/active/s/tasks/index.yaml). Commit them in Repository → Commit.',
+    ],
+    [
+      'a commit not made for a replayed finish',
+      {
+        action: 'commit-execution-state' as const,
+        status: 'skipped' as const,
+        reason: 'no-operation',
+      },
+      'The step is finished. SpecFlow made no commit now, because this change was already ' +
+        'recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.',
+    ],
+  ])(
+    'says the finish succeeded but its commit left files to commit from Repository: %s',
+    async (_case, postAction, note) => {
+      let finished = false;
+      const finish = vi.fn(() => {
+        finished = true;
+
+        return Promise.resolve({
+          subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
+          transition: 'approved',
+          position: { state: 'ready' as const, step: 'review' },
+          continuation: { kind: 'none' as const, reason: 'on-hold' as const },
+          createdTasks: [],
+          postActions: [postAction],
+        });
+      });
+      // The finished attempt has no Finish any more: the commit's own result is shown beside it.
+      renderWith(<TaskNowHarness />, {
+        execution: fakeExecutionApi({ finish }),
+        taskActions: () =>
+          Promise.resolve(
+            finished
+              ? { ...taskWorkflowProjection('review'), actions: {} }
+              : taskWorkflowProjection('review'),
+          ),
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Finish step' }));
+      fireEvent.click(screen.getByRole('radio', { name: /^Approved/ }));
+      fireEvent.click(finishButton());
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      expect(await screen.findByText(note)).toBeTruthy();
+      expect(screen.queryByText(/changed outside SpecFlow/)).toBeNull();
+    },
+  );
 
   it('keeps the drafts a producing step made earlier unless the owner unticks them', async () => {
     const finish = vi.fn(() => never());
@@ -438,7 +706,7 @@ describe('manual workflow execution', () => {
         {
           step: 'review',
           attempt: 1,
-          result: 'approved',
+          result: 'pass',
           tasks: [{ id: 't-09', title: 'Sign-out', type: 'ui', dependsOn: ['t-08'] }],
         },
       ),
@@ -458,7 +726,6 @@ describe('manual workflow execution', () => {
         specTitle="Single sign-on"
         projection={specificationWorkflowProjection('abandoned')}
         tasks={new Map([['t-02', { id: 't-02', title: 'Token exchange', state: 'Draft' }]])}
-        cancelledTasks={[]}
         onSeeWorkflow={vi.fn()}
         onSeeTasks={vi.fn()}
         onOpenTask={vi.fn()}
@@ -466,13 +733,13 @@ describe('manual workflow execution', () => {
       />,
       {
         execution: fakeExecutionApi({
-          closePreview: vi.fn(() => Promise.resolve({ operationId: 'op-1' })),
+          closePreview: vi.fn(() => Promise.resolve(planned)),
           close,
         }),
       },
     );
     const submit = await screen.findByRole<HTMLButtonElement>('button', {
-      name: 'Close specification',
+      name: 'Close and archive',
     });
     await waitFor(() => expect(submit.disabled).toBe(false));
     fireEvent.click(submit);
@@ -495,7 +762,6 @@ describe('manual workflow execution', () => {
         specTitle="Single sign-on"
         projection={specificationWorkflowProjection('abandoned')}
         tasks={new Map()}
-        cancelledTasks={[]}
         onSeeWorkflow={vi.fn()}
         onSeeTasks={vi.fn()}
         onOpenTask={vi.fn()}
@@ -503,13 +769,13 @@ describe('manual workflow execution', () => {
       />,
       {
         execution: fakeExecutionApi({
-          closePreview: vi.fn(() => Promise.resolve({ operationId: 'op-1' })),
+          closePreview: vi.fn(() => Promise.resolve(planned)),
           close,
         }),
       },
     );
     const submit = await screen.findByRole<HTMLButtonElement>('button', {
-      name: 'Close specification',
+      name: 'Close and archive',
     });
     await waitFor(() => expect(submit.disabled).toBe(false));
     fireEvent.click(submit);
@@ -518,11 +784,249 @@ describe('manual workflow execution', () => {
       'Move or delete it, then close again.',
     );
   });
+
+  it('names the repository preconditions before the confirm, never next to "Ready to close"', async () => {
+    const refused = refusal('CLOSE_PREFLIGHT', 422);
+    (refused.cause as { data: Record<string, unknown> }).data.repository = [
+      {
+        kind: 'uncommitted-changes',
+        checkout: 'specification',
+        workspaceId: '7b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e',
+        paths: [{ path: 'specs/active/sso/overview.md', scope: 'specification' }],
+        count: 3,
+        specificationCount: 1,
+      },
+      {
+        kind: 'integration-target-missing',
+        sourceCheckout: 'linked',
+        candidates: [{ branch: 'develop', facts: ['primary-checkout'] }],
+        otherBranches: [],
+        otherBranchCount: 0,
+      },
+    ];
+    const close = vi.fn(never);
+    renderWith(
+      <CloseSpecificationDialog
+        open
+        onOpenChange={vi.fn()}
+        specId={SPEC}
+        specTitle="Single sign-on"
+        projection={specificationWorkflowProjection('abandoned')}
+        tasks={new Map()}
+        onSeeWorkflow={vi.fn()}
+        onSeeTasks={vi.fn()}
+        onOpenTask={vi.fn()}
+        onClosed={vi.fn()}
+      />,
+      {
+        execution: fakeExecutionApi({
+          closePreview: vi.fn(() => Promise.reject(refused)),
+          close,
+        }),
+      },
+    );
+
+    expect((await screen.findByText(/cannot close yet/)).textContent).toBe(
+      'Single sign-on cannot close yet: 2 repository problems.',
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Uncommitted files in this checkout · 3', 'No integration branch configured']);
+    expect(within(dialog).getByText('specs/active/sso/overview.md')).toBeTruthy();
+    expect(within(dialog).getByText('and 2 more')).toBeTruthy();
+    expect(within(dialog).queryByText('Ready to close')).toBeNull();
+    // Nothing to confirm while the repository holds the Close: Dismiss, or check again.
+    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('checks again by itself while saved documents are being committed, then names the real blockers', async () => {
+    const pending = refusal('DOCUMENT_COMMITS_PENDING', 409, { cause: 'commit-pending' });
+    const dirty = refusal('CLOSE_PREFLIGHT', 422);
+    (dirty.cause as { data: Record<string, unknown> }).data.repository = [
+      {
+        kind: 'uncommitted-changes',
+        checkout: 'specification',
+        workspaceId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+        paths: [{ path: 'notes.txt', scope: 'other' }],
+        count: 1,
+        specificationCount: 0,
+      },
+    ];
+    const closePreview = vi
+      .fn<WorkflowExecutionApi['closePreview']>()
+      .mockRejectedValueOnce(pending)
+      .mockRejectedValue(dirty);
+    renderWith(
+      <CloseSpecificationDialog
+        open
+        onOpenChange={vi.fn()}
+        specId={SPEC}
+        specTitle="Single sign-on"
+        projection={specificationWorkflowProjection('abandoned')}
+        tasks={new Map()}
+        onSeeWorkflow={vi.fn()}
+        onSeeTasks={vi.fn()}
+        onOpenTask={vi.fn()}
+        onClosed={vi.fn()}
+        documentCommitRecheck={{ intervalMs: 200, attempts: 20 }}
+      />,
+      { execution: fakeExecutionApi({ closePreview }) },
+    );
+    const dialog = screen.getByRole('dialog');
+
+    expect(await within(dialog).findByText('Saving document commits…')).toBeTruthy();
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+
+    expect(await within(dialog).findByText('notes.txt')).toBeTruthy();
+    expect(closePreview).toHaveBeenCalledTimes(2);
+    expect(within(dialog).queryByText('Saving document commits…')).toBeNull();
+  });
+
+  it('stops checking after a bounded wait for document commits and offers to check again', async () => {
+    const pending = refusal('DOCUMENT_COMMITS_PENDING', 409, { cause: 'commit-pending' });
+    const closePreview = vi.fn<WorkflowExecutionApi['closePreview']>(() => Promise.reject(pending));
+    renderWith(
+      <CloseSpecificationDialog
+        open
+        onOpenChange={vi.fn()}
+        specId={SPEC}
+        specTitle="Single sign-on"
+        projection={specificationWorkflowProjection('abandoned')}
+        tasks={new Map()}
+        onSeeWorkflow={vi.fn()}
+        onSeeTasks={vi.fn()}
+        onOpenTask={vi.fn()}
+        onClosed={vi.fn()}
+        documentCommitRecheck={{ intervalMs: 20, attempts: 3 }}
+      />,
+      { execution: fakeExecutionApi({ closePreview }) },
+    );
+    const dialog = screen.getByRole('dialog');
+
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(
+      'Saved documents in this checkout are still being committed. Wait a moment',
+    );
+    expect(closePreview).toHaveBeenCalledTimes(3);
+    expect(within(dialog).queryByText('Saving document commits…')).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(closePreview).toHaveBeenCalledTimes(6));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+  });
+
+  it('names which specification and which files hold the Close, and how to commit them', async () => {
+    const held = refusal('DOCUMENT_COMMITS_PENDING', 409, {
+      cause: 'commit-uncommitted',
+      uncommitted: {
+        reasons: ['auto-commit-off'],
+        policy: { documents: 'manual', source: 'default' },
+        owners: [
+          {
+            kind: 'specification',
+            specId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+            title: 'Passkeys',
+            workflowState: 0,
+            documents: 10,
+            count: 10,
+            paths: Array.from({ length: 8 }, (_, i) => `specs/active/passkeys/notes-${i}.md`),
+          },
+        ],
+        unreadable: 0,
+      },
+    });
+    renderWith(
+      <CloseSpecificationDialog
+        open
+        onOpenChange={vi.fn()}
+        specId={SPEC}
+        specTitle="Single sign-on"
+        projection={specificationWorkflowProjection('abandoned')}
+        tasks={new Map()}
+        onSeeWorkflow={vi.fn()}
+        onSeeTasks={vi.fn()}
+        onOpenTask={vi.fn()}
+        onClosed={vi.fn()}
+      />,
+      { execution: fakeExecutionApi({ closePreview: vi.fn(() => Promise.reject(held)) }) },
+    );
+    const dialog = screen.getByRole('dialog');
+
+    // An explained blocking state, not a failed check.
+    expect(
+      await within(dialog).findByText(
+        'Single sign-on cannot close yet: another specification has uncommitted changes in this checkout.',
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(within(dialog).queryByText(/Could not check/)).toBeNull();
+    expect(
+      within(dialog).getByText(
+        "Saved documents in this checkout are not committed: automatic commits were off when they were saved. Commit them from that specification's Documents or with Git, then check again.",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByRole('heading', { name: 'Passkeys · 10' })).toBeTruthy();
+    expect(within(dialog).getByText('specs/active/passkeys/notes-0.md')).toBeTruthy();
+    expect(within(dialog).getByText('and 2 more')).toBeTruthy();
+    expect(within(dialog).getByText('Commit them first.')).toBeTruthy();
+    // Not the repository blocker: these are files SpecFlow wrote, not a dirty checkout.
+    expect(within(dialog).queryByText('Uncommitted files', { exact: false })).toBeNull();
+    expect(within(dialog).queryByText('Ready to close')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+  });
+
+  it('says the repository is being checked, then shows one outcome for an abandoned Specification', async () => {
+    let answer: (value: typeof planned) => void = () => undefined;
+    const closePreview = vi.fn(
+      () =>
+        new Promise<typeof planned>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    renderWith(
+      <CloseSpecificationDialog
+        open
+        onOpenChange={vi.fn()}
+        specId={SPEC}
+        specTitle="Single sign-on"
+        projection={specificationWorkflowProjection('abandoned')}
+        tasks={new Map()}
+        onSeeWorkflow={vi.fn()}
+        onSeeTasks={vi.fn()}
+        onOpenTask={vi.fn()}
+        onClosed={vi.fn()}
+      />,
+      { execution: fakeExecutionApi({ closePreview }) },
+    );
+    const dialog = screen.getByRole('dialog');
+
+    expect((await within(dialog).findByRole('status')).textContent).toContain(
+      'Checking whether Single sign-on can close…',
+    );
+    // Only Cancel while checking: nothing to confirm yet.
+    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    expect(within(dialog).queryByText('Ready to close')).toBeNull();
+
+    act(() => answer(planned));
+
+    const submit = await within(dialog).findByRole<HTMLButtonElement>('button', {
+      name: 'Close and archive',
+    });
+    expect(submit.disabled).toBe(false);
+    // Abandoned: the reason and the facts, without a "ready" banner.
+    expect(within(dialog).queryByText('Ready to close')).toBeNull();
+    expect(within(dialog).getByText('Recorded as not delivered')).toBeTruthy();
+    expect(within(dialog).queryByText(/Checking whether/)).toBeNull();
+  });
   it('names the open Tasks that keep the Specification from completing, in Now and in Finish', () => {
     renderWith(
       <WorkflowNow
         subject={{ specId: SPEC }}
-        projection={specificationWorkflowProjection('tasks-open')}
+        projection={tasksOpenWithRework()}
         headingId="now"
         links={{ tasks: vi.fn() }}
         artifactOptions={[]}
@@ -552,7 +1056,7 @@ describe('manual workflow execution', () => {
         headingId="now"
         links={{ tasks: vi.fn() }}
         artifactOptions={[]}
-        overview={{ specId: SPEC }}
+        specification={{ specId: SPEC }}
       />,
     );
 
@@ -567,7 +1071,9 @@ describe('manual workflow execution', () => {
       id: 'note',
       type: 'document' as const,
       label: 'A note',
+      labelDeclared: true,
       documentType: 'note',
+      requiredSections: [],
       scope: { kind: 'specification' as const, specId: SPEC },
       status: 'unsatisfied' as const,
       reason: 'no-document' as const,
@@ -588,7 +1094,7 @@ describe('manual workflow execution', () => {
           links={{ tasks: vi.fn() }}
           artifactOptions={[]}
           gateAction={() => ({ label: 'Create note', onSelect: vi.fn() })}
-          overview={{ specId: SPEC }}
+          specification={{ specId: SPEC }}
         />,
       );
 
@@ -612,14 +1118,345 @@ describe('manual workflow execution', () => {
         },
       ]),
     );
-    expect(screen.queryByRole('button', { name: 'Finish step' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Create note' })).toBeTruthy();
+    // The fix is the main action; Finish step stays beside it as the one secondary action.
+    const actions = document.querySelector('[data-slot="workflow-actions"]')!;
+    expect(
+      within(actions as HTMLElement)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Create note', 'Finish step']);
+  });
+
+  describe("the breakdown's drafts gate", () => {
+    const i18n = createSpecFlowI18n('en');
+    const renderDrafts = (failing: number, gateOf?: (failing: number) => DocumentGateStatus) => {
+      const onOpen = vi.fn();
+      const onNewTask = vi.fn();
+      renderWith(
+        <WorkflowNow
+          subject={{ specId: SPEC }}
+          projection={breakdownWithDraftsGate(failing, undefined, gateOf)}
+          headingId="now"
+          links={{ tasks: vi.fn() }}
+          artifactOptions={[]}
+          // As the Specification's Now builds it: the fix opens the first failing draft.
+          gateAction={(gate) => {
+            const fix = draftsGateFix(i18n.t, gate);
+
+            return fix
+              ? {
+                  ...fix,
+                  onSelect: () => {
+                    onOpen(fix.taskId);
+                  },
+                }
+              : undefined;
+          }}
+          gateTask={{ href: (taskId) => `/tasks/${taskId}`, onOpen }}
+          specification={{ specId: SPEC, onNewTask }}
+        />,
+      );
+
+      return { onOpen, onNewTask };
+    };
+
+    // The DS Button's variant, from its recipe's fill.
+    const variantOf = (button: HTMLElement) =>
+      button.classList.contains('bg-action-primary')
+        ? 'primary'
+        : button.classList.contains('bg-action-secondary')
+          ? 'secondary'
+          : 'ghost';
+
+    const actionRow = () =>
+      within(document.querySelector<HTMLElement>('[data-slot="workflow-actions"]')!)
+        .getAllByRole('button')
+        .map((button) => [button.textContent, variantOf(button)]);
+
+    it('makes Prepare scope (the first failing Task) the main action; New task is never the primary', () => {
+      const { onOpen } = renderDrafts(2);
+
+      expect(actionRow()).toEqual([
+        ['Prepare scope', 'primary'],
+        ['Finish step', 'secondary'],
+        ['New task', 'ghost'],
+      ]);
+      expect(
+        screen.getByText(
+          'To finish, write the scope of each listed task or use its initial content as scope.',
+        ),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Prepare scope' }));
+      expect(onOpen).toHaveBeenCalledWith('cutoff-calibration');
+    });
+
+    it('names another document type in the fix: Open task, and every condition the gate declares', () => {
+      const { onOpen } = renderDrafts(2, testPlanDraftsGate);
+
+      expect(actionRow()[0]).toEqual(['Open task', 'primary']);
+      expect(
+        screen.getByText(
+          'To finish, each listed task needs a Test plan document with a Verification section, written or its initial content accepted.',
+        ),
+      ).toBeTruthy();
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(drafts.closest('li')?.textContent).toContain(
+        "Each draft task's Test plan document is written and has a Verification section · not yet · 2 tasks do not meet it:",
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
+      expect(onOpen).toHaveBeenCalledWith('cutoff-calibration');
+    });
+
+    it('lists the failing Tasks as links under the condition in Done when', () => {
+      const { onOpen } = renderDrafts(2);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(drafts.closest('li')?.textContent).toContain(
+        'not yet · 2 tasks have initial content only:',
+      );
+      const links = within(drafts).getAllByRole('link');
+      expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['Calibrate and document the cutoff', '/tasks/cutoff-calibration'],
+        ['Drop vector-only hits below minSimilarity', '/tasks/fusion-cutoff'],
+      ]);
+      fireEvent.click(links[1]!);
+      expect(onOpen).toHaveBeenCalledWith('fusion-cutoff');
+    });
+
+    it('shows the first three and "Show N more" for the rest', () => {
+      renderDrafts(5);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(within(drafts).getAllByRole('link')).toHaveLength(3);
+      const more = within(drafts).getByRole('button', { name: 'Show 2 more' });
+      expect(more.getAttribute('aria-expanded')).toBe('false');
+      fireEvent.click(more);
+      expect(within(drafts).getAllByRole('link')).toHaveLength(5);
+      expect(within(drafts).getByRole('button', { name: 'Show less' })).toBeTruthy();
+    });
+
+    it('shows a fourth Task rather than "Show 1 more"', () => {
+      renderDrafts(4);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(within(drafts).getAllByRole('link')).toHaveLength(4);
+      expect(within(drafts).queryByRole('button')).toBeNull();
+    });
+
+    it('lists the same links in the Finish dialog; one closes the dialog and keeps the draft', () => {
+      const { onOpen } = renderDrafts(2);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
+      const dialog = screen.getByRole('dialog');
+      const link = within(dialog).getByRole('link', {
+        name: 'Drop vector-only hits below minSimilarity',
+      });
+      // The links are the fix: no other action repeats them in the list.
+      expect(within(dialog).queryByRole('button', { name: /^Open / })).toBeNull();
+      fireEvent.click(link);
+      expect(onOpen).toHaveBeenCalledWith('fusion-cutoff');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('lets Finish step lead again once every draft has its scope', () => {
+      renderDrafts(0);
+
+      expect(actionRow()[0]).toEqual(['Finish step', 'primary']);
+      expect(document.querySelector('[data-gate-drafts]')).toBeNull();
+    });
+
+    describe('with drafts the finish cancels (unticked)', () => {
+      const finishWith = (
+        projection: WorkflowActionProjection,
+        finish: WorkflowExecutionApi['finish'] = vi.fn(() => never()),
+      ) => {
+        renderWith(
+          <WorkflowNow
+            subject={{ specId: SPEC }}
+            projection={projection}
+            headingId="now"
+            links={{ tasks: vi.fn() }}
+            artifactOptions={[]}
+            gateAction={(gate) => {
+              const fix = draftsGateFix(i18n.t, gate);
+
+              return fix ? { ...fix, onSelect: vi.fn() } : undefined;
+            }}
+            gateTask={{ href: (taskId) => `/tasks/${taskId}`, onOpen: vi.fn() }}
+            specification={{ specId: SPEC }}
+          />,
+          { execution: fakeExecutionApi({ finish }) },
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
+
+        return within(screen.getByRole('dialog'));
+      };
+
+      type Dialog = ReturnType<typeof finishWith>;
+      const tick = (dialog: Dialog, index: number) => {
+        const draft = BREAKDOWN_DRAFTS[index]!;
+        fireEvent.click(dialog.getByRole('checkbox', { name: `${draft.taskId} · ${draft.title}` }));
+      };
+
+      const gateItem = (dialog: Dialog) =>
+        dialog.getByRole('list', { name: 'Needed to finish with Breakdown proposed' });
+
+      it('A and B prepared, C initial content only: unticking C enables Finish, the finish drops C', async () => {
+        const finish = vi.fn(() => never());
+        const [a, b, c] = BREAKDOWN_DRAFTS;
+        // Only C fails the gate; A and B have their scope.
+        const dialog = finishWith(breakdownWithDraftsGate(3, 3, lastDraftFails), finish);
+        const links = () =>
+          within(gateItem(dialog))
+            .queryAllByRole('link')
+            .map((link) => link.textContent);
+
+        expect(finishButton().disabled).toBe(true);
+        expect(links()).toEqual([c.title]);
+        expect(gateItem(dialog).textContent).toContain(
+          'not yet · 1 task has initial content only:',
+        );
+
+        tick(dialog, 2);
+        expect(finishButton().disabled).toBe(false);
+        expect(gateItem(dialog).textContent).toContain('(met)');
+        expect(links()).toEqual([]);
+
+        tick(dialog, 2);
+        expect(finishButton().disabled).toBe(true);
+        expect(links()).toEqual([c.title]);
+
+        tick(dialog, 2);
+        fireEvent.click(finishButton());
+        await waitFor(() =>
+          expect(finish).toHaveBeenCalledWith(
+            { specId: SPEC },
+            expect.objectContaining({
+              step: 'breakdown',
+              tasks: [
+                expect.objectContaining({ id: a.taskId }),
+                expect.objectContaining({ id: b.taskId }),
+              ],
+            }),
+          ),
+        );
+      });
+
+      it('enables Finish once the last failing draft is unticked, and disables it when ticked again', () => {
+        // Three drafts; only the first still holds its initial content.
+        const dialog = finishWith(breakdownWithDraftsGate(1, 3));
+        expect(finishButton().disabled).toBe(true);
+        expect(within(gateItem(dialog)).getAllByRole('link')).toHaveLength(1);
+
+        tick(dialog, 0);
+        expect(finishButton().disabled).toBe(false);
+        // The gate reads as met: no failing Task is listed any more.
+        expect(gateItem(dialog).textContent).toContain('(met)');
+        expect(gateItem(dialog).querySelector('[data-gate-drafts]')).toBeNull();
+        expect(dialog.queryByText(/Finish is unavailable for this result/)).toBeNull();
+
+        tick(dialog, 0);
+        expect(finishButton().disabled).toBe(true);
+        expect(gateItem(dialog).textContent).toContain('(not met)');
+        expect(within(gateItem(dialog)).getAllByRole('link')).toHaveLength(1);
+      });
+
+      it('keeps Finish off until every failing draft is unticked, listing only those kept', () => {
+        const dialog = finishWith(breakdownWithDraftsGate(3, 4));
+
+        tick(dialog, 1);
+        expect(finishButton().disabled).toBe(true);
+        expect(
+          within(gateItem(dialog))
+            .getAllByRole('link')
+            .map((link) => link.textContent),
+        ).toEqual([BREAKDOWN_DRAFTS[0].title, BREAKDOWN_DRAFTS[2].title]);
+        expect(gateItem(dialog).textContent).toContain(
+          'not yet · 2 tasks have initial content only:',
+        );
+        tick(dialog, 0);
+        expect(finishButton().disabled).toBe(true);
+        tick(dialog, 2);
+        expect(finishButton().disabled).toBe(false);
+      });
+
+      it('keeps Finish off while another gate of the result is unmet', () => {
+        const base = breakdownWithDraftsGate(1, 3);
+        const proposed = base.actions.finish!.transitions[0]!;
+        const dialog = finishWith({
+          ...base,
+          actions: {
+            ...base.actions,
+            finish: {
+              ...base.actions.finish!,
+              transitions: [
+                {
+                  ...proposed,
+                  gates: [
+                    ...proposed.gates!,
+                    {
+                      id: 'plan',
+                      type: 'document',
+                      label: 'derived',
+                      labelDeclared: false,
+                      documentType: 'plan',
+                      requiredSections: ['Order'],
+                      scope: { kind: 'specification', specId: SPEC },
+                      status: 'unsatisfied',
+                      reason: 'sections-missing',
+                      documentId: 'plan',
+                      missingSections: ['Order'],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        });
+
+        tick(dialog, 0);
+        expect(finishButton().disabled).toBe(true);
+        expect(dialog.getByText('Not everything needed for this result is done yet.')).toBeTruthy();
+      });
+
+      it('still shows the Engine refusal when a kept draft depends on the unticked one', async () => {
+        const finish = vi.fn(() =>
+          Promise.reject(
+            refusal('WORKFLOW_INPUT_INVALID', 422, {
+              draftConflicts: [
+                {
+                  kept: BREAKDOWN_DRAFTS[1].taskId,
+                  dependsOnCancelled: BREAKDOWN_DRAFTS[0].taskId,
+                },
+              ],
+            }),
+          ),
+        );
+        const dialog = finishWith(breakdownWithDraftsGate(1, 3), finish);
+
+        tick(dialog, 0);
+        fireEvent.click(finishButton());
+
+        expect((await screen.findByRole('alert')).textContent).toContain(
+          'A draft you keep depends on a draft you unticked. Keep both, or untick both.',
+        );
+        expect(finish).toHaveBeenCalledWith(
+          { specId: SPEC },
+          expect.objectContaining({
+            step: 'breakdown',
+            tasks: BREAKDOWN_DRAFTS.slice(1, 3).map((draft): unknown =>
+              expect.objectContaining({ id: draft.taskId }),
+            ),
+          }),
+        );
+      });
+    });
   });
 
   it('lets a breakdown complete once its own open drafts are unticked (resolvableByFinish)', async () => {
     const finish = vi.fn(() => never());
     const base = specificationWorkflowProjection('tasks-open');
-    const projection: WorkflowActionProjection = {
+    const projection = withExits({
       ...base,
       position: {
         kind: 'active',
@@ -646,7 +1483,7 @@ describe('manual workflow execution', () => {
           drafts: [{ id: 't-08', title: 'Audit log', type: 'backend' }],
         },
       },
-    };
+    });
     renderWith(
       <WorkflowNow
         subject={{ specId: SPEC }}
@@ -654,7 +1491,7 @@ describe('manual workflow execution', () => {
         headingId="now"
         links={{ tasks: vi.fn() }}
         artifactOptions={[]}
-        overview={{ specId: SPEC }}
+        specification={{ specId: SPEC }}
       />,
       { execution: fakeExecutionApi({ finish }) },
     );
@@ -710,6 +1547,7 @@ describe('manual workflow execution', () => {
                     { taskId: TASK, by: 'decision' },
                   ],
                 },
+                backToBreakdown,
               ],
             },
           },
@@ -829,7 +1667,7 @@ describe('manual workflow execution', () => {
           headingId="now"
           links={{}}
           artifactOptions={[]}
-          overview={{ specId: SPEC }}
+          specification={{ specId: SPEC }}
         />
       ) : null;
     }
@@ -878,4 +1716,64 @@ describe('manual workflow execution', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.queryByText(/already finished/)).toBeNull();
   });
+});
+
+it('says in Now why the agent Create asked for did not start, and that nothing started', () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        firstStepNotStarted: {
+          status: 'not-started',
+          step: { id: 'requirements', title: 'Gather requirements' },
+          code: 'WORKFLOW_AGENT_UNAVAILABLE',
+          detail: 'Claude Code is not ready.',
+          at: '2026-11-27T11:42:58.000Z',
+        },
+      }}
+      headingId="now"
+      links={{}}
+      artifactOptions={[]}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      /The agent did not start Gather requirements after the specification was created\. Claude Code is not ready\. Nothing was started\./,
+    ),
+  ).toBeTruthy();
+});
+
+it("says a refused first step's agent reason in its own words, not the Runtime's sentence", () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        firstStepNotStarted: {
+          status: 'not-started',
+          step: { id: 'requirements', title: 'Gather requirements' },
+          code: 'WORKFLOW_AGENT_UNAVAILABLE',
+          agent: {
+            kind: 'unavailable',
+            reason: 'agent-limit',
+            detail: '3 agents are already working (sessions.maxConcurrentAgents: 3).',
+          },
+          detail: '3 agents are already working (sessions.maxConcurrentAgents: 3).',
+          at: '2026-11-27T11:42:58.000Z',
+        },
+      }}
+      headingId="now"
+      links={{}}
+      artifactOptions={[]}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      /created\. As many agents as the project allows are working\. Nothing was started\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/maxConcurrentAgents/)).toBeNull();
 });

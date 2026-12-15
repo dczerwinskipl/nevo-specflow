@@ -11,6 +11,7 @@ import * as operationModule from './operation';
 import type { launchOwnedProcess } from '../process';
 import type { DriverFact } from '../../persistence/protocol';
 import { runAntigravityHook } from './hook-client';
+import { AntigravityUsageUnsupported, type readAntigravityLimits } from './telemetry';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -22,7 +23,14 @@ afterEach(async () => {
   }
 });
 
-async function fixture(managedWrites = true, launch?: typeof launchOwnedProcess) {
+async function fixture(
+  managedWrites = true,
+  launch?: typeof launchOwnedProcess,
+  extra: Pick<NonNullable<Parameters<typeof createAntigravityDriver>[1]>, 'readLimits'> & {
+    /** The version the executable reports at each inspection. */
+    version?: () => string | undefined;
+  } = {},
+) {
   // Model Engine admission with a physical workspace, including aliased OS temp paths.
   const root = await realpath(await mkdtemp(join(tmpdir(), 'agy-')));
   roots.push(root);
@@ -40,13 +48,20 @@ async function fixture(managedWrites = true, launch?: typeof launchOwnedProcess)
     temporaryRoot: join(root, 'temporary'),
     managedWrites,
   };
-  const inspect = () => {
+  const inspect = (_signal: AbortSignal, targetWorkspace: string = workspace) => {
     if (authRequired) {
       return Promise.reject(new SessionError('PROVIDER_AUTH_REQUIRED', 'Synthetic login expired.'));
     }
 
+    const version = extra.version?.();
+
     return inspectAntigravityInstallation(
-      { ...options, signal: new AbortController().signal },
+      {
+        ...options,
+        workspace: targetWorkspace,
+        ...(version !== undefined ? { version } : {}),
+        signal: new AbortController().signal,
+      },
       {
         platform: 'win32',
         architecture: 'x64',
@@ -78,6 +93,7 @@ async function fixture(managedWrites = true, launch?: typeof launchOwnedProcess)
     probe,
     launch,
     helper: join(root, 'synthetic-hook.js'),
+    ...(extra.readLimits ? { readLimits: extra.readLimits } : {}),
   });
 
   return {
@@ -588,5 +604,363 @@ describe('controlled Antigravity driver invocation composition', () => {
       error: { code: 'SESSION_RECOVERY_REQUIRED' },
     });
     expect(await operation.settlement).toMatchObject({ process: 'stopped', source: 'not-started' });
+  });
+});
+
+describe('Antigravity account limits read', () => {
+  const windows = [
+    {
+      windowId: 'gemini-5h',
+      scope: 'model' as const,
+      modelGroup: 'Gemini Models',
+      unit: 'percent' as const,
+      used: '1',
+    },
+  ];
+
+  it('reads only with the checked installation of a CLI that has the usage command', async () => {
+    const readLimits = vi.fn<typeof readAntigravityLimits>(() => Promise.resolve(windows));
+    let version: string | undefined = '1.5.25';
+    const test = await fixture(true, undefined, { readLimits, version: () => version });
+    const telemetry = test.driver.telemetry!;
+    const signal = AbortSignal.timeout(5000);
+    // Before its check, nothing is offered and nothing is read; limits are a group of the provider
+    // (unobserved, not unsupported) as for Claude and Codex.
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
+    expect(telemetry.refreshableGroups).toEqual([]);
+    expect(telemetry.checkedBinding!()).toBeUndefined();
+    await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+    await test.refresh();
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
+    expect(telemetry.refreshableGroups).toEqual(['limits']);
+    const binding = telemetry.checkedBinding!()!;
+    expect(binding).toEqual({
+      accountScope: 'fixture-account',
+      credentialGeneration: 'fixture-access-one',
+    });
+    // The automatic read is a window update with the checked installation; nothing is inspected.
+    await expect(telemetry.readLimits!(binding, signal)).resolves.toEqual([
+      {
+        kind: 'measurement',
+        metric: 'limits',
+        sampleId: 'antigravity-account-limits',
+        windowUpdate: true,
+        value: { windows },
+      },
+    ]);
+    expect(readLimits.mock.calls[0]![0].installation).toMatchObject({
+      accountScope: 'fixture-account',
+    });
+    await expect(
+      telemetry.readLimits!({ ...binding, accountScope: 'other' }, signal),
+    ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+    await expect(telemetry.refresh({ groups: ['limits'], binding }, signal)).resolves.toHaveLength(
+      1,
+    );
+    expect(readLimits).toHaveBeenCalledTimes(2);
+
+    // A renewed access token of the same account renews the binding; another account never.
+    test.rotateToken();
+    await expect(telemetry.binding(signal)).resolves.toEqual({
+      accountScope: 'fixture-account',
+      credentialGeneration: 'fixture-access-two',
+    });
+    expect(telemetry.checkedBinding!()).toEqual({
+      accountScope: 'fixture-account',
+      credentialGeneration: 'fixture-access-two',
+    });
+    test.switchAccount();
+    await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+    // An older CLI is never asked, and has no limits group.
+    version = '1.5.21';
+    await test.driver.refresh!(signal, { recheck: true });
+    expect(test.driver.describe().readiness).toBe('ready');
+    expect(telemetry.refreshableGroups).toEqual([]);
+    expect(test.driver.telemetryGroups).toEqual(['usage']);
+    await expect(telemetry.readLimits!(telemetry.checkedBinding!()!, signal)).rejects.toMatchObject(
+      { code: 'CAPABILITY_UNSUPPORTED' },
+    );
+    expect(readLimits).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops asking a CLI that answers outside the contract without failing Antigravity', async () => {
+    const readLimits = vi.fn<typeof readAntigravityLimits>(() =>
+      Promise.reject(new AntigravityUsageUnsupported()),
+    );
+    const test = await fixture(true, undefined, { readLimits, version: () => '1.5.25' });
+    await test.refresh();
+    const telemetry = test.driver.telemetry!;
+    const signal = AbortSignal.timeout(5000);
+    await expect(telemetry.readLimits!(telemetry.checkedBinding!()!, signal)).rejects.toMatchObject(
+      { code: 'CAPABILITY_UNSUPPORTED' },
+    );
+    expect(telemetry.refreshableGroups).toEqual([]);
+    expect(test.driver.describe().readiness).toBe('ready');
+    // The stored readings stay visible: only the read stops.
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
+    // Also after a login renewal (the executable is the same).
+    test.rotateToken();
+    await telemetry.binding(signal);
+    expect(telemetry.refreshableGroups).toEqual([]);
+    expect(readLimits).toHaveBeenCalledOnce();
+    // A login that expires leaves Antigravity unchecked: limits stay unobserved, not unsupported.
+    test.expireLogin();
+    await test.driver.refresh!(signal, { recheck: true });
+    expect(test.driver.describe().readiness).toBe('authenticationRequired');
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
+  });
+});
+
+describe('Antigravity separate Specification worktrees', () => {
+  it('runs in a separate Specification worktree with per-workspace profile, cwd and init validation', async () => {
+    const worktreeRoot = await realpath(await mkdtemp(join(tmpdir(), 'agy-worktree-')));
+    roots.push(worktreeRoot);
+    const worktree = join(worktreeRoot, 'spec-worktree');
+    await mkdir(worktree);
+
+    let launchOptions: Parameters<typeof launchOwnedProcess>[0] | undefined;
+    const writes: string[] = [];
+    const input = Promise.withResolvers<void>();
+    const launch = vi.fn((options: Parameters<typeof launchOwnedProcess>[0]) => {
+      launchOptions = options;
+      let stopped = false;
+      let naturalExit = false;
+      const exit = Promise.withResolvers<{ code: number | null; signal: NodeJS.Signals | null }>();
+
+      return Promise.resolve({
+        done: exit.promise,
+        write: (line: string) => {
+          writes.push(line);
+          input.resolve();
+
+          return Promise.resolve();
+        },
+        async endInput() {
+          const configurationPath = options.environment.values.NEVO_ANTIGRAVITY_HOOK_CONFIG!;
+          expect(
+            await runAntigravityHook({
+              hook: 'stop',
+              configurationPath,
+              input: Buffer.from(
+                JSON.stringify({
+                  conversationId: 'worktree-native',
+                  workspacePaths: [options.cwd],
+                  executionNum: 1,
+                  terminationReason: 'model_stop',
+                  fullyIdle: true,
+                }),
+              ),
+              signal: options.signal,
+            }),
+          ).toEqual({ decision: 'stop' });
+          naturalExit = true;
+          exit.resolve({ code: 0, signal: null });
+        },
+        async dispose() {
+          stopped = true;
+          input.resolve();
+          exit.resolve({ code: 0, signal: null });
+          const cleanup = await options.scope.close();
+
+          return {
+            process: {
+              state: 'stopped' as const,
+              reason: naturalExit ? ('group-exited' as const) : ('tree-killed' as const),
+            },
+            cleanup,
+          };
+        },
+        async *lines() {
+          try {
+            yield JSON.stringify({
+              event: 'init',
+              conversation_id: 'worktree-native',
+              init: {
+                cwd: worktree,
+                permission_mode: 'proceed-in-sandbox',
+                tools: ['view_file', 'write_to_file', 'run_command', 'call_mcp_tool'],
+              },
+            });
+            await input.promise;
+            if (stopped) {
+              return;
+            }
+
+            yield JSON.stringify({
+              event: 'result',
+              result: {
+                conversation_id: 'worktree-native',
+                status: 'SUCCESS',
+                response: 'done',
+              },
+            });
+          } finally {
+            // Mirrors owned-process.ts: stdout EOF disposes the owned process and closes its scope
+            // during graceful drain before reader.next() returns { done: true }.
+            await options.scope.close();
+          }
+        },
+      } as unknown as Awaited<ReturnType<typeof launchOwnedProcess>>);
+    });
+
+    const test = await fixture(true, launch);
+    expect(test.driver.supportsSessionWorkspaces).toBe(true);
+    expect(test.driver.supportsPermissionAllowlist).toBe(true);
+    await test.refresh();
+
+    const invocationId = randomUUID();
+    const facts: DriverFact[] = [];
+    const operation = test.driver.start(
+      {
+        sessionId: randomUUID(),
+        turnId: randomUUID(),
+        invocationId,
+        request: { requestId: randomUUID(), message: 'Inspect worktree' },
+        selection: {
+          providerId: 'antigravity',
+          mode: 'workspace-write',
+          providerModeId: 'accept-edits',
+          modelId: 'fixture-model',
+        },
+        executionContext: {
+          kind: 'workspace-write',
+          workspace: worktree,
+          temporaryRoot: worktree,
+          workspaceIdentity: 'worktree-identity',
+          specId: 'S1',
+          admission: { operationId: invocationId, scope: 'project', workspace: worktree },
+        },
+        providerContext: {
+          nativeSessionId: randomUUID(),
+          resume: false,
+          scope: test.driver.contextScope!(),
+        },
+        beforeDispatch: () => Promise.resolve(),
+      },
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
+      new AbortController().signal,
+    );
+
+    await operation.done;
+
+    expect(writes.length).toBeGreaterThan(0);
+    expect(launchOptions!.cwd).toBe(worktree);
+    const home = launchOptions!.environment.values.HOME!;
+    const settings = JSON.parse(
+      await readFile(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'),
+    ) as { trustedWorkspaces: string[] };
+    expect(settings.trustedWorkspaces).toEqual([worktree]);
+    const marker = JSON.parse(await readFile(join(home, '.specflow-profile.json'), 'utf8')) as {
+      workspace: string;
+    };
+    expect(marker.workspace).toBe(worktree);
+    expect(facts).toContainEqual(
+      expect.objectContaining({ kind: 'outcome', outcome: 'completed' }),
+    );
+  });
+
+  it('rejects a separate Specification worktree containing forbidden .agents customization files', async () => {
+    const worktreeRoot = await realpath(await mkdtemp(join(tmpdir(), 'agy-worktree-bad-')));
+    roots.push(worktreeRoot);
+    const worktree = join(worktreeRoot, 'spec-worktree');
+    await mkdir(join(worktree, '.agents'), { recursive: true });
+    await writeFile(join(worktree, '.agents', 'hooks.json'), '{}');
+
+    const launch = vi.fn<typeof launchOwnedProcess>();
+    const test = await fixture(true, launch);
+    await test.refresh();
+
+    const invocationId = randomUUID();
+    const facts: DriverFact[] = [];
+    const operation = test.driver.start(
+      {
+        sessionId: randomUUID(),
+        turnId: randomUUID(),
+        invocationId,
+        request: { requestId: randomUUID(), message: 'Inspect worktree' },
+        selection: {
+          providerId: 'antigravity',
+          mode: 'workspace-write',
+          providerModeId: 'accept-edits',
+          modelId: 'fixture-model',
+        },
+        executionContext: {
+          kind: 'workspace-write',
+          workspace: worktree,
+          temporaryRoot: worktree,
+          workspaceIdentity: 'worktree-identity',
+          specId: 'S1',
+          admission: { operationId: invocationId, scope: 'project', workspace: worktree },
+        },
+        providerContext: {
+          nativeSessionId: randomUUID(),
+          resume: false,
+          scope: test.driver.contextScope!(),
+        },
+        beforeDispatch: () => Promise.resolve(),
+      },
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
+      new AbortController().signal,
+    );
+
+    await operation.done;
+    expect(launch).not.toHaveBeenCalled();
+    const failedOutcome = facts.find((fact) => fact.kind === 'outcome');
+    expect(failedOutcome).toMatchObject({
+      kind: 'outcome',
+      outcome: 'failed',
+      error: { code: 'PROVIDER_UNAVAILABLE' },
+    });
+  });
+
+  it('rejects start when admission workspace does not match execution workspace', async () => {
+    const test = await fixture(true);
+    await test.refresh();
+    const invocationId = randomUUID();
+    expect(() =>
+      test.driver.start(
+        {
+          sessionId: randomUUID(),
+          turnId: randomUUID(),
+          invocationId,
+          request: { requestId: randomUUID(), message: 'Hello' },
+          selection: {
+            providerId: 'antigravity',
+            mode: 'workspace-write',
+            providerModeId: 'accept-edits',
+            modelId: 'fixture-model',
+          },
+          executionContext: {
+            kind: 'workspace-write',
+            workspace: join(test.workspace, '..', 'worktree-a'),
+            temporaryRoot: test.workspace,
+            workspaceIdentity: 'worktree-a',
+            admission: {
+              operationId: invocationId,
+              scope: 'project',
+              workspace: join(test.workspace, '..', 'worktree-b'),
+            },
+          },
+          providerContext: {
+            nativeSessionId: randomUUID(),
+            resume: false,
+            scope: test.driver.contextScope!(),
+          },
+          beforeDispatch: () => Promise.resolve(),
+        },
+        () => Promise.resolve(),
+        new AbortController().signal,
+      ),
+    ).toThrow(expect.objectContaining({ code: 'CAPABILITY_UNSUPPORTED' }));
   });
 });

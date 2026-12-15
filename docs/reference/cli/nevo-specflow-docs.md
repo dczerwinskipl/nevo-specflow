@@ -66,9 +66,14 @@ nevo-specflow docs semantic index
   instead of refusing the whole corpus. A file is skipped when it has no frontmatter, when its own
   frontmatter fails the contract or taxonomy, or when its `id` is shared with another file (every
   file with that id is skipped). An unresolved `related`, `supersedes` or `superseded_by` does not
-  skip a document. Text output prints one `warning: skipped <path>: <error>` line per skipped
+  skip a document. A skipped file's error names every problem of the file at once (`; `-separated),
+  and a file without frontmatter or without a known `type` also gets the required format: the
+  allowed types and statuses and the required fields of every type, so one round of fixes is
+  enough. `check` reports the same messages. Text output prints one `warning: skipped <path>: <error>` line per skipped
   document on stderr; `--json` output carries `skipped` (see below). `get` on the id of a skipped
-  document fails (exit 2) naming the error. Extra host rules (`corpusRules`) apply to `check` only.
+  document fails (exit 2) naming the error: the message has one problem per line (`skipped
+document id '<id>' in <path>: <error>` for every skipped file, then unknown and inactive ids), so
+  the `; ` inside a file's error separates only that file's own problems. Extra host rules (`corpusRules`) apply to `check` only.
 - `check` stays strict: it validates the whole corpus (frontmatter contract, taxonomy, unique ids, resolvable
   `related` / `supersedes` / `superseded_by`, relative Markdown links and their `#fragment`
   headings) and verifies that `<root>/index.generated.json` and `<root>/index.generated.md` are
@@ -132,9 +137,15 @@ section ranking's candidates has no sections. Both rankings split text into the 
 Unicode letter and digit runs after compatibility normalization (NFKD), lower-cased, with
 diacritics removed and the letters without a decomposition folded to ASCII (`ł` → `l`, `ø` → `o`,
 `ß` → `ss`, `đ` → `d`, `æ` → `ae`, `œ` → `oe`, `þ` → `th`), so `płatności` is one word and
-matches `PŁATNOŚCI` and the ASCII-typed `platnosci`. Section text is matched by these exact
-words without stemming, because the engine does not know the corpus language; only the frontmatter
-ranking folds English plurals, and only of words that are ASCII after normalization.
+matches `PŁATNOŚCI` and the ASCII-typed `platnosci`. Section text uses these words without stemming. For a single-word query only, an
+otherwise unknown word of at least four normalized Unicode code points can match
+words beginning with it. An exact word in any searched section disables completion;
+more than 32 distinct completions disables it too. Only searched sections supply
+completions; one section scores its best completion rather than summing variants.
+Multiword queries retain exact matching. This is lexical matching (`wordMatch: true`),
+so vector relevance filtering preserves it. It does not translate or correct typos.
+Only the frontmatter ranking folds English plurals, and only of words that are ASCII
+after normalization. `find` and `context` retain their existing behavior.
 
 **Relevance cutoff.** With `ai.embeddings.minSimilarity` set
 ([configuration](../configuration/documentation-and-embeddings.md#relevance-cutoff-minsimilarity)),
@@ -144,18 +155,25 @@ may then return fewer documents than `--limit`, or none, still with `mode: hybri
 (the default) a hybrid search fills `--limit` with its nearest sections by meaning, also for a
 question nothing in the documentation answers.
 
+Optional `ai.reranking` additionally verifies the original query against each vector-only
+candidate's best section, removing hits below its calibrated score without backfilling. It preserves
+word matches and applies equally to omitted-proposal counts. Empty hybrid results and results
+containing only proposals are therefore reachable. Failure of configured verification produces a
+lexical result with `endpoint-unreachable`, never unverified vectors. See
+[verification configuration](../configuration/documentation-and-embeddings.md#optional-verification-of-vector-only-results).
+
 **Mode.** With `docs.search.semantic: true` and a reachable `ai.embeddings` endpoint, the section
 ranking is hybrid. Otherwise it is BM25 alone and the result states why. Every result carries
 `mode`; a lexical result carries `reason.code` and a `reason.message` with the cause. A lexical
 answer still exits 0.
 
-| `reason.code`          | When                                                                                                                                                                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `semantic-disabled`    | `docs.search.semantic` is absent or `false`                                                                                                                                                                                      |
-| `no-endpoint`          | semantic search is enabled but `ai.embeddings` is not configured                                                                                                                                                                 |
-| `endpoint-unreachable` | the endpoint failed, timed out or returned unusable vectors, or the `apiKeyEnv` variable is not set; a timeout or refused connection while a process updates the index is `index-building` instead                               |
-| `index-building`       | the index does not cover the current documents yet: another process is updating it (also when the endpoint, busy with that refresh, times out or refuses), or more sections lack vectors than a search embeds, or `--no-refresh` |
-| `index-unavailable`    | the index cannot be read or written (for example a permission problem); waiting does not help                                                                                                                                    |
+| `reason.code`          | When                                                                                                                                                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `semantic-disabled`    | `docs.search.semantic` is absent or `false`                                                                                                                                                                                                  |
+| `no-endpoint`          | semantic search is enabled but `ai.embeddings` is not configured                                                                                                                                                                             |
+| `endpoint-unreachable` | the endpoint failed, timed out or returned unusable vectors, or the `apiKeyEnv` variable is not set, or configured result verification failed; a timeout or refused connection while a process updates the index is `index-building` instead |
+| `index-building`       | the index does not cover the current documents yet: another process is updating it (also when the endpoint, busy with that refresh, times out or refuses), or more sections lack vectors than a search embeds, or `--no-refresh`             |
+| `index-unavailable`    | the index cannot be read or written (for example a permission problem); waiting does not help                                                                                                                                                |
 
 **Freshness.** Before answering, `search` brings the index up to date: it reads and hashes every
 document (sizes and modification times are not trusted, so a change that keeps both, such as a
@@ -205,7 +223,8 @@ the section with its subsections.
 280 characters, ellipses included) taken from the section's own text, never generated, as plain
 text: links show their text, code spans their content and images their alt text; emphasis, list,
 quote and table markers and HTML are removed. The section is read as fragments: the paragraphs
-(split into sentences), the list items, the table rows and the lines of code blocks; the header row
+(split into sentences), the list items, the table rows and the lines of code blocks (a `mermaid` block
+is diagram source and gives no text); the header row
 of a table is dropped and a row reads as `first cell — cell; cell`. The sentence with the most
 query words wins, each word weighted by how few sentences of the section contain it (words of at
 least four letters also match by a long common prefix, so `taski` matches `taskami` and `session`
@@ -386,7 +405,7 @@ the same name and space is noticed by the next full refresh (`semantic index`, t
 catch-up or the Runtime start). Status only reports; it starts nothing.
 The endpoint line shows `space <spaceId>` when `ai.embeddings.spaceId` is set. `--json` prints the
 same report as one JSON object, the `DocsStatus` contract. The Runtime has no status endpoint; its
-[workspace search](../api/workspace-docs.md#get-apiworkspacesworkspaceiddocssearch) carries the
+[workspace search](../api/workspace-docs.md) carries the
 index progress.
 
 ```text
@@ -448,7 +467,7 @@ lexically. `semantic status` never seeds.
 
 The commands work without `.nevo/config.yaml`, without `.nevo/local/config.yaml` and without
 `<docs.root>/docs.yaml`, and they do not need an initialized project (no `runtime` section). They
-read and validate only the `docs` and `ai.embeddings` namespaces and `docs.yaml` (the taxonomy and
+read and validate only the `docs`, `ai.embeddings` and optional `ai.reranking` namespaces and `docs.yaml` (the taxonomy and
 path prefixes); `docs` is project-owned and rejected in the local file. The keys, their defaults and the secret rules are in the
 [documentation and embeddings configuration reference](../configuration/documentation-and-embeddings.md).
 

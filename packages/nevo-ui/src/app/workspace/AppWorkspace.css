@@ -24,10 +24,12 @@
         var(--mobile-workspace-header-height, 3.5rem)
     )
   );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.09),
-    inset 0 0 0 1px rgb(255 255 255 / 0.025),
-    0 -8px 24px rgb(0 0 0 / 0.2);
+  box-shadow: var(--shadow-sheet);
+}
+
+/* A sheet without material: same geometry, no border, fill or shadow (`stackedSurface="plain"`). */
+.mobile-workspace-surface--plain {
+  box-shadow: none;
 }
 
 .mobile-workspace-sheet {
@@ -77,10 +79,10 @@
 
 .mobile-workspace-scroll {
   scroll-padding-top: var(--workspace-overlay-inset-top);
-  /* A narrow desktop window has classic (space-taking) scrollbars: reserving the gutter on both
-     edges keeps the sheet centred instead of losing width on the right only. Touch devices use
-     overlay scrollbars, so the gutter is 0 there and nothing changes. */
-  scrollbar-gutter: stable both-edges;
+  /* No reserved scrollbar gutter: the stacked sheet is edge-to-edge, like a `scroll="content"`
+     workspace. `scrollbar-gutter: stable both-edges` reserved the scrollbar's width on both sides
+     wherever the scrollbar takes space, which showed as a strip beside the sheet on a real phone,
+     not only in a narrow desktop window. */
 }
 
 .mobile-floating-navigation {
@@ -110,17 +112,15 @@
   transition: opacity 150ms ease;
 }
 
+/* The clear material (fill, backdrop and rim) comes from materials.css; the floating
+   navigation adds a borderless pill with its own dedicated elevation shadow. */
 .mobile-floating-navigation > button,
 .mobile-floating-navigation__group {
-  border: 1px solid rgb(255 255 255 / 0.11);
+  border-color: transparent;
   border-radius: 9999px;
   background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
   -webkit-backdrop-filter: blur(var(--blur-sm));
   backdrop-filter: blur(var(--blur-sm));
-  /* Dedicated floating-navigation elevation (`--shadow-floating-nav`) for clear separation over
-   * scrolled content without altering global `shadow-lg` or button/icon dimensions. The inset
-   * highlight is the frosted-edge material effect, kept as-is.
-   */
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.08),
     var(--shadow-floating-nav);
@@ -138,29 +138,6 @@
 }
 
 /*
- * Opaque "floating pill" background for a control that floats directly over scrolling content
- * outside the mobile floating-navigation row above (today: `ManagedSession`'s own "jump to
- * latest" pill) — the DS `Button` `secondary` variant's own background token
- * (`--color-action-secondary`) is deliberately translucent, meant for a control sitting on an
- * already-opaque surface, which let scrolled content show through a genuinely floating pill
- * (the pill must be opaque like the other floating navigation buttons). Declared here, unlayered (this file is `@import`-ed directly by
- * `design-system.css`, before Tailwind's own `@layer utilities`), so it reliably overrides the
- * variant's `bg-action-secondary` utility class regardless of Tailwind's internal utility
- * ordering — un-layered CSS always wins over a `@layer`-declared rule per the CSS Cascade Layers
- * spec, the same precedence `.mobile-floating-navigation > button` above already relies on for
- * the same reason. Shares that rule's own opaque material (color-mix + backdrop-blur) so every
- * floating control on a stacked/mobile layout reads as the same surface.
- */
-.workspace-floating-pill {
-  background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
-  -webkit-backdrop-filter: blur(var(--blur-sm));
-  backdrop-filter: blur(var(--blur-sm));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    var(--shadow-floating-nav);
-}
-
-/*
  * A bar docked to the bottom of a split-layout Primary (the Session Composer) that content scrolls
  * underneath: opaque, painted with the same flat material the workspace surface shows there
  * (`bg-workspace-material` over the canvas), so the bar reads as part of the surface and nothing
@@ -170,67 +147,6 @@
   background:
     linear-gradient(var(--color-workspace-material), var(--color-workspace-material)),
     var(--color-canvas);
-}
-
-/*
- * A `position: sticky; top: 0` bar that docks at the top of its scroller: transparent at rest, the
- * docked material and a bottom divider once docked. Three parts: `.workspace-docked-scope` on a
- * common ancestor, `.workspace-docked-sentinel` (an absolutely positioned 1 px box at the bar's
- * resting top, inside the scroller) and `.workspace-docked-sticky` on the bar, which is positioned
- * and keeps a transparent 1 px bottom border for the divider.
- *
- * Where scroll-driven animations exist, the scroller's own position drives one `::before` layer
- * (the material and the divider over the border) through the sentinel's view timeline: its opacity
- * goes from 0 to 1 within the one pixel of scroll at which the sentinel leaves the scrollport's top,
- * which is where the bar docks. No script and no observer; an opacity animation can run on the
- * compositor, in step with the scroll. Elsewhere the bar keeps the docked material at all times
- * (nothing scrolled underneath shows through) and the product sets the divider (its border colour)
- * from its own stuck detection.
- */
-.workspace-docked-sticky {
-  background:
-    linear-gradient(var(--color-workspace-material), var(--color-workspace-material)),
-    var(--color-canvas);
-}
-
-@supports (animation-timeline: view()) {
-  .workspace-docked-scope {
-    timeline-scope: --workspace-docked;
-  }
-
-  .workspace-docked-sentinel {
-    view-timeline: --workspace-docked block;
-  }
-
-  .workspace-docked-sticky {
-    background: none;
-  }
-
-  .workspace-docked-sticky::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 -1px;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      linear-gradient(to top, var(--color-divider) 1px, transparent 1px),
-      linear-gradient(var(--color-workspace-material), var(--color-workspace-material)),
-      var(--color-canvas);
-    opacity: 0;
-    animation: workspace-docked-surface linear both;
-    animation-timeline: --workspace-docked;
-    animation-range: exit 0% exit 100%;
-  }
-}
-
-@keyframes workspace-docked-surface {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
 }
 
 [data-header-covered='true'] > .mobile-floating-navigation {

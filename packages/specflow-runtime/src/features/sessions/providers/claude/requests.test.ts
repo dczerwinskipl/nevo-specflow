@@ -87,7 +87,13 @@ describe('Claude control requests', () => {
       validateDriverFact({ kind: 'interaction', ...question });
     }
 
-    expect(prepared.questions[0]!.interaction.prompt).toContain('SQLite: Local storage');
+    // An option's description travels with the option, not in the prompt.
+    expect(prepared.questions[0]!.interaction.prompt).not.toContain('SQLite: Local storage');
+    const asked = prepared.questions[0]!.interaction;
+    expect(asked.kind === 'question' ? asked.options?.[0] : undefined).toMatchObject({
+      label: 'SQLite',
+      description: 'Local storage',
+    });
     expect(prepared.respond(1, answer(['0', '1'], 'Staging'))).toBeUndefined();
     const response = prepared.respond(0, answer(['0']));
     expect(response?.response.response.updatedInput.answers).toEqual({
@@ -125,6 +131,7 @@ describe('Claude control requests', () => {
     const subtype = request();
     subtype.request.subtype = 'hook_callback';
     expect(() => prepareClaudeQuestion(subtype)).toThrow('supported protocol');
+    // Long option labels no longer swell the prompt: their descriptions stay with the options.
     expect(() =>
       prepareClaudeQuestion(
         request('AskUserQuestion', [
@@ -137,6 +144,6 @@ describe('Claude control requests', () => {
           },
         ]),
       ),
-    ).toThrow('byte budget');
+    ).not.toThrow();
   });
 });

@@ -5,13 +5,20 @@ import { loadDefinitions } from '../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { closeBlockers } from '../close/blockers';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
-import { inspectActions, type ActionDependencies, type ActionProjection } from './actions';
+import {
+  inspectActions,
+  withAttemptCommitWait,
+  type ActionDependencies,
+  type ActionProjection,
+} from './actions';
 import {
   SPEC,
   agent,
   claude,
   memoryDependencies,
   owner,
+  RESTRICTED_ARCHETYPE,
+  restrictTaskTypes,
   runToBreakdown,
   seedDefinitionFiles,
   seedExecutionCatalogue,
@@ -168,16 +175,25 @@ describe('Specification positions', () => {
     expect(projection.actions).not.toHaveProperty('finish');
   });
 
-  it('D10: after a person finished into a `session: reuse` transition, the agent option is session-unavailable', async () => {
+  it("the Specification step prefers the requirements' Session once an agent worked there", async () => {
     const byHand = memoryDependencies(catalogue);
     await work(byHand, specification, {}, owner);
+    // A person did the requirements: the group has no Session yet, a new one is preferred.
     expect(await project(byHand, specification)).toMatchObject({
       position: {
         kind: 'ready',
         next: {
           step: { id: 'specification' },
           human: true,
-          agent: { kind: 'unavailable', reason: 'session-unavailable' },
+          agent: {
+            kind: 'available',
+            session: {
+              preferred: { kind: 'fresh' },
+              canStartFresh: true,
+              canReuseCurrent: false,
+              reuse: [],
+            },
+          },
         },
       },
       actions: { start: { step: 'specification', firstStart: false } },
@@ -187,7 +203,148 @@ describe('Specification positions', () => {
     await work(byAgent, specification, {}, claude);
     expect((await project(byAgent, specification)).position).toMatchObject({
       kind: 'ready',
-      next: { agent: { kind: 'available' } },
+      next: {
+        agent: {
+          kind: 'available',
+          session: {
+            preferred: { kind: 'reuse', sessionId: 'session-a' },
+            canStartFresh: true,
+            canReuseCurrent: true,
+            reuse: [
+              {
+                sessionId: 'session-a',
+                source: 'current',
+                origin: { step: 'requirements', stepTitle: 'Gather requirements', attempt: 1 },
+                available: true,
+                launch: { archetype: 'spec-writer', provider: 'claude', model: 'claude-opus-5-5' },
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+
+  // #317 (dogfood): an own reviewer whose preferred provider has no model offered Run with
+  // agent but no agent to pick. The owner now chooses the provider's model for a fresh Session.
+  it('an own step whose preferred provider has no model: the owner chooses the model', async () => {
+    const withoutModel: ExecutionCatalogue = {
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        const preferred = archetype?.preferredProvider;
+
+        return archetype && preferred
+          ? {
+              ...archetype,
+              sessionPolicy: 'own' as const,
+              providers: archetype.providers.map((entry) =>
+                entry.provider === preferred ? { provider: preferred } : entry,
+              ),
+            }
+          : archetype;
+      },
+    };
+    const dependencies = memoryDependencies(withoutModel);
+    await work(dependencies, specification, {}, owner);
+    const projection = await project(dependencies, specification);
+
+    expect(projection.position).toMatchObject({
+      kind: 'ready',
+      next: {
+        human: true,
+        agent: {
+          kind: 'available',
+          modelRequired: true,
+          launch: { model: '' },
+        },
+      },
+    });
+  });
+
+  it('a step whose role names no preferred agent: the owner chooses the agent and its model', async () => {
+    const withoutPreference: ExecutionCatalogue = {
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        if (!archetype) {
+          return archetype;
+        }
+
+        const { preferredProvider: _preferred, ...rest } = archetype;
+
+        return { ...rest, sessionPolicy: 'own' as const };
+      },
+    };
+    const dependencies = memoryDependencies(withoutPreference);
+    await work(dependencies, specification, {}, owner);
+    const projection = await project(dependencies, specification);
+
+    expect(projection.position).toMatchObject({
+      kind: 'ready',
+      next: {
+        agent: {
+          kind: 'available',
+          providerRequired: true,
+          modelRequired: true,
+          launch: { provider: '', model: '' },
+        },
+      },
+    });
+    // A pending attempt commit blocks the start, but the agent stays unassigned: what the role
+    // leaves to the owner is independent of what blocks the start now.
+    expect(
+      withAttemptCommitWait(projection, {
+        reason: 'attempt-commit-pending',
+        attemptId: 'a-1',
+        subject: { specId: SPEC },
+        step: 'specification',
+        attempt: 1,
+        stepTitle: 'Specification',
+      }).position,
+    ).toMatchObject({
+      next: {
+        agent: {
+          kind: 'unavailable',
+          reason: 'attempt-commit-pending',
+          providerRequired: true,
+          modelRequired: true,
+          launch: { provider: '' },
+        },
+      },
+    });
+  });
+
+  // The dogfood path on the shipped definitions: an agent finished into the review, whose
+  // reviewer names codex without a model. Nothing continues on its own; the owner picks the model.
+  it('after an agent finished into a review without a model, the owner chooses it', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    for (let index = 0; index < 3; index += 1) {
+      await work(dependencies, specification);
+    }
+
+    await work(dependencies, specification, { tasks: [] });
+    expect((await project(dependencies, specification)).position).toMatchObject({
+      kind: 'ready',
+      next: {
+        step: { id: 'breakdown-review' },
+        agent: {
+          kind: 'available',
+          modelRequired: true,
+          launch: {
+            archetype: 'reviewer',
+            provider: 'codex',
+            model: '',
+          },
+          // The author's Session is not the reviewer's own.
+          session: {
+            preferred: { kind: 'fresh' },
+            canStartFresh: true,
+            canReuseCurrent: false,
+            reuse: [{ source: 'current', available: false, reason: 'session-policy' }],
+          },
+        },
+      },
     });
   });
 
@@ -211,6 +368,33 @@ describe('Specification positions', () => {
         { id: 'api', title: 'API', type: 'implementation' },
         { id: 'screen', title: 'Screen', type: 'ui-implementation', dependsOn: ['api'] },
       ],
+    });
+  });
+
+  it('ready after a review requested changes: the handoff names the review, its outcome and its feedback', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await runToBreakdown(dependencies);
+    await finishStep(dependencies, {
+      subject: specification,
+      step: 'breakdown',
+      attempt: 1,
+      input: { tasks: TWO_TASKS },
+      actor: claude,
+    });
+    await work(dependencies, specification, { result: 'fail', feedback: 'Split the API Task.' });
+
+    const projection = await project(dependencies, specification);
+    expect(projection.position).toMatchObject({
+      kind: 'ready',
+      next: { step: { id: 'breakdown' } },
+    });
+    expect(projection.handoff).toMatchObject({
+      kind: 'transition',
+      from: { step: 'breakdown-review', attempt: 1, title: 'Review the breakdown' },
+      transition: 'changes-requested',
+      label: 'Changes requested',
+      result: 'fail',
+      feedback: 'Split the API Task.',
     });
   });
 
@@ -271,9 +455,26 @@ describe('Task positions', () => {
           workflowId: 'task-standard',
           firstStep: 'implement',
         }) as unknown,
-        next: expect.objectContaining({ human: true, agent: { kind: 'available' } }) as unknown,
+        next: expect.objectContaining({
+          human: true,
+          agent: {
+            kind: 'available',
+            launch: {
+              archetype: 'implementer',
+              provider: 'claude',
+              model: 'claude-sonnet-5-5',
+            },
+            session: {
+              preferred: { kind: 'fresh' },
+              canStartFresh: true,
+              canReuseCurrent: false,
+              reuse: [],
+            },
+          },
+        }) as unknown,
       },
       actions: {},
+      documentRelations: [],
       task: {
         revision: created.revision,
         approve: ALLOWED,
@@ -295,6 +496,10 @@ describe('Task positions', () => {
               entry: { kind: 'specification-document', id: 'overview', required: true },
               state: 'resolved',
             },
+          ],
+          defaultEntries: [
+            { kind: 'task-document', id: 'task', required: true },
+            { kind: 'specification-document', id: 'overview', required: true },
           ],
         },
         dependencyCandidates: [],
@@ -408,7 +613,10 @@ describe('Task positions', () => {
       position: { kind: 'active', step: { id: 'implement' }, attempt: { actor: owner } },
       actions: {
         finish: {
-          transitions: [{ id: 'implemented', target: { kind: 'step', step: 'review' } }],
+          transitions: [
+            { id: 'implemented', result: 'done', target: { kind: 'step', step: 'review' } },
+            { id: 'blocked-by-specification', result: 'needs-spec-change' },
+          ],
         },
         return: { targets: [{ step: 'implement', label: 'Back to implementation' }] },
       },
@@ -466,7 +674,7 @@ describe('Task positions', () => {
     [
       'the type is not allowed by the live policy any more',
       (dependencies: Dependencies) => {
-        dependencies.references.archetypeId = 'architecture';
+        dependencies.references.archetypeId = RESTRICTED_ARCHETYPE;
 
         return dependencies;
       },
@@ -481,7 +689,7 @@ describe('Task positions', () => {
       'definition-missing',
     ],
   ])('refuses a first start when %s', async (_name, change, kind) => {
-    const dependencies = memoryDependencies(catalogue);
+    const dependencies = memoryDependencies(restrictTaskTypes(catalogue));
     await create(dependencies, 'api', { type: 'ui-implementation' });
     await decide(dependencies, 'api', 'ready');
     const projection = await project(change(dependencies), task('api'));
@@ -489,6 +697,43 @@ describe('Task positions', () => {
     expect(projection).toMatchObject({ position: { kind: 'blocked', blockers: [{ kind }] } });
     expect(projection.position).not.toHaveProperty('preview');
     expect(projection).not.toHaveProperty('workflow');
+  });
+
+  it('reports the default context beside an explicit list (what `context: null` returns to)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const own = [
+      { kind: 'task-document', id: 'task', required: true },
+      { kind: 'path', path: 'packages/specflow-engine/src', required: false },
+    ] as const;
+    await create(dependencies, 'api', { context: [...own] });
+
+    expect((await project(dependencies, task('api'))).taskAuthoring?.context).toMatchObject({
+      isDefault: false,
+      entries: own.map((entry) => ({ entry })),
+      defaultEntries: [
+        { kind: 'task-document', id: 'task', required: true },
+        { kind: 'specification-document', id: 'overview', required: true },
+      ],
+    });
+  });
+
+  it('shows an explicit list that leaves task.md out, or makes it optional, with task.md first and required (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const path = { kind: 'path', path: 'packages/specflow-engine/src', required: false } as const;
+    await create(dependencies, 'api', { context: [path] });
+    await create(dependencies, 'web', {
+      context: [path, { kind: 'task-document', id: 'task', required: false }],
+    });
+
+    for (const id of ['api', 'web']) {
+      expect((await project(dependencies, task(id))).taskAuthoring?.context).toMatchObject({
+        isDefault: false,
+        entries: [
+          { entry: { kind: 'task-document', id: 'task', required: true }, state: 'resolved' },
+          { entry: path, state: 'resolved' },
+        ],
+      });
+    }
   });
 
   it('refuses a start while a required context entry does not resolve', async () => {
@@ -502,10 +747,11 @@ describe('Task positions', () => {
     await decide(dependencies, 'api', 'ready');
     dependencies.references.paths.clear();
 
+    // Positions in the effective list, which reads task.md first (#359).
     expect((await project(dependencies, task('api'))).position).toMatchObject({
       kind: 'blocked',
       blockers: [
-        { kind: 'context-unresolved', entries: [{ index: 1, kind: 'path', reason: 'not-found' }] },
+        { kind: 'context-unresolved', entries: [{ index: 2, kind: 'path', reason: 'not-found' }] },
       ],
       preview: { firstStep: 'implement' },
     });
@@ -696,7 +942,7 @@ const withoutWait = () => seedCatalogueWith(skipWait);
 const withoutWaitGated = () =>
   seedCatalogueWith((text) =>
     skipWait(text).replace(
-      /( {4}purpose: The owner accepts the implemented Specification\.)(\r?\n)/u,
+      /( {4}purpose: Confirmation that the delivered work does what the owner asked for\.)(\r?\n)/u,
       '$1$2    exitGates:$2      - type: document$2        documentType: note$2        scope: specification$2',
     ),
   );
@@ -1007,5 +1253,95 @@ describe('a Specification does not complete while its Tasks are open', () => {
       kind: 'terminal',
       outcome: 'abandoned',
     });
+  });
+});
+
+// Owner decision 2026-11-16 (A-Q1): a hold is attention only when the user must act on it now.
+describe('the results of the active step', () => {
+  it('are read for an agent attempt the viewer cannot finish, each with the gates it needs', async () => {
+    // The breakdown needs a `note` of the Specification to finish.
+    const gated = await seedCatalogueWith((text) =>
+      text.replace(
+        /( {4}produces: tasks)(\r?\n)/u,
+        '$1$2    exitGates:$2      - type: document$2        documentType: note$2        scope: specification$2',
+      ),
+    );
+    const dependencies = memoryDependencies(gated);
+    // The agent runs the breakdown: a person never finishes its attempt.
+    await runToBreakdown(dependencies);
+
+    const projection = await project(dependencies, specification);
+    expect(projection.actions.finish).toBeUndefined();
+    const position = projection.position;
+    if (position.kind !== 'active') {
+      throw new Error('Expected an active step.');
+    }
+
+    expect(position.step.id).toBe('breakdown');
+    expect(position.exits.find((exit) => exit.id === 'proposed')).toMatchObject({
+      target: { kind: 'step', step: 'breakdown-review' },
+      gates: [expect.objectContaining({ documentType: 'note', status: 'unsatisfied' })],
+    });
+  });
+
+  it('match what the finish offers, without whether a result can be taken now', async () => {
+    const dependencies = await acceptingWithOpenTasks(withoutWaitGated());
+    const projection = await project(dependencies, specification);
+    const position = projection.position;
+    if (position.kind !== 'active') {
+      throw new Error('Expected an active step.');
+    }
+
+    expect(position.exits.map((exit) => exit.id)).toEqual(
+      projection.actions.finish?.transitions.map((transition) => transition.id),
+    );
+    expect(position.exits.find((exit) => exit.id === 'accepted')).not.toHaveProperty('unavailable');
+  });
+});
+
+describe('the attention of a Task on hold', () => {
+  const attentionOf = async (dependencies: Dependencies, taskId: string) =>
+    (await project(dependencies, task(taskId))).attention;
+
+  it('names what the hold holds up: the waiting Tasks and the step that cannot finish', async () => {
+    const dependencies = await acceptingWithOpenTasks();
+    await decide(dependencies, 'api', 'on-hold');
+
+    // `screen` waits on it, and acceptance cannot complete while it is open.
+    expect(await attentionOf(dependencies, 'api')).toEqual(
+      expect.objectContaining({
+        subject: task('api'),
+        reason: 'on-hold-blocking',
+        step: 'acceptance',
+        stepTitle: 'Acceptance',
+        action: 'resume-task',
+        secondaryAction: 'cancel-task',
+        blocks: { taskIds: ['screen'], finish: 'acceptance' },
+      }),
+    );
+    // The Task waiting on it is not attention itself (its dependency can still complete).
+    expect(await attentionOf(dependencies, 'screen')).toBeUndefined();
+
+    await decide(dependencies, 'api', 'ready');
+    expect(await attentionOf(dependencies, 'api')).toBeUndefined();
+  });
+
+  it('on a wait step that can still progress: only the Tasks that wait on it', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await specificationWithTasks(dependencies);
+    await create(dependencies, 'notes');
+    await decide(dependencies, 'notes', 'ready');
+    await decide(dependencies, 'api', 'on-hold');
+
+    expect(await attentionOf(dependencies, 'api')).toMatchObject({
+      reason: 'on-hold-blocking',
+      blocks: { taskIds: ['screen'] },
+    });
+    expect((await project(dependencies, specification)).attention).toBeUndefined();
+
+    // A hold nothing waits on, while other work can move: nothing.
+    await decide(dependencies, 'api', 'ready');
+    await decide(dependencies, 'notes', 'on-hold');
+    expect(await attentionOf(dependencies, 'notes')).toBeUndefined();
   });
 });

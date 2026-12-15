@@ -332,6 +332,35 @@ describe('createSearchEngine', () => {
       expect(result).toEqual({ mode: 'hybrid', hits: [] });
     });
 
+    it('keeps an opted-in prefix match below the vector floor, without changing the embedded query', async () => {
+      const texts: string[][] = [];
+      const recordingProvider = {
+        ...provider,
+        embed: (input: readonly string[]) => {
+          texts.push([...input]);
+
+          return provider.embed(input);
+        },
+      };
+      const vectors = {
+        provider: recordingProvider,
+        store: await fixedStore(),
+        minSimilarity: 0.9,
+      };
+      const exact = await fixedEngine.search({ query: 'pale', limit: 10, vectors });
+      expect(exact.hits).toEqual([]);
+
+      const prefix = await fixedEngine.search({
+        query: 'pale',
+        limit: 10,
+        vectors,
+        lexicalPrefixes: true,
+      });
+      expect(prefix.mode).toBe('hybrid');
+      expect(prefix.hits.map((hit) => [hit.unitId, hit.lexical])).toEqual([['low-word', true]]);
+      expect(texts).toEqual([['pale'], ['pale']]);
+    });
+
     it('rejects a floor outside 0 <= minSimilarity < 1', async () => {
       for (const invalid of [-0.01, 1, 1.5, Number.NaN]) {
         await expect(search('palette', invalid)).rejects.toThrow(RangeError);
@@ -423,6 +452,85 @@ describe('in-memory vector store contract', () => {
     ).rejects.toThrow(/reset/);
     await expect(write(store, change(1, { upsert: [entry('a', [1, 2, 3])] }))).rejects.toThrow(
       RangeError,
+    );
+  });
+});
+
+describe('section heading stripping and unit ranking consistency', () => {
+  it('preserves a leading hash comment in a continuation chunk of a split section', async () => {
+    const engine = createSearchEngine([
+      {
+        id: 'guide#setup:1',
+        unitId: 'guide',
+        headingPath: ['Setup'],
+        sectionId: 'setup',
+        startLine: 1,
+        text: '## Setup\n\nInitial overview paragraph.',
+        embeddingText: '## Setup\n\nInitial overview paragraph.',
+        contentHash: 'h1',
+        metadata: {},
+      },
+      {
+        id: 'guide#setup:2',
+        unitId: 'guide',
+        headingPath: ['Setup'],
+        sectionId: 'setup',
+        startLine: 20,
+        text: '# Configure transactional message processing\nrun_worker()',
+        embeddingText: '# Configure transactional message processing\nrun_worker()',
+        contentHash: 'h2',
+        metadata: {},
+      },
+    ]);
+
+    const result = await engine.search({
+      query: 'transactional message processing',
+      limit: 5,
+      vectors: { reason: { code: 'off', message: 'off' } },
+    });
+
+    expect(result.hits).toHaveLength(1);
+    expect(result.hits[0]?.chunks[0]?.chunk.id).toBe('guide#setup:2');
+  });
+
+  it('keeps lexicalUnitIds and candidateUnits consistent when scores tie at the limit boundary', async () => {
+    // Deliberately order chunk ids inversely to unit ids so chunk-id tie breaking differs from
+    // unit-id tie breaking if the two lists were derived independently.
+    const engine = createSearchEngine([
+      {
+        id: 'z-chunk',
+        unitId: 'alpha-unit',
+        headingPath: ['Topic'],
+        sectionId: 'topic',
+        startLine: 1,
+        text: '## Topic\n\nIdentical body content for tie test.',
+        embeddingText: '## Topic\n\nIdentical body content for tie test.',
+        contentHash: 'ha',
+        metadata: {},
+      },
+      {
+        id: 'a-chunk',
+        unitId: 'zeta-unit',
+        headingPath: ['Topic'],
+        sectionId: 'topic',
+        startLine: 1,
+        text: '## Topic\n\nIdentical body content for tie test.',
+        embeddingText: '## Topic\n\nIdentical body content for tie test.',
+        contentHash: 'hz',
+        metadata: {},
+      },
+    ]);
+
+    const result = await engine.search({
+      query: 'identical body content',
+      limit: 1,
+      includeUnitRankings: true,
+      vectors: { reason: { code: 'off', message: 'off' } },
+    });
+
+    expect(result.rankings?.lexicalUnitIds).toEqual(['alpha-unit']);
+    expect(result.rankings?.candidateUnits.map((unit) => unit.unitId)).toEqual(
+      result.rankings?.lexicalUnitIds,
     );
   });
 });

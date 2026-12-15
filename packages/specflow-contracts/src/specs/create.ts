@@ -8,6 +8,7 @@ import {
 } from '../documents';
 import { WorkspaceIdSchema } from '../identifiers';
 import { OperationIdSchema } from '../operations/progress';
+import { FirstStepNotStartedSchema } from '../workflow/projection';
 import { SPEC_SLUG_MAX_LENGTH, SPEC_SLUG_PATTERN } from './slug';
 
 const UuidSchema = Type.String({
@@ -22,12 +23,70 @@ export const ExistingSpecTargetSchema = Type.Object(
 export const NewSpecWorktreeTargetSchema = Type.Object(
   {
     kind: Type.Literal('new-worktree'),
-    baseRef: Type.Optional(Type.String({ minLength: 1 })),
-    branch: Type.Optional(Type.String({ minLength: 1 })),
+    baseRef: Type.Optional(
+      Type.String({
+        minLength: 1,
+        description:
+          'Starting Git ref for the new managed branch; independent of the optional integration target. Omitted uses the configured default.',
+      }),
+    ),
+    branch: Type.Optional(
+      Type.String({
+        minLength: 1,
+        description:
+          'Optional explicit branch name instead of branchPattern-generated name. Protected branches are rejected on admission.',
+      }),
+    ),
     integrationTargetWorkspaceId: Type.Optional(WorkspaceIdSchema),
   },
   { additionalProperties: false },
 );
+
+/**
+ * "Then run the first step with this agent": after the Specification is created, the Runtime
+ * starts an agent attempt of the archetype's first step (its workflow's entry step) with this agent,
+ * as the caller. The intent is stored with the operation and resumed after a Runtime restart, so the
+ * client may leave once the Create is accepted. The archetype's first step must be one an agent may
+ * do, and the caller must also be allowed to manage the Specification it creates; otherwise the
+ * request is refused before anything is written.
+ */
+export const CreateFirstStepRequestSchema = Type.Object(
+  {
+    run: Type.Literal('agent'),
+    provider: Type.String({ minLength: 1, maxLength: 200 }),
+    model: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    effort: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+  },
+  { additionalProperties: false },
+);
+export type CreateFirstStepRequest = Static<typeof CreateFirstStepRequestSchema>;
+
+/** The step the agent was asked to start: the archetype's first step as Create resolved it. */
+const CreateFirstStepRefSchema = Type.Object(
+  { id: Type.String({ minLength: 1 }), title: Type.String() },
+  { additionalProperties: false },
+);
+
+/**
+ * What became of the first-step intent once the Specification exists: the agent `started` (its
+ * Session and attempt), or `not-started` with the refusal's stable `code`, its reason (`detail`) and,
+ * when the refusal is about the agent or the checkout, the agent option that explains it (the same
+ * shape Run with agent shows). A refused start never undoes the Create: the Specification exists and Run with agent (a
+ * new request) is the way on.
+ */
+export const CreateFirstStepResultSchema = Type.Union([
+  Type.Object(
+    {
+      status: Type.Literal('started'),
+      step: CreateFirstStepRefSchema,
+      sessionId: Type.String({ minLength: 1 }),
+      attemptId: Type.String({ minLength: 1 }),
+    },
+    { additionalProperties: false },
+  ),
+  FirstStepNotStartedSchema,
+]);
+export type CreateFirstStepResult = Static<typeof CreateFirstStepResultSchema>;
 
 export const CreateSpecRequestSchema = Type.Object(
   {
@@ -38,16 +97,28 @@ export const CreateSpecRequestSchema = Type.Object(
      * `feature/<slug>` branch and the worktree folder. Omitted: derived from the title.
      */
     slug: Type.Optional(
-      Type.String({ minLength: 1, maxLength: SPEC_SLUG_MAX_LENGTH, pattern: SPEC_SLUG_PATTERN }),
+      Type.String({
+        minLength: 1,
+        maxLength: SPEC_SLUG_MAX_LENGTH,
+        pattern: SPEC_SLUG_PATTERN,
+        description:
+          'Lowercase kebab-case Spec/worktree folder and branch token override. Omitted is derived from the title; conflicting explicit slug is refused, never silently renamed.',
+      }),
     ),
     operationId: Type.Optional(OperationIdSchema),
-    target: Type.Optional(Type.Union([ExistingSpecTargetSchema, NewSpecWorktreeTargetSchema])),
+    target: Type.Optional(
+      Type.Union([ExistingSpecTargetSchema, NewSpecWorktreeTargetSchema], {
+        description:
+          'Omitted targets the primary checkout. existing selects a registered checkout; new-worktree creates a managed worktree. baseRef selects the source commit, not the merge destination.',
+      }),
+    ),
     /**
      * Archetype selection (`archetypeId`, `archetypeVersion`, `catalogueRevision` required;
      * `optionalDocumentIds`, `addedDocuments`, `folders` optional). There is no default archetype
      * in the contract; the same property record is the exported `CreateArchetypeSelectionSchema`.
      */
     ...CreateArchetypeSelectionProperties,
+    firstStep: Type.Optional(CreateFirstStepRequestSchema),
   },
   { additionalProperties: false },
 );
@@ -61,9 +132,30 @@ export const CreatedSpecSchema = Type.Object(
     status: Type.Literal('completed'),
     slug: Type.String(),
     workspaceId: WorkspaceIdSchema,
-    relativeManifestPath: Type.String(),
+    relativeManifestPath: Type.String({
+      description:
+        'Path relative to project/workspace of the created canonical Specification manifest; no absolute host path.',
+    }),
     /** Ids of the registered documents of the new Specification, in manifest order. */
     documentIds: Type.Array(RegisteredDocumentIdSchema),
+    /**
+     * Present when Create wrote the files without committing them (Git is disabled in the project):
+     * they stay untracked until the owner commits them. While Git stays off a Close archives in
+     * place without Git; once Git is on, a Close refuses (`uncommitted-changes`) until they are
+     * committed.
+     */
+    uncommitted: Type.Optional(
+      Type.Literal(true, {
+        description:
+          'Present and true when Git is disabled and the new scaffold remains uncommitted; later Git-enabled Close may refuse the dirty checkout.',
+      }),
+    ),
+    /**
+     * Present when the request carried `firstStep`: what became of the agent start. A Create with a
+     * first-step intent is reported `in-progress` until the start is settled, so a completed answer
+     * always carries the settled result.
+     */
+    firstStep: Type.Optional(CreateFirstStepResultSchema),
   },
   { additionalProperties: false },
 );

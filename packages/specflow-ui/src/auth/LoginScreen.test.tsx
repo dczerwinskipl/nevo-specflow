@@ -132,7 +132,7 @@ describe('LoginScreen', () => {
     expect(html).toContain('w-full');
     expect(html).toContain('whitespace-normal');
     expect(html).toContain('break-words');
-    expect(html).toContain('!h-auto');
+    expect(html).toContain('h-auto');
     expect(html).not.toContain('truncate');
   });
 

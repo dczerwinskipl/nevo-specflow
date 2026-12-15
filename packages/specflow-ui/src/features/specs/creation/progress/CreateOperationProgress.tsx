@@ -11,6 +11,7 @@ import {
   createProgressSteps,
 } from './createProgress';
 import type { CreateFailure } from '../errors/createFailure';
+import type { OperationStepView } from '../../../../shared/operations/progress/progressState';
 
 /**
  * The step checklist of the progress page: the named steps the Runtime reported (or ONE neutral
@@ -26,7 +27,10 @@ export function CreateOperationProgress({
   working,
   completed,
   commits = false,
+  newWorkspace,
   monitoring,
+  firstStep,
+  recordedSteps,
 }: {
   progress: OperationProgressView;
   reportedFailure: CreateFailure | undefined;
@@ -36,14 +40,33 @@ export function CreateOperationProgress({
   completed: boolean;
   /** The Engine commits the scaffold (Git enabled): a finished checklist includes that step. */
   commits?: boolean;
+  /** The Create makes a new workspace (and so reserves a branch), as the page derives it. */
+  newWorkspace: boolean;
   /** The Runtime accepted the operation and it is watched through the inspection endpoint. */
   monitoring: boolean;
+  /**
+   * Create with an agent: the first step the agent starts (its row names it) and, once Create
+   * completed, whether the agent started.
+   */
+  firstStep?: { readonly title: string; readonly started?: boolean } | undefined;
+  /**
+   * The checklist the Runtime's operation list records: drawn while the live stream has nothing to
+   * say (it is gone after a Runtime restart), so every step stays listed.
+   */
+  recordedSteps?: readonly OperationStepView[] | undefined;
 }) {
   const { t } = useTranslation();
   if (completed) {
     return (
       <OperationProgress
-        steps={createCompletedSteps(target, commits)}
+        steps={createCompletedSteps(
+          target,
+          commits,
+          newWorkspace,
+          firstStep?.started !== undefined
+            ? { title: firstStep.title, started: firstStep.started }
+            : undefined,
+        )}
         label={createProgressLabel}
       />
     );
@@ -56,7 +79,11 @@ export function CreateOperationProgress({
   return (
     <>
       <OperationProgress
-        steps={createProgressSteps(progress.steps)}
+        steps={createProgressSteps(
+          progress.steps.length > 0 ? progress.steps : (recordedSteps ?? []),
+          newWorkspace,
+          firstStep?.title,
+        )}
         label={createProgressLabel}
         neutral={createNeutralProgress(monitoring && progress.lost)}
       />

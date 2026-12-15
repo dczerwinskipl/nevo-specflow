@@ -18,6 +18,8 @@ import {
   treeAttentionGlyphClassName,
   treeAttentionStateLabelClassName,
   treeStateLabelClassName,
+  treeSecondaryStateLabelClassName,
+  treeStaticItemClassName,
 } from './treeRecipes';
 
 describe('compact tree geometry', () => {
@@ -56,15 +58,15 @@ describe('compact tree geometry', () => {
     expect(treeHintClassName).toContain('pl-tree-name-offset');
   });
 
-  it('marks the current place of a link tree with a tint and an accent bar, not a block', () => {
+  it('marks the current place of a link tree with a whole-row tint, not a block or a bar', () => {
     expect(treeLinkItemClassName).toContain('min-h-tree-row-height');
     expect(treeLinkItemClassName).toContain('after:h-[max(100%,var(--target-size))]');
     expect(treeLinkItemClassName).not.toMatch(/font-(semibold|medium|bold)/);
     expect(treeLinkItemClassName).not.toContain('bg-surface-selected');
     expect(treeLinkItemClassName).toContain(
-      '[&[aria-current]:not([aria-current=false])]:before:bg-content-link',
+      '[&[aria-current]:not([aria-current=false])]:bg-surface-hover',
     );
-    expect(treeLinkItemClassName).toContain('before:w-0.5');
+    expect(treeLinkItemClassName).not.toContain('before:');
   });
 
   it('puts the root section header text on the items content edge, one row high', () => {
@@ -137,6 +139,14 @@ describe('tree row actions and labels', () => {
     expect(treeRowClassName).toContain('items-center');
   });
 
+  it('gives a static item the row geometry without interaction', () => {
+    for (const part of ['min-h-tree-row-height', 'gap-tree-gap', 'px-control-padding-inline']) {
+      expect(treeStaticItemClassName).toContain(part);
+    }
+
+    expect(treeStaticItemClassName).not.toMatch(/hover:|disabled:|cursor/);
+  });
+
   it('truncates labels', () => {
     expect(treeItemLabelTruncateClassName).toContain('truncate');
     expect(treeItemLabelTruncateClassName).toContain('min-w-0');
@@ -144,16 +154,21 @@ describe('tree row actions and labels', () => {
   });
 
   it('never hides a state label', () => {
-    for (const label of [treeStateLabelClassName, treeAttentionStateLabelClassName]) {
+    for (const label of [
+      treeStateLabelClassName,
+      treeSecondaryStateLabelClassName,
+      treeAttentionStateLabelClassName,
+    ]) {
       expect(label).toContain('shrink-0');
       expect(label).toContain('whitespace-nowrap');
       expect(label).not.toMatch(/sr-only|hidden|rounded|bg-/);
     }
 
     expect(treeStateLabelClassName).toContain('text-content-muted');
+    expect(treeSecondaryStateLabelClassName).toContain('text-content-secondary');
     expect(treeAttentionStateLabelClassName).toContain('text-status-attention');
     // Important: the selected row recolours its first icon; the warning glyph keeps its tone.
-    expect(treeAttentionGlyphClassName).toContain('text-status-attention!');
+    expect(treeAttentionGlyphClassName).toContain('text-status-attention');
   });
 
   it('puts trailing labels and markers on the first line, as the icon', () => {

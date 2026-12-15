@@ -88,10 +88,33 @@ describe('message catalogues', () => {
       'create.archetype.installCommand',
       // "Model" is the same word in Polish; nothing else in the string is translatable.
       'sessions.context.sessionDetails.contextWindowScopeModelOnly',
+      // "{{session}}: {{why}}": both parts are translated where they are made.
+      'workflowExecution.agent.session.unavailable.segment',
       // "{{provider}}, model {{model}}": the same template in both languages (accepted copy).
       'sessions.list.agent',
+      // "{{provider}}: {{status}}": the start screen's line about one unavailable agent.
+      'sessionStart.diagnostics.oneUnavailable',
       // "{{title}} · {{count}}": a group heading template, the same in both languages.
       'workflowExecution.exit.groupHeading',
+      // " · {{count}}": the count after a linked group title, the same in both languages.
+      'workflowExecution.exit.groupCount',
+      // "{{content}} · {{relation}}": the document state label template (A6).
+      'documents.state.withContent',
+      // "{{action}} · {{task}}": a list row's attention action on a Task.
+      'specifications.summary.attentionOnTask',
+      // "{{question}} → {{answer}}": a question and its answer in the work inspector.
+      'managedSession.workInspector.question.answer',
+      // "{{verb}} · {{subject}}": a running tool's live line, its operation then what it acts on.
+      'managedSession.workSummary.live.toolOn',
+      // A limit window's short length ("5 h", "7 d", "30 min"), the same units in both languages.
+      'sessions.limits.windowShortHours',
+      'sessions.limits.windowShortDays',
+      'sessions.limits.windowShortMinutes',
+      // "{{group}} · {{window}}" / "{{group}}, {{window}}": a model group's limit window.
+      'sessions.limits.groupWindow',
+      'sessions.limits.spokenGroupWindow',
+      // "{{author}}, {{time}}": who changed an agent note and when.
+      'agentNotes.page.byAt',
     ]);
     const identical = plKeys.filter(
       (key) =>

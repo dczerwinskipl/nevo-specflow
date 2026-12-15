@@ -20,10 +20,11 @@ import { SpecsOverviewCollection } from './SpecsOverviewCollection';
 import { SpecsOverviewEmpty } from './SpecsOverviewEmpty';
 import { SpecsOverviewHeader } from './SpecsOverviewHeader';
 import { SpecsOverviewNotice } from './SpecsOverviewNotice';
-import { specTitleTrackMaxWidth } from './rows/specRowColumns';
+import { collectionTitleTrackMaxWidth } from '../../../shared/operational-list';
 import { overviewCapabilities } from './presentation';
 import { filterSpecsOverview, isSearchable } from './search/search';
 import { useCollectionSearch } from './search/useCollectionSearch';
+import type { Message } from '../../../i18n/message';
 
 export interface SpecsOverviewProps {
   readonly state: SpecsOverviewState;
@@ -33,6 +34,10 @@ export interface SpecsOverviewProps {
   readonly onCreate?: () => void;
   /** Create is offered but cannot be used yet (for example the Runtime mode is still unknown). */
   readonly createDisabled?: boolean;
+  /** First-run availability read by the route; absent when creation has no known blocker. */
+  readonly creationPrerequisite?: Message;
+  readonly creationRefreshing?: boolean;
+  readonly onRefreshCreation?: () => void;
   /**
    * Background operations above the list (the operations panel). The host builds it from API data
    * and decides which collections show it; it renders nothing while it has nothing to say.
@@ -54,6 +59,9 @@ export function SpecsOverview({
   onOpenTarget,
   onCreate,
   createDisabled = false,
+  creationPrerequisite,
+  creationRefreshing,
+  onRefreshCreation,
   operationsPanel,
   sample = false,
   specificationHref,
@@ -89,13 +97,16 @@ export function SpecsOverview({
         }
       >
         {/* The page fills the Focused frame (`fit="bounded"`): the rows span it and their bounded
-            tracks (`specRowColumns`) keep the values together; the search field and notices stay
+            tracks (`CollectionColumns`) keep the values together; the search field and notices stay
             as wide as the title track. */}
         <AppContent className="w-full">
           {/* A flex column down to the list, so an empty collection can centre in the free height. */}
           <AppWorkspaceBody scroll="area" contentClassName="flex min-h-full flex-col py-6">
             <AppContentContainer align="start" className="flex flex-1 flex-col gap-4" size="full">
-              <ViewPageTitle className="mb-2">{t('specifications.title')}</ViewPageTitle>
+              {/* The application header names the screen with its icon at every width
+                  (`ApplicationLocationIdentity`), so the page heading stays for assistive technology
+                  and focus only instead of repeating "Specifications" right under it. */}
+              <ViewPageTitle className="sr-only">{t('specifications.title')}</ViewPageTitle>
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
                 <SegmentedControl
                   aria-label={t('specifications.collection')}
@@ -126,13 +137,14 @@ export function SpecsOverview({
                   placeholder={t('specifications.search')}
                   value={search.term}
                   onChange={(event) => search.setTerm(event.target.value)}
-                  className={cn('w-full', specTitleTrackMaxWidth)}
+                  className={cn('w-full', collectionTitleTrackMaxWidth)}
                 />
               ) : null}
               {state.error ? (
                 <SpecsOverviewNotice
                   hasRows={Boolean(projection)}
                   busy={busy}
+                  {...(state.errorCause ? { cause: state.errorCause } : {})}
                   onRetry={onRefresh}
                 />
               ) : null}
@@ -162,6 +174,9 @@ export function SpecsOverview({
                     onClearSearch={search.clear}
                     onCreate={onCreate}
                     createDisabled={createDisabled}
+                    creationPrerequisite={creationPrerequisite}
+                    creationRefreshing={creationRefreshing}
+                    onRefreshCreation={onRefreshCreation}
                   />
                 ) : null}
               </div>

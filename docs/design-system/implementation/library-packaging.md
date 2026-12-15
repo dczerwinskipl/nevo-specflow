@@ -29,6 +29,10 @@ Node globals. Node-powered generators, Vite configuration, and tests that need f
 use separate Node-profile projects. `@nevo/figma-core` contains no React runtime; React capture
 metadata belongs to `@nevo/figma-capture`.
 
+`@nevo/ui/design-system/theme-preference` is the framework-free theme preference module (for
+example `renderThemeBootstrapScript`) for build tools such as a Vite `transformIndexHtml` plugin;
+it has no React or CSS dependency. See [Themes, appearance and brand](theming.md).
+
 `@nevo/ui/styles.css` is the explicit style entry. It contains the compiled semantic tokens,
 Tailwind utilities used by the package, component-specific CSS, and the current global application
 base. Consumers import it once. Splitting the global base/reset from component and token CSS is a

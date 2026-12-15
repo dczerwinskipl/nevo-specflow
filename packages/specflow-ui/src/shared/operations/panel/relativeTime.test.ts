@@ -2,7 +2,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { formatRelativeTime, minutesSince, relativeTimeTickMs, useNow } from './relativeTime';
+import {
+  formatDuration,
+  formatRelativeTime,
+  minutesSince,
+  relativeTimeTickMs,
+  useNow,
+} from './relativeTime';
 
 const now = Date.parse('2026-06-01T12:00:00.000Z');
 const ago = (seconds: number) => new Date(now - seconds * 1000).toISOString();
@@ -22,6 +28,22 @@ describe('formatRelativeTime', () => {
   it('is undefined for a date it cannot read', () => {
     expect(formatRelativeTime('nope', now, 'en')).toBeUndefined();
     expect(minutesSince('nope', now)).toBeUndefined();
+  });
+});
+
+describe('formatDuration', () => {
+  it('reads the same moment as formatRelativeTime: same unit, same rounding', () => {
+    // 5 min 40 s: "6 minutes ago" in a list, "6 min" in NOW (never "5 min").
+    expect(formatRelativeTime(ago(5 * 60 + 40), now, 'en')).toBe('6 minutes ago');
+    expect(formatDuration(ago(5 * 60 + 40), now, 'en')).toBe('6 min');
+    // 50 min: "1 hour ago" and "1 hr".
+    expect(formatRelativeTime(ago(50 * 60), now, 'en')).toBe('1 hour ago');
+    expect(formatDuration(ago(50 * 60), now, 'en')).toBe('1 hr');
+  });
+
+  it('never lasts 0 and is undefined for a date it cannot read', () => {
+    expect(formatDuration(ago(10), now, 'en')).toBe('1 min');
+    expect(formatDuration('nope', now, 'en')).toBeUndefined();
   });
 });
 

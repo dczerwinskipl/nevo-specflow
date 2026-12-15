@@ -72,17 +72,39 @@ export const WorkflowTransitionFileSchema = Type.Object(
     to: WorkflowTransitionTargetFileSchema,
     /** `auto` lets the Runtime start the next step without the owner; default `owner-action`. */
     continuation: Type.Optional(Type.Union([Type.Literal('auto'), Type.Literal('owner-action')])),
-    /** Whether the next step continues the finishing Session or needs a new one; default `fresh`. */
-    session: Type.Optional(Type.Union([Type.Literal('fresh'), Type.Literal('reuse')])),
     /** Default `optional`. */
     feedback: Type.Optional(Type.Union([Type.Literal('required'), Type.Literal('optional')])),
     effects: effects(),
+    /**
+     * `owner`: an agent's proposal for this transition is not applied by the agent; the owner
+     * confirms it. A person's own finish needs no confirmation. Work-step transitions only (checked
+     * by the Engine).
+     */
+    confirmation: Type.Optional(Type.Literal('owner')),
     /**
      * Task workflows only: finishing with this transition escalates to the Specification. The Task
      * goes `on-hold` with the feedback as its reason, and the Specification gets the attention item
      * `task-escalated`. Requires `feedback: required` and a step target (checked by the Engine).
      */
     escalate: Type.Optional(Type.Boolean()),
+    /**
+     * Escalating transitions of a Task work step only (checked by the Engine): what an agent may do
+     * with its uncommitted work when it suspends the step with this transition, without the owner.
+     * `delegated: [commit]` commits the work as work in progress at once; without it, a suspension
+     * with work waits for the owner's Confirm (commit as work in progress) or Reject (continue).
+     */
+    work: Type.Optional(
+      Type.Object(
+        {
+          delegated: Type.Array(Type.Literal('commit'), {
+            minItems: 1,
+            maxItems: 1,
+            uniqueItems: true,
+          }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     /**
      * Wait steps only: the Task event that takes this transition. `tasks-finished` (the default for
      * a wait-step transition without `on`) when every Task is closed; `task-escalated` when a Task
@@ -104,18 +126,37 @@ const stepCommon = () => ({
   transitions: Type.Array(WorkflowTransitionFileSchema, { minItems: 1, maxItems: 16 }),
 });
 
-/** The gate types a step may declare. Closed today; a new type is a variant here and an Engine evaluator. */
-export const WORKFLOW_GATE_TYPES = ['document'] as const;
+/**
+ * The gate types a step may declare: `document` (a registered document with declared conditions) and
+ * `notes` (no open agent note in a scope). Closed; a new type is a variant here and an Engine evaluator.
+ */
+export const WORKFLOW_GATE_TYPES = ['document', 'notes'] as const;
 export type WorkflowGateType = (typeof WORKFLOW_GATE_TYPES)[number];
 
-/** Where a `document` gate looks: the run's own subject (default) or the Specification. */
-export const WORKFLOW_GATE_SCOPES = ['subject', 'specification'] as const;
+/**
+ * Where a `document` gate looks: the run's own subject (default), the Specification, or (`drafts`,
+ * only in an exit gate of a step that produces Tasks) each draft Task the step owns after the finish.
+ */
+export const WORKFLOW_GATE_SCOPES = ['subject', 'specification', 'drafts'] as const;
 export type WorkflowGateScope = (typeof WORKFLOW_GATE_SCOPES)[number];
 
 /**
+ * What a `document` gate requires of the content: `non-baseline`, the document that satisfies the
+ * gate no longer holds only the initial content the Engine wrote (its file differs from the entry's
+ * `baselineRevision`, or the initial content was accepted, which removes it). One more condition on
+ * that one document, not a rule over every document of the type.
+ */
+export const WORKFLOW_GATE_CONTENT = ['non-baseline'] as const;
+export type WorkflowGateContent = (typeof WORKFLOW_GATE_CONTENT)[number];
+
+/**
  * A `document` gate: satisfied when the scope (the Task or the Specification the run drives, or the
- * Specification of a Task) registers a document of `documentType` whose file exists and, when
- * `requiredSections` is given, has a Markdown heading with each of these texts (case-insensitive).
+ * Specification of a Task) registers ONE document of `documentType` that meets every condition
+ * together: its file exists and can be read, it has a Markdown heading with each `requiredSections`
+ * text (case-insensitive) and, with `content: non-baseline`, it is past its initial content. Other
+ * documents of the type do not matter. A `drafts` scope (exit gates of a step that produces Tasks
+ * only) requires it of each draft Task the step owns after the finish, in that Task's own scope
+ * (checked by the Engine).
  */
 const documentGateFields = () => ({
   /** Names the gate in projections and refusals; default `entry-<n>` or `exit-<n>` (from 1). */
@@ -123,8 +164,10 @@ const documentGateFields = () => ({
   label: Type.Optional(title()),
   type: Type.Literal('document'),
   documentType: catalogueId(),
-  /** Default `subject`. */
+  /** Default `subject`. `drafts`: only in an exit gate of a step that produces Tasks. */
   scope: Type.Optional(Type.Union(WORKFLOW_GATE_SCOPES.map((scope) => Type.Literal(scope)))),
+  /** Absent: any content counts. */
+  content: Type.Optional(Type.Union(WORKFLOW_GATE_CONTENT.map((value) => Type.Literal(value)))),
   requiredSections: Type.Optional(
     /** Heading texts; each has a non-whitespace character. */
     Type.Array(Type.String({ minLength: 1, maxLength: 200, pattern: '\\S' }), {
@@ -135,21 +178,44 @@ const documentGateFields = () => ({
   ),
 });
 
-/** Checked before the step starts (a resume is not a start). */
-export const WorkflowEntryGateFileSchema = Type.Object(documentGateFields(), {
-  additionalProperties: false,
+/**
+ * Which open agent notes a `notes` gate looks at: those whose effective target is the whole
+ * Specification (`specification`, the default; a note about a Task that was removed, cancelled or
+ * finished counts, ADR 0032), or every open note of the Specification (`all`).
+ */
+export const WORKFLOW_NOTES_GATE_SCOPES = ['specification', 'all'] as const;
+export type WorkflowNotesGateScope = (typeof WORKFLOW_NOTES_GATE_SCOPES)[number];
+
+/**
+ * A `notes` gate: satisfied when the Specification has no effectively open agent note in its scope,
+ * judged on every note (never on a brief's shortened list). It is fixed by resolving, rejecting
+ * (with a reason) or retargeting the notes it names; a workflow that declares none is never held by
+ * notes.
+ */
+const notesGateFields = () => ({
+  id: Type.Optional(localId()),
+  label: Type.Optional(title()),
+  type: Type.Literal('notes'),
+  /** Default `specification`. */
+  scope: Type.Optional(Type.Union(WORKFLOW_NOTES_GATE_SCOPES.map((scope) => Type.Literal(scope)))),
 });
+
+/** Only for the transitions of these results (declared on the step, checked by the Engine). */
+const gateWhen = () =>
+  Type.Optional(Type.Array(localId(), { minItems: 1, maxItems: 16, uniqueItems: true }));
+
+/** Checked before the step starts (a resume is not a start). */
+export const WorkflowEntryGateFileSchema = Type.Union([
+  Type.Object(documentGateFields(), { additionalProperties: false }),
+  Type.Object(notesGateFields(), { additionalProperties: false }),
+]);
 export type WorkflowEntryGateFile = Static<typeof WorkflowEntryGateFileSchema>;
 
 /** Checked before a finish is recorded. */
-export const WorkflowExitGateFileSchema = Type.Object(
-  {
-    ...documentGateFields(),
-    /** Only for the transitions of these results (declared on the step, checked by the Engine). */
-    when: Type.Optional(Type.Array(localId(), { minItems: 1, maxItems: 16, uniqueItems: true })),
-  },
-  { additionalProperties: false },
-);
+export const WorkflowExitGateFileSchema = Type.Union([
+  Type.Object({ ...documentGateFields(), when: gateWhen() }, { additionalProperties: false }),
+  Type.Object({ ...notesGateFields(), when: gateWhen() }, { additionalProperties: false }),
+]);
 export type WorkflowExitGateFile = Static<typeof WorkflowExitGateFileSchema>;
 
 /** Work done by an agent (through an agent archetype), by a person, or by either. */
@@ -174,6 +240,19 @@ export const WorkflowWorkStepFileSchema = Type.Object(
     ),
     /** `tasks`: finishing the step creates the Specification's Tasks from the finish input. */
     produces: Type.Optional(Type.Literal('tasks')),
+    /**
+     * The step's session group: a new agent attempt of a step in a group prefers to continue the
+     * Session of the latest agent attempt of any step of the same group in the same run. Only a
+     * preference: the archetype's `sessionPolicy` decides what is allowed. Absent: the step prefers
+     * a new Session. Only on a step an agent may do (checked by the Engine).
+     */
+    sessionGroup: Type.Optional(localId()),
+    /**
+     * `edit`: an agent attempt of this step may change its Task's scope, the main document
+     * `task.md`. Absent: `task.md` is read-only for the step's agent attempts (the owner's writes
+     * are unchanged). Only on a step of a Task workflow (checked by the Engine).
+     */
+    taskScope: Type.Optional(Type.Literal('edit')),
     /** Must hold before the step starts; a refused start writes nothing. */
     entryGates: Type.Optional(Type.Array(WorkflowEntryGateFileSchema, { maxItems: 16 })),
     /**
@@ -229,16 +308,36 @@ export type WorkflowDefinitionFile = Static<typeof WorkflowDefinitionFileSchema>
 /** A provider id (`claude`, `codex`, `antigravity`, ...): open, the Runtime decides which are available. */
 const providerId = () => catalogueId();
 
+export const AgentArchetypePermissionsFileSchema = Type.Object(
+  {
+    allow: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
+      maxItems: 64,
+      uniqueItems: true,
+    }),
+  },
+  { additionalProperties: false },
+);
+export type AgentArchetypePermissionsFile = Static<typeof AgentArchetypePermissionsFileSchema>;
+
 export const AgentArchetypeProviderFileSchema = Type.Object(
   {
     provider: providerId(),
     /** Absent: the provider is known for this archetype but no model is chosen yet. */
     model: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+    /**
+     * Tools the Runtime lets an agent Turn of this archetype use on this provider without a
+     * permission prompt: provider-specific read-only tool and command rules, opaque to the Engine.
+     */
+    permissions: Type.Optional(AgentArchetypePermissionsFileSchema),
   },
   { additionalProperties: false },
 );
 export type AgentArchetypeProviderFile = Static<typeof AgentArchetypeProviderFileSchema>;
+
+/** Which Sessions an agent archetype may work in (`sessionPolicy`); `any` when absent. */
+export const SESSION_POLICIES = ['any', 'own', 'fresh'] as const;
+export type SessionPolicy = (typeof SESSION_POLICIES)[number];
 
 export const AgentArchetypeDefinitionFileSchema = Type.Object(
   {
@@ -246,9 +345,25 @@ export const AgentArchetypeDefinitionFileSchema = Type.Object(
     id: catalogueId(),
     title: title(),
     description: shortText(),
-    /** The agent profile whose instructions the agent works with (for example `nevo-agents:reviewer`). */
+    /**
+     * The agent profile: how the role works (its duties, working rules and definition of done), as
+     * the path of an instructions file from the root of the repository the agent works in (for
+     * example `.agents/skills/reviewer/SKILL.md`). The brief tells the agent to read and follow it
+     * before starting; it never widens permissions or overrides SpecFlow's rules. The path is
+     * checked when the definition loads ({@link agentProfilePathProblem}); the file is resolved in
+     * the attempt's checkout at every start and Continue, and a missing one refuses the Turn.
+     */
     profile: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     instructions: Type.Optional(instructionsText()),
+    /**
+     * Which Sessions an agent of this archetype may work in when a new attempt starts: `any` (the
+     * default) any Session the start offers; `own` only a Session in which, in the same run, only
+     * agents of this archetype worked; `fresh` always a new Session. A new Session is always
+     * allowed.
+     */
+    sessionPolicy: Type.Optional(
+      Type.Union([Type.Literal('any'), Type.Literal('own'), Type.Literal('fresh')]),
+    ),
     /** The provider a fresh Session of this archetype starts with. */
     preferredProvider: Type.Optional(providerId()),
     providers: Type.Array(AgentArchetypeProviderFileSchema, { maxItems: 16 }),
@@ -256,6 +371,37 @@ export const AgentArchetypeDefinitionFileSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AgentArchetypeDefinitionFile = Static<typeof AgentArchetypeDefinitionFileSchema>;
+
+/**
+ * Why an agent archetype's `profile` cannot name a file of the repository, or `undefined` when it
+ * can: it must be a relative path with `/` separators from the repository root, without a drive
+ * letter, a backslash, a `:`, an empty, `.` or `..` segment, or glob characters, so it never leaves the
+ * repository and always names one file. Whether the file exists is a fact of the checkout the agent
+ * works in, checked when the agent starts.
+ */
+export function agentProfilePathProblem(path: string): string | undefined {
+  if (path.startsWith('/') || /^[A-Za-z]:/u.test(path)) {
+    return 'it is an absolute path; give the path from the repository root instead';
+  }
+
+  if (path.includes('\\')) {
+    return 'it uses a backslash; separate folders with "/"';
+  }
+
+  if (path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return 'it has an empty, "." or ".." segment; give a plain path inside the repository';
+  }
+
+  if (path.includes(':')) {
+    return 'it has a ":", as a profile id would; a profile is the path of its instructions file';
+  }
+
+  if (/[*?[\]{}]/u.test(path)) {
+    return 'it has glob characters; name exactly one file';
+  }
+
+  return undefined;
+}
 
 export const TaskTypeDefinitionFileSchema = Type.Object(
   {

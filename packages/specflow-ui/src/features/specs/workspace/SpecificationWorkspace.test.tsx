@@ -59,24 +59,12 @@ describe('SpecificationWorkspace', () => {
     // Resume session
     expect(markup).toContain('Implementacja odświeżania sesji');
 
-    // Task groups
-    expect(markup).toContain('Implementacja');
-    expect(markup).toContain('Weryfikacja i domknięcie');
-    expect(markup).toContain('Ukończone');
+    // Tasks: the section's place; its rows are the Tasks page's list read (not answered here).
+    expect(markup).toContain('id="tasks-summary-heading"');
 
     // Primary content is rendered in SSR
     expect(markup).toContain('Odświeżanie sesji i zachowanie kontekstu użytkownika');
     expect(markup.match(/<h1\b/g)).toHaveLength(1);
-  });
-
-  it('renders repository context when git is enabled', () => {
-    const markup = renderWorkspaceMarkup();
-
-    expect(markup).toContain('Repozytorium');
-    expect(markup).toContain('feature/session-refresh');
-    expect(markup).toContain('PR #128');
-    expect(markup).toContain('Przegląd PR');
-    expect(markup).toContain('Wszystkie zmiany');
   });
 
   it('renders correct heading outline and specification title-lg hierarchy', () => {
@@ -92,8 +80,7 @@ describe('SpecificationWorkspace', () => {
 
     // h3 major workspace sections
     expect(markup).toContain('<h3');
-    expect(markup).toContain('text-section-label');
-    expect(markup).toContain('Repozytorium');
+    expect(markup).toContain('text-section-title');
     expect(markup).toContain('Zadania');
 
     // The Tasks summary names the configured groups as rows, not headings.
@@ -127,13 +114,14 @@ describe('SpecificationWorkspace', () => {
     expect(markup).not.toContain('2 / 7 ukończone');
   });
 
-  it('renders the Tasks summary rows the Runtime sends, opening the Tasks page', () => {
+  it('keeps the Tasks section with All tasks before its list answers, without a false empty state', () => {
     const markup = renderWorkspaceMarkup({
       data: createSpecificationWorkspaceFixture('preparing', 'UI-1234'),
     });
 
-    expect(markup).toContain('Przygotowanie do review');
-    expect(markup).toContain('7 zadań');
+    expect(markup).toContain('id="tasks-summary-heading"');
+    expect(markup).not.toContain('Nie ma jeszcze zadań');
+    expect(markup).not.toContain('data-collection-columns');
     expect(markup).toContain('Wszystkie zadania');
     // No checkboxes and no Execute on the Overview.
     expect(markup).not.toContain('role="checkbox"');
@@ -261,9 +249,13 @@ describe('SpecificationWorkspace', () => {
       },
     });
 
-    // No Tasks: no Tasks summary (the Tasks page holds the empty state).
-    expect(markup).not.toContain('Wszystkie zadania');
-    expect(markup).toContain('Sesje są wyłączone na tym serwerze.');
+    // No Tasks: the Tasks section keeps its place with All tasks (its empty line follows its
+    // list read, covered by the Tasks section's own tests).
+    expect(markup).toContain('id="tasks-summary-heading"');
+    expect(markup).toContain('Wszystkie zadania');
+    expect(markup).not.toContain('data-row-task');
+    expect(markup).toContain('Sesje są wyłączone w tym projekcie.');
+    expect(markup).toContain('sessions.enabled: true');
     expect(markup).not.toContain('Rozpocznij sesję');
     expect(markup).not.toContain('Niedostępne na tym serwerze');
     expect(markup).not.toContain('Specyfikacja jest niedostępna');

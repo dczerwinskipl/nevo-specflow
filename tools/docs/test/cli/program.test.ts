@@ -65,6 +65,30 @@ describe('nevo-docs launcher', () => {
     expect(result.stderr).toContain('ADR numbering has a gap or duplicate near 0003');
   });
 
+  it('check rejects duplicate Mermaid block and node identifiers', async () => {
+    const file = join(project.root, 'docs', 'broken-diagram.md');
+    writeFileSync(
+      file,
+      fm(
+        { id: 'broken-diagram', type: 'architecture', title: 'Diagram', status: 'current' },
+        [
+          '# Diagram',
+          '~~~mermaid',
+          'block-beta',
+          '  block:engine',
+          '    engine["Engine"]',
+          '  end',
+          '~~~',
+        ].join('\n'),
+      ),
+    );
+
+    const result = await run(['check']);
+    rmSync(file);
+    expect(result.code).toBe(1);
+    expect(result.stderr.join('\n')).toContain("identifier 'engine' is reused");
+  });
+
   it('search answers lexically and points at pnpm docs:get', async () => {
     const { code, stdout } = await run(['search', 'which decision is about widgets']);
     expect(code).toBe(0);
@@ -88,5 +112,24 @@ describe('eval --min-similarity', () => {
     for (const invalid of ['1', '-0.1', 'x', '', '0.5,,0.6']) {
       expect(() => parseFloors(invalid)).toThrow(/--min-similarity/);
     }
+  });
+});
+
+describe('eval --search-only', () => {
+  it('measures the same hybrid search without unrelated discovery variants', async () => {
+    const questions = 'search-only-questions.yaml';
+    writeFileSync(
+      join(project.root, questions),
+      'questions:\n  - question: widgets\n    lang: en\n    expected: [adr.0001-first]\n',
+    );
+    const answer = await run(['eval', '--questions', questions, '--search-only', '--json']);
+    expect(answer.code).toBe(0);
+    const report = JSON.parse(answer.stdout.join('\n')) as {
+      variants: { name: string }[];
+      results: { variants: Record<string, { score: { recallAt10: number } }> }[];
+    };
+    expect(report.variants.map((variant) => variant.name)).toEqual(['hybrid@none']);
+    expect(Object.keys(report.results[0]!.variants)).toEqual(['hybrid@none']);
+    expect(report.results[0]!.variants['hybrid@none']!.score.recallAt10).toBe(1);
   });
 });

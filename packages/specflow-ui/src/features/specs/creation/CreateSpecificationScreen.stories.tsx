@@ -333,28 +333,13 @@ export const Default: Story = {
     createDelayMs: { control: { type: 'number', min: 0, step: 100 } },
   },
 };
-/** Picks a model in the labelled Model field of the agent section. */
-async function chooseModel(
-  canvas: StoryContext['canvas'],
-  userEvent: StoryContext['userEvent'],
-  name: string,
-) {
-  await userEvent.click(canvas.getByRole('combobox', { name: 'Model' }));
-  await userEvent.click(await within(document.body).findByRole('option', { name }));
-  await waitFor(() => expect(within(document.body).queryByRole('listbox')).toBeNull());
-  // The listbox closes before the form re-renders for the new model: wait for the choice itself.
-  await waitFor(() =>
-    expect(canvas.getByRole('combobox', { name: 'Model' })).toHaveTextContent(name),
-  );
-}
-
 export const ChoiceAndConfiguration: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole('button', { name: /Z agentem/ });
     await settleViewport();
     const cards = [
       canvas.getByRole('button', { name: /Z agentem/ }),
-      canvas.getByRole('button', { name: /Samodzielnie/ }),
+      canvas.getByRole('button', { name: /^Ręcznie/ }),
     ];
     await expect(
       Math.abs(cards[0]!.getBoundingClientRect().width - cards[1]!.getBoundingClientRect().width),
@@ -364,7 +349,7 @@ export const ChoiceAndConfiguration: Story = {
     }
 
     await settleViewport(390, 844);
-    await userEvent.click(canvas.getByRole('button', { name: /Samodzielnie/ }));
+    await userEvent.click(canvas.getByRole('button', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Logowanie SSO',
@@ -381,12 +366,12 @@ export const ChoiceAndConfiguration: Story = {
     await settleViewport(390, 844, () =>
       canvas.getByRole('button', { name: 'Utwórz specyfikację' }),
     );
-    await userEvent.click(canvas.getByRole('button', { name: /Zmień sposób pracy/ }));
+    await userEvent.click(canvas.getByRole('button', { name: /Wróć do sposobów rozpoczęcia/ }));
     await userEvent.click(canvas.getByRole('button', { name: /Z agentem/ }));
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Logowanie SSO',
     );
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toBeVisible();
+    await expect(canvas.getByText('Nowa sesja')).toBeVisible();
     await settleViewport();
     await settleViewport(390, 844);
     await settleViewport(390, 844, () =>
@@ -394,36 +379,16 @@ export const ChoiceAndConfiguration: Story = {
     );
   },
 };
+/** The agent picker of Run with agent over the demo catalogue: the first agent that can start, its first model and the work mode it runs in. */
 export const ExplicitModelCapabilities: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
-    canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }).focus();
-    // Name -> archetype radio group -> the two suggested documents -> first provider.
-    await userEvent.tab();
-    await userEvent.tab();
-    await userEvent.tab();
-    await userEvent.tab();
-    const focusedProvider = canvas.getByRole('radio', { name: /Codex/ });
-    await expect(focusedProvider).toHaveFocus();
-    await expect(
-      Number.parseFloat(getComputedStyle(focusedProvider.closest('label')!).outlineWidth),
-    ).toBeGreaterThanOrEqual(2);
-    await settleViewport();
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toBeDisabled();
-    await chooseModel(canvas, userEvent, 'codex model B');
-    // A model without efforts leaves Effort disabled at the provider default.
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toBeDisabled();
-    await expect(canvas.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('Domyślny');
-    // Only the modes this model runs, under the provider's own names.
-    const modes = within(canvas.getByRole('radiogroup', { name: 'Tryb pracy' })).getAllByRole(
-      'radio',
-    );
-    await expect(modes.map((mode) => mode.textContent)).toEqual(['Ask', 'Agent']);
+    await expect(await canvas.findByRole('radio', { name: /Codex/ })).toBeChecked();
+    await expect(canvas.getByText(/Agent pracuje w trybie/)).toBeVisible();
     await userEvent.click(canvas.getByRole('radio', { name: /Claude/ }));
-    // Changing the provider resets everything below it.
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
-      'Wybierz model',
-    );
+    await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
+    // Never "Preselected from the settings": nothing preselects a Create's agent.
+    await expect(canvas.queryByText(/Wstępnie wybrane/)).toBeNull();
   },
 };
 
@@ -435,10 +400,8 @@ export const LostCreateAcknowledgement: Story = {
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'SSO recovery',
     );
-    await chooseModel(canvas, userEvent, 'codex model A');
     await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i otwórz sesję' }));
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toBeDisabled();
-    await expect(canvas.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     await expect(canvas.getByRole('radio', { name: 'Nowe środowisko pracy' })).toBeDisabled();
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeDisabled();
     await userEvent.click(canvas.getByRole('button', { name: 'Sprawdź wynik' }));
@@ -448,7 +411,7 @@ export const LostCreateAcknowledgement: Story = {
 export const CatalogueFailureKeepsDraft: Story = {
   render: () => <Fixture catalogueFailure />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Samodzielnie/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Zachowany szkic',
@@ -537,28 +500,36 @@ const providerCards = (canvas: Canvas) =>
   canvas
     .queryAllByRole('radio')
     .filter((element: HTMLElement) => element.getAttribute('name') === 'provider')
-    .map((element: HTMLElement) => element.closest('label')!);
-async function expectEqualRows(canvas: Canvas) {
-  const rows = new Map<number, number[]>();
-  for (const card of providerCards(canvas)) {
-    const rect = card.getBoundingClientRect();
-    rows.set(Math.round(rect.top), [...(rows.get(Math.round(rect.top)) ?? []), rect.height]);
-  }
+    .map((element: HTMLElement) => element.closest<HTMLElement>('[data-choice-card]')!);
+async function expectProviderRows(canvas: Canvas) {
+  const cards = providerCards(canvas);
+  for (let index = 0; index < cards.length; index += 1) {
+    const rect = cards[index]!.getBoundingClientRect();
+    await expect(rect.height).toBeGreaterThanOrEqual(44);
+    if (index > 0) {
+      await expect(rect.top).toBeGreaterThanOrEqual(
+        cards[index - 1]!.getBoundingClientRect().bottom,
+      );
+    }
 
-  for (const heights of rows.values()) {
-    await expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+    const selected = cards[index]!.querySelector<HTMLInputElement>('input')?.checked;
+    await expect(
+      within(cards[index]!).queryByRole('button', { name: /^Wybrany model:/ }) !== null,
+    ).toBe(selected);
   }
 }
 
 export const ZeroProviders: Story = {
   render: () => <Fixture catalogue={withProviders([])} />,
   play: async ({ canvas, userEvent }) => {
-    await openAgentForm(canvas, userEvent);
-    await expect(canvas.getByText('Brak dostępnych wykonawców.')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Utwórz i otwórz sesję' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    // No agent can start: the tile is disabled, with why under it (owner, 2026-11-26).
+    const tile = await canvas.findByRole('button', { name: /Z agentem/ });
+    await expect(tile).toHaveAttribute('aria-disabled', 'true');
+    await expect(
+      canvas.getByText('Żaden agent nie może wystartować: ten serwer nie ma żadnych agentów.'),
+    ).toBeVisible();
+    await userEvent.click(tile);
+    await expect(canvas.queryByRole('heading', { name: 'Nowa specyfikacja' })).toBeNull();
     for (const width of [390, 1440]) {
       await expectNoOverflow(width);
     }
@@ -582,8 +553,8 @@ export const TwoProviders: Story = {
     const [first, second] = providerCards(canvas).map((card: HTMLElement) =>
       card.getBoundingClientRect(),
     );
-    await expect(Math.abs(first!.top - second!.top)).toBeLessThan(1);
-    await expectEqualRows(canvas);
+    await expect(second!.top).toBeGreaterThanOrEqual(first!.bottom);
+    await expectProviderRows(canvas);
     await settle(390);
     const stacked = providerCards(canvas).map((card: HTMLElement) => card.getBoundingClientRect());
     await expect(stacked[1]!.top).toBeGreaterThan(stacked[0]!.bottom - 1);
@@ -600,10 +571,10 @@ export const ThreeProvidersNoOrphan: Story = {
         Math.round(card.getBoundingClientRect().top),
       ),
     );
-    // No orphan: the capped cards are one full row of three or a stack, never two plus one.
-    await expect([1, 3]).toContain(tops.size);
+    // Every provider owns its own row, including on desktop.
+    await expect(tops.size).toBe(3);
     await expect(canvas.getByText('Adapter nie jest skonfigurowany.')).toBeVisible();
-    await expectEqualRows(canvas);
+    await expectProviderRows(canvas);
     await expectNoOverflow(390);
   },
 };
@@ -613,7 +584,7 @@ export const FiveProvidersLongNames: Story = {
     await openAgentForm(canvas, userEvent);
     for (const width of [320, 390, 768, 1440]) {
       await expectNoOverflow(width);
-      await expectEqualRows(canvas);
+      await expectProviderRows(canvas);
     }
 
     await userEvent.click(canvas.getByRole('radio', { name: /Zewnętrzny wykonawca/ }));
@@ -694,7 +665,7 @@ export const UnavailableNewWorkspaceWithReason: Story = {
     const tile = await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     await expect(tile).toHaveAttribute('aria-disabled', 'true');
     await expect(tile).not.toBeChecked();
-    await expect(canvas.getByText('Wyłączone w konfiguracji projektu.')).toBeVisible();
+    await expect(canvas.getByText('Git jest wyłączony w konfiguracji projektu.')).toBeVisible();
     await expect(canvas.getByRole('radio', { name: 'Bieżący katalog' })).toBeChecked();
     for (const width of [390, 1440]) {
       await expectNoOverflow(width);
@@ -714,21 +685,18 @@ export const SingleModeModel: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await openAgentForm(canvas, userEvent);
-    await chooseModel(canvas, userEvent, 'Solo model');
-    // The only mode is shown as the chosen one; there is nothing else to pick.
-    const modes = () =>
-      within(canvas.getByRole('radiogroup', { name: 'Tryb pracy' })).getAllByRole('radio');
-    await waitFor(() => expect(modes()).toHaveLength(1));
-    await expect(modes()[0]).toBeChecked();
+    // The only mode the model runs is the one its Session starts in: a sentence, not a setting.
+    await expect(canvas.queryByRole('radiogroup', { name: 'Tryb pracy' })).toBeNull();
+    await expect(canvas.getByText(/Agent pracuje w trybie/)).toBeVisible();
   },
 };
 export const SeparatorsOnlyBetweenRenderedSections: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Samodzielnie/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
     // Manual mode has no agent section: basics | archetype | git, then the divider above the pinned
     // footer.
     await expect(canvas.getAllByRole('separator')).toHaveLength(3);
-    await userEvent.click(canvas.getByRole('button', { name: /Zmień sposób pracy/ }));
+    await userEvent.click(canvas.getByRole('button', { name: /Wróć do sposobów rozpoczęcia/ }));
     await userEvent.click(canvas.getByRole('button', { name: /Z agentem/ }));
     await expect(canvas.getAllByRole('separator')).toHaveLength(4);
   },
@@ -740,7 +708,7 @@ async function openManualForm(
   userEvent: UserEvent,
   name = 'Nowa obsługa płatności',
 ) {
-  await userEvent.click(await canvas.findByRole('button', { name: /Samodzielnie/ }));
+  await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
   await userEvent.type(await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }), name);
   await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
 }
@@ -754,9 +722,9 @@ async function changeRow(
   name: 'Zacznij od' | 'Scal do' | 'Nazwa gałęzi',
   label: 'Zmień' | 'Przywróć domyślne' = 'Zmień',
 ) {
-  await userEvent.click(
-    within(canvas.getByRole('group', { name })).getByRole('button', { name: `${label}: ${name}` }),
-  );
+  // Workspace choices render before the asynchronous Git options finish loading.
+  const row = await canvas.findByRole('group', { name });
+  await userEvent.click(within(row).getByRole('button', { name: `${label}: ${name}` }));
 }
 
 export const DefaultCreateSendsOnlyTheNewWorktreeKind: Story = {
@@ -833,7 +801,7 @@ export const AgentPathKeepsAcceptedSectionOrderAndCta: Story = {
     const agent = canvas.getByText('Początkowa sesja agenta');
     const workspace = await canvas.findByRole('heading', { name: 'Miejsce pracy' });
     await expect(
-      agent.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING,
+      workspace.compareDocumentPosition(agent) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await expect(canvas.getByRole('button', { name: 'Utwórz i otwórz sesję' })).toHaveAttribute(
       'aria-disabled',
@@ -846,7 +814,7 @@ export const AgentPathKeepsAcceptedSectionOrderAndCta: Story = {
 export const OptionsLoadingBlocksCreateButNotTheName: Story = {
   render: () => <Fixture optionsBehavior="loading" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Samodzielnie/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
     const name = await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' });
     await userEvent.type(name, 'Szkic');
     await expect(name).toHaveValue('Szkic');
@@ -862,7 +830,7 @@ export const OptionsLoadingBlocksCreateButNotTheName: Story = {
 export const OptionsErrorKeepsTheDraft: Story = {
   render: () => <Fixture optionsBehavior="error" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Samodzielnie/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Szkic',
@@ -877,7 +845,7 @@ export const OptionsErrorKeepsTheDraft: Story = {
 export const OptionsForbiddenMakesTheFormReadOnly: Story = {
   render: () => <Fixture optionsBehavior="forbidden" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Samodzielnie/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
     await canvas.findByText('Nie masz uprawnień do tworzenia specyfikacji', { selector: 'div' });
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toBeDisabled();
     await expect(submit(canvas)).toBeDisabled();
@@ -1013,9 +981,7 @@ export const RecoveryRequiredLocksTheFormAndNeverCreatesAgain: Story = {
     await expect(canvas.getByText('Środowisko pracy przygotowane')).toBeVisible();
     await expect(canvas.queryByText('workspace-prepared')).toBeNull();
     await expect(canvas.queryByText(/2026-10-20T14:32:08Z/)).toBeNull();
-    await expect(
-      canvas.getByText('Nowe środowisko pracy', { selector: 'dd > span' }),
-    ).toBeVisible();
+    await expect(canvas.getByText('Nowe środowisko pracy', { selector: 'dd > div' })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Sprawdź stan operacji' }));
     await waitFor(() => expect(canvas.queryByText('Tworzenie wymaga dokończenia')).toBeNull());
     // The same operation id was checked; creation itself was sent exactly once.
@@ -1119,10 +1085,10 @@ export const WorkspaceSectionGeometryInTheForm: Story = {
       ['Nowe środowisko pracy', 'Bieżący katalog', 'Istniejące środowisko pracy'].map((name) =>
         canvas.getByRole('radio', { name }).closest('label')!.getBoundingClientRect(),
       ) as [DOMRect, DOMRect, DOMRect];
-    // One column wide enough (below the two-column threshold): three equal tiles on one row.
+    // Choices stack in their local column at each width, independently of settings.
     await settle(1200);
     const [a, b, c] = tileRects();
-    await expect(Math.abs(a.top - c.top)).toBeLessThan(1);
+    await expect(c.top).toBeGreaterThan(a.bottom - 1);
     await expect(Math.abs(a.width - b.width)).toBeLessThan(1);
     // Two columns: the tiles stack in the right column, which is their own container.
     await settle(1920);
@@ -1293,10 +1259,8 @@ export const DiagnosticsDescribeTheSentOperation: Story = {
     await waitFor(() => expect(canvas.getByLabelText('Odczyty')).toHaveTextContent('opcje:2'));
     await userEvent.click(canvas.getByRole('button', { name: 'Dane diagnostyczne' }));
     // Q2: the place comes from the sent request, not from the refetched options / current tile.
-    await expect(
-      canvas.getByText('Nowe środowisko pracy', { selector: 'dd > span' }),
-    ).toBeVisible();
-    await expect(canvas.queryByText('Bieżący katalog', { selector: 'dd > span' })).toBeNull();
+    await expect(canvas.getByText('Nowe środowisko pracy', { selector: 'dd > div' })).toBeVisible();
+    await expect(canvas.queryByText('Bieżący katalog', { selector: 'dd > div' })).toBeNull();
   },
 };
 
@@ -1560,79 +1524,59 @@ export const RefetchInvalidatingAChangedRowFlagsItsField: Story = {
   },
 };
 
-/* A3 Create: two columns from a 992 px form column, and a blocked Create that leads to its field. */
-const formColumn = (canvas: Canvas) =>
-  canvas
-    .getByRole('heading', { name: 'Nowa specyfikacja' })
-    .closest<HTMLElement>('[class~="@container"]')!;
-const sideBySide = (canvas: Canvas, rightStart = 'Miejsce pracy') => {
-  const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }).getBoundingClientRect();
-  const place = canvas.getByText(rightStart).getBoundingClientRect();
-
-  return place.left > name.right && place.top < name.bottom + 40;
-};
-
-export const TwoColumnsFromA992PxFormColumn: Story = {
+/** Local splits, with the same independent section order at every width. */
+export const IndependentSectionsWithLocalSplits: Story = {
   render: () => <Fixture />,
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    // The frame follows the window 1:1 below its maximum: find the window of a 992 px form column.
-    for (const [column, columns] of [
-      [992, true],
-      [991, false],
-    ] as const) {
-      // Converge on the window whose form column is exactly this wide.
-      let viewport = 1300;
-      for (let step = 0; step < 6; step++) {
-        await settleViewport(viewport, 900);
-        const width = formColumn(canvas).getBoundingClientRect().width;
-        if (Math.abs(width - column) < 0.6) {
-          break;
-        }
-
-        viewport += Math.round(column - width);
+    for (const width of [390, 1024, 1920]) {
+      await settleViewport(width, 900);
+      const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
+      const archetype = canvas.getByRole('radio', { name: /Feature/ });
+      const workspace = canvas.getByRole('heading', { name: 'Miejsce pracy' });
+      await expect(workspace.getBoundingClientRect().top).toBeGreaterThan(
+        name.getBoundingClientRect().bottom,
+      );
+      const documents = canvas.getByRole('group', { name: 'Dokumenty do utworzenia' });
+      const choices = archetype.closest('[role="radiogroup"]')!;
+      if (width === 1920) {
+        await expect(documents.getBoundingClientRect().left).toBeGreaterThan(
+          choices.getBoundingClientRect().right,
+        );
+      } else if (width === 390) {
+        await expect(documents.getBoundingClientRect().top).toBeGreaterThan(
+          choices.getBoundingClientRect().bottom,
+        );
       }
 
+      const form = name.closest('form')!;
+      const surface = name.closest('[class*="max-w-288"]')!;
       await expect(
-        Math.abs(formColumn(canvas).getBoundingClientRect().width - column),
-      ).toBeLessThan(0.6);
-      await expect(sideBySide(canvas)).toBe(columns);
-      // The Create button ends on the form's edge in both arrangements.
-      const form = canvas
-        .getByRole('heading', { name: 'Nowa specyfikacja' })
-        .closest<HTMLElement>('[class*="max-w-content-form"]')!
-        .getBoundingClientRect();
-      await expect(
-        Math.abs(submit(canvas).getBoundingClientRect().right - form.right),
+        Math.abs(
+          submit(canvas).getBoundingClientRect().right - surface.getBoundingClientRect().right,
+        ),
       ).toBeLessThan(1.5);
-      // One column keeps the reading width; text inputs keep their 34rem cap in both.
-      if (!columns) {
-        await expect(form.width).toBeLessThanOrEqual(880 + 0.5);
-      }
-
-      await expect(
-        canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }).getBoundingClientRect().width,
-      ).toBeLessThanOrEqual(544.5);
+      await expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth + 1);
+      await expect(name.getBoundingClientRect().width).toBeLessThanOrEqual(960.5);
     }
 
     await settleViewport();
   },
 };
 
-export const TabOrderReadsTheLeftColumnThenTheRight: Story = {
+export const TabOrderFollowsIndependentSections: Story = {
   render: () => <Fixture />,
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await settleViewport(1920, 1080);
     await openAgentForm(canvas, userEvent);
-    await expect(sideBySide(canvas, 'Początkowa sesja agenta')).toBe(true);
-    // Name, the archetype, its documents (left), then the agent and the workspace (right).
+    // Name, archetype and documents, workspace and settings, then Agent.
     const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
     const archetype = canvas.getByRole('radio', { name: /Feature/ });
     const provider = canvas.getByRole('radio', { name: /Codex/ });
     const tile = canvas.getByRole('radio', { name: 'Nowe środowisko pracy' });
-    const order = [name, archetype, provider, tile];
+    const order = [name, archetype, tile, provider];
     for (const [index, element] of order.entries()) {
       if (index > 0) {
         await expect(
@@ -1650,8 +1594,8 @@ export const TabOrderReadsTheLeftColumnThenTheRight: Story = {
 
     const at = (element: Element) => seen.indexOf(element);
     await expect(at(archetype)).toBeGreaterThan(-1);
-    await expect(at(provider)).toBeGreaterThan(at(archetype));
-    await expect(at(tile)).toBeGreaterThan(at(provider));
+    await expect(at(tile)).toBeGreaterThan(at(archetype));
+    await expect(at(provider)).toBeGreaterThan(at(tile));
     await settleViewport();
   },
 };
@@ -1661,7 +1605,7 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
   render: () => <Fixture />,
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Samodzielnie/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
     await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
     await expect(name).not.toHaveAttribute('aria-invalid');
@@ -1672,7 +1616,7 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
     await waitFor(() => expect(name).toHaveFocus());
     await expect(name).toHaveAttribute('aria-invalid', 'true');
     await expect(
-      canvas.getByText('Podaj nazwę specyfikacji.', { selector: '.field-error' }),
+      canvas.getByText('Wpisz nazwę, aby utworzyć specyfikację.', { selector: '.field-error' }),
     ).toBeVisible();
     // With the name typed, Enter in it leads on to the next problem: an emptied branch name.
     await userEvent.type(name, 'Nowa obsługa płatności');
@@ -1689,7 +1633,9 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
     ).toBeVisible();
     // The footer's own action does the same.
     name.focus();
-    await userEvent.click(canvas.getByRole('button', { name: 'Przejdź do pola' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+    );
     await waitFor(() => expect(branch).toHaveFocus());
     await expect(createRequests).toHaveLength(0);
   },
@@ -1712,7 +1658,9 @@ export const LedFieldStaysClearOfThePinnedFooterOnMobile: Story = {
       scroller.getBoundingClientRect().bottom - 1,
     );
     scroller.scrollTop = 0;
-    await userEvent.click(canvas.getByRole('button', { name: 'Przejdź do pola' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+    );
     await waitFor(() => expect(branch).toHaveFocus());
     const error = canvas.getByText(/^Wpisz nazwę gałęzi/, { selector: '.field-error' });
     // The led field and its message are brought into the scroll viewport, which ends above the footer.
@@ -1722,5 +1670,41 @@ export const LedFieldStaysClearOfThePinnedFooterOnMobile: Story = {
       await expect(error.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewport.bottom + 1);
     });
     await settleViewport();
+  },
+};
+
+/** An unusable starting commit is a form prerequisite, so it never reaches the Create API. */
+export const UnusableStartingConfigurationBlocksClickAndEnter: Story = {
+  render: () => <Fixture optionsVariants={['base-config-unusable']} />,
+  play: async ({ canvas, userEvent }) => {
+    await openManualForm(canvas, userEvent);
+    const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
+    await expect(name).toHaveValue('Nowa obsługa płatności');
+    await expect(
+      within(canvas.getByRole('radiogroup', { name: 'Archetyp' })).getByRole('radio', {
+        name: /Feature/,
+      }),
+    ).toBeChecked();
+    await expect(submit(canvas)).toHaveAttribute('aria-disabled', 'true');
+    await expect(submit(canvas)).not.toBeDisabled();
+
+    await userEvent.click(submit(canvas));
+    const base = await canvas.findByRole('combobox', { name: 'Zacznij od' });
+    await waitFor(() => expect(base).toHaveFocus());
+    await expect(base).toHaveAttribute('aria-invalid', 'true');
+    await expect(canvas.getByRole('group', { name: 'Zacznij od' })).toHaveTextContent(
+      'Nie można utworzyć nowego środowiska. Żadna gałąź nie ma poprawnych ustawień SpecFlow.',
+    );
+    await expect(canvas.getByRole('group', { name: 'Zacznij od' })).not.toHaveTextContent(
+      'Wybierz inną',
+    );
+    await expect(createRequests).toHaveLength(0);
+
+    name.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(base).toHaveFocus());
+    await expect(base).toHaveAttribute('aria-invalid', 'true');
+    await expect(submit(canvas)).toHaveAttribute('aria-disabled', 'true');
+    await expect(createRequests).toHaveLength(0);
   },
 };

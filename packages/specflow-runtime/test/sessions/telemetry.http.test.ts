@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   validateTelemetrySnapshot,
+  type ProviderLimits,
   type TelemetrySnapshot,
   type TelemetryReading,
 } from '@nevo/specflow-contracts/sessions';
@@ -178,7 +179,7 @@ describe('Session telemetry HTTP', () => {
     expect(snapshot.context).toMatchObject({ status: 'unavailable', reason: 'NOT_OBSERVED' });
     expect(snapshot.usage.turn?.turnId).toBe(result.json<{ turnId: string }>().turnId);
   });
-  it('durably replays refresh receipts and throttles a fresh request after completion', async () => {
+  it('durably replays refresh receipts and serves a request within the account cooldown from the shared limits', async () => {
     const { refresh } = await setup();
     const id = await create();
     const payload = { requestId: randomUUID(), groups: ['limits'] };
@@ -193,13 +194,23 @@ describe('Session telemetry HTTP', () => {
     });
     expect((await post()).json()).toEqual(first.json());
     expect(refresh).toHaveBeenCalledTimes(1);
-    const throttled = await app!.inject({
+    // Another Session of the account, within the cooldown: accepted, no new native read, and it
+    // sees the account limits the first Session's refresh observed.
+    const other = await create();
+    const shared = await app!.inject({
       method: 'POST',
-      url: `/api/sessions/${id}/telemetry/refresh`,
+      url: `/api/sessions/${other}/telemetry/refresh`,
       payload: { ...payload, requestId: randomUUID() },
     });
-    expect(throttled.statusCode).toBe(429);
-    expect(Number(throttled.headers['retry-after'])).toBeGreaterThan(0);
+    expect(shared.statusCode).toBe(202);
+    await vi.waitFor(async () => {
+      const value = (
+        await app!.inject(`/api/sessions/${other}/telemetry`)
+      ).json<TelemetrySnapshot>();
+      expect(value.refresh.state).toBe('idle');
+      expect(observed(value.limits).windows[0]?.remaining).toBe('75');
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
     const conflict = await app!.inject({
       method: 'POST',
       url: `/api/sessions/${id}/telemetry/refresh`,
@@ -263,6 +274,68 @@ describe('Session telemetry HTTP', () => {
       (await app!.inject({ url, headers: { 'if-none-match': String(denied.headers.etag) } }))
         .statusCode,
     ).toBe(304);
+  });
+  it('reads the account limits of each provider for the agent picker without a Session', async () => {
+    const { refresh } = await setup('admin');
+    const url = '/api/session-providers/limits';
+    const empty = await app!.inject(url);
+    expect(empty.statusCode).toBe(200);
+    expect(empty.headers['cache-control']).toBe('no-store');
+    // No Session and no reading yet: nothing to show, and the read asks no provider.
+    expect(empty.json<ProviderLimits>()).toEqual({
+      items: [
+        {
+          providerId: 'mock',
+          limits: {
+            status: 'unavailable',
+            freshness: 'unknown',
+            reason: 'NOT_OBSERVED',
+            refreshable: false,
+          },
+        },
+      ],
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    const id = await create();
+    await app!.inject({
+      method: 'POST',
+      url: `/api/sessions/${id}/telemetry/refresh`,
+      payload: { requestId: randomUUID(), groups: ['limits'] },
+    });
+    await vi.waitFor(async () => {
+      const value = (await app!.inject(url)).json<ProviderLimits>();
+      expect(value.items[0]!.limits).toMatchObject({ status: 'available', freshness: 'fresh' });
+    });
+    const read = (await app!.inject(url)).json<ProviderLimits>().items[0]!.limits;
+    // The same reading as the Session's own, unrefreshable from the picker.
+    expect(read).toEqual({
+      ...(await app!.inject(`/api/sessions/${id}/telemetry`)).json<TelemetrySnapshot>().limits,
+      refreshable: false,
+    });
+    expect((await app!.inject(url + '?specId=unknown-spec')).statusCode).toBe(200);
+    expect(refresh).toHaveBeenCalledOnce();
+
+    // Without session.view-provider-limits: no value, time or window identity.
+    await app!.close();
+    await setup('developer', directory);
+    const denied = await app!.inject(url);
+    expect(denied.statusCode).toBe(200);
+    expect(denied.json<ProviderLimits>().items).toEqual([
+      {
+        providerId: 'mock',
+        limits: {
+          status: 'unavailable',
+          freshness: 'unknown',
+          reason: 'NOT_AUTHORIZED',
+          refreshable: false,
+        },
+      },
+    ]);
+    // Without the start's own permission, refused like the catalogue.
+    await app!.close();
+    await setup('viewer', directory);
+    expect((await app!.inject(url)).statusCode).toBe(403);
+    expect((await app!.inject(url + '?sessionId=' + id)).statusCode).toBe(400);
   });
   it('rejects unsupported refresh groups and schema extensions without invoking a provider', async () => {
     const { refresh } = await setup();

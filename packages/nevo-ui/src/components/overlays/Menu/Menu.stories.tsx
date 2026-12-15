@@ -1,8 +1,14 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { DesignCaptureProvider } from '@nevo/figma-capture/metadata';
 import { Button } from '../../actions/Button';
 import { Typography } from '../../foundations/Typography';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from './ContextMenu';
 import {
   Menu,
   MenuContent,
@@ -470,5 +476,121 @@ export const MenuLabelTruncatesByContract: Story = {
       label.scrollWidth > label.clientWidth,
       'MenuLabel is a short caption: long text is truncated, so reasons belong in MenuNote.',
     );
+  },
+};
+
+/** A short available viewport scrolls the options, never the material rim itself. */
+export const FixedSurfaceWhileScrolling: Story = {
+  tags: ['contract', '!autodocs'],
+  render: function FixedSurfaceMenuExample() {
+    const [boundary, setBoundary] = useState<HTMLDivElement | null>(null);
+
+    return (
+      <div ref={setBoundary} className="relative flex h-56 items-end gap-3 bg-canvas p-4">
+        <Menu>
+          <MenuTrigger asChild>
+            <Button variant="secondary">Scrollable actions</Button>
+          </MenuTrigger>
+          <MenuContent collisionBoundary={boundary} aria-label="Scrollable actions">
+            <MenuLabel>Actions</MenuLabel>
+            {Array.from({ length: 20 }, (_, index) => (
+              <Fragment key={index}>
+                <MenuItem>Action {index + 1}</MenuItem>
+                {index === 9 && <MenuSeparator />}
+              </Fragment>
+            ))}
+          </MenuContent>
+        </Menu>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <Button variant="secondary">Context actions</Button>
+          </ContextMenuTrigger>
+          <ContextMenuContent collisionBoundary={boundary} aria-label="Context actions">
+            {Array.from({ length: 20 }, (_, index) => (
+              <ContextMenuItem key={index}>Context action {index + 1}</ContextMenuItem>
+            ))}
+          </ContextMenuContent>
+        </ContextMenu>
+      </div>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const trigger = canvas.getByRole('button', { name: 'Scrollable actions' });
+    await userEvent.click(trigger);
+    const menu = await waitFor(
+      () => document.querySelector<HTMLElement>('[role="menu"][data-side]'),
+      'Menu positions.',
+    );
+    const body = menu.firstElementChild as HTMLElement;
+    await waitFor(
+      () => body.scrollHeight > body.clientHeight,
+      'Options scroll inside the fixed material surface.',
+    );
+    await waitFor(
+      () => !menu.getAnimations().some((animation) => animation.playState === 'running'),
+      'The opening animation settles.',
+    );
+    const before = menu.getBoundingClientRect();
+    const rim = getComputedStyle(menu, '::before').height;
+    body.scrollTop = body.scrollHeight;
+    menu.scrollTop = menu.scrollHeight;
+    assert(body.scrollTop > 0, 'Options scroll to the end.');
+    assert(
+      body.scrollWidth <= body.clientWidth,
+      'Full-width separators do not create horizontal scrolling.',
+    );
+    body.scrollLeft = body.scrollWidth;
+    assert(body.scrollLeft === 0, 'The viewport cannot shift options sideways.');
+    assert(menu.scrollTop === 0, 'The material host does not scroll its rim.');
+    assert(
+      getComputedStyle(body).backdropFilter === 'none',
+      'The scroll viewport is not a second material.',
+    );
+    await userEvent.keyboard('{End}');
+    await waitFor(
+      () => document.activeElement?.textContent === 'Action 20',
+      'Keyboard reaches the final action.',
+    );
+    const last = document.activeElement!.getBoundingClientRect();
+    const after = menu.getBoundingClientRect();
+    assert(
+      Math.abs(before.top - after.top) < 1 && Math.abs(before.height - after.height) < 1,
+      'Scrolling keeps the outer surface fixed.',
+    );
+    assert(
+      getComputedStyle(menu, '::before').height === rim,
+      'The rim retains the visible surface height.',
+    );
+    assert(
+      last.top >= after.top && last.bottom <= after.bottom,
+      'The final action is inside the visible surface.',
+    );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => document.activeElement === trigger, 'Escape restores trigger focus.');
+    await userEvent.pointer({
+      target: canvas.getByRole('button', { name: 'Context actions' }),
+      keys: '[MouseRight]',
+    });
+    const context = await waitFor(
+      () => document.querySelector<HTMLElement>('[role="menu"][data-side]'),
+      'Context menu positions.',
+    );
+    const contextBody = context.firstElementChild as HTMLElement;
+    await waitFor(
+      () => contextBody.scrollHeight > contextBody.clientHeight,
+      'Context options use the same inner scroll contract.',
+    );
+    contextBody.scrollTop = contextBody.scrollHeight;
+    context.scrollTop = context.scrollHeight;
+    assert(
+      contextBody.scrollTop > 0 && context.scrollTop === 0,
+      'Context menu keeps its material surface fixed too.',
+    );
+    await userEvent.keyboard('{End}');
+    await waitFor(
+      () => document.activeElement?.textContent === 'Context action 20',
+      'Context keyboard reaches the last action.',
+    );
+    await userEvent.keyboard('{Escape}');
   },
 };

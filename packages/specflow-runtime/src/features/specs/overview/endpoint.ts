@@ -26,6 +26,7 @@ import type { SpecsOverviewRepository } from './repository/read-repository';
 import { SpecsReadError, type SpecsReadErrorCode } from '../read/error';
 import { getArchiveOverview } from './archive/get-overview';
 import { getCurrentOverview } from './current/get-overview';
+import type { OverviewRowAttentionSources } from './current/row-attention';
 import { contractRef } from '../../../server/shared-contracts';
 
 export interface SpecsOverviewEndpointOptions {
@@ -33,6 +34,8 @@ export interface SpecsOverviewEndpointOptions {
   readonly currentSections: readonly CurrentSpecSectionId[];
   /** The Runtime's project; see `specScope`. */
   readonly projectId?: ProjectIdSource;
+  /** The rest of each Overview's Requires attention, for the list rows (project mode). */
+  readonly rowAttention?: OverviewRowAttentionSources;
 }
 
 export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointOptions> = (
@@ -50,6 +53,8 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
       schema: {
         tags: ['Specifications'],
         summary: 'Read the Specifications overview',
+        description:
+          'Reads the Current or Archive Specifications collection. Omitted collection selects Current; unknown values or extra query keys are rejected. Requires spec.view in at least one scope before accessing the repository, then filters each row using the server-derived Specification scope; no visible rows is a valid 200 response. Classification and sections are Runtime-owned; clients must not derive a new classification from signals. Current and Archive are independent projections, and the separate operations list is never embedded in this response. An invalid project Git policy does not by itself block the read. Cache-Control: no-store.',
         querystring: SpecsOverviewQuerySchema,
         response: {
           200: SpecsOverviewSchema,
@@ -80,6 +85,8 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
               repository: options.repository,
               sections: options.currentSections,
               projectId: options.projectId?.(),
+              ...(options.rowAttention ? { rowAttention: options.rowAttention } : {}),
+              log: request.log,
             }));
       } catch (error) {
         const code = readErrorCode(error);

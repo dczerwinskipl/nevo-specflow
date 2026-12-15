@@ -12,6 +12,8 @@ export const TaskReadErrorSchema = Type.Object(
       Type.Literal('specification_task_not_found'),
       Type.Literal('specification_source_unavailable'),
     ]),
+    /** Why the source is unavailable, when only an operator's recovery helps. */
+    code: Type.Optional(Type.Literal('CONTROL_LOCK_RECOVERY_REQUIRED')),
   },
   { $id: 'TaskReadError' },
 );
@@ -41,8 +43,8 @@ export const SpecificationTaskResponseSchema = Type.Object({
   purpose: Type.Optional(Type.String()),
   acceptanceCriteria: Type.Array(Type.String()),
   workflow: Type.Optional(Type.String()),
-  /** The Task resource (status, dependencies, context, revision); project mode, from the Engine. */
-  resource: Type.Optional(TaskResourceFactsSchema),
+  /** The Task resource (status, dependencies, context, revision), from the Engine. */
+  resource: TaskResourceFactsSchema,
   snapshot: Type.Optional(TaskSnapshotSchema),
 });
 export type SpecificationTaskResponse = Static<typeof SpecificationTaskResponseSchema>;

@@ -1,12 +1,16 @@
+import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { stoppedOutcome } from '../stop';
 import {
   ProviderTimeouts,
   type EmitFact,
   type Invocation,
   type ProviderOperation,
 } from '../driver';
+import type { ProductCliTrust } from '../claude/cli-path';
+import { commandPathsInsideWorkspace } from '../claude/command-paths';
 import type { launchOwnedProcess } from '../process';
 import { ProviderProcessError } from '../process';
 import { createCodexRpc, CodexRpcError, rpcObject, type RpcId } from './rpc';
@@ -19,6 +23,7 @@ import {
 } from './connection';
 import { codexMode, codexSandbox } from './modes';
 import { createCodexProtocol } from './protocol';
+import { codexLimitUpdate } from './telemetry';
 import { prepareCodexQuestions } from './questions';
 import { prepareCodexPermission } from './permissions';
 import { createHash } from 'node:crypto';
@@ -35,6 +40,8 @@ export function createCodexOperation(
     home(): string;
     launch(signal: AbortSignal): Promise<Process>;
     beforeInput?(signal: AbortSignal): Promise<void>;
+    commandShell?: AgentShellFlavour;
+    productCli?: () => Promise<ProductCliTrust>;
   },
 ): ProviderOperation {
   const context = invocation.providerContext;
@@ -50,6 +57,8 @@ export function createCodexOperation(
   let closed = false;
   let dispatched = false;
   let sequence = 0;
+  let limitOrdinal = 0;
+  const distrustReported = new Set<string>();
   let pendingOutcome: Extract<DriverFact, { kind: 'outcome' }> | undefined;
   let lost = false;
   const settlement = Promise.withResolvers<Awaited<NonNullable<ProviderOperation['settlement']>>>();
@@ -163,10 +172,98 @@ export function createCodexOperation(
           }
 
           seen.set(message.id, hash);
+          if (message.method === 'item/commandExecution/requestApproval') {
+            const command =
+              typeof message.params.command === 'string' ? message.params.command : undefined;
+            const requestCwd =
+              typeof message.params.cwd === 'string' ? message.params.cwd : undefined;
+            const shell = options.commandShell;
+            const availableDecisions = message.params.availableDecisions;
+            const acceptAvailable =
+              availableDecisions === undefined ||
+              (Array.isArray(availableDecisions) && availableDecisions.includes('accept'));
+            const noExtraPermissions =
+              message.params.additionalPermissions == null &&
+              message.params.networkApprovalContext == null;
+            const judgement =
+              invocation.selection.mode === 'workspace-write' &&
+              invocation.permissions &&
+              command &&
+              shell &&
+              acceptAvailable &&
+              noExtraPermissions
+                ? judgeAgentCliCommand(command, invocation.permissions.allow, { shell })
+                : undefined;
+            if (
+              command &&
+              shell &&
+              judgement?.kind === 'allowlisted' &&
+              (!requestCwd ||
+                (await commandPathsInsideWorkspace(
+                  { cd: requestCwd, inputs: [], outputs: [] },
+                  options.workspace,
+                  process.platform,
+                  undefined,
+                  shell,
+                ))) &&
+              (await commandPathsInsideWorkspace(
+                judgement.paths,
+                options.workspace,
+                process.platform,
+                undefined,
+                shell,
+              ))
+            ) {
+              const trust: ProductCliTrust = options.productCli
+                ? await options.productCli()
+                : {
+                    trusted: false,
+                    reason: 'SpecFlow has no product CLI trust information for this Turn.',
+                  };
+              if (!trust.trusted) {
+                if (!distrustReported.has(trust.reason)) {
+                  const key =
+                    'auto-approval-off' +
+                    (distrustReported.size ? ':' + String(distrustReported.size) : '');
+                  distrustReported.add(trust.reason);
+                  await emit({
+                    kind: 'work-open',
+                    key,
+                    workKind: 'commentary',
+                    title: 'Product CLI approval off',
+                  });
+                  await emit({
+                    kind: 'text',
+                    key,
+                    channel: 'commentary',
+                    text:
+                      'Allowlisted product CLI commands are not approved automatically in this Turn: ' +
+                      trust.reason,
+                    notice: 'warning',
+                  });
+                }
+              } else {
+                await peer!.reply(message.id, { decision: 'accept' });
+
+                return;
+              }
+            }
+
+            await peer!.reply(message.id, { decision: 'decline' });
+            await emit({
+              kind: 'text',
+              key: 'permission-policy:' + ++sequence,
+              channel: 'commentary',
+              text: 'Codex requested permissions beyond the managed execution policy; the request was denied.',
+              notice: 'warning',
+            });
+
+            return;
+          }
+
           if (
-            message.method === 'item/commandExecution/requestApproval' ||
-            (message.method === 'item/fileChange/requestApproval' &&
-              (invocation.selection.mode !== 'workspace-write' || message.params.grantRoot != null))
+            message.method === 'item/fileChange/requestApproval' &&
+            (invocation.selection.mode !== 'workspace-write' || message.params.grantRoot != null)
           ) {
             await peer!.reply(message.id, { decision: 'decline' });
             await emit({
@@ -174,6 +271,7 @@ export function createCodexOperation(
               key: 'permission-policy:' + ++sequence,
               channel: 'commentary',
               text: 'Codex requested permissions beyond the managed execution policy; the request was denied.',
+              notice: 'warning',
             });
 
             return;
@@ -263,6 +361,21 @@ export function createCodexOperation(
             (invocation.selection.effort && settings.effort !== invocation.selection.effort)
           ) {
             throw new CodexRpcError('protocol');
+          }
+
+          return;
+        }
+
+        if (message.method === 'account/rateLimits/updated' && message.id === undefined) {
+          const windows = codexLimitUpdate(message.params);
+          if (windows.length) {
+            await emit({
+              kind: 'measurement',
+              metric: 'limits',
+              sampleId: 'codex-rate-limits:' + ++limitOrdinal,
+              windowUpdate: true,
+              value: { windows },
+            });
           }
 
           return;
@@ -423,10 +536,7 @@ export function createCodexOperation(
       if (!unknown && pendingOutcome && !lost) {
         result = pendingOutcome;
       } else if (!unknown && signal.aborted) {
-        result = {
-          kind: 'outcome',
-          outcome: signal.reason === 'shutdown' ? 'interrupted' : 'cancelled',
-        };
+        result = { kind: 'outcome', ...stoppedOutcome(signal.reason) };
       } else if (!unknown && !dispatched) {
         result = {
           kind: 'outcome',
@@ -469,6 +579,7 @@ export function createCodexOperation(
             key: 'provider-error',
             channel: 'commentary',
             text: result.error.message,
+            notice: 'error',
           });
         }
 

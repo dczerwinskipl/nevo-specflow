@@ -1,9 +1,15 @@
-import type { SpecificationReadModel } from '../workspace/repository';
+import type {
+  SpecificationReadModel,
+  SpecificationWorkspaceRepository,
+  WorkspaceContributions,
+} from '../workspace/repository';
 import { createSampleSpecsOverviewRepository } from '../overview/repository/sample-repository';
 import type { SpecsOverviewRepository } from '../overview/repository/read-repository';
 import type { CurrentSpecRecord, ArchivedSpecRecord } from '../overview/repository/model';
-import type { SpecificationWorkspaceRepository } from '../workspace/repository';
-import { buildDemoTaskContribution } from '../../tasks';
+import {
+  workflowAttentionSignal,
+  type OverviewExecution,
+} from '../overview/repository/engine-repository';
 import { createDemoSessions, type DemoSessions } from '../../sessions';
 import { createDemoDocuments, type DemoDocuments } from '../../documents';
 import type { DemoCatalogue, DemoSpecification } from '../../demo-catalogue';
@@ -20,7 +26,6 @@ function normalizeDemoSpec(record: CurrentSpecRecord | ArchivedSpecRecord): Demo
     progress: record.progress ?? { completed: 0, total: 0 },
     ...('currentExecutions' in record
       ? {
-          readyForWork: record.readyForWork ?? false,
           currentExecutions: record.currentExecutions ?? [],
           signals: record.signals ?? [],
         }
@@ -28,28 +33,7 @@ function normalizeDemoSpec(record: CurrentSpecRecord | ArchivedSpecRecord): Demo
   };
 }
 
-function isCurrent(record: DemoSpec): boolean {
-  return record.currentExecutions !== undefined;
-}
-
 function buildSpecification(record: DemoSpec): SpecificationReadModel {
-  const attention = isCurrent(record)
-    ? (record.signals ?? []).flatMap((signal) =>
-        signal.kind === 'attention' && signal.target.kind === 'specification'
-          ? [
-              {
-                id: signal.id,
-                kind: 'specification' as const,
-                title: signal.label,
-                reason: signal.reason ?? signal.label,
-                priority:
-                  signal.attentionReason === 'input' ? ('high' as const) : ('normal' as const),
-              },
-            ]
-          : [],
-      )
-    : [];
-
   return {
     // Seeded Specifications are bound by the seed; created ones override it with their own.
     revision: 'demo-workspace-1',
@@ -59,13 +43,10 @@ function buildSpecification(record: DemoSpec): SpecificationReadModel {
       ...(record.key ? { key: record.key } : {}),
       title: record.title,
       summary: record.title,
-      preparationState:
-        record.progress.total === 0
-          ? 'empty'
-          : isCurrent(record) && !record.readyForWork
-            ? 'preparing'
-            : 'prepared',
-      attention,
+      // The Tasks contribution replaces it with the state the Tasks imply, as in a project.
+      preparationState: record.progress.total === 0 ? 'empty' : 'prepared',
+      // As in a project, what needs a person is the workflow's attention (the Tasks section).
+      attention: [],
     },
     sections: {
       repository: { state: 'unavailable', reason: 'not_implemented' },
@@ -82,13 +63,22 @@ export interface DemoSpecsRepositoriesDeps {
   readonly state: DemoState;
   readonly documents: Pick<DemoDocuments, 'contribution'>;
   readonly sessions: Pick<DemoSessions, 'contribution'>;
+  /**
+   * The Tasks owner over the demo workflow: the workspace `tasks` section and the Specs Overview
+   * execution (progress, workflow position, attention), as the Engine projects them in a project.
+   * Without it there are no Tasks.
+   */
+  readonly tasks?: {
+    readonly section: NonNullable<WorkspaceContributions['tasks']>;
+    readonly execution: OverviewExecution;
+  };
 }
 
 export function createDemoSpecsRepositories(deps?: DemoSpecsRepositoriesDeps): {
   overviewRepository: SpecsOverviewRepository;
   workspaceRepository: SpecificationWorkspaceRepository;
   catalogue: DemoCatalogue;
-  contributions: import('../workspace/repository').WorkspaceContributions;
+  contributions: WorkspaceContributions;
 } {
   const state = deps?.state;
   // Without an environment the read side serves the seeded catalogue only (empty state).
@@ -96,7 +86,9 @@ export function createDemoSpecsRepositories(deps?: DemoSpecsRepositoriesDeps): {
   const documents = deps?.documents ?? createDemoDocuments(empty!);
   const sessions = deps?.sessions ?? createDemoSessions(empty!);
   const seeded = createSampleSpecsOverviewRepository();
-  const overviewRepository: SpecsOverviewRepository = {
+  // The catalogue records as seeded and created; the Overview's progress, workflow position and
+  // workflow attention are the workflow owner's.
+  const records: SpecsOverviewRepository = {
     async readCurrent() {
       const snapshot = await seeded.readCurrent();
       const created = state?.specifications.size ?? 0;
@@ -112,12 +104,42 @@ export function createDemoSpecsRepositories(deps?: DemoSpecsRepositoriesDeps): {
     },
     readArchive: () => seeded.readArchive(),
   };
+  const tasks = deps?.tasks;
+  const overviewRepository: SpecsOverviewRepository = {
+    async readCurrent() {
+      const current = await records.readCurrent();
+      if (!tasks) {
+        return current;
+      }
+
+      const executions = await tasks.execution(current.items.map((item) => item.id));
+
+      return {
+        ...current,
+        items: current.items.map((item) => {
+          const execution = executions.get(item.id);
+          if (execution?.kind !== 'read') {
+            return execution ? { ...item, unreadable: { reason: execution.reason } } : item;
+          }
+
+          const attention = workflowAttentionSignal(item.id, execution.attention);
+
+          return {
+            ...item,
+            progress: execution.progress,
+            workflow: execution.workflow,
+            ...(execution.firstAttention ? { attention: execution.firstAttention } : {}),
+            // The seeded Session signals stay; the workflow's own attention joins them.
+            signals: attention ? [...(item.signals ?? []), attention] : item.signals,
+          };
+        }),
+      };
+    },
+    readArchive: () => records.readArchive(),
+  };
 
   async function find(specId: string): Promise<DemoSpec | undefined> {
-    const [current, archive] = await Promise.all([
-      overviewRepository.readCurrent(),
-      overviewRepository.readArchive(),
-    ]);
+    const [current, archive] = await Promise.all([records.readCurrent(), records.readArchive()]);
     const record = [...current.items, ...archive.items].find((spec) => spec.id === specId);
 
     return record ? normalizeDemoSpec(record) : undefined;
@@ -158,15 +180,7 @@ export function createDemoSpecsRepositories(deps?: DemoSpecsRepositoriesDeps): {
       },
     },
     contributions: {
-      async tasks(specId) {
-        const record = await find(specId);
-
-        return {
-          section: record
-            ? buildDemoTaskContribution(record)
-            : { state: 'unavailable', reason: 'source_unavailable' },
-        };
-      },
+      ...(tasks ? { tasks: tasks.section } : {}),
       async documents(specId) {
         return documents.contribution(specId, find);
       },
@@ -180,8 +194,8 @@ export function createDemoSpecsRepositories(deps?: DemoSpecsRepositoriesDeps): {
       find,
       async all() {
         const [current, archive] = await Promise.all([
-          overviewRepository.readCurrent(),
-          overviewRepository.readArchive(),
+          records.readCurrent(),
+          records.readArchive(),
         ]);
 
         return [...current.items, ...archive.items].map(normalizeDemoSpec);

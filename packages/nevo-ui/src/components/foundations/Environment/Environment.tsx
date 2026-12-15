@@ -1,10 +1,10 @@
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 
+import { brandScopeStyle } from '../../../design-system/brand';
 import {
   appBackgroundClassName,
-  brandEnvironmentStyle,
   workspaceSurfaceClassName,
-} from '../../../design-system/brandEnvironment';
+} from '../../../design-system/environmentRecipes';
 import { useDesignMetadata } from '@nevo/figma-capture/metadata';
 import { cn } from '../../../lib';
 
@@ -22,7 +22,8 @@ export const AppBackground = forwardRef<HTMLDivElement, AppBackgroundProps>(func
     <div
       ref={ref}
       className={cn(appBackgroundClassName, className)}
-      style={{ ...brandEnvironmentStyle(brandPrimary), ...style }}
+      data-nevo-brand=""
+      style={{ ...brandScopeStyle(brandPrimary), ...style }}
       {...props}
       {...metadata}
     />

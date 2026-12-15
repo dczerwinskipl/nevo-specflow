@@ -1,12 +1,27 @@
-import { useId, type MouseEvent, type ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, InlineNote, Link, Progress, Typography } from '@nevo/ui';
-import type { GateStatus } from '@nevo/specflow-contracts/workflow';
-import type { TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
-import type { TaskProgressData } from '../../../specs/read-model';
-import { progressText, terminalSummary } from '../../overview/progress';
+import { Alert, Button, InlineNote, Link, Typography } from '@nevo/ui';
+import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  ActiveWork,
+  RecentResult,
+  TaskOverview,
+} from '@nevo/specflow-contracts/specs/workspace';
+import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
+import { useOverviewTaskList } from '../../list/useOverviewTaskList';
+import { terminalSummary } from '../../overview/progress';
+import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/TaskProgress';
+import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
-import { progressLine, stepPurpose } from '../presentation';
+import type { FeedbackRef } from '../feedback/feedbackRef';
+import { documentGateFix, draftsGateFix, notesGateFix } from '../presentation';
+import type { AttentionEntry } from '../now/AttentionWorkRow';
+import { NowLastCompleted } from '../now/NowLastCompleted';
+import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
+import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
+import { PhaseBar } from '../now/PhaseBar';
+import { phaseBarOf } from '../now/phases';
+import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
 import {
   SPECIFICATION_NOW_HEADING,
   useSpecificationNowVisible,
@@ -15,53 +30,160 @@ import {
 
 type StuckTask = NonNullable<TaskOverview['stuck']>[number];
 
-/**
- * The Specification's Now block on its Overview, in the preparation block's place: with a workflow
- * (project Runtime, current Specification) the block, else `fallback`. A `wait` step shows the Task
- * progress (only here) and, when it cannot continue, why, naming the Tasks; it offers no action.
- * Once the workflow ended, Close specification is its one action.
- */
-export function SpecificationNow({
-  documents,
-  fallback,
-  progress,
-  stuck,
-  fullTaskHref,
-  onOpenTask,
-  onOpenDocument,
-  onOpenHistory,
-  documentName,
-}: {
+export interface SpecificationNowProps {
   /** The Specification's documents, offered as finish artifacts. */
   readonly documents: readonly { readonly value: string; readonly label: string }[];
   /** The file name of a registered document (a gate's `specification.md`). */
   readonly documentName: (documentId: string) => string | undefined;
   readonly fallback: ReactNode;
   readonly progress?: TaskProgressData;
+  /** The Tasks that can start now (the Runtime's "Ready to start" group count), when known. */
+  readonly ready?: number;
+  /** Tasks being worked on (the Runtime's "In progress" group), when known. */
+  readonly inProgress?: number | undefined;
   /** Why the wait cannot continue (the Runtime's `tasks-stuck` Tasks). */
   readonly stuck?: TaskOverview['stuck'];
+  /** The Tasks' open attempts (an agent's or a person's) and results waiting for the owner. */
+  readonly activeWorks?: readonly ActiveWork[] | undefined;
+  /** The Overview's attention entries; NOW keeps those that are their own Needs you rows. */
+  readonly attention?: readonly AttentionEntry[];
+  /** An attention source could not answer: NOW says so instead of an empty Needs you. */
+  readonly attentionFailed?: boolean;
+  /** The newest completed results of the Specification and its Tasks (B1). */
+  readonly recentResults?: readonly RecentResult[];
+  /** The workspace could not be refreshed (F6). */
+  readonly stale?: boolean;
   readonly fullTaskHref: (taskId: string) => string;
-  readonly onOpenTask: (taskId: string) => void;
+  /** Opens the Task; `now` lands on its NOW (the step's own commands and dialogs). */
+  readonly onOpenTask: (taskId: string, section?: 'now') => void;
+  /**
+   * Next's "View all": the Tasks page, filtered to the Tasks that can start unless Next holds a
+   * started Task ready to continue (`continuations`), which that group does not list.
+   */
+  readonly onOpenReadyTasks?: (continuations: boolean) => void;
   readonly onOpenDocument: (documentId: string) => void;
   readonly onOpenHistory: () => void;
-}) {
+  /** Opens the Specification's Workflow inspector (the header's "Workflow"). */
+  readonly onOpenWorkflow?: () => void;
+  /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
+  readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
+  /** Opens the Notes page on the open notes (an unmet `notes` gate's fix), or on one of them. */
+  readonly onOpenNotes?: (noteId?: string) => void;
+  /** A note's address, so an unmet `notes` gate links each note it names. */
+  readonly noteHref?: (noteId: string) => string;
+}
+
+/**
+ * The Specification's NOW on its Overview, in the preparation block's place: with a workflow
+ * (project Runtime, current Specification) the block, else `fallback`. With phase facts the step is
+ * the heading over the phase bar (O4 = D). At the wait step: the Task progress, then the work
+ * groups (Needs you, In progress, Next) and why the wait cannot continue; Last completed closes
+ * it. Once the workflow ended, Close specification is its one action.
+ */
+export function SpecificationNow(props: SpecificationNowProps) {
   const { t } = useTranslation();
-  const progressId = useId();
   const workflow = useSpecificationWorkflow();
   const visible = useSpecificationNowVisible();
   const projection = workflow?.projection;
   if (!workflow || !visible) {
-    return fallback;
+    return props.fallback;
   }
 
+  // One failed read changes nothing visible; reads that kept failing say so, with Retry (F6).
+  const readFailure =
+    !projection || workflow.readStale ? (
+      workflow.readFailed ? (
+        <Alert
+          tone="attention"
+          role={projection ? 'status' : 'alert'}
+          // The reason of the disabled commands, unless the page's own stale notice says it.
+          {...(props.stale === true ? {} : { id: NOW_STALE_REASON_ID })}
+          title={t(
+            projection ? 'workflowExecution.now.readStale' : 'workflowExecution.now.readFailed',
+          )}
+        >
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={workflow.retrying}
+            onClick={workflow.retryRead}
+          >
+            {t('workflowExecution.now.readRetry')}
+          </Button>
+        </Alert>
+      ) : null
+    ) : null;
   if (!projection) {
-    // Loading or unavailable: the block appears once the projection is read.
-    return null;
+    // Loading: the block appears once the projection is read. A failed read says so, with Retry.
+    return readFailure;
   }
+
+  const block = (
+    <NowStaleProvider value={props.stale === true || workflow.readStale}>
+      <SpecificationNowBlock {...props} projection={projection} />
+    </NowStaleProvider>
+  );
+
+  // A failed refresh keeps the last projection; navigation stays reachable.
+  return readFailure ? (
+    <div className="grid gap-3">
+      {readFailure}
+      {block}
+    </div>
+  ) : (
+    block
+  );
+}
+
+function SpecificationNowBlock({
+  documents,
+  progress,
+  ready,
+  inProgress,
+  stuck,
+  activeWorks = [],
+  attention = [],
+  attentionFailed = false,
+  recentResults = [],
+  fullTaskHref,
+  onOpenTask,
+  onOpenReadyTasks,
+  onOpenDocument,
+  onOpenHistory,
+  onOpenWorkflow,
+  onOpenFeedback,
+  onOpenNotes,
+  noteHref,
+  documentName,
+  projection,
+}: SpecificationNowProps & { readonly projection: WorkflowActionProjection }) {
+  const { t } = useTranslation();
+  const workflow = useSpecificationWorkflow()!;
+  const specId = workflow.specId;
+  const workspace = useSpecificationWorkspace(specId);
+  const taskGroups = workspace.data?.taskGroups ?? [];
+  // Next follows the Tasks list: read again whenever a Task's group, status or mark, or an open
+  // attempt's state changes in the workspace (§4.6); never polled.
+  const list = useOverviewTaskList(specId, taskListDigestOf({ groups: taskGroups, activeWorks }));
+  // Idle Tasks' steps by title, from the task types the Specification projection lists.
+  const stepTitleOf = taskStepTitlesOf(projection.specification?.taskTypes);
+  const next =
+    list.data !== undefined
+      ? nextWorkOf(list.data, recentResults, stepTitleOf)
+      : list.isError
+        ? ('failed' as const)
+        : undefined;
+  // Work that runs now (an agent's Turn, a person's attempt) versus Tasks started and idle.
+  const { running, started } = taskWorkStatesOf(activeWorks, inProgress);
+  const readyCount = next !== undefined && next !== 'failed' ? next.count : (ready ?? 0);
+  // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
+  // command refuses every agent start (`checkout-busy`) until it is settled.
+  const startHeld = projection.checkoutHold !== undefined;
 
   const { position } = projection;
   const terminal = position.kind === 'terminal';
   const abandonment = terminal ? position.abandonment : undefined;
+  const phases = terminal ? undefined : phaseBarOf(projection.outline);
   const taskLink = (task: StuckTask) => (
     <Link
       href={fullTaskHref(task.taskId)}
@@ -71,31 +193,53 @@ export function SpecificationNow({
         onOpenTask(task.taskId);
       }}
     >
-      {task.taskId}
+      {task.title ?? task.taskId}
     </Link>
   );
-  const waitingContent = (
+  // The result's feedback in the one Feedback view, a Task's read from that Task's history.
+  const openFeedback = (item: RecentResult) =>
+    onOpenFeedback(
+      { step: item.step.id, attempt: item.attempt },
+      item.subject.kind === 'task' ? item.subject.taskId : undefined,
+    );
+  // An unknown outcome holds every agent start in the checkout, the step's own too (SD5).
+  const heldBy = activeWorks.find((work) => work.state === 'outcome-unknown')?.taskTitle;
+
+  const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
       {progress && progress.total > 0 ? (
-        <div className="grid max-w-md gap-1.5">
-          <Progress
-            variant="segmented"
-            completed={progress.completed}
-            total={progress.total}
-            aria-labelledby={progressId}
+        phases ? (
+          <NowTaskProgress
+            progress={progress}
+            running={running}
+            started={started}
+            ready={readyCount}
           />
-          <Typography as="p" variant="body-sm" id={progressId} className="text-content-secondary">
-            {t('taskOverview.progress.label', { progress: progressText(progress, t) })}
-            <span className="block text-content-muted">
-              {t(
-                progress.ended
-                  ? 'taskOverview.progress.barNoteEnded'
-                  : 'taskOverview.progress.barNote',
-              )}
-            </span>
-          </Typography>
-        </div>
+        ) : (
+          <TaskProgress
+            progress={progress}
+            {...(ready ? { ready } : {})}
+            {...(inProgress ? { inProgress } : {})}
+          />
+        )
       ) : null}
+      {attentionFailed ? (
+        <InlineNote tone="attention" icon="circle-alert" data-now-attention-unreadable="">
+          {t('workflowExecution.nowGrammar.attentionUnreadable')}
+        </InlineNote>
+      ) : null}
+      <SpecificationWorkGroups
+        specId={specId}
+        activeWorks={activeWorks}
+        attention={attention}
+        next={next}
+        readAt={workspace.dataUpdatedAt}
+        ownRow={ownRow}
+        fullTaskHref={fullTaskHref}
+        onOpenTask={onOpenTask}
+        {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
+        startHeld={startHeld}
+      />
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">
           {t('taskOverview.stuck.before')}{' '}
@@ -110,61 +254,133 @@ export function SpecificationNow({
       ) : null}
     </>
   );
+  // Away from the wait step the Tasks' open attempts still show, after the step's own lines.
+  const otherWork =
+    position.kind !== 'waiting' && !terminal && (activeWorks.length > 0 || attention.length > 0) ? (
+      <SpecificationWorkGroups
+        specId={specId}
+        activeWorks={activeWorks}
+        attention={attention}
+        next={{ rows: [], count: 0 }}
+        ownPrimary
+        readAt={workspace.dataUpdatedAt}
+        fullTaskHref={fullTaskHref}
+        onOpenTask={onOpenTask}
+      />
+    ) : undefined;
   const terminalText =
     terminal && progress ? terminalSummary(progress, position.outcome, t) : undefined;
-  const purpose = stepPurpose(position);
-  const line = progressLine(t, projection.outline);
+  // The step's purpose lives on the Workflow panel's current step card, not in Now: Now says
+  // where the work is and what to do next.
   const summary = terminalText ? (
     <Typography as="p" variant="body-sm" className="text-content-secondary">
       {terminalText}
     </Typography>
-  ) : purpose || line ? (
-    <div className="grid gap-0.5" data-now-progress="">
-      {purpose ? (
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {purpose}
-        </Typography>
-      ) : null}
-      {line ? (
-        <Typography as="p" variant="body-sm" className="text-content-muted">
-          {line}
-        </Typography>
-      ) : null}
-    </div>
   ) : undefined;
   const gateAction = (gate: GateStatus) => {
-    if (gate.scope.kind !== 'specification' || !gate.documentId) {
+    // The breakdown's drafts: open the first one that fails, where its scope is prepared.
+    const drafts = draftsGateFix(t, gate);
+    if (drafts) {
+      return {
+        label: drafts.label,
+        ...(drafts.hint !== undefined ? { hint: drafts.hint } : {}),
+        onSelect: () => onOpenTask(drafts.taskId),
+      };
+    }
+
+    // Open notes: the Notes page, where each is resolved, rejected or moved to a Task.
+    const notes = notesGateFix(t, gate);
+    if (notes) {
+      return onOpenNotes ? { ...notes, onSelect: () => onOpenNotes() } : undefined;
+    }
+
+    if (gate.type !== 'document' || gate.scope.kind !== 'specification' || !gate.documentId) {
       return undefined;
     }
 
     const documentId = gate.documentId;
-    const name = documentName(documentId) ?? documentId;
 
     return {
-      label: t('workflowExecution.now.openDocument', { name }),
+      ...documentGateFix(t, gate, documentName(documentId) ?? documentId),
       onSelect: () => onOpenDocument(documentId),
     };
   };
 
+  const lastCompleted =
+    recentResults.length > 0 ? (
+      <NowLastCompleted
+        items={recentResults}
+        specId={specId}
+        showSubject
+        taskHref={fullTaskHref}
+        onOpenTask={onOpenTask}
+        onOpenFeedback={openFeedback}
+      />
+    ) : undefined;
+
   return (
     <WorkflowNow
-      subject={{ specId: workflow.specId }}
+      subject={{ specId }}
       projection={projection}
       headingId={SPECIFICATION_NOW_HEADING}
-      links={{ tasks: () => workflow.openTasks() }}
+      links={{
+        tasks: () => workflow.openTasks(),
+        attempt: onOpenHistory,
+        feedback: (ref) => onOpenFeedback(ref),
+      }}
       primaryAction={
         terminal && projection.specification?.exit ? (
-          <Button onClick={() => workflow.openExit('close')}>
-            {t('workflowExecution.close.action')}
-          </Button>
+          projection.specification.exit.close.kind === 'unavailable' ? (
+            <Typography as="p" variant="body-sm" className="text-content-muted">
+              {t('workflowExecution.close.noRepository')}
+            </Typography>
+          ) : (
+            <Button onClick={() => workflow.openExit('close')}>
+              {t('workflowExecution.close.action')}
+            </Button>
+          )
         ) : undefined
       }
       artifactOptions={documents}
       gateAction={gateAction}
-      overview={{
-        specId: workflow.specId,
-        onOpenHistory,
+      gateTask={{
+        href: fullTaskHref,
+        onOpen: (taskId) => onOpenTask(taskId),
+        ...(onOpenNotes && noteHref
+          ? { note: { href: noteHref, onOpen: (noteId: string) => onOpenNotes(noteId) } }
+          : {}),
+      }}
+      gateDocument={(gate) =>
+        gate.type === 'document' && gate.scope.kind === 'specification' && gate.documentId
+          ? documentName(gate.documentId)
+          : undefined
+      }
+      {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
+      {...(summary ? { summary } : {})}
+      {...(phases
+        ? {
+            phase: {
+              title: projection.outline?.current?.title ?? t('workflowExecution.now.heading'),
+              content: (
+                <PhaseBar
+                  phases={phases}
+                  stepLabel={t('workflowExecution.now.track.current', {
+                    position: projection.outline?.current?.position,
+                    total: projection.outline?.stepCount,
+                    title: projection.outline?.current?.title,
+                  })}
+                />
+              ),
+            },
+          }
+        : {})}
+      {...(lastCompleted ? { lastCompleted } : {})}
+      specification={{
+        specId,
+        ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
         waitingContent,
+        ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
+        ...(otherWork ? { activeWorks: otherWork } : {}),
         ...(abandonment
           ? {
               // One archive icon, on the title; the reason under it, said once.
@@ -175,7 +391,6 @@ export function SpecificationNow({
               ),
             }
           : {}),
-        ...(summary ? { summary } : {}),
       }}
     />
   );

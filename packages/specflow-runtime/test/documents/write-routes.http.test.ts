@@ -23,7 +23,7 @@ import { DocumentError } from '@nevo/specflow-engine';
 import type { FastifyInstance } from 'fastify';
 import type { TSchema } from 'typebox';
 import { Value } from 'typebox/value';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DocumentWriteSource } from '../../src/features/documents/write/write-source';
 import { statusForDocumentError } from '../../src/features/documents/content/error-status';
@@ -33,8 +33,22 @@ import { createRuntimeApp } from '../../src/server/app';
 import { passwordConfig } from '../auth/support/config';
 
 const apps: FastifyInstance[] = [];
+// These cases change requests, not server configuration. Reuse the finite set of
+// auth/source configurations instead of recompiling every Runtime schema per case.
+// Explicit source/call overrides still get a fresh app owned by that test.
+const fixtures = new Map<string, Awaited<ReturnType<typeof createFixture>>>();
+beforeEach(() => {
+  for (const fixture of fixtures.values()) {
+    fixture.calls.names.length = 0;
+    delete fixture.calls.fail;
+  }
+});
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+afterAll(async () => {
+  await Promise.all([...fixtures.values()].map(({ app }) => app.close()));
+  fixtures.clear();
 });
 
 const SPEC = 'spec-1';
@@ -118,7 +132,7 @@ function fakeSource(calls: Calls): DocumentWriteSource {
 
 type Role = 'developer' | 'viewer';
 
-async function listen(
+async function createFixture(
   options: {
     assignments?: { role: Role; scope: Record<string, string> }[];
     authenticated?: boolean;
@@ -154,9 +168,28 @@ async function listen(
       },
     },
   );
-  apps.push(app);
 
   return { app, headers, calls };
+}
+
+async function listen(options: Parameters<typeof createFixture>[0] = {}) {
+  if (options.calls || options.source) {
+    const fixture = await createFixture(options);
+    apps.push(fixture.app);
+
+    return fixture;
+  }
+
+  // JSON drops undefined: a deliberately unavailable source must remain distinct
+  // from the default fake source, including when test execution is shuffled.
+  const key = JSON.stringify({ ...options, sourceUnavailable: 'source' in options });
+  let fixture = fixtures.get(key);
+  if (!fixture) {
+    fixture = await createFixture(options);
+    fixtures.set(key, fixture);
+  }
+
+  return fixture;
 }
 
 interface RouteCase {
@@ -290,6 +323,24 @@ const ROUTES: readonly RouteCase[] = [
     schema: ManualCommitResultSchema,
     limit: 256 * KIB,
   },
+  {
+    name: 'authoring declaration',
+    method: 'POST',
+    url: `${base}/document-operations`,
+    body: {
+      operationId: OPERATION,
+      action: 'authoring',
+      kind: 'document',
+      documentId: 'notes',
+      state: 'ready',
+      expectedRevision: 'r0',
+      expectedAuthoringRevision: 'a'.repeat(64),
+    },
+    capability: 'manage',
+    call: 'operate',
+    schema: DocumentOperationResultSchema,
+    limit: 256 * KIB,
+  },
 ];
 
 const send = (
@@ -375,11 +426,20 @@ describe.each(ROUTES)('$method $url ($name)', (route) => {
       return;
     }
 
-    const filler = 'a'.repeat(route.limit + 1);
-    const unauthenticated = await listen({ authenticated: false });
-    expect((await send(unauthenticated, route, { body: { filler } })).statusCode).toBe(401);
+    const body = JSON.stringify({ filler: 'a'.repeat(route.limit + 1) });
     const viewer = await listen({ assignments: [{ role: 'viewer', scope: {} }] });
-    expect((await send(viewer, route, { body: { filler } })).statusCode).toBe(403);
+    const request = {
+      method: route.method,
+      url: route.url,
+      payload: body,
+    };
+    const headers = { 'content-type': 'application/json' };
+    expect((await viewer.app.inject({ ...request, headers })).statusCode).toBe(401);
+    expect(
+      (await viewer.app.inject({ ...request, headers: { ...headers, ...viewer.headers } }))
+        .statusCode,
+    ).toBe(403);
+    expect(viewer.calls.names).toEqual([]);
   });
 
   it('answers a body above its own limit with DOCUMENT_TOO_LARGE (413) and nothing above it', async () => {
@@ -400,18 +460,35 @@ describe.each(ROUTES)('$method $url ($name)', (route) => {
 });
 
 describe('errors of the write routes', () => {
+  const calls: Calls = { names: [] };
+  let fixture: Awaited<ReturnType<typeof createFixture>>;
+  beforeAll(async () => {
+    fixture = await createFixture({ calls });
+    await fixture.app.ready();
+  });
+  beforeEach(() => {
+    calls.names.length = 0;
+    delete calls.fail;
+  });
+  afterAll(async () => {
+    await fixture?.app.close();
+  });
+
+  function sendFailure(route: RouteCase, error: Error) {
+    calls.fail = () => error;
+
+    return send(fixture, route);
+  }
+
   const details: DocumentErrorDetails = { reason: 'busy', cause: 'queue-full', retryAfterMs: 1500 };
 
   it.each(DOCUMENT_ERROR_CODES.map((code) => [code] as const))(
     'maps %s to its status with the {error, code, details} body and no path',
     async (code: DocumentErrorCode) => {
-      const calls: Calls = {
-        names: [],
-        fail: () => new DocumentError(code, 'C:\\secret\\path /home/secret leaked', details),
-      };
-      const fx = await listen({ calls });
-      const route = ROUTES[0]!;
-      const response = await send(fx, route);
+      const response = await sendFailure(
+        ROUTES[0]!,
+        new DocumentError(code, 'C:\\secret\\path /home/secret leaked', details),
+      );
       expect(response.statusCode).toBe(statusForDocumentError(code));
       expect(response.json()).toEqual({ error: code, code, details });
       expect(Value.Check(DocumentErrorSchema, response.json())).toBe(true);
@@ -423,44 +500,30 @@ describe('errors of the write routes', () => {
   it.each(ROUTES.map((route) => [route.name, route] as const))(
     'answers a failure of the %s route with the same body',
     async (_name, route) => {
-      const fx = await listen({
-        calls: { names: [], fail: () => new DocumentError('DOCUMENT_NOT_FOUND', 'x') },
-      });
-      const response = await send(fx, route);
+      const response = await sendFailure(route, new DocumentError('DOCUMENT_NOT_FOUND', 'x'));
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({ error: 'DOCUMENT_NOT_FOUND', code: 'DOCUMENT_NOT_FOUND' });
     },
   );
 
   it('tells a busy refusal when to retry in whole seconds (at least one)', async () => {
-    const busy = (retryAfterMs: number) => ({
-      names: [],
-      fail: () =>
-        new DocumentError('SPEC_BUSY', 'x', { reason: 'busy', cause: 'queue-full', retryAfterMs }),
-    });
-    const slow = await send(await listen({ calls: busy(1500) }), ROUTES[0]!);
+    const busy = (retryAfterMs: number) =>
+      new DocumentError('SPEC_BUSY', 'x', { reason: 'busy', cause: 'queue-full', retryAfterMs });
+    const slow = await sendFailure(ROUTES[0]!, busy(1500));
     expect(slow.statusCode).toBe(409);
     expect(slow.headers['retry-after']).toBe('2');
-    const quick = await send(await listen({ calls: busy(0) }), ROUTES[0]!);
+    const quick = await sendFailure(ROUTES[0]!, busy(0));
     expect(quick.headers['retry-after']).toBe('1');
-    const other = await send(
-      await listen({
-        calls: { names: [], fail: () => new DocumentError('DOCUMENT_PROTECTED', 'x') },
-      }),
-      ROUTES[0]!,
-    );
+    const other = await sendFailure(ROUTES[0]!, new DocumentError('DOCUMENT_PROTECTED', 'x'));
     expect(other.headers['retry-after']).toBeUndefined();
   });
 
   it('carries the current revisions of a refused batch save', async () => {
     const conflicts = [{ documentId: 'notes', revision: 'current' }];
-    const fx = await listen({
-      calls: {
-        names: [],
-        fail: () => new DocumentError('DOCUMENT_REVISION_CONFLICT', 'x', { conflicts }),
-      },
-    });
-    const response = await send(fx, ROUTES[1]!);
+    const response = await sendFailure(
+      ROUTES[1]!,
+      new DocumentError('DOCUMENT_REVISION_CONFLICT', 'x', { conflicts }),
+    );
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({
       error: 'DOCUMENT_REVISION_CONFLICT',
@@ -470,17 +533,14 @@ describe('errors of the write routes', () => {
   });
 
   it('answers a defect with the generic 500 and no detail', async () => {
-    const fx = await listen({
-      calls: { names: [], fail: () => new Error('EACCES /etc/secret') },
-    });
-    const response = await send(fx, ROUTES[0]!);
+    const response = await sendFailure(ROUTES[0]!, new Error('EACCES /etc/secret'));
     expect(response.statusCode).toBe(500);
     expect(response.body).not.toContain('secret');
   });
 });
 
 describe('the manual commit request', () => {
-  const route = ROUTES[ROUTES.length - 1]!;
+  const route = ROUTES.find((entry) => entry.name === 'manual commit')!;
 
   it.each([
     ['an operationId that is not a UUID', { operationId: 'abc' }],

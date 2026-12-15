@@ -50,13 +50,13 @@ const files = allFiles.filter((name) => name !== hot);
 // New test files are discovered automatically and assigned a conservative weight.
 const known = {
   'close-sigkill': 742,
-  'lifecycle-admission': 681,
+  'lifecycle-admission': 352,
   'durable-create': 530,
   'close-worktree-lifecycle': 518,
   'close-process-contention': 373,
   'archive-close': 314,
   'create-multiprocess': 301,
-  'close-specification-lifecycle': 281,
+  'close-specification-lifecycle': 645,
   'create-crash-recovery': 185,
   'spec-discovery': 132,
   'registry-coordination': 86,
@@ -98,6 +98,20 @@ const known = {
   'version-control-policy': 1,
   'shared-resource-coordination': 1,
   'git-output-decoder': 1,
+  // Measured on the Windows runner (run 46918661807, PR #169), where the default weight left one
+  // shard past its 40-minute limit; close-specification-lifecycle and lifecycle-admission above too.
+  'create-attributes': 870,
+  'integration-destination': 391,
+  'agent-attempt-commit-boundaries.git': 237,
+  'no-git-reads': 205,
+  'create-line-endings': 202,
+  'agent-attempt-close-boundaries.git': 186,
+  'create-archetype': 178,
+  'close-external-merge': 153,
+  'workspace-execution': 124,
+  'parallel-agent-attempts.git': 122,
+  'document-close-flush': 109,
+  'checkout-git.git': 108,
 };
 function weight(file) {
   const base = file.slice(file.lastIndexOf('/') + 1).replace(/\.test\.ts$/, '');

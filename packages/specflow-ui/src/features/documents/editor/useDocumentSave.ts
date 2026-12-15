@@ -7,6 +7,7 @@ import { writeRetention } from '../writeRetention';
 import { newId } from '../../../shared/ids/newId';
 import { documentKeys, documentTreeKeys } from '../read-model/queries';
 import { specificationKeys } from '../../specs/read-model';
+import { specificationActionsKey } from '../../tasks/read-model';
 import {
   documentDraftKey,
   isDraftDirty,
@@ -199,15 +200,29 @@ export function useDocumentSave({
         });
       }
 
-      await cache.invalidateQueries({
-        queryKey: specificationKeys.detail(variables.specId),
-        exact: true,
-      });
+      // Refreshed in the background: the save has landed once the write is answered, so "Saving…"
+      // never waits for these reads (dogfood 4b: it lingered after the save).
+      void Promise.all([
+        cache.invalidateQueries({
+          queryKey: specificationKeys.detail(variables.specId),
+          exact: true,
+        }),
+        // The gates read the saved text: the document relations ("Needed to finish…") change.
+        cache.invalidateQueries({
+          queryKey: specificationActionsKey(variables.specId),
+          exact: true,
+        }),
+      ]);
       onSaved?.(variables.documentId);
     },
     // The tree changes with a save (revision, completeness) and with a refusal (read-only, missing).
-    onSettled: (_result, _error, variables) =>
-      cache.invalidateQueries({ queryKey: documentTreeKeys.tree(variables.specId), exact: true }),
+    // Not awaited either: the save ends when the write is answered.
+    onSettled: (_result, _error, variables) => {
+      void cache.invalidateQueries({
+        queryKey: documentTreeKeys.tree(variables.specId),
+        exact: true,
+      });
+    },
   });
   const { mutateAsync } = mutation;
 

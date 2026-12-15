@@ -675,10 +675,9 @@ export const NarrowPanelOpensContentsAsSheet: Story = {
     // The current section (the first at the top) is marked and holds focus.
     const current = within(sheet).getByRole('link', { current: 'location' });
     await waitFor(() => expect(current).toHaveFocus());
-    // A quiet tint and a 2 px accent bar, not the selected-item block.
-    const bar = getComputedStyle(current, '::before');
-    await expect(bar.width).toBe('2px');
-    await expect(bar.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+    // A quiet whole-row tint, not the selected-item block, and no accent bar.
+    await expect(getComputedStyle(current).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+    await expect(getComputedStyle(current, '::before').content).toBe('none');
     for (const link of within(sheet).getAllByRole('link')) {
       // Layout height: the sheet may still be scaling in, which skews getBoundingClientRect.
       const height = link.offsetHeight;

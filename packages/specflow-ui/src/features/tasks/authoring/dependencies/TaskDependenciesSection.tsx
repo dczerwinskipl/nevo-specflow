@@ -1,45 +1,33 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   IconButton,
   InformationList,
-  InlineNote,
   Menu,
   MenuContent,
   MenuItem,
   MenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Typography,
 } from '@nevo/ui';
 import type { TaskAuthoring } from '@nevo/specflow-contracts/workflow';
 import { OperationalRow } from '../../../../shared/operational-list';
-import type { SemanticSupporting } from '../../../../shared/operational-list/OperationalRow.types';
-import { SectionAddButton, SectionCallToAction } from '../SectionAddButton';
+import { SectionAddButton, SectionCallToAction } from '../../../../shared/workspace-section';
 import { SectionEditError } from '../SectionEditError';
-import { SupportSection } from '../SupportSection';
+import { OPEN_UP_TO, SupportSection } from '../SupportSection';
+import { taskStatusSupporting } from '../../read-model';
 import { useTaskCommands } from '../useTaskAuthoring';
 import { AddDependencyDialog } from './AddDependencyDialog';
 import { namedCandidates, type DependencyTask } from './dependencyModel';
-
-/** A dependency's state as a status: words with an icon, never colour alone. */
-function dependencyStatus(task: DependencyTask): SemanticSupporting {
-  switch (task.statusId) {
-    case 'completed':
-      return { text: task.statusLabel, tone: 'success', icon: 'circle-check' };
-    case 'in-progress':
-      return { text: task.statusLabel, tone: 'info', icon: 'workflow' };
-    case 'draft':
-    case 'blocked':
-    case 'on-hold':
-    case 'broken':
-      return { text: task.statusLabel, tone: 'attention', icon: 'triangle-alert' };
-    default:
-      return { text: task.statusLabel, icon: 'clock' };
-  }
-}
+import { productIcons } from '../../../../shared/product-icons';
 
 export interface TaskDependenciesSectionProps {
   readonly specId: string;
   readonly taskId: string;
+  /** The Task's title, as the Add dependencies dialog names it. */
+  readonly taskTitle: string;
   readonly revision: string;
   readonly dependsOn: readonly string[];
   /** The other Tasks of the Specification (workspace rows). */
@@ -50,7 +38,6 @@ export interface TaskDependenciesSectionProps {
   readonly editable: boolean;
   /** The Task has started: its dependencies are fixed. */
   readonly started: boolean;
-  readonly collapsible: boolean;
   readonly onOpenTask: (taskId: string) => void;
   readonly onLoadLatest: () => void;
 }
@@ -59,13 +46,13 @@ export interface TaskDependenciesSectionProps {
 export function TaskDependenciesSection({
   specId,
   taskId,
+  taskTitle,
   revision,
   dependsOn,
   tasks,
   candidates,
   editable,
   started,
-  collapsible,
   onOpenTask,
   onLoadLatest,
 }: TaskDependenciesSectionProps) {
@@ -88,13 +75,36 @@ export function TaskDependenciesSection({
     <SupportSection
       id="task-dependencies-heading"
       title={t('taskAuthoring.section.dependsOn')}
-      icon="network"
+      icon={productIcons.dependency}
+      taskId={taskId}
       count={dependsOn.length > 0 ? dependsOn.length : undefined}
-      collapsible={collapsible}
+      items={dependsOn.length}
+      openUpTo={OPEN_UP_TO.entries}
+      // A dependency that no longer exists keeps the Task from starting: shown at once.
+      holdsBlocker={dependsOn.some((id) => !byId.has(id))}
       actions={
         editable && dependsOn.length > 0 ? (
           <SectionAddButton label={t('taskAuthoring.dependencies.add')} onPress={openPicker} />
+        ) : started && !editable ? (
+          <FixedDependenciesButton />
         ) : undefined
+      }
+      dialogs={
+        <>
+          <AddDependencyDialog
+            taskTitle={taskTitle}
+            open={adding}
+            onOpenChange={setAdding}
+            candidates={namedCandidates(candidates, tasks)}
+            pending={edit.isPending}
+            error={
+              edit.isError ? (
+                <SectionEditError taskId={taskId} error={edit.error} onLoadLatest={onLoadLatest} />
+              ) : undefined
+            }
+            onAdd={(ids) => save([...dependsOn, ...ids], () => setAdding(false))}
+          />
+        </>
       }
     >
       <div className="grid gap-3">
@@ -109,7 +119,6 @@ export function TaskDependenciesSection({
             <SectionCallToAction label={t('taskAuthoring.dependencies.add')} onPress={openPicker} />
           </>
         ) : null}
-        {started ? <InlineNote>{t('taskAuthoring.dependencies.fixed')}</InlineNote> : null}
         {dependsOn.length > 0 ? (
           <InformationList>
             {dependsOn.map((id) => {
@@ -121,15 +130,12 @@ export function TaskDependenciesSection({
                   titleAs="h3"
                   primary={other?.title ?? id}
                   onPrimaryClick={other ? () => onOpenTask(id) : undefined}
-                  factsLayout="inline"
-                  compactFacts={
-                    other?.typeTitle
-                      ? [{ text: id, mono: true }, other.typeTitle]
-                      : [{ text: id, mono: true }]
-                  }
+                  // Lighter (owner, 2026-12-11): the Task by its title and its state; its key and
+                  // type are its own screen's.
                   supporting={
                     other
-                      ? dependencyStatus(other)
+                      ? // The dependency's state is its status, presented as on every surface.
+                        taskStatusSupporting(other.statusId, other.statusLabel)
                       : {
                           text: t('taskAuthoring.dependencies.missingTask', { id }),
                           tone: 'attention',
@@ -163,19 +169,43 @@ export function TaskDependenciesSection({
           </InformationList>
         ) : null}
       </div>
-      <AddDependencyDialog
-        taskId={taskId}
-        open={adding}
-        onOpenChange={setAdding}
-        candidates={namedCandidates(candidates, tasks)}
-        pending={edit.isPending}
-        error={
-          edit.isError ? (
-            <SectionEditError taskId={taskId} error={edit.error} onLoadLatest={onLoadLatest} />
-          ) : undefined
-        }
-        onAdd={(ids) => save([...dependsOn, ...ids], () => setAdding(false))}
-      />
     </SupportSection>
+  );
+}
+
+/**
+ * Add dependency on a started Task whose edit the Engine refuses: the section's `+` in place,
+ * unavailable, and pressing it says why (owner, 2026-12-11: the reason where you try to edit, not a
+ * standing line). A started Task the Engine still lets edit gets the ordinary `+`.
+ */
+function FixedDependenciesButton() {
+  const { t } = useTranslation();
+  const reasonId = useId();
+
+  const reason = t('taskAuthoring.dependencies.fixed');
+
+  return (
+    <Popover>
+      {/* The reason is the button's description (read without opening it) and the popover's text. */}
+      <span id={reasonId} hidden>
+        {reason}
+      </span>
+      <PopoverTrigger asChild>
+        <IconButton
+          icon="plus"
+          size="sm"
+          variant="ghost"
+          aria-disabled
+          aria-label={t('taskAuthoring.dependencies.add')}
+          aria-describedby={reasonId}
+          data-dependencies-fixed=""
+        />
+      </PopoverTrigger>
+      <PopoverContent align="end" collisionPadding={16} className="w-72 p-3">
+        <Typography as="p" variant="body-sm">
+          {reason}
+        </Typography>
+      </PopoverContent>
+    </Popover>
   );
 }

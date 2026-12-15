@@ -16,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { LocaleMenuItems } from '../i18n';
+import { ThemeMenuItems } from './ThemeMenuItems';
 
 export function AccountMenu({
   session,
@@ -54,9 +55,11 @@ export function AccountMenu({
         </button>
       </MenuTrigger>
       <MenuContent align="start" aria-label={t('account.menu')} className="w-60" side="top">
-        <MenuLabel>{userName}</MenuLabel>
+        <MenuLabel className="pb-1">{userName}</MenuLabel>
         <MenuSeparator />
         <LocaleMenuItems />
+        <MenuSeparator />
+        <ThemeMenuItems />
         {session.authenticated ? (
           <>
             <MenuSeparator />

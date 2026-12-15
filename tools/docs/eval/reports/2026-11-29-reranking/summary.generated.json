@@ -1,0 +1,11 @@
+{
+  "allPrimaryModes": "hybrid",
+  "retainedIdsAreOrderedSubsets": true,
+  "sets": [
+    {"set":"tuning","questions":238,"positives":60,"recallAt10Before":0.8777777777777779,"recallAt10After":0.8777777777777779,"previouslyRetrievedOwners":70,"lostOwners":0,"random":168,"randomVectorFalsePositivesBefore":15,"randomVectorFalsePositivesAfter":0,"negatives":10,"negativeVectorFalsePositivesBefore":0,"negativeVectorFalsePositivesAfter":0,"unanswerableWithAnyAfter":30},
+    {"set":"regression-prefix","questions":105,"positives":20,"recallAt10Before":0.8,"recallAt10After":0.8,"previouslyRetrievedOwners":18,"lostOwners":0,"random":80,"randomVectorFalsePositivesBefore":8,"randomVectorFalsePositivesAfter":0,"negatives":5,"negativeVectorFalsePositivesBefore":1,"negativeVectorFalsePositivesAfter":0,"unanswerableWithAnyAfter":12},
+    {"set":"regression-reranker","questions":226,"positives":20,"recallAt10Before":0.95,"recallAt10After":0.95,"previouslyRetrievedOwners":19,"lostOwners":0,"random":200,"randomVectorFalsePositivesBefore":20,"randomVectorFalsePositivesAfter":0,"negatives":6,"negativeVectorFalsePositivesBefore":0,"negativeVectorFalsePositivesAfter":0,"unanswerableWithAnyAfter":25},
+    {"set":"regression-4b","questions":226,"positives":20,"recallAt10Before":0.75,"recallAt10After":0.75,"previouslyRetrievedOwners":15,"lostOwners":0,"random":200,"randomVectorFalsePositivesBefore":14,"randomVectorFalsePositivesAfter":0,"negatives":6,"negativeVectorFalsePositivesBefore":0,"negativeVectorFalsePositivesAfter":0,"unanswerableWithAnyAfter":27},
+    {"set":"acceptance","questions":226,"positives":20,"recallAt10Before":0.7,"recallAt10After":0.7,"previouslyRetrievedOwners":14,"lostOwners":0,"random":200,"randomVectorFalsePositivesBefore":21,"randomVectorFalsePositivesAfter":0,"negatives":6,"negativeVectorFalsePositivesBefore":1,"negativeVectorFalsePositivesAfter":0,"unanswerableWithAnyAfter":26}
+  ]
+}

@@ -20,6 +20,7 @@ const runtimeFeatures = [
   'auth',
   'docs',
   'documents',
+  'git',
   'session-associations',
   'sessions',
   'settings',

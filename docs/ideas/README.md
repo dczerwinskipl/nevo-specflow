@@ -80,9 +80,12 @@ rationale whose premise no longer holds is marked superseded or removed.
 - [SpecFlow Runtime / provider capability backlog](specflow-runtime/provider-migration-plan.md)
 - [SpecFlow Runtime / Session backend gaps](specflow-runtime/session-v10-backend-readiness.md)
 - [SpecFlow Runtime / server-side Work history filter](specflow-runtime/work-history-server-filter.md)
+- [SpecFlow Runtime / agent access policy](specflow-runtime/agent-access-policy.md) (deferred from PR #169)
 - [Developer workspace / code inspection and IDE integration](developer-workspace/README.md)
 - [SpecFlow UI / open screen and component ideas](specflow-ui/README.md)
 - [Semantic documentation search follow-ups](semantic-docs/README.md)
+- [Documentation maintainability and context budget](documentation-maintainability.md)
+- [Demo and project API convergence](demo-api-convergence.md)
 
 Decision records (proposals) with open follow-ups:
 [Session association registry](specflow-runtime/session-association/README.md),

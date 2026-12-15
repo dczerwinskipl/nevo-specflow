@@ -6,11 +6,13 @@ import type {
   ReconcileTurnResult,
 } from '@nevo/specflow-contracts/sessions';
 import { utf8Bytes, SessionLimits } from '@nevo/specflow-contracts/sessions';
+import { isHttpClientError } from '@nevo/http-client';
 import { isApiError, type ApiErrorKind } from '../../../api';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
 import { sessionErrorCode, type ManagedSessionsApi } from './api';
 import { applySessionEvent, conversationWindow, mergeEntries, prependHistory } from './model';
+import { newId } from '../../../shared/ids/newId';
 
 /** An interaction answer without its idempotency key, which the feed retains. */
 export type RespondAnswer = RespondInteraction extends infer T
@@ -24,7 +26,26 @@ export interface FeedState {
   historyBusy: boolean;
   historyError: boolean;
   commandBusy: boolean;
+  /**
+   * Another view's command on the Session's agent attempt is in flight (the workflow step notice's
+   * Resume agent, `holdAttempt`): the Composer sends nothing meanwhile, so the two never race to
+   * continue the same attempt.
+   */
+  attemptHeld: boolean;
+  /**
+   * Another view says the Session's agent attempt cannot be continued now (the workflow step
+   * notice shows why, `blockAttempt`): its short reason. A new message to the stopped attempt is
+   * not sent meanwhile; typing stays possible, and so does the retry of a kept request.
+   */
+  attemptBlocked?: string;
   commandError: boolean;
+  /**
+   * Why the last Send was not delivered, said in the Composer: `unconfirmed` while the exact
+   * request is kept (its answer was lost or timed out; the server may still run it, a retry with
+   * the same request id runs it at most once), `too-long` for a message over the limit, otherwise
+   * the Runtime's refusal code (a definite refusal: the request is released, the draft kept).
+   */
+  sendFailure?: string;
   /** The reader has scrolled away from the bottom (drives the "Jump to latest" pill). */
   away: boolean;
   /**
@@ -87,13 +108,49 @@ interface BrowserStorage {
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
+/** The `details.reason` of a refused call, when its body names one. */
+function refusalReason(error: unknown): string | undefined {
+  const source = isApiError(error) ? error.cause : error;
+  if (!isHttpClientError(source) || typeof source.data !== 'object' || source.data === null) {
+    return undefined;
+  }
+
+  const details = (source.data as { details?: { reason?: unknown } }).details;
+
+  return typeof details?.reason === 'string' ? details.reason : undefined;
+}
+
+/** Where a Session's unsent Composer message is kept in the browser's storage, per signed-in owner. */
+const sessionStorageKey = (owner: string, sessionId: string) =>
+  'nevo:session:' + owner + ':' + sessionId;
+
+/**
+ * Puts a prepared message into a new Session's Composer before it opens (a decision request's
+ * "Carry out in a session"): the owner reviews and sends it. Never replaces a draft already there.
+ */
+export function seedSessionDraft(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined,
+  owner: string,
+  sessionId: string,
+  message: string,
+): void {
+  const key = sessionStorageKey(owner, sessionId) + ':draft';
+  try {
+    if (storage && !storage.getItem(key)) {
+      storage.setItem(key, message);
+    }
+  } catch {
+    /* Browser storage may be unavailable: the Session opens with an empty Composer. */
+  }
+}
+
 export function createSessionFeed(
   api: ManagedSessionsApi,
   sessionId: string,
   owner: string,
   storage?: BrowserStorage,
 ) {
-  const key = 'nevo:session:' + owner + ':' + sessionId;
+  const key = sessionStorageKey(owner, sessionId);
   const read = (suffix: string) => {
     try {
       return storage?.getItem(key + suffix) ?? '';
@@ -115,6 +172,9 @@ export function createSessionFeed(
   };
 
   let pending: StartTurn | undefined;
+  // The newest entry ordinal known when the retained Send was first attempted in this view (absent
+  // after a reload): a newer request entry is that Send arriving.
+  let sentAfter: number | undefined;
   // `unreadable`: a record is there but malformed (explicit discard only); `unavailable`: the
   // storage itself cannot be read (blocks until it can).
   let retention: 'ready' | 'unreadable' | 'unavailable' = 'ready';
@@ -191,12 +251,17 @@ export function createSessionFeed(
   // One request id per unknown Turn, kept only across an unconfirmed attempt.
   let reconcileAttempt: { turnId: string; requestId: string } | undefined;
   let reconcileToken = 0;
+  // Commands of other views on the agent attempt in flight (`holdAttempt`).
+  let holds = 0;
+  // Reasons other views gave for blocking a new message to the attempt (`blockAttempt`).
+  const blocks = new Map<symbol, string>();
 
   let state: FeedState = {
     connection: 'loading',
     historyBusy: false,
     historyError: false,
     commandBusy: false,
+    attemptHeld: false,
     commandError: false,
     away: false,
     detached: false,
@@ -218,11 +283,60 @@ export function createSessionFeed(
 
   let controller: AbortController | undefined,
     generation = 0;
-  const notify = (next: FeedState) => {
+  const signalWork = (turnId: string) => {
+    for (const listener of workListeners) {
+      listener(turnId);
+    }
+  };
+
+  // A burst of streamed changes reaches the listeners at most twice (`notifyStreamed`).
+  let burst: ReturnType<typeof setTimeout> | undefined,
+    unpublished = false;
+  const update = (next: FeedState) => {
+    // A Send's failure reason belongs to the error it explains; a cleared error clears it too.
+    if (!next.commandError && next.sendFailure !== undefined) {
+      next = { ...next };
+      delete next.sendFailure;
+    }
+
     state = next;
+  };
+
+  const publish = () => {
+    unpublished = false;
     for (const listener of listeners) {
       listener();
     }
+  };
+
+  /** Commands, snapshot loads and connection changes: the listeners see the state at once. */
+  const notify = (next: FeedState) => {
+    update(next);
+    publish();
+  };
+
+  /**
+   * A streamed change: the state is current at once. The first change of a burst is published at
+   * once, the rest of it together when the task ends: every frame of one received chunk (a replay,
+   * or what a frozen background tab buffered) is applied before the next task, so the conversation
+   * renders twice instead of once per event. A timer, not an animation frame, which a hidden tab
+   * never runs.
+   */
+  const notifyStreamed = (next: FeedState) => {
+    update(next);
+    if (burst) {
+      unpublished = true;
+
+      return;
+    }
+
+    publish();
+    burst = setTimeout(() => {
+      burst = undefined;
+      if (unpublished) {
+        publish();
+      }
+    }, 0);
   };
 
   function apply(event: SessionChange) {
@@ -253,7 +367,7 @@ export function createSessionFeed(
         : 'projection' in event.changes
           ? event.changes.projection?.activeTurn?.turnId
           : undefined;
-    notify({
+    notifyStreamed({
       ...state,
       snapshot,
       connection: 'connected',
@@ -290,9 +404,7 @@ export function createSessionFeed(
             ? event.changes.projection.activeTurn?.turnId
             : undefined;
     if (changedTurn) {
-      for (const listener of workListeners) {
-        listener(changedTurn);
-      }
+      signalWork(changedTurn);
     }
 
     if (event.kind === 'telemetry') {
@@ -300,13 +412,41 @@ export function createSessionFeed(
     }
   }
 
+  /**
+   * The generation of the reads that bring the Session's agent attempts (a Session read on resync,
+   * or {@link refreshAttempt}): only the latest one started applies them, an earlier one answering
+   * later holds older attempts.
+   */
+  let attemptReads = 0;
+
+  /** `session` with the agent attempts of `source` (the open one and the step attempts). */
+  function withAttemptsOf(
+    session: SessionSnapshot['session'],
+    source: SessionSnapshot['session'],
+  ): SessionSnapshot['session'] {
+    const { agentAttempt: _agent, stepAttempts: _steps, ...rest } = session;
+
+    return {
+      ...rest,
+      ...(source.agentAttempt ? { agentAttempt: source.agentAttempt } : {}),
+      ...(source.stepAttempts ? { stepAttempts: source.stepAttempts } : {}),
+    };
+  }
+
   async function run(signal: AbortSignal, token: number) {
     try {
       while (!signal.aborted && token === generation) {
-        const fresh = await api.snapshot(sessionId, signal);
+        const attemptsRead = ++attemptReads;
+        const read = await api.snapshot(sessionId, signal);
         if (signal.aborted || token !== generation) {
           return;
         }
+
+        // A later attempts read started meanwhile: the attempts shown are at least as new.
+        const fresh =
+          attemptsRead === attemptReads || !state.snapshot
+            ? read
+            : { ...read, session: withAttemptsOf(read.session, state.snapshot.session) };
 
         // After `latest()` the window is replaced outright by the live end.
         const old = replaceOnNextSnapshot ? undefined : state.snapshot;
@@ -339,6 +479,14 @@ export function createSessionFeed(
           snapshot = old && !gap && !outgrown ? { ...fresh, entries, history: old.history } : fresh;
         }
 
+        // The events since the last view may have changed the Work of any Turn the new snapshot
+        // shows, or of the Turn that was latest and ended meanwhile: an open Work view reads its
+        // Turn again.
+        const changedTurns = new Set([
+          ...(state.latestTurnId ? [state.latestTurnId] : []),
+          ...(fresh.activeTurn ? [fresh.activeTurn.turnId] : []),
+          ...fresh.entries.flatMap((entry) => (entry.turnId ? [entry.turnId] : [])),
+        ]);
         latestOrdinal = -1;
         notify({
           ...state,
@@ -354,6 +502,10 @@ export function createSessionFeed(
           ),
         });
         signalTelemetry({ kind: 'resync' });
+        for (const turnId of changedTurns) {
+          signalWork(turnId);
+        }
+
         let restart = false;
         for await (const event of api.watch(sessionId, fresh.eventSeq, signal, () => {
           if (token === generation) {
@@ -407,25 +559,45 @@ export function createSessionFeed(
    * would not inherit by itself (the catalogue default), so what is shown is what is sent.
    */
   async function send(workModeDefault?: FeedState['workModeOverride']) {
-    if (state.commandBusy) {
+    if (state.commandBusy || state.attemptHeld) {
+      return;
+    }
+
+    // A message to the open agent attempt keeps the attempt's agent, model and work mode.
+    const attempt = state.snapshot?.session.agentAttempt?.open
+      ? state.snapshot.session.agentAttempt
+      : undefined;
+    // A new message would continue a stopped attempt another view says cannot be continued now.
+    if (
+      !state.pending &&
+      attempt &&
+      !state.snapshot?.activeTurn &&
+      state.attemptBlocked !== undefined
+    ) {
       return;
     }
 
     const request =
       state.pending ??
-      ({
-        requestId: crypto.randomUUID(),
-        message: state.draft,
-        ...(state.modelOverride ? { modelId: state.modelOverride } : {}),
-        ...(state.effortOverride ? { effort: state.effortOverride } : {}),
-        ...(state.workModeOverride ?? workModeDefault),
-      } satisfies StartTurn);
+      (attempt
+        ? ({
+            requestId: newId(),
+            message: state.draft,
+            agentAttempt: { attemptId: attempt.attemptId },
+          } satisfies StartTurn)
+        : ({
+            requestId: newId(),
+            message: state.draft,
+            ...(state.modelOverride ? { modelId: state.modelOverride } : {}),
+            ...(state.effortOverride ? { effort: state.effortOverride } : {}),
+            ...(state.workModeOverride ?? workModeDefault),
+          } satisfies StartTurn));
     if (!request.message.trim()) {
       return;
     }
 
     if (utf8Bytes(request.message) > SessionLimits.messageBytes) {
-      notify({ ...state, commandError: true });
+      notify({ ...state, commandError: true, sendFailure: 'too-long' });
 
       return;
     }
@@ -446,14 +618,16 @@ export function createSessionFeed(
         throw new Error('Pending command retention could not be confirmed.');
       }
     } catch {
-      notify({ ...state, pending: request, commandError: true });
+      notify({ ...state, pending: request, commandError: true, sendFailure: 'unconfirmed' });
 
       return;
     }
 
+    sentAfter ??= state.pending ? undefined : latestOrdinal;
     notify({ ...state, pending: request, commandBusy: true, commandError: false });
     try {
-      await api.start(sessionId, request);
+      const started = await api.start(sessionId, request);
+      sentAfter = undefined;
       // Keep the exact command retryable until its durable record is gone.
       // Acknowledgement alone must not let a newer command replace this record.
       if (storage.getItem(key + ':pending') === JSON.stringify(request)) {
@@ -469,14 +643,23 @@ export function createSessionFeed(
         save(':draft', '');
       }
 
-      const next = { ...state, draft, commandBusy: false };
+      const next: FeedState = { ...state, draft, commandBusy: false };
       delete next.pending;
       notify(next);
+      if (started.delivery === 'queued' || started.delivery === 'delivered') {
+        // No Session change says so: the attempt's messages are read again, so the message shows
+        // Queued until the agent's conversation shows it Delivered.
+        void refreshAttempt();
+      }
     } catch (error) {
       // A definite refusal (the server saw the command and said no) could never succeed when
       // replayed, so the Composer is released: the draft and overrides stay editable, the error
       // stays visible. Any answer that leaves the outcome open keeps the exact command.
-      const archived = sessionErrorCode(error) === 'SESSION_ARCHIVED';
+      const code = sessionErrorCode(error);
+      const archived = code === 'SESSION_ARCHIVED';
+      // A start the Runtime refused for recovery committed nothing (its admission is one
+      // transaction; a replay of an applied request answers with its Turn): a definite refusal.
+      const definite = code === 'SESSION_RECOVERY_REQUIRED' || !writeOutcomeUnknown(error);
       const next: FeedState = {
         ...state,
         commandBusy: false,
@@ -484,12 +667,135 @@ export function createSessionFeed(
         commandError: !archived,
         archivedRefusal: archived || state.archivedRefusal,
       };
-      if (!writeOutcomeUnknown(error) && releaseRetained(JSON.stringify(request))) {
+      const released = definite && releaseRetained(JSON.stringify(request));
+      if (released) {
         delete next.pending;
+        sentAfter = undefined;
+      }
+
+      if (!archived) {
+        const reason = refusalReason(error);
+        next.sendFailure = released
+          ? reason === 'mode-model-unsupported' ||
+            reason === 'checkout-write-locked-no-readonly' ||
+            reason === 'agent-attempt-closed' ||
+            reason === 'agent-attempt-refused' ||
+            reason === 'agent-outcome-unknown'
+            ? reason
+            : (code ?? 'refused')
+          : 'unconfirmed';
       }
 
       notify(next);
     }
+  }
+
+  /**
+   * Reads the Session's agent attempts again, nothing else: the open one (its waiting messages) and
+   * the step attempts with the Turns that finished them.
+   */
+  async function refreshAttempt() {
+    // Only the latest read applies ({@link attemptReads}).
+    const read = ++attemptReads;
+    try {
+      const fresh = await api.snapshot(sessionId);
+      if (read !== attemptReads || !state.snapshot) {
+        return;
+      }
+
+      const session = withAttemptsOf(state.snapshot.session, fresh.session);
+      const nextSnapshot: SessionSnapshot = { ...state.snapshot, session };
+      if (fresh.checkoutWriteLock) {
+        nextSnapshot.checkoutWriteLock = fresh.checkoutWriteLock;
+      } else {
+        delete nextSnapshot.checkoutWriteLock;
+      }
+
+      notify({ ...state, snapshot: nextSnapshot });
+    } catch {
+      // The next Session read says it.
+    }
+  }
+
+  let lockReads = 0;
+  /** Re-reads only the advisory checkout write-lock state while the Session stays open. */
+  async function refreshCheckoutLock() {
+    if (!state.snapshot || state.snapshot.session.archivedAt || state.snapshot.activeTurn) {
+      return;
+    }
+
+    const read = ++lockReads;
+    try {
+      const fresh = await api.snapshot(sessionId);
+      if (read !== lockReads || !state.snapshot) {
+        return;
+      }
+
+      const prev = state.snapshot.checkoutWriteLock;
+      const next = fresh.checkoutWriteLock;
+      if (prev?.active === next?.active && prev?.readOnlyFallback === next?.readOnlyFallback) {
+        return;
+      }
+
+      const nextSnapshot: SessionSnapshot = { ...state.snapshot };
+      if (next) {
+        nextSnapshot.checkoutWriteLock = next;
+      } else {
+        delete nextSnapshot.checkoutWriteLock;
+      }
+
+      notify({ ...state, snapshot: nextSnapshot });
+    } catch {
+      // Advisory only; keep last known state until the next read.
+    }
+  }
+
+  /**
+   * The way out of a Send whose answer was lost (`unconfirmed`): re-reads the Session. When the
+   * message arrived (a Turn runs, or a newer request entry is there) the same request is sent again,
+   * which only confirms it (it never runs twice); when it did not, the request is dropped and the
+   * draft is editable again. A read that fails keeps the request.
+   */
+  async function checkUnconfirmed() {
+    const request = state.pending;
+    if (!request || state.commandBusy || state.sendFailure !== 'unconfirmed') {
+      return;
+    }
+
+    notify({ ...state, commandBusy: true });
+    let fresh: SessionSnapshot;
+    try {
+      fresh = await api.snapshot(sessionId);
+    } catch {
+      notify({ ...state, commandBusy: false, commandError: true, sendFailure: 'unconfirmed' });
+
+      return;
+    }
+
+    const requests = fresh.entries.filter((entry) => entry.kind === 'request');
+    const newest = requests.at(-1);
+    const arrived =
+      !!fresh.activeTurn ||
+      (sentAfter !== undefined
+        ? requests.some((entry) => entry.ordinal > sentAfter!)
+        : !!newest && request.message.startsWith(newest.text.text));
+    notify({ ...state, commandBusy: false });
+    if (arrived) {
+      await send();
+
+      return;
+    }
+
+    if (!releaseRetained(JSON.stringify(request))) {
+      notify({ ...state, commandError: true, sendFailure: 'unconfirmed' });
+
+      return;
+    }
+
+    sentAfter = undefined;
+    const next: FeedState = { ...state, commandError: false, draft: request.message };
+    delete next.pending;
+    notify(next);
   }
 
   function connect() {
@@ -558,6 +864,57 @@ export function createSessionFeed(
       return () => workListeners.delete(listener);
     },
     connect,
+    /**
+     * Reads the Session's agent attempts again (`stepAttempts`, `agentAttempt`): a view that needs
+     * the Turn that finished an attempt the last read did not know as ended yet.
+     */
+    refreshAttempts: () => void refreshAttempt(),
+    refreshCheckoutLock: () => void refreshCheckoutLock(),
+    /**
+     * Another view sends a command on the Session's agent attempt: the Composer sends nothing until
+     * every hold is released (each release acts once).
+     */
+    holdAttempt() {
+      holds += 1;
+      notify({ ...state, attemptHeld: true });
+      let released = false;
+
+      return () => {
+        if (released) {
+          return;
+        }
+
+        released = true;
+        holds -= 1;
+        notify({ ...state, attemptHeld: holds > 0 });
+      };
+    },
+    /**
+     * Another view says the stopped agent attempt cannot be continued now, with a short reason the
+     * Composer shows: no new message continues it until every block is released (each release acts
+     * once). A kept request is still retried: it was sent before.
+     */
+    blockAttempt: (reason: string) => {
+      const token = Symbol('block');
+      blocks.set(token, reason);
+      notify({ ...state, attemptBlocked: reason });
+
+      return () => {
+        if (!blocks.delete(token)) {
+          return;
+        }
+
+        const next: FeedState = { ...state };
+        const latest = [...blocks.values()].at(-1);
+        if (latest === undefined) {
+          delete next.attemptBlocked;
+        } else {
+          next.attemptBlocked = latest;
+        }
+
+        notify(next);
+      };
+    },
     disconnect() {
       generation++;
       controller?.abort();
@@ -614,6 +971,7 @@ export function createSessionFeed(
       }
     },
     send,
+    checkUnconfirmed,
     recheckProvider,
     async older() {
       const before = state.snapshot?.history.before;
@@ -666,7 +1024,7 @@ export function createSessionFeed(
 
       notify({ ...state, commandBusy: true, commandError: false });
       try {
-        await api.cancel(sessionId, turnId, crypto.randomUUID());
+        await api.cancel(sessionId, turnId, newId());
         notify({ ...state, commandBusy: false });
       } catch {
         notify({ ...state, commandBusy: false, commandError: true });
@@ -722,7 +1080,7 @@ export function createSessionFeed(
 
       const turnId = turn.turnId;
       if (reconcileAttempt?.turnId !== turnId) {
-        reconcileAttempt = { turnId, requestId: crypto.randomUUID() };
+        reconcileAttempt = { turnId, requestId: newId() };
       }
 
       const attempt = reconcileAttempt;

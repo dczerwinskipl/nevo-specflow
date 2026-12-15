@@ -1,13 +1,35 @@
 import { findStep } from '@nevo/workflow';
 
-import type { AttentionAction, AttentionItem, AttentionItemReason } from '../attention/model';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+
+import type {
+  AttentionAction,
+  AttentionItem,
+  AttentionItemReason,
+  HeldTaskBlocks,
+} from '../attention/model';
 import type { ContinuationDecision } from '../continuation/resolve';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition } from '../definitions/model';
-import type { BlockingTask } from '../tasks/tasks';
-import type { WorkflowRun, WorkflowSubject } from '../state/model';
+import {
+  isTaskClosed,
+  isTaskEscalated,
+  taskReadiness,
+  tasksOpenAtCompletion,
+  type BlockingTask,
+  type OpenTask,
+} from '../tasks/tasks';
+import type { ExecutionTask, WorkflowRun, WorkflowSubject } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
-import { continuationOf, waitDecision } from './advance';
+import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
+import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
+import {
+  continuationOf,
+  waitCompletionTransition,
+  waitDecision,
+  waitRecoveryBlockers,
+} from './advance';
+import { decisionExecutorOf, decisionReturnsOf } from './decision-facts';
 import { executionTasks, pinnedDefinitionIfUnchanged } from './loaded-execution';
 import type { StartBlocker } from './start-blockers';
 
@@ -20,10 +42,22 @@ import type { StartBlocker } from './start-blockers';
  *   the Session that finished it, or an owner return), when the owner has to act;
  * - a Specification active on its wait step: `task-escalated` or `tasks-stuck` (with the Tasks to
  *   resolve);
+ * - a Task on hold that the user has to resume or cancel ({@link heldTaskAttention}): escalated,
+ *   waited on directly by an open Task, or refusing the finish of the Specification's active step to
+ *   `completed`, unless the Specification's item already names it;
+ * - a subject whose agent result waits for the owner (`awaiting-confirmation`): Confirm or Reject,
+ *   with the attempt (`confirmationAttempt`); a suspension held for the owner (`held`, #328) is one
+ *   too, its attempt still active;
  * - a run that has not ended whose pinned workflow is missing or changed: `definition-changed`
  *   (its next operation fails with `WORKFLOW_DEFINITION_CHANGED`);
  * - nothing for a subject that is being worked on, has not started or has ended, and for a Task
- *   that is not `ready`.
+ *   that is neither `ready` nor such a hold;
+ * - with `decisions` (the Specification's decision requests, `decisionEntriesOf`) and a run that
+ *   has not ended, one decision item beside the Specification's workflow item (#328 S2):
+ *   `decision-required` while a request waits for the owner, else `decision-unexecuted` while a
+ *   decision is not carried out and no agent step comes to carry it out (`decisionExecutorOf` is
+ *   `none`); a wait that would settle to `completed` is then held, so `wait-ready-to-settle` gives
+ *   way to it.
  *
  * The start blockers of a Task that has not started need the action projection (context and gates
  * are read from the documents): {@link startBlockerAttention} adds them where the projection is
@@ -34,6 +68,15 @@ import type { StartBlocker } from './start-blockers';
 export function deriveAttention(
   catalogue: ExecutionCatalogue,
   snapshot: ExecutionSnapshot,
+  decisions?: readonly AgentNoteEntry[],
+  /**
+   * The suspensions held for the owner in the checkout (`held-suspension` waits, #328): each one of
+   * this Specification is an `awaiting-confirmation` item of its subject. Absent: none read.
+   */
+  suspensions: readonly Pick<
+    SpecificationAttemptCommitWait,
+    'subject' | 'step' | 'attempt' | 'stepTitle'
+  >[] = [],
 ): AttentionItem[] {
   const specification = snapshot.specification?.value;
   const { tasks, broken } = executionTasks(catalogue, snapshot);
@@ -57,24 +100,98 @@ export function deriveAttention(
   };
 
   // Tasks run without a Specification run, so only a started Specification adds its own item.
+  let finish: HeldTaskInput['finish'];
+  let decidingStep: string | undefined;
+  let decisionItem: AttentionItem | undefined;
   if (specification) {
     const subject: WorkflowSubject = { kind: 'specification', specId: specification.specId };
     const run = specification.run;
     const definition = pinnedDefinitionIfUnchanged(catalogue, run);
     const position = run.position;
+    const open =
+      decisions !== undefined && position.state !== 'terminal' ? openDecisionsOf(decisions) : [];
+    decisionItem = decisionAttention(subject, open, definition, run);
+    const step =
+      definition && position.state === 'active' ? findStep(definition, position.step) : undefined;
+    // A work step the Specification is at (ready or active) lists every Task in its context
+    // (`existingTasks`) and decides them with `taskDecisions`: it handles an escalation.
+    if (
+      definition &&
+      (position.state === 'ready' || position.state === 'active') &&
+      findStep(definition, position.step)?.kind === 'work'
+    ) {
+      decidingStep = position.step;
+    }
+
     if (!definition) {
       changed(subject, run);
     } else if (position.state === 'ready') {
       add(subject, continuationOf(run, definition, catalogue), definition);
-    } else if (
-      position.state === 'active' &&
-      findStep(definition, position.step)?.kind === 'wait'
-    ) {
-      add(subject, waitDecision(position.step, tasks, broken), definition);
+    } else if (position.state === 'awaiting-confirmation') {
+      items.push(awaitingConfirmationItem(subject, position, definition));
+    } else if (step?.kind === 'wait' && position.state === 'active') {
+      if (waitRecoveryBlockers(tasks, broken).length === 0) {
+        const transition = waitCompletionTransition(definition, position.step);
+        // A wait that would settle to `completed` stays while decision requests are open: the
+        // decision item says what to do instead.
+        const held =
+          open.length > 0 &&
+          transition?.target.kind === 'terminal' &&
+          transition.target.outcome === 'completed';
+        if (!held) {
+          items.push(
+            item(subject, transition ? 'wait-ready-to-settle' : 'wait-transition-missing', {
+              step: position.step,
+              ...(transition
+                ? { waitAttempt: { step: position.step, attempt: position.attempt } }
+                : {}),
+            }),
+          );
+        }
+      } else {
+        add(subject, waitDecision(position.step, tasks, broken), definition);
+      }
+    } else if (step?.kind === 'work') {
+      // The rule the finish and the projection ask (`tasks-open`), on the current Tasks.
+      const completes = step.transitions.find(
+        (transition) =>
+          transition.target.kind === 'terminal' && transition.target.outcome === 'completed',
+      );
+      const openTasks = completes
+        ? tasksOpenAtCompletion(subject, completes.target, tasks, broken)
+        : [];
+      finish =
+        openTasks.length > 0
+          ? { step: step.id, stepTitle: step.title, open: openTasks }
+          : undefined;
     }
   }
 
+  if (decisionItem !== undefined) {
+    items.push(decisionItem);
+  }
+
+  const named = new Set(
+    items.flatMap((entry) => (entry.subject.kind === 'specification' ? (entry.taskIds ?? []) : [])),
+  );
+  const held = new Map(
+    heldTaskAttention({
+      specId: snapshot.specId,
+      tasks,
+      named,
+      ...(decidingStep !== undefined ? { decidingStep } : {}),
+      ...(finish ? { finish } : {}),
+    }).map((entry) => [entry.subject.taskId, entry] as const),
+  );
+
   for (const task of tasks) {
+    // A held Task is never `ready`, so it has no other item.
+    const hold = held.get(task.taskId);
+    if (hold) {
+      items.push(hold);
+      continue;
+    }
+
     // A Task that has not started has no run: its start blockers come from the projection.
     const run = task.run;
     if (!run || task.status !== 'ready') {
@@ -87,10 +204,204 @@ export function deriveAttention(
       changed(subject, run);
     } else if (run.position.state === 'ready') {
       add(subject, continuationOf(run, definition, catalogue), definition);
+    } else if (run.position.state === 'awaiting-confirmation') {
+      items.push(awaitingConfirmationItem(subject, run.position, definition));
     }
   }
 
+  for (const wait of suspensions) {
+    if (wait.subject.specId !== snapshot.specId) {
+      continue;
+    }
+
+    const { taskId } = wait.subject;
+    const subject: WorkflowSubject =
+      taskId !== undefined
+        ? { kind: 'task', specId: snapshot.specId, taskId }
+        : { kind: 'specification', specId: snapshot.specId };
+    items.push(
+      item(subject, 'awaiting-confirmation', {
+        step: wait.step,
+        stepTitle: wait.stepTitle,
+        confirmationAttempt: { step: wait.step, attempt: wait.attempt },
+        message: `The agent proposes to suspend ${wait.stepTitle} with unfinished work and waits for you: confirm it (the work is committed as work in progress and the step is suspended), or reject it with what to do instead.`,
+      }),
+    );
+  }
+
   return items;
+}
+
+/**
+ * The Specification's one decision item (#328 S2): `decision-required` with the requests that wait
+ * for the owner (open the first; return the Specification when it can), else `decision-unexecuted`
+ * with the decided ones when no agent step will carry them out (carry out in a Session). None when
+ * every decided request has an executor, or the pinned workflow changed (no facts to judge by).
+ */
+function decisionAttention(
+  subject: WorkflowSubject,
+  open: readonly OpenDecision[],
+  definition: WorkflowDefinition | undefined,
+  run: WorkflowRun,
+): AttentionItem | undefined {
+  const awaiting = open.filter((decision) => decision.phase === 'awaiting-owner');
+  const notesOf = (list: readonly OpenDecision[]) =>
+    list.map(({ noteId, title }) => ({ noteId, title }));
+  if (awaiting.length > 0) {
+    const returns = definition !== undefined ? decisionReturnsOf(definition, run) : [];
+
+    return item(subject, 'decision-required', {
+      notes: notesOf(awaiting),
+      action: 'open-decision',
+      ...(returns.length > 0 ? { secondaryAction: 'return-to-step' as const } : {}),
+      message: `${count(awaiting.length, 'decision request waits', 'decision requests wait')} for you: ${titles(awaiting)}. Decide each, or return the specification to an earlier step.`,
+    });
+  }
+
+  const decided = open.filter((decision) => decision.phase === 'awaiting-execution');
+  if (
+    decided.length === 0 ||
+    definition === undefined ||
+    decisionExecutorOf(definition, run).kind !== 'none'
+  ) {
+    return undefined;
+  }
+
+  return item(subject, 'decision-unexecuted', {
+    notes: notesOf(decided),
+    message: `${count(decided.length, 'decision is', 'decisions are')} not carried out and no step of the workflow will: ${titles(decided)}. Carry ${decided.length === 1 ? 'it' : 'them'} out in a session of the specification.`,
+  });
+}
+
+const titles = (list: readonly OpenDecision[]) =>
+  `${list
+    .slice(0, 3)
+    .map((decision) => `"${decision.title}"`)
+    .join(', ')}${list.length > 3 ? ` (+${String(list.length - 3)})` : ''}`;
+
+/** An agent's result that waits for the owner's Confirm or Reject (D17), on its subject. */
+function awaitingConfirmationItem(
+  subject: WorkflowSubject,
+  position: Extract<WorkflowRun['position'], { state: 'awaiting-confirmation' }>,
+  definition: WorkflowDefinition,
+): AttentionItem {
+  const title = findStep(definition, position.step)?.title;
+
+  return item(subject, 'awaiting-confirmation', {
+    step: position.step,
+    ...(title !== undefined ? { stepTitle: title } : {}),
+    confirmationAttempt: { step: position.step, attempt: position.attempt },
+  });
+}
+
+export interface HeldTaskInput {
+  readonly specId: string;
+  /** The readable Tasks (`executionTasks`). */
+  readonly tasks: readonly ExecutionTask[];
+  /** The Tasks the Specification's own item names (`task-escalated`, `tasks-stuck`). */
+  readonly named: ReadonlySet<string>;
+  /**
+   * The Specification work step it is at (ready or active), which decides the escalated Tasks
+   * itself (its context lists them, its finish takes `taskDecisions`): no Task item for them.
+   */
+  readonly decidingStep?: string;
+  /**
+   * The Specification's active work step when its finish to `completed` is refused now
+   * (`tasksOpenAtCompletion`): the step, its title and the open Tasks that refuse it.
+   */
+  readonly finish?: {
+    readonly step: string;
+    readonly stepTitle: string;
+    readonly open: readonly OpenTask[];
+  };
+}
+
+/**
+ * The attention of the Tasks on hold that the user has to resume or cancel (owner decision
+ * 2026-11-16: Requires attention means the user must act; the On hold status alone is never
+ * enough). At most one item per held Task that no Specification item names (`named`), in Task
+ * order:
+ *
+ * - escalated (`statusChange.source: escalation`): `task-escalated` on the Task, unless the
+ *   Specification is at a work step (`decidingStep`), which decides it: the agent or the step's
+ *   owner acts there, and a second item would invite a race (resumed while the step decides);
+ * - otherwise `on-hold-blocking` with what it holds up now (`blocks`): the open Tasks that wait on it
+ *   directly (`taskReadiness` names it in `waitingFor`), and the Specification's active step whose
+ *   finish to `completed` it refuses (`finish`, which Close needs);
+ * - nothing for a hold that nothing waits on and that blocks no finish.
+ *
+ * Each offers `resume-task`, with `cancel-task` as the alternative. Pure.
+ */
+export function heldTaskAttention(input: HeldTaskInput): HeldTaskItem[] {
+  const items: HeldTaskItem[] = [];
+  for (const task of input.tasks) {
+    if (task.status !== 'on-hold' || isTaskClosed(task) || input.named.has(task.taskId)) {
+      continue;
+    }
+
+    const subject = { kind: 'task', specId: input.specId, taskId: task.taskId } as const;
+    const resume = { action: 'resume-task', secondaryAction: 'cancel-task' } as const;
+    if (isTaskEscalated(task)) {
+      if (input.decidingStep === undefined) {
+        items.push({
+          ...item(subject, 'task-escalated', {
+            ...resume,
+            message:
+              'It escalated to the specification and is on hold (its hold reason is the feedback): resume it, or cancel it.',
+          }),
+          subject,
+        });
+      }
+
+      continue;
+    }
+
+    const dependents = input.tasks
+      .filter((candidate) => !isTaskClosed(candidate) && waitsOn(candidate, task, input.tasks))
+      .map((candidate) => candidate.taskId)
+      .sort();
+    const finish = input.finish?.open.some(
+      (open) => open.taskId === task.taskId && open.cause === 'on-hold',
+    )
+      ? input.finish
+      : undefined;
+    const blocks: HeldTaskBlocks | undefined =
+      dependents.length > 0
+        ? { taskIds: dependents, ...(finish ? { finish: finish.step } : {}) }
+        : finish
+          ? { finish: finish.step }
+          : undefined;
+    if (!blocks) {
+      continue;
+    }
+
+    items.push({
+      ...item(subject, 'on-hold-blocking', {
+        ...(finish ? { step: finish.step, stepTitle: finish.stepTitle } : {}),
+        ...resume,
+        blocks,
+      }),
+      subject,
+    });
+  }
+
+  return items;
+}
+
+/** An item {@link heldTaskAttention} derives: always about the held Task. */
+export type HeldTaskItem = AttentionItem & {
+  readonly subject: Extract<WorkflowSubject, { kind: 'task' }>;
+};
+
+/** `task` waits on `dependency` directly: its readiness names it among the open dependencies. */
+function waitsOn(
+  task: ExecutionTask,
+  dependency: ExecutionTask,
+  tasks: readonly ExecutionTask[],
+): boolean {
+  const readiness = taskReadiness(task, tasks);
+
+  return readiness.kind === 'dependencies' && readiness.waitingFor.includes(dependency.taskId);
 }
 
 /**
@@ -129,9 +440,9 @@ export function startBlockerAttention(
         ? item(subject, 'dependency-unsatisfiable', {
             ...step,
             taskIds,
+            brokenTaskIds: restorable,
             action: 'restore-task',
             secondaryAction: 'edit-dependencies',
-            message: `It depends on broken tasks: ${restorable.join(', ')}. Restore their files from Git, or edit its dependencies.`,
           })
         : item(subject, 'dependency-unsatisfiable', { ...step, taskIds });
     }
@@ -172,14 +483,20 @@ const ACTIONS_OF: Readonly<
   'provider-not-chosen': ['configure-archetype'],
   'model-missing': ['configure-archetype'],
   'tasks-stuck': ['review-tasks'],
+  'wait-ready-to-settle': ['reevaluate-wait'],
+  'wait-transition-missing': ['confirm-definition'],
   'task-escalated': ['review-tasks'],
   'task-broken': ['restore-task'],
   'definition-changed': ['confirm-definition'],
+  'on-hold-blocking': ['resume-task', 'cancel-task'],
   'context-unresolved': ['edit-context'],
   'dependency-unsatisfiable': ['edit-dependencies', 'cancel-task'],
   'type-not-allowed': ['open-project-settings', 'cancel-task'],
   'definition-missing': ['open-project-settings', 'cancel-task'],
   'entry-gate-unsatisfied': ['satisfy-gate'],
+  'awaiting-confirmation': ['confirm-result', 'reject-result'],
+  'decision-required': ['open-decision'],
+  'decision-unexecuted': ['carry-out-decision'],
 };
 
 type ItemFields = Partial<Omit<AttentionItem, 'subject' | 'reason' | 'actor'>>;
@@ -212,15 +529,26 @@ function fromDecision(
   decision: Extract<ContinuationDecision, { kind: 'attention' }>,
   definition: WorkflowDefinition,
 ): AttentionItem {
-  const { kind: _kind, reason, ...fields } = decision;
+  const { kind: _kind, reason, unassigned: launch, ...fields } = decision;
   const title = findStep(definition, decision.step)?.title;
-  // Every Task is closed but the wait did not end: there is no Task to review, only a return.
-  const closed = reason === 'tasks-stuck' && (decision.blocking ?? []).length === 0;
+  // The archetype leaves the agent or its model empty: nothing continues on its own, but the owner
+  // can run the agent from the step and choose there (#317), so the reason does not send them to
+  // the definitions alone.
+  const step = quoted(title ?? decision.step);
+  const unassigned =
+    launch === undefined
+      ? {}
+      : {
+          message:
+            launch.provider === ''
+              ? `${step}cannot continue on its own: "${launch.archetype}" names no preferred agent. Run it with an agent and choose one there, or set a preferred provider for "${launch.archetype}".`
+              : `${step}cannot continue on its own: "${launch.archetype}" names no model of ${launch.provider}. Run it with an agent and choose the model there, or set one for "${launch.archetype}".`,
+        };
 
   return item(subject, reason, {
     ...fields,
     ...(title !== undefined ? { stepTitle: title } : {}),
-    ...(closed ? { action: 'return-to-step' as const } : {}),
+    ...unassigned,
   });
 }
 
@@ -236,6 +564,10 @@ function definitionChangedItem(subject: WorkflowSubject, run: WorkflowRun): Atte
 }
 
 const quoted = (title: string | undefined) => (title === undefined ? 'The step ' : `"${title}" `);
+
+/** At most five ids, then how many more: the item's `blocks.taskIds` holds them all. */
+const listed = (ids: readonly string[]) =>
+  ids.length > 5 ? `${ids.slice(0, 5).join(', ')} (+${String(ids.length - 5)})` : ids.join(', ');
 
 const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
@@ -263,20 +595,37 @@ function messageOf(reason: AttentionItemReason, fields: ItemFields): string {
       return `${step}cannot continue: choose a provider for ${archetype}.`;
     case 'model-missing':
       return `${step}cannot continue: choose a model of ${fields.provider ?? 'the provider'} for ${archetype}.`;
+    case 'wait-ready-to-settle':
+      return 'All tasks are closed. You can end the wait.';
+    case 'wait-transition-missing':
+      return 'The pinned workflow has no tasks-finished transition for this step; editing the definition will not update this run.';
     case 'tasks-stuck': {
       const blocking = fields.blocking ?? [];
 
-      return blocking.length === 0
-        ? 'The specification cannot continue: every task is closed but the wait did not end; return it to an earlier step.'
-        : `The specification cannot continue until ${count(blocking.length, 'task moves', 'tasks move')}: ${blocking.map((task) => `${task.taskId} ${CAUSE_TEXT[task.cause]}`).join(', ')}.`;
+      return `The specification cannot continue until ${count(blocking.length, 'task moves', 'tasks move')}: ${blocking.map((task) => `${task.taskId} ${CAUSE_TEXT[task.cause]}`).join(', ')}.`;
     }
 
     case 'task-escalated':
       return `Escalated to the specification: ${(fields.taskIds ?? []).join(', ')}. Decide each task, or return the specification to an earlier step.`;
     case 'task-broken':
       return 'The files of the task are inconsistent: restore them from Git.';
+    case 'on-hold-blocking': {
+      const blocks = [
+        ...(fields.blocks && 'taskIds' in fields.blocks
+          ? [`holds up ${listed(fields.blocks.taskIds)}`]
+          : []),
+        ...(fields.blocks?.finish !== undefined ? [`keeps ${step}from finishing`] : []),
+      ];
+
+      return `It is on hold and ${blocks.join(' and ')}: resume it, or cancel it.`;
+    }
+
+    case 'awaiting-confirmation':
+      return `The agent finished ${step}and its result waits for you: confirm it, or reject it with what should change.`;
     case 'dependency-unsatisfiable':
-      return `It depends on tasks that can no longer complete: ${(fields.taskIds ?? []).join(', ')}. Edit its dependencies or cancel it.`;
+      return fields.brokenTaskIds && fields.brokenTaskIds.length > 0
+        ? `It depends on broken tasks: ${fields.brokenTaskIds.join(', ')}. Restore their files from Git, or edit its dependencies.`
+        : `It depends on tasks that can no longer complete: ${(fields.taskIds ?? []).join(', ')}. Edit its dependencies or cancel it.`;
     default:
       // The other reasons always carry their own message.
       return `${step}needs your attention.`;

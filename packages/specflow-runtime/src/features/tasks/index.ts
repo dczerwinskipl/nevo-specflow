@@ -7,18 +7,23 @@ export type {
   ResourceFacts,
   DefinitionSource,
   ExecutionSource,
-  ResourceSource,
   HistorySource,
   ReferenceVisibility,
 } from './reads/facts';
-export { createDemoTaskSources, buildDemoTasks } from './demo/sources';
-export { buildDemoTaskContribution } from './demo/contribution';
-export { createEngineTaskSources, type TaskEngine } from './engine/sources';
+export { createDemoTaskEngine, type DemoTaskEngineOptions } from './demo/task-engine';
+export { seedDemoWorkflow, type DemoTaskSession } from './demo/seed';
+export {
+  createEngineTaskSources,
+  createProjectTaskEngine,
+  type TaskEngine,
+  type TaskSpecification,
+} from './engine/sources';
 export type { TaskCommands } from './commands/task-commands';
 
 export {
-  createEngineTaskProgress,
+  createEngineRowAttempts,
+  createEngineOverviewExecution,
   createEngineWorkspaceTasks,
-  type TaskProgressSource,
+  type OverviewExecutionSource,
   type WorkspaceTasksContribution,
 } from './workspace/engine-contribution';

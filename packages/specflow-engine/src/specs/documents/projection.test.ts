@@ -186,6 +186,38 @@ describe('projectDocumentTree', () => {
     expect(byId.behaviour!.satisfiesRequirement).toBe(false);
   });
 
+  it('reports the content state of registered documents by their recorded baselineRevision', () => {
+    const base = input();
+    const tree = projectDocumentTree(
+      input({
+        manifest: {
+          ...base.manifest,
+          documents: [
+            {
+              id: 'overview',
+              path: 'overview.md',
+              type: 'overview',
+              baselineRevision: 'r-overview.md',
+            },
+            { id: 'behaviour', path: 'behaviour.md', type: 'behaviour', baselineRevision: 'r-old' },
+            { id: 'notes', path: 'notes.md', type: 'notes' },
+          ],
+        },
+        files: [file('overview.md'), file('behaviour.md'), file('notes.md'), file('loose.md')],
+      }),
+    );
+    expect(Value.Check(DocumentTreeSchema, tree)).toBe(true);
+    expect(
+      Object.fromEntries(tree.documents.map((document) => [document.path, document.contentState])),
+    ).toEqual({
+      'overview.md': 'baseline',
+      'behaviour.md': 'authored',
+      'notes.md': 'authored',
+      // Unclassified: no registry entry, no content state.
+      'loose.md': undefined,
+    });
+  });
+
   it('marks everything archived in the archive location, and nothing editable', () => {
     const tree = projectDocumentTree(input({ location: 'archive' }));
     const archived = { available: false, reason: 'archived' };
@@ -473,6 +505,34 @@ describe('the open commits in the tree', () => {
     // The overview stays protected for the actions that protection refuses first.
     expect(overview.actions.delete).toEqual({ available: false, reason: 'protected' });
     expect(tree.capabilities.createFile).toEqual({ available: true });
+  });
+
+  it('offers accepting the initial content while the document and the registry are free, busy otherwise', () => {
+    const free = projectDocumentTree(input());
+    expect(free.documents.map((document) => document.actions.acceptInitial)).toEqual([
+      AVAILABLE,
+      AVAILABLE,
+    ]);
+    expect(
+      projectDocumentTree(input({ location: 'archive' })).documents[0]!.actions.acceptInitial,
+    ).toEqual({ available: false, reason: 'archived' });
+    // Another write holds the registry: accepting (a registry change) waits, saving does not.
+    const held = projectDocumentTree(
+      input({
+        commits: commits({
+          journal: buildJournal('files-writing'),
+          paths: [at('specification.yaml')],
+        }),
+      }),
+    );
+    const behaviour = held.documents.find((document) => document.id === 'behaviour')!;
+    expect(behaviour.actions.acceptInitial).toMatchObject({ available: false, reason: 'busy' });
+    expect(behaviour.actions.save).toEqual(AVAILABLE);
+    // An unclassified file has no registry entry to accept.
+    const loose = projectDocumentTree(input({ files: [file('overview.md'), file('notes.md')] }));
+    expect(
+      loose.documents.find((document) => document.path === 'notes.md')!.actions,
+    ).not.toHaveProperty('acceptInitial');
   });
 
   it('changes the revision with each state of a commit and with nothing about its age', () => {

@@ -38,6 +38,22 @@ function fixture(allowedTools?: readonly string[], freshContext = false) {
 }
 
 describe('Claude full-message protocol', () => {
+  it('ignores the post-turn summary Claude Code 2.1.312 sends before its result', async () => {
+    const f = fixture();
+    await f.accept({
+      type: 'system',
+      subtype: 'post_turn_summary',
+      summarizes_uuid: '00000000-0000-4000-8000-000000000002',
+      status_category: 'completed',
+      status_detail: 'replied as requested',
+      needs_action: '',
+      uuid: '00000000-0000-4000-8000-000000000003',
+      session_id: sessionId,
+    });
+    await f.result({ result: 'ok' });
+    expect(f.protocol.terminal).toBe(true);
+    expect(JSON.stringify(f.facts)).not.toContain('replied as requested');
+  });
   it('maps documented Claude account quota fractions without inferring consumption from status', async () => {
     const f = fixture();
     for (const rateLimitType of ['five_hour', 'seven_day']) {
@@ -135,6 +151,96 @@ describe('Claude full-message protocol', () => {
     ).toEqual([
       { currency: 'USD', amount: '0', basis: 'provider-reported', meaning: 'api-equivalent' },
       { currency: 'USD', amount: '0.25', basis: 'provider-reported', meaning: 'api-equivalent' },
+    ]);
+  });
+
+  it('maps a real Claude Code 2.x result usage per invocation, never the cumulative modelUsage', async () => {
+    // Captured from `claude -p --output-format json` and its `--resume` (2026-12-05).
+    const usage = (input: number, cacheWrite: number, cacheRead: number) => ({
+      input_tokens: input,
+      cache_creation_input_tokens: cacheWrite,
+      cache_read_input_tokens: cacheRead,
+      output_tokens: 4,
+      output_tokens_details: { thinking_tokens: 0 },
+      server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 },
+      service_tier: 'standard',
+      cache_creation: { ephemeral_1h_input_tokens: cacheWrite, ephemeral_5m_input_tokens: 0 },
+      inference_geo: 'global',
+      iterations: [
+        {
+          input_tokens: input,
+          output_tokens: 4,
+          cache_read_input_tokens: cacheRead,
+          cache_creation_input_tokens: cacheWrite,
+          cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: cacheWrite },
+          type: 'message',
+        },
+      ],
+      speed: 'standard',
+      fallback_credit: null,
+    });
+    const modelUsage = (inputTokens: number) => ({
+      'claude-opus-5-5': { inputTokens, outputTokens: 8, cacheReadInputTokens: 3088 },
+    });
+    const first = fixture(undefined, true);
+    await first.result({
+      usage: usage(2, 2199, 649),
+      modelUsage: modelUsage(2),
+      total_cost_usd: 0.0089049,
+    });
+    const resumed = fixture();
+    await resumed.result({
+      usage: usage(4, 424, 2439),
+      modelUsage: modelUsage(6),
+      total_cost_usd: 0.0108928,
+    });
+    expect([first, resumed].map((f) => f.facts.filter((fact) => fact.kind === 'usage'))).toEqual([
+      [
+        {
+          kind: 'usage',
+          sampleId: 'claude-result',
+          basis: 'turn-total',
+          counters: { inputTokens: 2, outputTokens: 4, cachedTokens: 649, cacheWriteTokens: 2199 },
+        },
+      ],
+      [
+        {
+          kind: 'usage',
+          sampleId: 'claude-result',
+          basis: 'turn-total',
+          counters: { inputTokens: 4, outputTokens: 4, cachedTokens: 2439, cacheWriteTokens: 424 },
+        },
+      ],
+    ]);
+    // The resumed cost stays cumulative and is differenced against the persisted baseline.
+    expect(resumed.facts).toContainEqual(
+      expect.objectContaining({ metric: 'cost', basis: 'session-cumulative' }),
+    );
+  });
+
+  it('sums a reopened Turn only over counters every one of its results reported', async () => {
+    const f = fixture();
+    await f.result({ usage: { input_tokens: 12, cache_read_input_tokens: 300, output_tokens: 7 } });
+    await f.protocol.reopen();
+    await f.result({
+      usage: { input_tokens: 8, cache_creation_input_tokens: 40, output_tokens: 3 },
+    });
+    await f.protocol.reopen();
+    await f.result({ usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 9 } });
+    await f.protocol.reopen();
+    await f.result({ result: 'no usage reported' });
+    const usage = f.facts.flatMap((fact) => (fact.kind === 'usage' ? [fact] : []));
+    expect(usage.map((fact) => [fact.sampleId, fact.basis, fact.counters])).toEqual([
+      ['claude-result', 'turn-total', { inputTokens: 12, outputTokens: 7, cachedTokens: 300 }],
+      // Each reopened round makes the Turn's usage unknown until its result reports.
+      ['claude-reopen:2', 'turn-total', {}],
+      // Missing is not zero: cache reads and writes are each unknown for the Turn.
+      ['claude-result:2', 'turn-total', { inputTokens: 20, outputTokens: 10 }],
+      ['claude-reopen:3', 'turn-total', {}],
+      ['claude-result:3', 'turn-total', { inputTokens: 21, outputTokens: 11 }],
+      ['claude-reopen:4', 'turn-total', {}],
+      // A result without usage leaves every counter of the Turn unknown.
+      ['claude-result:4', 'turn-total', {}],
     ]);
   });
 
@@ -277,8 +383,116 @@ describe('Claude full-message protocol', () => {
       },
     });
     await f.result({ result: 'Done' });
-    expect(f.facts).toContainEqual({ kind: 'action-update', key: 'tool:tool-1', state: 'failed' });
+    // The failure names its reason, and the action what it acts on.
+    expect(f.facts).toContainEqual({
+      kind: 'action-update',
+      key: 'tool:tool-1',
+      state: 'failed',
+      error: { code: 'TOOL_FAILED', message: expect.any(String) as string },
+    });
+    expect(f.facts).toContainEqual(
+      expect.objectContaining({ kind: 'action-open', title: 'Write', subject: '…/Temp/t1.md' }),
+    );
     expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+  // Captured from Claude Code 2.1.312 in auto mode (ids redacted): parallel Writes, a permission
+  // check of the first one taking over 4 s, and the running task summary.
+  it('accepts the task summary and a slow permission check of an open call of parallel file writes', async () => {
+    const f = fixture(['Write']);
+    const progress = (uuid: string, extra: Record<string, unknown>) =>
+      f.accept({ type: 'system', uuid, session_id: sessionId, ...extra });
+    await progress('s1', { subtype: 'task_summary', detail: 'Reading backend.md' });
+    await f.assistant('w1', [
+      { type: 'tool_use', id: 'tool-1', name: 'Write', input: { file_path: 'a.md', content: 'x' } },
+    ]);
+    await progress('s2', {
+      subtype: 'permission_check_status',
+      tool_use_id: 'tool-1',
+      status: 'checking',
+    });
+    await f.assistant('w2', [
+      { type: 'tool_use', id: 'tool-2', name: 'Write', input: { file_path: 'b.md', content: 'y' } },
+    ]);
+    await progress('s3', {
+      subtype: 'permission_check_status',
+      tool_use_id: 'tool-1',
+      status: 'done',
+    });
+    await progress('s4', { subtype: 'task_summary', detail: 'Writing .scratch\\tasks.yaml' });
+    await f.accept({
+      type: 'user',
+      session_id: sessionId,
+      message: {
+        content: [
+          { type: 'tool_result', tool_use_id: 'tool-1', content: 'ok' },
+          { type: 'tool_result', tool_use_id: 'tool-2', content: 'ok' },
+        ],
+      },
+    });
+    await f.result({ result: 'Done' });
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+    expect(JSON.stringify(f.facts)).not.toContain('Reading backend.md');
+  });
+  it.each([
+    [{ subtype: 'permission_check_status', tool_use_id: 'tool-9', status: 'checking' }],
+    [{ subtype: 'permission_check_status', tool_use_id: 'tool-1', status: 'allowed' }],
+    [{ subtype: 'permission_check_status', tool_use_id: 'tool-1', status: 'done', agent_id: 'a1' }],
+    [{ subtype: 'task_summary', detail: 42 }],
+  ])('rejects progress that is not of an open call of this Turn: %j', async (change) => {
+    const f = fixture(['Write']);
+    await f.assistant('w1', [
+      { type: 'tool_use', id: 'tool-1', name: 'Write', input: { file_path: 'a.md', content: 'x' } },
+    ]);
+    await expect(
+      f.accept({ type: 'system', uuid: 's1', session_id: sessionId, ...change }),
+    ).rejects.toMatchObject({ detail: expect.stringContaining(change.subtype) as string });
+  });
+  it('ignores an unknown frame type or system subtype with one warning per kind, and goes on', async () => {
+    const ignored: string[] = [];
+    const facts: DriverFact[] = [];
+    const protocol = createClaudeProtocol(
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
+      sessionId,
+      undefined,
+      false,
+      undefined,
+      (kind) => ignored.push(kind),
+    );
+    const accept = (frame: Record<string, unknown>) => protocol.accept(JSON.stringify(frame));
+    await accept({ type: 'system', subtype: 'future_system_event', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'future_system_event', session_id: sessionId });
+    await accept({ type: 'future_frame', session_id: 'another-session', payload: { a: 1 } });
+    // Known as harmless: no warning.
+    await accept({ type: 'command_lifecycle', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'vcs_state_changed', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId });
+    expect(ignored).toEqual(['system/future_system_event', 'future_frame']);
+    expect(
+      facts
+        .filter((fact) => fact.kind === 'text' && fact.notice === 'warning')
+        .map((fact) => (fact.kind === 'text' ? fact.text : '')),
+    ).toEqual([
+      'Claude sent output SpecFlow does not know (system/future_system_event). SpecFlow ignored it and the Turn went on.',
+      'Claude sent output SpecFlow does not know (future_frame). SpecFlow ignored it and the Turn went on.',
+    ]);
+    // Never interpreted: no correlation from the foreign session id, no terminal state.
+    expect(facts.some((fact) => fact.kind === 'correlation')).toBe(false);
+    expect(protocol.terminal).toBe(false);
+  });
+  it('still refuses a malformed frame it acts on, and invalid JSON', async () => {
+    await expect(
+      fixture().accept({ type: 'assistant', message: { id: 'missing_uuid', content: [] } }),
+    ).rejects.toThrow();
+    await expect(
+      fixture().accept({ type: 'system', subtype: 'task_started' }),
+    ).rejects.toMatchObject({ detail: expect.stringContaining('background work') as string });
+    await expect(
+      createClaudeProtocol(() => Promise.resolve(), sessionId).accept('{not json'),
+    ).rejects.toThrow();
   });
   it.each([{ tool_use_id: 'tool-2' }, { tool_name: 'Edit' }, { tool_use_id: undefined }])(
     'rejects a permission denial that is not of an open call: %j',
@@ -405,9 +619,65 @@ describe('Claude full-message protocol', () => {
       error: {
         code: 'PROVIDER_FAILED',
         message: 'Claude quota or rate limit prevented the operation.',
+        reason: 'provider-limit',
+        limit: { kind: 'unspecified' },
       },
     });
     expect(JSON.stringify(f.facts)).not.toContain('private diagnostic');
+  });
+  it('names the limit and its reset from the rejected rate_limit_event of the same Turn', async () => {
+    const f = fixture();
+    // Rejected without utilization: the account's limits are not written from it.
+    await f.accept({
+      type: 'rate_limit_event',
+      session_id: sessionId,
+      rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1798794000 },
+    });
+    expect(f.facts.some((fact) => fact.kind === 'measurement')).toBe(false);
+    await f.result({
+      is_error: true,
+      terminal_reason: 'api_error',
+      stop_reason: 'stop_sequence',
+      api_error_status: 429,
+    });
+    expect(f.facts.at(-1)).toMatchObject({
+      outcome: 'failed',
+      error: {
+        reason: 'provider-limit',
+        limit: { kind: 'usage', resetsAt: new Date(1798794000 * 1000).toISOString() },
+      },
+    });
+  });
+  it('reads the authentication_failed error kind as sign-in required, billing_error as a provider error', async () => {
+    for (const [kind, code] of [
+      ['authentication_failed', 'PROVIDER_AUTH_REQUIRED'],
+      ['billing_error', 'PROVIDER_FAILED'],
+    ] as const) {
+      const f = fixture();
+      await f.accept({
+        type: 'assistant',
+        uuid: 'error_' + kind,
+        session_id: sessionId,
+        error: kind,
+        message: { id: 'msg_' + kind, content: [{ type: 'text', text: 'private' }] },
+      });
+      await f.result({
+        is_error: true,
+        terminal_reason: 'api_error',
+        stop_reason: 'stop_sequence',
+      });
+      expect(f.facts.at(-1)).toMatchObject({ outcome: 'failed', error: { code } });
+      expect(f.facts.at(-1)).not.toHaveProperty('error.reason');
+    }
+  });
+  it('keeps an unclassified failure a provider error, never a limit', async () => {
+    const f = fixture();
+    await f.result({ is_error: true, terminal_reason: 'api_error', stop_reason: 'stop_sequence' });
+    expect(f.facts.at(-1)).toEqual({
+      kind: 'outcome',
+      outcome: 'failed',
+      error: { code: 'PROVIDER_FAILED', message: 'Claude reported an unsuccessful result.' },
+    });
   });
   it('separates commentary, reasoning and final without counting partial/message usage twice', async () => {
     const f = fixture();
@@ -480,6 +750,16 @@ describe('Claude full-message protocol', () => {
     await expect(
       f.accept({ type: 'system', subtype: 'status', session_id: 'other' }),
     ).rejects.toThrow('supported protocol');
+  });
+  it('reports a compaction of the conversation (compact_boundary) so the next brief is full', async () => {
+    const f = fixture();
+    await f.accept({
+      type: 'system',
+      subtype: 'compact_boundary',
+      compact_metadata: { trigger: 'auto', pre_tokens: 180000 },
+    });
+
+    expect(f.facts.filter((fact) => fact.kind === 'context-compacted')).toHaveLength(1);
   });
   it('never interprets prose, an unknown result subtype or successful OS exit as success', async () => {
     const f = fixture();

@@ -1,5 +1,3 @@
-import { writeFile } from 'node:fs/promises';
-
 import { it } from 'vitest';
 
 import {
@@ -9,6 +7,7 @@ import {
 } from '../../src/testing';
 import { writeJsonAtomically } from '../../src/project/fs/atomic-json';
 import { withCreateJournalLock, createJournalPath } from '../../src/specs/create/journal';
+import { writeProcessMarker } from '../support/process-worker';
 
 const enabled = process.env.NEVO_CREATE_CRASH_WORKER === '1';
 
@@ -30,7 +29,10 @@ it.skipIf(!enabled)(
           { incomplete: true },
           {
             beforePublish: async () => {
-              await writeFile(signal, JSON.stringify({ stage: 'staged', pid: process.pid }));
+              await writeProcessMarker(
+                signal,
+                JSON.stringify({ stage: 'staged', pid: process.pid }),
+              );
 
               return new Promise<void>(() => undefined);
             },
@@ -49,7 +51,7 @@ it.skipIf(!enabled)(
             return;
           }
 
-          await writeFile(signal, JSON.stringify({ stage, pid: process.pid }));
+          await writeProcessMarker(signal, JSON.stringify({ stage, pid: process.pid }));
           await new Promise<void>(() => undefined);
         },
       });
@@ -57,23 +59,30 @@ it.skipIf(!enabled)(
       throw new Error('Create crash barrier unexpectedly returned.');
     }
 
-    if (mode !== 'resume') {
+    if (mode !== 'resume' && mode !== 'retry') {
       throw new Error('Unexpected crash worker mode.');
     }
 
     const expectedError = process.env.NEVO_CREATE_CRASH_EXPECT_ERROR;
     try {
-      const result = await createSpecification(engine, input, {
-        // A fresh, explicitly started crash-recovery process is the operator's
-        // evidence that the killed writer is no longer active.
-        resumeInterruptedOperation: true,
-        confirmInterruptedGitSettled: process.env.NEVO_CREATE_CRASH_GIT_SETTLED === '1',
-      });
+      const result = await createSpecification(
+        engine,
+        input,
+        mode === 'resume'
+          ? {
+              // A fresh, explicitly started crash-recovery process is the operator's
+              // evidence that the killed writer is no longer active.
+              resumeInterruptedOperation: true,
+              confirmInterruptedGitSettled: process.env.NEVO_CREATE_CRASH_GIT_SETTLED === '1',
+            }
+          : // A plain retry (a restarted Runtime): no assertion, only the Engine's own evidence.
+            {},
+      );
       if (expectedError) {
         throw new Error('Unexpected successful recovery: ' + result.specId);
       }
 
-      await writeFile(signal, JSON.stringify(result));
+      await writeProcessMarker(signal, JSON.stringify(result));
     } catch (error) {
       if (
         expectedError &&
@@ -82,7 +91,7 @@ it.skipIf(!enabled)(
         'code' in error &&
         error.code === expectedError
       ) {
-        await writeFile(signal, 'expected:' + expectedError);
+        await writeProcessMarker(signal, 'expected:' + expectedError);
 
         return;
       }

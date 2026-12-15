@@ -43,7 +43,7 @@ export interface CreateDocsFeatureOptions {
   readonly projectId: DocsProjectId;
   /**
    * Resolves the registered workspaces whose documentation is read; absent (demo data): every docs
-   * route answers `503 DOCS_UNAVAILABLE`.
+   * route answers `503 DOCS_NOT_SERVED`.
    */
   readonly engine?: SpecFlowEngine;
 }
@@ -56,15 +56,16 @@ export interface CreateDocsFeatureOptions {
 export type ReleaseWorkspaceDocs = (workspaceId: string) => Promise<WorkspaceDocsRelease>;
 
 /**
- * The stable ids of the active documents a registered workspace's documentation serves now (its
- * tree), through the same availability check and corpus instance as the docs routes. Empty when the
- * workspace or its documentation is unavailable or not configured, or without an Engine.
+ * The active documents a registered workspace's documentation serves now (its tree): each stable id
+ * with its file, relative to the checkout with `/` separators, through the same availability check
+ * and corpus instance as the docs routes. Empty when the workspace or its documentation is
+ * unavailable or not configured, or without an Engine.
  */
-export type WorkspaceDocumentIds = (workspaceId: string) => Promise<ReadonlySet<string>>;
+export type WorkspaceDocumentFiles = (workspaceId: string) => Promise<ReadonlyMap<string, string>>;
 
 export interface DocsFeature extends RuntimeFeature {
   readonly releaseWorkspaceDocs: ReleaseWorkspaceDocs;
-  readonly activeDocumentIds: WorkspaceDocumentIds;
+  readonly activeDocumentFiles: WorkspaceDocumentFiles;
 }
 
 const NOTHING_HELD: WorkspaceDocsRelease = { end: () => undefined };
@@ -81,16 +82,21 @@ export function createDocsFeature(options: CreateDocsFeatureOptions): DocsFeatur
     authorizationResources: [DocsCapabilities],
     releaseWorkspaceDocs: (workspaceId) =>
       corpora === undefined ? Promise.resolve(NOTHING_HELD) : corpora.release(workspaceId),
-    activeDocumentIds: async (workspaceId) => {
+    activeDocumentFiles: async (workspaceId) => {
       const tree = await operations?.tree(workspaceId);
 
-      return new Set(
-        tree?.kind === 'ok' ? tree.value.documents.map((document) => document.documentId) : [],
+      return new Map(
+        tree?.kind === 'ok'
+          ? tree.value.documents.map((document) => [
+              document.documentId,
+              `${tree.docsRoot}/${document.path}`,
+            ])
+          : [],
       );
     },
     register(app) {
       const { engine, projectId } = options;
-      // Without an Engine there are no workspaces: every route answers `503 DOCS_UNAVAILABLE`.
+      // Without an Engine there are no workspaces: every route answers `503 DOCS_NOT_SERVED`.
       const workspaces =
         engine === undefined
           ? undefined
@@ -99,6 +105,9 @@ export function createDocsFeature(options: CreateDocsFeatureOptions): DocsFeatur
               // Read at seed time: registration does not touch the Engine.
               projectHome: () => engine.context.project.homeRoot,
               trustedEmbeddings,
+              ...(options.configuration?.reranking === undefined
+                ? {}
+                : { trustedReranking: options.configuration.reranking }),
               env,
               log: app.log,
               // One background index job at a time in the whole Runtime (E8).

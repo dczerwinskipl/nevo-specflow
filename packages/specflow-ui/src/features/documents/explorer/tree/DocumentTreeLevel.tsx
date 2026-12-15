@@ -1,4 +1,5 @@
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
+import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { treeHintClassName, treeNodeClassName, treeRowClassName } from '@nevo/ui';
@@ -8,6 +9,8 @@ import {
   documentRowGlyph,
   documentTrailingLabel,
 } from '../../catalogue/documentTypePolicy';
+import { documentStateLabel } from '../../workflow/documentState';
+import { useDocumentStateRow } from '../../workflow/useDocumentStateRow';
 import type { DocumentTreeIndex, TreeRows } from './documentTreePolicy';
 import type { InlineEntry } from '../inline-entry/inlineEntry';
 
@@ -19,6 +22,8 @@ export interface DocumentTreeLevelContext {
   index: DocumentTreeIndex<TreeRows>;
   /** Type titles for the trailing labels (ids while it is unavailable). */
   catalogue?: ArchetypeCatalogue;
+  /** How the Specification's workflow uses each document now, by document id. */
+  relations?: ReadonlyMap<string, DocumentRelation>;
   /** The open document. */
   active?: string;
   /** An operation is in flight or its outcome is unknown. */
@@ -58,6 +63,7 @@ export function DocumentTreeLevel({
   labelledBy?: string;
 }): ReactNode {
   const { t } = useTranslation();
+  const stateRow = useDocumentStateRow('inspect');
   const { index, entry } = context;
   const creatingIn = (path: string) =>
     Boolean(entry && !entry.rename && entry.parent.toLowerCase() === path.toLowerCase());
@@ -78,10 +84,18 @@ export function DocumentTreeLevel({
     const label = doc.dangling ? undefined : documentTrailingLabel(doc, context.catalogue);
     const type = label?.kind === 'type' ? label.text : undefined;
     const lead = !doc.dangling && doc.protected;
+    const state = doc.dangling
+      ? undefined
+      : stateRow(
+          documentStateLabel(doc.contentState, context.relations?.get(doc.id), {
+            stepOnScreen: false,
+          }),
+        );
 
     return (
       <TreeDocumentRow
         key={doc.id}
+        focusKey={'doc:' + doc.id}
         name={lastSegment(doc.path)}
         glyph={
           doc.dangling
@@ -89,16 +103,28 @@ export function DocumentTreeLevel({
             : documentRowGlyph(doc, declaredTypeIcon(context.catalogue, doc.type))
         }
         lead={lead}
+        glyphMark={state?.glyphMark}
         // A dangling entry (the registry lists a file that is not on disk) keeps its place.
         state={
-          doc.dangling ? { text: t('documents.tree.fileMissing'), attention: true } : undefined
+          doc.dangling ? { text: t('documents.tree.fileMissing'), attention: true } : state?.state
         }
         // The type is in the tooltip ("Type: UX", as the row menu says it) and read with the name.
         details={[
+          ...(!doc.dangling && doc.authoring?.state === 'draft'
+            ? [t('documents.authoring.draftDescription')]
+            : []),
           ...(type ? [t('documents.tree.typeOf', { type })] : []),
           ...(lead ? [t('documents.tree.mainNote')] : []),
+          ...(state?.details ?? []),
         ]}
-        spokenDetail={type}
+        spokenDetail={[
+          type,
+          !doc.dangling && doc.authoring?.state === 'draft'
+            ? t('documents.authoring.draftDescription')
+            : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         current={context.active !== undefined && context.active === doc.id}
         disabled={context.locked}
         buttonRef={context.register('doc:' + doc.id)}

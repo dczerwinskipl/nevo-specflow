@@ -24,12 +24,15 @@ describe('native tool operation classification', () => {
     });
     expect(antigravityToolOperations).toEqual({
       view_file: 'read',
+      read_file: 'read',
       list_dir: 'list',
       find_by_name: 'search',
       grep_search: 'search',
       write_to_file: 'write',
+      write_file: 'write',
       replace_file_content: 'edit',
       multi_replace_file_content: 'edit',
+      edit_file: 'edit',
       run_command: 'command',
     });
   });

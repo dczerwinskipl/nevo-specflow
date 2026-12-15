@@ -30,6 +30,18 @@ export {
 export { TASK_DEPENDENCIES_MAX, TASK_ID_PATTERN_SOURCE, TASKS_PER_SPECIFICATION_MAX };
 export const TASK_ID_PATTERN = new RegExp(TASK_ID_PATTERN_SOURCE, 'u');
 
+/**
+ * The agent note bounds (ADR 0031) are defined once with their published schema in
+ * `@nevo/specflow-contracts/notes` and re-exported here: title, body, refs per note, and notes per
+ * Specification.
+ */
+export {
+  AGENT_NOTE_BODY_MAX_LENGTH,
+  AGENT_NOTE_REFS_MAX,
+  AGENT_NOTE_TITLE_MAX_LENGTH,
+  AGENT_NOTES_PER_SPECIFICATION_MAX,
+} from '@nevo/specflow-contracts/documents';
+
 export const isValidTaskId = (id: string): boolean => TASK_ID_PATTERN.test(id);
 
 export const TASK_TITLE_MAX = TASK_TITLE_MAX_LENGTH;
@@ -63,3 +75,23 @@ export const RECORD_BYTES_MAX = 256 * 1024;
  * index, and per Task its run record, its manifest and its initial `task.md`.
  */
 export const JOURNAL_BYTES_MAX = 2 * (3 * TASKS_PER_SPECIFICATION_MAX + 2) * RECORD_BYTES_MAX;
+
+/**
+ * Budgets of the agent step context (`workflow/agent/context`). The context is references with
+ * digests; only the entries' `instructions` and the catalogue's texts are inline. A context over a
+ * budget is refused (`WORKFLOW_INPUT_INVALID`), never silently cut.
+ */
+export const AGENT_CONTEXT_DOCUMENTS_MAX = 500;
+export const AGENT_CONTEXT_DOCUMENT_TYPES_MAX = 100;
+/** The inline `instructions` entries of a Task's context, in total. */
+export const AGENT_CONTEXT_INSTRUCTIONS_BYTES_MAX = 32 * 1024;
+/** The instruction texts of the document types and archetype templates, in total. */
+export const AGENT_CONTEXT_CATALOGUE_BYTES_MAX = 256 * 1024;
+/** A referenced file is hashed only up to this size; a larger one refuses the context. */
+export const AGENT_CONTEXT_REFERENCE_BYTES_MAX = 8 * 1024 * 1024;
+/** The entries of one Task context. */
+export const AGENT_CONTEXT_ENTRIES_MAX = 100;
+/** Every file of one context hashed together (references, folders and globs included). */
+export const AGENT_CONTEXT_HASHED_BYTES_MAX = 32 * 1024 * 1024;
+/** The files one folder or glob reference may name. */
+export const AGENT_CONTEXT_FOLDER_FILES_MAX = 200;

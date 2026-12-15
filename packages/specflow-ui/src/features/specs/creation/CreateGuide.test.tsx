@@ -10,7 +10,7 @@ import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import type { OperationsApi } from '../../../shared/operations/operationsApi';
 import { createOperationEventsUrl, type ProjectCreationApi } from './api/api.project';
-import type { DemoCreationApi } from './api/api.demo';
+import { demoCreationKeys, type DemoCreationApi } from './api/api.demo';
 import { CreateSpecificationScreen } from './CreateSpecificationScreen';
 import {
   createOptionsWireFixture,
@@ -18,6 +18,7 @@ import {
   type OptionsVariant,
 } from './options/creationOptions.stories-support';
 import { catalogue } from './options/creationCatalogue.stories-support';
+import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { createSessionOperationStorage } from './operation/createOperationStorage';
 
 /**
@@ -34,7 +35,10 @@ const operations: OperationsApi = {
   },
 };
 
-function renderProject(variant: OptionsVariant = 'default', { catalogueFails = false } = {}) {
+function renderProject(
+  variant: OptionsVariant = 'default',
+  { catalogueFails = false, noDefinitions = false } = {},
+) {
   const create = vi.fn();
   const onProjectStarted = vi.fn();
   const services = createSpecFlowAppServices({
@@ -42,7 +46,9 @@ function renderProject(variant: OptionsVariant = 'default', { catalogueFails = f
     projectCreationApi: {
       operationEventsUrl: createOperationEventsUrl,
       archetypes: () =>
-        catalogueFails ? Promise.reject(new Error('unavailable')) : Promise.resolve(catalogue),
+        catalogueFails
+          ? Promise.reject(new Error('unavailable'))
+          : Promise.resolve(noDefinitions ? { ...catalogue, archetypes: [] } : catalogue),
       createOptions: () => Promise.resolve(createOptionsWireFixture(variant)),
       create,
     } as unknown as ProjectCreationApi,
@@ -50,35 +56,53 @@ function renderProject(variant: OptionsVariant = 'default', { catalogueFails = f
     operationsApi: operations,
   });
   mount(services, onProjectStarted);
+  chooseManually();
 
   return { create, onProjectStarted };
 }
 
+/** A plain entry opens the ways to start: the manual form is one tap away (`restoreDraftOf` opens a form). */
+function chooseManually() {
+  void screen
+    .findByRole('button', { name: /^Manually/ }, { timeout: 5000 })
+    .then((tile) => fireEvent.click(tile))
+    .catch(() => undefined);
+}
+
 function renderDemo() {
+  let servedCatalogue = catalogue;
   const defaults = createSpecFlowAppServices();
   const create = vi.fn<DemoCreationApi['create']>();
   const services = createSpecFlowAppServices({
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'demo' }) },
     demoCreationApi: {
       ...defaults.demoCreationApi,
-      catalogue: () => Promise.resolve(catalogue),
+      catalogue: () => Promise.resolve(servedCatalogue),
       createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
       create,
     },
     workspaceApi: workspaceApiFixture(),
     operationsApi: operations,
   });
-  mount(services, vi.fn());
+  const { client } = mount(services, vi.fn());
 
-  return { create };
+  return {
+    create,
+    refreshCatalogue: (next: typeof catalogue) => {
+      servedCatalogue = next;
+
+      return client.refetchQueries({ queryKey: demoCreationKeys.catalogue() });
+    },
+  };
 }
 
 function mount(
   services: ReturnType<typeof createSpecFlowAppServices>,
   onProjectStarted: () => void,
 ) {
+  const client = createSpecFlowQueryClient();
   render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <VisitStateProvider>
@@ -97,6 +121,8 @@ function mount(
       </TestServicesRouterContext>
     </QueryClientProvider>,
   );
+
+  return { client };
 }
 
 const createButton = (name = 'Create specification') => screen.getByRole('button', { name });
@@ -132,6 +158,81 @@ beforeEach(() => {
   }));
   Element.prototype.scrollIntoView = () => undefined;
 });
+
+it('keeps Demo provider drafts through method Back and revalidates a model removed while away', async () => {
+  const { create, refreshCatalogue } = renderDemo();
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  await formReady();
+  fireEvent.change(nameField(), { target: { value: 'Provider memory' } });
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'claude model B' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  expect(await screen.findByRole('button', { name: 'Model: claude model B' })).toBeDefined();
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
+  expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
+  const codex = catalogue.providers[0]!;
+  await refreshCatalogue({
+    ...catalogue,
+    providers: [
+      { ...codex, models: codex.models.filter((model) => model.id !== 'model-a') },
+      ...catalogue.providers.slice(1),
+    ],
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
+  const model = screen.getByRole('button', { name: /^Model:/ });
+  expect(model.textContent).not.toContain('codex model B');
+  const submit = createButton('Create and open session');
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
+  fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(model));
+  expect(create).not.toHaveBeenCalled();
+});
+
+it('carries Project provider history through method Back and the manual form without changing the displayed initial draft', async () => {
+  const defaults = createSpecFlowAppServices();
+  mount(
+    createSpecFlowAppServices({
+      runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
+      projectCreationApi: {
+        ...defaults.projectCreationApi,
+        archetypes: () => Promise.resolve(catalogue),
+        createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
+        agentAdmission: () => Promise.resolve({}),
+      },
+      managedSessionsApi: {
+        ...defaults.managedSessionsApi,
+        providers: () => Promise.resolve({ items: managedProviders }),
+        providerLimits: () => Promise.resolve({ items: [] }),
+      },
+      workspaceApi: workspaceApiFixture(),
+      operationsApi: operations,
+    }),
+    vi.fn(),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  await formReady();
+  fireEvent.click(await screen.findByRole('radio', { name: 'Antigravity' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Manually/ }));
+  expect(screen.queryByRole('heading', { name: 'Agent' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  expect(await screen.findByRole('button', { name: 'Model: Gemini 1 Pro' })).toBeDefined();
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
+  expect(screen.getByRole('button', { name: 'Model: Claude Sonnet' })).toBeDefined();
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Antigravity' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: 'Claude' }));
+  expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -151,6 +252,12 @@ describe('a blocked Create on a project Runtime', () => {
     fireEvent.focus(nameField());
     fireEvent.blur(nameField());
     expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    // Nor is a phone keyboard's input event that leaves the field blank.
+    fireEvent.focus(nameField());
+    fireEvent.change(nameField(), { target: { value: ' ' } });
+    fireEvent.blur(nameField());
+    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+    fireEvent.change(nameField(), { target: { value: '' } });
 
     fireEvent.click(submit);
 
@@ -158,9 +265,9 @@ describe('a blocked Create on a project Runtime', () => {
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
     const errorId = nameField().getAttribute('aria-describedby')!;
     expect(document.getElementById(errorId.split(' ').at(-1)!)?.textContent).toBe(
-      'Enter a specification name.',
+      'Enter a name to create the specification.',
     );
-    expect(liveRegion()).toContain('Enter a specification name.');
+    expect(liveRegion()).toContain('Enter a name to create the specification.');
     // Nothing was prepared, stored or sent.
     expect(create).not.toHaveBeenCalled();
     expect(onProjectStarted).not.toHaveBeenCalled();
@@ -199,12 +306,14 @@ describe('a blocked Create on a project Runtime', () => {
     expect(onProjectStarted).not.toHaveBeenCalled();
   });
 
-  it('the footer names the reason and offers "Go to the field", which does the same', async () => {
+  it('the footer has one actionable reason that leads to the name', async () => {
     renderProject();
     await formReady();
     const footer = document.querySelector('footer')!;
-    expect(within(footer).getByText('Enter a specification name.')).toBeTruthy();
-    fireEvent.click(within(footer).getByRole('button', { name: 'Go to the field' }));
+    expect(within(footer).getByText('Enter a name to create the specification.')).toBeTruthy();
+    fireEvent.click(
+      within(footer).getByRole('button', { name: 'Enter a name to create the specification.' }),
+    );
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
   });
 
@@ -214,13 +323,17 @@ describe('a blocked Create on a project Runtime', () => {
     fireEvent.change(nameField(), { target: { value: 'Payment limits' } });
     const footer = document.querySelector('footer')!;
     await waitFor(() =>
-      expect(within(footer).getByText('The archetypes could not be loaded')).toBeTruthy(),
+      expect(
+        within(footer).getByText('The archetypes could not be loaded. Retry loading them.'),
+      ).toBeTruthy(),
     );
     expect(within(footer).queryByRole('button', { name: 'Go to the field' })).toBeNull();
     // Activating the blocked Create announces the reason and moves nothing.
     nameField().focus();
     fireEvent.click(createButton());
-    await waitFor(() => expect(liveRegion()).toContain('The archetypes could not be loaded'));
+    await waitFor(() =>
+      expect(liveRegion()).toContain('The archetypes could not be loaded. Retry loading them.'),
+    );
     expect(document.activeElement).toBe(nameField());
     expect(create).not.toHaveBeenCalled();
   });
@@ -243,7 +356,7 @@ describe('a blocked Create on a project Runtime', () => {
 describe('a blocked Create in the demo', () => {
   it('sends no request: the create endpoint is never called for an invalid form', async () => {
     const { create } = renderDemo();
-    fireEvent.click(await screen.findByRole('button', { name: /On my own/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Manually/ }));
     await formReady();
     const submit = createButton();
     expect(submit.getAttribute('aria-disabled')).toBe('true');
@@ -255,21 +368,75 @@ describe('a blocked Create in the demo', () => {
     fireEvent.submit(nameField().form!);
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
     submit.focus();
-    fireEvent.click(screen.getByRole('button', { name: 'Go to the field' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Enter a name to create the specification.' }),
+    );
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
 
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('with an agent, a missing model is the next field after the name and archetype', async () => {
+  it('with an agent, the first agent that can start and its model are chosen (the Run with agent picker)', async () => {
     const { create } = renderDemo();
     fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
     await formReady();
-    fireEvent.change(nameField(), { target: { value: 'Payment limits' } });
+    expect(screen.getByText('New session')).toBeTruthy();
     fireEvent.click(createButton('Create and open session'));
-    const model = screen.getByRole('combobox', { name: 'Model' });
-    await waitFor(() => expect(document.activeElement).toBe(model));
-    expect(model.getAttribute('aria-invalid')).toBe('true');
+    // Only the name is missing: the agent never blocks Create.
+    await waitFor(() => expect(document.activeElement).toBe(nameField()));
     expect(create).not.toHaveBeenCalled();
   });
+});
+
+it('explains missing definitions only at Archetype and associates the unavailable submit', async () => {
+  const { create, onProjectStarted } = renderProject('git-disabled', { noDefinitions: true });
+  const footer = await screen.findByRole('group', { name: 'Specification creation' });
+  await waitFor(() =>
+    expect(screen.getByText('This project has no available archetypes.')).toBeTruthy(),
+  );
+  expect(footer.textContent).not.toContain('Enter a name to create');
+  expect(within(footer).queryByRole('button', { name: 'Go to the field' })).toBeNull();
+  fireEvent.click(createButton());
+  expect(create).not.toHaveBeenCalled();
+  expect(onProjectStarted).not.toHaveBeenCalled();
+  expect(screen.getByText(/A project maintainer can set git.enabled: true/)).toBeTruthy();
+});
+
+it('Demo guidance focuses the invalid effort after catalogue refresh and the model after model removal', async () => {
+  const { create, refreshCatalogue } = renderDemo();
+  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  await formReady();
+  fireEvent.change(nameField(), { target: { value: 'Demo focus' } });
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
+  const footer = screen.getByRole('group', { name: 'Specification creation' });
+  const submit = createButton('Create and open session');
+  const codex = catalogue.providers[0]!;
+  await refreshCatalogue({
+    ...catalogue,
+    providers: [
+      { ...codex, models: codex.models.map((model) => ({ ...model, efforts: ['low'] })) },
+      ...catalogue.providers.slice(1),
+    ],
+  });
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
+  const effort = screen.getByRole('button', { name: /^Effort:/ });
+  fireEvent.click(within(footer).getByRole('button', { name: /effort/i }));
+  await waitFor(() => expect(document.activeElement).toBe(effort));
+  fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(effort));
+  expect(create).not.toHaveBeenCalled();
+  await refreshCatalogue({
+    ...catalogue,
+    providers: [
+      { ...codex, models: codex.models.filter((model) => model.id !== 'model-a') },
+      ...catalogue.providers.slice(1),
+    ],
+  });
+  const model = await screen.findByRole('button', { name: /^Model:/ });
+  fireEvent.click(within(footer).getByRole('button', { name: /model/i }));
+  await waitFor(() => expect(document.activeElement).toBe(model));
+  fireEvent.click(submit);
+  await waitFor(() => expect(document.activeElement).toBe(model));
+  expect(create).not.toHaveBeenCalled();
 });

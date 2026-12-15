@@ -1,3 +1,4 @@
+import type { AgentWriteActor } from '../../../durable/claims';
 import type { ExecutorIdentity } from '../../../durable/executor-identity';
 import type { DocumentChangeAction } from '../plan/model';
 import type { PlanEvidence } from '../plan/codec';
@@ -16,9 +17,14 @@ export type { ExecutorIdentity };
 
 /**
  * How a `completed` operation ended. `uncommitted`: the files are on disk and recorded in the
- * uncommitted-changes ledger, not in Git (reason `auto-commit-off` or `abandoned`).
+ * uncommitted-changes ledger, not in Git (reason `auto-commit-off` or `abandoned`, or
+ * `commit-blocked` with the refusal in `blockedBy` for a Session's ad-hoc note a Git preflight
+ * refused).
  */
 export const DOCUMENT_CHANGE_OUTCOMES = ['committed', 'not-applicable', 'uncommitted'] as const;
+
+/** The reason of an ad-hoc note recorded uncommitted because the Git preflight refused its commit. */
+export const UNCOMMITTED_COMMIT_BLOCKED = 'commit-blocked';
 export type DocumentChangeOutcome = (typeof DOCUMENT_CHANGE_OUTCOMES)[number];
 
 /**
@@ -27,6 +33,11 @@ export type DocumentChangeOutcome = (typeof DOCUMENT_CHANGE_OUTCOMES)[number];
  */
 export const DOCUMENT_COMMIT_MODES = ['auto', 'manual'] as const;
 export type DocumentCommitMode = (typeof DOCUMENT_COMMIT_MODES)[number];
+
+export interface DocumentChangeAgent {
+  readonly executionId: string;
+  readonly actor?: AgentWriteActor;
+}
 
 /** Evidence of the plan file: hash and size (the payload key), and the counts the journal reports. */
 export interface JournalPlanEvidence extends PlanEvidence {
@@ -65,6 +76,11 @@ export interface DocumentChangeJournal {
   readonly commitMode?: DocumentCommitMode;
   /** The writer, while the operation is `reserved` or `files-writing`. */
   readonly executor?: ExecutorIdentity;
+  /**
+   * The agent Turn the write was made for (D11): its execution claim (`executionId`, the Runtime
+   * invocation) and the agent, named in-process by the trusted host. Absent for every other writer.
+   */
+  readonly agent?: DocumentChangeAgent;
   /** Where a `recovery-required` operation stopped. */
   readonly recoveryPhase?: DocumentRecoveryPhase;
   /** The acknowledgement point: when the operation became `queued`. */

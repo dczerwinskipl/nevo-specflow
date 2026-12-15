@@ -25,7 +25,7 @@ export interface RuntimeConfig {
   readonly authorization?: RuntimeAuthorizationConfig;
   readonly specs?: SpecsFeatureConfig;
   readonly sessions?: SessionsFeatureConfig;
-  /** `docs` and `ai.embeddings` (config loading always sets it); absent: the defaults. */
+  /** `docs`, `ai.embeddings` and optional `ai.reranking` (config loading always sets it); absent: the defaults. */
   readonly docs?: DocsConfiguration;
 }
 

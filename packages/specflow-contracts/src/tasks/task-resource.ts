@@ -1,21 +1,23 @@
 import { Type, type Static } from 'typebox';
 
 import {
-  TASK_CONTEXT_ENTRIES_MAX,
   TASK_DEPENDENCIES_MAX,
   TASK_ID_PATTERN,
   TASK_STATUS_REASON_MAX_LENGTH,
   TASK_SUMMARY_MAX_LENGTH,
   TASK_TITLE_MAX_LENGTH,
   TaskContextEntrySchema,
+  TaskContextListSchema,
   TaskDocumentEntrySchema,
   TaskOriginSchema,
   TaskStatusChangeSchema,
 } from '../documents/task-resource-files';
 import {
+  ActionSchema,
   CATALOGUE_ID_PATTERN,
   ClassificationSchema,
   ContentKindSchema,
+  DocumentContentStateSchema,
 } from '../documents/vocabulary';
 import { TaskIdSchema } from '../identifiers';
 import { StartBlockerSchema, WorkflowAttentionItemSchema } from '../workflow/projection';
@@ -34,7 +36,7 @@ const Dependencies = Type.Array(NewTaskId, {
   maxItems: TASK_DEPENDENCIES_MAX,
   uniqueItems: true,
 });
-const Context = Type.Array(TaskContextEntrySchema, { maxItems: TASK_CONTEXT_ENTRIES_MAX });
+const Context = TaskContextListSchema;
 
 export const TaskPreparationStatusSchema = Type.Union([
   Type.Literal('draft'),
@@ -62,6 +64,12 @@ export const TaskRunPositionSchema = Type.Union([
     attempt: Type.Integer({ minimum: 1 }),
   }),
   Type.Object({ state: Type.Literal('ready'), step: Type.String() }),
+  /** An agent's result of `step#attempt` waits for the owner's Confirm or Reject (D17). */
+  Type.Object({
+    state: Type.Literal('awaiting-confirmation'),
+    step: Type.String(),
+    attempt: Type.Integer({ minimum: 1 }),
+  }),
   Type.Object({
     state: Type.Literal('terminal'),
     outcome: Type.Union([Type.Literal('completed'), Type.Literal('abandoned')]),
@@ -137,14 +145,24 @@ export type CreateTaskInput = Static<typeof CreateTaskInputSchema>;
 /** `PATCH /api/specs/:specId/tasks/:taskId`: only the fields given change. The type is immutable. */
 export const EditTaskInputSchema = Type.Object(
   {
-    expectedRevision: Revision,
+    expectedRevision: Type.String({
+      minLength: 1,
+      maxLength: 200,
+      description:
+        'Optimistic concurrency precondition: resource manifest revision returned by the last read or edit; a mismatch refuses the operation.',
+    }),
     title: Type.Optional(Title),
     /** `null` removes the summary. */
     summary: Type.Optional(Type.Union([Summary, Type.Null()])),
     /** The whole list; only before the Task's first start. */
     dependsOn: Type.Optional(Dependencies),
     /** The whole list; `null` restores the default context. */
-    context: Type.Optional(Type.Union([Context, Type.Null()])),
+    context: Type.Optional(
+      Type.Union([Context, Type.Null()], {
+        description:
+          "Explicit full Task input context; null on edit restores the Engine default. A missing expected process artifact is awaited; Task's required own output artifact is invalid as input.",
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -195,6 +213,15 @@ export const TaskDocumentListingSchema = Type.Object({
   classification: ClassificationSchema,
   /** The required `task` document (`task.md`): it cannot be deleted or renamed. */
   required: Type.Boolean(),
+  /** `DocumentContentState` of a registered document with a readable file; absent otherwise. */
+  contentState: Type.Optional(DocumentContentStateSchema),
+  /**
+   * What may be done with the document now, with the reason when not (`archived`, `busy`,
+   * `attempt-commit`, the Git policy reasons, `commit-blocked`): `acceptInitial` accepts the
+   * initial content as it is (registered documents with a file; a no-op for an `authored` one).
+   * Absent where the source cannot tell (the demo Runtime: its documents have no baseline).
+   */
+  actions: Type.Optional(Type.Object({ acceptInitial: ActionSchema })),
   /** Absent for a registered document without a readable file. */
   file: Type.Optional(
     Type.Object({
@@ -212,8 +239,12 @@ export const TaskDocumentTreeSchema = Type.Object({
   taskId: TaskIdSchema,
   /** sha256 of the `task.yaml` bytes the registry was read from. */
   registryRevision: Revision,
-  /** False when the Specification is archived: nothing can be changed. */
-  writable: Type.Boolean(),
+  /**
+   * What may be changed, each on its own: `save` the content of an editable document; `organize`
+   * add, rename, move and delete documents. Both false when the Specification is archived; the demo
+   * Runtime saves but does not organize.
+   */
+  capabilities: Type.Object({ save: Type.Boolean(), organize: Type.Boolean() }),
   /** Registered documents in registry order, then unclassified files by path. */
   documents: Type.Array(TaskDocumentListingSchema),
 });

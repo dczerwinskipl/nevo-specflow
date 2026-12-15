@@ -17,12 +17,16 @@ import {
   ViewPageTitle,
 } from '../../../app/navigation/ApplicationLocation';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
+import { unreadableCauseOf, unreadableCopy } from '../../../shared/unreadable/unreadable';
+import { backParentTitleKey } from '../../../app/navigation/backParent';
 
 export interface SpecificationTaskPageProps {
   readonly specId: string;
   readonly taskId: string;
   readonly taskState: ReturnType<typeof useSpecificationTask>;
-  /** Returns to the Task's parent, the Specification's Tasks (the route resolves it). */
+  /** Where the Task was opened from: its Back and its trail's parent crumb name it. */
+  readonly parent?: 'overview' | 'tasks';
+  /** Returns to the Task's parent (the route resolves how: a step back or a navigation). */
   readonly onBack: () => void;
 }
 
@@ -31,14 +35,18 @@ export function SpecificationTaskPage({
   specId,
   taskId,
   taskState,
+  parent = 'tasks',
   onBack,
 }: SpecificationTaskPageProps) {
   const { t } = useTranslation();
   const workspaceLabels = useWorkspaceLabels(taskId);
   const back = {
-    label: t('navigation.backTo', { parent: t('specification.viewTasks') }),
+    label: t('navigation.backTo', { parent: t(backParentTitleKey[parent]) }),
     onBack,
   };
+  const trailParent = { id: parent, onNavigate: onBack };
+  // Why the read failed, in plain words; an answer for another Task is an unexpected failure.
+  const failed = unreadableCopy(taskState.isError ? unreadableCauseOf(taskState.error) : 'failed');
   if (
     taskState.data?.task.id === taskId &&
     !(taskState.isError && [401, 403, 404, 409].includes(taskState.errorStatus ?? 0))
@@ -48,6 +56,7 @@ export function SpecificationTaskPage({
         task={mapFullTaskResponse(taskState.data)}
         specId={specId}
         back={back}
+        trailParent={trailParent}
         stale={taskState.isError}
         onRetry={() => void taskState.refetch()}
         reload={async () => {
@@ -73,6 +82,7 @@ export function SpecificationTaskPage({
                 specId={specId}
                 view="task"
                 detailLabel={taskId}
+                parent={trailParent}
               />
             }
           />
@@ -98,14 +108,14 @@ export function SpecificationTaskPage({
                         ? t('specification.resourceAccessDeniedTitle')
                         : taskState.isTaskNotFound
                           ? t('specification.taskNotFoundTitle')
-                          : t('specification.unavailableTitle')
+                          : t(failed.title)
                     }
                   >
                     {taskState.errorStatus === 403
                       ? t('specification.resourceAccessDeniedDescription')
                       : taskState.isTaskNotFound
                         ? t('specification.taskNotFoundDescription', { taskId })
-                        : t('specification.unavailableDescription', { id: taskId })}
+                        : t(failed.description)}
                   </Alert>
                   <div className="flex flex-wrap gap-2">
                     <Button variant="secondary" size="sm" onClick={() => void taskState.refetch()}>
@@ -114,11 +124,11 @@ export function SpecificationTaskPage({
                   </div>
                 </div>
               ) : taskState.data?.task.id !== taskId ? (
-                <Alert role="alert" tone="attention" title={t('specification.unavailableTitle')}>
-                  {t('specification.unavailableDescription', { id: taskId })}
+                <Alert role="alert" tone="attention" title={t(failed.title)}>
+                  {t(failed.description)}
                 </Alert>
               ) : (
-                <Alert tone="attention" title={t('specification.unavailableTitle')} />
+                <Alert tone="attention" title={t(failed.title)} />
               )}
             </AppContentContainer>
           </AppWorkspaceBody>

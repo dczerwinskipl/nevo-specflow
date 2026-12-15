@@ -2,23 +2,23 @@
 export const sessionNameMaxLength = 256;
 
 /**
- * How the new Session gets its name. `agent` is the default: the agent names it from the first
- * message. `custom` keeps the typed `value` even while the user switches back to `agent`, so
- * switching is never destructive; only the active mode's value is used.
+ * The start form's name choice. `unnamed` sends no title;
+ * `custom` creates the Session with the typed value.
+ * The mode follows the one optional name field (`sessionNameFrom`).
  */
 export interface SessionNameChoice {
-  mode: 'agent' | 'custom';
+  mode: 'unnamed' | 'custom';
   value: string;
 }
 
-export const initialSessionName: SessionNameChoice = { mode: 'agent', value: '' };
+export const initialSessionName: SessionNameChoice = { mode: 'unnamed', value: '' };
 
-/** The name the Session is created with: undefined means "the agent names it". */
-export function chosenSessionName(choice: SessionNameChoice): string | undefined {
-  return choice.mode === 'custom' ? choice.value.trim() || undefined : undefined;
+/** The choice the optional name field stands for: its own name once anything is typed. */
+export function sessionNameFrom(value: string): SessionNameChoice {
+  return { mode: value.trim() ? 'custom' : 'unnamed', value };
 }
 
-/** A chosen custom name must not be blank (the agent default is one click away instead). */
-export function sessionNameMissing(choice: SessionNameChoice): boolean {
-  return choice.mode === 'custom' && !choice.value.trim();
+/** The creation title; undefined leaves the Session unnamed. */
+export function chosenSessionName(choice: SessionNameChoice): string | undefined {
+  return choice.mode === 'custom' ? choice.value.trim() || undefined : undefined;
 }

@@ -28,7 +28,9 @@ import {
   claude,
   memoryDependencies,
   owner,
+  positionOf,
   runToBreakdown,
+  seedDefinitionFiles,
   seedExecutionCatalogue,
   specification as operationSpecification,
   specificationWithTasks,
@@ -38,10 +40,15 @@ import {
   work,
 } from '../operations/operations.test-support';
 import { startSpecificationExecution, startTaskExecution } from '../operations/start';
+import { reevaluateWait } from '../operations/reevaluate-wait';
 import { returnToStep } from '../operations/return';
 import { setTaskStatus } from '../operations/task-status';
 import { createTask } from '../operations/task-resource';
 
+import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
+import { loadDefinitions } from '../../specs/definitions/loader';
+import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { resolveExecutionCatalogue } from '../definitions/catalogue';
 import { TASKS_PER_SPECIFICATION_MAX } from '../limits';
 import { serializeTaskIndex, serializeTaskManifest } from '../../tasks/resource/codec';
 import type { TaskManifest } from '../../tasks/resource/model';
@@ -57,9 +64,13 @@ import {
   EXECUTION_DIRECTORY,
 } from './filesystem-store';
 import type { JournalWrite } from './journal';
+import { serializeAgentNoteEvent } from './note-codec';
 import type { TaskRunRecord, WorkflowRun } from './model';
 import type { ExecutionChange, ExecutionFileWrite, ExecutionStateCommits } from './store';
+import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import {
+  agentNote,
+  agentNoteEvent,
   creating,
   EMPTY,
   manifest,
@@ -108,9 +119,9 @@ const exists = (path: string) =>
     () => false,
   );
 
-async function writeJournal(writes: readonly unknown[]): Promise<void> {
+async function writeJournal(writes: readonly unknown[], version = 3): Promise<void> {
   await mkdir(join(stateRoot, 'engine', 'operations', 'workflow'), { recursive: true });
-  await writeFile(journalPath(), JSON.stringify({ version: 3, specId: SPEC, writes }));
+  await writeFile(journalPath(), JSON.stringify({ version, specId: SPEC, writes }));
 }
 
 async function seedSpecification(step = 'requirements') {
@@ -123,6 +134,105 @@ async function seedSpecification(step = 'requirements') {
 }
 
 describe('filesystem workflow store', () => {
+  it('recovers a wait after external Task closures and completes an interrupted publication on retry', async () => {
+    const catalogue = await seedExecutionCatalogue();
+    const dependencies = { ...memoryDependencies(catalogue), store: store() };
+    await specificationWithTasks(dependencies);
+    const request = { specId: SPEC, step: 'implementation', attempt: 1, actor: owner };
+    const waiting = await readFile(specificationPath(), 'utf8');
+
+    await expect(reevaluateWait(dependencies, request)).rejects.toMatchObject({
+      code: 'WORKFLOW_TASK_BLOCKED',
+    });
+    const snapshot = await dependencies.store.read(SPEC);
+    for (const { value } of snapshot.manifests) {
+      await writeFile(
+        join(resourceDirectory(), value.id, 'task.yaml'),
+        serializeTaskManifest({ ...value, status: 'cancelled' }),
+      );
+    }
+
+    const restarted = { ...memoryDependencies(catalogue), store: store() };
+    await expect(inspectExecution(restarted, SPEC)).resolves.toMatchObject({
+      attention: [
+        {
+          reason: 'wait-ready-to-settle',
+          action: 'reevaluate-wait',
+          waitAttempt: { step: 'implementation', attempt: 1 },
+        },
+      ],
+    });
+    expect(await readFile(specificationPath(), 'utf8')).toBe(waiting);
+    await expect(reevaluateWait(restarted, { ...request, attempt: 2 })).rejects.toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+    });
+
+    const changedDefinition = {
+      ...restarted,
+      reloadCatalogue: () => Promise.resolve({ ...catalogue, workflow: () => undefined }),
+    };
+    await expect(reevaluateWait(changedDefinition, request)).rejects.toMatchObject({
+      code: 'WORKFLOW_DEFINITION_CHANGED',
+    });
+
+    const brokenManifest = join(resourceDirectory(), snapshot.manifests[0]!.value.id, 'task.yaml');
+    const closedManifest = await readFile(brokenManifest, 'utf8');
+    await writeFile(brokenManifest, 'invalid Task manifest');
+    try {
+      await expect(reevaluateWait(restarted, request)).rejects.toMatchObject({
+        code: 'WORKFLOW_STATE_CORRUPT',
+      });
+    } finally {
+      await writeFile(brokenManifest, closedManifest);
+    }
+
+    const reopened = {
+      ...restarted,
+      store: {
+        ...restarted.store,
+        apply: async (specId: string, change: Parameters<typeof restarted.store.apply>[1]) => {
+          const task = snapshot.manifests[0]!.value;
+          const path = join(resourceDirectory(), task.id, 'task.yaml');
+          await writeFile(path, serializeTaskManifest(task));
+          try {
+            return await restarted.store.apply(specId, change);
+          } finally {
+            await writeFile(path, serializeTaskManifest({ ...task, status: 'cancelled' }));
+          }
+        },
+      },
+    };
+    await expect(reevaluateWait(reopened, request)).rejects.toMatchObject({
+      code: 'WORKFLOW_TASK_BLOCKED',
+    });
+    expect(await exists(journalPath())).toBe(false);
+    expect(await readFile(specificationPath(), 'utf8')).toBe(waiting);
+
+    const interrupted = {
+      ...restarted,
+      store: storeWithPublishHook(() => Promise.reject(new Error('publication interrupted'))),
+    };
+    await expect(reevaluateWait(interrupted, request)).rejects.toThrow('publication interrupted');
+    expect(await exists(journalPath())).toBe(true);
+    await expect(reevaluateWait(restarted, request)).resolves.toEqual({
+      step: 'implementation',
+      attempt: 1,
+      status: 'already-settled',
+    });
+    expect(await exists(journalPath())).toBe(false);
+    const completed = await readFile(specificationPath(), 'utf8');
+    const { run } = parseSpecificationRecord(completed);
+    expect(run.position).toMatchObject({ state: 'ready', step: 'acceptance' });
+    const attempt = run.attempts.find(
+      (entry) => entry.step === 'implementation' && entry.attempt === 1,
+    );
+    expect(attempt?.outcome?.kind).toBe('transition');
+    await expect(reevaluateWait(restarted, request)).resolves.toMatchObject({
+      status: 'already-settled',
+    });
+    expect(await readFile(specificationPath(), 'utf8')).toBe(completed);
+  });
+
   it('runs the operations end to end and keeps the canonical state next to the Specification', async () => {
     const dependencies = { ...memoryDependencies(await seedExecutionCatalogue()), store: store() };
     const executor = agent('antigravity', 's');
@@ -131,7 +241,7 @@ describe('filesystem workflow store', () => {
       archetype: 'feature',
       actor: executor,
     });
-    await finishStep(dependencies, {
+    const finished = await finishStep(dependencies, {
       subject: { kind: 'specification', specId: SPEC },
       step: 'requirements',
       attempt: 1,
@@ -139,6 +249,14 @@ describe('filesystem workflow store', () => {
       actor: executor,
     });
 
+    // The Specification step is in the requirements' Session group (ADR 0030): it continues that
+    // Session with its own agent, so the archetype's missing model does not stop it (a new Session
+    // that needs it does: finish.test.ts).
+    expect(finished.continuation).toMatchObject({
+      kind: 'continue',
+      step: 'specification',
+      launch: { provider: 'antigravity', session: { kind: 'reuse', sessionId: 's' } },
+    });
     const text = await readFile(specificationPath(), 'utf8');
     expect(text).toContain('feedback: Scope agreed.');
     const inspection = await inspectExecution(dependencies, SPEC);
@@ -146,9 +264,7 @@ describe('filesystem workflow store', () => {
       state: 'ready',
       step: 'specification',
     });
-    expect(inspection.attention).toMatchObject([
-      { reason: 'model-missing', provider: 'antigravity' },
-    ]);
+    expect(inspection.attention).toEqual([]);
   });
 
   it('refuses a write planned against an older revision', async () => {
@@ -501,8 +617,12 @@ describe('filesystem workflow store: a change interrupted around its commit reco
       expect(after).not.toBe(before);
       expect(await exists(journalPath())).toBe(true);
 
-      // The next change finishes it: recorded under the same id, with the content it replaced.
-      await plain.apply(SPEC, {});
+      // The next change finishes it: recorded under the same id, with the content it replaced, and
+      // names that id and its summary as the one it recovered (it wrote nothing of its own).
+      expect(await plain.apply(SPEC, {})).toEqual({
+        recovered: [...recorded.keys()][0],
+        recoveredSummary: 'finish step requirements (attempt 1)',
+      });
       expect(await exists(journalPath())).toBe(false);
       expect([...recorded.values()]).toEqual([
         {
@@ -542,6 +662,116 @@ describe('filesystem workflow store: identity of the stored records', () => {
     );
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+  });
+
+  it('finishes a note change from a version 4 journal, and refuses one in a version 3 journal', async () => {
+    const target = await seedSpecification();
+    const note = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
+    await target.apply(SPEC, { notes: [note] });
+    const event = agentNoteEvent(
+      '00000000-0000-4000-8000-000000000001',
+      note.id,
+      '2026-12-10T09:00:00.000Z',
+    );
+    const write = {
+      target: 'note-event',
+      noteId: note.id,
+      eventId: event.id,
+      text: serializeAgentNoteEvent(event),
+      expected: null,
+    };
+
+    await writeJournal([write], 3);
+    await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+
+    await writeJournal([write], 4);
+    expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
+    await store().apply(SPEC, {});
+    expect(await exists(journalPath())).toBe(false);
+    expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
+  });
+
+  it('reads only decision requests when asked, from the event files, and fails closed on one', async () => {
+    const target = await seedSpecification();
+    const plain = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
+    const request = agentNote('1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:30:00.000Z');
+    const resolve = agentNoteEvent(
+      '00000000-0000-4000-8000-000000000001',
+      plain.id,
+      '2026-12-10T09:00:00.000Z',
+    );
+    const escalate: AgentNoteEvent = {
+      ...agentNoteEvent('00000000-0000-4000-8000-000000000002', request.id, request.createdAt),
+      schemaVersion: 2,
+      change: { kind: 'escalate', reason: 'Keep SAML for two tenants?' },
+    };
+    await target.apply(SPEC, { notes: [plain] });
+    // No event file yet: nothing but the folder listing is read (a corrupt note goes unnoticed).
+    const notesFolder = join(executionDirectory(), 'notes');
+    await writeFile(join(notesFolder, `${plain.id}.yaml`), 'not: [a note');
+    expect(await store().readNotes(SPEC, 'decision-requests')).toEqual({ notes: [], events: [] });
+    await expect(store().readNotes(SPEC)).rejects.toMatchObject(corrupt);
+
+    await target.apply(SPEC, { notes: [request], noteEvents: [resolve, escalate] });
+    expect(await store().readNotes(SPEC, 'decision-requests')).toEqual({
+      notes: [request],
+      events: [escalate],
+    });
+    await writeFile(join(notesFolder, `${request.id}.yaml`), 'not: [a note');
+    await expect(store().readNotes(SPEC, 'decision-requests')).rejects.toMatchObject(corrupt);
+  });
+
+  it('refuses completion while a note holds a decision without its escalate, and while a decision event lost its note file (#328 S2)', async () => {
+    // Requirements end the run `completed`: the completion guard reads decision requests narrowly.
+    const files = await seedDefinitionFiles();
+    files['workflow/specification-standard.yaml'] = (
+      files['workflow/specification-standard.yaml'] ?? ''
+    ).replace(
+      ['        to: { step: specification }', '        continuation: auto', ''].join('\n'),
+      ['        to: { terminal: completed }', ''].join('\n'),
+    );
+    const catalogue = resolveExecutionCatalogue(
+      await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+    );
+    const dependencies = { ...memoryDependencies(catalogue), store: store() };
+    const executor = agent('antigravity', 's');
+    await startSpecificationExecution(dependencies, {
+      specId: SPEC,
+      archetype: 'feature',
+      actor: executor,
+    });
+    // An inconsistent history (a fork or an older write): the owner's decision, no escalate.
+    const decided = agentNote('0c000000-0000-4000-8000-000000000001', '2026-12-10T08:00:00.000Z');
+    const decide: AgentNoteEvent = {
+      ...agentNoteEvent('0c000000-0000-4000-8000-000000000002', decided.id, decided.createdAt, {
+        kind: 'decide',
+        instruction: 'Drop SAML for the two tenants.',
+        route: { kind: 'in-place' },
+      }),
+      schemaVersion: 2,
+    };
+    await store().apply(SPEC, { notes: [decided], noteEvents: [decide] });
+    const finish = () =>
+      finishStep(dependencies, {
+        subject: { kind: 'specification', specId: SPEC },
+        step: 'requirements',
+        attempt: 1,
+        input: { feedback: 'Scope agreed.' },
+        actor: executor,
+      });
+
+    await expect(finish()).rejects.toMatchObject({
+      code: 'WORKFLOW_DECISIONS_OPEN',
+      openDecisions: [{ noteId: decided.id, phase: 'awaiting-execution' }],
+    });
+
+    // The note file is gone, its decision event stays: the guard cannot fold it and fails closed.
+    await rm(join(executionDirectory(), 'notes', `${decided.id}.yaml`));
+    await expect(finish()).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+    expect(await positionOf(dependencies, operationSpecification)).toMatchObject({
+      state: 'active',
+      step: 'requirements',
+    });
   });
 
   it('refuses a journal that writes one Task twice', async () => {
@@ -944,7 +1174,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
     ).rejects.toMatchObject({ code: 'WORKFLOW_DEPENDENCY_UNSATISFIED' });
   });
 
-  it('tells the owner when the wait cannot complete although every Task is closed', async () => {
+  it('offers wait recovery when every indexed Task is closed', async () => {
     // The same Tasks, both completed, in another store: the source of a restored Task file.
     const finished = memoryDependencies(await seedExecutionCatalogue());
     await specificationWithTasks(finished);
@@ -973,7 +1203,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
       step: 'implementation',
     });
     expect(inspection.attention).toMatchObject([
-      { subject: { kind: 'specification' }, reason: 'tasks-stuck' },
+      { subject: { kind: 'specification' }, reason: 'wait-ready-to-settle' },
     ]);
   });
 

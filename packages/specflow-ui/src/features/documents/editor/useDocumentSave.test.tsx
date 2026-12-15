@@ -14,6 +14,7 @@ import { createDocumentDraftStore, type DocumentDraft } from './documentDraftSto
 import { DocumentDraftProvider } from './DocumentDraftProvider';
 import type { DocumentsApi } from '../api';
 import { documentKeys } from '../read-model/queries';
+import { specificationActionsKey } from '../../tasks/read-model';
 import { useDocumentSave } from './useDocumentSave';
 import { DocumentEditorProvider, useDocumentSaveOwner } from './DocumentEditorProvider';
 
@@ -87,6 +88,31 @@ describe('useDocumentSave for any document', () => {
     });
     expect(store.get(SPEC, 'b')).toMatchObject({ baseline: 'B1', revision: 'b2' });
     expect(store.get(SPEC, 'a')).toMatchObject({ baseline: 'a0' });
+  });
+
+  it('refreshes the workflow projection after a save (its gates read the saved text)', async () => {
+    const { view, queryClient } = setup();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    await act(async () => void (await view.result.current.save('b')));
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: specificationActionsKey(SPEC),
+      exact: true,
+    });
+  });
+
+  it('ends the save once the write is answered, never waiting for the refreshed reads', async () => {
+    const { view, queryClient } = setup();
+    // A slow re-read (the workspace, the gates) must not keep "Saving…" on screen.
+    const slow = vi
+      .spyOn(queryClient, 'invalidateQueries')
+      .mockReturnValue(new Promise<void>(() => undefined));
+    let saved: unknown;
+    await act(async () => {
+      saved = await view.result.current.save('a');
+    });
+    expect(saved).toMatchObject({ ok: true, documentId: 'a' });
+    expect(view.result.current.saving).toBe(false);
+    slow.mockRestore();
   });
 
   it('defaults to the shown document', async () => {

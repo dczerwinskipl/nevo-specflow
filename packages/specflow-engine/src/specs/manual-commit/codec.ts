@@ -1,4 +1,4 @@
-import { isExecutorIdentity } from '../durable/executor-identity';
+import { isExecutorIdentity } from '../../project/process/executor-identity';
 import { exactKeys, isCount, isIsoInstant, isRecord } from '../durable/guards';
 import { OPERATION_ID_PATTERN } from '../durable/journal-store';
 import { ledgerOwnerOfKey } from '../durable/ledger/model';
@@ -71,6 +71,7 @@ export function parseManualCommitJournal(
         'scope',
         'specId',
         'owners',
+        'principal',
         'inputFingerprint',
         'stage',
         'branch',
@@ -90,6 +91,7 @@ export function parseManualCommitJournal(
       ],
       [
         'specId',
+        'principal',
         'parentHead',
         'executor',
         'commitStartedAt',
@@ -119,6 +121,7 @@ export function parseManualCommitJournal(
       (owner) => typeof owner === 'string' && ledgerOwnerOfKey(owner) !== undefined,
     ) ||
     new Set(value.owners).size !== value.owners.length ||
+    (value.principal !== undefined && !isText(value.principal, 512)) ||
     typeof value.inputFingerprint !== 'string' ||
     !SHA256.test(value.inputFingerprint) ||
     !isText(value.branch, 512) ||

@@ -17,12 +17,14 @@ import {
   recordLedgerEntries,
   validateJournalOperationId,
   writePayload,
+  type OwnedExecutionClaim,
 } from '../../durable';
-import { isExecutionStatePath } from '../../execution-paths';
+import { DocumentError } from '../../document-rules/errors';
+import { isAgentNotePathOf, isExecutionStatePath } from '../../execution-paths';
 import { resourcesForDocumentChange } from '../changes/claims';
 import { documentChangeError } from '../changes/errors';
 import { DOCUMENT_CHANGE_JOURNAL_KIND } from '../changes/journal/kind';
-import type { DocumentChangeJournal } from '../changes/journal/model';
+import { UNCOMMITTED_COMMIT_BLOCKED, type DocumentChangeJournal } from '../changes/journal/model';
 import { DOCUMENT_BATCH_MAX_PATHS } from '../changes/limits';
 import { WORKFLOW_SUMMARY_MAX_CHARACTERS, encodePlan } from '../changes/plan/codec';
 import { containerDirectory } from '../changes/plan/container';
@@ -33,7 +35,12 @@ import {
 } from '../changes/plan/model';
 import { queueCapacityOf } from '../changes/queue-capacity';
 import { claimConflictOf } from './claim-source';
-import { admitGitCommit, type GitAdmission, type GitPreflightOptions } from './git-preflight';
+import {
+  admitGitCommit,
+  isAgentAttemptExecution,
+  type GitAdmission,
+  type GitPreflightOptions,
+} from './git-preflight';
 import { findDocumentChangeJournal, listDocumentChangeJournals } from './journal-store';
 import { assertNoClaimedBatchOverlap } from './reservation-guard';
 import { UNCOMMITTED_AUTO_COMMIT_OFF } from './uncommitted-write';
@@ -51,12 +58,19 @@ import type { BatchViewProvider, DocumentWriteDependencies } from './writer-type
  * is about to write (before its own journal exists: a change the policy refuses writes nothing, as for
  * a document), then `record` in the same lock section with what it wrote:
  *
- * - auto-commit on: the journal is published `queued` (its `checkout-scoped` claim held; the
+ * - auto-commit on: (except for an agent attempt's change, recorded as with auto-commit off for
+ *   its attempt commit, D15) the journal is published `queued` (its `checkout-scoped` claim held; the
  *   composition `documents/api.ts` wakes the scheduler); the queue commits it with the next batch,
  *   `pre`/`post` checked like any member;
  * - auto-commit off: the ledger entries are upserted and the journal ends `completed` (`uncommitted`,
  *   `auto-commit-off`), as a manual-mode document write does;
  * - Git disabled: nothing is recorded.
+ *
+ * One exception to the preflight: an agent note of a Turn without an attempt (a Session's ad-hoc
+ * note, ADR 0031) is never lost to a Git preflight that refuses the commit (a detached HEAD, a locked
+ * index, a protected branch). With automatic commits on, such a refusal records the note as with
+ * them off (the ledger, attributed to the Turn), its operation `uncommitted` with reason
+ * `commit-blocked` and the refusal in `blockedBy`, instead of refusing it. Every other change keeps the preflight's refusal.
  *
  * Ordering with the Task documents (D03): a Task document change refuses while the store has a pending
  * change of the Task, and the store refuses (`WORKFLOW_TASK_BUSY`) while a Task document change is not
@@ -97,6 +111,17 @@ export interface ExecutionStateCommitDependencies {
 }
 
 export interface ExecutionStateCommitOptions {
+  /**
+   * The execution claim the change is made under, named in-process by the Engine (the opened
+   * workflow's owned execution): that claim admits it in the phases its form allows.
+   */
+  readonly ownedExecution?: OwnedExecutionClaim;
+  /**
+   * The agent Turn the change is made for when it is not admitted under that Turn's claim: the start
+   * of an agent attempt, made for its first Turn before the claim exists. Only attributes the ledger
+   * entries (`executions`); it admits nothing. An owned execution attributes its own changes.
+   */
+  readonly attributedExecution?: string;
   readonly commits?: CommitPort;
   readonly git?: GitPreflightOptions;
   readonly now?: () => Date;
@@ -141,16 +166,57 @@ export async function admitExecutionStateCommit(
   const directory = containerDirectory(slug, { kind: 'specification' });
   const checkoutPaths = paths.map((path) => directory + '/' + path);
   const commits = options.commits ?? openVersionControl(engine).commits;
-  const git = await admitGitCommit(engine, commits, workspaceRoot, checkoutPaths, options.git);
+  // A change made under an agent attempt's Turn, or for it (the attempt's start), is the attempt's
+  // work: recorded in the ledger for its attempt commit whatever the commit policy (D15).
+  const attemptWrite =
+    options.attributedExecution !== undefined ||
+    (await isAgentAttemptExecution(context, options.ownedExecution?.operationId));
+  // A Session's ad-hoc note (a Turn's change of agent notes only, no attempt): see the module.
+  const adHocNote =
+    !attemptWrite &&
+    options.ownedExecution !== undefined &&
+    checkoutPaths.every((path) => isAgentNotePathOf(directory, path));
+  let git: GitAdmission;
+  let refused: UncommittedReason | undefined;
+  try {
+    git = await admitGitCommit(
+      engine,
+      commits,
+      workspaceRoot,
+      checkoutPaths,
+      options.git,
+      attemptWrite,
+    );
+  } catch (error) {
+    if (!adHocNote || !(error instanceof DocumentError)) {
+      throw error;
+    }
+
+    // Recorded without a commit (no preflight runs for it); an invalid policy still refuses.
+    git = await admitGitCommit(engine, commits, workspaceRoot, checkoutPaths, options.git, true);
+    refused = { blockedBy: error.details?.blockedBy ?? error.details?.reason ?? 'commit-blocked' };
+  }
+
   if (!git.enabled) {
     return NOTHING_TO_RECORD;
   }
 
   validateJournalOperationId(DOCUMENT_CHANGE_JOURNAL_KIND, operationId);
+  // The id is the change's own: an operation of another action under it (a document write whose
+  // client request id a note reused) would make `record` take that one for this change.
+  const earlier = await findDocumentChangeJournal(context, operationId);
+  if (earlier !== undefined && earlier.action !== 'workflow') {
+    throw documentChangeError(
+      'operation-conflict',
+      'Another operation already used this operation id; send the change as a new request.',
+    );
+  }
+
   try {
     await deps.assertClaims(context, resourcesForDocumentChange({ workspaceId }), {
       kind: 'document-change',
       operationId,
+      ...(options.ownedExecution !== undefined ? { ownedExecution: options.ownedExecution } : {}),
     });
   } catch (error) {
     if (error instanceof SharedResourceError) {
@@ -191,6 +257,7 @@ export async function admitExecutionStateCommit(
   );
   await assertWithinBounds(engine, git, { workspaceId, specId }, checkoutPaths);
 
+  const executionId = options.ownedExecution?.operationId ?? options.attributedExecution;
   const target: RecordTarget = {
     engine,
     git,
@@ -202,6 +269,8 @@ export async function admitExecutionStateCommit(
     workspaceRoot,
     commits,
     now: options.now ?? (() => new Date()),
+    ...(executionId !== undefined ? { executionId } : {}),
+    ...(refused !== undefined ? { uncommitted: refused } : {}),
   };
 
   return { record: (summary, writes) => recordWrites(target, summary, writes) };
@@ -266,6 +335,19 @@ interface RecordTarget {
   readonly workspaceRoot: string;
   readonly commits: CommitPort;
   readonly now: () => Date;
+  /**
+   * The agent execution the change is made under (its owned claim) or attributed to: recorded on
+   * the operation and on the ledger entries it leaves (`executions`), so the attempt's own Task
+   * drafts and execution state are never another author's work and the attempt commit takes them.
+   */
+  readonly executionId?: string;
+  /** The Git preflight's refusal that left the change uncommitted, instead of `auto-commit-off`. */
+  readonly uncommitted?: UncommittedReason;
+}
+
+/** The refusal of a Git preflight that left a change uncommitted (journal `blockedBy`). */
+interface UncommittedReason {
+  readonly blockedBy: string;
 }
 
 async function recordWrites(
@@ -340,6 +422,7 @@ async function recordWrites(
       documentCount: 0,
     },
     attempts: 0,
+    ...(target.executionId !== undefined ? { agent: { executionId: target.executionId } } : {}),
   };
 
   if (target.git.mode === 'auto') {
@@ -367,6 +450,7 @@ async function recordWrites(
       },
       {
         operationId: target.operationId,
+        ...(target.executionId !== undefined ? { executionId: target.executionId } : {}),
         reason: UNCOMMITTED_AUTO_COMMIT_OFF,
         recordedAt: now,
         ...(await ledgerPin(target)),
@@ -392,7 +476,11 @@ async function recordWrites(
     stage: 'completed',
     commitMode: 'manual',
     outcome: 'uncommitted',
-    reason: UNCOMMITTED_AUTO_COMMIT_OFF,
+    reason:
+      target.uncommitted !== undefined ? UNCOMMITTED_COMMIT_BLOCKED : UNCOMMITTED_AUTO_COMMIT_OFF,
+    ...(target.uncommitted?.blockedBy !== undefined
+      ? { blockedBy: target.uncommitted.blockedBy }
+      : {}),
     settledAt: now,
   };
   await publishJournal(context, DOCUMENT_CHANGE_JOURNAL_KIND, completed);

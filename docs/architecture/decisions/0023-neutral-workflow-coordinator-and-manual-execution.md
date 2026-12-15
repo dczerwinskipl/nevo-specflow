@@ -65,18 +65,24 @@ Behaviour: [Workflow kernel](../workflow/workflow-kernel.md). HTTP:
    returns the recorded result and completes a pending journal; anything else is
    `WORKFLOW_ATTEMPT_MISMATCH`.
 8. **No Session to reuse (D10).** After a person finishes into `session: reuse`, the agent option is
-   `session-unavailable`; nothing falls back to a fresh Session.
+   `session-unavailable`; nothing falls back to a fresh Session. (Amended by ADR 0030 on 2026-12-08:
+   `session: reuse` is gone. A step's session group prefers the Session of its latest agent attempt;
+   with none yet a new Session is a normal first start, and a preferred Session that cannot be
+   continued is still never replaced by a new one on its own.)
 9. **Attention is a projection with an actor and actions.** It also covers broken Tasks, changed
    definitions and the start blockers a person fixes; waiting, being ready, a draft or on hold are not
-   attention, and a stuck Specification gets one `tasks-stuck` item. The rules are in
-   [Workflow kernel](../workflow/workflow-kernel.md#continuation-and-attention).
+   attention, and a stuck Specification gets one `tasks-stuck` item. (Amended on 2026-11-16 by the
+   owner: being on hold alone is still not attention, but a Task on hold that the user must resume or
+   cancel is: escalated with no Specification step deciding it, waited on directly by an open Task,
+   or keeping the active step from finishing to `completed`; see "Held Tasks" in the kernel.) The
+   rules are in [Workflow kernel](../workflow/workflow-continuation-and-attention.md#continuation-and-attention).
 10. **Three concerns stay apart.** The Engine owns workflow state and exposes neutral Task facts; the
     attention projection owns attention; grouping is declarative presentation data of the Runtime. The
     CLI and MCP read facts without groups, and the UI renders what it receives.
 11. **Gates.** A work step may declare entry and exit gates (first type `document`; `command` and
     `human` later, F03). They are SpecFlow annotations, covered by the pin, inspected read-only by the
     projection and enforced inside the lock before any write
-    ([Workflow kernel, Gates](../workflow/workflow-kernel.md#gates)).
+    ([Workflow kernel, Gates](../workflow/workflow-definitions-and-gates.md#gates)).
 12. **Step titles.** Every workflow, step, transition and return has a one-line title; surfaces show it
     and keep the id as the reference.
 
@@ -92,5 +98,6 @@ Behaviour: [Workflow kernel](../workflow/workflow-kernel.md). HTTP:
 
 - **A host callback that moves the run position.** The core alone chooses steps and transitions.
 - **Treating `session: reuse` as `fresh` after a manual step.** It changes the definition's meaning.
+  (ADR 0030 keeps the rule for a preferred Session that cannot be continued.)
 - **An executor class in the request.** The actor comes from trusted context only.
 - **Lanes or groups in the Engine.** Presentation is the Runtime's configuration.

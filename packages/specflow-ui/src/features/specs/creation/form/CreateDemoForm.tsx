@@ -1,19 +1,17 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isHttpClientError } from '@nevo/http-client';
 import { useTranslation } from 'react-i18next';
-import { Separator, cn, useWorkspaceCapabilities } from '@nevo/ui';
+import { Separator, Typography, cn, useWorkspaceCapabilities } from '@nevo/ui';
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
 import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
-import {
-  initialAgentChoice,
-  providerDefaultEffort,
-  startCatalogueFromDemo,
-  type AgentChoice,
-} from '../../../sessions';
-import { CreateAgentSection } from '../options/CreateAgentSection';
+import { AgentSession, type FreshChoice } from '../../../tasks';
+import { restoreProviderDraft, useProviderDrafts } from '../../../sessions';
+import { demoAgentCatalogue, demoWorkMode, initialDemoAgent } from '../start/demoAgents';
+import { demoEntryPoints, type CreateEntryPointId } from '../start/entryPoints';
+import { AgentEntryUnavailable, agentEntryUnavailable } from '../start/AgentEntryUnavailable';
 import { CreateBasicsSection } from '../options/CreateBasicsSection';
 import { ArchetypeSection } from '../options/ArchetypeSection';
 import {
@@ -40,8 +38,13 @@ import {
 } from '../operation/useCreateDemoSpecification';
 import { useRevealFailure } from '../errors/useRevealFailure';
 import { CreateWorkspaceSection } from './CreateWorkspaceSection';
-import { createFormColumn, createFormColumns, createFormWidth } from '../createFormLayout';
-import { firstChoiceControl, modelDecidedTarget } from './createGuide';
+import {
+  createControlWidth,
+  createFormColumn,
+  createFormColumns,
+  createFormWidth,
+} from '../createFormLayout';
+import { firstChoiceControl } from './createGuide';
 import { revealControl, useCreateGuide } from './useCreateGuide';
 import {
   buildCreateSlug,
@@ -91,12 +94,22 @@ export function CreateDemoForm({
   const { options: workspaceOptions } = createOptions;
   const place = useWorkspacePlace(createOptions, announce);
 
-  const [method, setMethod] = useState(''),
+  const [method, setMethod] = useState<CreateEntryPointId | ''>(''),
     [title, setTitle] = useState(''),
     [archetypeChoice, setArchetypeChoice] = useState<ArchetypeChoice>(initialArchetypeChoice),
-    [agent, setAgent] = useState<AgentChoice>(() =>
-      initialAgentChoice(startCatalogueFromDemo(catalogue)),
-    );
+    [agent, setAgent] = useState<FreshChoice>(() => initialDemoAgent(catalogue));
+  // The same agent picker as Run with agent, over the demo catalogue.
+  const agentCatalogue = useMemo(() => demoAgentCatalogue(catalogue), [catalogue]);
+  const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
+    agentCatalogue.status === 'ready'
+      ? restoreProviderDraft(
+          remembered,
+          agentCatalogue.catalogue.providers.find((item) => item.id === remembered.providerId),
+          undefined,
+        )
+      : remembered,
+  );
+  const workMode = demoWorkMode(catalogue, agent);
 
   const archetype = selectedArchetype(catalogue, archetypeChoice);
   const optionalDocumentIds = archetype ? tickedTemplates(archetype, archetypeChoice) : [];
@@ -107,7 +120,6 @@ export function CreateDemoForm({
     providerId: agent.providerId,
     modelId: agent.modelId,
     effort: agent.effort,
-    mode: agent.mode,
     choice: requestChoiceSnapshot(place.choice, workspaceOptions, title),
   });
   const [initialConfiguration] = useState(configurationSnapshot);
@@ -153,9 +165,8 @@ export function CreateDemoForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const archetypeRef = useRef<HTMLDivElement>(null);
   const providersRef = useRef<HTMLDivElement>(null);
-  const modelRef = useRef<HTMLElement | null>(null);
-  const modeRef = useRef<HTMLElement | null>(null);
-  const effortRef = useRef<HTMLElement | null>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement>(null);
+  const effortTriggerRef = useRef<HTMLButtonElement>(null);
   const showPrerequisite = Boolean(prerequisite) && !uncertain && !recovery;
   const reason = showPrerequisite && prerequisite ? text(prerequisite) : undefined;
   const { tried, guide } = useCreateGuide({
@@ -170,20 +181,20 @@ export function CreateDemoForm({
       } else if (field === 'provider') {
         revealControl(firstChoiceControl(providersRef.current));
       } else if (field === 'model') {
-        revealControl(modelRef.current);
-      } else if (field === 'mode') {
-        revealControl(modelDecidedTarget(modeRef.current, modelRef.current));
+        revealControl(modelTriggerRef.current ?? firstChoiceControl(providersRef.current));
       } else if (field === 'effort') {
-        revealControl(modelDecidedTarget(effortRef.current, modelRef.current));
+        const effort = effortTriggerRef.current;
+        revealControl(
+          (effort && !effort.disabled ? effort : modelTriggerRef.current) ??
+            firstChoiceControl(providersRef.current),
+        );
       } else {
         place.handleRef.current?.focusProblem(field);
       }
     },
   });
-  // The agent's own problem is said at its field once Create was tried (provider, model or mode).
-  const agentIssue = tried && method === 'ai' ? agentProblem(catalogue, agent) : undefined;
-  const agentError = (field: 'provider' | 'model' | 'effort' | 'mode') =>
-    agentIssue?.field === field ? text(agentIssue.message) : undefined;
+  // The agent's own problem is said under the picker once Create was tried.
+  const agentIssue = tried && method === 'agent' ? agentProblem(catalogue, agent) : undefined;
 
   useEffect(() => {
     if (method && !supportsSplit) {
@@ -210,13 +221,13 @@ export function CreateDemoForm({
       slug,
       buildTarget: () =>
         workspaceOptions ? buildCreateTarget(place.choice, workspaceOptions, title) : undefined,
-      ...(method === 'ai'
+      ...(method === 'agent'
         ? {
             session: {
               providerId: agent.providerId,
               modelId: agent.modelId,
-              ...(agent.effort !== providerDefaultEffort ? { effort: agent.effort } : {}),
-              mode: agent.mode,
+              ...(agent.effort ? { effort: agent.effort } : {}),
+              mode: workMode?.id ?? '',
             },
           }
         : {}),
@@ -229,7 +240,23 @@ export function CreateDemoForm({
   if (!method) {
     return (
       <CreateShell>
-        <CreateMethodChoice onChoose={setMethod} />
+        <CreateMethodChoice
+          entryPoints={demoEntryPoints}
+          onChoose={setMethod}
+          unavailable={
+            agentEntryUnavailable(agentCatalogue)
+              ? {
+                  agent: (
+                    <AgentEntryUnavailable
+                      agents={agentCatalogue}
+                      refreshing={false}
+                      onRefresh={onRefresh}
+                    />
+                  ),
+                }
+              : {}
+          }
+        />
         {leaveDialog}
       </CreateShell>
     );
@@ -251,18 +278,12 @@ export function CreateDemoForm({
       ? t('create.submit.checkOperation')
       : uncertain
         ? t('create.submit.checkResult')
-        : method === 'ai'
+        : method === 'agent'
           ? t('create.submit.createAndOpen')
           : t('create.submit.create');
-  const note =
-    uncertain || recovery
-      ? t('create.footer.operationKept')
-      : method === 'ai'
-        ? t('create.footer.aiNote')
-        : t('create.footer.manualNote');
+  const note = uncertain || recovery ? t('create.footer.operationKept') : '';
 
-  // What is created (left), then who starts it and where (right). DOM order is the reading and
-  // Tab order; below the threshold the same sections stack in that order.
+  // DOM and Tab order follow basics, archetype/documents, workspace/settings, then Agent.
   const whatSections: ReactNode[] = [
     <CreateBasicsSection
       key="basics"
@@ -283,23 +304,6 @@ export function CreateDemoForm({
     </div>,
   ];
   const whoAndWhereSections: ReactNode[] = [
-    method === 'ai' && (
-      <CreateAgentSection
-        key="agent"
-        catalogue={catalogue}
-        choice={agent}
-        locked={locked}
-        onChange={setAgent}
-        providerError={agentError('provider')}
-        modelError={agentError('model')}
-        effortError={agentError('effort')}
-        modeError={agentError('mode')}
-        providersRef={providersRef}
-        modelControlRef={modelRef}
-        effortControlRef={effortRef}
-        modeControlRef={modeRef}
-      />
-    ),
     <CreateWorkspaceSection
       key="git"
       headingId={gitHeadingId}
@@ -311,6 +315,37 @@ export function CreateDemoForm({
       onAnnounce={announce}
       showRequired={tried}
     />,
+    method === 'agent' && (
+      <fieldset key="agent" disabled={locked} className={cn('grid gap-4', createControlWidth)}>
+        <div className="grid gap-1">
+          <Typography as="legend" variant="title-md" className="p-0">
+            {t('create.agent.initialTitle')}
+          </Typography>
+          <Typography as="p" variant="body-md" className="text-content-secondary">
+            {t('create.agent.introInitial')}
+          </Typography>
+        </div>
+        <div ref={providersRef} className="min-w-0">
+          <AgentSession
+            mode="fresh"
+            role={t('workflowExecution.agent.roleFallback')}
+            launch={undefined}
+            catalogue={agentCatalogue}
+            choice={agent}
+            preselected={false}
+            workMode={workMode?.title}
+            onChoice={(next) => setAgent(providerDrafts.select(agent, next))}
+            modelTriggerRef={modelTriggerRef}
+            effortTriggerRef={effortTriggerRef}
+          />
+        </div>
+        {agentIssue && (
+          <p role="alert" className="m-0 text-body-sm text-content-error">
+            {text(agentIssue.message)}
+          </p>
+        )}
+      </fieldset>
+    ),
   ].filter(Boolean);
   const separated = (sections: ReactNode[], column: string) =>
     sections.flatMap((section, index) => [
@@ -396,26 +431,25 @@ export function CreateDemoForm({
           submitDisabled={submitDisabled}
           submitBlocked={submitBlocked}
           onGuide={problemField && reason && !locked ? guide : undefined}
+          {...(problemField === 'name' ? { guideLabel: t('create.guide.enterName') } : {})}
         />
       }
     >
-      <div className={cn('grid gap-8', createFormWidth)}>
+      <div className={cn('grid gap-6', createFormWidth)}>
         <CreateFormHeader
           headingRef={headingRef}
           lead={
             <FlowBack
-              label={t('create.changeMethod')}
+              label={t('create.start.backToStart')}
               disabled={locked}
               onBack={() => setMethod('')}
             />
           }
           heading={t('create.heading.specification')}
-          subheading={t('create.subheading.withArchetype')}
         />
         <div className={createFormColumns}>
           <div className={createFormColumn}>{separated(whatSections, 'what')}</div>
-          {/* Between the stacked columns only: side by side, the gap separates them. */}
-          <Separator className="@min-[62rem]:hidden" />
+          <Separator />
           <div className={createFormColumn}>{separated(whoAndWhereSections, 'who')}</div>
         </div>
         {failureRegion}

@@ -19,6 +19,7 @@ import {
 } from '../app/run-eval.js';
 import { validateAdrs } from '../domain/adr.js';
 import { validateRoadmapTables } from '../domain/markdown-tables.js';
+import { validateMermaidBlockIds } from '../domain/mermaid-block-ids.js';
 import { generateRandomQueries, RANDOM_QUERY_SEED } from '../domain/random-queries.js';
 import { createAdrFiles } from '../infra/adr-files.js';
 import { readEvalQuestions } from '../infra/eval-questions.js';
@@ -36,7 +37,11 @@ export type LauncherContext = Pick<
 
 /** Repository-only checks on top of the product contract (ADR 0020). */
 export const REPOSITORY_CORPUS_RULES: DocsCorpusRules = {
-  validate: (docs) => [...validateAdrs(docs), ...validateRoadmapTables(docs)],
+  validate: (docs) => [
+    ...validateAdrs(docs),
+    ...validateRoadmapTables(docs),
+    ...validateMermaidBlockIds(docs),
+  ],
 };
 
 /** Build the `nevo-docs` program. Pure wiring — no argv parsing here. */
@@ -132,6 +137,12 @@ function addEvalCommand(program: Command, ctx: LauncherContext): void {
       'replace ai.embeddings.queryInstruction for this run (the literal query prefix)',
     )
     .option('--no-query-instruction', 'run without ai.embeddings.queryInstruction')
+    .option('--no-reranking', 'control run without ai.reranking verification')
+    .option(
+      '--search-only',
+      'measure only hybrid variants, skipping context and lexical discovery',
+      false,
+    )
     .option(
       '--random <count>',
       'add <count> generated nonsense strings (seeded) to the questions',
@@ -147,6 +158,8 @@ function addEvalCommand(program: Command, ctx: LauncherContext): void {
       async (opts: {
         questions: string;
         minSimilarity?: string;
+        reranking: boolean;
+        searchOnly: boolean;
         queryInstruction?: string | boolean;
         random: string;
         randomSeed: string;
@@ -163,6 +176,8 @@ function addEvalCommand(program: Command, ctx: LauncherContext): void {
           questions,
           ctx.env ?? process.env,
           {
+            reranking: opts.reranking,
+            searchOnly: opts.searchOnly,
             ...(opts.minSimilarity === undefined
               ? {}
               : { floors: parseFloors(opts.minSimilarity) }),

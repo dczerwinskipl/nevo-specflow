@@ -21,7 +21,13 @@ import {
 import { blocked, failed, inspectionFailed } from './commit-errors';
 import { COMMIT_SUBJECT_MAX, commitBodyForGit, commitSubjectForGit } from './commit-message';
 import { prepareDocumentIndex } from './document-index';
-import { chunkPaths, PathFactsError, readPathFacts, type GitReader } from './path-facts';
+import {
+  chunkPaths,
+  PathFactsError,
+  readPathFacts,
+  readWorkingBlobIds,
+  type GitReader,
+} from './path-facts';
 import {
   DOCUMENT_COMMIT_DEADLINE_MS,
   type CommitPort,
@@ -337,20 +343,32 @@ export function createGitCommitPort(
         throw inspectionFailed('object-id');
       }
 
-      // `hash-object <file>` runs the file through the clean filters of its path (attributes), exactly
-      // like `git add`; `--no-filters` would hide an eol rule.
-      const stored = await run(root, [...EXACT_BYTES, 'hash-object', '--', path]);
       const committed = await run(root, [
         'rev-parse',
         '--verify',
         '--quiet',
         commitSha + ':' + path,
       ]);
-      if (stored.exitCode !== 0 || committed.exitCode !== 0) {
+      if (committed.exitCode !== 0) {
         return false;
       }
 
-      return stored.stdout.trim() === committed.stdout.trim();
+      try {
+        const working = await readWorkingBlobIds({ run, exactBytes: EXACT_BYTES }, root, [path]);
+        const workingId = working.get(path);
+
+        return (
+          workingId !== undefined &&
+          !isNonBlobState(workingId) &&
+          workingId === committed.stdout.trim()
+        );
+      } catch (error) {
+        if (error instanceof PathFactsError) {
+          return false;
+        }
+
+        throw error;
+      }
     };
 
     const isAncestor = async (

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
+import { PROVIDER_LIMIT_REASON, type ProviderLimitKind } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import { CodexRpcError, rpcObject, type RpcMessage } from './rpc';
@@ -35,6 +36,17 @@ const codexWorkTitles: Readonly<Record<string, string>> = {
   mcpToolCall: 'Codex MCP tool call',
   webSearch: 'Codex web search',
 };
+
+/** The limit a failed Codex Turn's `codexErrorInfo` names, provider-neutral; else none. */
+export function codexLimitKind(info: unknown): ProviderLimitKind | undefined {
+  return info === 'usageLimitExceeded'
+    ? 'usage'
+    : info === 'rateLimitExceeded'
+      ? 'rate'
+      : info === 'sessionBudgetExceeded'
+        ? 'budget'
+        : undefined;
+}
 
 function identifier(value: unknown): string {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(value)) {
@@ -383,6 +395,9 @@ export function createCodexProtocol(
         active.delete(id);
         if (kind === 'contextCompaction') {
           contextEpoch = randomUUID();
+          // The thread was compacted: the brief sections SpecFlow delivered are no longer in it
+          // verbatim, so the next Turn gets the full brief.
+          await emit({ kind: 'context-compacted' });
         }
 
         if (kind === 'agentMessage') {
@@ -666,24 +681,26 @@ export function createCodexProtocol(
         const error = turn.error == null ? {} : rpcObject(turn.error);
         const info = error.codexErrorInfo;
         const auth = info === 'unauthorized';
-        const quota =
-          info === 'usageLimitExceeded' ||
-          info === 'rateLimitExceeded' ||
-          info === 'sessionBudgetExceeded';
+        const limit = codexLimitKind(info);
         await emit(
           turn.status === 'interrupted'
             ? { kind: 'outcome', outcome: 'interrupted' }
             : {
                 kind: 'outcome',
                 outcome: 'failed',
-                error: {
-                  code: auth ? 'PROVIDER_AUTH_REQUIRED' : 'PROVIDER_FAILED',
-                  message: auth
-                    ? 'Codex authentication is required.'
-                    : quota
-                      ? 'Codex quota or rate limit prevented the operation.'
-                      : 'Codex reported an unsuccessful operation.',
-                },
+                error: auth
+                  ? { code: 'PROVIDER_AUTH_REQUIRED', message: 'Codex authentication is required.' }
+                  : limit
+                    ? {
+                        code: 'PROVIDER_FAILED',
+                        message: 'Codex quota or rate limit prevented the operation.',
+                        reason: PROVIDER_LIMIT_REASON,
+                        limit: { kind: limit },
+                      }
+                    : {
+                        code: 'PROVIDER_FAILED',
+                        message: 'Codex reported an unsuccessful operation.',
+                      },
               },
         );
       }

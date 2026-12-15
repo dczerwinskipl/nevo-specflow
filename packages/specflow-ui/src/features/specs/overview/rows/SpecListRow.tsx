@@ -1,6 +1,12 @@
-import { InformationList, Progress, Typography, cn } from '@nevo/ui';
+import { InformationList, Typography, cn } from '@nevo/ui';
+import {
+  CollectionRow,
+  collectionWide,
+  type CollectionTracks,
+} from '../../../../shared/operational-list';
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
+import { NowTaskProgress, TaskProgress, taskWorkOf } from '../../../tasks';
 import {
   rowMetadata,
   rowProgress,
@@ -12,7 +18,6 @@ import type { CurrentSpecTarget } from '../model';
 import { SpecRowSummary } from './SpecRowSummary';
 import { SpecPrimaryLink, type RenderSpecificationLink } from './SpecPrimaryLink';
 import { SpecPullRequests } from './SpecPullRequests';
-import { specRowColumns } from './specRowColumns';
 import { formatSpecDate } from './specDate';
 
 export interface SpecListRowProps {
@@ -55,19 +60,12 @@ export function SpecListRow({
       interactive={
         Boolean(specificationHref) || Boolean(onOpenTarget) || Boolean(renderSpecificationLink)
       }
-      className="py-3"
+      className="py-2.5"
       data-spec-id={item.id}
       data-spec-key={item.key}
     >
       <InformationList.Content>
-        <div
-          className={cn(
-            'grid min-w-0 gap-x-6 gap-y-2',
-            flat
-              ? specRowColumns[showProgress ? 'flatWithProgress' : 'flat'].row
-              : specRowColumns[item.collection].row,
-          )}
-        >
+        <CollectionRow tracks={specRowTracks(item, flat, showProgress)}>
           <SpecRowIdentity item={item} primary={primary} flat={flat} />
           {item.collection === 'archive' ? (
             <ArchivedSpecRowContent item={item} />
@@ -79,10 +77,27 @@ export function SpecListRow({
           ) : (
             <CurrentSpecRowContent item={item} />
           )}
-        </div>
+        </CollectionRow>
       </InformationList.Content>
     </InformationList.Item>
   );
+}
+
+/** The collection tracks of a row: the same choice the list makes for its column header. */
+export function specRowTracks(
+  item: Pick<SpecRowModel, 'collection'>,
+  flat: boolean,
+  showProgress: boolean,
+): CollectionTracks {
+  if (item.collection === 'archive') {
+    return 'specificationArchive';
+  }
+
+  return flat
+    ? showProgress
+      ? 'specificationFlatWithProgress'
+      : 'specificationFlat'
+    : 'specification';
 }
 
 function SpecRowIdentity({
@@ -110,14 +125,14 @@ function SpecRowIdentity({
         <Typography
           as="div"
           variant="body-sm"
-          className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-content-secondary [overflow-wrap:anywhere]"
+          className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-content-muted [overflow-wrap:anywhere]"
           data-spec-metadata
         >
           {facts.map((fact, index) => (
             <span key={fact.id} className="contents">
               {index ? <span aria-hidden="true">·</span> : null}
               {fact.kind === 'key' ? (
-                <span className="font-mono" data-spec-key>
+                <span className="font-mono text-content-muted" data-spec-key>
                   {fact.value}
                 </span>
               ) : fact.kind === 'pr' ? (
@@ -152,15 +167,13 @@ function SpecUpdated({ item }: { item: CurrentSpecRowModel }) {
     <Typography
       as="div"
       variant="body-sm"
-      className="min-w-0 text-content-secondary @min-[48rem]/collection:col-start-2 @min-[48rem]/collection:row-start-1"
+      className={cn('min-w-0 text-content-secondary', collectionWide.column2)}
       data-spec-updated
     >
       {date ? (
         <time dateTime={updatedAt}>
-          <span className="@min-[48rem]/collection:sr-only">
-            {t('specifications.updated', { date })}
-          </span>
-          <span aria-hidden="true" className="hidden @min-[48rem]/collection:inline">
+          <span className={collectionWide.srOnly}>{t('specifications.updated', { date })}</span>
+          <span aria-hidden="true" className={collectionWide.inline}>
             {date}
           </span>
         </time>
@@ -174,21 +187,21 @@ function SpecUpdated({ item }: { item: CurrentSpecRowModel }) {
 function SpecProgress({ item }: { item: CurrentSpecRowModel }) {
   const { t } = useTranslation();
   const details = item.progress;
-  const count = details
-    ? t('specifications.progress', details)
-    : t('specifications.progressUnknown');
   const progress = rowProgress(details);
+  const workflow = item.summary.kind === 'workflow' ? item.summary.workflow : item.workflow;
+  // While the workflow waits for its Tasks: the Now's Task progress, running work apart from
+  // started Tasks that wait (an interrupted attempt is not running).
+  const work = taskWorkOf(workflow);
+  const label = t('specifications.progressLabel', { title: item.title });
 
   return (
     <Typography
       as="div"
       variant="body-sm"
-      className={cn(
-        'flex min-w-0 items-center gap-2 text-content-secondary @min-[48rem]/collection:col-start-3 @min-[48rem]/collection:row-start-1 @min-[48rem]/collection:flex-col @min-[48rem]/collection:items-start',
-      )}
+      className={cn('min-w-0 text-content-secondary', collectionWide.column3)}
       data-spec-progress
     >
-      {progress === 'unknown' ? (
+      {item.hideProgress ? null : progress === 'unknown' ? (
         t('specifications.progressUnknown')
       ) : progress === 'invalid' ? (
         t('specifications.invalidProgress')
@@ -197,37 +210,32 @@ function SpecProgress({ item }: { item: CurrentSpecRowModel }) {
         <span className="text-content-muted" data-spec-progress-empty>
           {t('specifications.noTasks')}
         </span>
+      ) : details && work ? (
+        <NowTaskProgress variant="compact" progress={details} {...work} label={label} />
       ) : details ? (
-        <>
-          <div className="w-28 shrink-0">
-            <Progress
-              variant="segmented"
-              size="compact"
-              completed={details.completed}
-              total={details.total}
-              aria-label={t('specifications.progressLabel', { title: item.title })}
-              aria-valuetext={count}
-            />
-          </div>
-          <span>{count}</span>
-        </>
+        // The Now's Task progress, compact: the count, the bar under it.
+        <TaskProgress variant="compact" progress={details} label={label} />
       ) : null}
     </Typography>
   );
 }
 
+/**
+ * Narrow rows read as the Now: the workflow first, then its Tasks. In columns the cells take their
+ * own tracks (Workflow, Tasks).
+ */
 function CurrentSpecRowContent({ item }: { item: CurrentSpecRowModel }) {
   return (
     <>
-      <SpecProgress item={item} />
       <Typography
         as="div"
         variant="body-sm"
-        className="min-w-0 @min-[48rem]/collection:col-start-2 @min-[48rem]/collection:row-start-1"
+        className={cn('min-w-0', collectionWide.column2)}
         data-spec-summary
       >
         <SpecRowSummary item={item} />
       </Typography>
+      <SpecProgress item={item} />
     </>
   );
 }
@@ -246,10 +254,7 @@ function ArchivedSpecRowContent({ item }: { item: ArchiveSpecRowModel }) {
       <Typography
         as="div"
         variant="body-sm"
-        className={cn(
-          'min-w-0 text-content-secondary',
-          !item.pullRequests && 'hidden @min-[48rem]/collection:block',
-        )}
+        className={cn('min-w-0 text-content-secondary', !item.pullRequests && collectionWide.block)}
       >
         <SpecPullRequests item={item} />
       </Typography>

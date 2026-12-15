@@ -4,10 +4,14 @@ export * from './close';
 export {
   CreateCommitsSchema,
   CreateOptionsSchema,
+  BaseProjectConfigSchema,
+  DefaultBaseConfigSchema,
   designatedBaseRef,
   localBranchRef,
   refDisplayName,
   type CreateOptions,
+  type BaseProjectConfig,
+  type DefaultBaseConfig,
 } from './create-options';
 
 export {
@@ -23,6 +27,8 @@ export {
 
 export {
   CREATE_RESPOND_ASYNC_PREFERENCE,
+  CreateFirstStepRequestSchema,
+  CreateFirstStepResultSchema,
   CreateOperationAcceptedSchema,
   CreateOperationInspectionSchema,
   CreateOperationParamsSchema,
@@ -32,6 +38,8 @@ export {
   ExistingSpecTargetSchema,
   isCreateSpecRequest,
   NewSpecWorktreeTargetSchema,
+  type CreateFirstStepRequest,
+  type CreateFirstStepResult,
   type CreateOperationAccepted,
   type CreateOperationInspection,
   type CreateSpecRequest,

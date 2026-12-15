@@ -1,11 +1,19 @@
 // Linux integration (real Git, real Engine): `tasks` and `workflow` over a real project, with no
 // Runtime and no Specification run. Run through tools/dev/linux-test.sh.
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { bootstrapProjectHome, installDefinitionsForTesting } from '@nevo/specflow-engine/testing';
+import {
+  admitWorkspaceExecution,
+  bootstrapProjectHome,
+  installDefinitionsForTesting,
+  markWorkspaceExecutionDispatched,
+  openSpecFlowEngine,
+  settleWorkspaceExecution,
+} from '@nevo/specflow-engine/testing';
 import { CommanderError } from 'commander';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -100,6 +108,18 @@ describe('tasks and workflow against a real project', () => {
     ]);
     const { specId } = json<{ specId: string }>(created);
 
+    const noWait = await cli(root, [
+      'workflow',
+      'reevaluate-wait',
+      specId,
+      '--step',
+      'implementation',
+      '--attempt',
+      '1',
+    ]);
+    expect(noWait.exit).toBe(1);
+    expect(noWait.err.join('\n')).toContain('WORKFLOW_SPECIFICATION_NOT_STARTED');
+
     const task = await cli(root, [
       'tasks',
       'create',
@@ -171,6 +191,21 @@ describe('tasks and workflow against a real project', () => {
     expect(started.exit).toBe(0);
     expect(json<{ kind: string }>(started).kind).toBe('started');
 
+    // The context of the active attempt: documents and the Task context as references (read-only).
+    const context = json<{
+      agent: {
+        documents: { id: string; path: string }[];
+        taskContext: { entries: { ref: string; sha256?: string }[] };
+      };
+    }>(await cli(root, ['workflow', 'context', specId, '--task', 'build', '--json']));
+    expect(context.agent.documents.map((document) => document.id)).toContain('overview');
+    // The list names only the overview; task.md, the Task's scope, is always read first (#359).
+    expect(context.agent.taskContext.entries.map((entry) => entry.ref)).toEqual([
+      'task',
+      'overview',
+    ]);
+    expect(context.agent.taskContext.entries[1]?.sha256).toMatch(/^[0-9a-f]{64}$/u);
+
     const finished = await cli(root, [
       'workflow',
       'finish',
@@ -214,5 +249,116 @@ describe('tasks and workflow against a real project', () => {
     // The Task's text is read and saved through the documents command with the Task scope.
     const read = await cli(root, ['specs', 'documents', 'read', specId, 'task', '--task', 'build']);
     expect(read.out.join('\n')).toContain('Implement it.');
+  });
+
+  // F05: the offline owner CLI (`local:<os-user>`) is a writer like any other while an agent Turn
+  // holds the project; the refusal names the Session, and reads keep working.
+  it('refuses the local owner while an agent Turn holds the checkout, its Session in the details', async () => {
+    const root = await project();
+    const { specId } = json<{ specId: string }>(
+      await cli(root, ['specs', 'create', '--archetype', 'minimal', '--title', 'Held', '--json']),
+    );
+    const engine = await openSpecFlowEngine({ cwd: root });
+    const intent = { operationId: randomUUID(), ownerId: randomUUID(), binding: 'a'.repeat(64) };
+    await admitWorkspaceExecution(engine, intent);
+    await markWorkspaceExecutionDispatched(engine, intent);
+
+    const refused = await cli(root, [
+      'tasks',
+      'create',
+      specId,
+      '--id',
+      'held',
+      '--title',
+      'Held',
+      '--type',
+      'implementation',
+      '--json',
+    ]);
+    expect(refused.exit).toBe(1);
+    expect(refused.err.join('\n')).toContain(
+      'WORKFLOW_SPECIFICATION_BUSY: An agent Session Turn holds the write claim of this checkout',
+    );
+    expect(json<{ error: unknown }>(refused).error).toMatchObject({
+      code: 'WORKFLOW_SPECIFICATION_BUSY',
+      cause: 'agent-turn',
+      sessionId: intent.ownerId,
+    });
+    expect((await cli(root, ['tasks', 'list', specId])).exit).toBe(0);
+
+    await settleWorkspaceExecution(engine, intent, {
+      invocationId: intent.operationId,
+      process: 'stopped',
+      outcome: 'completed',
+    });
+    const after = await cli(root, [
+      'tasks',
+      'create',
+      specId,
+      '--id',
+      'held',
+      '--title',
+      'Held',
+      '--type',
+      'implementation',
+    ]);
+    expect(after.exit, after.err.join('\n')).toBe(0);
+  });
+});
+
+describe('workflow-state commits of a CLI command', () => {
+  it('with automatic commits on, a Task create and a step start leave nothing uncommitted', async () => {
+    const root = await project();
+    await writeFile(
+      join(root, '.nevo/config.yaml'),
+      'runtime: {}\ngit:\n  enabled: true\n  commits:\n    auto:\n      documents: true\n',
+    );
+    git(root, 'add', '.nevo/config.yaml');
+    git(
+      root,
+      '-c',
+      'user.name=SpecFlow Test',
+      '-c',
+      'user.email=specflow@example.invalid',
+      'commit',
+      '-qm',
+      'auto-commit documents',
+    );
+    const { specId } = json<{ specId: string }>(
+      await cli(root, ['specs', 'create', '--archetype', 'minimal', '--title', 'Auto', '--json']),
+    );
+    const status = () =>
+      execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+    expect(status()).toBe('');
+
+    const task = await cli(root, [
+      'tasks',
+      'create',
+      specId,
+      '--id',
+      'build',
+      '--title',
+      'Build it',
+      '--type',
+      'implementation',
+    ]);
+    expect(task.exit).toBe(0);
+    // The command commits what it wrote before it exits, as the Runtime's queue does, so the queue
+    // can batch the Task index and run records at all.
+    expect(task.err).toEqual([]);
+    expect(status()).toBe('');
+
+    const started = await cli(root, ['workflow', 'start', specId]);
+    expect(started.exit).toBe(0);
+    expect(started.err).toEqual([]);
+    expect(status()).toBe('');
+    expect(
+      execFileSync('git', ['log', '--format=%s', '-2'], { cwd: root, encoding: 'utf8' }),
+    ).toMatch(
+      /^spec\(workflow\): start step .* in auto\nspec\(workflow\): create task build in auto/u,
+    );
   });
 });

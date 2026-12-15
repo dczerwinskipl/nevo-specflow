@@ -1,0 +1,318 @@
+/**
+ * The commands an agent may run inside a Turn (D11 point 2, D13): the one table the CLI routing
+ * (`packages/specflow/src/agent-broker/routing.ts`) and the Runtime's agent brief both read, keyed
+ * by command path. A command is a local `read` or a `brokered` write; any command not in the table
+ * is refused. The brief renders only entries that carry a `form`, so it never lists a command the
+ * routing refuses.
+ */
+export type AgentCommandPlacement = 'read' | 'brokered';
+
+/** What a form is rendered for. `taskId` is set when the Turn's subject is a Task. */
+export interface AgentFormContext {
+  readonly specId: string;
+  readonly taskId?: string;
+  /** The bound attempt's step and number (`workflow finish`), for an agent attempt. */
+  readonly attempt?: { readonly step: string; readonly attempt: number };
+  /** Archetype template ids `documents add --template` may name (Specification subject only). */
+  readonly templateIds?: readonly string[];
+  /** The step produces Tasks: the document writes may name one of its Task drafts (`--task`). */
+  readonly draftTasks?: boolean;
+  /**
+   * The result values `workflow finish --result` takes for the bound step, in declared order; empty:
+   * the step has a single exit and the finish names no result.
+   */
+  readonly results?: readonly string[];
+}
+
+export interface AgentCommandEntry {
+  readonly placement: AgentCommandPlacement;
+  /** For a brokered write: the broker operation that carries it (checked against the Turn scope). */
+  readonly operation?:
+    | 'documents.create'
+    | 'documents.save'
+    | 'documents.classify'
+    | 'documents.accept-initial'
+    | 'documents.authoring'
+    | 'tasks.create'
+    | 'tasks.edit'
+    | 'tasks.remove'
+    | 'workflow.finish'
+    | 'notes.add'
+    | 'notes.resolve'
+    | 'notes.reject'
+    | 'notes.reopen'
+    | 'notes.retarget'
+    | 'notes.escalate';
+  /** The exact CLI form the brief shows (without the executable); absent: not shown in the brief. */
+  readonly form?: (context: AgentFormContext) => string;
+  readonly purpose?: string;
+}
+
+const task = (context: AgentFormContext): string =>
+  context.taskId === undefined ? '' : ` --task ${context.taskId}`;
+
+/** A document write: the Task subject, or optionally a Task draft of a producing step. */
+const documentTask = (context: AgentFormContext): string =>
+  context.taskId === undefined && context.draftTasks ? ' [--task <draft-task-id>]' : task(context);
+
+/** `--result` with the step's values, or nothing for a step with a single exit. */
+const finishResult = (context: AgentFormContext): string =>
+  context.results === undefined
+    ? ' --result <result>'
+    : context.results.length === 0
+      ? ''
+      : ` --result ${context.results.length === 1 ? context.results[0]! : `(${context.results.join(' | ')})`}`;
+
+/**
+ * The longest shell command an agent's provider approves (Claude Code's Bash tool; bytes of UTF-8).
+ * A longer one is refused before it runs, so document text goes in a file (`--content-file`).
+ */
+export const AGENT_COMMAND_MAX_BYTES = 7000;
+
+/** The longest owner note to an agent (a start's or a Continue's `message`), in characters. */
+export const AGENT_OWNER_NOTE_MAX_LENGTH = 4000;
+
+/**
+ * Where an agent writes the files it passes with `--content-file` / `--tasks-file`: inside its
+ * worktree (its file tools reach nothing outside), under `.nevo/local/`, which a Project Home must
+ * have Git-ignored, so the files never count as changes nor land in a commit.
+ */
+export const AGENT_SCRATCH_DIRECTORY = '.nevo/local/scratch';
+
+export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
+  'specs list': { placement: 'read', form: () => 'specs list', purpose: 'List Specifications.' },
+  'specs documents list': {
+    placement: 'read',
+    form: (c) => `specs documents list ${c.specId}${task(c)}`,
+    purpose: 'List documents.',
+  },
+  'specs documents read': {
+    placement: 'read',
+    form: (c) => `specs documents read ${c.specId} <document-id[#section]>${task(c)}`,
+    purpose:
+      'Read one document, or with #<section> only that section (a section id or its last slug).',
+  },
+  'specs documents validate': {
+    placement: 'read',
+    form: (c) => `specs documents validate ${c.specId}`,
+    purpose: 'Check documents against the archetype.',
+  },
+  'specs documents status': { placement: 'read' },
+  'tasks list': {
+    placement: 'read',
+    form: (c) => `tasks list ${c.specId}`,
+    purpose: 'List Tasks.',
+  },
+  'tasks inspect': {
+    placement: 'read',
+    form: (c) => `tasks inspect ${c.specId} <task-id>`,
+    purpose: 'Inspect a Task.',
+  },
+  'workflow actions': {
+    placement: 'read',
+    form: (c) => `workflow actions ${c.specId}${task(c)}`,
+    purpose: 'See the available actions.',
+  },
+  'workflow context': {
+    placement: 'read',
+    form: (c) => `workflow context ${c.specId}${task(c)}`,
+    purpose: 'See the step context.',
+  },
+  'workflow brief': {
+    placement: 'read',
+    form: (c) => `workflow brief ${c.specId}${task(c)}`,
+    purpose:
+      'Print the full brief of this Turn, every section included (when this conversation no longer holds a section SpecFlow left out as delivered earlier).',
+  },
+  'notes list': {
+    placement: 'read',
+    form: (c) =>
+      `notes list ${c.specId} [--status (open | done | rejected | all)] [--target-task <task-id> | --specification]`,
+    purpose:
+      "List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again).",
+  },
+  'notes read': {
+    placement: 'read',
+    form: (c) => `notes read ${c.specId} <note-id>`,
+    purpose: 'Read one agent note whole: its observation, status, resolution and history.',
+  },
+  'project inspect': { placement: 'read' },
+  'definitions list': { placement: 'read' },
+  'definitions show': { placement: 'read' },
+  'definitions validate': { placement: 'read' },
+  'commit status': { placement: 'read' },
+  'docs list': { placement: 'read' },
+  'docs get': {
+    placement: 'read',
+    form: () => 'docs get <ref...> --content',
+    purpose: 'Read repository documentation (a document id, or <id>#<sectionId>).',
+  },
+  'docs find': {
+    placement: 'read',
+    form: () => 'docs find <query...>',
+    purpose: 'Find repository documentation.',
+  },
+  'docs context': { placement: 'read' },
+  'docs search': {
+    placement: 'read',
+    form: () => 'docs search <question...>',
+    purpose:
+      'Ask a question about the repository in your own words; it ends with the docs get command that reads the matching sections.',
+  },
+  'specs documents add': {
+    placement: 'brokered',
+    operation: 'documents.create',
+    form: (c) =>
+      `specs documents add ${c.specId}${documentTask(c)} --path <path> (--content-file <file> | --stdin${
+        c.taskId === undefined && c.templateIds?.length ? ' | --template <template-id>' : ''
+      }) [--type <type>]`,
+    purpose:
+      'Create a document and register it. --path is relative to the Specification folder (the Task folder with --task), for example architecture.md, never specs/active/....',
+  },
+  'specs documents save': {
+    placement: 'brokered',
+    operation: 'documents.save',
+    form: (c) =>
+      `specs documents save ${c.specId} <document-id>${documentTask(c)} --expected-revision <revision> (--content-file <file> | --stdin)`,
+    purpose: 'Replace the content of a registered document; the revision comes from a read.',
+  },
+  'specs documents classify': {
+    placement: 'brokered',
+    operation: 'documents.classify',
+    form: (c) =>
+      `specs documents classify ${c.specId} <document-id>${documentTask(c)} --type <type> --expected-revision <revision>`,
+    purpose: 'Give a registered document its type.',
+  },
+  'specs documents accept-initial': {
+    placement: 'brokered',
+    operation: 'documents.accept-initial',
+    form: (c) =>
+      `specs documents accept-initial ${c.specId} <document-id>${documentTask(c)} --expected-revision <revision>`,
+    purpose:
+      'Accept the initial content of a document as it is (for example a short task.md that already says enough): it then counts as written; its text does not change.',
+  },
+  'specs documents authoring': {
+    placement: 'brokered',
+    operation: 'documents.authoring',
+    form: (c) =>
+      `specs documents authoring ${c.specId} <document-id> --state (draft | ready) --expected-revision <content-revision> --expected-authoring-revision <metadata-revision>`,
+    purpose:
+      'Explicitly declare saved Specification text Draft or Ready; editing alone never changes this declaration.',
+  },
+  'tasks create': {
+    placement: 'brokered',
+    operation: 'tasks.create',
+    form: (c) =>
+      `tasks create ${c.specId} --id <task-id> --title <title> --type <task-type> [--summary <text>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>] [--content-file <file> | --stdin]`,
+    purpose:
+      'Draft a Task of this step (it stays a draft; list it in your finish to keep it, the owner approves it).',
+  },
+  'tasks edit': {
+    placement: 'brokered',
+    operation: 'tasks.edit',
+    form: (c) =>
+      `tasks edit ${c.specId} <task-id> --expected-revision <revision> [--title <title>] [--summary <text>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>]`,
+    purpose:
+      'Change a draft Task this step drafted (in any attempt); the revision comes from "tasks inspect".',
+  },
+  'tasks remove': {
+    placement: 'brokered',
+    operation: 'tasks.remove',
+    form: (c) => `tasks remove ${c.specId} <task-id> --expected-revision <revision>`,
+    purpose:
+      'Delete a draft Task this step drafted (in any attempt). An approved or started Task stays: propose closing it in your finish instead.',
+  },
+  'notes add': {
+    placement: 'brokered',
+    operation: 'notes.add',
+    form: (c) =>
+      `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id> | --decision [--recommend-return <step>]] [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about, one that will still handle it: not cancelled, its work not finished (default: the whole Specification). --decision records it as a decision request for the owner (always about the whole Specification); --recommend-return names a checkpoint from `workflow actions` (decisions.returns).',
+  },
+  'notes resolve': {
+    placement: 'brokered',
+    operation: 'notes.resolve',
+    form: (c) =>
+      `notes resolve ${c.specId} <note-id> --as (implemented | task-created | task-updated | already-addressed) (--reason <text> | --reason-file <file>) [--task <task-id>] [--decision <decision-id>] [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it. A decision request is resolved only after the owner decided it: --decision names the decision you carried out.',
+  },
+  'notes reject': {
+    placement: 'brokered',
+    operation: 'notes.reject',
+    form: (c) =>
+      `notes reject ${c.specId} <note-id> (--reason <text> | --reason-file <file>) [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Close an open agent note that is wrong or not worth doing, with the reason; the owner sees who rejected it and can reopen it.',
+  },
+  'notes reopen': {
+    placement: 'brokered',
+    operation: 'notes.reopen',
+    form: (c) => `notes reopen ${c.specId} <note-id> (--reason <text> | --reason-file <file>)`,
+    purpose:
+      'Open a resolved or rejected agent note again, with the reason (for example: the fix its resolution names is not there).',
+  },
+  'notes edit': {
+    placement: 'brokered',
+    operation: 'notes.retarget',
+    form: (c) =>
+      `notes edit ${c.specId} <note-id> (--target-task <task-id> | --specification) [--reason <text>]`,
+    purpose:
+      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification. A decision request cannot be moved.',
+  },
+  'notes escalate': {
+    placement: 'brokered',
+    operation: 'notes.escalate',
+    form: (c) =>
+      `notes escalate ${c.specId} <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]`,
+    purpose:
+      'Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. A Task attempt escalates only the notes about its Task.',
+  },
+  'workflow finish': {
+    placement: 'brokered',
+    operation: 'workflow.finish',
+    form: (c) =>
+      `workflow finish ${c.specId}${task(c)} --step ${c.attempt?.step ?? '<step-id>'} --attempt ${
+        c.attempt !== undefined ? String(c.attempt.attempt) : '<number>'
+      }${finishResult(c)} [--feedback <text>] [--artifact <ref>] [--tasks-file <file>]`,
+    purpose:
+      'Propose the result of your attempt once its work is done. SpecFlow takes the files you changed outside SpecFlow and lists them in its answer. It is applied after you stop.',
+  },
+};
+
+/**
+ * The owner's instructions for handling agent notes (#350, owner decision of 2026-12-10), verbatim:
+ * the agent brief's "Handling agent notes" section and the `notes` command's help show exactly this
+ * text. Do not reword it.
+ */
+export const AGENT_NOTES_HANDLING_INSTRUCTIONS =
+  'When working on a Specification or Task, process relevant open notes within your authorized scope. – If you implement a fix addressing a note, resolve the note with a description of the change and supporting evidence. – If you create or update a Task that explicitly covers a note, resolve the note and reference that Task. – If you verify that a note has already been addressed, resolve it with evidence. – Reject invalid or intentionally declined notes with an explicit reason, subject to owner approval boundaries. – Leave a note open only when it has not been addressed or transferred into an actionable Task. Do not leave addressed notes open. Record their resolution before finishing your workflow step. Note changes must follow the existing commit policy.';
+
+/**
+ * How an agent handles decision requests (#328 S2): the brief's "Handling agent notes" section of
+ * every attempt and `notes --help` add it after {@link AGENT_NOTES_HANDLING_INSTRUCTIONS}.
+ */
+export const AGENT_DECISION_REQUEST_INSTRUCTIONS =
+  'Decision requests. When you find something that needs the owner to change the approved Specification (scope, design, requirements or Tasks), record a decision request: `notes add <spec> --decision [--recommend-return <step>]` (always about the whole Specification), or turn an open note into one with `notes escalate <spec> <note-id> --reason … [--recommend-return <step>]`. The checkpoints you may recommend are listed in `workflow actions <spec>` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.';
+
+/** The agent note commands, in the order the brief and the `notes` help list them. */
+export const AGENT_NOTE_COMMANDS = [
+  'notes list',
+  'notes read',
+  'notes resolve',
+  'notes reject',
+  'notes reopen',
+  'notes edit',
+  'notes escalate',
+] as const;
+
+const pathsOf = (placement: AgentCommandPlacement): ReadonlySet<string> =>
+  new Set(
+    Object.entries(AGENT_COMMANDS)
+      .filter(([, entry]) => entry.placement === placement)
+      .map(([path]) => path),
+  );
+
+export const AGENT_READ_COMMANDS: ReadonlySet<string> = pathsOf('read');
+export const AGENT_BROKERED_COMMANDS: ReadonlySet<string> = pathsOf('brokered');

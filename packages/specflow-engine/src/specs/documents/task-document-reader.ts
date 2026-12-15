@@ -1,15 +1,27 @@
-import type { ContentKind } from '@nevo/specflow-contracts/documents';
+import type { Action, ContentKind } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../application';
+import type { ManifestDocument } from '../model';
 import { mapBounded } from '../../concurrency';
 import { sha256Hex } from '../../hash';
 import { deriveUnclassifiedDocumentId } from '../document-rules/document-ids';
 import { isEditable } from './content-kinds';
+import { advisoryPolicyReason } from './advisory-policy';
+import { readCommitPolicyMode } from './commit-policy';
+import { contentStateOf, type DocumentContentState } from './content-state';
 import { isReservedContainerPath, isRequiredDocument } from './changes/plan/container';
 import { listSpecificationFiles } from './directory-scan';
 import { loadDocumentContainer } from './loaded-specification';
 import { observe } from './observation';
 import { resolveReadOptions, type DocumentReadOptions } from './read-options';
+import {
+  availabilityContextOf,
+  registryEntryAvailability,
+  type AvailabilityContext,
+} from './reads/action-availability';
+import { treeAttemptCommitOf } from './reads/attempt-commit';
+import { commitSubjectOf, readDocumentCommitView } from './reads/commit-reader';
+import { commitReadOptions } from './tree-reader';
 
 const OBSERVATION_CONCURRENCY = 8;
 
@@ -23,6 +35,13 @@ export interface TaskDocumentListing {
   readonly classification: 'registered' | 'unclassified';
   /** The required `task` document: it cannot be deleted or renamed. */
   readonly required: boolean;
+  /** What the file holds (`contentStateOf`); registered documents with a (readable) file only. */
+  readonly contentState?: DocumentContentState;
+  /**
+   * Read with `actions` only, for a registered document with a (readable) file: whether accepting
+   * its initial content is available now, with the reason when not (the document tree's rule).
+   */
+  readonly actions?: { readonly acceptInitial: Action };
   /** Absent for a registered document without a (readable) file. */
   readonly file?: {
     readonly kind: ContentKind;
@@ -54,7 +73,13 @@ export async function readTaskDocuments(
   engine: SpecFlowEngine,
   specId: string,
   taskId: string,
-  options: DocumentReadOptions = {},
+  options: DocumentReadOptions & {
+    /**
+     * Also say what may be done with each document now (`TaskDocumentListing.actions`): reads the
+     * Specification's open commits and attempt holds, as the document tree does. Off by default.
+     */
+    readonly actions?: boolean;
+  } = {},
 ): Promise<TaskDocuments> {
   const resolved = resolveReadOptions(options);
   const loaded = await loadDocumentContainer(engine, { kind: 'task', specId, taskId }, resolved.fs);
@@ -77,6 +102,11 @@ export async function readTaskDocuments(
     ),
   );
   const writable = loaded.location === 'active';
+  const availability = options.actions
+    ? await availabilityContextFor(engine, loaded, options)
+    : undefined;
+  // Specification-relative: the commits and holds name the Task's files by that path.
+  const inSpecification = (path: string) => `tasks/${taskId}/${path}`;
   const fileOf = (path: string): TaskDocumentListing['file'] => {
     const file = files.get(path);
 
@@ -91,10 +121,33 @@ export async function readTaskDocuments(
         };
   };
 
-  const listing = (entry: Omit<TaskDocumentListing, 'file'>): TaskDocumentListing => {
+  const listing = (
+    entry: Omit<TaskDocumentListing, 'file' | 'contentState'>,
+    registered?: Pick<ManifestDocument, 'baselineRevision'>,
+  ): TaskDocumentListing => {
     const file = fileOf(entry.path);
+    if (file === undefined) {
+      return entry;
+    }
 
-    return file === undefined ? entry : { ...entry, file };
+    return {
+      ...entry,
+      ...(registered !== undefined
+        ? { contentState: contentStateOf(registered, file.revision) }
+        : {}),
+      ...(registered !== undefined && availability !== undefined
+        ? {
+            actions: {
+              acceptInitial: registryEntryAvailability(
+                availability,
+                inSpecification(entry.path),
+                inSpecification(loaded.registryFile),
+              ),
+            },
+          }
+        : {}),
+      file,
+    };
   };
 
   return {
@@ -104,13 +157,16 @@ export async function readTaskDocuments(
     writable,
     documents: [
       ...registered.map((document) =>
-        listing({
-          id: document.id,
-          path: document.path,
-          type: document.type,
-          classification: 'registered',
-          required: isRequiredDocument(loaded.container, document),
-        }),
+        listing(
+          {
+            id: document.id,
+            path: document.path,
+            type: document.type,
+            classification: 'registered',
+            required: isRequiredDocument(loaded.container, document),
+          },
+          document,
+        ),
       ),
       // A file that vanished since the listing is not reported.
       ...unclassified
@@ -125,4 +181,39 @@ export async function readTaskDocuments(
         ),
     ],
   };
+}
+
+/** What the document tree reads to say whether a write is available now, for the Task's files. */
+async function availabilityContextFor(
+  engine: SpecFlowEngine,
+  loaded: Awaited<ReturnType<typeof loadDocumentContainer>>,
+  options: DocumentReadOptions,
+): Promise<AvailabilityContext> {
+  const policyReason = await advisoryPolicyReason(engine, loaded.workspaceRoot);
+  const subject = commitSubjectOf(loaded);
+  const commits = await readDocumentCommitView(
+    engine.context,
+    subject,
+    commitReadOptions(
+      options,
+      resolveReadOptions(options).now,
+      await readCommitPolicyMode(engine.context),
+    ),
+  );
+  // As the tree: an archived Specification is read-only whatever waits, and an invalid Git policy
+  // already refuses every write (reading the holds would throw on it).
+  const attemptCommit =
+    loaded.location === 'active' && policyReason !== 'git-policy-invalid'
+      ? treeAttemptCommitOf(
+          await engine.attemptCommitHolds?.(loaded.workspaceId),
+          subject.directory,
+        )
+      : undefined;
+
+  return availabilityContextOf({
+    archived: loaded.location === 'archive',
+    ...(policyReason !== undefined ? { policyReason } : {}),
+    commits,
+    ...(attemptCommit !== undefined ? { attemptCommit } : {}),
+  });
 }

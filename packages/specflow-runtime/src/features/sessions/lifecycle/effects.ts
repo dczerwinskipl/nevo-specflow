@@ -10,6 +10,11 @@ export interface SessionEffectIdentity {
   workspaceIdentity?: string;
   /** The Specification whose workspace is claimed: admission re-checks its binding. */
   specId?: string;
+  /**
+   * The agent attempt the Turn belongs to (agent step execution), recorded in the claim's durable intent. A
+   * recovery identity may lack it: the recorded intent is read then.
+   */
+  attemptId?: string;
 }
 export interface SessionEffectClaim {
   /** The workspace root the Engine claimed. */
@@ -21,6 +26,11 @@ export interface SessionEffectClaim {
 }
 export interface SessionEffects {
   admit(identity: SessionEffectIdentity): Promise<SessionEffectClaim>;
+  /**
+   * Whether another unsettled writer currently holds the exclusive write lock for `workspace`.
+   * Advisory for read-only conversation fallback and UI notice; write admission remains authoritative.
+   */
+  hasActiveWriter?(workspace: string, options?: { excludeSessionId?: string }): Promise<boolean>;
   reconcile(identity: SessionEffectIdentity & { nativeDispatched: boolean }): Promise<
     | {
         process: 'stopped';

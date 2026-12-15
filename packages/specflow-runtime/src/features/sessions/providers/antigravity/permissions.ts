@@ -11,12 +11,26 @@ const MAX_WAIT_BEFORE_ASYNC_MS = 30_000;
 /** Native file tools the hook admits, with the argument naming their target path. */
 export const antigravityFileTools: Readonly<Record<string, { path: string; writable: boolean }>> = {
   view_file: { path: 'AbsolutePath', writable: false },
+  read_file: { path: 'Path', writable: false },
   list_dir: { path: 'DirectoryPath', writable: false },
   find_by_name: { path: 'SearchDirectory', writable: false },
   grep_search: { path: 'SearchPath', writable: false },
   write_to_file: { path: 'TargetFile', writable: true },
+  write_file: { path: 'Path', writable: true },
   replace_file_content: { path: 'TargetFile', writable: true },
   multi_replace_file_content: { path: 'TargetFile', writable: true },
+  edit_file: { path: 'Path', writable: true },
+};
+
+/**
+ * Antigravity CLI >= 1.5.25 still lists the legacy file tool names in `init.tools` while newer
+ * models (such as Gemini 4 Neon) invoke their modern aliases (`read_file`, `write_file`,
+ * `edit_file`). Only these explicit pairs inherit initialization declaration.
+ */
+const nativeFileToolAliases: Readonly<Record<string, string>> = {
+  read_file: 'view_file',
+  write_file: 'write_to_file',
+  edit_file: 'replace_file_content',
 };
 
 export interface AntigravityPermissionContext {
@@ -173,7 +187,12 @@ export async function prepareAntigravityPermission(
   }
 
   const tool = record(body.toolCall);
-  if (typeof tool.name !== 'string' || !context.nativeTools.includes(tool.name)) {
+  const declaredByInit =
+    typeof tool.name === 'string' &&
+    (context.nativeTools.includes(tool.name) ||
+      (Object.hasOwn(nativeFileToolAliases, tool.name) &&
+        context.nativeTools.includes(nativeFileToolAliases[tool.name]!)));
+  if (!declaredByInit) {
     throw new Error('Native tool was not declared by initialization.');
   }
 
@@ -181,12 +200,13 @@ export async function prepareAntigravityPermission(
   const fields = Object.keys(args);
   const step = body.stepIdx as number;
   if (tool.name === 'call_mcp_tool') {
-    const expected = ['Arguments', 'ServerName', 'ToolName', 'toolAction', 'toolSummary'];
+    const allowed = ['Arguments', 'ServerName', 'ToolName', 'toolAction', 'toolSummary'];
     if (
-      fields.length !== expected.length ||
-      !fields.every((key) => expected.includes(key)) ||
-      typeof args.toolAction !== 'string' ||
-      typeof args.toolSummary !== 'string'
+      !fields.every((key) => allowed.includes(key)) ||
+      typeof args.ServerName !== 'string' ||
+      typeof args.ToolName !== 'string' ||
+      (args.toolAction !== undefined && typeof args.toolAction !== 'string') ||
+      (args.toolSummary !== undefined && typeof args.toolSummary !== 'string')
     ) {
       throw new Error('Native MCP inventory mismatch.');
     }
@@ -238,6 +258,7 @@ export async function prepareAntigravityPermission(
         'CommandLine',
         'Cwd',
         'WaitMsBeforeAsync',
+        'NotificationTimeoutSeconds',
         'toolSummary',
         'toolAction',
         'BypassSandbox',
@@ -247,24 +268,35 @@ export async function prepareAntigravityPermission(
   ) {
     if (
       typeof args.CommandLine !== 'string' ||
-      typeof args.Cwd !== 'string' ||
+      (args.Cwd !== undefined && typeof args.Cwd !== 'string') ||
+      (args.Cwd === undefined &&
+        body.cwd !== undefined &&
+        (typeof body.cwd !== 'string' ||
+          !isAbsolute(body.cwd) ||
+          relative(resolve(body.cwd), resolve(context.workspace)) !== '')) ||
       !args.CommandLine.trim() ||
       Buffer.byteLength(args.CommandLine) > 7000 ||
       (args.BypassSandbox !== undefined && args.BypassSandbox !== false) ||
       (args.IsDaemon !== undefined && args.IsDaemon !== false) ||
       typeof args.toolSummary !== 'string' ||
-      typeof args.toolAction !== 'string' ||
+      (args.toolAction !== undefined && typeof args.toolAction !== 'string') ||
       typeof args.WaitMsBeforeAsync !== 'number' ||
       !Number.isSafeInteger(args.WaitMsBeforeAsync) ||
       args.WaitMsBeforeAsync < 1 ||
-      args.WaitMsBeforeAsync > MAX_WAIT_BEFORE_ASYNC_MS
+      args.WaitMsBeforeAsync > MAX_WAIT_BEFORE_ASYNC_MS ||
+      (args.NotificationTimeoutSeconds !== undefined &&
+        (typeof args.NotificationTimeoutSeconds !== 'number' ||
+          !Number.isSafeInteger(args.NotificationTimeoutSeconds) ||
+          args.NotificationTimeoutSeconds < 1 ||
+          args.NotificationTimeoutSeconds > 3600))
     ) {
       throw new Error('Unsupported native background command.');
     }
 
-    target = args.Cwd;
+    const commandCwd = typeof args.Cwd === 'string' ? args.Cwd : context.workspace;
+    target = commandCwd;
     directory = true;
-    const cwd = relative(context.workspace, args.Cwd).split(sep).join('/') || '.';
+    const cwd = relative(context.workspace, commandCwd).split(sep).join('/') || '.';
     interaction = {
       kind: 'permission',
       prompt:
@@ -291,7 +323,7 @@ export async function prepareAntigravityPermission(
     decision: { decision: 'allow' },
     ...(interaction ? { interaction } : {}),
     ...(file && typeof target === 'string'
-      ? { fileAccess: { path: target, create: name === 'write_to_file' } }
+      ? { fileAccess: { path: target, create: name === 'write_to_file' || name === 'write_file' } }
       : {}),
     revalidate,
   };

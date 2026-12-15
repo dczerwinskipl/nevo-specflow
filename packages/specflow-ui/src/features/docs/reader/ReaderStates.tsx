@@ -12,6 +12,7 @@ import {
 import type { WorkspaceDocsSkippedDocument } from '@nevo/specflow-contracts/docs';
 import type { DocsFailure } from '../read-model';
 import { SkippedDocuments } from '../tree-pane/SkippedDocuments';
+import { productIcons } from '../../../shared/product-icons';
 
 /** No `docs.view`: the whole surface says so (no tree, no picker). */
 export function DocsForbidden() {
@@ -71,7 +72,7 @@ export function CorpusProblemView({
       return (
         <EmptyState
           variant="inline"
-          icon="book-open"
+          icon={productIcons.documentation}
           title={t('docs.state.notConfigured.title')}
           description={
             <span className="wrap-anywhere">
@@ -87,13 +88,18 @@ export function CorpusProblemView({
               />
             </span>
           }
+          actions={
+            <Button size="sm" variant="secondary" onClick={onRetry}>
+              {t('common.refresh')}
+            </Button>
+          }
         />
       );
     case 'empty':
       return (
         <EmptyState
           variant="inline"
-          icon="book-open"
+          icon={productIcons.documentation}
           title={t('docs.state.empty.title')}
           description={t('docs.state.empty.description', { workspace: workspaceName })}
         />
@@ -119,6 +125,16 @@ export function CorpusProblemView({
         <Alert tone="attention" title={t('docs.state.unavailable.title')} actions={retry}>
           <p className="wrap-anywhere">{t('docs.state.unavailable.description', { folder })}</p>
         </Alert>
+      );
+    case 'not-served':
+      // Final: asking again cannot change it, so there is no Try again.
+      return (
+        <EmptyState
+          variant="inline"
+          icon={productIcons.documentation}
+          title={t('docs.state.notServed.title')}
+          description={t('docs.state.notServed.description')}
+        />
       );
     case 'docs-unavailable':
       return (

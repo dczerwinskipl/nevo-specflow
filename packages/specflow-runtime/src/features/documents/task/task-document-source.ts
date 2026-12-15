@@ -51,19 +51,28 @@ export function createEngineTaskDocumentSource(
   engine: SpecFlowEngine,
   options: { readonly write?: DocumentWriteOptions } = {},
 ): TaskDocumentSource {
-  const tree = async (specId: string, taskId: string): Promise<TaskDocumentTree> => {
-    const listing = await readTaskDocuments(engine, specId, taskId);
+  // `actions` reads the Specification's open commits: only the tree a client reads needs them.
+  const tree = async (
+    specId: string,
+    taskId: string,
+    actions = true,
+  ): Promise<TaskDocumentTree> => {
+    const listing = await readTaskDocuments(engine, specId, taskId, { actions });
 
     return {
       taskId: listing.taskId,
       registryRevision: listing.registryRevision,
-      writable: listing.writable,
+      capabilities: { save: listing.writable, organize: listing.writable },
       documents: listing.documents.map((document) => ({
         id: document.id,
         path: document.path,
         ...(document.type !== undefined ? { type: document.type } : {}),
         classification: document.classification,
         required: document.required,
+        ...(document.contentState !== undefined ? { contentState: document.contentState } : {}),
+        ...(document.actions
+          ? { actions: { acceptInitial: { ...document.actions.acceptInitial } } }
+          : {}),
         ...(document.file ? { file: { ...document.file } } : {}),
       })),
     };
@@ -76,7 +85,7 @@ export function createEngineTaskDocumentSource(
   ): Promise<DocumentOperationResult> => ({
     operationId: result.operationId,
     // The registry revision after the write (the Task's `document-tree` reports the same value).
-    revision: (await tree(specId, taskId)).registryRevision,
+    revision: (await tree(specId, taskId, false)).registryRevision,
     documents: written(result),
     removedDocumentIds: [...result.removedDocumentIds],
     folders: [...result.folders],

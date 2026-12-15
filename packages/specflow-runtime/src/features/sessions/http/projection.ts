@@ -68,19 +68,24 @@ function catalogueTitles(
 }
 
 /**
- * A list row of a stored summary: the provider and model titles of the Runtime's catalogue (absent
- * when not listed) and the effective readiness. The mode facts stay internal.
+ * A list row of a stored summary: the provider, model and provider-mode titles of the Runtime's
+ * catalogue (absent when not listed) and the effective readiness. The mode ids stay internal.
  */
 export function listedSession(
   summary: StoredListSummary,
   providerFor: (providerId: string) => ProviderDescriptor | undefined,
 ): SessionListSummary {
-  const { mode: _mode, providerModeId: _providerModeId, ...row } = summary;
+  const { mode: _mode, providerModeId, ...row } = summary;
   const provider = providerFor(summary.providerId);
+  const providerModeTitle =
+    providerModeId === undefined
+      ? undefined
+      : provider?.providerModes?.find((mode) => mode.modeId === providerModeId)?.title;
 
   return {
     ...row,
     ...catalogueTitles(summary.modelId, provider),
+    ...(providerModeTitle ? { providerModeTitle } : {}),
     readiness: effectiveReadiness(summary, summary.activeTurn !== undefined, provider),
   };
 }
@@ -101,13 +106,18 @@ export function effective(
   s.session.capabilities.permissions = provider?.capabilities.permissions === true;
   s.session.capabilities.executeWrite = permissions['execute-write'];
   s.session.capabilities.delete = permissions.delete;
-  s.session.capabilities.start =
+  const admitted =
     permissions.manage &&
     !s.session.archivedAt &&
-    available &&
-    s.session.readiness === 'ready' &&
-    !s.activeTurn &&
     (s.session.mode !== 'workspace-write' || permissions['execute-write']);
+  /** The provider can run a new Turn of this Session now. */
+  const runnable = available && s.session.readiness === 'ready';
+  s.session.capabilities.start = admitted && runnable && !s.activeTurn;
+  // A message to the open agent attempt is delivered into its running Turn, or, with none running,
+  // continues the attempt (ADR 0026 D23), which needs a provider that can run a Turn now, as Start
+  // does. A Turn whose outcome is unknown is neither: it is settled first (Check outcome).
+  s.session.capabilities.message =
+    admitted && (s.activeTurn ? s.activeTurn.state !== 'unknown' : runnable);
   s.session.capabilities.cancel =
     permissions.manage && !!s.activeTurn && s.activeTurn.state !== 'unknown';
   s.session.readiness = effectiveReadiness(s.session, !!s.activeTurn, provider);

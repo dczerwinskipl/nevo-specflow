@@ -1,5 +1,8 @@
 import {
+  TASK_MAIN_DOCUMENT,
   AgentArchetypeDefinitionFileSchema,
+  agentProfilePathProblem,
+  checkAgentPermissionRule,
   TaskTypeDefinitionFileSchema,
   WorkflowDefinitionFileSchema,
   findAgentArchetypeFileLimitViolations,
@@ -24,15 +27,16 @@ import {
   TASK_TYPE_KIND,
   WORKFLOW_KIND,
   type AgentArchetype,
-  type DocumentGate,
+  type EntryGate,
   type ExitGate,
   type TaskType,
   type WorkflowDefinition,
   type WorkflowSubjectKind,
   type WorkflowStep,
   type WorkflowTransition,
+  sessionPolicyOf,
 } from './model';
-import { checkWorkflow, stepGates } from './workflow-rules';
+import { checkWorkflow, sessionGroupIssues, stepGates } from './workflow-rules';
 
 /** Definitions of one kind that load per project. */
 const WORKFLOWS_MAX = 50;
@@ -73,9 +77,10 @@ function parseTransition(file: WorkflowTransitionFile): WorkflowTransition {
     feedback: file.feedback ?? 'optional',
     ...(file.on !== undefined ? { on: file.on } : {}),
     annotations: {
-      session: file.session ?? 'fresh',
       effects: file.effects ?? [],
       escalate: file.escalate ?? false,
+      ...(file.confirmation !== undefined ? { confirmation: file.confirmation } : {}),
+      ...(file.work !== undefined ? { work: { delegated: [...file.work.delegated] } } : {}),
     },
   };
 }
@@ -117,6 +122,9 @@ function parseStep(file: WorkflowDefinitionFile['steps'][number]): WorkflowStep 
       ...(file.archetype !== undefined ? { archetype: file.archetype } : {}),
       interaction: file.interaction ?? 'autonomous',
       ...(file.produces !== undefined ? { produces: file.produces } : {}),
+      ...(file.sessionGroup !== undefined ? { sessionGroup: file.sessionGroup } : {}),
+      // Omitted when absent: a workflow that does not declare it keeps its revision.
+      ...(file.taskScope !== undefined ? { taskScope: file.taskScope } : {}),
       // Omitted when empty: a workflow without gates keeps its revision.
       ...(entryGates.length > 0 ? { entryGates } : {}),
       ...(exitGates.length > 0 ? { exitGates } : {}),
@@ -127,7 +135,16 @@ function parseStep(file: WorkflowDefinitionFile['steps'][number]): WorkflowStep 
 function parseGate(
   file: WorkflowEntryGateFile | WorkflowExitGateFile,
   defaultId: string,
-): DocumentGate {
+): EntryGate {
+  if (file.type === 'notes') {
+    return {
+      id: file.id ?? defaultId,
+      type: 'notes',
+      ...(file.label !== undefined ? { label: file.label } : {}),
+      scope: file.scope ?? 'specification',
+    };
+  }
+
   return {
     id: file.id ?? defaultId,
     type: file.type,
@@ -135,11 +152,14 @@ function parseGate(
     documentType: file.documentType,
     scope: file.scope ?? 'subject',
     requiredSections: [...(file.requiredSections ?? [])],
+    // Omitted when absent: a gate that does not declare it keeps its revision.
+    ...(file.content !== undefined ? { content: file.content } : {}),
   };
 }
 
 /**
- * A gate names a document type the project defines. Only a missing one is a problem of the
+ * A gate names a document type the project defines, or `task`, the type of a Task's main document
+ * `task.md` (the Engine's own, never a definition). Only a missing one is a problem of the
  * workflow: an invalid document-type file does not take the workflow down (no cascade); its gates
  * then never find a document of that type.
  */
@@ -149,6 +169,8 @@ function gateDocumentTypeIssues(
 ): DefinitionIssue[] {
   return workflow.steps.flatMap((step, index) =>
     stepGates(step).flatMap(({ gate, location }) =>
+      gate.type === 'document' &&
+      gate.documentType !== TASK_MAIN_DOCUMENT.type &&
       context.lookup(DOCUMENT_TYPE_KIND, gate.documentType).state === 'missing'
         ? [
             {
@@ -190,7 +212,9 @@ export function parseWorkflowFile(file: WorkflowDefinitionFile): WorkflowDefinit
 export const workflowKind = defineDefinitionKind<WorkflowDefinitionFile, WorkflowDefinition>({
   kind: WORKFLOW_KIND,
   auxiliaryDirectories: [],
-  dependsOn: [DOCUMENT_TYPE_KIND],
+  // Archetypes are looked up only for their session policy; a missing or invalid one is not a
+  // problem of the workflow (see above).
+  dependsOn: [AGENT_ARCHETYPE_KIND, DOCUMENT_TYPE_KIND],
   schemaVersions: [1],
   maxEntities: WORKFLOWS_MAX,
   schema: () => WorkflowDefinitionFileSchema,
@@ -200,6 +224,11 @@ export const workflowKind = defineDefinitionKind<WorkflowDefinitionFile, Workflo
   check: (workflow, context) => [
     ...checkWorkflow(workflow),
     ...gateDocumentTypeIssues(workflow, context),
+    ...sessionGroupIssues(workflow, (id) => {
+      const found = context.lookup(AGENT_ARCHETYPE_KIND, id);
+
+      return found.state === 'valid' ? sessionPolicyOf(found.entity as AgentArchetype) : undefined;
+    }),
   ],
   references: (workflow) => [
     ...[
@@ -215,7 +244,11 @@ export const workflowKind = defineDefinitionKind<WorkflowDefinitionFile, Workflo
       .map((id) => ({ kind: AGENT_ARCHETYPE_KIND, id })),
     ...[
       ...new Set(
-        workflow.steps.flatMap((step) => stepGates(step).map(({ gate }) => gate.documentType)),
+        workflow.steps.flatMap((step) =>
+          stepGates(step)
+            .flatMap(({ gate }) => (gate.type === 'document' ? [gate.documentType] : []))
+            .filter((type) => type !== TASK_MAIN_DOCUMENT.type),
+        ),
       ),
     ]
       .sort()
@@ -243,14 +276,33 @@ export const agentArchetypeKind = defineDefinitionKind<
     ...(file.profile !== undefined ? { profile: file.profile } : {}),
     ...(file.instructions !== undefined ? { instructions: file.instructions } : {}),
     ...(file.preferredProvider !== undefined ? { preferredProvider: file.preferredProvider } : {}),
+    // `any` is the default: omitted, like an absent policy.
+    ...(file.sessionPolicy !== undefined && file.sessionPolicy !== 'any'
+      ? { sessionPolicy: file.sessionPolicy }
+      : {}),
     providers: file.providers.map((entry) => ({
       provider: entry.provider,
       ...(entry.model !== undefined ? { model: entry.model } : {}),
       ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
+      ...(entry.permissions !== undefined
+        ? { permissions: { allow: [...entry.permissions.allow] } }
+        : {}),
     })),
   }),
   check: (archetype) => {
     const issues: DefinitionIssue[] = [];
+    // A profile that cannot name a file of the repository is refused, never ignored: the agent
+    // would be told to follow instructions it cannot read.
+    const profileProblem =
+      archetype.profile !== undefined ? agentProfilePathProblem(archetype.profile) : undefined;
+    if (profileProblem !== undefined) {
+      issues.push({
+        code: 'schema-invalid',
+        location: '/profile',
+        message: `The profile "${archetype.profile!}" cannot be used: ${profileProblem}. Set it to the path of the profile's instructions file from the repository root (for example .agents/skills/reviewer/SKILL.md), or remove it.`,
+      });
+    }
+
     const seen = new Set<string>();
     archetype.providers.forEach((entry, index) => {
       if (seen.has(entry.provider)) {
@@ -262,6 +314,17 @@ export const agentArchetypeKind = defineDefinitionKind<
       }
 
       seen.add(entry.provider);
+      // An over-broad rule (a write tool, an unrestricted shell) is refused, not ignored (D20).
+      entry.permissions?.allow.forEach((rule, ruleIndex) => {
+        const check = checkAgentPermissionRule(rule);
+        if (check.kind === 'over-broad') {
+          issues.push({
+            code: 'schema-invalid',
+            location: `/providers/${index}/permissions/allow/${ruleIndex}`,
+            message: `The permission rule "${rule}" is too broad: ${check.reason}`,
+          });
+        }
+      });
     });
     if (archetype.preferredProvider !== undefined && !seen.has(archetype.preferredProvider)) {
       issues.push({

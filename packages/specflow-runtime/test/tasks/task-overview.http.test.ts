@@ -3,7 +3,7 @@
 // tools/dev/linux-test.sh.
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,6 +17,7 @@ import {
   bootstrapProjectHome,
   createSpecificationFromRequestForTesting as createSpecificationFromRequest,
   installDefinitionsForTesting,
+  withoutWorkflowGates,
 } from '@nevo/specflow-engine/testing';
 import {
   SpecificationWorkspaceResponseSchema,
@@ -64,6 +65,14 @@ async function project() {
   );
   const engine = await bootstrapProjectHome(root);
   await installDefinitionsForTesting(engine);
+  // The owner finishes the breakdown with a Task list that creates its drafts: without the
+  // Breakdown's drafts gate (#361), which refuses such a finish; it is not what this file tests.
+  const breakdown = join(root, '.nevo', 'definitions', 'workflow', 'specification-standard.yaml');
+  // By id, whatever else its exit gates hold; fails when the seed no longer declares it.
+  await writeFile(
+    breakdown,
+    withoutWorkflowGates(await readFile(breakdown, 'utf8'), ['draft-scopes']),
+  );
 
   return { engine, root };
 }
@@ -150,11 +159,11 @@ describe('the Overview Tasks section and the Tasks page against the real Engine'
             action: 'edit-context',
           }),
         ]);
-        expect(tasks.overview.rows).toContainEqual({
-          groupId: 'cannot-start',
+        // The preview Task is the Tasks page row, with the attention item that names it.
+        expect(tasks.overview.rows.find((row) => row.groupId === 'cannot-start')).toMatchObject({
           name: 'Cannot start',
           count: 1,
-          tasks: [{ id: 'context', title: 'Context' }],
+          tasks: [{ id: 'context', title: 'Context', attention: { reason: 'context-unresolved' } }],
           more: 0,
         });
         expect(tasks.overview).not.toHaveProperty('stuck');

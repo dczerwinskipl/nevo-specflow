@@ -1,6 +1,7 @@
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { stoppedOutcome } from '../stop';
 import {
   ProviderTimeouts,
   type EmitFact,
@@ -41,6 +42,7 @@ export interface AntigravityOperationOptions {
   ): Promise<{ owner: AntigravityProcess; interactions?: AntigravityInteractions }>;
   beforeInput(init: AntigravityInit, signal: AbortSignal): Promise<void>;
   beforeDispatch?(signal: AbortSignal): Promise<void>;
+  onRejected?: (reason: string) => void;
 }
 
 /** One native invocation. CLI outcomes and stopped-tree receipts remain separate;
@@ -225,6 +227,9 @@ export function createAntigravityOperation(
       nativeQuiesced = true;
     } catch (error) {
       failure = error;
+      options.onRejected?.(
+        `Antigravity operation failed (dispatched=${String(dispatched)}, nativeQuiesced=${String(nativeQuiesced)}): ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
     } finally {
       clearTimeout(deadline);
       interactions?.disableContinuation();
@@ -260,7 +265,7 @@ export function createAntigravityOperation(
         result = pendingOutcome;
       } else if (!unknown && !dispatched) {
         result = signal.aborted
-          ? { kind: 'outcome', outcome: signal.reason === 'shutdown' ? 'interrupted' : 'cancelled' }
+          ? { kind: 'outcome', ...stoppedOutcome(signal.reason) }
           : {
               kind: 'outcome',
               outcome: 'failed',

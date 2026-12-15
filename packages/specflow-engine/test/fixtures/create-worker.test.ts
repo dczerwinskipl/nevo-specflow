@@ -1,4 +1,4 @@
-import { access, writeFile } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { it } from 'vitest';
@@ -8,6 +8,7 @@ import {
   openSpecFlowEngine,
   type CreateSpecificationInput,
 } from '../../src/testing';
+import { writeProcessMarker } from '../support/process-worker';
 
 it.skipIf(!process.env.NEVO_CREATE_WORKER)(
   'independent durable Spec creator',
@@ -17,7 +18,7 @@ it.skipIf(!process.env.NEVO_CREATE_WORKER)(
     const start = process.env.NEVO_CREATE_WORKER_START!;
     const input = JSON.parse(process.env.NEVO_CREATE_WORKER_INPUT!) as CreateSpecificationInput;
     const engine = await openSpecFlowEngine({ cwd: root });
-    await writeFile(ready, 'ready');
+    await writeProcessMarker(ready, 'ready');
 
     const deadline = Date.now() + 30000;
     while (true) {
@@ -37,14 +38,14 @@ it.skipIf(!process.env.NEVO_CREATE_WORKER)(
       confirmInterruptedGitSettled: process.env.NEVO_CREATE_WORKER_GIT_SETTLED === '1',
       afterEffect: async (effect) => {
         if (effect === 'reservation' && process.env.NEVO_CREATE_WORKER_OBSERVED) {
-          await writeFile(process.env.NEVO_CREATE_WORKER_OBSERVED, 'reserved');
+          await writeProcessMarker(process.env.NEVO_CREATE_WORKER_OBSERVED, 'reserved');
         }
 
         if (effect !== process.env.NEVO_CREATE_WORKER_PAUSE_STAGE) {
           return;
         }
 
-        await writeFile(process.env.NEVO_CREATE_WORKER_PAUSED!, effect);
+        await writeProcessMarker(process.env.NEVO_CREATE_WORKER_PAUSED!, effect);
         const release = process.env.NEVO_CREATE_WORKER_RELEASE!;
         // This is a test-only barrier. Cross-process Windows startup and CI
         // scheduling can exceed 30s before the controller reaches its signal.
@@ -69,7 +70,7 @@ it.skipIf(!process.env.NEVO_CREATE_WORKER)(
     }
 
     if (process.env.NEVO_CREATE_WORKER_RESULT) {
-      await writeFile(process.env.NEVO_CREATE_WORKER_RESULT, JSON.stringify(result));
+      await writeProcessMarker(process.env.NEVO_CREATE_WORKER_RESULT, JSON.stringify(result));
     }
   },
   120000,

@@ -1,0 +1,13 @@
+{
+  "profile": {
+    "baseUrl": "http://127.0.0.1:11436",
+    "minScore": 0.01,
+    "minQueryLength": 4
+  },
+  "answerBudgetMs": 7000,
+  "results": [
+    {"query":"zzzqqq","mode":"hybrid","ids":[],"proposalsLeftOut":0,"includedProposalIds":[],"totalTwoCallsMs":319.8002},
+    {"query":"lokali","mode":"hybrid","ids":["product.shared.localization"],"proposalsLeftOut":0,"includedProposalIds":[],"totalTwoCallsMs":3751.0831999999996},
+    {"query":"kontynuac","mode":"hybrid","ids":["architecture.workflow.workflow-continuation-and-attention","reference.providers.antigravity"],"proposalsLeftOut":1,"includedProposalIds":["ideas.specflow-engine.plan-06"],"totalTwoCallsMs":2465.5935}
+  ]
+}

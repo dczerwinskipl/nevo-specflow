@@ -18,12 +18,15 @@ import {
 import { cn } from '../../../lib';
 import { Icon } from '../../foundations/Icon';
 import { Typography } from '../../foundations/Typography';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
+import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
 import { useFieldControl } from '../Field';
 import {
-  optionDescriptionClassName,
+  dropdownOptionDescriptionClassName,
   optionItemClassName,
-  optionLabelClassName,
+  dropdownOptionLabelClassName,
   optionMetaClassName,
+  optionSelectionAccentClassName,
 } from '../shared/optionRecipes';
 import { isAriaInvalid } from '../shared/textControlState';
 
@@ -32,6 +35,7 @@ interface SelectContextValue {
   invalid: boolean;
 }
 const SelectContext = createContext<SelectContextValue>({ disabled: false, invalid: false });
+const ScopedSelectRoot = withPortalOpenState(SelectPrimitive.Root);
 
 export type SelectProps = ComponentPropsWithoutRef<typeof SelectPrimitive.Root> & {
   invalid?: boolean;
@@ -46,7 +50,7 @@ export function Select({ disabled = false, invalid = false, ...props }: SelectPr
 
   return (
     <SelectContext.Provider value={{ disabled: field.disabled, invalid: resolvedInvalid }}>
-      <SelectPrimitive.Root disabled={field.disabled} {...props} />
+      <ScopedSelectRoot disabled={field.disabled} {...props} />
     </SelectContext.Provider>
   );
 }
@@ -56,10 +60,10 @@ export const SelectGroup = SelectPrimitive.Group;
 export const selectTriggerDefaults = { state: 'default' } as const;
 
 export const selectTriggerVariants = tv({
-  base: 'select-trigger inline-flex h-control-height-default w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-control border border-solid bg-surface-control px-control-padding-default text-left text-body-md text-content-primary transition-colors data-[placeholder]:text-content-placeholder disabled:cursor-not-allowed [&>[data-design-slot=value]]:min-w-0 [&>[data-design-slot=value]]:flex-1 [&>[data-design-slot=value]]:overflow-hidden [&>[data-design-slot=value]]:text-ellipsis [&>[data-design-slot=value]]:whitespace-nowrap [&>[data-design-slot=value]>*]:block [&>[data-design-slot=value]>*]:overflow-hidden [&>[data-design-slot=value]>*]:text-ellipsis [&>[data-design-slot=value]>*]:whitespace-nowrap',
+  base: 'select-trigger inline-flex h-control-height-default w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-control border border-solid bg-surface-field px-control-padding-default shadow-(--shadow-recessed) text-left text-body-md text-content-primary transition-colors data-[placeholder]:text-content-placeholder disabled:cursor-not-allowed [&>[data-design-slot=value]]:min-w-0 [&>[data-design-slot=value]]:flex-1 [&>[data-design-slot=value]]:overflow-hidden [&>[data-design-slot=value]]:text-ellipsis [&>[data-design-slot=value]]:whitespace-nowrap [&>[data-design-slot=value]>*]:block [&>[data-design-slot=value]>*]:overflow-hidden [&>[data-design-slot=value]>*]:text-ellipsis [&>[data-design-slot=value]>*]:whitespace-nowrap [&>[data-design-slot=value]_*]:whitespace-nowrap [&>[data-design-slot=value]_*]:text-ellipsis [&>[data-design-slot=value]_*]:overflow-hidden',
   variants: {
     state: {
-      default: 'border-border-default',
+      default: 'border-control-edge',
       focus: 'border-focus-ring',
       disabled: 'border-border-subtle bg-surface-subtle text-content-muted opacity-60',
       invalid: 'border-border-error',
@@ -68,7 +72,10 @@ export const selectTriggerVariants = tv({
   defaultVariants: selectTriggerDefaults,
 });
 
-export type SelectTriggerProps = ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>;
+export type SelectTriggerProps = ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & {
+  /** Use message only with a persistent visible error; invalid semantics and focus stay intact. */
+  invalidAppearance?: 'border' | 'message';
+};
 
 export const SelectTrigger = forwardRef<
   ComponentRef<typeof SelectPrimitive.Trigger>,
@@ -82,6 +89,7 @@ export const SelectTrigger = forwardRef<
     className,
     disabled: disabledProp,
     id,
+    invalidAppearance = 'border',
     ...props
   },
   ref,
@@ -102,6 +110,7 @@ export const SelectTrigger = forwardRef<
       ref={ref}
       aria-describedby={field.ariaDescribedBy}
       aria-invalid={field.ariaInvalid}
+      data-invalid-appearance={invalidAppearance}
       autoFocus={autoFocus}
       className={cn(selectTriggerVariants({ state }), className)}
       disabled={field.disabled}
@@ -153,34 +162,44 @@ export const SelectContent = forwardRef<
     container,
     position = 'popper',
     sideOffset = 8,
+    style,
     ...props
   },
   ref,
 ) {
+  const scope = usePortalScope(ref);
+
   return (
-    <SelectPrimitive.Portal container={container}>
-      <SelectPrimitive.Content
-        ref={ref}
-        align={align}
-        className={cn(
-          'select-content w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]',
-          floatingContentClassName,
-          className,
-        )}
-        position={position}
-        sideOffset={sideOffset}
-        {...props}
-      >
-        <SelectPrimitive.Viewport className="max-h-72 p-0">{children}</SelectPrimitive.Viewport>
-      </SelectPrimitive.Content>
-    </SelectPrimitive.Portal>
+    <>
+      {scope.source}
+      {scope.ready && (
+        <SelectPrimitive.Portal container={container}>
+          <SelectPrimitive.Content
+            {...scope.attributes}
+            ref={scope.ref}
+            align={align}
+            className={cn(
+              'select-content w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]',
+              floatingContentClassName,
+              className,
+            )}
+            position={position}
+            sideOffset={sideOffset}
+            style={{ ...scope.style, ...style }}
+            {...props}
+          >
+            <SelectPrimitive.Viewport className="max-h-72 p-0">{children}</SelectPrimitive.Viewport>
+          </SelectPrimitive.Content>
+        </SelectPrimitive.Portal>
+      )}
+    </>
   );
 });
 
 export type SelectItemProps = ComponentPropsWithoutRef<typeof SelectPrimitive.Item> & {
   /** Secondary line under the label. Wraps, stays readable when the item is disabled/unavailable. */
   description?: ReactNode;
-  /** Trailing right-aligned slot (text or Badge). Never shown in the trigger value. */
+  /** Metadata below the label (text or Badge), before the reason. Never shown in the trigger value. */
   meta?: ReactNode;
   /**
    * Keeps the item reachable (focus, arrow keys, screen readers) but blocks selection.
@@ -190,7 +209,7 @@ export type SelectItemProps = ComponentPropsWithoutRef<typeof SelectPrimitive.It
   unavailable?: boolean;
 };
 
-const selectItemLabelClassName = optionLabelClassName;
+const selectItemLabelClassName = dropdownOptionLabelClassName;
 
 /** Root class contract for an item; shared with `Combobox` through `optionRecipes`. */
 export const selectItemClassName = optionItemClassName;
@@ -225,7 +244,7 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
       state: blocked ? 'disabled' : autoFocus ? 'highlighted' : 'default',
     });
     const describedBy =
-      [hasDescription ? descriptionId : null, hasMeta ? metaId : null].filter(Boolean).join(' ') ||
+      [hasMeta ? metaId : null, hasDescription ? descriptionId : null].filter(Boolean).join(' ') ||
       undefined;
     const block = (event: { preventDefault: () => void }) => event.preventDefault();
 
@@ -255,7 +274,6 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
         {...(unavailable ? { 'aria-disabled': true } : {})}
         autoFocus={autoFocus}
         className={cn(selectItemClassName({ keepsReasonReadable, unavailable }), className)}
-        data-design-token-background={autoFocus ? 'Color/surface-hover' : undefined}
         data-unavailable={unavailable ? '' : undefined}
         disabled={disabled}
         onClick={(event) => {
@@ -280,21 +298,9 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
         {...capture}
       >
         {structured ? (
-          <>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className={cn('flex min-w-0', keepsReasonReadable && 'opacity-50')}>
-                {label}
-              </span>
-              {hasDescription ? (
-                <Typography
-                  className={optionDescriptionClassName}
-                  id={descriptionId}
-                  data-select-item-part="description"
-                  variant="body-sm"
-                >
-                  {description}
-                </Typography>
-              ) : null}
+          <span className="flex w-full min-w-0 flex-col items-start gap-0.5">
+            <span className={cn('flex w-full min-w-0', keepsReasonReadable && 'opacity-50')}>
+              {label}
             </span>
             {hasMeta ? (
               <span
@@ -305,17 +311,26 @@ export const SelectItem = forwardRef<ComponentRef<typeof SelectPrimitive.Item>, 
                 {meta}
               </span>
             ) : null}
-          </>
+            {hasDescription ? (
+              <Typography
+                className={dropdownOptionDescriptionClassName}
+                id={descriptionId}
+                data-select-item-part="description"
+                variant="body-sm"
+              >
+                {description}
+              </Typography>
+            ) : null}
+          </span>
         ) : (
           label
         )}
         <SelectPrimitive.ItemIndicator asChild>
           <span
-            className="absolute right-control-padding-compact inline-flex text-content-primary"
+            aria-hidden="true"
+            className={optionSelectionAccentClassName}
             {...designSlot('SelectItem', 'indicator')}
-          >
-            <Icon name="check" size="sm" />
-          </span>
+          />
         </SelectPrimitive.ItemIndicator>
       </SelectPrimitive.Item>
     );

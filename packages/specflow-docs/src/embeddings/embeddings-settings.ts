@@ -1,3 +1,10 @@
+import {
+  baseUrl,
+  ENV_VAR_NAME,
+  mergeAiEndpointLayers,
+  nonEmptyString,
+  SECRET_KEY,
+} from '../config/ai-endpoint';
 // The `ai.embeddings` configuration namespace (ADR 0020, architecture.runtime.configuration). It may
 // appear in the project and in the local file; the local value wins per key. Secrets are never read
 // from configuration: `apiKeyEnv` names the environment variable that holds the key, and a key that
@@ -55,44 +62,7 @@ const EMBEDDINGS_KEYS = new Set([
   'timeoutMs',
 ]);
 
-/** Keys that would hold a secret value; named explicitly so the error says what to do instead. */
-const SECRET_KEY =
-  /^(?:api[-_]?key|key|token|access[-_]?token|secret|password|authorization|bearer)$/i;
-
-/** Upper-case environment variable names; a literal key (mixed case, `-`, `.`) never matches. */
-const ENV_VAR_NAME = /^[A-Z_][A-Z0-9_]*$/;
-
 const POSITIVE_INTEGER_KEYS = new Set(['dimensions', 'batchSize', 'timeoutMs']);
-
-function nonEmptyString(value: unknown, path: string): string {
-  if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) {
-    throw new DocsConfigError(`${path} must be a non-empty string without surrounding spaces.`);
-  }
-
-  return value;
-}
-
-function baseUrl(value: unknown, path: string): string {
-  const text = nonEmptyString(value, path);
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    throw new DocsConfigError(`${path} must be an absolute http or https URL (got '${text}').`);
-  }
-
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new DocsConfigError(`${path} must be an absolute http or https URL (got '${text}').`);
-  }
-
-  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
-    throw new DocsConfigError(
-      `${path} must not contain credentials, a query or a fragment; name the API key's environment variable in ai.embeddings.apiKeyEnv.`,
-    );
-  }
-
-  return text;
-}
 
 /** Validate one file's `ai.embeddings` keys; the merged result is checked for completeness later. */
 function embeddingsLayer(value: unknown): ConfigRecord {
@@ -159,18 +129,18 @@ export function parseEmbeddingsLayer(value: unknown): ConfigRecord | undefined {
 }
 
 /**
- * Merge validated layers (local wins per key) and require a complete endpoint; `undefined` means no
- * endpoint is configured.
+ * Merge validated layers (later layers win per key; changing `baseUrl` drops any inherited
+ * `apiKeyEnv`) and require a complete endpoint; `undefined` means no endpoint is configured.
  */
 export function mergeEmbeddingsLayers(
-  project: ConfigRecord | undefined,
-  local: ConfigRecord | undefined,
+  ...layers: readonly (ConfigRecord | undefined)[]
 ): EmbeddingsSettings | undefined {
-  if (project === undefined && local === undefined) {
+  const combined = mergeAiEndpointLayers(layers);
+  if (combined === undefined) {
     return undefined;
   }
 
-  const merged: ConfigRecord = { protocol: DEFAULT_EMBEDDINGS_PROTOCOL, ...project, ...local };
+  const merged: ConfigRecord = { protocol: DEFAULT_EMBEDDINGS_PROTOCOL, ...combined };
   for (const key of ['baseUrl', 'model'] as const) {
     if (merged[key] === undefined) {
       throw new DocsConfigError(

@@ -117,6 +117,10 @@ describe('effective path set over a fake Git reader', () => {
         return Promise.resolve({ exitCode: 0, stdout, stderr: '' });
       }
 
+      if (args.includes('ls-files')) {
+        return Promise.resolve({ exitCode: 0, stdout: '', stderr: '' });
+      }
+
       return Promise.resolve({ exitCode: 1, stdout: '', stderr: '' });
     };
 

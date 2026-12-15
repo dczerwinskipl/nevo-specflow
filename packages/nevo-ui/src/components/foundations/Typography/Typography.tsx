@@ -23,6 +23,7 @@ export const typographyVariantClasses = {
   'body-sm': 'text-body-sm',
   'label-md': 'text-label-md',
   'label-sm': 'text-label-sm',
+  'section-title': 'text-section-title',
   'section-label': 'text-section-label uppercase',
   'code-md': 'font-mono text-code-md',
 } as const satisfies Record<TypographyVariant, string>;

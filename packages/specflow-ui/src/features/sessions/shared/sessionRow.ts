@@ -18,6 +18,8 @@ export interface SessionRowAgent {
   readonly providerTitle?: string;
   readonly modelId?: string;
   readonly modelTitle?: string;
+  /** The model's effort the Session runs with ("high"): it follows the model, as the picker shows it. */
+  readonly effort?: string;
 }
 
 /** Effective Session readiness (the Runtime's provider projection). */
@@ -33,11 +35,13 @@ const AGENT_FACT_MAX_WIDTH = '16rem';
 
 /**
  * The agent fact (specification-sessions.md "Rows"): the model's title, else its raw id, else the
- * provider. Assistive technology reads the provider too, since the mark showing it is decorative.
+ * provider, with the model's effort ("Opus 5.5 · high") as the shared agent name puts it.
+ * Assistive technology reads the provider too, since the mark showing it is decorative.
  */
 export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactFactItem {
   const provider = sessionProviderName(agent);
-  const model = agent.modelTitle ?? agent.modelId;
+  const modelName = agent.modelTitle ?? agent.modelId;
+  const model = modelName && agent.effort ? `${modelName} · ${agent.effort}` : modelName;
 
   return model
     ? {
@@ -49,34 +53,44 @@ export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactF
 }
 
 /**
- * A Session row's inline facts, in order and each omitted when absent: the relative update, the
- * agent, the associated Task count (only above zero).
+ * A Session row's inline facts, in this order and each omitted when absent (owner, 2026-12-11):
+ * what it works on ("Task", "Specification", "Ad hoc"; "3 tasks" when it works on several), the
+ * agent, the relative last activity. On a Task's own screen the Task is implied: no first fact for
+ * a Session of that Task alone, while one on several Tasks still says how many.
  */
 export function sessionRowFacts(
   row: {
-    readonly updatedAt?: string;
+    /** The Session's last meaningful activity (`lastActivityAt`), the order its lists use. */
+    readonly lastActivityAt?: string;
     readonly agent: SessionRowAgent | undefined;
-    readonly taskCount: number;
+    /** What it works on; omitted where the screen implies it (a Task's own Sessions). */
+    readonly kind?: string;
+    /** The Tasks it is associated with: above one, it says how many instead of the kind. */
+    readonly taskCount?: number;
   },
   t: TFunction,
   now: number,
   locale: string,
 ): InlineFacts {
-  const age = row.updatedAt ? formatRelativeTime(row.updatedAt, now, locale) : undefined;
-  const tasks: readonly [] | readonly [CompactFactItem] =
-    row.taskCount > 0
-      ? [
-          {
-            text: t('sessions.list.taskCount', { count: row.taskCount }),
-            accessibleText: t('sessions.list.associatedTasks', { count: row.taskCount }),
-          },
-        ]
+  const age = row.lastActivityAt ? formatRelativeTime(row.lastActivityAt, now, locale) : undefined;
+  const agentAndAge: CompactFacts = row.agent
+    ? age
+      ? [sessionAgentFact(row.agent, t), age]
+      : [sessionAgentFact(row.agent, t)]
+    : age
+      ? [age]
       : [];
-  const agentAndTasks: CompactFacts = row.agent
-    ? prepend(sessionAgentFact(row.agent, t), tasks)
-    : tasks;
+  const count = row.taskCount ?? 0;
+  // Several Tasks is news even where one Task is implied (a Task's own screen): never dropped.
+  const what: CompactFactItem | undefined =
+    count > 1
+      ? {
+          text: t('sessions.list.taskCount', { count }),
+          accessibleText: t('sessions.list.associatedTasks', { count }),
+        }
+      : row.kind;
 
-  return age ? prepend(age, agentAndTasks) : agentAndTasks;
+  return what === undefined ? agentAndAge : prepend(what, agentAndAge);
 }
 
 /** One fact before at most two: the tuple length stays known, so no cast is needed. */
@@ -91,6 +105,23 @@ function prepend(fact: CompactFactItem, rest: CompactFacts): InlineFacts {
   }
 
   return rest.length === 1 ? [fact, rest[0]] : [fact, rest[0], rest[1]];
+}
+
+/** What a listed Session works on: a Task, its Specification, or nothing (ad hoc). */
+export function sessionKindOf(
+  item: Pick<SessionListItem, 'association' | 'agentStep'>,
+  t: TFunction,
+): string | undefined {
+  switch (item.association.kind) {
+    case 'standalone':
+      return t('sessions.list.kind.adHoc');
+    case 'specification':
+      return item.association.taskIds.length > 0 || item.agentStep?.taskId !== undefined
+        ? t('sessions.list.kind.task')
+        : t('sessions.list.kind.specification');
+    case 'restricted':
+      return undefined;
+  }
 }
 
 /**
@@ -125,7 +156,11 @@ export function sessionRowStatus(
         textClassName: 'text-content-muted',
       };
     case 'unavailable':
-      return { text: t('sessions.list.statusUnknown'), textClassName: 'text-content-muted' };
+      // Unconfirmed provider (not checked yet, or not running): says so and the way on.
+      return {
+        text: t('sessions.list.statusUnknown', { provider: sessionProviderName(agent) }),
+        textClassName: 'text-content-muted',
+      };
     default: {
       const unhandled: never = readiness;
 

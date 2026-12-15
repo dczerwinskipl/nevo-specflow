@@ -3,24 +3,50 @@ import { isAbsolute } from 'node:path';
 import { SessionError } from '../../errors';
 import { ProviderTitles } from '../titles';
 import type { SessionDriver, Invocation } from '../driver';
+import type { MeasurementFact } from '../../persistence/protocol';
 import { ProviderTimeouts } from '../driver';
 import {
   createInvocationScope,
   launchOwnedProcess,
   projectProviderEnvironment,
+  withRuntimeEntries,
   type ProviderEnvironment,
 } from '../process';
 import { claudeLoss, createClaudeOperation } from './operation';
+import { productCliGuard, withAbsolutePath } from './cli-path';
 import { inspectClaudeInstallation } from './installation';
 import {
   classifyProviderInstallation,
   compatibilityForExecution,
+  executableCompatibility,
 } from '../compatibility/catalogue';
 import { admitProvider } from '../compatibility/admission';
-import { probeClaude, ClaudeProbeError } from './probe';
-import { claudeArguments, claudeModels, verifyClaudeInit, claudeVersion } from './discovery';
+import { probeClaude } from './probe';
+import { ProviderUnavailableError, installationUnavailable } from '../unavailable';
+import {
+  createExecutableLocator,
+  executableFields,
+  withExecutableFields,
+  type ExecutableResolution,
+} from '../executable';
+import { claudeExecutable } from './executable';
+import {
+  ClaudeRestrictionError,
+  claudeArguments,
+  claudeModels,
+  verifyClaudeInit,
+  verifyClaudeStatus,
+  claudeVersion,
+} from './discovery';
 import { claudeMode, claudeModes } from './modes';
 import { createProviderAuthentication } from '../authentication';
+import { claudeRegistryPolicy } from './registry';
+import { ClaudeUsageUnsupported, readClaudeLimits } from './telemetry';
+
+/** How long a probe's answer is kept while the installation's identity stays the same. */
+export const CLAUDE_PROBE_REFRESH_MS = 15 * 60_000;
+/** How often a catalogue read starts a background check of the installation's identity. */
+export const CLAUDE_REVALIDATE_MS = 30_000;
 
 export function createClaudeDriver(
   options: {
@@ -29,17 +55,30 @@ export function createClaudeDriver(
     executable?: string;
     environment?: ProviderEnvironment;
     managedWrites?: boolean;
+    /** The Runtime log: why SpecFlow stopped a Claude process for output it does not support. */
+    logRejection?: (reason: string) => void;
+    /** The Runtime log: a Claude frame SpecFlow does not know was ignored (its kind only). */
+    logIgnored?: (kind: string) => void;
   },
   dependencies: {
     inspect?: (
       signal: AbortSignal,
     ) => Promise<Awaited<ReturnType<typeof inspectClaudeInstallation>>>;
     probe?: typeof probeClaude;
+    readLimits?: typeof readClaudeLimits;
+    /** Test seam: the clock the probe's age is judged by. */
+    now?: () => number;
   } = {},
 ): SessionDriver {
+  const now = dependencies.now ?? Date.now;
   const baseEnvironment = options.environment ?? projectProviderEnvironment({ host: process.env });
   const environment: ProviderEnvironment = {
-    values: Object.freeze({ ...baseEnvironment.values, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' }),
+    // Without empty or relative PATH entries: Claude's shell never resolves a bare command (the
+    // product CLI included) against its current directory, so allowlisted calls can be trusted.
+    values: Object.freeze({
+      ...withAbsolutePath(baseEnvironment.values, process.platform),
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+    }),
     sources: Object.freeze({
       ...baseEnvironment.sources,
       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: 'configured',
@@ -63,13 +102,44 @@ export function createClaudeDriver(
   let checkedAt = 0;
   let scope = '';
   let discovery: Promise<ProviderDescriptor> | undefined;
+  /** A discovery ran to its end once (ready or not): later reads serve its result at once. */
+  let discovered = false;
+  /** When the last background revalidation started (it reads the installation, never awaited). */
+  let revalidatedAt = 0;
+  /** Aborted by `close`: every discovery (and the probe processes it runs) stops with it. */
+  const closing = new AbortController();
+  const locator = createExecutableLocator(claudeExecutable, {
+    ...(options.executable !== undefined ? { configured: options.executable } : {}),
+    environment,
+    workspace: options.workspace,
+    ...executableCompatibility('claude'),
+  });
+  /** The executable the last inspection ran; kept on the descriptor when a later check fails. */
+  let resolution: ExecutableResolution | undefined;
   const inspect =
     dependencies.inspect ??
-    ((signal: AbortSignal) => inspectClaudeInstallation({ ...options, environment, signal }));
+    (async (signal: AbortSignal) => {
+      resolution = undefined;
+      const found = await locator.resolve(signal);
+      resolution = found;
+
+      return inspectClaudeInstallation({
+        ...options,
+        executable: found.path,
+        environment,
+        signal,
+      }).catch(installationUnavailable);
+    });
   const probe = dependencies.probe ?? probeClaude;
   let checkedFingerprint = '';
+  /** The executable of the last successful check: a later login renewal keeps it. */
+  let checkedExecutable = '';
+  /** The installation of the last successful check: what an automatic limits read runs. */
+  let checkedInstallation: Awaited<ReturnType<typeof inspect>> | undefined;
   const authentication = createProviderAuthentication();
   const modeModels = new Map<string, ProviderDescriptor['models']>();
+  /** The executable that does not answer the experimental usage read (until it changes). */
+  let usageUnsupported: string | undefined;
   function invalidate(
     error?: unknown,
     authenticationFingerprint?: string,
@@ -80,7 +150,7 @@ export function createClaudeDriver(
     }
 
     const reasonCode =
-      error instanceof ClaudeProbeError
+      error instanceof ProviderUnavailableError
         ? error.reasonCode
         : error instanceof SessionError && error.code === 'PROVIDER_AUTH_REQUIRED'
           ? 'AUTHENTICATION_REQUIRED'
@@ -98,15 +168,13 @@ export function createClaudeDriver(
     scope = '';
     modeModels.clear();
     descriptor = {
-      ...descriptor,
+      ...withExecutableFields(descriptor, executableFields(claudeExecutable, resolution, error)),
       models: [],
       readiness:
         reasonCode === 'AUTHENTICATION_REQUIRED' ? 'authenticationRequired' : 'unavailable',
       reasonCode,
       reason:
-        error instanceof ClaudeProbeError || error instanceof SessionError
-          ? error.message
-          : 'Claude availability must be rechecked.',
+        error instanceof SessionError ? error.message : 'Claude availability must be rechecked.',
     };
     delete descriptor.compatibility;
     if (
@@ -135,10 +203,52 @@ export function createClaudeDriver(
     throw error;
   }
 
-  async function refresh(signal: AbortSignal): Promise<ProviderDescriptor> {
+  /**
+   * The catalogue read (probe policy, see the provider reference): the first read after start
+   * waits for the first discovery (the Runtime starts it eagerly); every later read returns the last
+   * known descriptor at once and, at most every {@link CLAUDE_REVALIDATE_MS}, revalidates in the
+   * background: the installation is read again (its executable hash is cached by identity) and the
+   * CLI is probed again only when that identity changed, the last probe is older than
+   * {@link CLAUDE_PROBE_REFRESH_MS}, or the descriptor was invalidated (a Turn launch found the
+   * installation changed or broken). `recheck` (the owner's Check again) probes now and is awaited.
+   */
+  async function refresh(
+    signal: AbortSignal,
+    refreshOptions: { recheck?: boolean } = {},
+  ): Promise<ProviderDescriptor> {
+    if (refreshOptions.recheck) {
+      if (!discovery) {
+        locator.forget();
+        claudeRegistryPolicy.forget();
+        checkedAt = 0;
+      }
+
+      return discover(signal);
+    }
+
+    if (!discovered) {
+      return discover(signal);
+    }
+
+    if (
+      !closing.signal.aborted &&
+      !discovery &&
+      (checkedAt === 0 || now() - revalidatedAt >= CLAUDE_REVALIDATE_MS)
+    ) {
+      revalidatedAt = now();
+      // Never awaited: its outcome is the next read's descriptor.
+      void discover(AbortSignal.timeout(ProviderTimeouts.discoveryMs)).catch(() => undefined);
+    }
+
+    return structuredClone(descriptor);
+  }
+
+  /** One discovery at a time; a caller during one waits for it. */
+  async function discover(signal: AbortSignal): Promise<ProviderDescriptor> {
     discovery ??= (async () => {
       const boundedSignal = AbortSignal.any([
         signal,
+        closing.signal,
         AbortSignal.timeout(ProviderTimeouts.discoveryMs),
       ]);
       let inspectedAuthentication: string | undefined;
@@ -148,14 +258,17 @@ export function createClaudeDriver(
           const installation = await inspect(boundedSignal);
           inspectedAuthentication = installation.authenticationFingerprint;
           requireAuthentication(installation.authenticationFingerprint);
-          if (installation.fingerprint === checkedFingerprint && Date.now() - checkedAt < 30000) {
+          if (
+            installation.fingerprint === checkedFingerprint &&
+            now() - checkedAt < CLAUDE_PROBE_REFRESH_MS
+          ) {
             return structuredClone(descriptor);
           }
 
           const identity = { ...installation, providerId: 'claude' };
           const known = classifyProviderInstallation(identity);
           if (known.classification === 'unsupported') {
-            throw new ClaudeProbeError('KNOWN_INCOMPATIBILITY', known.reason);
+            throw new ProviderUnavailableError('KNOWN_INCOMPATIBILITY', known.reason);
           }
 
           const result = await probe({
@@ -211,7 +324,7 @@ export function createClaudeDriver(
                         managedEffectsAvailable: options.managedWrites,
                       });
                       if (!admitted.allowed) {
-                        throw new ClaudeProbeError(
+                        throw new ProviderUnavailableError(
                           'KNOWN_INCOMPATIBILITY',
                           'Native mode admission failed.',
                         );
@@ -262,11 +375,11 @@ export function createClaudeDriver(
             executionMode: 'read-only',
           });
           if (!admission.allowed) {
-            throw new ClaudeProbeError('KNOWN_INCOMPATIBILITY', admission.reason!);
+            throw new ProviderUnavailableError('KNOWN_INCOMPATIBILITY', admission.reason!);
           }
 
           descriptor = {
-            ...descriptor,
+            ...withExecutableFields(descriptor, executableFields(claudeExecutable, resolution)),
             models: result.models,
             readiness: 'ready',
             compatibility: {
@@ -274,7 +387,15 @@ export function createClaudeDriver(
               protocolProfile: 'claude-stream-json-v1',
               ...(result.version ? { version: result.version } : {}),
             },
-            providerModes,
+            // A mode that runs only some models names them, so a client offers no pair that
+            // validate would refuse.
+            providerModes: providerModes.map((mode) => {
+              const runs = available.get(mode.modeId);
+
+              return runs && runs.length !== result.models.length
+                ? { ...mode, modelIds: runs.map((model) => model.modelId) }
+                : mode;
+            }),
             defaultModeId: options.managedWrites ? 'acceptEdits' : 'plan',
             modes: options.managedWrites ? ['read-only', 'workspace-write'] : ['read-only'],
           };
@@ -286,14 +407,16 @@ export function createClaudeDriver(
           delete descriptor.reason;
           delete descriptor.reasonCode;
           checkedFingerprint = installation.fingerprint;
+          checkedExecutable = installation.sha256;
+          checkedInstallation = installation;
           authentication.verified(installation.authenticationFingerprint);
-          checkedAt = Date.now();
+          checkedAt = now();
           scope = installation.accountScope;
 
           return structuredClone(descriptor);
         }
 
-        throw new ClaudeProbeError(
+        throw new ProviderUnavailableError(
           'PROBE_FAILED',
           'Claude installation changed repeatedly during its compatibility probe.',
         );
@@ -303,16 +426,28 @@ export function createClaudeDriver(
         return structuredClone(descriptor);
       }
     })();
+    const running = discovery;
     try {
-      return await discovery;
+      return await running;
     } finally {
-      discovery = undefined;
+      discovered = true;
+      if (discovery === running) {
+        discovery = undefined;
+      }
     }
   }
 
   async function readyInstallation(signal: AbortSignal) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      await refresh(signal);
+      // A Turn never runs on a stale answer: the first attempt checks (a fresh probe is reused),
+      // the second, after the installation changed, probes again.
+      if (attempt === 0) {
+        await discover(signal);
+      } else {
+        checkedAt = 0;
+        await discover(signal);
+      }
+
       if (descriptor.readiness !== 'ready') {
         throw new SessionError(
           descriptor.readiness === 'authenticationRequired'
@@ -357,6 +492,18 @@ export function createClaudeDriver(
     }
 
     const model = models.find((model) => model.modelId === (selection.modelId ?? 'default'));
+    if (
+      !model &&
+      profile.modeId === 'auto' &&
+      modeModels.get('plan')?.some((entry) => entry.modelId === (selection.modelId ?? 'default'))
+    ) {
+      throw new SessionError(
+        'MODEL_UNSUPPORTED',
+        'The installed Claude has no auto mode for this model; choose another model or mode.',
+        { reason: 'mode-model-unsupported', field: 'providerModeId' },
+      );
+    }
+
     if (!model) {
       throw new SessionError('MODEL_UNSUPPORTED', 'Requested Claude model is unavailable.');
     }
@@ -369,13 +516,190 @@ export function createClaudeDriver(
     }
   }
 
+  /** The account an account-limits read concerns: the probed installation's current login. */
+  async function telemetryInstallation(signal: AbortSignal) {
+    for (let attempt = 0; ; attempt++) {
+      const installation = await inspect(signal);
+      requireAuthentication(installation.authenticationFingerprint);
+      if (descriptor.readiness === 'ready' && installation.fingerprint === checkedFingerprint) {
+        return installation;
+      }
+
+      // Only the login was renewed since the last check (Claude Code rotates its access token):
+      // check again, as a Turn start would, instead of failing every read until then. The check
+      // runs to its own deadline; this read waits for it only within its own.
+      if (
+        attempt > 0 ||
+        closing.signal.aborted ||
+        descriptor.readiness !== 'ready' ||
+        installation.sha256 !== checkedExecutable ||
+        installation.accountScope !== scope
+      ) {
+        throw new SessionError(
+          'PROVIDER_UNAVAILABLE',
+          'Claude must be checked before a limits read.',
+        );
+      }
+
+      signal.throwIfAborted();
+      const checking = discover(AbortSignal.timeout(ProviderTimeouts.discoveryMs));
+      await new Promise<void>((resolve, reject) => {
+        const abort = () =>
+          reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted.'));
+        signal.addEventListener('abort', abort, { once: true });
+        void checking.then(
+          () => {
+            signal.removeEventListener('abort', abort);
+            resolve();
+          },
+          (error: unknown) => {
+            signal.removeEventListener('abort', abort);
+            reject(error instanceof Error ? error : new Error('Claude check failed.'));
+          },
+        );
+      });
+    }
+  }
+
+  /** One `get_usage` read with a checked installation; a CLI that refuses it is not asked again. */
+  async function readLimitsWith(
+    installation: Awaited<ReturnType<typeof inspect>>,
+    signal: AbortSignal,
+  ): Promise<MeasurementFact[]> {
+    try {
+      const windows = await (dependencies.readLimits ?? readClaudeLimits)({
+        executable: installation.executable,
+        secrets: installation.secrets,
+        workspace: options.workspace,
+        temporaryRoot: options.temporaryRoot,
+        environment,
+        signal,
+      });
+
+      return [
+        {
+          kind: 'measurement',
+          metric: 'limits',
+          sampleId: 'claude-account-limits',
+          // A window the answer omits (no value now) is unknown, not gone: the answer updates
+          // only the windows it reports and is never a full snapshot of the account.
+          windowUpdate: true,
+          value: { windows },
+        },
+      ];
+    } catch (error) {
+      if (error instanceof ClaudeUsageUnsupported) {
+        usageUnsupported = installation.sha256;
+
+        throw new SessionError(
+          'CAPABILITY_UNSUPPORTED',
+          'The installed Claude does not support the read-only usage request.',
+        );
+      }
+
+      throw error;
+    }
+  }
+
   return {
     telemetryGroups: ['usage', 'cost', 'limits'],
+    telemetry: {
+      /**
+       * Account limits are readable while the probed installation answers the experimental usage
+       * read; one that refused it is not asked again until the installation changes.
+       */
+      get refreshableGroups() {
+        return usageUnsupported !== undefined && usageUnsupported === checkedExecutable
+          ? []
+          : (['limits'] as const);
+      },
+      async binding(signal) {
+        const installation = await telemetryInstallation(
+          AbortSignal.any([signal, AbortSignal.timeout(ProviderTimeouts.initializeMs)]),
+        );
+
+        return {
+          accountScope: installation.accountScope,
+          credentialGeneration: installation.authenticationFingerprint,
+        };
+      },
+      async refresh(request, signal) {
+        const bounded = AbortSignal.any([
+          signal,
+          closing.signal,
+          AbortSignal.timeout(ProviderTimeouts.initializeMs),
+        ]);
+        if (request.groups.length !== 1 || request.groups[0] !== 'limits') {
+          throw new SessionError(
+            'CAPABILITY_UNSUPPORTED',
+            'Only Claude account limits support a read-only refresh.',
+          );
+        }
+
+        const installation = await telemetryInstallation(bounded);
+        const matches = (current: typeof installation) =>
+          current.accountScope === request.binding.accountScope &&
+          current.authenticationFingerprint === request.binding.credentialGeneration;
+        if (!matches(installation)) {
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Claude account binding changed.');
+        }
+
+        const measurements = await readLimitsWith(installation, bounded);
+        const current = await inspect(bounded);
+        bounded.throwIfAborted();
+        if (!matches(current) || current.fingerprint !== installation.fingerprint) {
+          throw new SessionError(
+            'PROVIDER_UNAVAILABLE',
+            'Claude changed during account telemetry refresh.',
+          );
+        }
+
+        requireAuthentication(current.authenticationFingerprint);
+
+        return measurements;
+      },
+      checkedBinding() {
+        return descriptor.readiness === 'ready' && checkedInstallation
+          ? {
+              accountScope: checkedInstallation.accountScope,
+              credentialGeneration: checkedInstallation.authenticationFingerprint,
+            }
+          : undefined;
+      },
+      async readLimits(binding, signal) {
+        const installation = checkedInstallation;
+        if (
+          descriptor.readiness !== 'ready' ||
+          installation?.accountScope !== binding.accountScope ||
+          installation.authenticationFingerprint !== binding.credentialGeneration
+        ) {
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Claude account binding changed.');
+        }
+
+        requireAuthentication(installation.authenticationFingerprint);
+
+        return readLimitsWith(
+          installation,
+          AbortSignal.any([
+            signal,
+            closing.signal,
+            AbortSignal.timeout(ProviderTimeouts.initializeMs),
+          ]),
+        );
+      },
+    },
     supportsManagedWrites: options.managedWrites === true,
+    supportsPermissionAllowlist: true,
+    supportsTurnInput: true,
     supportsSessionWorkspaces: true,
     describe: () => structuredClone(descriptor),
     refresh,
     contextScope: () => scope,
+    async close() {
+      closing.abort();
+      // The probe disposes its process tree before its discovery settles (its cwd is the workspace).
+      await discovery?.catch(() => undefined);
+    },
     async validate(selection, signal = AbortSignal.timeout(ProviderTimeouts.discoveryMs)) {
       if (selection.providerId !== 'claude') {
         throw new SessionError('PROVIDER_UNAVAILABLE', 'Claude provider identity is required.');
@@ -436,24 +760,26 @@ export function createClaudeDriver(
         },
         async (fact) => {
           if (
-            // A frame this adapter refused says nothing about Claude's availability.
-            (fact.kind === 'lost' && fact.message !== claudeLoss.rejected) ||
-            (fact.kind === 'outcome' &&
-              fact.error &&
-              [
-                'PROVIDER_UNAVAILABLE',
-                'PROVIDER_AUTH_REQUIRED',
-                'PROCESS_FAILED',
-                'TIMEOUT',
-              ].includes(fact.error.code))
+            fact.kind === 'outcome' &&
+            fact.error &&
+            ['PROVIDER_UNAVAILABLE', 'PROVIDER_AUTH_REQUIRED'].includes(fact.error.code)
           ) {
             invalidate(
-              fact.kind === 'outcome' && fact.error?.code === 'PROVIDER_AUTH_REQUIRED'
+              fact.error.code === 'PROVIDER_AUTH_REQUIRED'
                 ? new SessionError('PROVIDER_AUTH_REQUIRED', fact.error.message)
                 : undefined,
               dispatched ? launchAuthentication : undefined,
               dispatched ? 'operation' : 'discovery',
             );
+          } else if (
+            // A frame this adapter refused says nothing about Claude's availability, nor does one
+            // launch that ran out of time (a slow start fails that Turn; the next one starts anew).
+            (fact.kind === 'lost' && !fact.message.startsWith(claudeLoss.rejected)) ||
+            (fact.kind === 'outcome' && fact.error?.code === 'PROCESS_FAILED')
+          ) {
+            // One Turn's lost or failed process is no evidence about Claude itself: the last answer
+            // stays readable and the next Turn start or catalogue read probes again.
+            checkedAt = 0;
           }
 
           await emit(fact);
@@ -482,15 +808,19 @@ export function createClaudeDriver(
               scope: temporary,
               executable: installation.executable,
               cwd: workspace,
-              args: claudeArguments(invocation.selection, invocation.providerContext),
-              environment,
+              args: claudeArguments(
+                invocation.selection,
+                invocation.providerContext,
+                invocation.permissions,
+              ),
+              environment: withRuntimeEntries(environment, invocation.runtimeEnvironment?.values),
               signal: operationSignal,
-              secrets: installation.secrets,
+              secrets: [...installation.secrets, ...(invocation.runtimeEnvironment?.secrets ?? [])],
               ...(invocation.recordProcess ? { record: invocation.recordProcess } : {}),
             });
           },
           async initialize(payload) {
-            const actual = claudeModels(payload);
+            const actual = claudeModels(payload, claudeMode(invocation.selection).modeId);
             const model =
               invocation.selection.modelId ?? (invocation.selection.effort ? 'default' : undefined);
             if (
@@ -522,15 +852,34 @@ export function createClaudeDriver(
             requireAuthentication(current.authenticationFingerprint);
             expectedVersion = claudeVersion(payload);
           },
+          ...(options.logRejection ? { onRejected: options.logRejection } : {}),
+          ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
+          productCli: productCliGuard({
+            pathValue: Object.entries(environment.values).find(
+              ([name]) => name.toUpperCase() === 'PATH',
+            )?.[1],
+            platform: process.platform,
+            workspace,
+          }),
           verifyFrame(frame) {
+            const status = frame.type === 'system' && frame.subtype === 'status';
             if (!verified) {
               try {
+                if (status) {
+                  // Claude may report its permission mode before system/init.
+                  verifyClaudeStatus(frame, invocation.selection, expectedVersion);
+
+                  return;
+                }
+
                 verifyClaudeInit(frame, workspace, expectedVersion, invocation.selection);
               } catch (error) {
                 invalidate(
-                  new ClaudeProbeError(
+                  new ProviderUnavailableError(
                     'RESTRICTION_UNSUPPORTED',
-                    'Claude invocation does not satisfy the restricted protocol profile.',
+                    error instanceof ClaudeRestrictionError
+                      ? error.message
+                      : 'Claude invocation does not satisfy the restricted protocol profile.',
                   ),
                 );
 
@@ -538,6 +887,8 @@ export function createClaudeDriver(
               }
 
               verified = true;
+            } else if (status) {
+              verifyClaudeStatus(frame, invocation.selection, expectedVersion);
             } else if (frame.type === 'system' && frame.subtype === 'init') {
               verifyClaudeInit(frame, workspace, expectedVersion, invocation.selection);
             }

@@ -1,10 +1,13 @@
 import type { ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
+import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
 import type { EmitFact, Invocation } from '../driver';
 import { SessionError } from '../../errors';
 import { createMcpQuestionTransport } from '../../interactions/mcp/question-transport';
 import { McpQuestionEndpoint } from '../../interactions/mcp/questions';
 import { stable } from '../../persistence/encoding';
+import type { ProductCliTrust } from '../claude/cli-path';
+import { commandPathsInsideWorkspace } from '../claude/command-paths';
 import { acquireWindowsFileAccess, type NativeFileAccess } from '../process/windows-file-access';
 import { createAntigravityDiscovery } from './discovery/transport';
 import { DiscoveryEndpoint } from './discovery/contract';
@@ -38,6 +41,10 @@ export async function createAntigravityQuestionBridge(
     invocation: Pick<Invocation, 'sessionId' | 'turnId' | 'invocationId'>;
     emit: EmitFact;
     signal: AbortSignal;
+    onRejected?: (reason: string) => void;
+    allowlist?: readonly string[];
+    commandShell?: AgentShellFlavour;
+    productCli?: () => Promise<ProductCliTrust>;
     permissionContext?: () => AntigravityPermissionContext | undefined;
     discovery?: Pick<
       Parameters<typeof createAntigravityDiscovery>[0],
@@ -47,6 +54,7 @@ export async function createAntigravityQuestionBridge(
   dependencies: { acquireFileAccess?: typeof acquireWindowsFileAccess } = {},
 ) {
   const nativeCalls = new Set<string>();
+  const distrustReported = new Set<string>();
   let admittedNativeCalls = 0;
   const fileAccess = new Map<string, NativeFileAccess>();
   const acquireFileAccess = dependencies.acquireFileAccess ?? acquireWindowsFileAccess;
@@ -78,6 +86,7 @@ export async function createAntigravityQuestionBridge(
     emit: options.emit,
     signal: options.signal,
     onQuestion: nativeBusy,
+    onRejected: options.onRejected,
     onClose: () => {
       discovery?.cancel();
       idle.reject(expired());
@@ -276,10 +285,74 @@ export async function createAntigravityQuestionBridge(
         return;
       }
 
+      if (
+        options.allowlist &&
+        options.commandShell &&
+        permission.interaction.kind === 'permission' &&
+        permission.interaction.action?.operation === 'command'
+      ) {
+        const command = permission.interaction.action.command;
+        const shell = options.commandShell;
+        const judgement = judgeAgentCliCommand(command, options.allowlist, { shell });
+        if (
+          judgement.kind === 'allowlisted' &&
+          (await commandPathsInsideWorkspace(
+            judgement.paths,
+            context.workspace,
+            process.platform,
+            undefined,
+            shell,
+          ))
+        ) {
+          await permission.revalidate();
+          assertCurrent();
+          const trust: ProductCliTrust = options.productCli
+            ? await options.productCli()
+            : {
+                trusted: false,
+                reason: 'SpecFlow has no product CLI trust information for this Turn.',
+              };
+          assertCurrent();
+          if (!trust.trusted) {
+            if (!distrustReported.has(trust.reason)) {
+              const noticeKey =
+                'auto-approval-off' +
+                (distrustReported.size ? ':' + String(distrustReported.size) : '');
+              distrustReported.add(trust.reason);
+              await options.emit({
+                kind: 'work-open',
+                key: noticeKey,
+                workKind: 'commentary',
+                title: 'Product CLI approval off',
+              });
+              await options.emit({
+                kind: 'text',
+                key: noticeKey,
+                channel: 'commentary',
+                text:
+                  'Allowlisted product CLI commands are not approved automatically in this Turn: ' +
+                  trust.reason,
+                notice: 'warning',
+              });
+            }
+          } else {
+            assertCurrent();
+            hookJson(response, { decision: 'auto_approve' });
+
+            return;
+          }
+        }
+      }
+
       try {
         const answer = await transport.requestInteraction({
           keyPrefix: 'antigravity-permission',
           interaction: permission.interaction,
+          title:
+            permission.interaction.action?.operation === 'command' ? 'run_command' : 'Permission',
+          ...(permission.interaction.action?.operation === 'command'
+            ? { operation: 'command' as const }
+            : {}),
           response,
           revalidate: async (signal) => {
             signal.throwIfAborted();
@@ -303,12 +376,27 @@ export async function createAntigravityQuestionBridge(
         });
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(answer);
-      } catch {
+      } catch (error) {
+        options.onRejected?.(
+          `Antigravity interaction failed on ${route}: ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
         if (!response.destroyed && !response.headersSent) {
           hookJson(response, { decision: 'deny' });
         }
       }
-    } catch {
+    } catch (error) {
+      const toolCall =
+        envelope.toolCall && typeof envelope.toolCall === 'object'
+          ? (envelope.toolCall as Record<string, unknown>)
+          : undefined;
+      const toolName = typeof toolCall?.name === 'string' ? toolCall.name : 'none';
+      const argKeys =
+        toolCall?.args && typeof toolCall.args === 'object' && !Array.isArray(toolCall.args)
+          ? Object.keys(toolCall.args).join(',')
+          : '';
+      options.onRejected?.(
+        `Antigravity hook denied on ${route} (tool=${toolName}, argKeys=[${argKeys}]): ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
       if (!response.destroyed && !response.headersSent) {
         hookJson(response, { decision: 'deny' });
       }

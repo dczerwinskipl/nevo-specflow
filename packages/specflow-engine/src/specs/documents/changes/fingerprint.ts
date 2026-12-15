@@ -68,6 +68,20 @@ function canonicalRequest(request: DocumentWriteRequest): Record<string, unknown
         })),
         folders: [...new Set(request.folders)].sort(compare),
       };
+    case 'authoring':
+      return {
+        action: request.action,
+        documentId: request.documentId,
+        state: request.state,
+        expectedRevision: request.expectedRevision,
+        expectedAuthoringRevision: request.expectedAuthoringRevision,
+      };
+    case 'accept-initial':
+      return {
+        action: request.action,
+        documentId: request.documentId,
+        expectedRevision: request.expectedRevision,
+      };
     case 'folder':
       return { action: request.action, path: request.path };
     case 'rename':

@@ -9,12 +9,25 @@ import type { SpecsOverviewRepository } from '../repository/read-repository';
 import type { CurrentSpecRecord } from '../repository/model';
 import { canViewSpec, filterAuthorizedSpecs } from '../filter-authorized-specs';
 import { classifyCurrentSpec } from './classify-spec';
+import {
+  composeRowAttention,
+  type OverviewRowAttentionLog,
+  type OverviewRowAttentionSources,
+} from './row-attention';
 
 export interface GetCurrentOverviewDependencies {
   readonly authorization: RequestAuthorization;
   readonly repository: SpecsOverviewRepository;
   readonly sections: readonly CurrentSpecSectionId[];
   readonly projectId?: string | undefined;
+  /**
+   * The rest of what a Specification's Overview lists under Requires attention (project mode): the
+   * Sessions that wait for the owner's input and the Tasks' interrupted agent attempts, so the row
+   * says the same.
+   */
+  readonly rowAttention?: OverviewRowAttentionSources;
+  /** Where a row's failed attention reading is reported. */
+  readonly log?: OverviewRowAttentionLog;
 }
 
 export async function getCurrentOverview(
@@ -28,9 +41,13 @@ export async function getCurrentOverview(
     dependencies.projectId,
     snapshot.items,
   );
-  const candidates = visible.map(toOverviewItem);
-  // Unknown sources must never disappear merely because a legacy project
-  // configured the four pre-E2.T06 sections explicitly.
+  const composed = await composeRowAttention(visible, dependencies.rowAttention ?? {}, {
+    authorization: dependencies.authorization,
+    ...(dependencies.log ? { log: dependencies.log } : {}),
+  });
+  const candidates = composed.map(toOverviewItem);
+  // Unknown sources must never disappear merely because a project configured its sections without
+  // it.
   const sections: CurrentSpecSectionId[] = [...dependencies.sections];
   if (
     !sections.includes('unknown') &&
@@ -57,7 +74,9 @@ function toOverviewItem(spec: CurrentSpecRecord): CurrentSpecOverviewItem {
     ...(spec.pullRequests === undefined ? {} : { pullRequests: [...spec.pullRequests] }),
     ...(spec.tags === undefined ? {} : { tags: [...spec.tags] }),
     updatedAt: spec.updatedAt,
-    ...(spec.status === undefined ? {} : { status: spec.status }),
+    workflow: spec.workflow === null ? null : structuredClone(spec.workflow),
+    ...(spec.attention ? { attention: structuredClone(spec.attention) } : {}),
+    ...(spec.unreadable ? { unreadable: { reason: spec.unreadable.reason } } : {}),
     progress: spec.progress,
     classification: classifyCurrentSpec(spec),
     signals: spec.signals?.map((signal) => ({ ...signal })) ?? null,

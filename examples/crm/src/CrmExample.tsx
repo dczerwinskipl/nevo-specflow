@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from 'react';
 
+import './CrmExample.css';
 import {
   AppContent,
   AppContentContainer,
@@ -155,14 +156,15 @@ export const crmIdentity = {
 
 export const crmEnvironmentPrimary = crmIdentity.coreColor;
 const crmActionPrimary = `color-mix(in oklab, ${crmIdentity.coreColor}, black 24%)`;
+/*
+ * A darker action than the derived one, with its hover. The focus ring and the progress fill
+ * follow it through the design system's brand block; link colours vary by theme, so they live in
+ * CrmExample.css.
+ */
 const crmTheme = {
   '--color-action-primary': crmActionPrimary,
   '--color-action-primary-hover': `color-mix(in oklab, ${crmIdentity.coreColor}, black 32%)`,
   '--color-content-on-primary': '#ffffff',
-  '--color-content-link': crmIdentity.secondaryColor,
-  '--color-content-link-hover': `color-mix(in oklab, ${crmIdentity.secondaryColor}, white 18%)`,
-  '--color-focus-ring': crmActionPrimary,
-  '--color-progress-fill': crmActionPrimary,
 } as CSSProperties;
 
 function CrmNavigation() {
@@ -598,6 +600,7 @@ function CrmScreen({ initialCustomerId }: { initialCustomerId?: string }) {
   return (
     <AppShell
       brandPrimary={crmEnvironmentPrimary}
+      className="crm-shell"
       navigation={<CrmNavigation />}
       style={{ ...crmTheme, height: '100%', width: '100%' }}
     >

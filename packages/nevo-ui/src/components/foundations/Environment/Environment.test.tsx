@@ -2,15 +2,18 @@ import { readFile } from 'node:fs/promises';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { workspaceSurfaceClassName } from '../../../design-system/brandEnvironment';
+import { workspaceSurfaceClassName } from '../../../design-system/environmentRecipes';
 import { AppBackground, WorkspaceSurface } from './Environment';
 
 describe('environment foundations', () => {
-  it('applies derived AppBackground variables at the reusable root', () => {
+  it('scopes only the brand at the reusable root and leaves the ambient to the appearance', () => {
     const html = renderToStaticMarkup(<AppBackground brandPrimary="#7c3aed" />);
 
-    expect(html).toContain('--color-brand-primary:#7c3aed');
-    expect(html).toContain('--background-image-app-base:radial-gradient');
+    expect(html).toContain('data-nevo-brand=""');
+    expect(html).toContain(
+      'style="--color-brand-primary:#7c3aed;--color-action-primary:#7c3aed;--color-action-primary-hover:#6831c7;--brand-focus-ring-white-dark:34%;--brand-focus-ring-white-light:0%"',
+    );
+    expect(html).not.toContain('--background-image');
   });
 
   it('uses the shared workspace material and keeps blur optional', () => {

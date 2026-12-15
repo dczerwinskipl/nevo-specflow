@@ -1,9 +1,21 @@
+import { DocumentAuthoringControl } from '../authoring/DocumentAuthoringControl';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, InlineNote, MarkdownDocument, ScrollArea, Typography } from '@nevo/ui';
+import {
+  Alert,
+  Button,
+  Icon,
+  InlineNote,
+  MarkdownDocument,
+  ScrollArea,
+  Typography,
+} from '@nevo/ui';
 import { useMessage } from '../../../i18n/message';
+import type { DocumentStateLabel } from '../workflow/documentState';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import {
+  declaredTypeIcon,
+  documentRowGlyph,
   readOnlyLine,
   reasonFragment,
   reasonRemedy,
@@ -13,6 +25,7 @@ import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
 import { documentKindOf, documentViewOf } from '../content-kinds/documentContentKinds';
 import { DocumentFileView, DocumentImageView } from '../content/DocumentFileViews';
 import { refusalReason } from '../mutationErrors';
+import { AttemptCommitDocumentNote } from './AttemptCommitDocumentNote';
 import { MarkdownSourceEditor } from './MarkdownSourceEditor';
 import { operationRunningCode } from './useDocumentSave';
 import {
@@ -59,6 +72,11 @@ function ReadOnlyLine({ session }: { session: DocumentEditorSession }) {
   const reason = session.readOnlyReason;
   if (!reason) {
     return null;
+  }
+
+  // The agent's work on this document is not committed yet: the note says so, with Retry commit.
+  if (reason === 'attempt-commit' && session.attemptCommit) {
+    return <AttemptCommitDocumentNote specId={session.specId} hold={session.attemptCommit} />;
   }
 
   const remedy = reasonRemedy(reason);
@@ -144,6 +162,15 @@ function SaveRefusal({ session }: { session: DocumentEditorSession }) {
         </Button>
       );
       break;
+    // An agent attempt's commit takes the document: the tree is read again (the save's settle) and
+    // the note above the text says why and offers Retry commit; until it arrives, say only that.
+    case 'DOCUMENT_COMMITS_PENDING':
+      if (session.readOnlyReason === 'attempt-commit') {
+        return null;
+      }
+
+      title = t('documents.save.attemptCommit');
+      break;
     case 'DOCUMENT_FILE_MISSING':
       title = t('documents.save.missing');
       body = t('documents.tabs.missingHint');
@@ -163,17 +190,24 @@ function SaveRefusal({ session }: { session: DocumentEditorSession }) {
 }
 
 /** Document content (preview, source, image or file). Identity and actions live in the workspace header. */
-export function DocumentEditor() {
+export function DocumentEditor({ contentLabel }: { contentLabel?: DocumentStateLabel } = {}) {
   const session = useDocumentEditor();
   if (!session) {
     return null;
   }
 
-  return <DocumentContentView session={session} />;
+  return <DocumentContentView session={session} contentLabel={contentLabel} />;
 }
 
-function DocumentContentView({ session }: { session: DocumentEditorSession }) {
+function DocumentContentView({
+  session,
+  contentLabel,
+}: {
+  session: DocumentEditorSession;
+  contentLabel?: DocumentStateLabel;
+}) {
   const { t } = useTranslation();
+  const text = useMessage();
   const { document, draft, editorRoot, save, setDraft, reportGuidanceRoom } = session;
   const kind = documentKindOf(document);
   const plainText = kind.id === 'text';
@@ -219,28 +253,58 @@ function DocumentContentView({ session }: { session: DocumentEditorSession }) {
     document.classification === 'registered' && document.type ? (
       <Typography
         as="p"
-        variant="body-sm"
+        variant="label-sm"
         data-document-type=""
-        className="m-0 truncate text-content-muted"
+        title={t('documents.tree.typeOf', { type: typeTitle(catalogue.data, document.type) })}
+        className="m-0 flex min-w-0 items-center gap-1.5 text-content-muted"
       >
-        {t('documents.tree.typeOf', { type: typeTitle(catalogue.data, document.type) })}
+        <Icon
+          name={documentRowGlyph(
+            { kind: document.kind },
+            declaredTypeIcon(catalogue.data, document.type),
+          )}
+          size="sm"
+          className="shrink-0"
+        />
+        <span className="truncate">{typeTitle(catalogue.data, document.type)}</span>
       </Typography>
     ) : undefined;
   // The preview carries the type line in its reading column, on the document's one text edge; the
   // other views (source, image, file) show it above them on the same gutter.
   const preview = !(view === 'image' || view === 'file' || view === 'edit' || view === 'source');
-  const previewLead =
-    typeLine || session.readOnlyReason ? (
+  const contentFact = contentLabel ? (
+    <div
+      className="grid gap-1 text-body-sm text-content-secondary"
+      data-document-content-state="initial"
+    >
+      <p className="font-medium">{text(contentLabel.text)}</p>
+      {contentLabel.details.map((line, index) => (
+        <p key={index}>{text(line)}</p>
+      ))}
+    </div>
+  ) : undefined;
+  const documentLead =
+    typeLine || contentFact ? (
       <div className="grid gap-2">
-        {typeLine}
+        <div className="flex min-w-0 items-center gap-2">
+          {typeLine}
+          <DocumentAuthoringControl session={session} />
+        </div>
+        {contentFact}
+      </div>
+    ) : undefined;
+  const previewLead =
+    documentLead || session.readOnlyReason ? (
+      <div className="grid gap-2">
+        {documentLead}
         {session.readOnlyReason ? readOnlyLine : null}
       </div>
     ) : undefined;
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 w-full flex-col">
-      {typeLine && !preview && (
-        <div className={`shrink-0 pt-2 ${documentGutterClassName}`}>{typeLine}</div>
+      {documentLead && !preview && (
+        <div className={`shrink-0 pt-2 ${documentGutterClassName}`}>{documentLead}</div>
       )}
       <SaveRefusal session={session} />
       {view === 'image' ? (

@@ -15,17 +15,20 @@ import {
   planPublicWorkspaceCloseOperation,
   inspectPublicCloseOperation,
   planPublicCloseOperation,
+  previewPublicCloseOperation,
   reconcileArchivedConflictScratchOperation,
+  type CloseRepositoryBlocker,
   type PlanPublicCloseOptions,
   readRegistrySnapshot,
-  type PublicClosePreview,
+  type PublicClosePlan,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import {
   CloseErrorSchema,
   CloseOccupancySchema,
   CloseOperationParamsSchema,
-  ClosePreviewQuerySchema,
+  CloseWorktreePreviewQuerySchema,
+  CloseSpecificationPreviewQuerySchema,
   ClosePreviewSchema,
   CloseResultSchema,
   CloseSpecParamsSchema,
@@ -38,6 +41,7 @@ import {
   CloseWorkspaceResultSchema,
   ProjectGitCapabilities,
   SpecCapabilities,
+  type RepositoryBlocker,
 } from '@nevo/specflow-contracts/specs';
 import {
   AuthenticationRequiredErrorResponseSchema,
@@ -109,16 +113,24 @@ async function authorizedPlan(
   specId: string,
   operationId: string,
   integrateToTargetBranch?: boolean,
+  finishAfterExternalMerge?: boolean,
   options: PlanPublicCloseOptions = {},
-): Promise<PublicClosePreview> {
+): Promise<PublicClosePlan> {
   // Spec-scoped authentication precedes every operation-id/immutable-journal read.
   // Integration authority follows the Engine's immutable retry plan, not a
   // caller-supplied selector that could turn off whole-branch checks.
   const plan = await planPublicCloseOperation(
     engine,
     kind === 'worktree-close'
-      ? { kind, operationId, specId }
-      : {
+      ? {
+          kind,
+          operationId,
+          specId,
+          ...(finishAfterExternalMerge === undefined ? {} : { finishAfterExternalMerge }),
+        }
+      : // Specification Close never accepts finishAfterExternalMerge (owner decision 2026-11-20);
+        // the schema already rejects a body that sends it, so it is never forwarded here.
+        {
           kind,
           operationId,
           specId,
@@ -184,6 +196,45 @@ function blockersOf(error: unknown): { blockers?: ExitBlocker[] } {
     : {};
 }
 
+/** A mutable contract copy of one Engine repository blocker. */
+function repositoryBlocker(blocker: CloseRepositoryBlocker): RepositoryBlocker {
+  switch (blocker.kind) {
+    case 'uncommitted-changes': {
+      const { attempts, ...rest } = blocker;
+
+      return {
+        ...rest,
+        paths: blocker.paths.map((entry) => ({ ...entry })),
+        ...(attempts !== undefined
+          ? { attempts: attempts.map((attempt) => ({ ...attempt, paths: [...attempt.paths] })) }
+          : {}),
+      };
+    }
+
+    case 'integration-target-missing':
+      return {
+        kind: blocker.kind,
+        sourceCheckout: blocker.sourceCheckout,
+        candidates: blocker.candidates.map((candidate) =>
+          candidate.remote !== undefined
+            ? { branch: candidate.branch, facts: [...candidate.facts], remote: candidate.remote }
+            : { branch: candidate.branch, facts: [...candidate.facts] },
+        ),
+        otherBranches: [...blocker.otherBranches],
+        otherBranchCount: blocker.otherBranchCount,
+      };
+    default:
+      return { ...blocker };
+  }
+}
+
+/** `CLOSE_PREFLIGHT`: the repository preconditions the owner fixes before the Close can start. */
+function repositoryOf(error: unknown): { repository?: RepositoryBlocker[] } {
+  return error instanceof CloseOperationError && error.repository.length > 0
+    ? { repository: error.repository.map(repositoryBlocker) }
+    : {};
+}
+
 const SHARED_WORKTREE_REMEDY =
   'Archive just this Specification with integrateToTargetBranch=false, or use an explicit workspace-level Close.';
 const LOCAL_CONFIG_REMEDY =
@@ -193,6 +244,7 @@ const LOCAL_CONFIG_REMEDY =
 function closeRefusalDetails(error: unknown): {
   remedy?: string;
   localConfig?: CloseOperationError['localConfig'];
+  paths?: string[];
 } {
   if (!(error instanceof CloseOperationError)) {
     return {};
@@ -209,6 +261,10 @@ function closeRefusalDetails(error: unknown): {
     };
   }
 
+  if (error.code === 'CLOSE_EXTERNAL_MERGE_MISMATCH' && error.paths.length > 0) {
+    return { paths: [...error.paths] };
+  }
+
   return {};
 }
 
@@ -216,11 +272,14 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
   switch (code) {
     case 'CLOSE_INVALID':
       return 400;
+    case 'CLOSE_EXTERNAL_MERGE_UNSUPPORTED':
+      return 400;
     case 'SPEC_VALIDATION_ERROR':
       return 400;
     case 'CLOSE_CONFLICT':
     case 'CLOSE_BLOCKED':
     case 'CLOSE_SHARED_WORKTREE':
+    case 'CLOSE_EXTERNAL_MERGE_MISMATCH':
     case 'CLOSE_LOCAL_CONFIG_MODIFIED':
     case 'REGISTRY_CONFLICT':
     case 'SPEC_CONFLICT':
@@ -245,6 +304,7 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
     case 'PROJECT_HOME_INVALID':
     case 'PROJECT_HOME_MISMATCH':
     case 'CONTROL_LOCK_BUSY':
+    case 'CONTROL_LOCK_RECOVERY_REQUIRED':
     case 'CONTROL_LOCK_CORRUPT':
     case 'CONTROL_LOCK_OWNERSHIP_LOST':
     case 'CONTROL_LOCK_INVALID_HOME':
@@ -315,6 +375,9 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           summary: worktree
             ? 'Close the linked worktree of a Specification'
             : 'Close a Specification',
+          description: worktree
+            ? 'Close the linked worktree associated with one Specification. Optional finishAfterExternalMerge:true is a person-initiated assertion of a previous external merge; the Engine proves whole-branch content equivalence before disposing without a second merge commit. The same flag is not accepted by Specification Close. Refusals include 409 CLOSE_EXTERNAL_MERGE_MISMATCH and 409 CLOSE_LOCAL_CONFIG_MODIFIED; a changed local config must be moved before replaying the same operation id. Git-off projects cannot close worktrees.'
+            : 'Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, an unsettled operation 202. Workflow/Session blockers are 409 CLOSE_BLOCKED; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.',
           params: CloseSpecParamsSchema,
           body:
             kind === 'worktree-close'
@@ -336,7 +399,11 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
 
         try {
           const { specId } = request.params;
-          const body = request.body as { operationId: string; integrateToTargetBranch?: boolean };
+          const body = request.body as {
+            operationId: string;
+            integrateToTargetBranch?: boolean;
+            finishAfterExternalMerge?: boolean;
+          };
           const plan = await authorizedPlan(
             request,
             engine,
@@ -344,13 +411,22 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             specId,
             body.operationId,
             body.integrateToTargetBranch,
+            body.finishAfterExternalMerge,
             // The admission commits the queued document changes first; the authorization plan must too.
             { flushDocumentCommits: true },
           );
           const result = await whileReleased(options.releaseWorkspace, plan.sourceWorkspace, () =>
             kind === 'worktree-close'
-              ? closeWorktreeOperation(engine, { specId, operationId: body.operationId })
-              : closeSpecificationOperation(engine, {
+              ? closeWorktreeOperation(engine, {
+                  specId,
+                  operationId: body.operationId,
+                  ...(body.finishAfterExternalMerge === undefined
+                    ? {}
+                    : { finishAfterExternalMerge: body.finishAfterExternalMerge }),
+                })
+              : // Specification Close never accepts finishAfterExternalMerge (owner decision
+                // 2026-11-20); the schema already rejects a body that sends it.
+                closeSpecificationOperation(engine, {
                   specId,
                   operationId: body.operationId,
                   ...(body.integrateToTargetBranch === undefined
@@ -380,6 +456,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             code,
             error: code,
             ...blockersOf(error),
+            ...repositoryOf(error),
             ...closeRefusalDetails(error),
           });
         }
@@ -395,8 +472,13 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           summary: worktree
             ? 'Preview closing the linked worktree of a Specification'
             : 'Preview closing a Specification',
+          description: worktree
+            ? 'Read-only preview of worktree disposal; optional finishAfterExternalMerge query value must be the literal string true. When selected, merge status already-merged-externally describes the chosen mode, not verified Git equivalence; actual Close proves it. Git-off worktrees cannot be closed.'
+            : 'Read-only preview of Specification Close; shows integration intent, merge facts or blockers without mutating Git. Optional integrateToTargetBranch determines archive-only vs integrate; finishAfterExternalMerge is rejected at the schema boundary. Preview is advisory, not proof of future admission. Workflow blockers, running linked-checkout Sessions and pending document commits may prevent Close. No default integration branch is guessed.',
           params: CloseSpecParamsSchema,
-          querystring: ClosePreviewQuerySchema,
+          querystring: worktree
+            ? CloseWorktreePreviewQuerySchema
+            : CloseSpecificationPreviewQuerySchema,
           response: { 200: contractRef(ClosePreviewSchema), ...errors },
         },
       },
@@ -409,22 +491,52 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         try {
           const engine = options.engine;
           const { specId } = request.params;
-          const operationId = randomUUID();
-          const plan = await authorizedPlan(
-            request,
+          // The schema is chosen per `kind` above, so its static type cannot be inferred here.
+          const query = request.query as {
+            integrateToTargetBranch?: boolean;
+            finishAfterExternalMerge?: 'true';
+          };
+          const integrateToTargetBranch = query.integrateToTargetBranch;
+          const finishAfterExternalMerge = query.finishAfterExternalMerge === 'true';
+          // A fresh operation id: the read-only preview with its merge facts, never a journal.
+          // finishAfterExternalMerge changes the previewed merge shape (no merge at all, instead of
+          // an ordinary integration), so it is forwarded for Worktree Close. The Specification Close
+          // preview query schema has no such field at all (owner decision 2026-11-20, same as its
+          // request body): a preview request that sends it is rejected 400 at the schema boundary,
+          // never silently ignored.
+          const preview = await previewPublicCloseOperation(
             engine,
-            kind,
-            specId,
-            operationId,
-            request.query.integrateToTargetBranch,
+            kind === 'worktree-close'
+              ? {
+                  kind,
+                  operationId: randomUUID(),
+                  specId,
+                  ...(finishAfterExternalMerge ? { finishAfterExternalMerge } : {}),
+                }
+              : {
+                  kind,
+                  operationId: randomUUID(),
+                  specId,
+                  ...(integrateToTargetBranch === undefined ? {} : { integrateToTargetBranch }),
+                },
           );
-          await assertNoRunningTurns(options.runningSessions, plan.sourceWorkspace);
+          if (preview.integrationRequired) {
+            projectIntegrationAllowed(request, engine);
+          }
 
-          return reply.code(200).send(plan);
+          await assertNoRunningTurns(options.runningSessions, preview.sourceWorkspace);
+
+          return reply.code(200).send(preview);
         } catch (error) {
           const busy = busyRefusal(error);
           if (busy) {
             return reply.code(409).send(busy);
+          }
+
+          // Documents the Close would commit first, or wait for: answered as the Close would.
+          const refusal = documentRefusal(error);
+          if (refusal) {
+            return reply.code(refusal.status).send(refusal.body);
           }
 
           const code = safeCode(error);
@@ -436,6 +548,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             code,
             error: code,
             ...blockersOf(error),
+            ...repositoryOf(error),
             ...closeRefusalDetails(error),
           });
         }
@@ -452,6 +565,8 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         tags: ['Specifications'],
         summary:
           'Read the agent Session Turns that keep a Specification Close from removing its worktree',
+        description:
+          'Read agent Session Turns holding the linked checkout a Specification Close might remove, without planning Close or touching Git. Empty blockers for no active Turns or a Specification in the primary checkout. Useful alongside workflow Close blockers; removing an occupied linked checkout is refused.',
         params: CloseSpecParamsSchema,
         response: { 200: CloseOccupancySchema, ...errors },
       },
@@ -492,6 +607,8 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       schema: {
         tags: ['Workspaces'],
         summary: 'Preview closing a workspace',
+        description:
+          'Read-only preview of closing one whole registered workspace: identifies all canonical Specification occupants and integration destination. Project-wide Git close-workspace and integrate are required before exposing occupants. It is not permission to close only one shared Specification; previews cannot promise future mutation success.',
         params: CloseWorkspaceParamsSchema,
         response: { 200: CloseWorkspacePreviewSchema, ...errors },
       },
@@ -520,6 +637,12 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           return reply.code(409).send(busy);
         }
 
+        // Documents the Close would commit first, or wait for: answered as the Close would.
+        const refusal = documentRefusal(error);
+        if (refusal) {
+          return reply.code(refusal.status).send(refusal.body);
+        }
+
         const code = safeCode(error);
         if (!code) {
           throw error;
@@ -536,6 +659,8 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       schema: {
         tags: ['Workspaces'],
         summary: 'Close a workspace',
+        description:
+          'Close and integrate an entire registered linked workspace including all its canonical Specifications. Requires project-wide Git close-workspace and integrate. Uses durable operationId, safe whole-branch integration, group rebind and disposal; 200 when completed, 202 while unsettled. Git off refuses 400 CLOSE_INVALID. Mutation never drops unrelated workspace contents or active Session Turns.',
         params: CloseWorkspaceParamsSchema,
         body: CloseWorktreeRequestSchema,
         response: {
@@ -595,6 +720,8 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       schema: {
         tags: ['Workspaces'],
         summary: 'Read a workspace close operation',
+        description:
+          'Read the durable Close operation observation; it does not retry, replay uncertain Git effects or mutate repository state. Use the same operationId for recovery/retry, and refer to the operator recovery protocol when resolution is needed.',
         params: CloseWorkspaceOperationParamsSchema,
         response: { 200: contractRef(CloseWorkspaceResultSchema), ...errors },
       },
@@ -637,6 +764,8 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       schema: {
         tags: ['Specifications'],
         summary: 'Read a Specification close operation',
+        description:
+          'Read the durable Close operation observation; it does not retry, replay uncertain Git effects or mutate repository state. Use the same operationId for recovery/retry, and refer to the operator recovery protocol when resolution is needed.',
         params: CloseOperationParamsSchema,
         response: { 200: contractRef(CloseResultSchema), ...errors },
       },
@@ -668,6 +797,8 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       schema: {
         tags: ['Specifications'],
         summary: 'Reconcile the scratch checkout of a close operation',
+        description:
+          'Reconcile an interrupted Close scratch checkout after trusted operator acknowledgement that no Git process is still active. Requires confirmedNoActiveGitProcess:true; this is not an inference about process state, and the Engine additionally checks physical scratch evidence.',
         params: CloseOperationParamsSchema,
         body: CloseScratchReconciliationRequestSchema,
         response: { 200: contractRef(CloseResultSchema), ...errors },
@@ -718,6 +849,8 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       schema: {
         tags: ['Workspaces'],
         summary: 'Read a worktree close operation',
+        description:
+          'Read the durable Close operation observation; it does not retry, replay uncertain Git effects or mutate repository state. Use the same operationId for recovery/retry, and refer to the operator recovery protocol when resolution is needed.',
         params: CloseOperationParamsSchema,
         response: { 200: contractRef(CloseResultSchema), ...errors },
       },

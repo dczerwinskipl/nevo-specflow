@@ -1,0 +1,261 @@
+import type { TFunction } from 'i18next';
+import { RUNNING_WORK_STATES, type ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { useTranslation } from 'react-i18next';
+import { ProgressDistribution, Typography, cn, type ProgressDistributionPart } from '@nevo/ui';
+import type { TaskProgressData } from '../../../specs/read-model';
+import { progressBlockMeasure } from './measure';
+
+/**
+ * The Tasks by state, done first so the bar reads as progress, never as Task order (owner,
+ * 2026-11-30): done (success), in progress (info), ready to start (the lighter neutral), the rest
+ * waiting or blocked (the track), then cancelled and ended (muted). Counts the Runtime does not give
+ * on a surface (in progress, ready) fall into the waiting part; nothing is recounted.
+ */
+export function taskProgressParts(
+  progress: TaskProgressData,
+  states: { readonly ready?: number | undefined; readonly inProgress?: number | undefined } = {},
+): readonly ProgressDistributionPart[] {
+  const open = Math.max(0, progress.total - progress.completed);
+  const inProgress = Math.min(states.inProgress ?? 0, open);
+  const ready = Math.min(states.ready ?? 0, open - inProgress);
+
+  return [
+    { tone: 'success', count: progress.completed },
+    { tone: 'info', count: inProgress },
+    { tone: 'neutral', count: ready },
+    { tone: 'track', count: open - inProgress - ready },
+    { tone: 'muted', count: (progress.cancelled ?? 0) + (progress.ended ?? 0) },
+  ];
+}
+
+/** What the bar shows, in words: "1 of 11 tasks done: 1 in progress, 2 ready to start, 7 waiting". */
+function taskProgressSummary(
+  t: TFunction,
+  count: string,
+  parts: readonly ProgressDistributionPart[],
+) {
+  const of = (tone: ProgressDistributionPart['tone']) =>
+    parts.find((part) => part.tone === tone)?.count ?? 0;
+  const words = [
+    ...(of('info') ? [t('taskOverview.progress.inProgress', { count: of('info') })] : []),
+    ...(of('neutral') ? [t('taskOverview.progress.readyToStart', { count: of('neutral') })] : []),
+    ...(of('track') ? [t('taskOverview.progress.waiting', { count: of('track') })] : []),
+    ...(of('muted') ? [t('taskOverview.progress.cancelled', { count: of('muted') })] : []),
+  ];
+
+  return words.length
+    ? t('taskOverview.progress.summary', { done: count, parts: words.join(', ') })
+    : count;
+}
+
+/**
+ * The Tasks' work by state, as NOW's Task bar counts it: work that runs now (an agent's Turn, a
+ * person's attempt) and Tasks started but idle (the rest of the Runtime's "In progress" group).
+ */
+export function taskWorkStatesOf(
+  activeWorks: readonly ActiveWork[],
+  inProgress: number | undefined,
+): { readonly running: number; readonly started: number } {
+  const running = activeWorks.filter((work) => RUNNING_WORK_STATES.has(work.state)).length;
+
+  return { running, started: Math.max(0, (inProgress ?? 0) - running) };
+}
+
+/**
+ * The Task bar of NOW at the wait step: done (success), work running now (info: an agent's or a
+ * person's open attempt that runs), started but not running (the lighter blue: waiting for the
+ * owner, ready to continue), the rest one track, then cancelled and ended (muted).
+ */
+export function taskWorkParts(
+  progress: TaskProgressData,
+  states: { readonly running: number; readonly started: number },
+): readonly ProgressDistributionPart[] {
+  const open = Math.max(0, progress.total - progress.completed);
+  const running = Math.min(states.running, open);
+  const started = Math.min(states.started, open - running);
+
+  return [
+    { tone: 'success', count: progress.completed },
+    { tone: 'info', count: running },
+    { tone: 'info-subtle', count: started },
+    { tone: 'track', count: open - running - started },
+    { tone: 'muted', count: (progress.cancelled ?? 0) + (progress.ended ?? 0) },
+  ];
+}
+
+/**
+ * NOW's Task progress at the wait step (owner, 2026-12-11): "5 of 12 tasks done" and, at its right,
+ * "1 running · 4 ready"; the bar over the full width of NOW, the same width as the phase bar above
+ * it. `ready` counts every Task Next may start (started ones ready to continue included).
+ *
+ * `compact`: the same words and bar on a Specifications list row, in the row's grammar (body text,
+ * the compact bar, as `TaskProgress` compact); `label` names the Specification for assistive
+ * technology, which does not see the row. The list's `ready` is the Runtime's Ready to start group.
+ */
+export function NowTaskProgress({
+  progress,
+  running,
+  started,
+  ready,
+  variant = 'block',
+  label,
+}: {
+  readonly progress: TaskProgressData;
+  readonly running: number;
+  readonly started: number;
+  readonly ready: number;
+  readonly variant?: 'block' | 'compact';
+  /** Compact only: names the Specification in the bar's accessible summary. */
+  readonly label?: string;
+}) {
+  const { t } = useTranslation();
+  const count = t('taskOverview.progress.tasksDone', {
+    completed: progress.completed,
+    total: progress.total,
+  });
+  const side = [
+    ...(running ? [t('taskOverview.progress.running', { count: running })] : []),
+    ...(ready ? [t('taskOverview.progress.ready', { count: ready })] : []),
+  ].join(' · ');
+  const parts = taskWorkParts(progress, { running, started });
+  const summary = [
+    count,
+    ...(started ? [t('taskOverview.progress.started', { count: started })] : []),
+    side,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  if (variant === 'compact') {
+    return (
+      <span className="flex min-w-0 flex-col gap-1" data-task-progress="">
+        <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+          <span className="min-w-0 text-content-secondary">{count}</span>
+          {side ? (
+            <span className="min-w-0 text-content-muted" data-task-progress-side="">
+              {side}
+            </span>
+          ) : null}
+        </span>
+        <ProgressDistribution
+          parts={parts}
+          size="compact"
+          aria-label={label ? `${label}. ${summary}` : summary}
+        />
+      </span>
+    );
+  }
+
+  return (
+    <div className="grid min-w-0 gap-2 border-t border-divider pt-3" data-now-tasks-progress="">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <Typography as="p" variant="body-md" className="min-w-0 text-content-primary">
+          {count}
+        </Typography>
+        {side ? (
+          <Typography as="p" variant="body-sm" className="min-w-0 text-content-secondary">
+            {side}
+          </Typography>
+        ) : null}
+      </div>
+      <ProgressDistribution parts={parts} aria-label={summary} />
+    </div>
+  );
+}
+
+/**
+ * A Specification's Task progress: "0 of 12 tasks done", then one segment per Task coloured by its
+ * state (`ProgressDistribution`, the step track's style; one continuous stacked bar of the same
+ * colours above 24 Tasks). The counts are the Runtime's. Shared by the Specification's Now and the
+ * Specifications list.
+ *
+ * Both variants: the count with what else matters about its Tasks ("5 ready to start · 1 on hold")
+ * on one line, the bar across the full width under it.
+ *
+ * - `block` (the Now): the count as the region's primary content (`title-sm`), at most
+ *   {@link progressBlockMeasure} wide once the workspace pane is 48rem wide (container query
+ *   `@min-[48rem]/app-content`), as the step track above it;
+ * - `compact` (a list row): body text and the compact bar, in the grammar of the row's workflow
+ *   (`StepProgress` compact); `label` names the Specification for assistive technology, which does
+ *   not see the row.
+ */
+export function TaskProgress({
+  progress,
+  ready,
+  inProgress,
+  variant = 'block',
+  label,
+}: {
+  readonly progress: TaskProgressData;
+  /** Tasks that can start now (the Runtime's "Ready to start" group), when known. */
+  readonly ready?: number;
+  /** Tasks being worked on (the Runtime's "In progress" group), when known. */
+  readonly inProgress?: number;
+  /** `lead`: the block with the done count as a large number ("**6** of 16 tasks done"). */
+  readonly variant?: 'block' | 'lead' | 'compact';
+  /** Compact only: names the Specification in the bar's accessible summary. */
+  readonly label?: string;
+}) {
+  const { t } = useTranslation();
+  const count = t('taskOverview.progress.tasksDone', {
+    completed: progress.completed,
+    total: progress.total,
+  });
+  const parts = taskProgressParts(progress, { ready, inProgress });
+  const summary = taskProgressSummary(t, count, parts);
+  // The Task states the bar colours, in the bar's order (F8), then the Tasks set apart.
+  const side = [
+    ...(inProgress ? [t('taskOverview.progress.inProgress', { count: inProgress })] : []),
+    ...(ready ? [t('taskOverview.progress.readyToStart', { count: ready })] : []),
+    ...(progress.cancelled
+      ? [t('taskOverview.progress.cancelled', { count: progress.cancelled })]
+      : []),
+    ...(progress.ended ? [t('taskOverview.progress.ended', { count: progress.ended })] : []),
+    ...(progress.onHold ? [t('taskOverview.progress.onHold', { count: progress.onHold })] : []),
+  ].join(' · ');
+
+  if (variant === 'compact') {
+    return (
+      <span className="flex min-w-0 flex-col gap-1" data-task-progress="">
+        <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+          <span className="min-w-0 text-content-secondary">{count}</span>
+          {side ? (
+            <span className="min-w-0 text-content-muted" data-task-progress-side="">
+              {side}
+            </span>
+          ) : null}
+        </span>
+        <ProgressDistribution
+          parts={parts}
+          size="compact"
+          aria-label={label ? `${label}. ${summary}` : summary}
+        />
+      </span>
+    );
+  }
+
+  return (
+    <div className={cn('grid min-w-0 gap-2', progressBlockMeasure)} data-now-tasks-progress="">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        {variant === 'lead' ? (
+          <p className="min-w-0 text-body-md text-content-secondary">
+            <span className="text-title-md font-semibold text-content-primary">
+              {progress.completed}
+            </span>{' '}
+            {t('workflowExecution.nowGrammar.ofTasksDone', { count: progress.total })}
+          </p>
+        ) : (
+          <Typography as="p" variant="title-sm" className="min-w-0">
+            {count}
+          </Typography>
+        )}
+        {side ? (
+          <Typography as="p" variant="body-sm" className="min-w-0 text-content-secondary">
+            {side}
+          </Typography>
+        ) : null}
+      </div>
+      <ProgressDistribution parts={parts} aria-label={summary} />
+    </div>
+  );
+}

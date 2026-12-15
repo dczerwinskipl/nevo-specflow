@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { documentTreeFixture } from '../../../../../test-support/documents/fixtures';
 import { treeRows } from './documentTreePolicy';
 import { NO_TYPE, activeFilterCount, filterTreeRows, treeTypes } from './treeFilter';
+import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
 
 const tree = documentTreeFixture({
   folders: ['notes', 'notes/old', 'design'],
@@ -31,6 +32,45 @@ const paths = (filtered: ReturnType<typeof filterTreeRows>) => ({
 });
 
 describe('filtering the tree', () => {
+  it('composes initial content with path and type, excludes unknown/missing, and reports hidden blockers', () => {
+    const contentRows = treeRows(
+      documentTreeFixture({
+        folders: ['design'],
+        documents: [
+          { id: 'baseline', path: 'design/initial.md', type: 'ux', contentState: 'baseline' },
+          { id: 'authored', path: 'design/authored.md', type: 'ux', contentState: 'authored' },
+          { id: 'unknown', path: 'unknown.md' },
+          { id: 'other-type', path: 'design/other.md', type: 'backend', contentState: 'baseline' },
+        ],
+        dangling: tree.dangling,
+      }),
+    );
+    const blocker: DocumentRelation = {
+      scope: { kind: 'specification', specId: 'sso' },
+      documentId: 'authored',
+      relation: 'needed-to-finish',
+      blocksNow: true,
+      step: { id: 'write', title: 'Write', active: true },
+      gate: {
+        id: 'g',
+        label: 'Has acceptance',
+        labelDeclared: true,
+        documentType: 'ux',
+        requiredSections: [],
+      },
+    };
+    const filter = { term: 'design/', types: ['ux'], initialContentOnly: true };
+    const result = filterTreeRows(contentRows, filter, new Map([['authored', blocker]]));
+    expect(result.rows.documents.map((row) => row.id)).toEqual(['baseline']);
+    expect(result.initialContentMatches).toBe(1);
+    expect(result.hiddenMissing).toBe(1);
+    expect(result.hiddenBlockers).toBe(1);
+    expect(activeFilterCount(filter)).toBe(3);
+    const zero = filterTreeRows(contentRows, { ...filter, term: 'authored' });
+    expect(zero.initialContentMatches).toBe(0);
+    expect(zero.matches).toBe(0);
+    expect(filterTreeRows(contentRows, { ...filter, initialContentOnly: false }).matches).toBe(2);
+  });
   it('keeps every row without an active filter', () => {
     expect(filterTreeRows(rows, { term: ' ', types: [] }).rows).toBe(rows);
   });

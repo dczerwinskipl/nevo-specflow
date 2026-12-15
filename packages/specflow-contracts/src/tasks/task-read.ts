@@ -142,34 +142,6 @@ export const TaskResourceSchema = Type.Object({
   }),
   link: Link,
 });
-const HumanRequirement = Type.Object({
-  id: Id,
-  definitionRevision: Text,
-  source: Type.Union([
-    Type.Object({
-      kind: Type.Literal('human-step'),
-      stepId: Id,
-      relation: Type.Union([Type.Literal('current'), Type.Literal('next-ready')]),
-    }),
-    Type.Object({
-      kind: Type.Literal('human-gate'),
-      gateId: NullableText,
-      phase: Type.Union([Type.Literal('entry'), Type.Literal('exit')]),
-      role: Text,
-      scope: Type.Union([Type.Literal('task'), Type.Literal('step'), Type.Literal('change')]),
-      targetId: Id,
-    }),
-  ]),
-  key: Type.Union([AttemptKey, Type.Null()]),
-  title: Text,
-  instruction: NullableText,
-  state: Type.Union([Type.Literal('pending'), Type.Literal('passed'), Type.Literal('unavailable')]),
-  inspectionProblem: Type.Optional(Text),
-  actions: Type.Array(
-    Type.Object({ result: Type.Optional(Text), label: Text, feedbackRequired: Type.Boolean() }),
-  ),
-  evidence: Type.Array(Type.Object({ title: Text, link: Link })),
-});
 const PageRef = Type.Object({
   token: Text,
   initialLimit: Type.Integer({ minimum: 1, maximum: 50 }),
@@ -178,8 +150,14 @@ const page = <T extends TSchema>(item: T) =>
   Type.Object({
     token: Text,
     items: Type.Array(item),
-    nextCursor: NullableText,
-    coverage: Type.Union([Type.Literal('complete'), Type.Literal('partial')]),
+    nextCursor: Type.Union([Text, Type.Null()], {
+      description:
+        'Opaque next-page cursor, possibly present after an empty or underfilled page; only null means no continuation.',
+    }),
+    coverage: Type.Union([Type.Literal('complete'), Type.Literal('partial')], {
+      description:
+        'complete means the owner can enumerate the entire authorized collection, NOT that this page is last. partial means incomplete source coverage.',
+    }),
   });
 export const TaskHistoryEntrySchema = Type.Object({
   id: Id,
@@ -207,13 +185,29 @@ export const TaskHistoryEntrySchema = Type.Object({
     }),
   ),
 });
-export const TaskResourcePageSchema = page(TaskResourceSchema);
 export const TaskHistoryPageSchema = page(TaskHistoryEntrySchema);
 export const TaskPageQuerySchema = Type.Object(
   {
-    token: Type.String({ minLength: 1, maxLength: 1000 }),
-    cursor: Type.Optional(Type.String({ maxLength: 1000 })),
-    limit: Type.Optional(Type.String({ pattern: '^(?:[1-9]|[1-4][0-9]|50)$' })),
+    token: Type.String({
+      minLength: 1,
+      maxLength: 1000,
+      description:
+        'Opaque short-lived Task history lease from the matching Task detail; bound to caller, target, workspace, policy and source. Not a bearer grant or an offset. Expiry/eviction returns 409 task_snapshot_expired.',
+    }),
+    cursor: Type.Optional(
+      Type.String({
+        maxLength: 1000,
+        description:
+          'Opaque continuation for this token and original page size. A missing cursor begins at the first page. A mismatched/expired cursor or a cursor reused with another limit returns 409.',
+      }),
+    ),
+    limit: Type.Optional(
+      Type.String({
+        pattern: '^(?:[1-9]|[1-4][0-9]|50)$',
+        description:
+          'Decimal string 1..50. First request chooses default if omitted; continuation without limit reuses the stored page size. It is not a numeric JSON query parameter.',
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -256,19 +250,6 @@ export const TaskSnapshotSchema = Type.Object({
         ]),
       }),
     ),
-    humanRequirements: section(
-      Type.Object({
-        items: Type.Array(HumanRequirement),
-        pendingCount: Type.Integer({ minimum: 0 }),
-      }),
-    ),
-    resources: section(
-      Type.Object({
-        recommended: Type.Array(TaskResourceSchema, { maxItems: 3 }),
-        visibleTotal: Type.Integer({ minimum: 0 }),
-        page: Type.Union([PageRef, Type.Null()]),
-      }),
-    ),
     document: section(
       Type.Union([
         Type.Object({ id: Id, revision: Text, hasMore: Type.Optional(Type.Boolean()) }),
@@ -280,16 +261,11 @@ export const TaskSnapshotSchema = Type.Object({
         items: Type.Array(Type.Object({ taskId: TaskIdSchema, title: Text, link: Link })),
       }),
     ),
-    recovery: section(
-      Type.Union([Type.Object({ id: Id, state: Text, summary: Text, link: Link }), Type.Null()]),
-    ),
     history: section(PageRef),
   }),
 });
 export type TaskSnapshot = Static<typeof TaskSnapshotSchema>;
 export type TaskResource = Static<typeof TaskResourceSchema>;
-export type TaskResourcePage = Static<typeof TaskResourcePageSchema>;
 export type TaskHistoryPage = Static<typeof TaskHistoryPageSchema>;
 export type TaskTarget = Static<typeof Target>;
 export type TaskLink = Static<typeof Link>;
-export type TaskHumanRequirement = Static<typeof HumanRequirement>;

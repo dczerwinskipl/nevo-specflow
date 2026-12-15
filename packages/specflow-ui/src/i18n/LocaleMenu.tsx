@@ -7,6 +7,7 @@ import {
   MenuRadioItem,
   MenuTrigger,
 } from '@nevo/ui';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { supportedLocales, type AppLocale } from './i18n';
@@ -20,11 +21,13 @@ const localeLabels = {
 export function LocaleMenuItems() {
   const { t } = useTranslation();
   const { locale, setLocale } = useLocale();
+  const labelId = useId();
 
   return (
     <>
-      <MenuLabel>{t('common.language')}</MenuLabel>
+      <MenuLabel id={labelId}>{t('common.language')}</MenuLabel>
       <MenuRadioGroup
+        aria-labelledby={labelId}
         value={locale}
         onValueChange={(value) => {
           if (isAppLocale(value)) {

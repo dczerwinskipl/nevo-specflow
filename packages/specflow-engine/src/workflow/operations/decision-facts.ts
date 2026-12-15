@@ -1,0 +1,232 @@
+import { findStep } from '@nevo/workflow';
+
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+
+import type { ExecutionCatalogue } from '../definitions/catalogue';
+import type { WorkflowDefinition, WorkflowStep } from '../definitions/model';
+import { WorkflowError } from '../errors';
+import { decisionEntriesOf } from '../state/decision-requests';
+import type { WorkflowRun } from '../state/model';
+import { noteTasksOf } from '../state/note-fold';
+import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
+import { pinnedDefinitionIfUnchanged } from './pinned-definition';
+
+/**
+ * The decision-request facts of a Specification (#328 S2), derived from its pinned workflow and
+ * where its run stands, so a client, the CLI and a later orchestrator read them and never analyse the
+ * workflow graph themselves:
+ *
+ * - `returns`: the checkpoints a decision may return the Specification to, and an agent may
+ *   recommend: the workflow's declared returns that the run reached (exactly the rule of a return);
+ * - `executor`: who carries out a decision decided in place: the Specification step an agent may do
+ *   that the run is at, or reaches next through a wait step's `tasks-finished` without a step only a
+ *   person does on the way; `none` otherwise, also while the step the run is at is held where no
+ *   agent works on it (`held`: its result awaits confirmation, or a person works on it). Then a
+ *   Session of the Specification carries it out.
+ *
+ * No step names are known here: only the declared returns, executors and wait transitions.
+ */
+
+/** A checkpoint a decision may return to. */
+export interface DecisionReturn {
+  readonly step: string;
+  readonly title: string;
+  readonly label?: string;
+}
+
+/** Who carries out a decision decided in place. */
+export type DecisionExecutor =
+  | { readonly kind: 'step'; readonly step: string; readonly title: string }
+  | {
+      readonly kind: 'none';
+      /** The step only a person does that comes first; absent when the run ends first. */
+      readonly until?: { readonly step: string; readonly title: string };
+      /** The step the run is at, where no agent works on it now. */
+      readonly held?: {
+        readonly reason: 'awaiting-confirmation' | 'person-working';
+        readonly step: string;
+        readonly title: string;
+      };
+    };
+
+export interface DecisionFacts {
+  readonly returns: readonly DecisionReturn[];
+  readonly executor: DecisionExecutor;
+}
+
+/** The declared returns of `definition` whose step the run reached, in declared order. */
+export function reachedReturns(definition: WorkflowDefinition, run: WorkflowRun) {
+  return definition.returns.filter((entry) =>
+    run.attempts.some((record) => record.step === entry.step),
+  );
+}
+
+function titleOf(definition: WorkflowDefinition, step: string): string {
+  return findStep(definition, step)?.title ?? step;
+}
+
+/** The checkpoints a decision on `run` may return to. */
+export function decisionReturnsOf(
+  definition: WorkflowDefinition,
+  run: WorkflowRun,
+): DecisionReturn[] {
+  return reachedReturns(definition, run).map((entry) => ({
+    step: entry.step,
+    title: titleOf(definition, entry.step),
+    ...(entry.label !== undefined ? { label: entry.label } : {}),
+  }));
+}
+
+/**
+ * Who carries out a decision decided in place on `run`, by a path an agent really takes now. A step
+ * the run holds where no agent works names none (`held`): a result awaiting the owner's confirmation
+ * (its agent finished; the step's result is what the owner confirms or rejects), or an active attempt
+ * a person works on, whatever executors the step allows. Otherwise, from the step the run is at
+ * (ready, or active with an agent's attempt), a work step an agent may do carries it out; a work step
+ * only a person does stops the walk (`none`, `until` it); a wait step continues with its
+ * `tasks-finished` target (the run ending there: `none`). A run that ended has none.
+ */
+export function decisionExecutorOf(
+  definition: WorkflowDefinition,
+  run: WorkflowRun,
+): DecisionExecutor {
+  const position = run.position;
+  if (position.state === 'terminal' || position.state === 'not-started') {
+    return { kind: 'none' };
+  }
+
+  const held = heldReasonOf(run);
+  if (held !== undefined) {
+    return {
+      kind: 'none',
+      held: { reason: held, step: position.step, title: titleOf(definition, position.step) },
+    };
+  }
+
+  const seen = new Set<string>();
+  let stepId: string | undefined = position.step;
+  while (stepId !== undefined && !seen.has(stepId)) {
+    seen.add(stepId);
+    const step: WorkflowStep | undefined = findStep(definition, stepId);
+    if (step === undefined) {
+      return { kind: 'none' };
+    }
+
+    if (step.kind === 'work') {
+      return step.executors.includes('agent')
+        ? { kind: 'step', step: step.id, title: step.title }
+        : { kind: 'none', until: { step: step.id, title: step.title } };
+    }
+
+    const finished: WorkflowStep['transitions'][number] | undefined = step.transitions.find(
+      (transition: WorkflowStep['transitions'][number]) => transition.on === 'tasks-finished',
+    );
+    stepId = finished?.target.kind === 'step' ? finished.target.step : undefined;
+  }
+
+  return { kind: 'none' };
+}
+
+/** Why no agent works on the step the run is at now, when it is held. */
+function heldReasonOf(run: WorkflowRun): 'awaiting-confirmation' | 'person-working' | undefined {
+  const position = run.position;
+  if (position.state === 'awaiting-confirmation') {
+    return 'awaiting-confirmation';
+  }
+
+  if (position.state !== 'active') {
+    return undefined;
+  }
+
+  const attempt = run.attempts.find(
+    (record) => record.step === position.step && record.attempt === position.attempt,
+  );
+
+  return attempt?.actor !== undefined && attempt.actor.class !== 'agent'
+    ? 'person-working'
+    : undefined;
+}
+
+/**
+ * The decision facts of `snapshot`'s Specification, while its run has not ended and its pinned
+ * workflow is unchanged; `undefined` otherwise (no run, ended, or a changed definition).
+ */
+export function decisionFactsOf(
+  catalogue: ExecutionCatalogue,
+  snapshot: ExecutionSnapshot,
+): DecisionFacts | undefined {
+  const run = snapshot.specification?.value.run;
+  if (run === undefined || run.position.state === 'terminal') {
+    return undefined;
+  }
+
+  const definition = pinnedDefinitionIfUnchanged(catalogue, run);
+
+  return definition === undefined
+    ? undefined
+    : {
+        returns: decisionReturnsOf(definition, run),
+        executor: decisionExecutorOf(definition, run),
+      };
+}
+
+/**
+ * The title of a checkpoint a decision request names (an agent's recommendation): a declared return
+ * of the Specification's pinned workflow its run reached. Refused `WORKFLOW_RETURN_NOT_ALLOWED`
+ * otherwise, also without a run or with a changed definition.
+ */
+export function assertDecisionReturn(
+  catalogue: ExecutionCatalogue,
+  snapshot: ExecutionSnapshot,
+  step: string,
+): string {
+  const facts = decisionFactsOf(catalogue, snapshot);
+  const found = facts?.returns.find((entry) => entry.step === step);
+  if (found === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_RETURN_NOT_ALLOWED',
+      facts === undefined
+        ? `No checkpoint can be recommended now: the Specification's workflow has not started, has ended, or its pinned definition changed.`
+        : `"${step.slice(0, 80)}" is not a checkpoint the Specification can return to${
+            facts.returns.length > 0
+              ? `; it can return to: ${facts.returns.map((entry) => entry.step).join(', ')}`
+              : ': it has reached no declared return yet'
+          }.`,
+    );
+  }
+
+  return found.title;
+}
+
+/**
+ * The decision requests of `snapshot`'s Specification (`decisionEntriesOf`) for its attention, read
+ * only while its run has not ended (an ended run has no decision item); `undefined` otherwise. Read
+ * in the caller's `serialize` section, like the snapshot, with the store's narrow read (the event
+ * files, then the escalated notes only; nothing more without an event file).
+ *
+ * Read-only projections only: a note that does not read back (`WORKFLOW_STATE_CORRUPT`) leaves the
+ * attention without its decision item rather than failing the Specification's rows and projections
+ * (the Notes page reports it). The completion guard reads them itself and fails closed.
+ */
+export async function specificationDecisionEntries(
+  store: Pick<WorkflowStore, 'readNotes'>,
+  snapshot: ExecutionSnapshot,
+): Promise<readonly AgentNoteEntry[] | undefined> {
+  const run = snapshot.specification?.value.run;
+  if (run === undefined || run.position.state === 'terminal') {
+    return undefined;
+  }
+
+  try {
+    return decisionEntriesOf(
+      await store.readNotes(snapshot.specId, 'decision-requests'),
+      noteTasksOf(snapshot),
+    );
+  } catch (error) {
+    if (error instanceof WorkflowError && error.code === 'WORKFLOW_STATE_CORRUPT') {
+      return undefined;
+    }
+
+    throw error;
+  }
+}

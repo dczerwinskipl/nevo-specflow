@@ -1,9 +1,9 @@
-import { readdir, realpath } from 'node:fs/promises';
+import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, posix, relative, sep } from 'node:path';
 
 import { isAbsent } from '../specs/document-rules/errno';
 import { WorkflowError } from './errors';
-import { CONTEXT_PATH_ENTRIES_MAX } from './limits';
+import { AGENT_CONTEXT_REFERENCE_BYTES_MAX, CONTEXT_PATH_ENTRIES_MAX } from './limits';
 
 const GLOB_CHARACTERS = /[*?[\]{}]/u;
 /** Never searched: Git's own data and installed packages (cheap stand-ins for ignore rules). */
@@ -114,4 +114,192 @@ export async function checkoutPathExists(
   }
 
   return false;
+}
+
+/**
+ * The files a `path` context reference names in a checkout, as sorted checkout-relative paths: the
+ * file itself, the files below a folder, or the files a glob matches (a matched folder counts for the
+ * files below it). Same rules as {@link checkoutPathExists} (no symlink escapes, no `.git` or
+ * `node_modules`, a bounded walk). `undefined`: the reference does not resolve.
+ */
+export async function checkoutFilesOf(
+  root: string,
+  path: string,
+  limit = CONTEXT_PATH_ENTRIES_MAX,
+): Promise<string[] | undefined> {
+  if (!(await checkoutPathExists(root, path, limit))) {
+    return undefined;
+  }
+
+  const rootReal = await realpath(root);
+  let visited = 0;
+  const files = new Set<string>();
+  const tooMany = () =>
+    new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      `The path "${path}" names too many entries (more than ${String(limit)}); name a narrower path.`,
+    );
+  const addEntry = async (relativePath: string): Promise<void> => {
+    const absolute = join(root, ...relativePath.split('/'));
+    if (!(await resolvesInside(rootReal, absolute))) {
+      return;
+    }
+
+    if ((await lstat(absolute)).isFile()) {
+      files.add(relativePath);
+
+      return;
+    }
+
+    const pending = [relativePath];
+    while (pending.length > 0) {
+      const folder = pending.shift() ?? '';
+      for (const entry of await readdir(join(root, ...folder.split('/')), {
+        withFileTypes: true,
+      })) {
+        visited += 1;
+        if (visited > limit) {
+          throw tooMany();
+        }
+
+        const child = `${folder}/${entry.name}`;
+        if (entry.isFile()) {
+          files.add(child);
+        } else if (entry.isDirectory() && !SKIPPED_FOLDERS.has(entry.name)) {
+          pending.push(child);
+        }
+      }
+    }
+  };
+
+  if (!GLOB_CHARACTERS.test(path)) {
+    await addEntry(path);
+
+    return [...files].sort();
+  }
+
+  const segments = path.split('/');
+  const literal = segments.slice(
+    0,
+    segments.findIndex((segment) => GLOB_CHARACTERS.test(segment)),
+  );
+  const matches: string[] = [];
+  const pending = [literal.join('/')];
+  while (pending.length > 0) {
+    const folder = pending.shift() ?? '';
+    let entries;
+    try {
+      entries = await readdir(join(root, ...(folder === '' ? [] : folder.split('/'))), {
+        withFileTypes: true,
+      });
+    } catch (error) {
+      if (isAbsent(error)) {
+        continue;
+      }
+
+      throw error;
+    }
+
+    for (const entry of entries) {
+      visited += 1;
+      if (visited > limit) {
+        throw tooMany();
+      }
+
+      const relativePath = folder === '' ? entry.name : `${folder}/${entry.name}`;
+      if (posix.matchesGlob(relativePath, path)) {
+        matches.push(relativePath);
+      }
+
+      if (entry.isDirectory() && !entry.isSymbolicLink() && !SKIPPED_FOLDERS.has(entry.name)) {
+        pending.push(relativePath);
+      }
+    }
+  }
+
+  for (const match of matches) {
+    await addEntry(match);
+  }
+
+  return [...files].sort();
+}
+
+/**
+ * A reference is a checkout-relative path with `/` separators: no leading `/`, no drive letter, no
+ * backslash and no empty, `.` or `..` segment. Anything else never names a file of the checkout.
+ */
+export function isCheckoutRelative(path: string): boolean {
+  return (
+    path !== '' &&
+    !path.startsWith('/') &&
+    !path.includes('\\') &&
+    !/^[A-Za-z]:/u.test(path) &&
+    !path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
+  );
+}
+
+/** Failures that mean "no such file here": the path cannot name one (or names none). */
+const ABSENT_CODES = new Set(['ENOENT', 'ENOTDIR', 'EINVAL', 'ENAMETOOLONG']);
+
+/** Whether a filesystem failure means the path names no file here (`ABSENT_CODES`). */
+export const isAbsentFile = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && ABSENT_CODES.has(String(error.code));
+
+/**
+ * A regular file inside the checkout: its absolute path and size, or `undefined` for a symlinked
+ * file, a folder, a missing file and a path that resolves outside the checkout.
+ */
+export async function regularFileInside(
+  root: string,
+  path: string,
+): Promise<{ readonly absolute: string; readonly size: number } | undefined> {
+  if (!isCheckoutRelative(path)) {
+    return undefined;
+  }
+
+  const absolute = join(root, ...path.split('/'));
+  try {
+    const status = await lstat(absolute);
+    if (!status.isFile()) {
+      return undefined;
+    }
+
+    const inside = relative(await realpath(root), await realpath(absolute));
+    if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
+      return undefined;
+    }
+
+    return { absolute, size: status.size };
+  } catch (error) {
+    if (isAbsentFile(error)) {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * The text of a regular file inside the checkout (UTF-8), at most `maxBytes`; `undefined` when it is
+ * not such a file or is larger. For a section reference's outline (`TaskReferences.documentText`).
+ */
+export async function readCheckoutText(
+  root: string,
+  path: string,
+  maxBytes: number = AGENT_CONTEXT_REFERENCE_BYTES_MAX,
+): Promise<string | undefined> {
+  const file = await regularFileInside(root, path);
+  if (!file || file.size > maxBytes) {
+    return undefined;
+  }
+
+  try {
+    return (await readFile(file.absolute)).toString('utf8');
+  } catch (error) {
+    if (isAbsentFile(error)) {
+      return undefined;
+    }
+
+    throw error;
+  }
 }

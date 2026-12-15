@@ -4,6 +4,7 @@ import type {
   WorkspaceContributions,
   WorkspaceReadModel,
 } from './repository';
+import { composeActiveWorks } from './active-works';
 
 /** Specs composes lightweight owner contributions; it never reads foreign bodies or history. */
 export async function readWorkspace(
@@ -47,7 +48,10 @@ export async function readWorkspace(
     ...(sessions?.sessionIdentities ? { sessionIdentities: sessions.sessionIdentities } : {}),
     sections: {
       ...specification.sections,
-      tasks: tasks?.section ?? missing,
+      // The active works take the Sessions' waiting facts, so they agree with Requires attention.
+      tasks: tasks?.section
+        ? composeActiveWorks(tasks.section, sessions?.section ?? missing)
+        : missing,
       documents: documents ?? missing,
       sessions: sessions?.section ?? missing,
       activity: activity ?? missing,

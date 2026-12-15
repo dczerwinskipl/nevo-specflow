@@ -1,4 +1,4 @@
-import { access, writeFile } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { it } from 'vitest';
@@ -12,6 +12,7 @@ import {
   rebindVerifiedClose,
   reserveCloseOperation,
 } from '../../src/testing';
+import { writeProcessMarker } from '../support/process-worker';
 
 const enabled = process.env.NEVO_CLOSE_RACE_WORKER === '1';
 
@@ -26,7 +27,7 @@ it.skipIf(!enabled)(
       | { kind: 'specification-close' | 'worktree-close'; operationId: string; specId: string }
       | { kind: 'workspace-close'; operationId: string; workspaceId: string };
     const engine = await openSpecFlowEngine({ cwd: root });
-    await writeFile(ready, 'ready');
+    await writeProcessMarker(ready, 'ready');
     const deadline = Date.now() + 60000;
     while (true) {
       try {
@@ -58,7 +59,7 @@ it.skipIf(!enabled)(
           throw new Error('Verified divergent candidate was not prepared.');
         }
 
-        await writeFile(
+        await writeProcessMarker(
           process.env.NEVO_CLOSE_RACE_PUBLISH_READY!,
           JSON.stringify({ pid: process.pid, stage: 'candidate-prepared' }),
         );
@@ -87,7 +88,7 @@ it.skipIf(!enabled)(
           throw new Error('Disposal not completed.');
         }
 
-        await writeFile(
+        await writeProcessMarker(
           result,
           JSON.stringify({
             result: 'published',
@@ -99,7 +100,7 @@ it.skipIf(!enabled)(
         return;
       }
 
-      await writeFile(
+      await writeProcessMarker(
         result,
         JSON.stringify({
           result: 'reserved',
@@ -114,7 +115,7 @@ it.skipIf(!enabled)(
         'code' in error &&
         error.code === 'CLOSE_CONFLICT'
       ) {
-        await writeFile(result, JSON.stringify({ result: 'conflict' }));
+        await writeProcessMarker(result, JSON.stringify({ result: 'conflict' }));
 
         return;
       }

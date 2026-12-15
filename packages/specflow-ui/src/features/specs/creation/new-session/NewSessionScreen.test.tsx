@@ -59,6 +59,7 @@ function renderScreen(
   allocate: (input: DemoSessionInput) => Promise<{ sessionId: string; location: never }>,
   startSession: SpecificationWorkspaceResponse['actions']['startSession'] = { available: true },
   collection: 'current' | 'archive' = 'current',
+  taskId?: string,
 ) {
   const defaults = createSpecFlowAppServices();
   const workspace = createWorkspaceIntegrationApi();
@@ -117,6 +118,7 @@ function renderScreen(
                 <NewSessionScreen
                   specId="api-integration"
                   collection={collection}
+                  {...(taskId ? { taskId } : {})}
                   onOpenSession={open}
                   onOpenSpecification={vi.fn()}
                 />
@@ -173,8 +175,8 @@ afterEach(() => {
 });
 
 async function chooseModel(name: string) {
-  fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Model' }), { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('option', { name }));
+  fireEvent.keyDown(await screen.findByRole('button', { name: /^Model:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name }));
 }
 
 describe('NewSessionScreen', () => {
@@ -200,33 +202,55 @@ describe('NewSessionScreen', () => {
     });
   });
 
+  it('creates the Session with the Task it was started from', async () => {
+    const client = renderScreen('project', ok, { available: true }, 'current', 'TASK-01');
+    await waitFor(() =>
+      expect(client.getQueryData(specificationKeys.detail('api-integration'))).toBeDefined(),
+    );
+    // Said before Start: the Session is created for that Task.
+    expect(
+      await screen.findByText(
+        'The session is created for the task “Initial task summary”: it appears in that task’s sessions.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('session-1'));
+    expect(creates[0]?.input).toMatchObject({ providerId: 'claude', taskIds: ['TASK-01'] });
+  });
+
   it.each([
     ['forbidden', 'You can’t start sessions in this specification.'],
     ['sessions_disabled', 'Sessions are turned off in this project.'],
   ])('replaces the start form when the workspace says %s', async (reason, text) => {
     renderScreen('project', ok, { available: false, reason });
     expect(await screen.findByText(text)).toBeTruthy();
+    if (reason === 'sessions_disabled') {
+      expect(screen.getByText(/sessions\.enabled: true in \.nevo\/config\.yaml/)).toBeTruthy();
+    } else {
+      expect(screen.queryByText(/sessions\.enabled/)).toBeNull();
+    }
+
     expect(screen.queryByRole('heading', { level: 2, name: 'Start a session' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Back/ })).toBeNull();
   });
 
   it('keeps the start form without a usable provider (the form explains it)', async () => {
     renderScreen('project', ok, { available: false, reason: 'no_provider' });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Start a session' })).toBeTruthy();
+    expect(await screen.findByRole('form', { name: 'Start a session' })).toBeTruthy();
   });
 
   it('shows the Session shell at once, with its Composer unavailable before Start', async () => {
     renderScreen('demo', ok);
     expect(await screen.findByRole('heading', { level: 1, name: 'New session' })).toBeTruthy();
-    expect(await screen.findByRole('heading', { level: 2, name: 'Start a session' })).toBeTruthy();
+    expect(await screen.findByRole('form', { name: 'Start a session' })).toBeTruthy();
     expect(await screen.findByText('Choose a model.')).toBeTruthy();
   });
 
   it('allocates the Session with the chosen agent and opens it with what it was started with', async () => {
     renderScreen('demo', ok);
     await chooseModel('codex model A');
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Effort' }), { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('option', { name: 'high' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Ask' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('session-1'));
@@ -288,7 +312,7 @@ describe('NewSessionScreen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
     const check = await screen.findByRole('button', { name: 'Check the result' });
     expect(check.hasAttribute('disabled')).toBe(false);
-    expect(screen.getByRole('combobox', { name: 'Model' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: /^Model:/ }).hasAttribute('disabled')).toBe(true);
     expect(open).not.toHaveBeenCalled();
     expect(allocations).toHaveLength(1);
   });
@@ -308,7 +332,7 @@ describe('NewSessionScreen', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(open).not.toHaveBeenCalled();
     expect(
-      screen.getByRole('combobox', { name: 'Model' }).textContent?.includes('codex model A'),
+      screen.getByRole('button', { name: /^Model:/ }).textContent?.includes('codex model A'),
     ).toBe(true);
     expect(screen.getByRole('button', { name: 'Start session' }).hasAttribute('disabled')).toBe(
       false,

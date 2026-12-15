@@ -56,6 +56,55 @@ const node = (tree: DocumentTree, path: string) => {
 };
 
 describe('seeded document directories', () => {
+  it('keeps explicit authoring declarations separate from Save and detects stale metadata', async () => {
+    const { env, find, tree, source } = setup();
+    const before = node(await tree('localization'), 'overview.md');
+    const input = {
+      operationId: op(900),
+      action: 'authoring',
+      kind: 'document',
+      documentId: before.id,
+      state: 'ready',
+      expectedRevision: before.revision,
+      expectedAuthoringRevision: before.authoring!.revision,
+    } as const;
+    await env.documents.operate('alice', 'localization', input, find);
+    await env.documents.operate('alice', 'localization', input, find);
+    const declared = await source.read('localization', before.id);
+    expect(declared.authoring?.state).toBe('ready');
+    await env.documents.save(
+      'alice',
+      'localization',
+      before.id,
+      { operationId: op(901), expectedRevision: before.revision, content: '# Changed content' },
+      find,
+    );
+    expect((await source.read('localization', before.id)).authoring).toEqual(declared.authoring);
+    await expect(
+      env.documents.operate('alice', 'localization', { ...input, operationId: op(902) }, find),
+    ).rejects.toMatchObject({ code: 'DOCUMENT_REVISION_CONFLICT' });
+  });
+
+  it('accepts the initial content of a registered document as a no-op (the demo has no baseline)', async () => {
+    const { env, find, tree } = setup();
+    const before = await tree('localization');
+    const overview = node(before, 'overview.md');
+    expect(overview.actions.acceptInitial).toEqual({ available: true });
+    await env.documents.operate(
+      'alice',
+      'localization',
+      {
+        operationId: op(910),
+        action: 'accept-initial',
+        kind: 'document',
+        documentId: overview.id,
+        expectedRevision: overview.revision,
+      },
+      find,
+    );
+    expect(node(await tree('localization'), 'overview.md')).toEqual(overview);
+  });
+
   it('give every seeded Specification a protected, registered overview', async () => {
     const { tree } = setup();
     expect(node(await tree('localization'), 'overview.md')).toMatchObject({
@@ -468,6 +517,27 @@ describe('demo document writes (D4 shapes)', () => {
         ),
       ),
     ).toEqual(['resolved']);
+  });
+
+  it('creates missing ancestors of relative document paths atomically', async () => {
+    const { env, find, tree } = setup();
+    const add = (n: number, documents: { path: string; content: string }[]) =>
+      env.documents.create('alice', 'localization', { operationId: op(n), documents }, find);
+    const result = await add(1, [{ path: 'research/api/notes.md', content: '# Notes' }]);
+    expect(result.documents[0]?.path).toBe('research/api/notes.md');
+    expect((await tree('localization')).folders.map((folder) => folder.path)).toEqual(
+      expect.arrayContaining(['research', 'research/api']),
+    );
+    const before = await tree('localization');
+    expect(
+      await code(
+        add(2, [
+          { path: 'new/parents/note.md', content: '' },
+          { path: 'research/api/notes.md', content: 'overwrite' },
+        ]),
+      ),
+    ).toEqual(['DOCUMENT_PATH_CONFLICT', undefined]);
+    expect(await tree('localization')).toEqual(before);
   });
 
   it('creates documents from a template and from content, with folders, and refuses conflicts', async () => {

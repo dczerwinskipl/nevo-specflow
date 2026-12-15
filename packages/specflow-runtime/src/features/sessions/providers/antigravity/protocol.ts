@@ -6,12 +6,15 @@ import { nativeToolOperation, type NativeToolOperations } from '../tool-operatio
 /** Antigravity's own native tool names. `call_mcp_tool` and undeclared names stay `other`. */
 export const antigravityToolOperations: NativeToolOperations = {
   view_file: 'read',
+  read_file: 'read',
   list_dir: 'list',
   find_by_name: 'search',
   grep_search: 'search',
   write_to_file: 'write',
+  write_file: 'write',
   replace_file_content: 'edit',
   multi_replace_file_content: 'edit',
+  edit_file: 'edit',
   run_command: 'command',
 };
 
@@ -287,8 +290,9 @@ export function createAntigravityProtocol(
 
       const index = step.step_index as number;
       const kind = text(step.step_type, 128);
+      const terminalState = step.state === 'DONE' || step.state === 'ERROR';
       if (
-        !['ACTIVE', 'DONE'].includes(String(step.state)) ||
+        !['ACTIVE', 'DONE', 'ERROR'].includes(String(step.state)) ||
         ![
           'user_input',
           'agent_response',
@@ -319,7 +323,7 @@ export function createAntigravityProtocol(
 
       const fingerprint = createHash('sha256').update(JSON.stringify(step)).digest('hex');
       if (tracked.done) {
-        if (step.state !== 'DONE' || tracked.done !== fingerprint) {
+        if (!terminalState || tracked.done !== fingerprint) {
           throw new AntigravityProtocolError();
         }
 
@@ -362,8 +366,12 @@ export function createAntigravityProtocol(
         await content('reasoning:' + index, 'reasoning', text(thought));
       }
 
-      if (step.state === 'DONE' && reasoning.delete(index)) {
-        await emit({ kind: 'work-update', key: 'reasoning:' + index, state: 'completed' });
+      if (terminalState && reasoning.delete(index)) {
+        await emit({
+          kind: 'work-update',
+          key: 'reasoning:' + index,
+          state: step.state === 'ERROR' ? 'failed' : 'completed',
+        });
       }
 
       if (kind === 'tool') {
@@ -403,25 +411,26 @@ export function createAntigravityProtocol(
           }
         }
 
-        if (step.state === 'DONE') {
+        if (terminalState) {
           if (info.output !== undefined) {
             await content('tool:' + index, 'tool-output', text(info.output));
           }
 
+          const failed = step.state === 'ERROR' || info.error != null;
           await emit({
             kind: 'action-update',
             key: 'tool:' + index,
-            state: info.error == null ? 'completed' : 'failed',
+            state: failed ? 'failed' : 'completed',
           });
           await emit({
             kind: 'work-update',
             key: 'step:' + index,
-            state: info.error == null ? 'completed' : 'failed',
+            state: failed ? 'failed' : 'completed',
           });
         }
       }
 
-      if (step.state === 'DONE') {
+      if (terminalState) {
         tracked.done = fingerprint;
       }
     } finally {

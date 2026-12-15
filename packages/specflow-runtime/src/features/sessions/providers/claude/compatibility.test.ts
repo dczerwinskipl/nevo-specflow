@@ -1,12 +1,14 @@
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createClaudeDriver } from './driver';
-import { ClaudeProbeError, type probeClaude } from './probe';
+import { CLAUDE_PROBE_REFRESH_MS, CLAUDE_REVALIDATE_MS, createClaudeDriver } from './driver';
+import type { probeClaude } from './probe';
+import { ProviderUnavailableError } from '../unavailable';
 import { bundledClaudeBuild } from '../compatibility/catalogue';
 import type { inspectClaudeInstallation } from './installation';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { ClaudeUsageUnsupported, type readClaudeLimits } from './telemetry';
 
 const boundary = vi.hoisted(() => ({
   allocate: vi.fn(() => Promise.reject(new Error('Unexpected invocation allocation'))),
@@ -18,7 +20,7 @@ vi.mock('../process', async (original) => ({
 
 type Installation = Awaited<ReturnType<typeof inspectClaudeInstallation>>;
 const models = [{ modelId: 'default', title: 'Native default', efforts: ['low'] }];
-function fixture(managedWrites = false) {
+function fixture(managedWrites = false, now?: () => number, readLimits?: typeof readClaudeLimits) {
   let installation: Installation = {
     executable: resolve('claude.exe'),
     sha256: bundledClaudeBuild.sha256,
@@ -38,7 +40,7 @@ function fixture(managedWrites = false) {
       environment: { values: {}, sources: {} },
       managedWrites,
     },
-    { inspect, probe },
+    { inspect, probe, ...(now ? { now } : {}), ...(readLimits ? { readLimits } : {}) },
   );
 
   return {
@@ -55,7 +57,7 @@ it('discovers native writable modes independently and uses the native default mo
   const f = fixture(true);
   f.probe.mockImplementation((options) =>
     options.selection?.providerModeId === 'auto'
-      ? Promise.reject(new ClaudeProbeError('PROTOCOL_UNSUPPORTED', 'Unsupported mode.'))
+      ? Promise.reject(new ProviderUnavailableError('PROTOCOL_UNSUPPORTED', 'Unsupported mode.'))
       : Promise.resolve({
           models: [{ modelId: 'haiku', title: 'Haiku', efforts: [] }],
           version: '2.1.296',
@@ -80,6 +82,41 @@ it('discovers native writable modes independently and uses the native default mo
     f.driver.validate({ providerId: 'claude', mode: 'read-only', providerModeId: 'acceptEdits' }),
   ).rejects.toThrow('matching effect authority');
   expect(f.probe).toHaveBeenCalledTimes(5);
+});
+it('refuses before launch a model that has no native auto mode, and defaults a writable Turn to acceptEdits', async () => {
+  const f = fixture(true);
+  f.probe.mockImplementation((options) =>
+    Promise.resolve({
+      models:
+        options.selection?.providerModeId === 'auto'
+          ? [{ modelId: 'haiku', title: 'Haiku', efforts: [] }]
+          : [
+              { modelId: 'haiku', title: 'Haiku', efforts: [] },
+              { modelId: 'claude-haiku-4-5-20251001', title: 'Haiku 4.5', efforts: [] },
+            ],
+      version: '2.1.312',
+    }),
+  );
+  const auto = { providerId: 'claude', mode: 'workspace-write', providerModeId: 'auto' } as const;
+  await f.driver.validate({ ...auto, modelId: 'haiku' });
+  await expect(
+    f.driver.validate({ ...auto, modelId: 'claude-haiku-4-5-20251001' }),
+  ).rejects.toThrow('no auto mode for this model');
+  await expect(
+    f.driver.validate({ ...auto, modelId: 'claude-haiku-4-5-20251001' }),
+  ).rejects.toMatchObject({
+    code: 'MODEL_UNSUPPORTED',
+    details: { reason: 'mode-model-unsupported', field: 'providerModeId' },
+  });
+  // The catalogue names the models auto runs, so a client offers no pair validate refuses.
+  const modes = f.driver.describe().providerModes;
+  expect(modes?.find((mode) => mode.modeId === 'auto')?.modelIds).toEqual(['haiku']);
+  expect(modes?.find((mode) => mode.modeId === 'acceptEdits')?.modelIds).toBeUndefined();
+  await f.driver.validate({
+    providerId: 'claude',
+    mode: 'workspace-write',
+    modelId: 'claude-haiku-4-5-20251001',
+  });
 });
 it('requires external login when a writable-mode probe rejects authentication after Plan initialized', async () => {
   const f = fixture(true);
@@ -118,8 +155,12 @@ it('labels only the known build with matching integration evidence as tested', a
   expect(f.driver.describe().compatibility?.classification).toBe('tested');
   f.probe.mockResolvedValue({ models });
   f.change({ fingerprint: 'recheck' });
-  await f.driver.refresh!(new AbortController().signal);
-  expect(f.driver.describe().compatibility?.classification).toBe('provisional');
+  // The read answers at once with what it knew; the changed installation is probed behind it.
+  const served = await f.driver.refresh!(new AbortController().signal);
+  expect(served.compatibility?.classification).toBe('tested');
+  await vi.waitFor(() =>
+    expect(f.driver.describe().compatibility?.classification).toBe('provisional'),
+  );
 });
 
 it('reprobes changed binary or profile configuration instead of trusting a fresh cache', async () => {
@@ -201,7 +242,7 @@ it.each(['PROTOCOL_UNSUPPORTED', 'RESTRICTION_UNSUPPORTED'] as const)(
   'blocks an actually failed %s check with a structural reason',
   async (reasonCode) => {
     const f = fixture();
-    f.probe.mockRejectedValue(new ClaudeProbeError(reasonCode, 'Required check failed.'));
+    f.probe.mockRejectedValue(new ProviderUnavailableError(reasonCode, 'Required check failed.'));
     await expect(f.driver.validate({ providerId: 'claude', mode: 'read-only' })).rejects.toThrow();
     expect(f.driver.describe()).toMatchObject({
       readiness: 'unavailable',
@@ -229,4 +270,147 @@ it('keeps a cancelled probe unavailable without inventing tested or unsupported 
   expect(await result).toMatchObject({ readiness: 'unavailable', reasonCode: 'PROBE_FAILED' });
   expect(f.driver.describe().compatibility).toBeUndefined();
   expect(JSON.stringify(f.driver.describe())).not.toContain('Private native detail');
+});
+
+it('answers a catalogue read at once after the first probe and probes again only behind it', async () => {
+  const clock = { now: 1_000_000 };
+  const f = fixture(false, () => clock.now);
+  const signal = new AbortController().signal;
+  // The first read after start waits for the first probe.
+  expect((await f.driver.refresh!(signal)).readiness).toBe('ready');
+  expect(f.probe).toHaveBeenCalledTimes(1);
+
+  // Unchanged and fresh: a read checks the installation in the background, and probes nothing.
+  clock.now += CLAUDE_REVALIDATE_MS;
+  await f.driver.refresh!(signal);
+  await vi.waitFor(() => expect(f.inspect.mock.calls.length).toBeGreaterThan(2));
+  expect(f.probe).toHaveBeenCalledTimes(1);
+
+  // The binary changed: the read does not wait for the probe it starts.
+  let release!: () => void;
+  f.probe.mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        release = () => done({ models: [], version: '2.1.297' });
+      }),
+  );
+  f.change({ fingerprint: 'updated', sha256: 'b'.repeat(64) });
+  clock.now += CLAUDE_REVALIDATE_MS;
+  const served = await f.driver.refresh!(signal);
+  expect(served).toMatchObject({ readiness: 'ready', models });
+  await vi.waitFor(() => expect(f.probe).toHaveBeenCalledTimes(2));
+  release();
+  await vi.waitFor(() => expect(f.driver.describe().models).toEqual([]));
+
+  // An old probe is refreshed behind a read, never before it.
+  const calls = f.probe.mock.calls.length;
+  clock.now += CLAUDE_PROBE_REFRESH_MS;
+  expect((await f.driver.refresh!(signal)).models).toEqual([]);
+  await vi.waitFor(() => expect(f.probe.mock.calls.length).toBeGreaterThan(calls));
+
+  // Check again is the owner's: it probes now and is awaited.
+  await vi.waitFor(() => expect(f.driver.describe().models).toEqual(models));
+  f.probe.mockResolvedValueOnce({ models: [], version: '2.1.296' });
+  f.change({ fingerprint: 'rechecked' });
+  expect((await f.driver.refresh!(signal, { recheck: true })).models).toEqual([]);
+});
+
+it('aborts an in-flight probe at close and resolves only once it settled', async () => {
+  const f = fixture();
+  const events: string[] = [];
+  f.probe.mockImplementationOnce(
+    (options) =>
+      new Promise((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => {
+          // The probe disposes its process tree before it settles.
+          setTimeout(() => {
+            events.push('probe settled');
+            reject(new Error('aborted'));
+          }, 20);
+        });
+      }),
+  );
+  const reading = f.driver.refresh!(new AbortController().signal);
+  await vi.waitFor(() => expect(f.probe).toHaveBeenCalledTimes(1));
+
+  await f.driver.close!().then(() => events.push('closed'));
+
+  expect(events).toEqual(['probe settled', 'closed']);
+  await reading;
+  // After close a read starts no probe.
+  await f.driver.refresh!(new AbortController().signal);
+  expect(f.probe).toHaveBeenCalledTimes(1);
+});
+
+it('reads account limits only from the checked installation and stops asking a CLI that refuses', async () => {
+  const windows = [
+    { windowId: 'five', scope: 'account' as const, unit: 'percent' as const, used: '20' },
+  ];
+  const readLimits = vi.fn<typeof readClaudeLimits>(() => Promise.resolve(windows));
+  const f = fixture(false, undefined, readLimits);
+  f.probe.mockResolvedValue({ models, version: '2.1.312' });
+  const telemetry = f.driver.telemetry!;
+  const signal = AbortSignal.timeout(5000);
+  // Before its check, Claude is not asked.
+  await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  await f.driver.refresh!(signal);
+  const binding = await telemetry.binding(signal);
+  expect(binding).toEqual({ accountScope: 'account', credentialGeneration: 'synthetic-login' });
+  await expect(telemetry.refresh({ groups: ['limits'], binding }, signal)).resolves.toEqual([
+    {
+      kind: 'measurement',
+      metric: 'limits',
+      sampleId: 'claude-account-limits',
+      // A partial answer must never drop a window: get_usage reads are window updates.
+      windowUpdate: true,
+      value: { windows },
+    },
+  ]);
+  // Another account's binding is never read.
+  await expect(
+    telemetry.refresh(
+      { groups: ['limits'], binding: { ...binding, accountScope: 'other' } },
+      signal,
+    ),
+  ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  expect(readLimits).toHaveBeenCalledOnce();
+
+  // The automatic read uses the checked installation: no inspection, no credential read.
+  expect(telemetry.checkedBinding!()).toEqual(binding);
+  const inspections = f.inspect.mock.calls.length;
+  await expect(telemetry.readLimits!(binding, signal)).resolves.toHaveLength(1);
+  expect(f.inspect.mock.calls.length).toBe(inspections);
+  await expect(
+    telemetry.readLimits!({ ...binding, credentialGeneration: 'other' }, signal),
+  ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+  // Claude Code renewed its access token: the check is renewed instead of failing every read.
+  const probes = f.probe.mock.calls.length;
+  f.change({ fingerprint: 'rotated', authenticationFingerprint: 'renewed-login' });
+  await expect(telemetry.binding(signal)).resolves.toEqual({
+    accountScope: 'account',
+    credentialGeneration: 'renewed-login',
+  });
+  expect(f.probe.mock.calls.length).toBeGreaterThan(probes);
+  expect(telemetry.checkedBinding!()).toEqual({
+    accountScope: 'account',
+    credentialGeneration: 'renewed-login',
+  });
+  // Another account is never renewed into: the read fails until a full check.
+  f.change({ fingerprint: 'switched', accountScope: 'other-account' });
+  await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  f.change({ fingerprint: 'rotated', accountScope: 'account' });
+
+  // A CLI that refuses the experimental request: no Claude failure, the read is no longer offered,
+  // also after a login renewal (the executable is the same).
+  readLimits.mockRejectedValueOnce(new ClaudeUsageUnsupported());
+  const renewed = { accountScope: 'account', credentialGeneration: 'renewed-login' };
+  await expect(
+    telemetry.refresh({ groups: ['limits'], binding: renewed }, signal),
+  ).rejects.toMatchObject({ code: 'CAPABILITY_UNSUPPORTED' });
+  expect(telemetry.refreshableGroups).toEqual([]);
+  expect(f.driver.describe().readiness).toBe('ready');
+  f.change({ fingerprint: 'rotated-again', authenticationFingerprint: 'third-login' });
+  await telemetry.binding(signal);
+  expect(telemetry.refreshableGroups).toEqual([]);
 });

@@ -110,4 +110,30 @@ describe('isCalendarDate', () => {
     expect(isCalendarDate('2025-02-29')).toBe(false);
     expect(isCalendarDate('2026-1-01')).toBe(false);
   });
+
+  it('says when the agent Create asked for did not start, with the step and why', () => {
+    expect(
+      items(
+        composeWorkspaceActivity({
+          created: '2026-11-27',
+          sessionStarts: [],
+          firstStepNotStarted: {
+            stepTitle: 'Gather requirements',
+            detail: 'Claude Code is not ready.',
+            at: '2026-11-27T11:42:58.000Z',
+          },
+        }),
+      ),
+    ).toEqual([
+      {
+        id: 'first-step-not-started',
+        occurredAt: '2026-11-27T11:42:58.000Z',
+        kind: 'info',
+        event: 'first_step_not_started',
+        title: 'Gather requirements',
+        description: 'Claude Code is not ready.',
+      },
+      expect.objectContaining({ event: 'specification_created' }),
+    ]);
+  });
 });

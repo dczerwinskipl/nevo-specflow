@@ -1,8 +1,12 @@
+/*
+ * Action depth: primary and secondary actions are raised and press in; disabled actions are flat.
+ * Shadows use the `shadow-(--shadow-…)` form so the per-theme value applies (see appearances.ts).
+ */
 export const actionVariantClasses = {
   primary:
-    'border-transparent bg-action-primary text-content-on-primary hover:bg-action-primary-hover',
+    'border-transparent bg-action-primary text-content-on-primary shadow-(--shadow-raised-accent) hover:bg-action-primary-hover active:shadow-(--shadow-pressed) disabled:shadow-none',
   secondary:
-    'border-border-default bg-action-secondary text-content-secondary hover:border-border-strong hover:bg-action-secondary-hover hover:text-content-primary',
+    'border-control-edge bg-action-secondary text-content-secondary shadow-(--shadow-raised) hover:border-border-strong hover:bg-action-secondary-hover hover:text-content-primary active:shadow-(--shadow-pressed) disabled:border-border-default disabled:shadow-none',
   ghost:
     'border-transparent bg-transparent text-content-muted hover:bg-surface-hover hover:text-content-primary',
   destructive:
@@ -18,7 +22,8 @@ export type ActionVariant = keyof typeof actionVariantClasses;
  * Expands the interactive hit area of a visually smaller control to `--target-size`
  * (24px on every pointer, 44px on coarse pointers) with a pseudo-element owned by the control.
  * Layout and visual size are untouched; clicks on the pseudo-element hit the control itself.
- * Applying it makes the element `relative`; do not combine it with another positioning utility.
+ * It defaults to `relative`; a later `absolute`/`fixed` utility passed through `cn` replaces that
+ * position while keeping the owned pseudo-element hit area.
  */
 export const hitAreaClassName =
   "relative after:absolute after:left-1/2 after:top-1/2 after:size-[max(100%,var(--target-size))] after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";

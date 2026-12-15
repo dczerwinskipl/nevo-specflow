@@ -27,12 +27,12 @@ Accepted and implemented. The authoritative contracts are:
   and the Tasks page;
 - [ADR 0023](../../../architecture/decisions/0023-neutral-workflow-coordinator-and-manual-execution.md):
   workflow state, attention and grouping kept apart;
-- [Task reads](../../../reference/api/task-reads.md#dashboard-grouping): the default dashboard grouping.
+- [Task reads](../../../architecture/runtime/task-read-pagination-and-grouping.md#task-list-and-runtime-grouping): the default dashboard grouping.
 
 The presentation mock was removed; the production Storybook stories are `SpecFlow/Screens/Manual
 workflow execution` (`packages/specflow-ui/src/features/tasks/execution/ProjectWorkflowExecution.stories.tsx`)
 and `SpecFlow/Screens/Specification control center`
 (`packages/specflow-ui/src/features/tasks/overview/SpecificationControlCenter.stories.tsx`).
 
-The Ask agent attachment point remains an open idea
-([agent-assisted execution](agent-assisted-execution.md)).
+The agent attachment point is implemented as Run with agent
+([ADR 0026](../../../architecture/decisions/0026-agent-step-execution.md)).

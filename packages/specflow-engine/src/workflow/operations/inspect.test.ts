@@ -28,9 +28,8 @@ describe('attention derived from the state', () => {
   it('shows the attention of the position a changed checkout holds', async () => {
     const dependencies = memoryDependencies(catalogue);
     await work(dependencies, specification, {}, agent('antigravity', 'session-g'));
-    expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
-      { step: 'specification', reason: 'model-missing' },
-    ]);
+    // The Specification step continues the requirements' Session on its own: nothing to do.
+    expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([]);
 
     // A branch switch: the checkout now holds a run that went on to the breakdown review.
     const other = memoryDependencies(catalogue);
@@ -57,7 +56,10 @@ describe('attention derived from the state', () => {
         reason: 'model-missing',
         actor: 'owner',
         action: 'configure-archetype',
-        message: '"Review the breakdown" cannot continue: choose a model of codex for "reviewer".',
+        // The shipped reviewer names codex without a model: the owner can still run it and choose
+        // the model (#317), and the item says so instead of pointing at the definitions alone.
+        message:
+          '"Review the breakdown" cannot continue on its own: "reviewer" names no model of codex. Run it with an agent and choose the model there, or set one for "reviewer".',
         archetype: 'reviewer',
         provider: 'codex',
       },
@@ -85,6 +87,39 @@ describe('attention derived from the state', () => {
     Object.assign(withModel, { store: dependencies.store });
 
     expect((await inspectExecution(withModel, SPEC)).attention).toEqual([]);
+  });
+
+  it('says a role without a preferred agent can still be run by choosing one, never carrying it', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    // An agent finished the breakdown: the review (no session group) prefers a new Session.
+    for (let index = 0; index < 3; index += 1) {
+      await work(dependencies, specification);
+    }
+
+    await work(dependencies, specification, { tasks: [] });
+    const withoutPreference = memoryDependencies({
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        if (!archetype || id !== 'reviewer') {
+          return archetype;
+        }
+
+        const { preferredProvider: _preferred, ...rest } = archetype;
+
+        return rest;
+      },
+    });
+    Object.assign(withoutPreference, { store: dependencies.store });
+
+    const [item] = (await inspectExecution(withoutPreference, SPEC)).attention;
+    expect(item).toMatchObject({
+      step: 'breakdown-review',
+      reason: 'provider-not-chosen',
+      action: 'configure-archetype',
+      message: expect.stringContaining('names no preferred agent. Run it with an agent') as string,
+    });
+    expect(item).not.toHaveProperty('unassigned');
   });
 
   it('asks the owner to review a run whose pinned workflow changed, and says so', async () => {
@@ -140,6 +175,7 @@ describe('inspection during a mutation', () => {
       read: (specId) => dependencies.store.read(specId),
       taskFiles: (specId, taskId) => dependencies.store.taskFiles(specId, taskId),
       taskFolderExists: (specId, taskId) => dependencies.store.taskFolderExists(specId, taskId),
+      readNotes: (specId) => dependencies.store.readNotes(specId),
       apply: async (specId, change) => {
         await gate;
 

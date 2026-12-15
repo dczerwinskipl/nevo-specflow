@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceDocsSearch } from '@nevo/specflow-contracts/docs';
 import { appI18n } from '../../../i18n';
 import type { DocsReaderSearch } from '../reader/readerSearch';
@@ -66,7 +66,7 @@ function Panel({ workspaceId, initial = {} }: { workspaceId: string; initial?: D
     <DocsSearchPanel
       workspaceId={workspaceId}
       historyEntry="entry"
-      scrollRoot={null}
+      viewportRef={null}
       search={search}
       onSearchChange={setSearch}
       proposals={new Set()}
@@ -93,6 +93,15 @@ const absent = (text: string) => expect(screen.queryByText(text, onScreen)).toBe
 const results = () => screen.queryByRole('region', { name: 'Search results' });
 
 beforeAll(async () => {
+  // Query/history tests use jsdom; viewport geometry is covered by the composed browser stories.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
   await appI18n.changeLanguage('en');
 });
 
@@ -216,3 +225,5 @@ describe('DocsSearchPanel', () => {
     expect(live()).toBe('');
   });
 });
+
+afterAll(() => vi.unstubAllGlobals());

@@ -49,6 +49,8 @@ export interface WorkflowRefusal {
   readonly attribution?: NonNullable<Details['attribution']>;
   /** The answer was lost: the request may have been applied. */
   readonly outcomeUnknown: boolean;
+  /** The server's actionable explanation when the refusal's code alone is generic (`WORKFLOW_INPUT_INVALID`). */
+  readonly detail?: string;
 }
 
 function bodyOf(error: unknown): Record<string, unknown> | undefined {
@@ -90,6 +92,10 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
   const closeBlockers = Array.isArray(body?.blockers)
     ? (body.blockers as readonly CloseRefusalBlocker[])
     : undefined;
+  const detail =
+    typeof body?.message === 'string' && body.message.trim().length > 0
+      ? body.message.trim()
+      : undefined;
 
   return {
     code: apiErrorCode(error),
@@ -113,6 +119,7 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
     draftConflicts: details?.draftConflicts ?? [],
     openTasks: details?.openTasks ?? [],
     outcomeUnknown: isApiError(error) && error.outcome === 'unknown',
+    ...(detail !== undefined ? { detail } : {}),
   };
 }
 

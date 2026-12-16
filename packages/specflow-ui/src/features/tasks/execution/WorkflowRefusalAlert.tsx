@@ -18,12 +18,27 @@ export function WorkflowRefusalAlert({
 }) {
   const { t } = useTranslation();
   const refusal = workflowRefusalOf(error);
+  const summary =
+    refusal.outcomeUnknown && retrySafe
+      ? t('workflowExecution.refusal.outcomeUnknownRetrySafe')
+      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusal.openTasks) });
+  const detail =
+    !refusal.outcomeUnknown &&
+    refusal.draftConflicts.length === 0 &&
+    refusal.code === 'WORKFLOW_INPUT_INVALID'
+      ? refusal.detail
+      : undefined;
 
   return (
     <Alert role="alert" tone="danger" title={title}>
-      {refusal.outcomeUnknown && retrySafe
-        ? t('workflowExecution.refusal.outcomeUnknownRetrySafe')
-        : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusal.openTasks) })}
+      {detail ? (
+        <div className="space-y-1">
+          <p>{summary}</p>
+          <p className="text-xs opacity-90">{detail}</p>
+        </div>
+      ) : (
+        summary
+      )}
     </Alert>
   );
 }

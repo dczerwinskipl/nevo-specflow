@@ -93,6 +93,13 @@ Workstation-local `.nevo/local/config.yaml` MAY declare explicit `sessions.provi
 overrides (`additionalBuiltinPlugins` for Claude, `ignoreUnknownFrames` for native providers). Active
 overrides are surfaced in `ProviderDescriptor.compatibility.overrides` and in the UI provider status.
 
+**Trust boundary:** These overrides are explicit workstation-local operator configuration, not a
+security sandbox or semantic guarantee. Name and payload filters on `ignoreUnknownFrames` are
+heuristic guardrails for unknown passive frames; they are evaluated only after all known lifecycle,
+tool, approval, permission, and error handlers, and MUST NOT be relied upon as a security boundary.
+Overrides never bypass or relax tool admission, permission/approval prompts, `--setting-sources ''`,
+`disableAllHooks: true`, `mcp_servers: []`, worktree confinement, or Engine write admission.
+
 - A valid known-incompatible or revoked record wins over optimistic classification.
 - Several matching records, or an invalid one, cannot grant Tested and leave the build Provisional;
   they do not create an incompatibility.

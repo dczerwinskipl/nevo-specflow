@@ -36,8 +36,17 @@ export async function readProjectGitPolicy(
 
   const hasher = createHash('sha256').update(raw, 'utf8');
   const localGit = isRecord(local) && isRecord(local.git) ? local.git : undefined;
-  if (localGit && Object.keys(localGit).length > 0) {
-    hasher.update('\0', 'utf8').update(canonicalJson(localGit), 'utf8');
+  const localPolicyOverrides = localGit
+    ? {
+        ...(localGit.enabled !== undefined ? { enabled: localGit.enabled } : {}),
+        ...(localGit.integrationTargetBranch !== undefined
+          ? { integrationTargetBranch: localGit.integrationTargetBranch }
+          : {}),
+        ...(localGit.worktrees !== undefined ? { worktrees: localGit.worktrees } : {}),
+      }
+    : undefined;
+  if (localPolicyOverrides && Object.keys(localPolicyOverrides).length > 0) {
+    hasher.update('\0', 'utf8').update(canonicalJson(localPolicyOverrides), 'utf8');
   }
 
   return {

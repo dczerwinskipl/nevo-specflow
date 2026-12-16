@@ -386,10 +386,11 @@ describe('git.commits.auto (commit policy per capability)', () => {
     const legacyProjectHash = createHash('sha256').update(projectBytes, 'utf8').digest('hex');
     expect(baseline.revision).toBe(legacyProjectHash);
 
-    // Changing unrelated local settings (port, embeddings, sessions, comments) keeps revision identical.
+    // Changing unrelated local settings or pre-existing local git keys (worktreesRoot, commits.auto)
+    // keeps the legacy project-bytes revision identical.
     await writeFile(
       localPath,
-      '# local comment\nruntime:\n  server:\n    port: 4399\nsessions:\n  maxConcurrentAgents: 8\n',
+      '# local comment\nruntime:\n  server:\n    port: 4399\nsessions:\n  maxConcurrentAgents: 8\ngit:\n  worktreesRoot: ../wt\n  commits:\n    auto:\n      documents: false\n',
       'utf8',
     );
     expect((await readProjectGitPolicy(context)).revision).toBe(baseline.revision);

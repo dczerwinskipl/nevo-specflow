@@ -28,7 +28,7 @@ export function TaskGroupHeader({
 
   return (
     <OperationalGroupHeader
-      headingTag="h3"
+      headingTag="h2"
       label={name}
       count={count}
       tone={tone}

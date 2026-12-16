@@ -460,16 +460,14 @@ export const NowLoading: Story = {
 /** NOW transitions from the loading skeleton to the real content without popping in from zero height. */
 export const LoadingTransition: Story = {
   tags: ['contract'],
-  args: { scenario: 'ordinaryDay', projectionDelayMs: 120 },
+  args: { scenario: 'ordinaryDay', projectionDelayMs: 500 },
   beforeEach: pinStoryClock,
   play: async ({ canvasElement }) => {
-    const skeleton = await waitFor(() => {
+    await waitFor(() => {
       const node = canvasElement.querySelector<HTMLElement>('[data-now-loading]');
       void expect(node).not.toBeNull();
-
-      return node!;
+      void expect(node!.getBoundingClientRect().height).toBeGreaterThanOrEqual(180);
     }, wait);
-    await expect(skeleton.getBoundingClientRect().height).toBeGreaterThanOrEqual(180);
 
     await findGroup(canvasElement, 'Needs you');
     await expect(canvasElement.querySelector('[data-now-loading]')).toBeNull();

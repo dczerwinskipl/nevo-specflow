@@ -3049,7 +3049,7 @@
           "working": "Agent working",
           "waiting-for-owner": "Waiting for your answer",
           "awaiting-confirmation": "Ready for your confirmation",
-          "stopped": "Stopped, needs your decision",
+          "stopped": "Agent stopped",
           "stopping": "Stopping the agent",
           "outcome-unknown": "The agent’s outcome is unknown",
           "owner-working": "You’re working on it"
@@ -3554,8 +3554,7 @@
         "body": "Its session could not be created, so it has done nothing yet. Retry start asks again."
       },
       "noResult": {
-        "title": "The agent stopped without proposing a result.",
-        "body": "Resume agent lets it go on in the same session. Take over to finish the step yourself."
+        "title": "The agent stopped without proposing a result."
       },
       "applying": "The agent proposed {{result}}. SpecFlow is applying it.",
       "refused": {
@@ -3566,8 +3565,7 @@
         "nested": "<code>{{path}}</code> is a Git repository inside this checkout.",
         "gate": "A condition for this result is not met.",
         "tasksOpen": "Tasks are still open.",
-        "other": "SpecFlow did not accept it",
-        "next": "Resume agent lets the agent fix this in the same session. Take over to fix it yourself."
+        "other": "SpecFlow did not accept it"
       },
       "changed": {
         "title_one": "The agent cannot resume: {{count}} file changed since it stopped.",
@@ -3669,6 +3667,12 @@
         "details": "Blocker details"
       },
       "composerBlocked": "Resume is blocked — see above.",
+      "composerWaiting": {
+        "sending": "Sending message in the composer…",
+        "pendingMessage": "Retry sending or check the Session below before resuming without that message.",
+        "pendingUnreadable": "Discard the unreadable pending message below before resuming.",
+        "unknownTurn": "Reconcile the last turn’s unknown outcome above before resuming."
+      },
       "next": {
         "agentFinished": "The agent finished",
         "alsoApproves_one": "It also approves {{count}} task.",

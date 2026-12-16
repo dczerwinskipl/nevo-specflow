@@ -234,6 +234,7 @@ describe('notices about the workflow step a Session was made for', () => {
     await waitFor(() =>
       expect(JSON.parse(screen.getByTestId('probe').textContent ?? '')).toMatchObject({
         composerBusy: true,
+        composerBusyReason: 'sending',
       }),
     );
   });

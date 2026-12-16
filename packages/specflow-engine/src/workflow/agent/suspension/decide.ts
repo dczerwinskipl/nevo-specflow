@@ -28,9 +28,10 @@ import { runAgentPostActions } from '../finalize/post-actions';
 import {
   AGENT_OWNER_MESSAGES_MAX,
   agentPostActionId,
+  isSecuredWorkDisposition,
   type AgentAttemptJournal,
 } from '../journal/model';
-import { assertWorkDiscardable, discardPostActions } from '../work-snapshot/decide';
+import { assertWorkSecurable, securePostActions } from '../work-snapshot/decide';
 import { heldDeclaredOf, heldSuspensionDigest, SUSPENSION_REJECTED_CODE } from './held';
 
 /**
@@ -68,11 +69,11 @@ export interface ConfirmHeldSuspensionInput extends HeldSuspensionDecisionInput 
   /** The held suspension's digest as shown (`heldSuspension.confirmsDigest`). */
   readonly confirmsDigest: string;
   /**
-   * What happens to the agent's work (ADR 0037): `commit` (default) as work in progress, or
-   * `discard`: its files are secured on a private ref and cleaned from the checkout (recoverable),
-   * and only SpecFlow's records and documents are committed.
+   * What happens to the agent's work (ADR 0037): `commit` (default) as work in progress,
+   * `set-aside` or `discard`: its files are secured on a private ref and cleaned from the checkout
+   * (recoverable), and only SpecFlow's records and documents are committed.
    */
-  readonly work?: 'commit' | 'discard';
+  readonly work?: 'commit' | 'set-aside' | 'discard';
   /** Required with `discard`: the owner confirmed it. */
   readonly confirmDestructive?: boolean;
 }
@@ -118,7 +119,7 @@ function decisionDigest(
   input: HeldSuspensionDecisionInput & {
     readonly feedback?: string;
     readonly rejectsDigest?: string;
-    readonly work?: 'commit' | 'discard';
+    readonly work?: 'commit' | 'set-aside' | 'discard';
   },
 ): string {
   return sha256Hex(
@@ -127,7 +128,7 @@ function decisionDigest(
       step: input.step,
       attempt: input.attempt,
       requestId: input.requestId,
-      ...(input.work === 'discard' ? { work: 'discard' } : {}),
+      ...(isSecuredWorkDisposition(input.work) ? { work: input.work } : {}),
       ...(input.feedback !== undefined ? { feedback: input.feedback } : {}),
       ...(input.rejectsDigest !== undefined ? { rejectsDigest: input.rejectsDigest } : {}),
     }),
@@ -316,13 +317,14 @@ async function applyConfirm(
     // A transition that also needs the owner's own confirmation (D17) waits for it as ever.
     ...(awaiting ? { confirmation: { state: 'pending' as const } } : {}),
     postActions:
-      decision.work === 'discard'
-        ? discardPostActions(
+      decision.work !== undefined
+        ? securePostActions(
             confirming,
             plan.stepTitle,
             declared,
-            { suspended: { work: 'discard', by: 'owner' } },
+            { suspended: { work: decision.work, by: 'owner' } },
             decision.at,
+            decision.work,
           )
         : [
             {
@@ -354,10 +356,14 @@ export async function confirmHeldSuspension(
   input: ConfirmHeldSuspensionInput,
 ): Promise<ConfirmHeldSuspensionResult> {
   assertRequest(input, 'confirms an agent’s suspension');
-  if (input.work !== undefined && input.work !== 'commit' && input.work !== 'discard') {
+  if (
+    input.work !== undefined &&
+    input.work !== 'commit' &&
+    !isSecuredWorkDisposition(input.work)
+  ) {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
-      'Say what happens to the work: commit or discard.',
+      'Say what happens to the work: commit, set-aside or discard.',
     );
   }
 
@@ -419,8 +425,8 @@ export async function confirmHeldSuspension(
         }
 
         await assertHeldWorkUnchanged(dependencies, journal);
-        if (input.work === 'discard') {
-          await assertWorkDiscardable(dependencies, journal.workspaceId, heldDeclaredOf(journal));
+        if (isSecuredWorkDisposition(input.work)) {
+          await assertWorkSecurable(dependencies, journal.workspaceId, heldDeclaredOf(journal));
         }
       }
 
@@ -437,7 +443,7 @@ export async function confirmHeldSuspension(
                   requestDigest: digest,
                   actor: input.actor,
                   at: isoNow(workflow),
-                  ...(input.work === 'discard' ? { work: 'discard' as const } : {}),
+                  ...(isSecuredWorkDisposition(input.work) ? { work: input.work } : {}),
                 },
               },
             };

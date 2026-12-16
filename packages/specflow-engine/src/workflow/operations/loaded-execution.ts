@@ -63,7 +63,7 @@ export interface ExecutionHolds {
   operationInProgress(specId: string): Promise<boolean>;
   /**
    * An unsettled Close (Specification, Worktree or Workspace Close) names the Specification: the
-   * owner's Drop and Restore of its discarded work are refused meanwhile, so the set the Close
+   * owner's Drop and Restore of its secured work are refused meanwhile, so the set the Close
    * recorded cannot change before it deletes it (ADR 0037).
    */
   closeInProgress(specId: string): Promise<boolean>;

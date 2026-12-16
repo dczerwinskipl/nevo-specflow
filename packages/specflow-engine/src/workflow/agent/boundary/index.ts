@@ -54,7 +54,7 @@ export interface AgentTurnAdmissionInput {
    */
   readonly expected: ExpectedPosition;
   /**
-   * A new attempt's start that restores discarded work (ADR 0037): the restored files with their
+   * A new attempt's start that restores secured work (ADR 0037): the restored files with their
    * content, which its baseline may hold.
    */
   readonly inherited?: readonly { readonly path: string; readonly sha256: string | null }[];

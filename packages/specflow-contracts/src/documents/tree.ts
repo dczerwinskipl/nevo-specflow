@@ -190,12 +190,13 @@ export const ATTEMPT_COMMIT_PATHS_MAX = 25;
  * `subject` with `step` and `attempt`.
  */
 /**
- * The post action of a finished agent attempt that waits (pending or failed): a discard's
- * `work-snapshot` (ADR 0037; its retry discards again, Retry discard) before the `attempt-commit`
- * (Retry commit). One field for every surface that names the wait: the workflow projection's
- * `attemptCommit` and interrupted `commit`, and the document tree's `attemptCommit`.
+ * The post action of a finished agent attempt that waits (pending or failed): the snapshot of a
+ * set-aside (`work-set-aside`, Retry set aside) or of a discard (`work-discard`, Retry discard; ADR
+ * 0037: its retry secures the work again) before the `attempt-commit` (Retry commit). One field for
+ * every surface that names the wait: the workflow projection's `attemptCommit` and interrupted
+ * `commit`, and the document tree's `attemptCommit`.
  */
-export const ATTEMPT_WAIT_ACTIONS = ['work-snapshot', 'attempt-commit'] as const;
+export const ATTEMPT_WAIT_ACTIONS = ['work-set-aside', 'work-discard', 'attempt-commit'] as const;
 export const AttemptWaitActionSchema = closedUnion(ATTEMPT_WAIT_ACTIONS);
 export type AttemptWaitAction = (typeof ATTEMPT_WAIT_ACTIONS)[number];
 

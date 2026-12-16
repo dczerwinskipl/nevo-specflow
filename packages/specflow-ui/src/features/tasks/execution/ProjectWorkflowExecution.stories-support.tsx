@@ -9,8 +9,8 @@ import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
 import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
 import type {
-  DiscardedWork,
-  WorkDiscardOption,
+  SecuredWork,
+  WorkSecureOption,
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
@@ -379,7 +379,7 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
     case 'close-check-failed':
       return Promise.reject(refusal('GIT_UNAVAILABLE'));
     case 'close-discarded-unreadable':
-      return Promise.reject(refusal('CLOSE_DISCARDED_WORK_UNREADABLE'));
+      return Promise.reject(refusal('CLOSE_SECURED_WORK_UNREADABLE'));
     // Another Specification's Task and step changes, left uncommitted with automatic commits off.
     case 'close-engine-uncommitted':
       return Promise.reject(
@@ -695,7 +695,7 @@ const INTERRUPT_PATHS = [
 function interruptedProjection(
   projection: WorkflowActionProjection,
   failed = false,
-  discarded = false,
+  secured?: 'set-aside' | 'discard',
 ): WorkflowActionProjection {
   return {
     ...projection,
@@ -720,10 +720,10 @@ function interruptedProjection(
       provider: 'claude',
       model: 'claude-sonnet',
       at: '2026-12-15T11:40:00Z',
-      work: discarded ? 'discard' : 'commit',
+      work: secured ?? 'commit',
       commit: failed
         ? { state: 'failed', code: 'COMMIT_BLOCKED' }
-        : discarded
+        : secured !== undefined
           ? { state: 'committed', sha: STORY_SHA }
           : { state: 'committed', sha: STORY_SHA, files: INTERRUPT_PATHS.length },
     },
@@ -813,7 +813,11 @@ function services(
             : scenario === 'finished-commit-pending'
               ? { reason: 'attempt-commit-pending' }
               : undefined,
-          work.finishedDiscard === true ? 'work-snapshot' : undefined,
+          work.finishedSecure === 'set-aside'
+            ? 'work-set-aside'
+            : work.finishedSecure === 'discard'
+              ? 'work-discard'
+              : undefined,
         )
       : attemptOf()
         ? agentAttemptProjection(attemptOf()!)
@@ -824,7 +828,7 @@ function services(
                 agent: agentOptions.fresh,
               }),
               scenario === 'interrupted-commit-failed',
-              work.interruptedDiscard === true,
+              work.interruptedSecure,
             )
           : scenario === 'history-taken-over'
             ? ownerAttempt3(taskWorkflowProjection('rework'))
@@ -883,8 +887,9 @@ function services(
               paths: [...INTERRUPT_PATHS],
               count: INTERRUPT_PATHS.length,
               digest: 'a'.repeat(64),
-              // Only the agent's own files are discarded; SpecFlow's documents are committed.
-              discard: work.switchDiscard ?? {
+              // Only the agent's own files are set aside or discarded; SpecFlow's documents are
+              // committed.
+              secure: work.switchDiscard ?? {
                 kind: 'available' as const,
                 count: AGENT_FILES.length,
                 paths: [...AGENT_FILES].sort(),
@@ -894,7 +899,7 @@ function services(
           })
         : never(),
     interruptAgentExecution: never,
-    checkHeldSuspensionDiscard: () =>
+    checkHeldSuspensionSecure: () =>
       Promise.resolve(
         work.heldDiscard ?? {
           kind: 'available' as const,
@@ -902,9 +907,9 @@ function services(
           paths: [...AGENT_FILES].sort(),
         },
       ),
-    listDiscardedWork: () => Promise.resolve({ items: [...(work.discarded ?? [])] }),
-    restoreDiscardedWork: never,
-    dropDiscardedWork: never,
+    listSecuredWork: () => Promise.resolve({ items: [...(work.discarded ?? [])] }),
+    restoreSecuredWork: never,
+    dropSecuredWork: never,
     history: (subject) =>
       scenario === 'attempt-confirmation'
         ? Promise.resolve(confirmationAttemptHistory(confirmationCommit ?? 'committed') as never)
@@ -933,15 +938,27 @@ function services(
                     ),
                   ),
     rejectResult: never,
-    // The preview names the discarded work Close deletes (ADR 0037), as the Engine lists it.
+    // The preview names the discarded work Close deletes and the set-aside work that blocks it
+    // (ADR 0037), as the Engine lists them.
     closePreview: () =>
-      closePreviewOf(scenario).then((planned) => ({
-        ...planned,
-        discardedWork: (work.discarded ?? []).map(({ restore, ...item }) => ({
-          ref: `refs/nevo/${restore.kind === 'requested' ? 'restore-requested' : 'discarded'}/${item.subject.specId}/${item.subject.kind === 'task' ? `task/${item.subject.taskId}` : 'specification'}/${item.attemptId}`,
+      closePreviewOf(scenario).then((planned) => {
+        const summaries = (work.discarded ?? []).map(({ restore, ...item }) => ({
+          ref: `refs/nevo/${restore.kind === 'requested' ? 'restore-requested' : item.disposition === 'set-aside' ? 'set-aside' : 'discarded'}/${item.subject.specId}/${item.subject.kind === 'task' ? `task/${item.subject.taskId}` : 'specification'}/${item.attemptId}`,
           ...item,
-        })),
-      })),
+        }));
+        const setAside = [
+          ...summaries
+            .filter((item) => item.disposition === 'set-aside')
+            .map((item) => ({ kind: 'set-aside' as const, work: item })),
+          ...(work.unreadableSetAside ?? []).map((ref) => ({ kind: 'unreadable' as const, ref })),
+        ];
+
+        return {
+          ...planned,
+          securedWork: summaries.filter((item) => item.disposition === 'discard'),
+          ...(setAside.length > 0 ? { setAsideWork: setAside } : {}),
+        };
+      }),
     // An agent Session still works in the worktree of the blocked Specification.
     closeOccupancy: () =>
       Promise.resolve({
@@ -1499,16 +1516,19 @@ async function specificationWorkspace(
 /** The routed application on a Task page or the Specification Overview. */
 /**
  * The agent's work in a story (ADR 0037): whether a held suspension's and a switch's work can be
- * discarded (available by default), the subject's discarded work (none by default), and whether an
- * interrupted attempt's work was discarded instead of committed.
+ * set aside or discarded (available by default), the subject's set-aside and discarded work (none
+ * by default), and whether an interrupted attempt's work was set aside or discarded instead of
+ * committed.
  */
 export interface StoryWork {
-  readonly heldDiscard?: WorkDiscardOption;
-  readonly switchDiscard?: WorkDiscardOption;
-  readonly discarded?: readonly DiscardedWork[];
-  readonly interruptedDiscard?: boolean;
-  /** The finished attempt's waiting post action is a discard's snapshot (Retry discard). */
-  readonly finishedDiscard?: boolean;
+  readonly heldDiscard?: WorkSecureOption;
+  readonly switchDiscard?: WorkSecureOption;
+  readonly discarded?: readonly SecuredWork[];
+  /** `set-aside` refs no attempt record names, which block a Close. */
+  readonly unreadableSetAside?: readonly string[];
+  readonly interruptedSecure?: 'set-aside' | 'discard';
+  /** The finished attempt's waiting post action is a set-aside's or discard's snapshot (Retry). */
+  readonly finishedSecure?: 'set-aside' | 'discard';
 }
 
 export function WorkflowExecutionFixture({

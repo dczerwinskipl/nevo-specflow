@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -27,12 +28,12 @@ import { message } from '../../../../i18n/message';
 import { notesResolvedBy, useAgentNotes } from '../../../notes/read-model';
 import { StartBlockerLines, type NowLinks } from '../StartBlockerLines';
 import { useRequestKey } from './useAgentAttemptCommands';
-import { interruptCommitOf, type SwitchFrom } from './switchAgent';
+import { interruptCommitOf, type SecureDisposition, type SwitchFrom } from './switchAgent';
 import {
-  discardRefusalOf,
+  secureRefusalOf,
   SwitchConsequence,
   SwitchDetails,
-  SwitchDiscardRefusal,
+  SwitchSecureRefusal,
   SwitchState,
 } from './SwitchAgentParts';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
@@ -231,7 +232,7 @@ export function AgentStartDialog({
   const interruptKey = useRequestKey();
   const interrupt = useMutation({
     mutationFn: (request: {
-      readonly work: 'none' | 'commit' | 'discard';
+      readonly work: 'none' | 'commit' | 'set-aside' | 'discard';
       readonly digest: string;
     }) => {
       const sent = {
@@ -281,10 +282,11 @@ export function AgentStartDialog({
     refetchOnWindowFocus: false,
   });
   const interruptOption = interruptCheck.data?.interrupt;
-  // Switch agent, discard work… (ADR 0037): A's files are set back and kept recoverable instead of
-  // committed; refused before the click when the check says they cannot be secured exactly.
-  const discarding = switchFrom?.discard === true;
-  const discardRefusal = discarding ? discardRefusalOf(interruptOption) : undefined;
+  // Switch agent, set work aside… / discard work… (ADR 0037): A's files are set back and kept
+  // recoverable instead of committed; refused before the click when the check says they cannot be
+  // secured exactly.
+  const securing = switchFrom?.secure;
+  const secureRefusal = securing !== undefined ? secureRefusalOf(interruptOption) : undefined;
   const successor = interruptCheck.data?.successor;
   // What the start is doing while it runs: the Runtime's stages, not a bare "Starting…".
   const startProgress = useOperationProgress({
@@ -540,7 +542,7 @@ export function AgentStartDialog({
     !switching ||
     interrupted ||
     (interruptOption?.kind === 'available' &&
-      discardRefusal === undefined &&
+      secureRefusal === undefined &&
       !interrupt.isPending &&
       !interrupt.isError);
   // The next attempt's own readiness and entry gates: the new agent would not start, so the switch
@@ -676,7 +678,7 @@ export function AgentStartDialog({
     }
 
     try {
-      const work = discarding ? ('discard' as const) : interruptOption.work;
+      const work = securing ?? interruptOption.work;
       const result = await interrupt.mutateAsync({ work, digest: interruptOption.digest });
 
       return interruptCommitOf(result, work).state === 'secured';
@@ -716,13 +718,17 @@ export function AgentStartDialog({
                 ? message('switchAgent.dialog.progress.securingNone', {
                     attempt: switchFrom.attempt,
                   })
-                : discarding
-                  ? message('switchAgent.dialog.progress.securingDiscard', {
+                : securing === 'set-aside'
+                  ? message('switchAgent.dialog.progress.securingSetAside', {
                       attempt: switchFrom.attempt,
                     })
-                  : message('switchAgent.dialog.progress.securing', {
-                      attempt: switchFrom.attempt,
-                    }),
+                  : securing === 'discard'
+                    ? message('switchAgent.dialog.progress.securingDiscard', {
+                        attempt: switchFrom.attempt,
+                      })
+                    : message('switchAgent.dialog.progress.securing', {
+                        attempt: switchFrom.attempt,
+                      }),
             status: interrupt.isPending ? ('running' as const) : ('done' as const),
           },
           ...(startStages.length > 0
@@ -753,9 +759,7 @@ export function AgentStartDialog({
           : t('switchAgent.dialog.descriptionNoCause', { agent: switchFrom.agent }),
         submit: interrupted
           ? t('workflowExecution.agent.submit')
-          : chosenProvider
-            ? t('switchAgent.dialog.submit', { agent: chosenProvider.title })
-            : t('switchAgent.dialog.submitNoAgent'),
+          : switchSubmit(t, securing, chosenProvider?.title),
       }
     : undefined;
   const busy = interrupt.isPending || start.isPending;
@@ -833,10 +837,11 @@ export function AgentStartDialog({
             ) : startStages.length > 0 ? (
               <OperationProgress steps={startStages} label={agentStartProgressLabel} />
             ) : null}
-            {switchFrom && discardRefusal && !interrupted ? (
-              <SwitchDiscardRefusal
+            {switchFrom && securing !== undefined && secureRefusal && !interrupted ? (
+              <SwitchSecureRefusal
+                secure={securing}
                 attempt={switchFrom.attempt}
-                refusal={discardRefusal}
+                refusal={secureRefusal}
                 checking={interruptCheck.isFetching}
                 onCheckAgain={checkInterruptAgain}
               />
@@ -845,7 +850,7 @@ export function AgentStartDialog({
                 option={interruptOption}
                 attempt={switchFrom.attempt}
                 agent={switchFrom.agent}
-                discard={discarding}
+                secure={securing}
               />
             ) : null}
             {switchFrom && successorBlocked && !interrupted ? (
@@ -1004,11 +1009,7 @@ export function AgentStartDialog({
                   ) : null}
                 </div>
                 {interruptOption?.kind === 'available' && !interrupted ? (
-                  <SwitchDetails
-                    option={interruptOption}
-                    notes={resolvedNotes}
-                    discard={discarding}
-                  />
+                  <SwitchDetails option={interruptOption} notes={resolvedNotes} secure={securing} />
                 ) : null}
               </>
             ) : null}
@@ -1029,13 +1030,15 @@ export function AgentStartDialog({
               variant="secondary"
               onClick={() => void commitWithoutStarting()}
               // A refused or unanswered interrupt is read again (Check again), never sent again.
-              disabled={busy || interrupt.isError || discardRefusal !== undefined}
+              disabled={busy || interrupt.isError || secureRefusal !== undefined}
             >
-              {discarding
-                ? t('switchAgent.dialog.discardWithoutStarting')
-                : interruptOption.work === 'commit'
-                  ? t('switchAgent.dialog.commitWithoutStarting')
-                  : t('switchAgent.dialog.endWithoutStarting', { attempt: switchFrom.attempt })}
+              {securing === 'set-aside'
+                ? t('switchAgent.dialog.setAsideWithoutStarting')
+                : securing === 'discard'
+                  ? t('switchAgent.dialog.discardWithoutStarting')
+                  : interruptOption.work === 'commit'
+                    ? t('switchAgent.dialog.commitWithoutStarting')
+                    : t('switchAgent.dialog.endWithoutStarting', { attempt: switchFrom.attempt })}
             </Button>
           ) : null}
           <Button
@@ -1051,4 +1054,25 @@ export function AgentStartDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The Switch's primary label names what becomes of A's work when it is not committed. */
+function switchSubmit(
+  t: TFunction,
+  secure: SecureDisposition | undefined,
+  agent: string | undefined,
+): string {
+  if (agent === undefined) {
+    return secure === 'set-aside'
+      ? t('switchAgent.dialog.submitSetAsideNoAgent')
+      : secure === 'discard'
+        ? t('switchAgent.dialog.submitDiscardNoAgent')
+        : t('switchAgent.dialog.submitNoAgent');
+  }
+
+  return secure === 'set-aside'
+    ? t('switchAgent.dialog.submitSetAside', { agent })
+    : secure === 'discard'
+      ? t('switchAgent.dialog.submitDiscard', { agent })
+      : t('switchAgent.dialog.submit', { agent });
 }

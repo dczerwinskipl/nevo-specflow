@@ -9,20 +9,20 @@ import {
   listLocated,
   newestFirst,
   summaryOf,
-  type DiscardedWorkSummary,
+  type SecuredWorkSummary,
   type Located,
 } from './located';
 import { workRefName } from './refs';
 
 /**
- * The owner's operations on discarded work (ADR 0037), the only ones that touch its refs besides the
- * discard itself and a Specification's Close:
+ * The owner's operations on secured work (ADR 0037), the only ones that touch its refs besides the
+ * set-aside or discard itself and a Specification's Close:
  *
- * - {@link listDiscardedWork}: the discarded work of a Specification, read from its refs (each
+ * - {@link listSecuredWork}: the secured work of a Specification, read from its refs (each
  *   snapshot commit describes itself), with whether Restore can apply now;
- * - {@link restoreDiscardedWork}: Restore: the work comes back at the next start of its step
+ * - {@link restoreSecuredWork}: Restore: the work comes back at the next start of its step
  *   (`restore-requested`), which refuses rather than merge; nothing in the checkout changes now;
- * - {@link dropDiscardedWork}: Drop: the ref is deleted; the work cannot be restored any more.
+ * - {@link dropSecuredWork}: Drop: the ref is deleted; the work cannot be restored any more.
  *
  * Every ref change is one `update-ref --stdin` transaction that names the value it expects, so a
  * repeated or concurrent request never moves or deletes another value.
@@ -30,14 +30,14 @@ import { workRefName } from './refs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
-export type DiscardedWorkRestore =
+export type SecuredWorkRestore =
   | { readonly kind: 'available'; readonly tier: 'A' | 'B' }
   | { readonly kind: 'requested' }
   | {
       readonly kind: 'unavailable';
       /**
        * Why: the step is not the next one to start (`not-next-step`), the run cannot be read
-       * (`run-unreadable`), other discarded work of the subject is restored at the next start
+       * (`run-unreadable`), other secured work of the subject is restored at the next start
        * already (`restore-waiting`), or the files cannot come back without a merge (`files`,
        * naming `paths`).
        */
@@ -65,7 +65,7 @@ async function restoreOptionOf(
   dependencies: Pick<AgentAttemptDependencies, 'workflow'>,
   entry: Located,
   all: readonly Located[],
-): Promise<DiscardedWorkRestore> {
+): Promise<SecuredWorkRestore> {
   if (entry.state === 'restore-requested') {
     return { kind: 'requested' };
   }
@@ -83,7 +83,7 @@ async function restoreOptionOf(
       kind: 'unavailable',
       reason: 'restore-waiting',
       code: 'WORKFLOW_WORK_RESTORE_REFUSED',
-      message: `Other discarded work of${ofSubject(subject)} is restored at the next start already; drop it first.`,
+      message: `Other secured work of${ofSubject(subject)} is restored at the next start already; drop it first.`,
     };
   }
 
@@ -103,7 +103,7 @@ async function restoreOptionOf(
       kind: 'unavailable',
       reason: 'run-unreadable',
       code: 'WORKFLOW_POSITION_INVALID',
-      message: `The run${ofSubject(subject)} cannot be read; the work stays discarded.`,
+      message: `The run${ofSubject(subject)} cannot be read; the work stays secured.`,
     };
   }
 
@@ -131,24 +131,24 @@ async function restoreOptionOf(
   }
 }
 
-/** Discarded work as the owner's listing names it: with whether Restore can apply now. */
-export type DiscardedWork = Omit<DiscardedWorkSummary, 'ref'> & {
+/** Secured work as the owner's listing names it: with whether Restore can apply now. */
+export type SecuredWork = Omit<SecuredWorkSummary, 'ref'> & {
   /** `requested`: it is restored at the next start of its step. */
-  readonly restore: DiscardedWorkRestore;
+  readonly restore: SecuredWorkRestore;
 };
 
-/** The discarded work of a Specification, newest first; none with Git off. Lock-free. */
-export async function listDiscardedWork(
+/** The secured work of a Specification, newest first; none with Git off. Lock-free. */
+export async function listSecuredWork(
   dependencies: Pick<AgentAttemptDependencies, 'work' | 'workflow' | 'journal'>,
   specId: string,
-): Promise<readonly DiscardedWork[]> {
+): Promise<readonly SecuredWork[]> {
   const root = await rootOf(dependencies, specId);
   if (root === undefined) {
     return [];
   }
 
   const located = await listLocated(dependencies, root, specId);
-  const listed: DiscardedWork[] = [];
+  const listed: SecuredWork[] = [];
   for (const entry of located) {
     const { ref: _ref, ...item } = summaryOf(entry);
     listed.push({ ...item, restore: await restoreOptionOf(dependencies, entry, located) });
@@ -157,11 +157,11 @@ export async function listDiscardedWork(
   return newestFirst(listed);
 }
 
-export interface DiscardedWorkInput {
+export interface SecuredWorkInput {
   readonly specId: string;
-  /** The attempt whose discarded work it is. */
+  /** The attempt whose secured work it is. */
   readonly attemptId: string;
-  /** Only the owner restores or drops discarded work. */
+  /** Only the owner restores or drops secured work. */
   readonly actor: OwnerActor;
   /**
    * The subject the request is made on (a Task's page): work of another subject is not found there.
@@ -172,7 +172,7 @@ export interface DiscardedWorkInput {
 
 async function locate(
   dependencies: Pick<AgentAttemptDependencies, 'work' | 'journal'>,
-  input: DiscardedWorkInput,
+  input: SecuredWorkInput,
 ): Promise<{ readonly entry: Located | undefined; readonly all: readonly Located[] }> {
   if (!UUID.test(input.attemptId)) {
     throw new WorkflowError('WORKFLOW_INPUT_INVALID', 'An agent attempt id is a UUID.');
@@ -182,7 +182,7 @@ async function locate(
   if (root === undefined) {
     throw new WorkflowError(
       'WORKFLOW_WORK_NOT_FOUND',
-      'Discarded work lives in Git; with Git off, or the Specification unavailable, there is none.',
+      'Secured work lives in Git; with Git off, or the Specification unavailable, there is none.',
     );
   }
 
@@ -203,31 +203,31 @@ async function locate(
 
 /**
  * Inside the serialized section: refuses while a Close of the Specification is in progress. That
- * Close recorded the discarded work it deletes (ADR 0037); a Drop or Restore now would make it
+ * Close recorded the secured work it deletes (ADR 0037); a Drop or Restore now would make it
  * delete less than the owner confirmed.
  */
 async function assertNoClose(
   dependencies: AgentAttemptDependencies,
-  input: DiscardedWorkInput,
+  input: SecuredWorkInput,
   action: string,
 ): Promise<void> {
   if (await dependencies.workflow.holds.closeInProgress(input.specId)) {
     throw new SpecificationBusyError(
-      `A Close of the Specification "${input.specId}" is in progress; its discarded work cannot be ` +
+      `A Close of the Specification "${input.specId}" is in progress; its secured work cannot be ` +
         `${action} now.`,
       { cause: 'close' },
     );
   }
 }
 
-function notFound(input: DiscardedWorkInput): never {
+function notFound(input: SecuredWorkInput): never {
   throw new WorkflowError(
     'WORKFLOW_WORK_NOT_FOUND',
-    `No discarded work of the attempt ${input.attemptId} is kept; it was restored or dropped.`,
+    `No secured work of the attempt ${input.attemptId} is kept; it was restored or dropped.`,
   );
 }
 
-export interface RestoreDiscardedWorkResult {
+export interface RestoreSecuredWorkResult {
   readonly attemptId: string;
   readonly step: string;
   /** `A`: on the base it was secured on; `B`: HEAD moved without touching its files. */
@@ -236,17 +236,17 @@ export interface RestoreDiscardedWorkResult {
 }
 
 /**
- * The owner's **Restore** of discarded work: refused unless it can apply now (the run is ready to
+ * The owner's **Restore** of secured work: refused unless it can apply now (the run is ready to
  * start its step, no other restore of the subject waits, and its files can come back without a
  * merge, `WORKFLOW_WORK_RESTORE_REFUSED` naming the paths); then marked to restore at the next start
  * of its step, which applies it before the agent runs. Nothing in the checkout changes now. Again on
  * work already marked: a replay.
  */
-export async function restoreDiscardedWork(
+export async function restoreSecuredWork(
   dependencies: AgentAttemptDependencies,
-  input: DiscardedWorkInput,
-): Promise<RestoreDiscardedWorkResult> {
-  assertOwner(input.actor, 'restores discarded work');
+  input: SecuredWorkInput,
+): Promise<RestoreSecuredWorkResult> {
+  assertOwner(input.actor, 'restores secured work');
 
   return dependencies.workflow.serialize(async () => {
     await assertNoClose(dependencies, input, 'restored');
@@ -297,28 +297,28 @@ export async function restoreDiscardedWork(
         },
         { kind: 'delete', ref: entry.ref, sha: entry.sha },
       ],
-      'nevo: restore discarded work at the next start',
+      'nevo: restore secured work at the next start',
     );
 
     return { attemptId: input.attemptId, step: entry.manifest.step, tier: option.tier };
   });
 }
 
-export interface DropDiscardedWorkInput extends DiscardedWorkInput {
+export interface DropSecuredWorkInput extends SecuredWorkInput {
   /** Required: dropped work cannot be restored any more. */
   readonly confirmDestructive?: boolean;
 }
 
 /**
- * The owner's **Drop** of discarded work (also work marked for Restore): its ref is deleted, so it
+ * The owner's **Drop** of secured work (also work marked for Restore): its ref is deleted, so it
  * cannot be restored any more. Refused without `confirmDestructive`; `WORKFLOW_WORK_NOT_FOUND` when
  * it is gone already.
  */
-export async function dropDiscardedWork(
+export async function dropSecuredWork(
   dependencies: AgentAttemptDependencies,
-  input: DropDiscardedWorkInput,
+  input: DropSecuredWorkInput,
 ): Promise<{ readonly attemptId: string; readonly sha: string }> {
-  assertOwner(input.actor, 'drops discarded work');
+  assertOwner(input.actor, 'drops secured work');
   if (input.confirmDestructive !== true) {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
@@ -336,7 +336,7 @@ export async function dropDiscardedWork(
     await updateRefs(
       entry.root,
       [{ kind: 'delete', ref: entry.ref, sha: entry.sha }],
-      'nevo: drop discarded work',
+      'nevo: drop secured work',
     );
 
     return { attemptId: input.attemptId, sha: entry.sha };

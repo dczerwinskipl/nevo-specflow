@@ -4,9 +4,9 @@ import {
   agentInterruptFactsOf,
   confirmAgentResult,
   interruptAgentAttempt,
-  dropDiscardedWork,
-  listDiscardedWork,
-  restoreDiscardedWork,
+  dropSecuredWork,
+  listSecuredWork,
+  restoreSecuredWork,
   engineAgentContextSource,
   finishStep,
   inspectActions,
@@ -39,7 +39,7 @@ import { parsePositiveInt, readStructuredFile } from '../structured-input';
 import {
   actionLines,
   confirmLines,
-  discardedWorkLines,
+  securedWorkLines,
   contextLines,
   finishLines,
   interruptFactLines,
@@ -419,10 +419,12 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
   common(
     workflow
       .command('retry-commit')
-      // A discard's snapshot (ADR 0037) waits before the commit: the same retry runs it.
+      // A set-aside's or discard's snapshot (ADR 0037) waits before the commit: the same retry
+      // runs it.
+      .alias('retry-set-aside')
       .alias('retry-discard')
       .description(
-        "Retry the commit of a finished agent attempt that failed or an interruption left pending (one commit of the attempt's own files), or the commit of a confirmation an interruption left undone; as retry-discard, the discard of its work that failed or is pending",
+        "Retry the commit of a finished agent attempt that failed or an interruption left pending (one commit of the attempt's own files), or the commit of a confirmation an interruption left undone; as retry-set-aside or retry-discard, the set-aside or discard of its work that failed or is pending",
       )
       .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
       .requiredOption(
@@ -474,9 +476,9 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       .addOption(
         new Option(
           '--work <work>',
-          "commit: the attempt left work, committed as work in progress; discard: its files are secured on a private ref and cleaned from the checkout (SpecFlow's documents are committed; Restore brings the files back); none: it left nothing of its own",
+          "commit: the attempt left work, committed as work in progress; set-aside or discard: its files are secured on a private ref and cleaned from the checkout (SpecFlow's documents are committed; Restore brings the files back); none: it left nothing of its own",
         )
-          .choices(['none', 'commit', 'discard'])
+          .choices(['none', 'commit', 'set-aside', 'discard'])
           .makeOptionMandatory(),
       )
       .option('--yes', 'Confirm --work discard')
@@ -494,7 +496,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       options: CommonOptions & {
         step: string;
         attempt: number;
-        work: 'none' | 'commit' | 'discard';
+        work: 'none' | 'commit' | 'set-aside' | 'discard';
         interruptsDigest: string;
         requestId?: string;
         yes?: boolean;
@@ -534,8 +536,8 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       .addOption(
         new Option(
           '--work <work>',
-          'A held suspension only: commit (default) its work as work in progress, or discard it: its files are secured on a private ref and cleaned from the checkout (Restore brings them back)',
-        ).choices(['commit', 'discard']),
+          'A held suspension only: commit (default) its work as work in progress, set it aside or discard it: its files are secured on a private ref and cleaned from the checkout (Restore brings them back)',
+        ).choices(['commit', 'set-aside', 'discard']),
       )
       .option('--yes', 'Confirm --work discard')
       .option('--request-id <uuid>', 'Repeat an earlier confirm (idempotency key); new by default'),
@@ -546,7 +548,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         step: string;
         attempt: number;
         confirmsDigest: string;
-        work?: 'commit' | 'discard';
+        work?: 'commit' | 'set-aside' | 'discard';
         yes?: boolean;
         requestId?: string;
       },
@@ -638,25 +640,29 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       });
     });
 
-  // The agents' discarded work (ADR 0037): list it, Restore it at the next start of its step, or
+  // The agents' set-aside and discarded work (ADR 0037): list it, Restore it at the next start of its step, or
   // Drop it. Only the owner restores or drops.
   const work = workflow
     .command('work')
-    .description("The agents' discarded work of a Specification or Task: list, restore, drop");
+    .description(
+      "The agents' set-aside and discarded work of a Specification or Task: list, restore, drop",
+    );
 
   common(
     work
       .command('list')
-      .description("List the agents' discarded work, with whether Restore can apply now"),
+      .description(
+        "List the agents' set-aside and discarded work, with whether Restore can apply now",
+      ),
   ).action(async (specId: string, options: CommonOptions) => {
     await run(options, 'read', async ({ engine }) => {
       const subject = subjectOf(specId, options);
-      const items = (await listDiscardedWork(await openAgentAttempts(engine), specId)).filter(
+      const items = (await listSecuredWork(await openAgentAttempts(engine), specId)).filter(
         (entry) =>
           subject.kind === 'specification' ||
           (entry.subject.kind === 'task' && entry.subject.taskId === subject.taskId),
       );
-      emit(options, { items }, discardedWorkLines(items));
+      emit(options, { items }, securedWorkLines(items));
     });
   });
 
@@ -664,15 +670,15 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     work
       .command('restore')
       .description(
-        'Restore discarded work: its files come back at the next start of its step, before the agent runs (refused rather than merged when a file of it changed since)',
+        'Restore set-aside or discarded work: its files come back at the next start of its step, before the agent runs (refused rather than merged when a file of it changed since)',
       )
       .requiredOption(
         '--attempt-id <uuid>',
-        'The attempt whose discarded work it is (see "work list")',
+        'The attempt whose set-aside or discarded work it is (see "work list")',
       ),
   ).action(async (specId: string, options: CommonOptions & { attemptId: string }) => {
     await run(options, 'change', async ({ engine }) => {
-      const result = await restoreDiscardedWork(await openAgentAttempts(engine), {
+      const result = await restoreSecuredWork(await openAgentAttempts(engine), {
         specId,
         ...subjectFilter(subjectOf(specId, options)),
         attemptId: options.attemptId,
@@ -687,25 +693,25 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
   common(
     work
       .command('drop')
-      .description('Drop discarded work: it is deleted and cannot be restored any more')
+      .description(
+        'Drop set-aside or discarded work: it is deleted and cannot be restored any more',
+      )
       .requiredOption(
         '--attempt-id <uuid>',
-        'The attempt whose discarded work it is (see "work list")',
+        'The attempt whose set-aside or discarded work it is (see "work list")',
       )
       .option('--yes', 'Confirm the drop'),
   ).action(
     async (specId: string, options: CommonOptions & { attemptId: string; yes?: boolean }) => {
       await run(options, 'change', async ({ engine }) => {
-        const result = await dropDiscardedWork(await openAgentAttempts(engine), {
+        const result = await dropSecuredWork(await openAgentAttempts(engine), {
           specId,
           ...subjectFilter(subjectOf(specId, options)),
           attemptId: options.attemptId,
           actor: owner(),
           ...(options.yes === true ? { confirmDestructive: true } : {}),
         });
-        emit(options, result, [
-          `Dropped: the discarded work of ${result.attemptId} (${result.sha})`,
-        ]);
+        emit(options, result, [`Dropped: the secured work of ${result.attemptId} (${result.sha})`]);
       });
     },
   );

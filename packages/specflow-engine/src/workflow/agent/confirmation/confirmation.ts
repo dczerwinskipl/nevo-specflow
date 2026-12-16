@@ -70,7 +70,7 @@ export interface ConfirmAgentResultInput extends AgentResultDecisionInput {
    * A held suspension's work (ADR 0037): `commit` (default) or `discard`, which needs
    * `confirmDestructive`. A result that waits for confirmation (D17) has its work committed already.
    */
-  readonly work?: 'commit' | 'discard';
+  readonly work?: 'commit' | 'set-aside' | 'discard';
   readonly confirmDestructive?: boolean;
 }
 
@@ -325,10 +325,10 @@ export async function confirmAgentResult(
     return confirmHeldSuspension(dependencies, input);
   }
 
-  if (input.work === 'discard') {
+  if (input.work === 'set-aside' || input.work === 'discard') {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
-      "Only the work of a suspension held for you can be discarded; this result's work was committed when the agent finished.",
+      "Only the work of a suspension held for you can be set aside or discarded; this result's work was committed when the agent finished.",
     );
   }
 

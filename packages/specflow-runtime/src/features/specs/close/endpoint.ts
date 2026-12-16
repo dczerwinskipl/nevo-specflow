@@ -43,6 +43,7 @@ import {
   SpecCapabilities,
   type RepositoryBlocker,
 } from '@nevo/specflow-contracts/specs';
+import type { SetAsideBlocker } from '@nevo/specflow-contracts/workflow';
 import {
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
@@ -241,11 +242,15 @@ const SHARED_WORKTREE_REMEDY =
 const LOCAL_CONFIG_REMEDY =
   'The worktree local configuration .nevo/local/config.yaml is not the unchanged copy Create made (changed, added by hand, or unreadable): move or delete it, then resume the same Close operation.';
 
+const SET_ASIDE_REMEDY =
+  'Close never deletes set-aside work: restore it (its step brings it back at the next start) or drop it from its Task, then preview the Close again. A set-aside ref no attempt record names can be inspected with git log and deleted with git update-ref -d once nothing in it is needed.';
+
 /** Non-sensitive remedy fields of a mutating Close refusal; never the Engine message. */
 function closeRefusalDetails(error: unknown): {
   remedy?: string;
   localConfig?: CloseOperationError['localConfig'];
   paths?: string[];
+  setAsideWork?: SetAsideBlocker[];
 } {
   if (!(error instanceof CloseOperationError)) {
     return {};
@@ -259,6 +264,20 @@ function closeRefusalDetails(error: unknown): {
     return {
       remedy: LOCAL_CONFIG_REMEDY,
       ...(error.localConfig ? { localConfig: error.localConfig } : {}),
+    };
+  }
+
+  if (error.code === 'CLOSE_SET_ASIDE_WORK') {
+    return {
+      remedy: SET_ASIDE_REMEDY,
+      setAsideWork: error.setAside.map((blocker) =>
+        blocker.kind === 'unreadable'
+          ? { kind: 'unreadable' as const, ref: blocker.ref }
+          : {
+              kind: 'set-aside' as const,
+              work: { ...blocker.work, paths: [...blocker.work.paths] },
+            },
+      ),
     };
   }
 
@@ -278,7 +297,8 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
     case 'SPEC_VALIDATION_ERROR':
       return 400;
     case 'CLOSE_CONFLICT':
-    case 'CLOSE_DISCARDED_WORK_CHANGED':
+    case 'CLOSE_SECURED_WORK_CHANGED':
+    case 'CLOSE_SET_ASIDE_WORK':
     case 'CLOSE_BLOCKED':
     case 'CLOSE_SHARED_WORKTREE':
     case 'CLOSE_EXTERNAL_MERGE_MISMATCH':
@@ -299,8 +319,8 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
     case 'SPEC_NOT_FOUND':
       return 404;
     case 'CLOSE_UNAVAILABLE':
-    case 'CLOSE_DISCARDED_WORK_UNREADABLE':
-    case 'CLOSE_DISCARDED_WORK_DELETION_FAILED':
+    case 'CLOSE_SECURED_WORK_UNREADABLE':
+    case 'CLOSE_SECURED_WORK_DELETION_FAILED':
     case 'CLOSE_RECOVERY_REQUIRED':
     case 'CLOSE_JOURNAL_CORRUPT':
     case 'PROJECT_HOME_NOT_FOUND':
@@ -381,7 +401,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             : 'Close a Specification',
           description: worktree
             ? 'Close the linked worktree associated with one Specification. Optional finishAfterExternalMerge:true is a person-initiated assertion of a previous external merge; the Engine proves whole-branch content equivalence before disposing without a second merge commit. The same flag is not accepted by Specification Close. Refusals include 409 CLOSE_EXTERNAL_MERGE_MISMATCH and 409 CLOSE_LOCAL_CONFIG_MODIFIED; a changed local config must be moved before replaying the same operation id. Git-off projects cannot close worktrees.'
-            : 'Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, an unsettled operation 202. Workflow/Session blockers are 409 CLOSE_BLOCKED; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.',
+            : 'Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, an unsettled operation 202. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.',
           params: CloseSpecParamsSchema,
           body:
             kind === 'worktree-close'
@@ -407,7 +427,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             operationId: string;
             integrateToTargetBranch?: boolean;
             finishAfterExternalMerge?: boolean;
-            discardedWork?: readonly { ref: string; sha: string }[];
+            securedWork?: readonly { ref: string; sha: string }[];
           };
           const plan = await authorizedPlan(
             request,
@@ -438,9 +458,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
                     ? {}
                     : { integrateToTargetBranch: body.integrateToTargetBranch }),
                   // What the owner was shown: Close deletes exactly that (ADR 0037).
-                  ...(body.discardedWork === undefined
-                    ? {}
-                    : { discardedWork: body.discardedWork }),
+                  ...(body.securedWork === undefined ? {} : { securedWork: body.securedWork }),
                 }),
           );
 

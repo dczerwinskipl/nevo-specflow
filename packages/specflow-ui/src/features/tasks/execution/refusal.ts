@@ -144,7 +144,7 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
     case 'WORKFLOW_SUSPENDED_WORK_CHANGED':
       return 'workflowExecution.refusal.suspendedWorkChanged';
     // The agent's work (ADR 0037): Git cannot secure it exactly, Restore would need a merge, or
-    // the discarded work is gone (restored or dropped meanwhile).
+    // the secured work is gone (restored or dropped meanwhile).
     case 'WORKFLOW_WORK_UNSUPPORTED':
       return 'workflowExecution.refusal.workUnsupported';
     case 'WORKFLOW_WORK_RESTORE_REFUSED':

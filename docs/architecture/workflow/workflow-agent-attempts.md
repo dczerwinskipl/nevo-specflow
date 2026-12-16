@@ -370,35 +370,39 @@ the step allows, in a new Session) continues its work
   `interruptedAttemptOf` (the interrupted attempt while the run rests ready at its step) and
   `agentInterruptFactsOf` (`workflow actions`).
 
-### Discarded work
+### Set-aside and discarded work
 
-The owner's Confirm of a held suspension and the interrupt may discard the agent's work instead of
-committing it ([ADR 0037](../decisions/0037-discarded-work-snapshot.md), `agent/work-snapshot/`):
+The owner's Confirm of a held suspension and the interrupt may set the agent's work aside or
+discard it instead of committing it ([ADR 0037](../decisions/0037-discarded-work-snapshot.md),
+`agent/work-snapshot/`); both are _secured work_:
 
-- **Input.** Confirm `work: commit | discard` (default `commit`), interrupt `work: none | commit |
-discard`; `discard` needs `confirmDestructive` (CLI `--yes`), else `WORKFLOW_INPUT_INVALID`. Only
-  the agent's declared files are discarded; SpecFlow's records and documents are always committed.
-  `assertWorkDiscardable` refuses before anything is recorded: Git off, no agent file, or a file Git
+- **Input.** Confirm `work: commit | set-aside | discard` (default `commit`), interrupt
+  `work: none | commit | set-aside | discard`; `discard` needs `confirmDestructive` (CLI `--yes`),
+  else `WORKFLOW_INPUT_INVALID`; `set-aside` loses nothing and needs none. Only the agent's
+  declared files are secured; SpecFlow's records and documents are always committed.
+  `assertWorkSecurable` refuses before anything is recorded: Git off, no agent file, or a file Git
   cannot secure exactly (`WORKFLOW_WORK_UNSUPPORTED`, naming the paths: oversize, symlink,
-  submodule, unmerged, partially staged, filtered, changed since judged). `workDiscardOptionOf`
-  gives the same answer before the click (`checkAgentInterrupt`'s `discard`,
-  `checkHeldSuspensionDiscard`).
-- **Post actions.** `discardPostActions` records `[work-snapshot, attempt-commit]`.
+  submodule, unmerged, partially staged, filtered, changed since judged). `workSecureOptionOf`
+  gives the same answer before the click (`checkAgentInterrupt`'s `secure`,
+  `checkHeldSuspensionSecure`).
+- **Post actions.** `securePostActions` records `[work-snapshot, attempt-commit]`, the
+  disposition in the snapshot action.
   `currentPostActionOf` is the first action not done; `runSelectedNow` runs it, records it, and
   stops at the first failure. Holds, waits, recovery and Retry commit read the current action, so
   the commit never runs before the snapshot.
 - **Snapshot** (`runWorkSnapshot`, under the checkout lease). Preflight, build S (parents HEAD and a
   commit of the files' index entries; tree HEAD plus the raw bytes; manifest and trailers in the
   message; fixed identity and date), create the ref
-  `refs/nevo/discarded/<specId>/<task/<id>|specification>/<attemptId>` create-only, then
+  `refs/nevo/<set-aside|discarded>/<specId>/<task/<id>|specification>/<attemptId>` create-only, then
   `cleanWorkPaths`: refused `base-changed` when HEAD's entries moved, each file must hold its
   secured bytes or be clean already, index from HEAD, tracked files checked out, new files removed,
   the result verified. Each blob comes from the buffer whose hash was checked; ignored files are
   never secured or cleaned. An existing ref goes straight to the cleanup (a retry). The attempt
-  commit then commits the records only: label ` <outcome>, work discarded`, `Nevo-Work: discard`,
-  `Nevo-Snapshot`. The interrupted attempt's projection names the waiting action (`commit.action`),
-  so the UI offers Retry discard while the snapshot waits and Retry commit after it.
-- **Restore** (`restoreDiscardedWork`) moves the ref to `refs/nevo/restore-requested/...` (one
+  commit then commits the records only: label ` <outcome>, work set aside` or
+  ` <outcome>, work discarded`, `Nevo-Work: set-aside | discard`, `Nevo-Snapshot`. Projections name
+  the waiting action (`work-set-aside`, `work-discard` or `attempt-commit`), so the UI offers Retry
+  set aside or Retry discard while the snapshot waits and Retry commit after it.
+- **Restore** (`restoreSecuredWork`) moves the ref to `refs/nevo/restore-requested/...` (one
   `update-ref --stdin` transaction); refused when the run is not ready at the step
   (`WORKFLOW_POSITION_INVALID`), another Restore of the subject waits, or the plan fails. The next
   fresh agent start of that step (not a hand-over) applies it inside the start section, before the
@@ -409,12 +413,19 @@ discard`; `discard` needs `confirmDestructive` (CLI `--yes`), else `WORKFLOW_INP
   journal's `inherited` (accepted by the clean-baseline check, owned by the new attempt at finish,
   `Nevo-Inherited` on its commit, the brief's "Restored work" section), then the ref is deleted.
   ADR 0037 describes the residual window between the files and the journal.
-- **Drop** (`dropDiscardedWork`, `confirmDestructive`) deletes the ref; a successful Specification
+- **Close and set-aside work.** Set-aside work (a restore requested included) and any `set-aside`
+  ref no attempt journal names block the Close: `listClosingWork` splits the located work into
+  what the Close deletes (discarded) and what blocks it (`setAside`); the preview returns
+  `setAsideWork`, and the admission refuses `CLOSE_SET_ASIDE_WORK` (`assertNoSetAsideWork`) under
+  the lock, before the confirmed-set check. `deleteConfirmedWork` refuses a `set-aside/` ref, and
+  the Close journal accepts only `discarded` and `restore-requested` refs. Cancel and abandon
+  never touch secured work.
+- **Drop** (`dropSecuredWork`, `confirmDestructive`) deletes the ref; a successful Specification
   Close (or its recovery) deletes the Specification's discarded refs (`deleteConfirmedWork`, the
   slice owns the ref layout): exactly the set the owner confirmed from the Close preview
   (`closingWorkOf`, the restore-free listing), which the admission verifies under the lock
-  (`assertConfirmedWork`) and records in the Close journal (ADR 0037). Listing (`listDiscardedWork`) reads the refs
-  and each snapshot's message, and only those whose discarding attempt's `work-snapshot` is done;
+  (`assertConfirmedWork`) and records in the Close journal (ADR 0037). Listing (`listSecuredWork`) reads the refs
+  and each snapshot's message, and only those whose securing attempt's `work-snapshot` is done;
   Restore and Drop act on no other. On a Task, Restore and Drop find only that Task's work. Why a
   Restore is unavailable comes with a `reason` (`files`, `not-next-step`, `restore-waiting`,
   `run-unreadable`). SpecFlow never pushes them; a `--mirror` push would carry `refs/nevo/*`.

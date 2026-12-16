@@ -137,6 +137,7 @@ export function useTaskLifecycle(input: UseTaskLifecycleInput): {
     directError,
     dialogs: (
       <LifecycleDialog
+        specId={input.specId}
         taskId={input.taskId}
         decision={decision}
         missingContext={input.missingContext}

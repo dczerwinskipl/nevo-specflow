@@ -15,8 +15,8 @@ import { agentAttemptBindingOf, type WorkflowSubject } from '../../state/model';
 import type { ExecutionSnapshot } from '../../state/store';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { AttributionRefusalError } from '../boundary/attribution';
-import { workDiscardOptionOf, type WorkDiscardOption } from '../work-snapshot/decide';
-import { currentPostActionOf, type AgentAttemptJournal } from '../journal/model';
+import { workSecureOptionOf, type WorkSecureOption } from '../work-snapshot/decide';
+import { currentPostActionOf, waitActionOf, type AgentAttemptJournal } from '../journal/model';
 import { interruptJournalRefusal, readInterruptionWork } from './interrupt';
 import { verifyInterruptionWork } from './verify';
 import { hasInterruptionWork, interruptionPathsOf, interruptsDigestOf } from './work';
@@ -127,8 +127,8 @@ export interface AgentInterruptCheck {
         readonly paths: readonly string[];
         readonly count: number;
         readonly digest: string;
-        /** Whether the work can be discarded instead (ADR 0037); absent without work. */
-        readonly discard?: WorkDiscardOption;
+        /** Whether the work can be set aside or discarded instead (ADR 0037); absent without work. */
+        readonly secure?: WorkSecureOption;
       }
     | {
         readonly kind: 'unavailable';
@@ -325,7 +325,7 @@ export async function checkAgentInterrupt(
     count: paths.length,
     digest,
     ...(hasWork
-      ? { discard: await workDiscardOptionOf(dependencies, journal.workspaceId, declared) }
+      ? { secure: await workSecureOptionOf(dependencies, journal.workspaceId, declared) }
       : {}),
   });
 }
@@ -392,7 +392,7 @@ export async function interruptedAttemptOf(
       ...(files !== undefined && sha !== undefined ? { files } : {}),
       ...(action?.state === 'failed' && failed?.code !== undefined ? { code: failed.code } : {}),
       ...(made?.by === 'owner' ? { by: 'owner' as const } : {}),
-      ...(action !== undefined && action.state !== 'done' ? { action: action.kind } : {}),
+      ...(action !== undefined && action.state !== 'done' ? { action: waitActionOf(action) } : {}),
     },
   };
 }

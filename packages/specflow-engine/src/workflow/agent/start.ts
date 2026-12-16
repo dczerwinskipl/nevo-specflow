@@ -431,12 +431,7 @@ async function startInOperation(
       throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'An agent start reached no attempt.');
     }
 
-    const binding = await bindTurn(
-      dependencies,
-      input,
-      agent.taskContext?.digest,
-      restored?.inherited,
-    );
+    const binding = await bindTurn(dependencies, input, agent.taskContext, restored?.inherited);
     if (restored) {
       await settleRestore(restored.pending);
     }
@@ -488,7 +483,7 @@ async function inheritedBy(
 async function bindTurn(
   dependencies: AgentAttemptDependencies,
   input: StartAgentAttemptInput,
-  contextDigest: string | undefined,
+  taskContext: AgentStepContext['taskContext'] | undefined,
   inherited?: AgentInheritedWork,
 ): Promise<AgentAttemptBinding> {
   const { workflow } = dependencies;
@@ -516,11 +511,12 @@ async function bindTurn(
     );
   }
 
+  const contextDigest = taskContext?.digest;
   const { ownerMessages: carried = [], ...bound } = input.turn;
   const turn: AgentTurnBinding = {
     ...bound,
     boundAt: isoNow(workflow),
-    ...(contextDigest !== undefined ? { contextDigest } : {}),
+    ...(contextDigest !== undefined ? { contextDigest, contextVersion: 2 as const } : {}),
   };
   const journal = await dependencies.journal.read(binding.attemptId);
   if (!journal) {
@@ -557,7 +553,7 @@ async function bindTurn(
       );
     }
 
-    assertBriefedContext(known, contextDigest);
+    assertBriefedContext(known, taskContext);
 
     return binding;
   }
@@ -613,13 +609,37 @@ function carriedDelivered(
   };
 }
 
+function isContextChanged(
+  turn: AgentTurnBinding,
+  taskContext: AgentStepContext['taskContext'] | undefined,
+): boolean {
+  const contextDigest = taskContext?.digest;
+  if (turn.contextDigest === contextDigest) {
+    return false;
+  }
+
+  // Legacy Turns bound before #414 included hashed `path` contents in `contextDigest`.
+  if (
+    turn.contextVersion === undefined &&
+    turn.contextDigest !== undefined &&
+    taskContext?.entries.some((entry) => entry.kind === 'path')
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 /**
  * A Turn is briefed with exactly the context it was bound with: the Task context digest recorded on
  * the Turn. A context that changed since (a document or a referenced file edited before the Turn was
  * dispatched) is refused; Continue binds a new Turn briefed with the current context.
  */
-function assertBriefedContext(turn: AgentTurnBinding, contextDigest: string | undefined): void {
-  if (turn.contextDigest !== contextDigest) {
+function assertBriefedContext(
+  turn: AgentTurnBinding,
+  taskContext: AgentStepContext['taskContext'] | undefined,
+): void {
+  if (isContextChanged(turn, taskContext)) {
     throw new WorkflowError(
       'WORKFLOW_STATE_CONFLICT',
       'The Task context changed after this Turn was bound, so the agent would not be briefed with ' +
@@ -646,7 +666,7 @@ export async function readAgentTurnContext(
 ): Promise<StepContext & { readonly agent: AgentStepContext }> {
   const { context, contextChanged } = await readTurnContext(dependencies, input);
   if (contextChanged) {
-    assertBriefedContext(context.turn, context.agent.taskContext?.digest);
+    assertBriefedContext(context.turn, context.agent.taskContext);
   }
 
   return context.value;
@@ -692,7 +712,7 @@ function readTurnContext(dependencies: AgentAttemptDependencies, input: AgentTur
 
     return {
       context: { turn, agent, value: { ...context, agent } },
-      contextChanged: turn.contextDigest !== agent.taskContext?.digest,
+      contextChanged: isContextChanged(turn, agent.taskContext),
     };
   });
 }

@@ -64,6 +64,11 @@ export interface AgentTurnBinding {
    */
   readonly contextDigest?: string;
   /**
+   * Digest algorithm version (`2`: Process Context hashed by content, repository `path` references
+   * pinned by identity only; absent on legacy Turns bound before #414).
+   */
+  readonly contextVersion?: 2;
+  /**
    * The digest of the request that bound the Turn (sha256 hex, computed by the Runtime over what the
    * owner asked for): a repeat of the same request id with another payload is refused, never read as
    * a retry of this Turn.
@@ -720,6 +725,7 @@ const JournalSchema = Type.Object(
           turnId: text(200),
           boundAt: timestamp,
           contextDigest: Type.Optional(sha256),
+          contextVersion: Type.Optional(Type.Literal(2)),
           requestDigest: Type.Optional(sha256),
           ownerNote: Type.Optional(
             Type.String({ minLength: 1, maxLength: AGENT_OWNER_NOTE_MAX_LENGTH }),

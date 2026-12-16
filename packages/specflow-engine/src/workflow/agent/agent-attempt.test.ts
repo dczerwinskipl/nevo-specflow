@@ -428,6 +428,50 @@ describe('agent attempt start', () => {
       current,
     );
   });
+
+  it('allows retry of a legacy bound Turn (without contextVersion) when the Task has path references', async () => {
+    const { dependencies, workflow, journal } = agentDependencies();
+    await specificationWithTasks(workflow);
+    const subject = task('api');
+    (workflow.references as unknown as { readonly paths: Set<string> }).paths.add('src');
+    const loaded = loadTask(workflow.catalogue, await workflow.store.read(SPEC), 'api');
+    await editTask(workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      expectedRevision: loaded.manifest.revision,
+      context: [{ kind: 'path', path: 'src', required: true }],
+      actor: owner,
+    });
+    const entry = catalogue.workflow(catalogue.taskType('implementation')!.workflow)!.entryStep;
+    const input = startInput({
+      subject,
+      actor: { ...writer, details: { ...writer.details, archetype: 'implementer' } },
+      expected: { step: entry },
+    });
+    const started = await startAgentAttempt(dependencies, input);
+    const currentDigest = started.context.agent.taskContext?.digest;
+    const stored = (await journal.read(ATTEMPT_ID))!;
+    // Simulate a legacy Turn bound before #414 (old digest over path contents, no contextVersion).
+    const { contextVersion: _v, ...legacyTurn } = stored.turns[0]!;
+    await journal.publish({
+      ...stored,
+      turns: [
+        {
+          ...legacyTurn,
+          contextDigest: '0'.repeat(64),
+        },
+      ],
+    });
+
+    const turn = {
+      subject,
+      attemptId: ATTEMPT_ID,
+      invocationId: INVOCATION_1,
+    };
+    expect((await readAgentTurnContext(dependencies, turn)).agent.taskContext?.digest).toBe(
+      currentDigest,
+    );
+  });
 });
 
 describe('agent finish proposal', () => {

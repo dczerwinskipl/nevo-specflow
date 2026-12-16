@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { TaskContextEntry } from '../../../tasks/resource/model';
@@ -19,7 +23,9 @@ import {
 import type { ExecutionTask } from '../../state/model';
 import { agentNote } from '../../state/store-contract.test-support';
 import { compileAgentContext } from './compile';
+import { fileFact } from './file-fact';
 import { gatherAgentContext, type AgentContextSource } from './gather';
+import { checkoutPathExists } from '../../checkout-paths';
 import { readStepContext } from './read';
 import type { ContextDocument, ContextEntryFact } from '../../operations/agent-step-context';
 
@@ -450,5 +456,49 @@ describe('agent context of a step', () => {
       { kind: 'path', ref: 'src/large-module', required: true },
       { kind: 'path', ref: 'src/missing-optional', required: false, missing: true },
     ]);
+  });
+
+  it('keeps contextDigest stable across source file edits on disk while invalidating on process document edits', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'context-sep-'));
+    try {
+      await mkdir(join(root, 'src'), { recursive: true });
+      await mkdir(join(root, 'docs'), { recursive: true });
+      await writeFile(join(root, 'src', 'app.ts'), 'export const v = 1;\n', 'utf8');
+      await writeFile(join(root, 'docs', 'task.md'), '# Task\nInitial scope.\n', 'utf8');
+
+      const task = {
+        specId: SPEC,
+        taskId: 't',
+        documents: [{ id: 'task', path: 'docs/task.md', type: 'task' }],
+        context: [{ kind: 'path', path: 'src', required: true }],
+      } as unknown as ExecutionTask;
+      const diskSource: AgentContextSource = {
+        ...source,
+        documentFile: (_scope, id, budget) =>
+          id === 'task' ? fileFact(root, 'docs/task.md', budget) : Promise.resolve(undefined),
+      };
+      const diskRefs = {
+        ...fakeReferences(),
+        path: (_specId: string, path: string) => checkoutPathExists(root, path),
+      };
+      const readDigest = async () =>
+        (
+          await gatherAgentContext(
+            { references: diskRefs },
+            diskSource,
+            { kind: 'task', specId: SPEC, taskId: 't' },
+            task,
+          )
+        ).taskContext?.digest;
+
+      const before = await readDigest();
+      await writeFile(join(root, 'src', 'app.ts'), 'export const v = 2;\n', 'utf8');
+      expect(await readDigest()).toBe(before);
+
+      await writeFile(join(root, 'docs', 'task.md'), '# Task\nUpdated scope.\n', 'utf8');
+      expect(await readDigest()).not.toBe(before);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

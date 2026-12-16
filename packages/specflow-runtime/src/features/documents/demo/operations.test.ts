@@ -149,6 +149,58 @@ describe('seeded document directories', () => {
         find,
       ),
     ).rejects.toMatchObject({ code: 'DOCUMENT_REVISION_CONFLICT' });
+
+    const afterTree = await tree('review');
+    await expect(
+      env.documents.operate(
+        'alice',
+        'review',
+        {
+          operationId: op(922),
+          action: 'retype',
+          kind: 'document',
+          documentId: 'overview',
+          type: 'architecture',
+          expectedRegistryRevision: afterTree.registryRevision!,
+        },
+        find,
+      ),
+    ).rejects.toMatchObject({ code: 'DOCUMENT_PROTECTED' });
+
+    for (const forbidden of ['overview', 'task', 'retired-unknown']) {
+      await expect(
+        env.documents.operate(
+          'alice',
+          'review',
+          {
+            operationId: op(923 + forbidden.length),
+            action: 'retype',
+            kind: 'document',
+            documentId: doc.id,
+            type: forbidden,
+            expectedRegistryRevision: afterTree.registryRevision!,
+          },
+          find,
+        ),
+      ).rejects.toMatchObject({ code: 'DOCUMENT_OPERATION_INVALID' });
+    }
+
+    await expect(
+      env.documents.operate(
+        'alice',
+        'review',
+        {
+          operationId: op(940),
+          action: 'retype',
+          kind: 'document',
+          documentId: doc.id,
+          type: 'architecture',
+          expectedRegistryRevision: afterTree.registryRevision!,
+          catalogueRevision: 'stale-catalogue',
+        },
+        find,
+      ),
+    ).rejects.toMatchObject({ code: 'CATALOGUE_STALE' });
   });
 
   it('give every seeded Specification a protected, registered overview', async () => {

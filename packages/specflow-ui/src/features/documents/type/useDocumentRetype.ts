@@ -1,10 +1,16 @@
 import { createContext, useState } from 'react';
 import type { DocumentOperation } from '../explorer/operationTypes';
-import type { DocumentTreeOperations } from '../workspace/useDocumentTreeOperations';
 import { writeRetention } from '../writeRetention';
 
+export interface DocumentRetypeOperations {
+  readonly busy: boolean;
+  readonly setBusy: (busy: boolean) => void;
+  readonly operate: (request: DocumentOperation) => Promise<unknown>;
+  readonly refresh: () => Promise<unknown>;
+}
+
 /** Workspace lifetime: a tab change cannot lose an uncertain retype request or its exact body. */
-export function useDocumentRetype(operations: DocumentTreeOperations) {
+export function useDocumentRetype(operations: DocumentRetypeOperations) {
   const [state, setState] = useState<{
     documentId?: string;
     request?: DocumentOperation;

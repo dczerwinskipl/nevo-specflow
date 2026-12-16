@@ -1615,7 +1615,7 @@
       "accessible": "Document type: {{type}}",
       "menuLabel": "Change document type",
       "retiredNotice": "The current type is no longer available in the catalogue.",
-      "requirementWarning": "Changing the type will leave the \"{{type}}\" requirement unsatisfied (0 of {{min}}).",
+      "requirementWarning": "Changing the type will leave the \"{{type}}\" requirement unsatisfied ({{count}} of {{min}}).",
       "changing": "Changing document type…",
       "unknown": "The outcome is unknown. Reconcile this request before changing the type again; your editor text is kept.",
       "conflict": "The document registry or catalogue changed. Inspect the current version and choose again; your editor text is kept.",

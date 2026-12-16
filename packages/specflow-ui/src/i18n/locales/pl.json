@@ -1615,7 +1615,7 @@
       "accessible": "Typ dokumentu: {{type}}",
       "menuLabel": "Zmień typ dokumentu",
       "retiredNotice": "Obecny typ nie jest już dostępny w katalogu.",
-      "requirementWarning": "Zmiana typu pozostawi wymaganie „{{type}}” niespełnione (0 z {{min}}).",
+      "requirementWarning": "Zmiana typu pozostawi wymaganie „{{type}}” niespełnione ({{count}} z {{min}}).",
       "changing": "Zmiana typu dokumentu…",
       "unknown": "Wynik zmiany jest nieznany. Sprawdź tę operację przed kolejną zmianą typu; tekst w edytorze pozostaje.",
       "conflict": "Rejestr dokumentów lub katalog uległ zmianie. Sprawdź aktualną wersję i wybierz ponownie; tekst w edytorze pozostaje.",

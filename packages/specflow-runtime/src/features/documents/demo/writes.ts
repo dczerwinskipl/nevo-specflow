@@ -131,8 +131,8 @@ function assertFree(path: string, taken: ReadonlySet<string>, files: ReadonlySet
 }
 
 function documentType(catalogue: ResolvedCatalogue, type: string): string {
-  // `overview` is the framework's own document; any other type must be in the catalogue.
-  if (type === OVERVIEW_DOCUMENT_TYPE || !catalogue.findDocumentType(type)) {
+  // `overview` and `task` are system-owned document types; any other type must be in the catalogue.
+  if (type === OVERVIEW_DOCUMENT_TYPE || type === 'task' || !catalogue.findDocumentType(type)) {
     throw refuse('DOCUMENT_OPERATION_INVALID', 'The document type cannot be registered.');
   }
 

@@ -16,21 +16,25 @@ import {
 } from '@nevo/ui';
 import { documentTypeIcon, productIcons } from '../../../shared/product-icons';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
+import { useAppServices } from '../../../app/useAppServices';
 import { useMessage } from '../../../i18n/message';
-import { isTaskDocumentScope } from '../api';
+import { parseTaskDocumentScope } from '../api';
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
 import {
   archetypeTitle,
   declaredTypeIcon,
   documentRowGlyph,
+  overviewTypeId,
   reasonFragment,
   typeChoices,
   typeTitle,
   type TypeChoice,
+  type TypeChoices,
 } from '../catalogue/documentTypePolicy';
 import { documentTreeKeys } from '../read-model/queries';
 import { useDocumentsApi } from '../useDocumentsApi';
 import type { DocumentEditorSession } from '../editor/DocumentEditorProvider';
+import { taskAuthoringKeys } from '../../tasks';
 import { DocumentTypeContext } from './useDocumentRetype';
 
 function TypeMenuItem({ choice }: { choice: TypeChoice }) {
@@ -61,7 +65,7 @@ function TypeMenuItem({ choice }: { choice: TypeChoice }) {
             )}
           </span>
           {choice.type.useWhen && (
-            <span className="text-body-sm font-normal text-content-secondary">
+            <span className="whitespace-normal text-body-sm font-normal text-content-secondary">
               {choice.type.useWhen}
             </span>
           )}
@@ -73,8 +77,8 @@ function TypeMenuItem({ choice }: { choice: TypeChoice }) {
 
 /**
  * Type dropdown beside the Draft/Ready picker in the document metadata row.
- * Uses the same lightweight ghost Button + Menu pattern as DocumentAuthoringControl;
- * falls back to a static type label when the document is protected or outside scope.
+ * Supports both Specification and Task registered documents; falls back to a static type label
+ * when the document is protected (`overview`, `task.md`) or outside a retype context.
  */
 export function DocumentTypeControl({
   session,
@@ -85,12 +89,21 @@ export function DocumentTypeControl({
   const message = useMessage();
   const operation = useContext(DocumentTypeContext);
   const { api } = useDocumentsApi();
+  const { taskAuthoringApi } = useAppServices();
   const catalogue = useDocumentCatalogue();
-  const taskScope = isTaskDocumentScope(session.specId);
-  const tree = useQuery({
-    enabled: operation !== null && !taskScope,
+  const taskScope = parseTaskDocumentScope(session.specId);
+
+  const specTree = useQuery({
+    enabled: operation !== null && taskScope === undefined,
     queryKey: documentTreeKeys.tree(session.specId),
     queryFn: ({ signal }) => api.documentTree(session.specId, signal),
+  });
+
+  const taskTree = useQuery({
+    enabled: operation !== null && taskScope !== undefined,
+    queryKey: taskAuthoringKeys.documents(taskScope?.specId ?? '', taskScope?.taskId ?? ''),
+    queryFn: ({ signal }) =>
+      taskAuthoringApi.documentTree(taskScope!.specId, taskScope!.taskId, signal),
   });
 
   const { document } = session;
@@ -103,16 +116,27 @@ export function DocumentTypeControl({
     { kind: document.kind },
     declaredTypeIcon(catalogue.data, document.type),
   );
-  const treeDoc = tree.data?.documents.find((entry) => entry.id === document.id);
-  const action = treeDoc?.actions.retype;
-  const isProtected = treeDoc?.protected === true || action?.reason === 'protected';
 
-  // Static label when there is no retype context (e.g. Task scope without provider) or protected.
-  if (operation === null || taskScope || isProtected) {
+  const specDoc = specTree.data?.documents.find((entry) => entry.id === document.id);
+  const taskDoc = taskTree.data?.documents.find((entry) => entry.id === document.id);
+  const action =
+    taskScope !== undefined
+      ? (taskDoc?.actions?.retype ??
+        (taskTree.data?.capabilities.organize ? { available: true as const } : undefined))
+      : specDoc?.actions.retype;
+  const isProtected =
+    taskScope !== undefined
+      ? taskDoc?.required === true ||
+        taskDoc?.actions?.retype?.reason === 'protected' ||
+        document.id === 'task'
+      : specDoc?.protected === true || action?.reason === 'protected';
+
+  if (operation === null || isProtected) {
     return (
       <Typography
         as="p"
         variant="label-sm"
+        data-document-type=""
         className="m-0 flex min-w-0 items-center gap-1.5 text-content-muted"
       >
         <Icon name={icon} size="sm" className="shrink-0" />
@@ -121,13 +145,32 @@ export function DocumentTypeControl({
     );
   }
 
-  const registryRevision = tree.data?.registryRevision ?? document.registryRevision;
-  const choices = tree.data ? typeChoices(catalogue.data, tree.data) : { suggested: [], other: [] };
+  const activeTree = taskScope !== undefined ? taskTree : specTree;
+  const registryRevision =
+    (taskScope !== undefined ? taskTree.data?.registryRevision : specTree.data?.registryRevision) ??
+    document.registryRevision;
+
+  const choices: TypeChoices =
+    taskScope !== undefined
+      ? {
+          suggested: [],
+          other: (catalogue.data?.documentTypes ?? [])
+            .filter((entry) => entry.id !== overviewTypeId && entry.id !== 'task')
+            .map((type) => ({ type })),
+        }
+      : specTree.data
+        ? typeChoices(catalogue.data, specTree.data)
+        : { suggested: [], other: [] };
+
   const isKnownInCatalogue =
     catalogue.data?.documentTypes.some((entry) => entry.id === document.type) ?? true;
-  const currentRequirement = tree.data?.completeness.requirements.find(
-    (req) => req.documentType === document.type && req.minCount > 0 && req.count <= req.minCount,
-  );
+  const currentRequirement =
+    taskScope === undefined
+      ? specTree.data?.completeness.requirements.find(
+          (req) =>
+            req.documentType === document.type && req.minCount > 0 && req.count <= req.minCount,
+        )
+      : undefined;
   const owned = operation.documentId === document.id;
   const error = owned && !operation.request ? operation.error : undefined;
   const reason = action?.reason
@@ -141,7 +184,7 @@ export function DocumentTypeControl({
     !operation.locked;
 
   return (
-    <div className="min-w-0" aria-live="polite">
+    <div className="min-w-0" data-document-type="" aria-live="polite">
       <Menu>
         <MenuTrigger asChild>
           <Button
@@ -179,6 +222,7 @@ export function DocumentTypeControl({
                 <span>
                   {t('documents.retype.requirementWarning', {
                     type: typeTitle(catalogue.data, currentRequirement.documentType),
+                    count: Math.max(0, currentRequirement.count - 1),
                     min: currentRequirement.minCount,
                   })}
                 </span>
@@ -204,14 +248,14 @@ export function DocumentTypeControl({
               });
             }}
           >
-            {choices.suggested.length > 0 && tree.data && (
+            {choices.suggested.length > 0 && specTree.data && (
               <Typography
                 as="p"
                 variant="label-sm"
                 className="m-0 px-2 py-1 whitespace-normal text-content-muted"
               >
                 {t('documents.newDocument.suggestedBy', {
-                  archetype: archetypeTitle(tree.data, catalogue.data),
+                  archetype: archetypeTitle(specTree.data, catalogue.data),
                 })}
               </Typography>
             )}
@@ -220,7 +264,7 @@ export function DocumentTypeControl({
             ))}
 
             {choices.suggested.length > 0 && choices.other.length > 0 && <MenuSeparator />}
-            {choices.other.length > 0 && (
+            {choices.other.length > 0 && choices.suggested.length > 0 && (
               <Typography
                 as="p"
                 variant="label-sm"
@@ -247,10 +291,10 @@ export function DocumentTypeControl({
         </div>
       )}
       {action?.available === false && <InlineNote>{reason}</InlineNote>}
-      {tree.isError && (
+      {activeTree.isError && (
         <InlineNote>
           {t('documents.retype.unavailable')}{' '}
-          <Button size="sm" variant="ghost" onClick={() => void tree.refetch()}>
+          <Button size="sm" variant="ghost" onClick={() => void activeTree.refetch()}>
             {t('common.retry')}
           </Button>
         </InlineNote>

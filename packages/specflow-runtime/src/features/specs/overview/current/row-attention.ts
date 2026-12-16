@@ -10,6 +10,7 @@ import { sessionScope, type SessionScopeIdentity } from '../../../sessions';
 import { workflowAttentionSignal } from '../repository/engine-repository';
 import type { CurrentSpecRecord } from '../repository/model';
 import {
+  ownerWorkingCount,
   runningWorkCount,
   waitingSessionIdsOf,
   withSessionInput,
@@ -142,9 +143,21 @@ export function withRunningTasks(
     return spec;
   }
 
-  const running = runningWorkCount(withSessionInput(works, waitingSessionIdsOf(sessions)));
+  const adjusted = withSessionInput(works, waitingSessionIdsOf(sessions));
+  const running = runningWorkCount(adjusted);
+  const ownerWorking = ownerWorkingCount(adjusted);
 
-  return { ...spec, workflow: { ...workflow, tasks: { ...workflow.tasks, running } } };
+  return {
+    ...spec,
+    workflow: {
+      ...workflow,
+      tasks: {
+        ...workflow.tasks,
+        running,
+        ...(ownerWorking > 0 ? { ownerWorking } : {}),
+      },
+    },
+  };
 }
 
 /** Whether a row can have attention beyond its workflow's: its workflow is read and not ended. */

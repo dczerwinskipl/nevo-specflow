@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, InlineNote, Link, Typography } from '@nevo/ui';
+import { Alert, Button, InlineNote, Link, Skeleton, Typography } from '@nevo/ui';
+import { WorkspaceSection } from '../../../../shared/workspace-section';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type {
   ActiveWork,
@@ -114,8 +115,9 @@ export function SpecificationNow(props: SpecificationNowProps) {
       ) : null
     ) : null;
   if (!projection) {
-    // Loading: the block appears once the projection is read. A failed read says so, with Retry.
-    return readFailure;
+    // Loading: reserve NOW's footprint with a skeleton so it does not pop in; a failed read says
+    // so, with Retry.
+    return readFailure ?? <NowSkeleton label={t('workflowExecution.now.loading')} />;
   }
 
   const block = (
@@ -173,8 +175,8 @@ function SpecificationNowBlock({
       : list.isError
         ? ('failed' as const)
         : undefined;
-  // Work that runs now (an agent's Turn, a person's attempt) versus Tasks started and idle.
-  const { running, started } = taskWorkStatesOf(activeWorks, inProgress);
+  // Agent work that runs now versus owner work and Tasks started and idle.
+  const { running, ownerWorking, started } = taskWorkStatesOf(activeWorks, inProgress);
   const readyCount = next !== undefined && next !== 'failed' ? next.count : (ready ?? 0);
   // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
   // command refuses every agent start (`checkout-busy`) until it is settled.
@@ -212,6 +214,7 @@ function SpecificationNowBlock({
           <NowTaskProgress
             progress={progress}
             running={running}
+            ownerWorking={ownerWorking}
             started={started}
             ready={readyCount}
           />
@@ -393,5 +396,29 @@ function SpecificationNowBlock({
           : {}),
       }}
     />
+  );
+}
+
+function NowSkeleton({ label }: { readonly label: string }) {
+  return (
+    <WorkspaceSection aria-label={label}>
+      <div
+        role="status"
+        aria-label={label}
+        aria-busy="true"
+        data-now-loading=""
+        className="grid gap-4"
+      >
+        <div className="flex items-center justify-between gap-3" aria-hidden="true">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-4 w-24" />
+        </div>
+        <Skeleton className="h-2 w-full rounded-full" aria-hidden="true" />
+        <div className="grid gap-3 border-t border-divider pt-3" aria-hidden="true">
+          <Skeleton className="h-4 w-48" />
+          <Skeleton className="h-4 w-3/4" />
+        </div>
+      </div>
+    </WorkspaceSection>
   );
 }

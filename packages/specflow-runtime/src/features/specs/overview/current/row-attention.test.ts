@@ -130,7 +130,7 @@ describe('withRunningTasks: the running Tasks of a wait step, as the Overview co
     },
   };
 
-  it('counts working, stopping and owner-working attempts, not interrupted or waiting ones', () => {
+  it('counts working and stopping agent attempts apart from owner-working, not interrupted or waiting ones', () => {
     const counted = withRunningTasks(
       waiting,
       [
@@ -144,7 +144,9 @@ describe('withRunningTasks: the running Tasks of a wait step, as the Overview co
       [item('session-input', { kind: 'session', targetId: 'S-5' })],
     );
 
-    expect(counted.workflow).toMatchObject({ tasks: { inProgress: 5, running: 2 } });
+    expect(counted.workflow).toMatchObject({
+      tasks: { inProgress: 5, running: 1, ownerWorking: 1 },
+    });
   });
 
   it('leaves a row that is not at a wait step as it is', () => {

@@ -426,3 +426,27 @@ export const WorkflowInspector: Story = {
     await expect(canvas.getByRole('button', { name: 'Execution history' })).toBeVisible();
   },
 };
+
+/**
+ * Reported dogfood case (#286): 0/12 done, two Tasks waiting for Start and two waiting for
+ * owner review; zero agents running and no animated spinners.
+ */
+export const ReportedZeroDone: Story = {
+  tags: ['capture', 'contract'],
+  args: { scenario: 'reportedZeroDone' },
+  beforeEach: pinStoryClock,
+  play: async ({ canvasElement }) => {
+    const progress = await within(canvasElement).findByText('0 of 12 tasks done', undefined, wait);
+    await expect(progress).toBeVisible();
+    await expect(within(canvasElement).getByText('2 ready')).toBeVisible();
+    await expect(within(canvasElement).queryByText(/running/)).toBeNull();
+    const needsYou = await findGroup(canvasElement, 'Needs you');
+    await expect(rowsOf(needsYou).map((row) => row.dataset.nowRow)).toEqual([
+      'awaiting-confirmation',
+      'awaiting-confirmation',
+    ]);
+    const next = await findGroup(canvasElement, 'Next');
+    await expect(rowsOf(next)).toHaveLength(2);
+    await expect(canvasElement.querySelectorAll('.animate-spin')).toHaveLength(0);
+  },
+};

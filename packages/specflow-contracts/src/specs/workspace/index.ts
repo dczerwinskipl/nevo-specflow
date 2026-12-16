@@ -244,16 +244,12 @@ export const ACTIVE_WORK_STATES = [
 ] as const;
 export type ActiveWorkState = (typeof ACTIVE_WORK_STATES)[number];
 /**
- * The states of open attempts whose work runs now: an agent's Turn (`working`, or `stopping` until
- * its process ends) and a person's own attempt. The Specification's Now and its Specifications list
- * row count these as "running"; the other states are started work that waits (for the owner, a
- * decision or a continuation).
+ * The states of open attempts whose agent work runs now: an agent's Turn (`working`, or `stopping`
+ * until its process ends). A person's own attempt (`owner-working`) is counted and shown apart from
+ * agent execution; the other states are started work that waits (for the owner, a decision or a
+ * continuation).
  */
-export const RUNNING_WORK_STATES: ReadonlySet<ActiveWorkState> = new Set([
-  'working',
-  'stopping',
-  'owner-working',
-]);
+export const RUNNING_WORK_STATES: ReadonlySet<ActiveWorkState> = new Set(['working', 'stopping']);
 /** The agent working on an open attempt, as the attempt recorded it. */
 export const ActiveWorkAgentSchema = Type.Object(
   {

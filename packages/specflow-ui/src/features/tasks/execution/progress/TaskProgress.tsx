@@ -49,30 +49,36 @@ function taskProgressSummary(
 }
 
 /**
- * The Tasks' work by state, as NOW's Task bar counts it: work that runs now (an agent's Turn, a
- * person's attempt) and Tasks started but idle (the rest of the Runtime's "In progress" group).
+ * The Tasks' work by state, as NOW's Task bar counts it: agent work that runs now (`working`,
+ * `stopping`), work the owner is doing themself (`owner-working`), and Tasks started but idle
+ * (the rest of the Runtime's "In progress" group).
  */
 export function taskWorkStatesOf(
   activeWorks: readonly ActiveWork[],
   inProgress: number | undefined,
-): { readonly running: number; readonly started: number } {
+): { readonly running: number; readonly ownerWorking: number; readonly started: number } {
   const running = activeWorks.filter((work) => RUNNING_WORK_STATES.has(work.state)).length;
+  const ownerWorking = activeWorks.filter((work) => work.state === 'owner-working').length;
 
-  return { running, started: Math.max(0, (inProgress ?? 0) - running) };
+  return {
+    running,
+    ownerWorking,
+    started: Math.max(0, (inProgress ?? 0) - running - ownerWorking),
+  };
 }
 
 /**
- * The Task bar of NOW at the wait step: done (success), work running now (info: an agent's or a
- * person's open attempt that runs), started but not running (the lighter blue: waiting for the
- * owner, ready to continue), the rest one track, then cancelled and ended (muted).
+ * The Task bar of NOW at the wait step: done (success), agent work running now (info), owner work
+ * and started but not running (the lighter blue: owner-working, waiting for the owner, ready to
+ * continue), the rest one track, then cancelled and ended (muted).
  */
 export function taskWorkParts(
   progress: TaskProgressData,
-  states: { readonly running: number; readonly started: number },
+  states: { readonly running: number; readonly ownerWorking?: number; readonly started: number },
 ): readonly ProgressDistributionPart[] {
   const open = Math.max(0, progress.total - progress.completed);
   const running = Math.min(states.running, open);
-  const started = Math.min(states.started, open - running);
+  const started = Math.min(states.started + (states.ownerWorking ?? 0), open - running);
 
   return [
     { tone: 'success', count: progress.completed },
@@ -95,6 +101,7 @@ export function taskWorkParts(
 export function NowTaskProgress({
   progress,
   running,
+  ownerWorking = 0,
   started,
   ready,
   variant = 'block',
@@ -102,6 +109,7 @@ export function NowTaskProgress({
 }: {
   readonly progress: TaskProgressData;
   readonly running: number;
+  readonly ownerWorking?: number;
   readonly started: number;
   readonly ready: number;
   readonly variant?: 'block' | 'compact';
@@ -115,9 +123,10 @@ export function NowTaskProgress({
   });
   const side = [
     ...(running ? [t('taskOverview.progress.running', { count: running })] : []),
+    ...(ownerWorking ? [t('taskOverview.progress.ownerWorking', { count: ownerWorking })] : []),
     ...(ready ? [t('taskOverview.progress.ready', { count: ready })] : []),
   ].join(' · ');
-  const parts = taskWorkParts(progress, { running, started });
+  const parts = taskWorkParts(progress, { running, ownerWorking, started });
   const summary = [
     count,
     ...(started ? [t('taskOverview.progress.started', { count: started })] : []),

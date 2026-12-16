@@ -7,7 +7,9 @@
 import { randomUUID } from 'node:crypto';
 
 import type { SpecFlowEngine } from '../../application';
-import { canonicalJson } from '@nevo/workflow';
+import { canonicalJson, type WorkflowRun } from '@nevo/workflow';
+import { engineExecutionStore } from '../../workflow/composition';
+import { discoverSpecifications } from '../discovery';
 import { engineCommitRefusal } from '../../version-control/commits/branch-patterns';
 import { filesystemAgentAttemptJournal } from '../../workflow/agent/journal/store';
 import { listLocated } from '../../workflow/agent/work-snapshot/located';
@@ -110,7 +112,23 @@ export type BranchUpdateConsequence =
       readonly paths: readonly string[];
       readonly count: number;
       readonly definitionsChanged: boolean;
+      /**
+       * The open workflow runs pinned to a workflow whose definition the update changes
+       * (`.nevo/definitions/workflow/<id>.yaml`): each stops with `definition-changed` until the
+       * owner decides. Absent when no workflow definition changes.
+       */
+      readonly pinnedRuns?: readonly PinnedRun[];
     };
+
+/** An open workflow run of a Specification or a Task, pinned to a workflow the update changes. */
+export interface PinnedRun {
+  readonly specId: string;
+  readonly taskId?: string;
+  readonly workflowId: string;
+  /** Where the run is: `not-started`, `active`, `ready`, `awaiting-confirmation`. */
+  readonly state: string;
+  readonly step?: string;
+}
 
 /** Paths changed on both sides since a base. */
 export interface BothSides {
@@ -393,6 +411,7 @@ async function consequencesOf(
     const home = incoming.filter((path) => path.startsWith('.nevo/')).sort();
     if (home.length > 0) {
       const definitionsChanged = home.some((path) => path.startsWith('.nevo/definitions/'));
+      const pinnedRuns = await pinnedRunsOf(engine, changedWorkflows(home));
       consequences.push({
         kind: 'project-home',
         requiresConfirmation: true,
@@ -404,11 +423,71 @@ async function consequencesOf(
         paths: named(home),
         count: home.length,
         definitionsChanged,
+        ...(pinnedRuns !== undefined ? { pinnedRuns } : {}),
       });
     }
   }
 
   return consequences;
+}
+
+const WORKFLOW_DEFINITION = /^\.nevo\/definitions\/workflow\/([^/]+)\.ya?ml$/u;
+
+/** The workflow ids whose definition file the update changes (the file is named by its id). */
+function changedWorkflows(paths: readonly string[]): ReadonlySet<string> {
+  return new Set(paths.flatMap((path) => WORKFLOW_DEFINITION.exec(path)?.[1] ?? []));
+}
+
+/**
+ * The open runs of every active Specification of the project pinned to one of `workflows`: Project
+ * Home's definitions serve every checkout, so a run anywhere stops. A Specification whose records
+ * cannot be read is left out (its own reads report it). `undefined` when no workflow changes.
+ */
+async function pinnedRunsOf(
+  engine: SpecFlowEngine,
+  workflows: ReadonlySet<string>,
+): Promise<readonly PinnedRun[] | undefined> {
+  if (workflows.size === 0) {
+    return undefined;
+  }
+
+  const store = engineExecutionStore(engine, undefined);
+  const runs: PinnedRun[] = [];
+  const open = (specId: string, run: WorkflowRun, taskId?: string): PinnedRun | undefined => {
+    const { position } = run;
+    if (!workflows.has(run.workflow.id) || position.state === 'terminal') {
+      return undefined;
+    }
+
+    return {
+      specId,
+      ...(taskId !== undefined ? { taskId } : {}),
+      workflowId: run.workflow.id,
+      state: position.state,
+      ...('step' in position ? { step: position.step } : {}),
+    };
+  };
+
+  for (const found of await discoverSpecifications(engine)) {
+    if (found.status !== 'available' || found.specification.location !== 'active') {
+      continue;
+    }
+
+    const snapshot = await store.read(found.specId).catch(() => undefined);
+    const own = snapshot?.specification && open(found.specId, snapshot.specification.value.run);
+    if (own) {
+      runs.push(own);
+    }
+
+    for (const record of snapshot?.runs ?? []) {
+      const task = open(found.specId, record.value.run, record.value.taskId);
+      if (task) {
+        runs.push(task);
+      }
+    }
+  }
+
+  return runs;
 }
 
 /** The start-point mode (design 1.1), with what it would skip. */

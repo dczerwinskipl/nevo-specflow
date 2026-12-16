@@ -31,11 +31,15 @@ export function CancelKeepsSetAside({
 }) {
   const { t } = useTranslation();
   const { list, drop } = useSecuredWork({ specId, taskId });
-  const [confirming, setConfirming] = useState(false);
+  // The items the open confirmation names, captured when it opens: a refresh of the list while
+  // the dialog is open must not change what the owner confirmed to drop.
+  const [confirmed, setConfirmed] = useState<readonly SecuredWork[]>();
   const [dropFailed, setDropFailed] = useState<unknown>();
   const [dropping, setDropping] = useState(false);
   const items = (list.data?.items ?? []).filter((item) => item.disposition === 'set-aside');
-  if (items.length === 0) {
+  // While the confirmation is open, the note names the same captured items as the dialog.
+  const shown = confirmed ?? items;
+  if (shown.length === 0) {
     return null;
   }
 
@@ -49,12 +53,12 @@ export function CancelKeepsSetAside({
     setDropping(true);
     setDropFailed(undefined);
     try {
-      // One Drop per attempt, as the list offers it; the first refusal stops and is shown.
-      for (const item of items) {
+      // One Drop per confirmed attempt, as the list offers it; the first refusal stops and is shown.
+      for (const item of confirmed ?? []) {
         await drop.mutateAsync(item.attemptId);
       }
 
-      setConfirming(false);
+      setConfirmed(undefined);
     } catch (error) {
       setDropFailed(error);
     } finally {
@@ -63,37 +67,42 @@ export function CancelKeepsSetAside({
   };
 
   return (
-    <InlineNote tone="attention" icon="archive" data-cancel-keeps-set-aside={items.length}>
+    <InlineNote tone="attention" icon="archive" data-cancel-keeps-set-aside={shown.length}>
       <span className="grid gap-1">
         <span>
           {t('workflowExecution.work.cancelKeeps', {
-            count: items.length,
-            list: items.map(label).join(', '),
+            count: shown.length,
+            list: shown.map(label).join(', '),
           })}
         </span>
         <span>
           <TextAction
             onClick={() => {
               setDropFailed(undefined);
-              setConfirming(true);
+              setConfirmed(items);
             }}
           >
             {t('workflowExecution.work.dropSetAsideAction')}
           </TextAction>
         </span>
       </span>
-      <AlertDialog open={confirming} onOpenChange={(open) => !dropping && setConfirming(open)}>
+      <AlertDialog
+        open={confirmed !== undefined}
+        onOpenChange={(open) => !dropping && !open && setConfirmed(undefined)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t('workflowExecution.work.dropSetAsideDialog.title', { id: taskId })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t('workflowExecution.work.dropSetAsideDialog.body', { count: items.length })}
+              {t('workflowExecution.work.dropSetAsideDialog.body', {
+                count: confirmed?.length ?? 0,
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ul className="grid list-disc gap-0.5 pl-5 text-body-sm text-content-secondary">
-            {items.map((item) => (
+            {(confirmed ?? []).map((item) => (
               <li key={item.attemptId}>{label(item)}</li>
             ))}
           </ul>

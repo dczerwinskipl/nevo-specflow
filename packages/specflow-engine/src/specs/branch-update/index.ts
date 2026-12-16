@@ -35,30 +35,29 @@ export {
   type ResolverRecord,
 } from './model';
 export { readBranchUpdateOccupants, type BranchUpdateOccupant } from './target';
+export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
+export { continueBranchUpdate, type ContinueRequest } from './continue';
+export { type BranchUpdateOperationView } from './operation-view';
 export {
-  abortBranchUpdate,
-  checkBranchUpdateResolver,
-  continueBranchUpdate,
-  readBranchUpdateStatus,
   readContinueReadiness,
-  recordBranchUpdateResolver,
-  readBranchUpdateTurn,
-  recordBranchUpdateResolverAgentInLock,
-  recoverBranchUpdate,
-  resumeBranchUpdates,
-  updateBranch,
-  type BranchUpdateAbortReport,
-  type BranchUpdateOperationView,
-  type BranchUpdateReadOptions,
-  type BranchUpdateRequest,
-  type BranchUpdateResult,
-  type BranchUpdateStatus,
   type ConflictPathState,
   type ContinueReadiness,
-  type ContinueRequest,
   type OutsideChange,
+} from './readiness';
+export { recoverBranchUpdate, resumeBranchUpdates } from './recover';
+export {
+  checkBranchUpdateResolver,
+  readBranchUpdateTurn,
+  recordBranchUpdateResolver,
+  recordBranchUpdateResolverAgentInLock,
   type ResolverAgentInput,
-} from './operations';
+} from './resolver';
+export {
+  readBranchUpdateStatus,
+  type BranchUpdateReadOptions,
+  type BranchUpdateStatus,
+} from './status';
+export { updateBranch, type BranchUpdateRequest, type BranchUpdateResult } from './update';
 export {
   previewBranchUpdate,
   type BothSides,

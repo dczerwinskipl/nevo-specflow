@@ -1,0 +1,267 @@
+/**
+ * Continue (#264): claims the update, stages exactly what the owner reviewed and concludes the merge.
+ */
+import type { SpecFlowEngine } from '../../application';
+import { ownExecutorIdentity } from '../durable';
+import {
+  gitOperationState,
+  stageExactly,
+  unmergedPaths,
+  worktreeChanges,
+  writeIndexTree,
+  workingFileHash,
+} from './git';
+import {
+  BranchUpdateMovedError,
+  readConflictSet,
+  transitionBranchUpdateJournal,
+} from './journal-store';
+import { BRANCH_UPDATE_MAX_INCLUDED, branchUpdateError } from './model';
+import {
+  assertNoTurn,
+  nowIso,
+  runConcludeStep,
+  settleFromEvidence,
+  type BranchUpdateHooks,
+} from './steps';
+import { type BranchUpdateOperationView, inProcess, openJournal, viewOf } from './operation-view';
+import { assess } from './readiness';
+
+/**
+ * Inside the commit-initiated publication: what is staged is what the owner reviewed. The index
+ * is still the tree written after staging, and every staged path's working file is still the bytes
+ * the review fingerprint covered and equals its staged entry (a resolver Turn admitted, or an
+ * autosave, between the check and the staging would otherwise be committed unreviewed).
+ */
+async function assertStagedAsReviewed(
+  root: string,
+  tree: string,
+  paths: readonly string[],
+  reviewed: ReadonlyMap<string, string | null>,
+): Promise<void> {
+  const worktree = await worktreeChanges(root);
+  const changed = new Set([...worktree.modified, ...worktree.untracked]);
+  for (const path of paths) {
+    if (changed.has(path) || (await workingFileHash(root, path)) !== reviewed.get(path)) {
+      throw blockedContinue(
+        'review-stale',
+        'The files changed while they were staged: review them again.',
+        [path],
+      );
+    }
+  }
+
+  if ((await writeIndexTree(root)) !== tree) {
+    throw blockedContinue(
+      'review-stale',
+      'The index changed while the merge commit was prepared: review it again.',
+    );
+  }
+}
+
+export interface ContinueRequest {
+  readonly specId: string;
+  readonly operationId: string;
+  /** Changed paths outside the conflict set the owner includes in the merge commit (Q2). */
+  readonly include?: readonly string[];
+  /**
+   * Binary, delete/modify or rename conflicts the owner keeps as Git left them in the working tree
+   * (a conflict whose resolution is staged needs none). Recorded in the merge commit.
+   */
+  readonly acceptedAsIs?: readonly string[];
+  /** The owner's confirmation that the resolution is correct: the reviewed state's fingerprint. */
+  readonly reviewFingerprint: string;
+}
+
+/**
+ * Concludes the merge on the owner's Continue (design 2.4): checks the readiness, refuses with a
+ * reason (`turn-running`, `markers-remaining`, `choice-required`, `outside-changes`,
+ * `index-changed`, `unmerged-remaining`, `review-stale`), claims the update exclusively
+ * (`staging`) before it stages anything, stages exactly the pinned conflict set and the included
+ * paths, and commits.
+ */
+export async function continueBranchUpdate(
+  engine: SpecFlowEngine,
+  request: ContinueRequest,
+  hooks: BranchUpdateHooks = {},
+): Promise<BranchUpdateOperationView> {
+  const include = [...new Set(request.include ?? [])];
+  const acceptedAsIs = [...new Set(request.acceptedAsIs ?? [])];
+  if (include.length > BRANCH_UPDATE_MAX_INCLUDED) {
+    throw branchUpdateError('BRANCH_UPDATE_INVALID', 'Too many included paths.');
+  }
+
+  const journal = await openJournal(engine, request.specId, request.operationId);
+  if (journal.stage !== 'conflicts') {
+    throw branchUpdateError(
+      journal.stage === 'recovery-required'
+        ? 'BRANCH_UPDATE_RECOVERY_REQUIRED'
+        : 'BRANCH_UPDATE_STATE_INVALID',
+      `The branch update is ${journal.stage}, not waiting for its conflicts.`,
+      { stage: journal.stage },
+    );
+  }
+
+  return inProcess(journal.operationId, async () => {
+    // Reconcile first: a merge committed or aborted with plain Git is not continued.
+    const reconciled = await settleFromEvidence(engine, journal);
+    if (reconciled.stage !== 'conflicts') {
+      return viewOf(engine, reconciled);
+    }
+
+    await assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED');
+    if ((await gitOperationState(journal.plan.root)).indexLocked) {
+      throw blockedContinue(
+        'index-locked',
+        'Git holds the index lock of this checkout: retry when it is released.',
+      );
+    }
+
+    const { readiness, reviewed, kept } = await assess(engine, journal, { include, acceptedAsIs });
+    if (readiness.invalidInclude.length > 0) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_INVALID',
+        'Only changed paths outside the conflicts can be included.',
+        { paths: readiness.invalidInclude },
+      );
+    }
+
+    if (readiness.invalidAccept.length > 0) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_INVALID',
+        'Only binary, delete/modify or rename conflicts Git left unresolved can be kept as they are.',
+        { paths: readiness.invalidAccept },
+      );
+    }
+
+    if (readiness.markersRemaining.length > 0) {
+      throw blockedContinue(
+        'markers-remaining',
+        `${String(readiness.markersRemaining.length)} files still contain conflict markers.`,
+        readiness.markersRemaining,
+      );
+    }
+
+    if (readiness.choiceRequired.length > 0) {
+      throw blockedContinue(
+        'choice-required',
+        `${String(readiness.choiceRequired.length)} conflicts have no markers to show them resolved: ` +
+          'stage the version to keep, or keep the one Git left.',
+        readiness.choiceRequired,
+      );
+    }
+
+    const staged = readiness.outsideChanges.filter((entry) => entry.change === 'staged');
+    const changed = readiness.outsideChanges.filter((entry) => entry.change !== 'staged');
+    if (changed.length > 0) {
+      throw blockedContinue(
+        'outside-changes',
+        `${String(changed.length)} files changed outside the conflicts: include them in the merge commit, or undo them.`,
+        changed.map((entry) => entry.path),
+      );
+    }
+
+    if (staged.length > 0) {
+      throw blockedContinue(
+        'index-changed',
+        `${String(staged.length)} files outside the conflicts were staged since the merge: include them, or unstage them.`,
+        staged.map((entry) => entry.path),
+      );
+    }
+
+    if (readiness.reviewFingerprint !== request.reviewFingerprint) {
+      throw blockedContinue(
+        'review-stale',
+        'The files or the included paths changed since you reviewed them: review them again.',
+      );
+    }
+
+    const conflicts = await readConflictSet(engine.context, journal);
+    // The exclusive claim first, under the lock that admits a Turn: from here no resolver Turn is
+    // admitted and another process sees the update busy. Only then is anything staged.
+    const claimed = await transitionBranchUpdateJournal(
+      engine.context,
+      journal.operationId,
+      ['conflicts'],
+      'staging',
+      { executor: await ownExecutorIdentity() },
+      nowIso(),
+      {
+        guard: (current) => current.updatedAt === journal.updatedAt,
+        // Recorded before anything is staged: a staged acceptance no longer looks like one.
+        payload: { conflicts, kept },
+        beforePublish: () =>
+          assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED'),
+      },
+    ).catch((error: unknown) => {
+      if (error instanceof BranchUpdateMovedError) {
+        throw blockedContinue(
+          'review-stale',
+          'The branch update changed meanwhile: review it again.',
+        );
+      }
+
+      throw error;
+    });
+
+    // A refusal while staging hands the update back to the owner, who reviews it again.
+    const refuse = async (error: unknown): Promise<never> => {
+      await transitionBranchUpdateJournal(
+        engine.context,
+        journal.operationId,
+        ['staging'],
+        'conflicts',
+        { reason: 'staging-refused' },
+        nowIso(),
+      );
+
+      throw error;
+    };
+
+    const staging = [
+      ...conflicts.map((entry) => entry.path),
+      ...readiness.included.map((entry) => entry.path),
+    ];
+    await stageExactly(journal.plan.root, staging).catch(refuse);
+    await hooks.afterStaged?.();
+    const unmerged = await unmergedPaths(journal.plan.root);
+    if (unmerged.length > 0) {
+      await refuse(
+        blockedContinue(
+          'unmerged-remaining',
+          `${String(unmerged.length)} paths still have unmerged index entries.`,
+          unmerged,
+        ),
+      );
+    }
+
+    const tree = await writeIndexTree(journal.plan.root);
+    const committing = await transitionBranchUpdateJournal(
+      engine.context,
+      journal.operationId,
+      ['staging'],
+      'commit-initiated',
+      { commit: { tree } },
+      nowIso(),
+      {
+        guard: (current) => current.updatedAt === claimed.updatedAt,
+        payload: {
+          conflicts,
+          included: readiness.included.map((entry) => entry.path),
+          accepted: readiness.acceptedAsIs,
+          kept,
+        },
+        beforePublish: () => assertStagedAsReviewed(journal.plan.root, tree, staging, reviewed),
+      },
+    ).catch(refuse);
+
+    return viewOf(engine, await runConcludeStep(engine, committing, hooks));
+  });
+}
+
+function blockedContinue(reason: string, message: string, paths?: readonly string[]) {
+  return branchUpdateError('BRANCH_UPDATE_CONTINUE_BLOCKED', message, {
+    reason,
+    ...(paths !== undefined ? { paths } : {}),
+  });
+}

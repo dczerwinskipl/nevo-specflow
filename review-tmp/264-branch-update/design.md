@@ -341,3 +341,24 @@ The answers to Q0–Q6 are: Q0 A with a correction, Q1 A with conditions, and Q2
    - Attribution lists every resolver Session when there were several, not just the last one.
    - The update appears through the existing activity/history mechanism; there is no separate history on the card.
    - Interaction tests cover state transitions, confirmations and blocking, not just visibility.
+
+### 8.2 Owner decisions, round 3 (2026-12-16, mocks accepted)
+
+The mock states are accepted (layout and concepts). The remaining corrections go into the implementation, with no new mock round:
+
+1. **Recovery:** Abort is enabled only after Check again has confirmed a safe repository state. Until then it is disabled with its reason.
+2. **Long dialogs on mobile** (start point, partial squash): the body scrolls and the actions stay visible.
+3. **Safety copy reflects what the Engine verified.** There is no unconditional "Nothing is lost" or "every resolution is discarded". The copy covers untracked files left behind.
+4. **Resolve with agent:** reuse the existing agent configuration (provider, model, effort via `AgentConfiguration`) and the existing Session choice (a new Session, or an existing Session of this Specification). No simplified picker.
+5. **Full file path on touch devices:** not only in a tooltip.
+
+**Branch commit history (accepted):**
+
+- A right-hand column, "Commits on this branch (N)", for `integration..HEAD`. It is read-only and shows 50 entries, then Show more.
+- It reuses the `Timeline` from `@nevo/ui`, grouped by day like Activity history.
+- Each entry shows the Git author separately from the agent/model and Task recorded for it; the two are never merged.
+- Merge commits are visible; an update merge is titled "Update from main".
+- The copy states Git facts only ("Not in main's history"). It never suggests the work still waits for integration, because after an upstream squash, earlier commits may already be in main by content.
+- There are no cards and no separate operation history. Completed no longer has an "In history" block.
+- Layout: two columns from 928 px of content width (sections panel 560–760 px, gap 48 px, history 320 px), via an optional `minWidth` on `useMainSecondaryLayout`. Below that, the history is a collapsed section after Pull requests.
+- New read model: a bounded commit list for a range, shared with "View incoming commits".

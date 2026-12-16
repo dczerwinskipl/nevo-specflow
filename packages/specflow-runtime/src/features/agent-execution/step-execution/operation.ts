@@ -2043,7 +2043,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     // The agent's secured work (ADR 0037): Engine operations, passed through.
     secureCheck: (input: Parameters<AgentStepEngine['secureCheck']>[0]) =>
       engine.secureCheck(input),
-    securedWork: (subject: WorkflowSubject) => engine.securedWork(subject),
+    securedWork: (subject: WorkflowSubject, options?: { readonly all?: boolean }) =>
+      engine.securedWork(subject, options),
     restoreSecuredWork: (input: Parameters<AgentStepEngine['restoreSecuredWork']>[0]) =>
       engine.restoreSecuredWork(input),
     dropSecuredWork: (input: Parameters<AgentStepEngine['dropSecuredWork']>[0]) =>

@@ -236,6 +236,21 @@ export async function commitInstalledDefinitions(
 }
 
 /**
+ * Run a project-level write inside the Project Home control lock, admitting only when no active
+ * execution claim holds the checkout.
+ */
+export async function admitProjectWrite<T>(
+  engine: SpecFlowEngine,
+  operation: () => Promise<T> | T,
+): Promise<T> {
+  return withProjectControlLock(engine.context, async () => {
+    await executionClaimAdmission(engine, undefined).admitWrite();
+
+    return operation();
+  });
+}
+
+/**
  * Plan, check that the files may be committed, write them and commit them. See the module comment.
  */
 export async function installProjectDefinitions(
@@ -253,11 +268,7 @@ export async function installProjectDefinitions(
   await assertDefinitionsCommittable(engine, paths);
   // The definitions are project files like any other: no install while an agent Turn holds the
   // project (F05). The commit runs after the lock section, as every Engine commit does.
-  const written = await withProjectControlLock(engine.context, async () => {
-    await executionClaimAdmission(engine, undefined).admitWrite();
-
-    return applyInstall(input, outcome.plan);
-  });
+  const written = await admitProjectWrite(engine, () => applyInstall(input, outcome.plan));
   const commit = await commitInstalledDefinitions(engine, paths);
 
   return { outcome, written, ...(commit ? { commit } : {}) };

@@ -113,6 +113,7 @@ export function createAntigravityProtocol(
   emit: EmitFact,
   conversationId: string,
   freshContext = false,
+  ignoredUnknownFrames?: ReadonlySet<string>,
 ) {
   identifier(conversationId);
   const steps = new Map<
@@ -126,6 +127,7 @@ export function createAntigravityProtocol(
     }
   >();
   const reasoning = new Set<number>();
+  const ignoredEvents = new Set<string>();
   let terminal = false;
   let busy = false;
   let pending: { index: number; value: string } | undefined;
@@ -134,6 +136,7 @@ export function createAntigravityProtocol(
     key: string,
     channel: Extract<DriverFact, { kind: 'text' }>['channel'],
     value: string,
+    notice?: Extract<DriverFact, { kind: 'text' }>['notice'],
   ) {
     const bytes = Buffer.from(value);
     for (let offset = 0; offset < bytes.length;) {
@@ -147,6 +150,7 @@ export function createAntigravityProtocol(
         key,
         channel,
         text: bytes.subarray(offset, end).toString('utf8'),
+        ...(notice ? { notice } : {}),
       });
       offset = end;
     }
@@ -276,6 +280,24 @@ export function createAntigravityProtocol(
       }
 
       if (value.event !== 'step_update') {
+        if (
+          typeof value.event === 'string' &&
+          isPassiveAntigravityEvent(value.event, value) &&
+          ignoredUnknownFrames?.has(value.event)
+        ) {
+          if (!ignoredEvents.has(value.event)) {
+            ignoredEvents.add(value.event);
+            await content(
+              `ignored-frame:${value.event}`,
+              'commentary',
+              `Antigravity sent event SpecFlow does not know (${value.event}). Ignored by local compatibility override.`,
+              'warning',
+            );
+          }
+
+          return;
+        }
+
         throw new AntigravityProtocolError();
       }
 
@@ -444,4 +466,18 @@ export function createAntigravityProtocol(
       return terminal;
     },
   };
+}
+
+function isPassiveAntigravityEvent(event: string, payload: Record<string, unknown>): boolean {
+  if (/error|tool|approval|permission|request|result|step/iu.test(event)) {
+    return false;
+  }
+
+  return (
+    payload.error === undefined &&
+    payload.tool_call === undefined &&
+    payload.step_update === undefined &&
+    payload.status !== 'ERROR' &&
+    payload.status !== 'FAILED'
+  );
 }

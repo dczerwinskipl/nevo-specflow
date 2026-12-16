@@ -913,6 +913,8 @@ export interface HeldSuspensionView {
   readonly paths: readonly string[];
   readonly count: number;
   readonly confirmsDigest: string;
+  /** What the agent proposed for its work; the owner's Confirm starts from it. */
+  readonly proposedWork?: 'commit' | 'set-aside' | 'discard';
 }
 
 /** Most paths a {@link HeldSuspensionView} names (`count` is their total); the same as the contract's. */
@@ -1007,6 +1009,9 @@ export function withHeldSuspensions<P extends ActionProjection>(
             paths: own.paths.slice(0, HELD_SUSPENSION_PATHS_MAX),
             count: own.paths.length,
             confirmsDigest: own.wait.suspension.digest,
+            ...(own.wait.suspension.work !== undefined
+              ? { proposedWork: own.wait.suspension.work }
+              : {}),
           },
         }
       : {}),

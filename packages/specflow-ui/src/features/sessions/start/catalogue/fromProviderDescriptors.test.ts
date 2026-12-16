@@ -41,7 +41,6 @@ describe('startCatalogueFromProviders', () => {
     ['PROBE_FAILED', 'checkFailed'],
     ['PROCESS_SETTLEMENT_UNVERIFIED', 'checkUnfinished'],
     ['SPECIFICATION_WORKTREE_UNSUPPORTED', 'worktree'],
-    ['NOT_ALLOWED_BY_PROJECT', 'turnedOff'],
     ['NOT_ENABLED_ON_WORKSTATION', 'turnedOff'],
   ] as const)('gives %s the short status %s', (reasonCode, status) => {
     expect(
@@ -63,7 +62,6 @@ describe('startCatalogueFromProviders', () => {
 
   it('fixes a configuration policy only with a restart, naming the setting and its file', () => {
     for (const [reasonCode, found, fix] of [
-      ['NOT_ALLOWED_BY_PROJECT', 'notAllowed', 'notAllowedFix'],
       ['NOT_ENABLED_ON_WORKSTATION', 'notEnabled', 'notEnabledFix'],
     ] as const) {
       const provider = only(
@@ -452,6 +450,27 @@ describe('startCatalogueFromProviders', () => {
   it('keeps the mock provider caveat as the note of an available provider', () => {
     expect(only(providerDescriptor({ providerId: 'mock' })).reason).toEqual({
       key: 'managedSession.mockNote',
+    });
+  });
+
+  it('surfaces active local compatibility overrides on an available provider', () => {
+    expect(
+      only(
+        providerDescriptor({
+          providerId: 'claude',
+          compatibility: {
+            classification: 'provisional',
+            protocolProfile: 'claude-stream-json-v1',
+            overrides: {
+              additionalBuiltinPlugins: ['cc-plugin-future'],
+              ignoreUnknownFrames: ['system/new_notice'],
+            },
+          },
+        }),
+      ).reason,
+    ).toEqual({
+      key: 'managedSession.compatibilityOverridesNote',
+      values: { items: 'cc-plugin-future, system/new_notice' },
     });
   });
 });

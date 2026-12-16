@@ -331,9 +331,10 @@ export const ReadyWithSecuredWork: Story = {
 };
 
 /**
- * Set-aside work blocks the Close (ADR 0037): a Close never deletes it. Each item leads to its Task,
- * where it is restored or dropped; a set-aside ref no attempt record names is shown by its ref with
- * the manual remedy. Close is not offered; discarded work is not named in a deletion line.
+ * Stashed (set-aside) changes block the Close (ADR 0037): a Close never deletes them. Each item leads
+ * to its Task, where it is restored or dropped; a stash no attempt record names keeps its manual
+ * remedy behind How to remove it. Close is not offered; discarded work is not named in a deletion
+ * line.
  */
 export const BlockedBySetAsideWork: Story = {
   args: {
@@ -353,9 +354,13 @@ export const BlockedBySetAsideWork: Story = {
   },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(await dialog.findByText('Set-aside work blocks the Close')).toBeVisible();
+    await expect(await dialog.findByText('2 attempts have stashed changes')).toBeVisible();
+    await expect(
+      dialog.getByText('Close never deletes stashed changes. Restore or drop them first.'),
+    ).toBeVisible();
     await expect(dialog.getByText(/t-04: Implementation attempt 2 \(3 files\)/)).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Open task' })).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'How to remove it' }));
     await expect(dialog.getByText(/git update-ref -d refs\/nevo\/set-aside\//)).toBeVisible();
     await expect(dialog.queryByRole('button', { name: 'Close and archive' })).toBeNull();
     await expect(dialog.queryByText(/Close deletes the discarded work/)).toBeNull();
@@ -382,7 +387,7 @@ export const BlockedBySetAsideWorkPolish: Story = {
       await canvas.findByRole('button', { name: 'Zamknij specyfikację' }, { timeout: 10000 }),
     );
     const dialog = within(await within(document.body).findByRole('dialog'));
-    await expect(await dialog.findByText('Odłożona praca blokuje zamknięcie')).toBeVisible();
+    await expect(await dialog.findByText('1 próba ma zmiany w stashu')).toBeVisible();
   },
 };
 
@@ -521,5 +526,53 @@ export const Closing: Story = {
       'true',
     );
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  },
+};
+
+const keptWork = [
+  { ...securedWork('t-04', 2, 3, { kind: 'available', tier: 'A' }), disposition: 'set-aside' },
+  securedWork('t-02', 1, 1, { kind: 'available', tier: 'A' }),
+] as const satisfies readonly SecuredWork[];
+
+/** Opens Abandon from the blocked Close (Abandon instead) and returns its dialog. */
+async function openAbandon(canvasElement: HTMLElement, name: string, abandonLabel: string) {
+  const canvas = within(canvasElement);
+  await canvas.findByRole('region', { name }, { timeout: 10000 });
+  const [more] = canvas.getAllByRole('button', { name: /More actions|Więcej akcji/ });
+  await userEvent.click(more!);
+  await userEvent.click(await within(document.body).findByRole('menuitem', { name: abandonLabel }));
+
+  return within(await within(document.body).findByRole('dialog'));
+}
+
+/**
+ * Abandon keeps the agents' secured work (ADR 0037, O1): the confirmation names each attempt's
+ * work with its Task, step, attempt and files, and what it means for the Close.
+ */
+export const AbandonKeepsSecuredWork: Story = {
+  args: { scenario: 'close-blocked', work: { discarded: keptWork } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openAbandon(canvasElement, 'Now', 'Abandon specification');
+    await expect(
+      await dialog.findByText(
+        /^Kept: stashed changes of t-04 \(3 files\)/,
+        {},
+        {
+          timeout: 10000,
+        },
+      ),
+    ).toBeVisible();
+    await expect(dialog.getByText(/Stashed changes block closing/)).toBeVisible();
+  },
+};
+
+/** The same in Polish. */
+export const AbandonKeepsSecuredWorkPolish: Story = {
+  args: { scenario: 'close-blocked', locale: 'pl', work: { discarded: keptWork } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openAbandon(canvasElement, 'Teraz', 'Porzuć specyfikację');
+    await expect(
+      await dialog.findByText(/^Zachowane: zmiany w stashu t-04/, {}, { timeout: 10000 }),
+    ).toBeVisible();
   },
 };

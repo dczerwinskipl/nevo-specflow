@@ -16,6 +16,7 @@ import {
 import { whitespaceCandidates, whitespaceOnlyMessage } from '../boundary/whitespace';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { sameAttempt, type AgentAttemptJournal, type AgentFinishProposal } from '../journal/model';
+import { delegatedWorkOf, type SuspensionWork } from '../../definitions/delegated-work';
 
 /**
  * Who submits a proposal: the binding of the running Turn, built by the trusted Runtime from the
@@ -40,6 +41,12 @@ export interface ProposeAgentFinishInput {
    * the changed files it detects.
    */
   readonly changes?: AgentDeclaredChanges;
+  /**
+   * An escalating result only: what the agent proposes for its uncommitted work (#328). Applied
+   * without the owner when the transition delegates it (`work.delegated`); otherwise the owner's
+   * Confirm starts from it.
+   */
+  readonly work?: SuspensionWork;
 }
 
 /** An informational notice of a finish proposal; it never refuses it. */
@@ -74,6 +81,11 @@ export interface ProposeAgentFinishResult {
    * owner's Confirm or Reject (nothing is committed before a Confirm).
    */
   readonly escalates?: true;
+  /**
+   * An escalating proposal: what the agent proposed for its work, and the disposition the workflow
+   * applies without the owner when the Turn ends with work (absent: the owner decides).
+   */
+  readonly work?: { readonly proposed?: SuspensionWork; readonly applies?: SuspensionWork };
 }
 
 function mismatch(message: string): never {
@@ -105,8 +117,15 @@ export async function proposeAgentFinish(
   const { turn, input } = request;
   const { workflow } = dependencies;
   const declared = declaredPaths(request.changes);
+  const work = request.work;
+  if (work !== undefined && work !== 'commit' && work !== 'set-aside' && work !== 'discard') {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      'Say what happens to your work: --work commit, set-aside or discard.',
+    );
+  }
 
-  const { kind, proposal, resolved, workspaceId, escalates } = await workflow.serialize(
+  const { kind, proposal, resolved, workspaceId, escalation } = await workflow.serialize(
     async () => {
       const journal = await dependencies.journal.read(turn.attemptId);
       // A late proposal of an attempt the owner returned or took over is refused as such, whether or
@@ -129,6 +148,7 @@ export async function proposeAgentFinish(
         recorded.state !== 'refused' &&
         recorded.requestDigest === requestDigest &&
         isDeepStrictEqual(recorded.changes, changes) &&
+        recorded.work === work &&
         isDeepStrictEqual(recorded.actor, turn.actor)
       ) {
         const replayed = await workflow.store.read(turn.subject.specId);
@@ -137,7 +157,7 @@ export async function proposeAgentFinish(
           kind: 'replayed' as const,
           proposal: recorded,
           ...section,
-          escalates: escalatesIn(workflow, replayed, turn, recorded.transition),
+          escalation: escalationIn(workflow, replayed, turn, recorded.transition),
         };
       }
 
@@ -171,6 +191,13 @@ export async function proposeAgentFinish(
 
       // B6 and B3: the attempt's uncommitted work must be attributable as the proposal declares it.
       judgeAgentFinishChanges(resolved);
+      if (work !== undefined) {
+        assertWorkProposal(
+          work,
+          escalationIn(workflow, snapshot, turn, plan.transition) !== undefined,
+          resolved,
+        );
+      }
 
       const proposal: AgentFinishProposal = {
         requestDigest,
@@ -179,6 +206,7 @@ export async function proposeAgentFinish(
         input,
         ...(changes !== undefined ? { changes } : {}),
         transition: plan.transition,
+        ...(work !== undefined ? { work } : {}),
         submittedAt: isoNow(workflow),
         state: 'pending',
       };
@@ -188,7 +216,7 @@ export async function proposeAgentFinish(
         kind: recorded ? ('replaced' as const) : ('recorded' as const),
         proposal,
         ...section,
-        escalates: escalatesIn(workflow, snapshot, turn, plan.transition),
+        escalation: escalationIn(workflow, snapshot, turn, plan.transition),
       };
     },
   );
@@ -203,24 +231,76 @@ export async function proposeAgentFinish(
     },
     // Outside the control lock: informational, read from the checkout as the proposal judged it.
     notices: await finishNotices(dependencies, workspaceId, resolved),
-    ...(escalates ? { escalates: true as const } : {}),
+    ...(escalation !== undefined
+      ? {
+          escalates: true as const,
+          work: {
+            ...(proposal.work !== undefined ? { proposed: proposal.work } : {}),
+            ...workApplied(escalation.delegated, proposal.work),
+          },
+        }
+      : {}),
   };
 }
 
-/** Whether the transition the proposal takes escalates, read from the run's pinned definition. */
-function escalatesIn(
+/**
+ * The escalation of the transition the proposal takes, read from the run's pinned definition, with
+ * the dispositions it delegates (`work.delegated`); `undefined` when it does not escalate.
+ */
+function escalationIn(
   workflow: AgentAttemptDependencies['workflow'],
   snapshot: Awaited<ReturnType<AgentAttemptDependencies['workflow']['store']['read']>>,
   turn: ProposeAgentFinishInput['turn'],
   transitionId: string,
-): boolean {
+): { readonly delegated: readonly SuspensionWork[] } | undefined {
   const { definition } = loadSubject(workflow.catalogue, snapshot, turn.subject);
+  const annotations = findStep(definition, turn.step)?.transitions.find(
+    (transition) => transition.id === transitionId,
+  )?.annotations;
 
-  return (
-    findStep(definition, turn.step)?.transitions.find(
-      (transition) => transition.id === transitionId,
-    )?.annotations.escalate === true
-  );
+  return annotations?.escalate === true
+    ? { delegated: annotations.work?.delegated ?? [] }
+    : undefined;
+}
+
+function workApplied(
+  delegated: readonly SuspensionWork[],
+  proposed: SuspensionWork | undefined,
+): { readonly applies?: SuspensionWork } {
+  const applies = delegatedWorkOf(delegated, proposed);
+
+  return applies !== undefined ? { applies } : {};
+}
+
+/**
+ * A proposed disposition needs an escalating result and Git on (nothing is committed or secured
+ * otherwise), and set-aside or discard need changed files of the agent's to secure.
+ */
+function assertWorkProposal(
+  work: SuspensionWork,
+  escalates: boolean,
+  resolved: AgentFinishChanges,
+): void {
+  if (!escalates) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      '--work is only for an escalating result: a finish that moves on commits your work with this attempt. Leave --work out, or name an escalating --result.',
+    );
+  }
+
+  if (resolved.facts === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      'This project does not use Git: SpecFlow commits, sets aside or discards nothing, so there is no work to decide on. Leave --work out.',
+    );
+  }
+
+  if (work !== 'commit' && resolved.paths.length === 0) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      `You changed no file outside SpecFlow, so there is nothing to ${work === 'set-aside' ? 'set aside' : 'discard'} (SpecFlow's documents are always committed). Leave --work out, or use --work commit.`,
+    );
+  }
 }
 
 /**

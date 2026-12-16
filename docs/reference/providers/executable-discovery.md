@@ -136,7 +136,7 @@ desktop app, the npm global package) with the full paths behind a disclosure.
 
 ## Unavailability reasons
 
-Configuration comes first: `NOT_ALLOWED_BY_PROJECT`, then `NOT_ENABLED_ON_WORKSTATION`, then
+Configuration comes first: `NOT_ENABLED_ON_WORKSTATION`, then `EXECUTABLE_NOT_FOUND`, then
 `SPECIFICATION_WORKTREE_UNSUPPORTED`, then the readiness reasons below. Every reason has a short card
 status and, in its **How to fix** details, what to do, with the Runtime's `reason` as the detail.
 

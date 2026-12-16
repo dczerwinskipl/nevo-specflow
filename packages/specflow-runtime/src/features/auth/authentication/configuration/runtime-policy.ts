@@ -34,7 +34,7 @@ export function validateAuthenticationRuntimeContext(
   }
 }
 
-function isLoopbackHost(host: string): boolean {
+export function isLoopbackHost(host: string): boolean {
   const normalized = host
     .trim()
     .toLowerCase()

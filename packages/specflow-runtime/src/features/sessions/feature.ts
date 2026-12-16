@@ -124,6 +124,7 @@ export function createSessionsFeature(
             workspace: options.storage!.workspace!,
             temporaryRoot: join(options.storage!.directory, 'provider-temporary'),
             executable: claude.executable,
+            ...(claude.compatibility ? { compatibility: claude.compatibility } : {}),
             managedWrites: effects !== undefined,
             logRejection: (reason) => app.log.warn({ provider: 'claude' }, reason),
             logIgnored: (kind) =>
@@ -150,6 +151,7 @@ export function createSessionsFeature(
               createHash('sha256').update(options.storage!.projectId).digest('hex'),
             ),
             executable: codex.executable,
+            ...(codex.compatibility ? { compatibility: codex.compatibility } : {}),
             managedWrites: effects !== undefined,
           }),
         );
@@ -169,6 +171,7 @@ export function createSessionsFeature(
               createHash('sha256').update(options.storage!.projectId).digest('base64url'),
             ),
             executable: antigravity.executable,
+            ...(antigravity.compatibility ? { compatibility: antigravity.compatibility } : {}),
             // File hooks hold native path identities; commands need one-shot host approval.
             managedWrites: effects !== undefined,
             logRejection: (reason) => app.log.warn({ provider: 'antigravity' }, reason),
@@ -239,7 +242,9 @@ export function createSessionsFeature(
               ownerMessage: options.agentTurns.ownerMessage.bind(options.agentTurns),
             }
           : {}),
-        ...(options.engine && options.storage?.workspace === options.engine.workspace.root
+        ...(enabled &&
+        options.engine &&
+        options.storage?.workspace === options.engine.workspace.root
           ? { engine: options.engine }
           : {}),
         ...(options.storage?.workspace ? { fallbackWorkspace: options.storage.workspace } : {}),

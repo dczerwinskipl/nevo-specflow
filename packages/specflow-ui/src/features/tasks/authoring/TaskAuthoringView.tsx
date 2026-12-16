@@ -28,6 +28,7 @@ import { TaskDocumentsSection } from './documents/TaskDocumentsSection';
 import { TaskScopeRow } from './identity/TaskScopeRow';
 import { CheckoutRepository } from '../../git';
 import { RefusalAlert } from './RefusalAlert';
+import { StashDropFailed, stashDropFailedText } from '../execution/secured-work/stashDropFailed';
 import { TaskNow, type LifecyclePrimary } from '../execution/TaskNow';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
@@ -212,7 +213,13 @@ export function TaskAuthoringView({
       />
       {lifecycleError ? (
         <div className="mt-3">
-          <RefusalAlert error={lifecycleError} />
+          {lifecycleError instanceof StashDropFailed ? (
+            <Alert role="alert" tone="danger">
+              {stashDropFailedText(t, lifecycleError)}
+            </Alert>
+          ) : (
+            <RefusalAlert error={lifecycleError} />
+          )}
         </div>
       ) : null}
       {projectionFailed ? (

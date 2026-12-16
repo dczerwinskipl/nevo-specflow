@@ -48,8 +48,9 @@ export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactF
         text: model,
         accessibleText: t('sessions.list.agent', { provider, model }),
         maxWidth: AGENT_FACT_MAX_WIDTH,
+        column: 'secondary',
       }
-    : { text: provider, maxWidth: AGENT_FACT_MAX_WIDTH };
+    : { text: provider, maxWidth: AGENT_FACT_MAX_WIDTH, column: 'secondary' };
 }
 
 /**
@@ -72,7 +73,12 @@ export function sessionRowFacts(
   now: number,
   locale: string,
 ): InlineFacts {
-  const age = row.lastActivityAt ? formatRelativeTime(row.lastActivityAt, now, locale) : undefined;
+  const ageText = row.lastActivityAt
+    ? formatRelativeTime(row.lastActivityAt, now, locale)
+    : undefined;
+  const age: CompactFactItem | undefined = ageText
+    ? { text: ageText, column: 'trailing' }
+    : undefined;
   const agentAndAge: CompactFacts = row.agent
     ? age
       ? [sessionAgentFact(row.agent, t), age]
@@ -87,8 +93,11 @@ export function sessionRowFacts(
       ? {
           text: t('sessions.list.taskCount', { count }),
           accessibleText: t('sessions.list.associatedTasks', { count }),
+          column: 'subline',
         }
-      : row.kind;
+      : row.kind
+        ? { text: row.kind, column: 'subline' }
+        : undefined;
 
   return what === undefined ? agentAndAge : prepend(what, agentAndAge);
 }

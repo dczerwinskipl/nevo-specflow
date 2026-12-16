@@ -757,16 +757,17 @@ describe('a suspension that waits for the owner', () => {
       document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
       { button: 0, pointerType: 'mouse' },
     );
-    const item = await screen.findByRole('menuitem', { name: 'Discard work and suspend…' });
+    const item = await screen.findByRole('menuitem', { name: 'Discard & suspend…' });
     await waitFor(() => expect(item.getAttribute('data-disabled')).toBeNull());
     fireEvent.click(item);
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).toContain('2 changed files are set back to the last commit');
+    expect(dialog.textContent).toContain('Deleted when the specification closes');
+    expect(within(dialog).getByRole('button', { name: 'View 2 files' })).toBeTruthy();
     // Only the files the discard sets back: never SpecFlow's documents, which are committed.
     expect(dialog.textContent).toContain('src/auth/state.ts');
     expect(dialog.textContent).not.toContain('task.md');
-    expect(dialog.textContent).toContain('Recoverable');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard and suspend' }));
+    expect(dialog.textContent).toContain('recoverable with Restore');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard & suspend' }));
 
     await waitFor(() =>
       expect(confirmResult).toHaveBeenCalledWith(
@@ -783,7 +784,76 @@ describe('a suspension that waits for the owner', () => {
     );
   });
 
-  it('keeps Discard work and suspend… disabled with why when the files cannot be secured', async () => {
+  it('preselects the agent’s proposed stash as Confirm; the owner may commit instead from ⋯', async () => {
+    const confirmResult = vi.fn(() => Promise.resolve(settled as never));
+    const shown = agentAttemptProjection('suspension-held');
+    const held = { ...shown.heldSuspension!, proposedWork: 'set-aside' as const };
+    renderNow(
+      'suspension-held',
+      {
+        confirmResult,
+        checkHeldSuspensionSecure: vi.fn(() =>
+          Promise.resolve({ kind: 'available' as const, count: 2, paths: ['src/auth/state.ts'] }),
+        ),
+      },
+      { projection: { ...shown, heldSuspension: held } },
+    );
+
+    expect(
+      await screen.findByText(/Agent proposes: Stash \d+ files\. Change it in ⋯\./),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm and suspend' })).toBeNull();
+    const primary = await screen.findByRole('button', { name: 'Stash & suspend…' });
+    await waitFor(() => expect(primary.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(primary);
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stash & suspend' }));
+    await waitFor(() =>
+      expect(confirmResult).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        {
+          requestId: expect.any(String) as string,
+          step: held.step,
+          attempt: held.attempt,
+          confirmsDigest: held.confirmsDigest,
+          work: 'set-aside',
+        },
+      ),
+    );
+  });
+
+  it('lets the owner override the proposal: Commit & suspend from ⋯', async () => {
+    const confirmResult = vi.fn(() => Promise.resolve(settled as never));
+    const shown = agentAttemptProjection('suspension-held');
+    const held = { ...shown.heldSuspension!, proposedWork: 'set-aside' as const };
+    renderNow(
+      'suspension-held',
+      {
+        confirmResult,
+        checkHeldSuspensionSecure: vi.fn(() =>
+          Promise.resolve({ kind: 'available' as const, count: 2, paths: ['src/auth/state.ts'] }),
+        ),
+      },
+      { projection: { ...shown, heldSuspension: held } },
+    );
+
+    await screen.findByRole('button', { name: 'Stash & suspend…' });
+    // The proposal is the primary; the others are in the row's ⋯.
+    fireEvent.pointerDown(
+      document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
+      { button: 0, pointerType: 'mouse' },
+    );
+    expect(screen.queryByRole('menuitem', { name: 'Stash & suspend…' })).toBeNull();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Commit & suspend' }));
+    await waitFor(() =>
+      expect(confirmResult).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ work: 'commit', confirmsDigest: held.confirmsDigest }),
+      ),
+    );
+  });
+
+  it('keeps Discard & suspend… disabled with why when the files cannot be secured', async () => {
     renderNow('suspension-held', {
       checkHeldSuspensionSecure: vi.fn(() =>
         Promise.resolve({
@@ -800,7 +870,7 @@ describe('a suspension that waits for the owner', () => {
       document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
       { button: 0, pointerType: 'mouse' },
     );
-    const item = await screen.findByRole('menuitem', { name: /Discard work and suspend/ });
+    const item = await screen.findByRole('menuitem', { name: /Discard & suspend/ });
     await waitFor(() => expect(item.textContent).toContain('Git cannot keep these files exactly'));
     expect(item.getAttribute('data-disabled')).not.toBeNull();
   });

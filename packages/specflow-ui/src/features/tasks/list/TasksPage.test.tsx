@@ -61,6 +61,8 @@ describe('Tasks page', () => {
     );
     // The progress is the section count; Done is collapsed by its configuration (the default).
     expect(screen.getByText('1 of 6 done · 1 cancelled · 1 on hold')).not.toBeNull();
+    // No duplicate "Tasks" heading inside the page (SpecificationAggregatePage owns the h1).
+    expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull();
     expect(row(container, 'T-01')).toBeNull();
     expect(row(container, 'T-06')).not.toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();

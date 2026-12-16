@@ -167,7 +167,7 @@ describe('SpecListRow situation', () => {
       classification: { section: 'in-progress' },
     });
     expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe(
-      '1 running · 2 ready',
+      '1 agent running · 1 started · 2 ready',
     );
     expect(
       [...document.querySelectorAll('[data-task-progress] [data-progress-segment]')].map((part) =>
@@ -187,7 +187,9 @@ describe('SpecListRow situation', () => {
       }),
       classification: { section: 'in-progress' },
     });
-    expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe('2 ready');
+    expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe(
+      '1 started · 2 ready',
+    );
     const tones = [
       ...document.querySelectorAll('[data-task-progress] [data-progress-segment]'),
     ].map((part) => part.getAttribute('data-progress-segment'));

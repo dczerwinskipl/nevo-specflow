@@ -93,13 +93,29 @@ function ReturnForm({
               {t('workflowExecution.return.to')}
             </Typography>
             <RadioGroup value={step} onValueChange={setStep} aria-labelledby={labelId}>
-              {targets.map((candidate) => (
-                <RadioGroupOption
-                  key={candidate.step}
-                  value={candidate.step}
-                  label={<span title={candidate.step}>{candidate.label ?? candidate.title}</span>}
-                />
-              ))}
+              {targets.map((candidate) => {
+                const actionLabel = candidate.label?.trim();
+                const hasDistinctLabel = Boolean(actionLabel && actionLabel !== candidate.title);
+
+                return (
+                  <RadioGroupOption
+                    key={candidate.step}
+                    value={candidate.step}
+                    label={
+                      <span title={candidate.step}>
+                        {hasDistinctLabel ? actionLabel : candidate.title}
+                      </span>
+                    }
+                    {...(hasDistinctLabel
+                      ? {
+                          description: t('workflowExecution.return.targetStep', {
+                            step: candidate.title,
+                          }),
+                        }
+                      : {})}
+                  />
+                );
+              })}
             </RadioGroup>
           </div>
           <Field invalid={reasonTooLong}>
@@ -132,7 +148,7 @@ function ReturnForm({
           {t('common.cancel')}
         </Button>
         <Button type="submit" form={formId} disabled={blocked || pending}>
-          {t('workflowExecution.return.submit', { step: target?.title ?? '' })}
+          {t('workflowExecution.return.submit')}
         </Button>
       </DialogFooter>
     </>

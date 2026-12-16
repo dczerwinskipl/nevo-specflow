@@ -13,6 +13,8 @@ export interface SemanticSupporting {
   readonly textClassName?: string;
 }
 
+export type OperationalColumnRole = 'subline' | 'secondary' | 'trailing';
+
 export type CompactFactItem =
   | string
   | {
@@ -25,6 +27,8 @@ export type CompactFactItem =
        * than the row). Without it an inline fact neither breaks nor truncates.
        */
       readonly maxWidth?: string;
+      /** Explicit semantic slot for `factsLayout="columns"` on wide screens. */
+      readonly column?: OperationalColumnRole;
       readonly dataAttributes?: Record<string, string | undefined>;
     };
 
@@ -62,7 +66,7 @@ interface OperationalRowBaseProps {
 export type OperationalRowProps = OperationalRowBaseProps &
   (
     | { readonly factsLayout?: 'tracked'; readonly compactFacts?: CompactFacts }
-    | { readonly factsLayout: 'inline'; readonly compactFacts?: InlineFacts }
+    | { readonly factsLayout: 'inline' | 'columns'; readonly compactFacts?: InlineFacts }
   ) &
   (
     | { readonly details?: undefined }

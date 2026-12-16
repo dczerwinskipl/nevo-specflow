@@ -747,20 +747,29 @@ export function AgentStartDialog({
       : [];
   const switchCopy = switchFrom
     ? {
-        title: t('switchAgent.dialog.title', {
+        title: t('switchAgent.dialog.title'),
+        description: t('switchAgent.dialog.description', {
           step: step.title || step.id,
           attempt: switchFrom.attempt,
           next: switchFrom.attempt + 1,
         }),
-        description: switchFrom.cause
-          ? t('switchAgent.dialog.description', {
-              agent: switchFrom.agent,
-              cause: switchFrom.cause,
-            })
-          : t('switchAgent.dialog.descriptionNoCause', { agent: switchFrom.agent }),
+        // Why A stopped, short: the limit's kind when it was one (the picker names it too).
+        why:
+          switchFrom.limit !== undefined
+            ? {
+                usage: t('switchAgent.limitHint.usage'),
+                rate: t('switchAgent.limitHint.rate'),
+                budget: t('switchAgent.limitHint.budget'),
+                unspecified: t('switchAgent.limitHint.unspecified'),
+              }[switchFrom.limit]
+            : switchFrom.cause,
         submit: interrupted
           ? t('workflowExecution.agent.submit')
-          : switchSubmit(t, securing, chosenProvider?.title),
+          : switchSubmit(
+              t,
+              securing,
+              interruptOption?.kind === 'available' && interruptOption.work === 'commit',
+            ),
       }
     : undefined;
   const busy = interrupt.isPending || start.isPending;
@@ -788,6 +797,18 @@ export function AgentStartDialog({
             data-start-scroll-content=""
             aria-busy={switching ? interruptCheck.isFetching : check.isPending}
           >
+            {switchFrom ? (
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <Typography as="p" variant="body-md" className="text-content-primary">
+                  {switchFrom.agent}
+                </Typography>
+                {switchCopy?.why ? (
+                  <Typography as="p" variant="body-sm" className="text-status-attention">
+                    {switchCopy.why}
+                  </Typography>
+                ) : null}
+              </div>
+            ) : null}
             {switchFrom ? (
               <SwitchState
                 switchFrom={switchFrom}
@@ -863,6 +884,9 @@ export function AgentStartDialog({
                 attempt={switchFrom.attempt}
                 agent={switchFrom.agent}
                 secure={securing}
+                details={
+                  <SwitchDetails option={interruptOption} notes={resolvedNotes} secure={securing} />
+                }
               />
             ) : null}
             {switchFrom && successorBlocked && !interrupted ? (
@@ -983,9 +1007,7 @@ export function AgentStartDialog({
                       mode={mode}
                       {...(switchFrom
                         ? {
-                            heading: t('switchAgent.dialog.agentHeading', {
-                              next: switchFrom.attempt + 1,
-                            }),
+                            heading: t('switchAgent.dialog.agentHeading'),
                           }
                         : reuseChoices.length > 0
                           ? { heading: t('workflowExecution.agent.session.agentAndModel') }
@@ -1001,29 +1023,12 @@ export function AgentStartDialog({
                       onChoice={choose}
                     />
                   )}
-                  {switchFrom && chosen === undefined && catalogue.status === 'ready' ? (
-                    <Typography as="p" variant="body-sm" className="text-content-secondary">
-                      {alternative
-                        ? t('switchAgent.dialog.preselectedOther', {
-                            agent: alternative.title,
-                            reason: switchFrom.cause ?? '',
-                          })
-                        : t('switchAgent.dialog.preselectedSame', {
-                            agent: chosenProvider?.title ?? role,
-                          })}
-                    </Typography>
-                  ) : null}
                   {switchFrom ? (
                     <Typography as="p" variant="body-sm" className="text-content-secondary">
-                      {interruptOption?.kind === 'available' && interruptOption.work === 'commit'
-                        ? t('switchAgent.dialog.newSession', { attempt: switchFrom.attempt })
-                        : t('switchAgent.dialog.newSessionNone', { attempt: switchFrom.attempt })}
+                      {t('switchAgent.dialog.newSession')}
                     </Typography>
                   ) : null}
                 </div>
-                {interruptOption?.kind === 'available' && !interrupted ? (
-                  <SwitchDetails option={interruptOption} notes={resolvedNotes} secure={securing} />
-                ) : null}
               </>
             ) : null}
           </div>
@@ -1051,7 +1056,7 @@ export function AgentStartDialog({
                   ? t('switchAgent.dialog.discardWithoutStarting')
                   : interruptOption.work === 'commit'
                     ? t('switchAgent.dialog.commitWithoutStarting')
-                    : t('switchAgent.dialog.endWithoutStarting', { attempt: switchFrom.attempt })}
+                    : t('switchAgent.dialog.endWithoutStarting')}
             </Button>
           ) : null}
           <Button
@@ -1069,23 +1074,17 @@ export function AgentStartDialog({
   );
 }
 
-/** The Switch's primary label names what becomes of A's work when it is not committed. */
+/** The Switch's primary label names what becomes of A's work; the chosen agent is in the picker. */
 function switchSubmit(
   t: TFunction,
   secure: SecureDisposition | undefined,
-  agent: string | undefined,
+  withWork: boolean,
 ): string {
-  if (agent === undefined) {
-    return secure === 'set-aside'
-      ? t('switchAgent.dialog.submitSetAsideNoAgent')
-      : secure === 'discard'
-        ? t('switchAgent.dialog.submitDiscardNoAgent')
-        : t('switchAgent.dialog.submitNoAgent');
-  }
-
   return secure === 'set-aside'
-    ? t('switchAgent.dialog.submitSetAside', { agent })
+    ? t('switchAgent.dialog.submitSetAside')
     : secure === 'discard'
-      ? t('switchAgent.dialog.submitDiscard', { agent })
-      : t('switchAgent.dialog.submit', { agent });
+      ? t('switchAgent.dialog.submitDiscard')
+      : withWork
+        ? t('switchAgent.dialog.submit')
+        : t('switchAgent.dialog.submitNone');
 }

@@ -329,6 +329,15 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
           'Inside an agent Turn, optional: declare that you changed no file outside SpecFlow; ' +
             'refused if one changed',
         ).conflicts('changed'),
+      )
+      .addOption(
+        new Option(
+          '--work <work>',
+          'Inside an agent Turn, an escalating result only: what you propose for your uncommitted ' +
+            'work (commit as work in progress, set it aside, or discard it). Applied without the ' +
+            'owner only when the workflow delegates it; otherwise the owner decides, starting from it. ' +
+            'Discard is never implicit',
+        ).choices(['commit', 'set-aside', 'discard']),
       ),
   ).action(
     async (
@@ -344,6 +353,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         changed: string[];
         /** `false` with `--no-changes`. */
         changes: boolean;
+        work?: 'commit' | 'set-aside' | 'discard';
       },
     ) => {
       if (context.broker !== undefined) {
@@ -365,6 +375,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
               : !options.changes
                 ? { changes: { paths: [] } }
                 : {}),
+            ...(options.work !== undefined ? { work: options.work } : {}),
           } as BrokerOperation,
           (value) =>
             value.operation === 'workflow.finish'
@@ -376,10 +387,10 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       }
 
       await run(options, 'change', async ({ workflow: dependencies }) => {
-        if (options.changed.length > 0 || !options.changes) {
+        if (options.changed.length > 0 || !options.changes || options.work !== undefined) {
           throw new WorkflowError(
             'WORKFLOW_INPUT_INVALID',
-            '--changed and --no-changes are for an agent finish proposal inside an agent Turn.',
+            '--changed, --no-changes and --work are for an agent finish proposal inside an agent Turn.',
           );
         }
 
@@ -536,7 +547,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       .addOption(
         new Option(
           '--work <work>',
-          'A held suspension only: commit (default) its work as work in progress, set it aside or discard it: its files are secured on a private ref and cleaned from the checkout (Restore brings them back)',
+          'A held suspension only: commit its work as work in progress, set it aside or discard it: its files are secured on a private ref and cleaned from the checkout (Restore brings them back). Default: what the agent proposed ("workflow actions" shows it), else commit',
         ).choices(['commit', 'set-aside', 'discard']),
       )
       .option('--yes', 'Confirm --work discard')

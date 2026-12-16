@@ -327,8 +327,8 @@ export const ManagedRestartRequired: Story = {
       {
         ...antigravityDescriptor,
         readiness: 'unavailable' as const,
-        reasonCode: 'NOT_ALLOWED_BY_PROJECT' as const,
-        reason: 'The project does not allow this provider.',
+        reasonCode: 'NOT_ENABLED_ON_WORKSTATION' as const,
+        reason: 'This provider is not enabled.',
       },
     ],
   },
@@ -339,7 +339,7 @@ export const ManagedRestartRequired: Story = {
     await expect(canvas.getAllByText('Wyłączony')).toHaveLength(2);
     await userEvent.click(howToFix(canvas));
     const panel = within(await body().findByRole('dialog', { name: 'Jak naprawić' }));
-    await expect(panel.getByText(/sessions\.providers\.codex\.enabled: false/)).toBeVisible();
+    await expect(panel.getByText(/sessions\.providers\.codex\.enabled: true/)).toBeVisible();
     await expect(panel.queryByRole('button', { name: 'Sprawdź ponownie' })).toBeNull();
     await expect(panel.getByText(/uruchom ponownie Nevo SpecFlow/)).toBeVisible();
   },
@@ -377,7 +377,7 @@ export const ManagedDiagnosticsSeveralAgents: Story = {
     await expect(panel.getByText('claude auth login')).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Sprawdź ponownie' })).toBeEnabled();
     await userEvent.click(panel.getByRole('radio', { name: 'Antigravity' }));
-    await expect(await panel.findByText(/antigravity\.enabled: false/)).toBeVisible();
+    await expect(await panel.findByText(/antigravity\.enabled: true/)).toBeVisible();
     await expect(panel.queryByRole('button', { name: 'Sprawdź ponownie' })).toBeNull();
   },
 };

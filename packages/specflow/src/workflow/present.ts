@@ -326,7 +326,12 @@ export function actionLines(projection: ActionProjection): string[] {
       ...shown.map((path) => `  ${path}`),
       ...(more > 0 ? [`  and ${String(more)} more`] : []),
       ...(held.feedback !== undefined ? [`Reason: ${held.feedback}`] : []),
-      `Action: confirm "${held.step}" attempt ${String(held.attempt)} --confirms-digest ${held.confirmsDigest} (commits the work as work in progress and suspends the step)`,
+      ...(held.proposedWork !== undefined
+        ? [
+            `The agent proposes: ${WORK_WORDS[held.proposedWork]}. Confirm does this unless you choose another with --work commit, set-aside or discard.`,
+          ]
+        : []),
+      `Action: confirm "${held.step}" attempt ${String(held.attempt)} --confirms-digest ${held.confirmsDigest}${held.proposedWork === 'discard' ? ' --yes' : ''} (${WORK_WORDS[held.proposedWork ?? 'commit']} and suspends the step)`,
       `Action: reject "${held.step}" attempt ${String(held.attempt)} --rejects-digest ${held.confirmsDigest} --feedback <text> (the same attempt continues with your reason)`,
     );
   }
@@ -623,6 +628,15 @@ export function finishLines(result: FinishStepResult): string[] {
   ];
 }
 
+/** What a disposition of the agent's work does, as a line says it. */
+const WORK_WORDS = {
+  commit: 'commits the work as work in progress',
+  'set-aside':
+    'sets the work aside (secured on a private ref, cleaned from the checkout; Restore brings it back)',
+  discard:
+    'discards the work (secured on a private ref, cleaned from the checkout; Restore brings it back until the Close)',
+} as const;
+
 /** The answer to an agent's finish proposal (`workflow finish` inside an agent Turn). */
 export type FinishProposalResult = Extract<
   AgentBrokerResult,
@@ -661,9 +675,16 @@ export function proposalLines(result: FinishProposalResult): string[] {
     ...(result.escalates
       ? [
           'This result escalates: once this Turn ends the Task is suspended and escalated to the Specification instead of moving on.',
-          changes.gitEnabled && changes.paths.length > 0
-            ? 'With these changes nothing is committed yet: the step waits for the owner, who confirms the suspension (the work is then committed as work in progress) or rejects it (this same attempt then continues with the reason the owner gave).'
-            : 'Without changed files the suspension takes effect when this Turn ends.',
+          ...(result.work?.proposed !== undefined
+            ? [`Your proposal for the work: ${result.work.proposed}.`]
+            : []),
+          !changes.gitEnabled
+            ? 'Without Git nothing is committed: the suspension takes effect when this Turn ends.'
+            : result.work?.applies !== undefined
+              ? `The workflow delegates it: when this Turn ends with work, SpecFlow ${WORK_WORDS[result.work.applies]} without the owner (if that cannot be done, the step waits for the owner instead).`
+              : changes.paths.length > 0
+                ? `With these changes nothing is committed yet: the step waits for the owner, who confirms the suspension (starting from your proposal: ${WORK_WORDS[result.work?.proposed ?? 'commit']}; the owner may choose another) or rejects it (this same attempt then continues with the reason the owner gave).`
+                : 'Without changed files the suspension takes effect when this Turn ends, unless documents you wrote wait for the owner.',
           'Until then finishing again replaces it. Stop now, unless you change something and finish again.',
         ]
       : [
@@ -949,6 +970,32 @@ export function previousLines(page: PreviousPage, command: string): string[] {
 
 const securedWord = (item: Pick<SecuredWork, 'disposition'>): string =>
   item.disposition === 'discard' ? 'discarded' : 'set aside';
+
+/**
+ * What a Specification's abandon keeps of the agents' secured work (ADR 0037, O1), each attempt's
+ * with its subject, step, attempt and files, and what that means for the Close.
+ */
+export function abandonKeepsLines(items: readonly Omit<SecuredWork, 'restore'>[]): string[] {
+  if (items.length === 0) {
+    return ['Kept agent work: none.'];
+  }
+
+  return [
+    `Kept agent work of ${String(items.length)} attempt${items.length === 1 ? '' : 's'} (abandon never deletes it):`,
+    ...items.map(
+      (item) =>
+        `- ${item.subject.kind === 'task' ? item.subject.taskId : 'Specification'}: ${item.stepTitle} attempt ${String(item.attempt)} (${String(item.count)} file${item.count === 1 ? '' : 's'}), ${securedWord(item)}`,
+    ),
+    ...(items.some((item) => item.disposition === 'set-aside')
+      ? [
+          'Set-aside work keeps the Specification from closing until it is restored or dropped ("workflow work restore" or "work drop").',
+        ]
+      : []),
+    ...(items.some((item) => item.disposition === 'discard')
+      ? ['Discarded work is deleted for good when the Specification closes.']
+      : []),
+  ];
+}
 
 /** `workflow work list`: each set-aside or discarded work, its files and whether Restore can apply now. */
 export function securedWorkLines(items: readonly SecuredWork[]): string[] {

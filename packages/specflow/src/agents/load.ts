@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 
 import { parse } from 'yaml';
@@ -11,7 +11,7 @@ import type {
   Delivery,
   LoadedAgent,
   SelectionMode,
-} from './model.js';
+} from './model';
 
 const ID_RE = /^nevo-agents:[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ITEM_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -211,14 +211,39 @@ function parseInstruction(
   };
 }
 
+function resolveConfiguredDocsRoot(repoRoot: string): string {
+  const configPath = join(repoRoot, '.nevo', 'config.yaml');
+  if (!existsSync(configPath)) {
+    return 'docs';
+  }
+
+  try {
+    const parsed = parse(readFileSync(configPath, 'utf8')) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const docs = (parsed as Record<string, unknown>).docs;
+      if (docs && typeof docs === 'object' && !Array.isArray(docs)) {
+        const root = (docs as Record<string, unknown>).root;
+        if (typeof root === 'string' && root.trim()) {
+          return root.trim();
+        }
+      }
+    }
+  } catch {
+    // Fall back to default 'docs'; docs commands validate config syntax when run.
+  }
+
+  return 'docs';
+}
+
 function loadDocumentIndex(repoRoot: string): Map<string, IndexedDocument> {
-  const file = join(repoRoot, 'docs', 'index.generated.json');
+  const docsRoot = resolveConfiguredDocsRoot(repoRoot);
+  const file = join(repoRoot, docsRoot, 'index.generated.json');
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;
   } catch (error) {
     throw new Error(
-      `cannot read ${file}; run 'pnpm docs:check --write' before building agent profiles`,
+      `cannot read ${file}; run 'nevo-specflow docs check --write' before building agent profiles`,
       { cause: error },
     );
   }
@@ -240,6 +265,11 @@ function loadDocumentIndex(repoRoot: string): Map<string, IndexedDocument> {
 }
 
 function validateRequiredKnowledge(repoRoot: string, agents: readonly LoadedAgent[]): void {
+  const hasRequired = agents.some((agent) => agent.knowledge.required.length > 0);
+  if (!hasRequired) {
+    return;
+  }
+
   const docs = loadDocumentIndex(repoRoot);
   for (const agent of agents) {
     for (const id of agent.knowledge.required) {
@@ -301,12 +331,28 @@ export function loadAgentDefinition(repoRoot: string, file: string): LoadedAgent
   };
 }
 
-export function loadAllAgents(repoRoot: string): LoadedAgent[] {
+export interface LoadAllAgentsOptions {
+  readonly allowMissing?: boolean;
+}
+
+export function loadAllAgents(repoRoot: string, options: LoadAllAgentsOptions = {}): LoadedAgent[] {
   const definitionsDir = join(repoRoot, '.nevo', 'agents', 'definitions');
+  if (!existsSync(definitionsDir)) {
+    if (options.allowMissing) {
+      return [];
+    }
+
+    throw new Error('no agent definitions found under .nevo/agents/definitions');
+  }
+
   const files = readdirSync(definitionsDir)
     .filter((file) => file.endsWith('.yaml') || file.endsWith('.yml'))
     .sort();
   if (files.length === 0) {
+    if (options.allowMissing) {
+      return [];
+    }
+
     throw new Error('no agent definitions found under .nevo/agents/definitions');
   }
 

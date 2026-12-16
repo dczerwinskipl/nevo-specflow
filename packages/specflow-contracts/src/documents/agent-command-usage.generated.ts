@@ -1465,6 +1465,12 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Inside an agent Turn, optional: declare that you changed no file outside SpecFlow; refused if one changed"
       },
       {
+        "flags": "--work <work>",
+        "long": "--work",
+        "required": false,
+        "description": "Inside an agent Turn, an escalating result only: what you propose for your uncommitted work (commit as work in progress, set it aside, or discard it). Applied without the owner only when the workflow delegates it; otherwise the owner decides, starting from it. Discard is never implicit"
+      },
+      {
         "flags": "--task <task-id>",
         "long": "--task",
         "required": false,

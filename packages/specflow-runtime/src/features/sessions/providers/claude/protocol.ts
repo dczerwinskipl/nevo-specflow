@@ -217,6 +217,8 @@ export function createClaudeProtocol(
   workspace?: string,
   /** The Runtime log: a frame SpecFlow does not know was ignored (once per kind and Turn). */
   onIgnored?: (kind: string) => void,
+  /** Workstation-local exact passive frame kinds explicitly ignored without warning. */
+  ignoredUnknownFrames?: ReadonlySet<string>,
 ) {
   identifier(expectedSessionId);
   /** The kinds of unknown frames this Turn ignored (each said once). */
@@ -884,10 +886,13 @@ export function createClaudeProtocol(
           if (!skipped.harmless && !ignored.has(skipped.kind)) {
             ignored.add(skipped.kind);
             onIgnored?.(skipped.kind);
+            const byOverride = ignoredUnknownFrames?.has(skipped.kind) ?? false;
             await text(
               `ignored-frame:${skipped.kind}${suffix()}`,
               'commentary',
-              `Claude sent output SpecFlow does not know (${skipped.kind}). SpecFlow ignored it and the Turn went on.`,
+              byOverride
+                ? `Claude sent output SpecFlow does not know (${skipped.kind}). Ignored by local compatibility override.`
+                : `Claude sent output SpecFlow does not know (${skipped.kind}). SpecFlow ignored it and the Turn went on.`,
               'warning',
             );
           }

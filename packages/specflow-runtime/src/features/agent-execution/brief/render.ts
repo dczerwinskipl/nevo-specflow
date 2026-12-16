@@ -336,6 +336,23 @@ function renderHeader(context: StepContext, scope: AgentWriteScope): string[] {
   ];
 }
 
+/** What `--result <escalating>` does with the agent's work without the owner (`work.delegated`). */
+function delegatedWorkLine(transition: StepContext['finish']['transitions'][number]): string {
+  const name = `\`--result ${oneLine(transition.result ?? transition.id)}\``;
+  const delegated = transition.delegatedWork ?? [];
+  if (delegated.length === 0) {
+    return `${name}: the workflow delegates nothing; with changed files the owner decides every time.`;
+  }
+
+  return (
+    `${name}: the workflow lets SpecFlow apply ${delegated.map((work) => `\`${work}\``).join(', ')} without the owner when you name it with \`--work\`` +
+    (transition.implicitWork !== undefined
+      ? `; without \`--work\`, \`${transition.implicitWork}\` is applied.`
+      : '; without `--work`, the owner decides.') +
+    ' Any other choice waits for the owner.'
+  );
+}
+
 /**
  * How the attempt finishes: each result value with its label, where it leads and whether it needs
  * feedback, exactly as the step declares them, so the agent never guesses a value (`--result`).
@@ -374,7 +391,10 @@ function renderFinish(context: StepContext, finish: string): string[] {
     ...lines,
     ...(escalating.length > 0
       ? [
-          'An escalating result is taken only when you name it with `--result`. It suspends this Task and escalates to the Specification instead of moving on. When you changed files, nothing is committed yet (unless the workflow commits the work of a suspension at once): the step waits for the owner, who either confirms the suspension (your unfinished work is then committed as work in progress) or rejects it, and after a Reject this same attempt continues with the reason the owner gave.',
+          'An escalating result is taken only when you name it with `--result`. It suspends this Task and escalates to the Specification instead of moving on. When you changed files, what happens to your unfinished work is decided at the suspension: the owner either confirms it or rejects it, and after a Reject this same attempt continues with the reason the owner gave.',
+          'With an escalating result you may propose what happens to your uncommitted work with `--work`: `commit` (committed as work in progress), `set-aside` (your files are secured on a private ref and cleaned from the checkout; the owner restores them into a later attempt or drops them) or `discard` (the same, but meant to be dropped; deleted for good when the Specification closes). Without `--work` you propose `commit`. The owner confirms starting from your proposal and may choose another; the owner’s choice is final.',
+          ...escalating.map((transition) => delegatedWorkLine(transition)),
+          '`discard` is never implicit: it is applied without the owner only when the workflow delegates it and you name `--work discard` yourself. A delegated choice that cannot be carried out (for example a file Git cannot secure exactly) does not refuse your finish: the step waits for the owner instead.',
         ]
       : []),
     `Your finish command for this attempt: \`${finish}\`.`,
@@ -386,7 +406,7 @@ function renderFinish(context: StepContext, finish: string): string[] {
     ...notesGateLines(context.subject.specId, notesGates),
     ...decisionFinishLines(context),
     escalating.length > 0
-      ? 'Do not commit anything yourself. Once you finished with a result that does not escalate and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted. An escalating result is committed only if the owner confirms the suspension.'
+      ? 'Do not commit anything yourself. Once you finished with a result that does not escalate and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted. With an escalating result, your work is committed, set aside or discarded only as the suspension decides (see above).'
       : 'Do not commit anything yourself. Once you finished and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted.',
     'When the project uses Git, SpecFlow takes the files you changed outside SpecFlow itself and lists them in the answer to your finish; read that list (and any note about whitespace-only changes) before you stop. You may instead name them with `--changed <path>` (repeatable) or declare none with `--no-changes`; an explicit list must match the changed files exactly.',
     ...(context.finish.tasks

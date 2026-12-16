@@ -36,10 +36,12 @@ the UI. Why the screen looks this way, and the alternatives rejected, are in the
 
 ## Toolbar
 
-A row above the list holds the collection control and **New session**, which opens
-`/specs/:specId/sessions/new`. **New session** shows once the workspace read is there and its
-`actions.startSession` is available or has reason `no_provider`; it is omitted otherwise
-([Full Session, Starting a Session](full-session.md#starting-a-session)).
+**New session** sits in the page header (`WorkspaceHeader`), opening `/specs/:specId/sessions/new`,
+while the row above the list holds the collection control (**Current** / **Archive**). On mobile, the
+body's `<h1>` page title is kept visually hidden (`sr-only md:not-sr-only`) to avoid repeating the
+header's title while preserving keyboard focus restoration. **New session** shows once the workspace
+read is there and its `actions.startSession` is available or has reason `no_provider`; it is omitted
+otherwise ([Full Session, Starting a Session](full-session.md#starting-a-session)).
 
 **Task filter.** From a Task screen's **All sessions** the list is filtered to that Task
 (`taskId=<id>` in the URL, sent as the read's `taskId`): a removable chip "Task: ‹title›" (the

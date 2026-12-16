@@ -159,13 +159,12 @@ describe('docs command', () => {
     expect((await runDocs(root, ['find', 'guide', '--limit', '0'])).exitCode).toBe(2);
   });
 
-  it('fails with exit 1 when local configuration sets docs', async () => {
+  it('allows local configuration to override docs.root', async () => {
     mkdirSync(join(root, '.nevo', 'local'), { recursive: true });
     writeFileSync(join(root, '.nevo', 'local', 'config.yaml'), 'docs:\n  root: docs\n');
     const run = await runDocs(root, ['list']);
     rmSync(join(root, '.nevo'), { recursive: true });
-    expect(run.exitCode).toBe(1);
-    expect(run.stderr.join('\n')).toMatch(/only 'docs\.search\.semantic' can be set locally/);
+    expect(run.exitCode).toBe(0);
   });
 
   it('fails with exit 1 when the documentation root does not exist', async () => {

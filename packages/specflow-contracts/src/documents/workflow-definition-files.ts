@@ -90,17 +90,23 @@ export const WorkflowTransitionFileSchema = Type.Object(
     /**
      * Escalating transitions of a Task work step only (checked by the Engine): what an agent may do
      * with its uncommitted work when it suspends the step with this transition, without the owner.
-     * `delegated: [commit]` commits the work as work in progress at once; without it, a suspension
-     * with work waits for the owner's Confirm (commit as work in progress) or Reject (continue).
+     * `delegated` names the dispositions SpecFlow applies without the owner: `commit` (as work in
+     * progress), `set-aside`, `discard`. The agent's `workflow finish --work` names one; without it
+     * a set holding exactly one of `commit` and `set-aside` applies that one. `discard` is never
+     * implicit: only an explicit `--work discard` applies it. Anything else waits for the owner's
+     * Confirm (with the agent's proposal preselected) or Reject (continue).
      */
     work: Type.Optional(
       Type.Object(
         {
-          delegated: Type.Array(Type.Literal('commit'), {
-            minItems: 1,
-            maxItems: 1,
-            uniqueItems: true,
-          }),
+          delegated: Type.Array(
+            Type.Union([
+              Type.Literal('commit'),
+              Type.Literal('set-aside'),
+              Type.Literal('discard'),
+            ]),
+            { minItems: 1, maxItems: 3, uniqueItems: true },
+          ),
         },
         { additionalProperties: false },
       ),

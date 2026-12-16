@@ -44,7 +44,7 @@ function loadFrom(cwd: string) {
   });
 }
 
-it('loads project-owned Current Overview sections in declared order', async () => {
+it('loads and overrides Current Overview sections in declared order', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'specflow-overview-config-'));
   await mkdir(join(cwd, '.nevo/local'), { recursive: true });
   await writeFile(
@@ -58,32 +58,35 @@ it('loads project-owned Current Overview sections in declared order', async () =
   ]);
   await writeFile(
     join(cwd, '.nevo/local/config.yaml'),
-    'specs:\n  overview:\n    current:\n      sections: []\n',
+    'specs:\n  overview:\n    current:\n      sections:\n        - requires-attention\n',
     'utf8',
   );
-  await expect(loadFrom(cwd)).rejects.toThrow('project-owned');
+  expect((await loadFrom(cwd)).config.specs?.overview.current.sections).toEqual([
+    'requires-attention',
+  ]);
 });
 
-it('composes project Session policy with the local workstation enablement', async () => {
+it('composes project Session defaults with local workstation overrides', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'specflow-sessions-config-'));
   await mkdir(join(cwd, '.nevo/local'), { recursive: true });
   await writeFile(
     join(cwd, '.nevo/config.yaml'),
-    `${PROJECT_CONFIG}\nsessions:\n  enabled: true\n  providers:\n    claude: { allowed: true }\n    codex: { allowed: true }\n`,
+    `${PROJECT_CONFIG}\nsessions:\n  enabled: true\n  providers:\n    claude: { enabled: true }\n    codex: { enabled: true }\n`,
     'utf8',
   );
   await writeFile(
     join(cwd, '.nevo/local/config.yaml'),
-    'sessions:\n  providers:\n    codex: { enabled: false }\n',
+    'sessions:\n  providers:\n    codex: { enabled: false }\n    antigravity: { enabled: true }\n',
     'utf8',
   );
   expect((await loadFrom(cwd)).config.sessions?.providers).toEqual({
     mock: { enabled: false },
     claude: { enabled: true },
     codex: { enabled: false },
+    antigravity: { enabled: true },
   });
-  await writeFile(join(cwd, '.nevo/local/config.yaml'), 'sessions:\n  enabled: true\n', 'utf8');
-  await expect(loadFrom(cwd)).rejects.toThrow('sessions.enabled is project policy');
+  await writeFile(join(cwd, '.nevo/local/config.yaml'), 'sessions:\n  enabled: false\n', 'utf8');
+  expect((await loadFrom(cwd)).config.sessions?.enabled).toBe(false);
 });
 
 describe('documentation configuration', () => {
@@ -125,7 +128,7 @@ describe('documentation configuration', () => {
     );
   });
 
-  it('allows only docs.search.semantic locally and rejects a secret literal like the docs command', async () => {
+  it('allows local docs overrides and rejects a secret literal like the docs command', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'specflow-docs-local-'));
     await mkdir(join(cwd, '.nevo/local'), { recursive: true });
     await writeFile(join(cwd, '.nevo/config.yaml'), PROJECT_CONFIG, 'utf8');
@@ -137,11 +140,7 @@ describe('documentation configuration', () => {
     await expect(loadFrom(cwd)).resolves.toBeDefined();
 
     await writeFile(join(cwd, '.nevo/local/config.yaml'), 'docs:\n  root: mine\n', 'utf8');
-    await expect(loadFrom(cwd)).rejects.toThrowError(
-      new RuntimeConfigError(
-        `${join(cwd, '.nevo/local/config.yaml')}: documentation configuration is project-owned; only 'docs.search.semantic' can be set locally (found 'docs.root').`,
-      ),
-    );
+    expect((await loadFrom(cwd)).config.docs?.docs.root).toBe('mine');
 
     await writeFile(
       join(cwd, '.nevo/local/config.yaml'),
@@ -176,15 +175,6 @@ const LOCAL_PROJECT_POLICY_OVERRIDES = [
     providers:
       oidc:
         issuer: https://issuer.example.test
-`,
-  `runtime:
-  server:
-    port: 9999
-`,
-  `runtime:
-  server:
-    tls:
-      enabled: true
 `,
 ] as const;
 

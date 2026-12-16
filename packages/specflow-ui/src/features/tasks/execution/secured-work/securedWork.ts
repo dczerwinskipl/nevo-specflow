@@ -10,6 +10,17 @@ import type { WorkflowSubjectRef } from '../api';
 export const securedWorkKey = ({ specId, taskId }: WorkflowSubjectRef) =>
   [...taskAuthoringKeys.all(specId), 'secured-work', taskId ?? null] as const;
 
+/** Every set-aside and discarded work of the Specification, its Tasks' included (newest first). */
+export function useSpecificationSecuredWork(specId: string) {
+  const { workflowExecutionApi } = useAppServices();
+
+  return useQuery({
+    queryKey: [...taskAuthoringKeys.all(specId), 'secured-work', 'all'] as const,
+    queryFn: ({ signal }) =>
+      workflowExecutionApi.listSecuredWork({ specId }, signal, { all: true }),
+  });
+}
+
 /** The subject's set-aside and discarded work, newest first, with Restore and Drop of one of them. */
 export function useSecuredWork(subject: WorkflowSubjectRef) {
   const { workflowExecutionApi } = useAppServices();
@@ -24,11 +35,19 @@ export function useSecuredWork(subject: WorkflowSubjectRef) {
       workflowExecutionApi.restoreSecuredWork(subject, { attemptId }),
     onSettled: refresh,
   });
-  const drop = useMutation({
-    mutationFn: (attemptId: string) =>
-      workflowExecutionApi.dropSecuredWork(subject, { attemptId, confirmDestructive: true }),
-    onSettled: refresh,
-  });
+  const drop = useDropSecuredWork(subject);
 
   return { list, restore, drop };
+}
+
+/** Drop of one of the subject's set-aside or discarded attempts (destructive), without its list. */
+export function useDropSecuredWork(subject: WorkflowSubjectRef) {
+  const { workflowExecutionApi } = useAppServices();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (attemptId: string) =>
+      workflowExecutionApi.dropSecuredWork(subject, { attemptId, confirmDestructive: true }),
+    onSettled: () => invalidateAfterTaskChange(queryClient, subject.specId),
+  });
 }

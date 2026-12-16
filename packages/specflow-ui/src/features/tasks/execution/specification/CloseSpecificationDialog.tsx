@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
+  Collapsible,
   DescriptionList,
   Dialog,
   DialogBody,
@@ -262,10 +263,7 @@ function CloseContent({
   const view = ((): { description?: string; body: ReactNode; footer: ReactNode } => {
     if (setAsideWork.length > 0) {
       return {
-        description: t('workflowExecution.close.blocked', {
-          title: specTitle,
-          reasons: t('workflowExecution.close.setAsideReason'),
-        }),
+        description: t('workflowExecution.close.setAsideDescription'),
         body: (
           <SetAsideBlockers
             items={setAsideWork}
@@ -727,6 +725,8 @@ function CloseFacts({
   );
 }
 
+const COMMAND = <code className="font-mono text-body-sm" />;
+
 /**
  * The set-aside work that blocks the Close (ADR 0037), each leading to where it is restored or
  * dropped: its Task, or the Specification's workflow. A set-aside ref no attempt record names is
@@ -744,14 +744,39 @@ function SetAsideBlockers({
   const { t } = useTranslation();
 
   return (
-    <Alert tone="attention" title={t('workflowExecution.close.setAsideTitle')}>
+    <Alert
+      tone="attention"
+      title={t('workflowExecution.close.setAsideTitle', { count: items.length })}
+    >
       <div className="grid gap-2" data-close-set-aside-work={items.length}>
-        <p>{t('workflowExecution.close.setAsideBody', { count: items.length })}</p>
         <ul className="grid gap-1">
           {items.map((item) =>
             item.kind === 'unreadable' ? (
-              <li key={item.ref} className="break-all">
-                {t('workflowExecution.close.setAsideUnreadable', { ref: item.ref })}
+              <li key={item.ref} className="grid gap-0.5">
+                <span>{t('workflowExecution.close.setAsideUnreadable')}</span>
+                <Collapsible density="inline">
+                  <Collapsible.Trigger>
+                    {t('workflowExecution.close.setAsideUnreadableHow')}
+                  </Collapsible.Trigger>
+                  <Collapsible.Content>
+                    <span className="grid gap-1 [overflow-wrap:anywhere]">
+                      <span>
+                        <Trans
+                          i18nKey="workflowExecution.close.setAsideUnreadableInspect"
+                          values={{ ref: item.ref }}
+                          components={{ code: COMMAND }}
+                        />
+                      </span>
+                      <span>
+                        <Trans
+                          i18nKey="workflowExecution.close.setAsideUnreadableDelete"
+                          values={{ ref: item.ref }}
+                          components={{ code: COMMAND }}
+                        />
+                      </span>
+                    </span>
+                  </Collapsible.Content>
+                </Collapsible>
               </li>
             ) : (
               <li key={item.work.ref} className="flex flex-wrap items-baseline gap-x-2">

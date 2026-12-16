@@ -49,7 +49,7 @@ export type ControlCenterPage = 'overview' | 'tasks' | 'tasks-blocking' | 'tasks
 /** What the faked Runtime answers: the workspace read, the projection and the Tasks page read. */
 export interface ControlCenterSource {
   readonly workspace: () => Promise<SpecificationWorkspaceResponse>;
-  readonly projection: () => WorkflowActionProjection;
+  readonly projection: () => WorkflowActionProjection | Promise<WorkflowActionProjection>;
   /** The Tasks list read; a throw is the read failing. */
   readonly taskList: (query: TaskListQuery) => TaskListResponse;
   /** The workflow history (the agent's attempt behind the last hand-off); absent: never answers. */

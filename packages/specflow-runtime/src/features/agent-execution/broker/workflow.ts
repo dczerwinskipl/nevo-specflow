@@ -146,7 +146,7 @@ export function createEngineBrokerWorkflow(open: {
     },
     async propose(binding, request) {
       const attempt = attemptOf(binding);
-      const { step: _step, attempt: _attempt, changes, ...input } = request;
+      const { step: _step, attempt: _attempt, changes, work, ...input } = request;
       const subject =
         binding.scope.taskId !== undefined
           ? { kind: 'task' as const, specId: binding.specId, taskId: binding.scope.taskId }
@@ -162,12 +162,14 @@ export function createEngineBrokerWorkflow(open: {
         },
         input,
         ...(changes !== undefined ? { changes } : {}),
+        ...(work !== undefined ? { work } : {}),
       });
 
       return {
         kind: result.kind,
         transition: result.proposal.transition,
         ...(result.escalates ? { escalates: true as const } : {}),
+        ...(result.work !== undefined ? { work: { ...result.work } } : {}),
         changes: { ...result.changes, paths: [...result.changes.paths] },
         notices: result.notices.map((notice) => ({ ...notice, paths: [...notice.paths] })),
       };

@@ -44,7 +44,6 @@ nevo-specflow/
     specflow-ui/         @nevo/specflow-ui              — product UI capability and React application; private
     workflow/            @nevo/workflow                 — product-neutral deterministic workflow kernel (definitions, Runs, replay, coordinator); private, bundled into specflow
   tools/                repository-internal tooling — never published, all TypeScript
-    agents/             nevo-repo-agents  — agent profile generation and validation
     docs/               nevo-repo-docs    — ADR authoring and repository-only doc checks on top of @nevo/specflow-docs
     release/            nevo-repo-release — version model, cut-release-line, promote, release
     github/             nevo-repo-github  — idempotent GitHub governance apply/verify (gh API)

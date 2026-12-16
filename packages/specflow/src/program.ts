@@ -12,6 +12,7 @@ import type { RuntimeSetupUi } from '@nevo/specflow-runtime';
 import { createDocsCommand, type BackgroundIndexLaunch } from '@nevo/specflow-docs/cli';
 import { Command } from 'commander';
 
+import { createAgentsCommand } from './agents/command';
 import { agentRouteOf, type AgentBrokerTransport } from './agent-broker/client';
 import { catchUpLaunchFor, guardAgentCommand } from './agent-broker/routing';
 import type { CommitCommandContext } from './commit/command';
@@ -121,6 +122,9 @@ export function createProgram(io: ProgramIO): Command {
     }),
   );
   program.addCommand(createDefinitionsCommand({ cwd: io.cwd ?? '.', stdout: io.stdout }));
+  program.addCommand(
+    createAgentsCommand({ cwd: io.cwd ?? '.', stdout: io.stdout, stderr: io.stderr }),
+  );
   program.addCommand(
     createCommitCommand({
       cwd: io.cwd ?? '.',

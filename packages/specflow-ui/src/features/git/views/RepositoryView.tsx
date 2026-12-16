@@ -135,6 +135,19 @@ export function RepositoryView({
     checkout?.createdBranch !== undefined && checkout.createdBranch !== branch
       ? checkout.createdBranch
       : undefined;
+  const repositoryName = repoContext?.repositoryName;
+  // Only a source that has one says it: no placeholder for the sync status the Engine does not read.
+  const syncStatus = unknown ? t('specification.gitSyncUnknown') : repoContext?.syncStatus;
+  const treeLine = [
+    ...(known
+      ? [
+          tree.incomplete
+            ? t('git.repository.incomplete')
+            : t('git.repository.uncommitted', { count: tree.count }),
+        ]
+      : []),
+    ...(syncStatus ? [syncStatus] : []),
+  ].join(' · ');
   const pullRequests = [
     ...(repoContext?.linkedPr ? [{ ...repoContext.linkedPr, status: t('git.panel.prOpen') }] : []),
     ...(repoContext?.otherPrs ?? []),
@@ -167,10 +180,19 @@ export function RepositoryView({
                   className="block size-icon-md shrink-0 text-content-secondary"
                 />
                 <div className="grid min-w-0 gap-0.5">
-                  <span className="font-medium text-content-primary [overflow-wrap:anywhere]">
-                    {repoContext?.repositoryName ?? t('common.unknown')}
-                  </span>
-                  <span className="text-body-sm text-content-secondary">
+                  {repositoryName ? (
+                    <span className="font-medium text-content-primary [overflow-wrap:anywhere]">
+                      {repositoryName}
+                    </span>
+                  ) : null}
+                  {/* Without a known name the checkout line stands on its own, as the title. */}
+                  <span
+                    className={
+                      repositoryName
+                        ? 'text-body-sm text-content-secondary'
+                        : 'font-medium text-content-primary'
+                    }
+                  >
                     {checkout?.kind === 'primary'
                       ? t('git.panel.mainFolder')
                       : t('git.panel.dedicatedWorktree')}
@@ -221,20 +243,9 @@ export function RepositoryView({
                             ? t('git.panel.mergeInProgress')
                             : t('git.panel.uncommittedChanges')}
                     </span>
-                    <span className="text-body-sm text-content-secondary">
-                      {[
-                        ...(known
-                          ? [
-                              tree.incomplete
-                                ? t('git.repository.incomplete')
-                                : t('git.repository.uncommitted', { count: tree.count }),
-                            ]
-                          : []),
-                        unknown
-                          ? t('specification.gitSyncUnknown')
-                          : (repoContext?.syncStatus ?? t('common.unknown')),
-                      ].join(' · ')}
-                    </span>
+                    {treeLine ? (
+                      <span className="text-body-sm text-content-secondary">{treeLine}</span>
+                    ) : null}
                   </div>
                   {onGoToChanges ? (
                     <TextAction
@@ -249,29 +260,32 @@ export function RepositoryView({
               </div>
             </Section>
 
-            <Section marker="pull-requests" title={t('git.panel.pullRequests')}>
-              {pullRequests.length > 0 ? (
-                <ul className="grid gap-3">
-                  {pullRequests.map((pr) => (
-                    <li key={pr.number} className="flex min-w-0 items-center gap-3">
-                      <GitPullRequest
-                        aria-hidden="true"
-                        // Neutral: no read model carries a pull request's state.
-                        className="block size-icon-md shrink-0 text-content-secondary"
-                      />
-                      <div className="grid min-w-0 gap-0.5">
-                        <span className="text-content-primary [overflow-wrap:anywhere]">
-                          {`#${pr.number} ${pr.title}`}
-                        </span>
-                        <span className="text-body-sm text-content-secondary">{pr.status}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
-              )}
-            </Section>
+            {/* Only a source that knows pull requests (a repository projection) says there are none. */}
+            {repoContext ? (
+              <Section marker="pull-requests" title={t('git.panel.pullRequests')}>
+                {pullRequests.length > 0 ? (
+                  <ul className="grid gap-3">
+                    {pullRequests.map((pr) => (
+                      <li key={pr.number} className="flex min-w-0 items-center gap-3">
+                        <GitPullRequest
+                          aria-hidden="true"
+                          // Neutral: no read model carries a pull request's state.
+                          className="block size-icon-md shrink-0 text-content-secondary"
+                        />
+                        <div className="grid min-w-0 gap-0.5">
+                          <span className="text-content-primary [overflow-wrap:anywhere]">
+                            {`#${pr.number} ${pr.title}`}
+                          </span>
+                          <span className="text-body-sm text-content-secondary">{pr.status}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
+                )}
+              </Section>
+            ) : null}
           </div>
           {history && secondaryReady ? (
             <div

@@ -9,6 +9,7 @@ import { useCommitHistorySection } from './branch-update/CommitHistory';
 import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
 import { useCheckoutGitState } from './read-model';
 import { ChangesView } from './views/ChangesView';
+import { liveCurrentBranch } from './views/currentBranch';
 import { RepositoryView } from './views/RepositoryView';
 import type { SpecificationWorkspaceData } from '../specs/read-model';
 
@@ -78,9 +79,7 @@ function RepositoryScreen({
   // Current Git facts come from reads this screen makes anyway, never from the registration.
   const status = useBranchUpdateStatus(specId).data;
   const git = useCheckoutGitState(specId).state;
-  const currentBranch =
-    (status?.kind === 'operation' ? status.operation.branch : status?.preview.branch) ??
-    git?.branch;
+  const currentBranch = liveCurrentBranch(status, git);
   const integrationBranch =
     status?.kind === 'operation'
       ? status.operation.integration.branch

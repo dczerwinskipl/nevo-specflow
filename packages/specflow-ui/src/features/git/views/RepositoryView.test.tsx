@@ -80,3 +80,40 @@ describe('RepositoryView working tree', () => {
     expect(screen.queryByText(/0 uncommitted files/u)).toBeNull();
   });
 });
+
+describe('RepositoryView without a source for a fact', () => {
+  it('names no unknown repository: the checkout line stands on its own', () => {
+    renderView({ checkout: { kind: 'linked' } });
+
+    expect(screen.getByText('Dedicated worktree').className).toContain('font-medium');
+    expect(document.querySelector('[data-repository-section="checkout"]')?.textContent).not.toMatch(
+      /^Unknown/u,
+    );
+  });
+
+  it('keeps the repository name above the checkout line where a projection gives one', () => {
+    renderView({ repoContext: { repositoryName: 'nevo-specflow' } });
+
+    expect(screen.getByText('nevo-specflow')).toBeTruthy();
+    expect(screen.getByText('Dedicated worktree').className).toContain('text-body-sm');
+  });
+
+  it('says no sync status and no pull requests without a source for them', () => {
+    renderView({ workingTree: { state: 'clean', count: 0 } });
+
+    expect(screen.getByText('0 uncommitted files')).toBeTruthy();
+    expect(screen.queryByText(/· Unknown/u)).toBeNull();
+    expect(screen.queryByText('Pull requests')).toBeNull();
+    expect(screen.queryByText('No linked pull request')).toBeNull();
+  });
+
+  it('keeps the pull requests and sync status a projection provides', () => {
+    renderView({
+      repoContext: { uncommittedCount: 0, syncStatus: 'In sync', otherPrs: [] },
+    });
+
+    expect(screen.getByText('0 uncommitted files · In sync')).toBeTruthy();
+    expect(screen.getByText('Pull requests')).toBeTruthy();
+    expect(screen.getByText('No linked pull request')).toBeTruthy();
+  });
+});

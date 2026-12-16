@@ -98,8 +98,12 @@ describe('Session row status', () => {
       text: 'codex: sign-in required',
       textClassName: 'text-content-muted',
     });
+    expect(sessionRowStatus('unknown', claude, pl)).toEqual({
+      text: 'Niezweryfikowana dostępność',
+      textClassName: 'text-content-muted',
+    });
     expect(sessionRowStatus('unavailable', claude, pl)).toEqual({
-      text: 'SpecFlow nie potwierdził, że Claude może ją prowadzić; otwórz sesję, aby to sprawdzić',
+      text: 'Niedostępna',
       textClassName: 'text-content-muted',
     });
   });

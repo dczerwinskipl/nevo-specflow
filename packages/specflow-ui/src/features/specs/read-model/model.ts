@@ -52,7 +52,7 @@ export interface SessionActivity {
 export interface SessionSummary {
   /** Effective Session readiness as the workspace section projects it. */
   readonly navigationStatus?:
-    'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unknown';
+    'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unavailable' | 'unknown';
   readonly id: string;
   readonly title: string;
   readonly meta?: string;

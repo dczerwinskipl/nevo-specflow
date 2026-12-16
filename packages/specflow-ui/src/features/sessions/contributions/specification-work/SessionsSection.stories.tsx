@@ -120,9 +120,7 @@ export const ContinueSessionUnconfirmedProvider: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    const status = await canvas.findByText(
-      'SpecFlow nie potwierdził, że Claude może ją prowadzić; otwórz sesję, aby to sprawdzić',
-    );
+    const status = await canvas.findByText('Niezweryfikowana dostępność');
     await expect(status.closest('.text-content-muted')).not.toBeNull();
   },
 };

@@ -85,7 +85,7 @@ describe('the Workflow inspector', () => {
 
     fireEvent.click(within(current()).getByRole('button', { name: 'Return to Breakdown…' }));
     const dialog = screen.getByRole('dialog', { name: 'Return to an earlier step' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Return to Breakdown' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Return to step' }));
     await waitFor(() =>
       expect(returnTo).toHaveBeenCalledWith({ specId: SPEC }, { step: 'breakdown' }),
     );

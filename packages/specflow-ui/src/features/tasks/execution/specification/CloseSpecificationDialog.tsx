@@ -190,13 +190,16 @@ function CloseContent({
       )
     : tasks;
   const close = useMutation({
-    // Close deletes exactly the discarded work its preview named (ADR 0037).
-    mutationFn: (planned: ClosePreviewResult) =>
-      workflowExecutionApi.close(
-        specId,
-        planned.operationId,
-        planned.discardedWork?.map(({ ref, sha }) => ({ ref, sha })),
-      ),
+    // Close deletes exactly the discarded work its preview named (ADR 0037); a preview that names
+    // none (Git off) confirms no set.
+    mutationFn: ({ operationId, discardedWork }: ClosePreviewResult) =>
+      discardedWork === undefined
+        ? workflowExecutionApi.close(specId, operationId)
+        : workflowExecutionApi.close(
+            specId,
+            operationId,
+            discardedWork.map(({ ref, sha }) => ({ ref, sha })),
+          ),
     // Whatever the answer, the Specification may have changed (closed, archived, partly done).
     onSettled: () =>
       Promise.all([

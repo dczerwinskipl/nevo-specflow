@@ -178,6 +178,8 @@ export interface ResolverRecord {
   readonly sessionId: string;
   readonly recordedAt: string;
   readonly agents: readonly ResolverAgent[];
+  /** The Session's latest Turn admitted on this update: its outcome says why the agent stopped. */
+  readonly turnId?: string;
 }
 
 /** Pinned at `reserved`: what the update is, and the facts it was admitted on. */

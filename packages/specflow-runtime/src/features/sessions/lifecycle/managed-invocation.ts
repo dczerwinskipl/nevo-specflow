@@ -171,6 +171,7 @@ export function createManagedInvocation(options: {
           ? {
               branchUpdate: {
                 operationId: options.branchUpdate.operationId,
+                turnId: options.invocation.turnId,
                 agent: {
                   provider: options.invocation.selection.providerId,
                   ...(options.invocation.selection.modelId !== undefined

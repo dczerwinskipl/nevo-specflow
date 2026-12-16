@@ -596,12 +596,15 @@ function addsResolver(journal: BranchUpdateJournal, sessionId: string): boolean 
 export interface ResolverAgentInput {
   readonly operationId: string;
   readonly sessionId: string;
+  /** The Turn being admitted (the resolver record keeps the latest). */
+  readonly turnId: string;
   readonly provider: string;
   readonly model?: string;
 }
 
 /**
- * Records the agent (provider and model) a Turn of the current resolver Session runs with, when the
+ * Records the agent (provider and model) a Turn of the current resolver Session runs with, and that
+ * Turn as the resolver's latest (the UI reads why the agent stopped from its outcome), when the
  * Turn runs (owner decision §8 Q0): never read back from the Session's configuration later. Runs
  * inside the caller's control-lock section: the execution admission of the resolver's Turn records
  * its agent in the same section that publishes the claim (`admitWorkspaceExecution`
@@ -614,9 +617,14 @@ export async function recordBranchUpdateResolverAgentInLock(
   if (
     input.provider.length === 0 ||
     input.provider.length > 128 ||
+    input.turnId.length === 0 ||
+    input.turnId.length > 256 ||
     (input.model !== undefined && (input.model.length === 0 || input.model.length > 256))
   ) {
-    throw branchUpdateError('BRANCH_UPDATE_INVALID', 'A provider (and a model) is required.');
+    throw branchUpdateError(
+      'BRANCH_UPDATE_INVALID',
+      'A Turn and a provider (and a model) are required.',
+    );
   }
 
   await transitionBranchUpdateJournalInLock(
@@ -637,15 +645,10 @@ export async function recordBranchUpdateResolverAgentInLock(
         provider: input.provider,
         ...(input.model !== undefined ? { model: input.model } : {}),
       };
-      if (
-        resolver.agents.some(
-          (known) => known.provider === agent.provider && known.model === agent.model,
-        )
-      ) {
-        return {};
-      }
-
-      if (resolver.agents.length >= BRANCH_UPDATE_MAX_RESOLVER_AGENTS) {
+      const known = resolver.agents.some(
+        (recorded) => recorded.provider === agent.provider && recorded.model === agent.model,
+      );
+      if (!known && resolver.agents.length >= BRANCH_UPDATE_MAX_RESOLVER_AGENTS) {
         throw branchUpdateError(
           'BRANCH_UPDATE_INVALID',
           'This resolver Session has recorded the most agents it can.',
@@ -655,7 +658,11 @@ export async function recordBranchUpdateResolverAgentInLock(
       return {
         resolvers: [
           ...current.resolvers.slice(0, -1),
-          { ...resolver, agents: [...resolver.agents, agent] },
+          {
+            ...resolver,
+            agents: known ? resolver.agents : [...resolver.agents, agent],
+            turnId: input.turnId,
+          },
         ],
       };
     },

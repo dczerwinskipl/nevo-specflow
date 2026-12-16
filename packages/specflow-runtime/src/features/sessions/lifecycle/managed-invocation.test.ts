@@ -164,6 +164,7 @@ it("names a resolver Turn's branch update and the agent it runs with in the admi
   const [identity] = admitted;
   expect(identity?.branchUpdate).toEqual({
     operationId,
+    turnId: f.options.invocation.turnId,
     agent: { provider: 'claude', model: 'model-a' },
   });
   expect(identity?.attemptId).toBeUndefined();

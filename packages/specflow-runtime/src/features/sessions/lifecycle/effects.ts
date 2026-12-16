@@ -22,6 +22,8 @@ export interface SessionEffectIdentity {
    */
   branchUpdate?: {
     readonly operationId: string;
+    /** The Turn being admitted. */
+    readonly turnId: string;
     readonly agent: { readonly provider: string; readonly model?: string };
   };
 }

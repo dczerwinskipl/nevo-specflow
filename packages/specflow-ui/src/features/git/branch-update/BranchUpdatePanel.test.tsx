@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BranchUpdateErrorBody, BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
@@ -415,5 +415,26 @@ describe('BranchUpdatePanel', () => {
     expect(await screen.findByText('The agent stopped.')).toBeTruthy();
     expect(screen.getByText(/usage limit/i)).toBeTruthy();
     expect(screen.queryByText('You stopped the agent.')).toBeNull();
+  });
+
+  it("names no stop reason from a Turn other than the resolver's on this update", async () => {
+    const open = branchUpdateScenarios['agent-limit']();
+    if (open.kind !== 'operation') {
+      throw new Error('An open update is expected.');
+    }
+
+    const later = {
+      ...open,
+      operation: {
+        ...open.operation,
+        resolvers: open.operation.resolvers.map((record) => ({ ...record, turnId: 'turn-later' })),
+      },
+    };
+    renderPanel(later, {}, false, limitStoppedSession('2099-01-01T15:00:00.000Z'));
+
+    expect(await button('Continue')).toBeTruthy();
+    // The Session's snapshot (the usage-limit outcome of another Turn) has answered by now.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText('The agent stopped.')).toBeNull();
   });
 });

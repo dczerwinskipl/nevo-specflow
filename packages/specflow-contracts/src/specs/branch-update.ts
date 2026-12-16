@@ -73,6 +73,8 @@ export const ResolverRecordSchema = Type.Object(
     sessionId: Type.String(),
     recordedAt: Type.String(),
     agents: Type.Array(ResolverAgentSchema, { maxItems: 16 }),
+    /** The Session's latest Turn admitted on this update: its outcome says why the agent stopped. */
+    turnId: Type.Optional(Type.String()),
   },
   closed,
 );

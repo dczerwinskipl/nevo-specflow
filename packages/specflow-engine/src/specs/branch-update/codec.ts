@@ -121,8 +121,9 @@ function isResolvers(value: unknown): boolean {
     value.every(
       (record) =>
         isRecord(record) &&
-        exactKeys(record, ['sessionId', 'recordedAt', 'agents']) &&
+        exactKeys(record, ['sessionId', 'recordedAt', 'agents', 'turnId'], ['turnId']) &&
         isText(record.sessionId, 256) &&
+        (record.turnId === undefined || isText(record.turnId, 256)) &&
         isIsoInstant(record.recordedAt) &&
         Array.isArray(record.agents) &&
         record.agents.length <= BRANCH_UPDATE_MAX_RESOLVER_AGENTS &&

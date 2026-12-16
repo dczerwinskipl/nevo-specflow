@@ -90,6 +90,7 @@ it('binds a resolver Turn to its branch update and records its agent in the admi
     ...identityIn(engine),
     branchUpdate: {
       operationId: randomUUID(),
+      turnId: randomUUID(),
       agent: { provider: 'codex', model: 'model-a' },
     },
   };
@@ -117,6 +118,7 @@ it('binds a resolver Turn to its branch update and records its agent in the admi
   expect(recordAgent).toHaveBeenCalledWith(engine, {
     operationId: identity.branchUpdate.operationId,
     sessionId: identity.sessionId,
+    turnId: identity.branchUpdate.turnId,
     provider: 'codex',
     model: 'model-a',
   });
@@ -130,7 +132,11 @@ it('refuses a resolver Turn the update no longer admits as never started', async
   await expect(
     createEngineSessionEffects(engine).admit({
       ...identityIn(engine),
-      branchUpdate: { operationId: randomUUID(), agent: { provider: 'codex' } },
+      branchUpdate: {
+        operationId: randomUUID(),
+        turnId: randomUUID(),
+        agent: { provider: 'codex' },
+      },
     }),
   ).rejects.toMatchObject({
     code: 'TURN_CONFLICT',

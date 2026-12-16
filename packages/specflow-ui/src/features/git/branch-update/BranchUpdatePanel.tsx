@@ -265,8 +265,10 @@ export function BranchUpdatePanel({
       }
     : undefined;
 
-  // How the resolver's last Turn ended, from its Session: read once the Turn no longer runs.
+  // How the resolver's last Turn on this update ended (the Turn recorded at its admission), from
+  // its Session: read once the Turn no longer runs. A later Turn of the Session is not this one.
   const resolverSessionId = resolver?.sessionId;
+  const resolverTurnId = resolver?.turnId;
   const resolverEnded = useQuery({
     queryKey: [
       'git',
@@ -274,12 +276,14 @@ export function BranchUpdatePanel({
       specId,
       'resolver-outcome',
       resolverSessionId ?? '',
+      resolverTurnId ?? '',
       readiness?.reviewFingerprint ?? '',
     ],
     queryFn: ({ signal }) => managedSessionsApi.snapshot(resolverSessionId!, signal),
     enabled:
       merging &&
       resolverSessionId !== undefined &&
+      resolverTurnId !== undefined &&
       readiness !== undefined &&
       !readiness.turnRunning &&
       stoppedFor !== operationId,
@@ -287,7 +291,7 @@ export function BranchUpdatePanel({
     refetchOnWindowFocus: false,
   });
   const lastOutcome = resolverEnded.data?.entries
-    .filter((entry) => entry.kind === 'outcome')
+    .filter((entry) => entry.kind === 'outcome' && entry.turnId === resolverTurnId)
     .at(-1);
   const endedHow = lastOutcome?.text.text;
   const stoppedProvider = resolverAgent

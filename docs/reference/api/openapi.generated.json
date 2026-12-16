@@ -49856,6 +49856,9 @@
                                       "additionalProperties": false
                                     },
                                     "maxItems": 16
+                                  },
+                                  "turnId": {
+                                    "type": "string"
                                   }
                                 },
                                 "additionalProperties": false
@@ -50703,6 +50706,9 @@
                                       "additionalProperties": false
                                     },
                                     "maxItems": 16
+                                  },
+                                  "turnId": {
+                                    "type": "string"
                                   }
                                 },
                                 "additionalProperties": false
@@ -51227,6 +51233,9 @@
                                   "additionalProperties": false
                                 },
                                 "maxItems": 16
+                              },
+                              "turnId": {
+                                "type": "string"
                               }
                             },
                             "additionalProperties": false
@@ -51785,6 +51794,9 @@
                               "additionalProperties": false
                             },
                             "maxItems": 16
+                          },
+                          "turnId": {
+                            "type": "string"
                           }
                         },
                         "additionalProperties": false
@@ -52747,6 +52759,9 @@
                               "additionalProperties": false
                             },
                             "maxItems": 16
+                          },
+                          "turnId": {
+                            "type": "string"
                           }
                         },
                         "additionalProperties": false
@@ -53330,6 +53345,9 @@
                                   "additionalProperties": false
                                 },
                                 "maxItems": 16
+                              },
+                              "turnId": {
+                                "type": "string"
                               }
                             },
                             "additionalProperties": false
@@ -53881,6 +53899,9 @@
                                   "additionalProperties": false
                                 },
                                 "maxItems": 16
+                              },
+                              "turnId": {
+                                "type": "string"
                               }
                             },
                             "additionalProperties": false

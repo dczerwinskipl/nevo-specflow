@@ -36,6 +36,8 @@ export const SPEC_ID = '6b7f4f62-3a52-4f3c-9d55-0b9a8f3a2c11';
 export const INTEGRATION = 'main';
 export const BRANCH = 'feature/nevo-3-single-sign-on';
 const RESOLVER_SESSION = 'session-resolve-1';
+/** The resolver Turn the update recorded at its admission (the one a usage limit stopped). */
+const RESOLVER_TURN = '00000000-0000-4000-8000-0000000000ab';
 const AT = '2026-12-16T10:00:00.000Z';
 /** Ahead of any day a story runs on, so the reset still reads as to come. */
 const LIMIT_RESETS_AT = '2099-01-01T15:00:00.000Z';
@@ -249,6 +251,7 @@ const resolver = {
   sessionId: RESOLVER_SESSION,
   recordedAt: AT,
   agents: [{ provider: 'claude', model: 'claude-opus-4-7' }],
+  turnId: RESOLVER_TURN,
 };
 
 /** The scenarios: what the Runtime returns when the screen opens. */
@@ -643,7 +646,7 @@ export function limitStoppedSession(resetsAt: string): SessionSnapshot {
     entries: [
       {
         id: '00000000-0000-4000-8000-0000000000aa',
-        turnId: '00000000-0000-4000-8000-0000000000ab',
+        turnId: RESOLVER_TURN,
         ordinal: 1,
         revision: 1,
         kind: 'outcome',

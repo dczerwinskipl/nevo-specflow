@@ -303,6 +303,7 @@ export function createEngineSessionEffects(
             recordBranchUpdateResolverAgentInLock(engine, {
               operationId: resolver.operationId,
               sessionId: identity.sessionId,
+              turnId: resolver.turnId,
               ...resolver.agent,
             })
         : undefined;

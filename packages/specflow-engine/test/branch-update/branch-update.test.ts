@@ -17,6 +17,7 @@ import {
   continueBranchUpdate,
   previewBranchUpdate,
   readBranchCommits,
+  readBranchUpdateStatus,
   readContinueReadiness,
   recordBranchUpdateResolver,
   recordBranchUpdateResolverAgentInLock,
@@ -281,6 +282,7 @@ describe('branch update against real Git', () => {
       recordBranchUpdateResolverAgentInLock(f.engine, {
         operationId,
         sessionId,
+        turnId: 'turn-' + sessionId,
         provider: 'claude-code',
         model: 'opus',
       });
@@ -295,6 +297,11 @@ describe('branch update against real Git', () => {
       beforePublish: recordAgent('session-1'),
     });
     expect((await readContinueReadiness(f.engine, id)).turnRunning).toBe(true);
+    // The admitted Turn is the resolver's latest: the UI reads why the agent stopped from it.
+    expect(await readBranchUpdateStatus(f.engine, f.specId)).toMatchObject({
+      kind: 'operation',
+      operation: { resolvers: [{ sessionId: 'session-1', turnId: 'turn-session-1' }] },
+    });
     await expect(
       recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-3' }),
     ).rejects.toMatchObject({ code: 'BRANCH_UPDATE_BUSY', details: { reason: 'turn-running' } });

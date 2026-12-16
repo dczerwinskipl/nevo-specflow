@@ -4140,7 +4140,7 @@
       "cancelDrop": {
         "label": "Trwale usuń zmiany w stashu",
         "description": "Zostaną trwale usunięte, gdy anulujesz zadanie.",
-        "failed": "Nie udało się usunąć zmian w stashu: {{reason}} Nadal są na liście Zmiany w stashu."
+        "failed": "Nie udało się usunąć zmian w stashu: {{reason}} To, czego nie usunięto, zostaje w stashu."
       }
     }
   },

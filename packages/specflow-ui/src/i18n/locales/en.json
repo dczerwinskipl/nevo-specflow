@@ -4140,7 +4140,7 @@
       "cancelDrop": {
         "label": "Permanently delete stashed changes",
         "description": "Deleted for good when you cancel the task.",
-        "failed": "Couldn't delete the stashed changes: {{reason}} They are still listed under Stashed changes."
+        "failed": "Couldn't delete the stashed changes: {{reason}} Whatever was not deleted stays stashed."
       }
     }
   },

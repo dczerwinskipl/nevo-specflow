@@ -7,7 +7,7 @@ describe('stashDropFailedText', () => {
     const { t } = createSpecFlowI18n('en');
 
     expect(stashDropFailedText(t, new StashDropFailed(new Error('offline')))).toBe(
-      "Couldn't delete the stashed changes: The workflow did not change. Try again. They are still listed under Stashed changes.",
+      "Couldn't delete the stashed changes: The workflow did not change. Try again. Whatever was not deleted stays stashed.",
     );
   });
 });

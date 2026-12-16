@@ -131,6 +131,40 @@ describe('decision requests (#328 S2)', () => {
     await expect(change(workflow, id(3), decideInPlace, byOwner, id(2))).resolves.toBeDefined();
   });
 
+  it('allows direct decide on a derived-reopened note without retaining prior done status, and supports return route', async () => {
+    const { workflow } = await workflowAt('implementation');
+    await addAgentNote(workflow, {
+      turn: bySession,
+      noteId: NOTE,
+      input: { ...question, targetTaskId: 'api' },
+    });
+    // Resolve with task-created for 'api', then test return route on a fresh open note:
+    await change(workflow, id(1), {
+      kind: 'resolve',
+      resolution: 'task-created',
+      taskId: 'api',
+      reason: 'Created task api.',
+    });
+    const note2 = id(2);
+    await addAgentNote(workflow, { turn: bySession, noteId: note2, input: question });
+    const returned = await change(
+      workflow,
+      id(3),
+      {
+        kind: 'decide',
+        instruction: 'Revisit the design.',
+        route: { kind: 'return', step: 'solution' },
+      },
+      byOwner,
+      note2,
+    );
+    expect(returned.entry.state.status).toBe('open');
+    expect(returned.entry.state.decision).toMatchObject({
+      phase: 'awaiting-execution',
+      current: { instruction: 'Revisit the design.', route: { kind: 'return', step: 'solution' } },
+    });
+  });
+
   it('raises a decision request with its escalation in one change, always about the Specification', async () => {
     const { workflow } = await workflowAt('breakdown');
     const applied: ExecutionChange[] = [];

@@ -275,6 +275,39 @@ export function NoteDetails({
     </Section>
   ) : null;
 
+  const headerOverflowOnly =
+    !specEnded && openDecision && phase === 'awaiting-execution' && !lacksExecutor;
+  const decisionOverflowMenu = (
+    <Menu modal={false}>
+      <MenuTrigger asChild>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={writesHeld}
+          aria-label={t('agentNotes.decision.moreActions')}
+        >
+          <Icon name="ellipsis" size="sm" />
+        </Button>
+      </MenuTrigger>
+      <MenuContent align={headerOverflowOnly ? 'end' : 'start'}>
+        {phase === 'awaiting-execution' ? (
+          <>
+            <MenuItem onSelect={() => onDecisionAction?.('decide')}>
+              {t('agentNotes.decision.changeDecision')}
+            </MenuItem>
+            {!lacksExecutor ? (
+              <MenuItem onSelect={() => onDecisionAction?.('carry-out')}>
+                {t('agentNotes.decision.carryOut')}
+              </MenuItem>
+            ) : null}
+          </>
+        ) : null}
+        <MenuItem onSelect={() => onAction('resolve')}>{t('agentNotes.actions.resolve')}</MenuItem>
+        <MenuItem onSelect={() => onAction('reject')}>{t('agentNotes.actions.reject')}</MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+
   return (
     <article className="grid min-w-0 max-w-content-standard" data-note-details={note.id}>
       {/* The item: what it is, its context, why to act and what can be done, before its content. */}
@@ -300,6 +333,7 @@ export function NoteDetails({
                   ? interruptedStatus(t, text.status(entry), interrupted)
                   : text.status(entry)}
             </Badge>
+            {headerOverflowOnly ? <span className="ml-auto">{decisionOverflowMenu}</span> : null}
           </div>
           <Typography
             as={titleAs}
@@ -432,63 +466,34 @@ export function NoteDetails({
             {t('agentNotes.actions.specificationEnded')}
           </Typography>
         ) : openDecision ? (
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label={t('agentNotes.actions.label')}
-          >
-            {phase === 'awaiting-owner' ? (
-              <Button
-                size="sm"
-                variant={writesHeld ? 'secondary' : 'primary'}
-                disabled={writesHeld}
-                onClick={() => onDecisionAction?.('decide')}
-              >
-                {t('agentNotes.decision.decide')}
-              </Button>
-            ) : lacksExecutor ? (
-              <Button
-                size="sm"
-                variant={writesHeld ? 'secondary' : 'primary'}
-                disabled={writesHeld}
-                onClick={() => onDecisionAction?.('carry-out')}
-              >
-                {t('agentNotes.decision.carryOut')}
-              </Button>
-            ) : null}
-            <Menu modal={false}>
-              <MenuTrigger asChild>
+          headerOverflowOnly ? null : (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label={t('agentNotes.actions.label')}
+            >
+              {phase === 'awaiting-owner' ? (
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant={writesHeld ? 'secondary' : 'primary'}
                   disabled={writesHeld}
-                  aria-label={t('agentNotes.decision.moreActions')}
+                  onClick={() => onDecisionAction?.('decide')}
                 >
-                  <Icon name="ellipsis" size="sm" />
+                  {t('agentNotes.decision.decide')}
                 </Button>
-              </MenuTrigger>
-              <MenuContent align="start">
-                {phase === 'awaiting-execution' ? (
-                  <>
-                    <MenuItem onSelect={() => onDecisionAction?.('decide')}>
-                      {t('agentNotes.decision.changeDecision')}
-                    </MenuItem>
-                    {!lacksExecutor ? (
-                      <MenuItem onSelect={() => onDecisionAction?.('carry-out')}>
-                        {t('agentNotes.decision.carryOut')}
-                      </MenuItem>
-                    ) : null}
-                  </>
-                ) : null}
-                <MenuItem onSelect={() => onAction('resolve')}>
-                  {t('agentNotes.actions.resolve')}
-                </MenuItem>
-                <MenuItem onSelect={() => onAction('reject')}>
-                  {t('agentNotes.actions.reject')}
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          </div>
+              ) : lacksExecutor ? (
+                <Button
+                  size="sm"
+                  variant={writesHeld ? 'secondary' : 'primary'}
+                  disabled={writesHeld}
+                  onClick={() => onDecisionAction?.('carry-out')}
+                >
+                  {t('agentNotes.decision.carryOut')}
+                </Button>
+              ) : null}
+              {decisionOverflowMenu}
+            </div>
+          )
         ) : (
           <div
             className="flex flex-wrap items-center gap-2"
@@ -774,13 +779,13 @@ function DecisionDetails({
         <>
           <DescriptionList.Item>
             <DescriptionList.Term>{t('agentNotes.decision.yourDecision')}</DescriptionList.Term>
-            <DescriptionList.Detail>
+            <DescriptionList.Detail className="font-medium text-content-primary [&_p]:text-content-primary">
               <Reason text={current.instruction} />
             </DescriptionList.Detail>
           </DescriptionList.Item>
           <DescriptionList.Item>
             <DescriptionList.Term>{t('agentNotes.decision.route')}</DescriptionList.Term>
-            <DescriptionList.Detail>
+            <DescriptionList.Detail className="text-content-secondary">
               {current.route.kind === 'return'
                 ? t('agentNotes.decision.returnedTo', {
                     step: current.route.title ?? current.route.step,
@@ -793,7 +798,7 @@ function DecisionDetails({
             <>
               <DescriptionList.Item>
                 <DescriptionList.Term>{t('agentNotes.decision.execution')}</DescriptionList.Term>
-                <DescriptionList.Detail>
+                <DescriptionList.Detail className="text-content-secondary">
                   {executor.kind === 'step'
                     ? t('agentNotes.decision.executionBrief', { step: executor.title })
                     : executor.held
@@ -812,7 +817,7 @@ function DecisionDetails({
               </DescriptionList.Item>
               <DescriptionList.Item>
                 <DescriptionList.Term>{t('agentNotes.decision.blocks')}</DescriptionList.Term>
-                <DescriptionList.Detail>
+                <DescriptionList.Detail className="text-content-secondary">
                   {t('agentNotes.decision.blocksCompletion')}
                 </DescriptionList.Detail>
               </DescriptionList.Item>

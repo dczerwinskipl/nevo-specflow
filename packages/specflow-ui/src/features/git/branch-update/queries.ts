@@ -4,7 +4,9 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
+  type UseMutationResult,
 } from '@tanstack/react-query';
+import { useRef } from 'react';
 import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { specificationKeys } from '../../specs/read-model';
@@ -148,7 +150,7 @@ export function useBranchUpdateCommands(specId: string) {
   const queryClient = useQueryClient();
   const onSettled = () => invalidateAfterBranchUpdate(queryClient, specId);
 
-  return {
+  const commands = {
     update: useMutation({
       mutationFn: (input: Parameters<BranchUpdateApi['update']>[1]) => api.update(specId, input),
       onSettled,
@@ -191,6 +193,40 @@ export function useBranchUpdateCommands(specId: string) {
         }),
       onSettled,
     }),
+  };
+
+  // One command of the update at a time: a second press before the first one's state reached the
+  // screen (a double click) is dropped, never sent.
+  const inFlight = useRef(false);
+  const once = <TData, TVariables>(
+    mutation: UseMutationResult<TData, Error, TVariables>,
+  ): UseMutationResult<TData, Error, TVariables> => ({
+    ...mutation,
+    mutate: (...args) => {
+      if (inFlight.current) {
+        return;
+      }
+
+      inFlight.current = true;
+      const [variables, options] = args;
+      const settled: typeof options = {
+        ...options,
+        onSettled: (...result) => {
+          inFlight.current = false;
+          options?.onSettled?.(...result);
+        },
+      };
+      mutation.mutate(...([variables, settled] as typeof args));
+    },
+  });
+
+  return {
+    update: once(commands.update),
+    continue: once(commands.continue),
+    abort: once(commands.abort),
+    recover: once(commands.recover),
+    resolver: once(commands.resolver),
+    stopAndAbort: once(commands.stopAndAbort),
   };
 }
 

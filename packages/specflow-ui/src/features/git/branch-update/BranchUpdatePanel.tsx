@@ -30,6 +30,7 @@ import {
   ConfirmDialog,
   StartPointDialog,
   type OutsideChange,
+  type StartPointConsent,
 } from './BranchUpdateDialogs';
 import {
   TRANSIENT_STAGES,
@@ -214,13 +215,14 @@ export function BranchUpdatePanel({
     }
   }, [ended, operation, previewFingerprint]);
 
+  const turnEnded = readiness !== undefined && !readiness.turnRunning;
   // Stop agent: confirmed once the Turn no longer runs, reported as unconfirmed after a while.
   useEffect(() => {
     if (stop === undefined) {
       return undefined;
     }
 
-    if (readiness && !readiness.turnRunning) {
+    if (turnEnded) {
       setStop(undefined);
       setStoppedFor(operation?.operationId);
 
@@ -231,10 +233,11 @@ export function BranchUpdatePanel({
       return undefined;
     }
 
+    // Counted from the request, not from each read of the status that still shows the Turn.
     const timer = setTimeout(() => setStop('failed'), STOP_CONFIRM_MS);
 
     return () => clearTimeout(timer);
-  }, [stop, readiness, operation?.operationId]);
+  }, [stop, turnEnded, operation?.operationId]);
 
   const fail = (error: unknown) => {
     const body = branchUpdateRefusal(error);
@@ -354,13 +357,11 @@ export function BranchUpdatePanel({
     setDialog(next);
   };
 
-  const update = (base: 'git' | 'start-point') => {
-    if (!preview) {
+  const update = (base: 'git' | 'start-point', consent?: StartPointConsent) => {
+    if (!preview || (base === 'start-point' && consent === undefined)) {
       return;
     }
 
-    const startCommit =
-      preview.startPoint?.status === 'available' ? preview.startPoint.startCommit : undefined;
     const confirmations = preview.consequences.some(
       (consequence) => consequence.requiresConfirmation,
     );
@@ -368,11 +369,10 @@ export function BranchUpdatePanel({
       {
         operationId: updateId.current ?? newId(),
         base,
-        previewFingerprint: preview.fingerprint,
+        // The preview the owner confirmed; for the start point, the one the assertion was given for.
+        previewFingerprint: consent?.previewFingerprint ?? preview.fingerprint,
         ...(confirmations || base === 'start-point' ? { confirmConsequences: true } : {}),
-        ...(base === 'start-point' && startCommit
-          ? { confirmStartPointIntegrated: startCommit }
-          : {}),
+        ...(consent ? { confirmStartPointIntegrated: consent.startCommit } : {}),
       },
       {
         onSuccess: (result) => {
@@ -588,7 +588,7 @@ export function BranchUpdatePanel({
           pending={commands.update.isPending}
           stale={stale}
           onCancel={() => setDialog(undefined)}
-          onConfirm={() => update('start-point')}
+          onConfirm={(consent) => update('start-point', consent)}
           onRefresh={refreshPreview}
         />
       ) : null}

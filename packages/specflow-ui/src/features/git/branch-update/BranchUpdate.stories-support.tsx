@@ -445,6 +445,8 @@ export function fakeBranchUpdateApi(
   options: {
     readonly refuse?: Partial<Record<string, BranchUpdateErrorBody>>;
     readonly calls?: BranchUpdateCall[];
+    /** Receives `endTurn`: the resolver's Turn ends (as after Stop agent). */
+    readonly control?: { endTurn?: () => void };
   } = {},
 ): BranchUpdateApi {
   let status = initial;
@@ -468,6 +470,13 @@ export function fakeBranchUpdateApi(
 
     return status.operation;
   };
+
+  if (options.control) {
+    options.control.endTurn = () => {
+      readiness = { ...(readiness ?? readinessOf(CONFLICTS, [])), turnRunning: false };
+      status = openOf(open(), readiness);
+    };
+  }
 
   const abortReport = (): BranchUpdateAbortReport => {
     const operation = { ...open(), stage: 'aborted' as const, outcome: 'aborted' as const };
@@ -645,11 +654,29 @@ export function limitStoppedSession(resetsAt: string): SessionSnapshot {
   };
 }
 
+/** The resolver Session while its Turn runs. */
+export function workingSession(): SessionSnapshot {
+  const base = sessionFixture();
+
+  return {
+    ...base,
+    session: { ...base.session, sessionId: RESOLVER_SESSION, providerId: 'claude' },
+    activeTurn: {
+      turnId: '00000000-0000-4000-8000-0000000000ac',
+      state: 'active',
+      revision: 1,
+      startedAt: AT,
+    },
+  };
+}
+
 /** The app's services with the fake branch update and the story provider catalogue. */
 export function branchUpdateServices(
   api: BranchUpdateApi,
   /** The resolver Session's snapshot; `pending` never answers (Stop agent stays Stopping). */
   resolverSession?: SessionSnapshot | 'pending',
+  /** What the cancellation of the resolver's Turn does (Stop agent). */
+  cancel?: () => void,
 ) {
   const defaults = createSpecFlowAppServices();
 
@@ -664,6 +691,11 @@ export function branchUpdateServices(
           : resolverSession
             ? Promise.resolve(resolverSession)
             : Promise.reject(new Error('No Session in this story')),
+      cancel: (_sessionId, turnId) => {
+        cancel?.();
+
+        return Promise.resolve({ turnId });
+      },
     },
   });
 }

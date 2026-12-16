@@ -291,6 +291,12 @@ function BothSidesFigures({
  * Update branch, the owner's explicit assertion and a destructive confirm. Never presented as a
  * detected squash.
  */
+/** The owner's start-point assertion, bound to the preview and the start commit it was given for. */
+export interface StartPointConsent {
+  readonly previewFingerprint: string;
+  readonly startCommit: string;
+}
+
 export function StartPointDialog({
   open,
   preview,
@@ -308,20 +314,24 @@ export function StartPointDialog({
   /** The branch or the integration branch moved since this preview was read. */
   readonly stale: boolean;
   readonly onCancel: () => void;
-  readonly onConfirm: () => void;
+  /** With the preview and the start commit the owner's assertion was given for. */
+  readonly onConfirm: (consent: StartPointConsent) => void;
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
   // The assertion is about this start commit in this preview: a new preview, another start commit
-  // or a new opening of the dialog asks for it again.
-  const consentKey = `${preview.fingerprint}:${startPoint.startCommit}`;
-  const [consentFor, setConsentFor] = useState<string | undefined>(undefined);
+  // or a new opening of the dialog asks for it again. Update sends the preview it was given for,
+  // so a preview that changed meanwhile is refused as stale by the Engine.
+  const [consent, setConsent] = useState<StartPointConsent | undefined>(undefined);
   useEffect(() => {
     if (!open) {
-      setConsentFor(undefined);
+      setConsent(undefined);
     }
   }, [open]);
-  const consented = open && consentFor === consentKey;
+  const consented =
+    open &&
+    consent?.previewFingerprint === preview.fingerprint &&
+    consent.startCommit === startPoint.startCommit;
   const blocked = !consented || pending || stale;
   const integration = preview.integration?.branch ?? '';
   const commit = startPoint.startCommit.slice(0, 7);
@@ -349,7 +359,7 @@ export function StartPointDialog({
             variant={blocked ? 'secondary' : 'destructive'}
             disabled={blocked}
             aria-busy={pending}
-            onClick={onConfirm}
+            onClick={() => (consent ? onConfirm(consent) : undefined)}
           >
             {t('git.branchUpdate.startPointConfirm')}
           </Button>
@@ -414,7 +424,13 @@ export function StartPointDialog({
       <CheckboxField
         label={t('git.branchUpdate.consent', { commit, integration })}
         checked={consented}
-        onCheckedChange={(next) => setConsentFor(next === true ? consentKey : undefined)}
+        onCheckedChange={(next) =>
+          setConsent(
+            next === true
+              ? { previewFingerprint: preview.fingerprint, startCommit: startPoint.startCommit }
+              : undefined,
+          )
+        }
       />
     </LongDialog>
   );

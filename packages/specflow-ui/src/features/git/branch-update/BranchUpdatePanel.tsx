@@ -12,7 +12,7 @@ import { TextAction } from '../../../shared/actions';
 import { newId } from '../../../shared/ids/newId';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { outcomeCause } from '../../sessions';
-import { useAgentCatalogue } from '../../tasks';
+import { useAgentCatalogue } from '../../sessions';
 import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
 import {
   BranchStatus,
@@ -33,7 +33,6 @@ import {
 } from './BranchUpdateDialogs';
 import {
   TRANSIENT_STAGES,
-  isActive,
   useBranchUpdateCommands,
   useBranchUpdateStatus,
   useContinueReadiness,
@@ -48,27 +47,24 @@ type Operation = Extract<BranchUpdateStatusView, { kind: 'operation' }>['operati
 const STOP_CONFIRM_MS = 30_000;
 
 /**
- * The files as the Engine's readiness reads them: a text file is resolved once its markers are
- * gone (Continue stages it, so its unmerged entry stays until then); the other kinds have no
- * marker to read, so Continue takes the working tree's version.
+ * The files as the Engine's readiness reads them (`resolution`, one rule for every client). Before
+ * the readiness is read, nothing is shown resolved.
  */
 function conflictFiles(
   operation: Operation,
   readiness: ContinueReadiness | undefined,
 ): ConflictFile[] {
+  const read = new Map(readiness?.conflicts.map((entry) => [entry.path, entry]));
+
   return operation.conflicts.map((conflict) => {
-    const read = readiness?.conflicts.find((candidate) => candidate.path === conflict.path);
+    const state = read.get(conflict.path);
 
     return {
       path: conflict.path,
       kind: conflict.kind,
       from: conflict.from,
-      state:
-        conflict.kind !== 'content'
-          ? 'on-continue'
-          : read !== undefined && !read.markers
-            ? 'resolved'
-            : 'open',
+      state: state?.resolution ?? (conflict.kind === 'content' ? 'open' : 'choice-required'),
+      present: state?.present ?? true,
     };
   });
 }
@@ -138,6 +134,7 @@ export function BranchUpdatePanel({
   const [incomingOpen, setIncomingOpen] = useState(false);
   const [local, setLocal] = useState<string | undefined>(undefined);
   const [included, setIncluded] = useState<ReadonlySet<string>>(new Set());
+  const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
   const [reviewedFor, setReviewedFor] = useState<string | undefined>(undefined);
   const [stop, setStop] = useState<'stopping' | 'failed' | undefined>(undefined);
   const [stoppedFor, setStoppedFor] = useState<string | undefined>(undefined);
@@ -163,15 +160,21 @@ export function BranchUpdatePanel({
     data?.kind === 'operation' &&
     operation.stage === 'conflicts' &&
     data.observed === undefined;
-  const includeList = useMemo(() => [...included].sort(), [included]);
+  const choice = useMemo(
+    () => ({ include: [...included].sort(), accept: [...accepted].sort() }),
+    [included, accepted],
+  );
+  const chosen = choice.include.length > 0 || choice.accept.length > 0;
+  const statusReadiness = data?.kind === 'operation' ? data.readiness : undefined;
   const readinessQuery = useContinueReadiness(
     specId,
     merging ? operation.operationId : undefined,
-    includeList,
-    isActive(data) || stop === 'stopping',
+    choice,
+    statusReadiness?.reviewFingerprint,
   );
-  const readiness =
-    readinessQuery.data ?? (data?.kind === 'operation' ? data.readiness : undefined);
+  const readiness = chosen ? readinessQuery.data : statusReadiness;
+  // The readiness shown predates the owner's last choice or the last status: Continue waits.
+  const rechecking = chosen && readinessQuery.isPlaceholderData;
   const incoming = useIncomingCommits(specId, incomingOpen);
 
   if (preview?.relation) {
@@ -305,7 +308,7 @@ export function BranchUpdatePanel({
     const files = conflictFiles(operation, readiness);
     const ownLocal = local === operation.operationId;
     const anyResolved =
-      files.some((file) => file.state === 'resolved') ||
+      files.some((file) => file.state === 'resolved' || file.state === 'accepted') ||
       files.every((file) => file.state !== 'open');
     const turnRunning = readiness?.turnRunning === true;
     const mode: MergeView['mode'] =
@@ -329,6 +332,8 @@ export function BranchUpdatePanel({
       agentStopped,
       local: ownLocal,
       included,
+      accepted,
+      rechecking,
       reviewed: readiness !== undefined && reviewedFor === readiness.reviewFingerprint,
       busy: commands.abort.isPending || commands.continue.isPending,
     };
@@ -374,6 +379,7 @@ export function BranchUpdatePanel({
           setDialog(undefined);
           setEnded(undefined);
           setIncluded(new Set());
+          setAccepted(new Set());
           setLocal(undefined);
           setStoppedFor(undefined);
           if (result.kind === 'operation' && result.operation.stage === 'completed') {
@@ -416,13 +422,18 @@ export function BranchUpdatePanel({
     onResolveWithAgent: () => openDialog('resolve'),
     onResolveLocally: () => setLocal(operationId),
     onContinue: () => {
-      if (!operationId || !readiness) {
+      if (!operationId || !readiness || rechecking) {
         return;
       }
 
       setRefusal(undefined);
       commands.continue.mutate(
-        { operationId, reviewFingerprint: readiness.reviewFingerprint, include: includeList },
+        {
+          operationId,
+          reviewFingerprint: readiness.reviewFingerprint,
+          include: choice.include,
+          acceptedAsIs: choice.accept,
+        },
         {
           onSuccess: (result) => {
             if (result.stage === 'completed') {
@@ -448,7 +459,7 @@ export function BranchUpdatePanel({
             ? managedSessionsApi.cancel(sessionId, snapshot.activeTurn.turnId, newId())
             : undefined,
         )
-        .then(() => readinessQuery.refetch())
+        .then(() => status.refetch())
         .catch(() => setStop('failed'));
     },
     onStopAndAbort: () => openDialog('stop-and-abort'),
@@ -471,6 +482,17 @@ export function BranchUpdatePanel({
       setIncluded((current) => {
         const next = new Set(current);
         if (include) {
+          next.add(path);
+        } else {
+          next.delete(path);
+        }
+
+        return next;
+      }),
+    onAccept: (path, accept) =>
+      setAccepted((current) => {
+        const next = new Set(current);
+        if (accept) {
           next.add(path);
         } else {
           next.delete(path);

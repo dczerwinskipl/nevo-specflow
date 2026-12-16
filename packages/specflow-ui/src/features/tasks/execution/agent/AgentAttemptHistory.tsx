@@ -11,12 +11,13 @@ import {
   transitionLabel,
   type Viewer,
 } from '../presentation';
+import { historyDay, sameDay } from '../../../../shared/operations/panel/historyDay';
 import { useSessionFacts } from './useSessionFacts';
-import { useAgentCatalogue } from './modelTitles';
+import { useAgentCatalogue } from '../../../sessions';
 import { AgentName } from '../../../../shared/agents/AgentName';
 import { useViewer } from '../useViewer';
 import type { WorkflowSubjectRef } from '../api';
-import { SessionLink } from './AgentSession';
+import { SessionLink } from '../../../sessions';
 import { AttemptCommitNote, commitReason, type AttemptCommitView } from './AttemptCommitNote';
 import { AttemptChanges, CommittedRow } from './AttemptChanges';
 import { SessionProviderIcon } from '../../../sessions';
@@ -223,30 +224,6 @@ export function attemptOutcome(
   return isFailResult(outcome?.result)
     ? { label, icon: 'circle-alert', tone: 'attention', toned: true }
     : { label, icon: 'circle-check', tone: 'success', toned: true };
-}
-
-const sameDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() &&
-  a.getMonth() === b.getMonth() &&
-  a.getDate() === b.getDate();
-
-/** The day as the history names it: Today, Yesterday, else a short date. */
-export function historyDay(t: TFunction, at: Date, locale: string, now = new Date()): string {
-  if (sameDay(at, now)) {
-    return t('workflowExecution.attemptHistory.day.today');
-  }
-
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (sameDay(at, yesterday)) {
-    return t('workflowExecution.attemptHistory.day.yesterday');
-  }
-
-  return new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: 'numeric',
-    ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-  }).format(at);
 }
 
 /**

@@ -5,8 +5,12 @@ import type { SessionSelection } from '@nevo/specflow-contracts/workflow';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
 import { productIcons } from '../../../shared/product-icons';
-import { startCatalogueFromProviders } from '../../sessions';
-import { AgentSession, type AgentCatalogue, type FreshChoice } from '../../tasks';
+import {
+  AgentSession,
+  startCatalogueFromProviders,
+  type AgentCatalogue,
+  type FreshChoice,
+} from '../../sessions';
 import { LongDialog } from './BranchUpdateDialogs';
 
 /** A Session of the Specification the agent may continue in. */

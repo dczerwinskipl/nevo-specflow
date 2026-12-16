@@ -9,13 +9,22 @@ import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { specificationKeys } from '../../specs/read-model';
 import { checkoutGitKey } from '../read-model/useCheckoutGitState';
-import type { BranchUpdateApi } from './api';
+import type { BranchUpdateApi, ContinueChoice } from './api';
 
 export const branchUpdateKeys = {
   all: (specId: string) => ['git', 'branch-update', specId] as const,
   status: (specId: string) => ['git', 'branch-update', specId, 'status'] as const,
-  readiness: (specId: string, operationId: string, include: readonly string[]) =>
-    ['git', 'branch-update', specId, 'readiness', operationId, [...include].sort()] as const,
+  readiness: (specId: string, operationId: string, choice: ContinueChoice, basis: string) =>
+    [
+      'git',
+      'branch-update',
+      specId,
+      'readiness',
+      operationId,
+      [...choice.include].sort(),
+      [...choice.accept].sort(),
+      basis,
+    ] as const,
   commits: (specId: string) => ['git', 'branch-update', specId, 'commits'] as const,
   incoming: (specId: string) => ['git', 'branch-update', specId, 'incoming'] as const,
 };
@@ -65,22 +74,26 @@ export function useBranchUpdateStatus(specId: string) {
   });
 }
 
-/** What Continue checks, with the paths the owner includes; follows the agent while it works. */
+/**
+ * What Continue checks with the owner's choice (paths included, conflicts kept as Git left them).
+ * Read only when there is a choice: the status carries the readiness without one. Never polled on
+ * its own: it is read again whenever the status's readiness (`basis`, its fingerprint) changes.
+ */
 export function useContinueReadiness(
   specId: string,
   operationId: string | undefined,
-  include: readonly string[],
-  active: boolean,
+  choice: ContinueChoice,
+  basis: string | undefined,
 ) {
   const api = useBranchUpdateApi();
+  const chosen = choice.include.length > 0 || choice.accept.length > 0;
 
   return useQuery({
-    queryKey: branchUpdateKeys.readiness(specId, operationId ?? '', include),
-    queryFn: ({ signal }) => api.readiness(specId, operationId!, include, signal),
-    enabled: operationId !== undefined,
+    queryKey: branchUpdateKeys.readiness(specId, operationId ?? '', choice, basis ?? ''),
+    queryFn: ({ signal }) => api.readiness(specId, operationId!, choice, signal),
+    enabled: operationId !== undefined && chosen,
     retry: false,
     refetchOnWindowFocus: true,
-    refetchInterval: active ? ACTIVE_REFRESH_MS : false,
     placeholderData: (previous) => previous,
   });
 }
@@ -145,6 +158,7 @@ export function useBranchUpdateCommands(specId: string) {
         api.continue(specId, input.operationId, {
           reviewFingerprint: input.reviewFingerprint,
           include: input.include,
+          acceptedAsIs: input.acceptedAsIs,
         }),
       onSettled,
     }),

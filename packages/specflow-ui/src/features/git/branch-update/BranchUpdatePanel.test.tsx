@@ -127,9 +127,46 @@ describe('BranchUpdatePanel', () => {
         input: {
           reviewFingerprint: '5'.repeat(64),
           include: ['src/Persistence/OutboxWriter.cs'],
+          acceptedAsIs: [],
         },
       },
     ]);
+  });
+
+  it('continues past a binary, delete/modify or rename conflict only once its version is kept', async () => {
+    const calls = renderPanel(branchUpdateScenarios['choose-version']());
+    const continueButton = async () => (await button('Continue')) as HTMLButtonElement;
+    expect(
+      await screen.findByText('Choose a version of the 3 remaining files to continue.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    expect((await continueButton()).disabled).toBe(true);
+
+    for (const path of [
+      'docs/assets/sign-in-flow.png',
+      'src/Identity/LegacyTokenStore.cs',
+      'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+    ]) {
+      fireEvent.click(screen.getByRole('checkbox', { name: `Keep ${path} as Git left it` }));
+    }
+
+    // Keeping a version changes what was reviewed: once read again, the review is asked again.
+    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
+    fireEvent.click(await continueButton());
+
+    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(calls[0]).toMatchObject({
+      name: 'continue',
+      input: {
+        acceptedAsIs: [
+          'docs/assets/sign-in-flow.png',
+          'src/Identity/LegacyTokenStore.cs',
+          'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+        ],
+      },
+    });
   });
 
   it('confirms an abort that discards resolution edits and shows only what Abort verified', async () => {

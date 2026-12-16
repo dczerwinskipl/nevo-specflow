@@ -2,7 +2,7 @@ import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { InlineNote } from '@nevo/ui';
 import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
-import { SessionLink } from './AgentSession';
+import { SessionLink } from '../../../sessions';
 import { useSessionFacts } from './useSessionFacts';
 
 const STRONG = 'font-medium text-content-primary';

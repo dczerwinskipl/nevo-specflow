@@ -227,6 +227,24 @@ export const Ready: Story = {
   },
 };
 
+/** Binary, delete/modify and rename conflicts as Git left them: each needs its version kept. */
+export const ChooseVersion: Story = {
+  tags: ['contract'],
+  args: { scenario: 'choose-version' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(
+      block.getByText('Choose a version of the 3 remaining files to continue.'),
+    ).toBeVisible();
+    await userEvent.click(
+      block.getByRole('checkbox', { name: 'Keep docs/assets/sign-in-flow.png as Git left it' }),
+    );
+    await expect(
+      await block.findByText('Choose a version of the 2 remaining files to continue.'),
+    ).toBeVisible();
+  },
+};
+
 export const BlockedMarkers: Story = {
   tags: ['contract'],
   args: { scenario: 'blocked-markers' },

@@ -55,7 +55,7 @@ import {
   type AgentCatalogue,
   type FreshChoice,
   type SessionMode,
-} from './AgentSession';
+} from '../../../sessions';
 import { initialSelection, reuseName, sameSelection, shownReuse } from './sessionChoice';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';

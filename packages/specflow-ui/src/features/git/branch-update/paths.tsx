@@ -1,4 +1,4 @@
-import { pathParts } from '../../tasks';
+import { pathParts } from '../../../shared/paths/pathParts';
 
 /**
  * A path as the app shows it (the file name, its folder muted), whole: the folder wraps instead of

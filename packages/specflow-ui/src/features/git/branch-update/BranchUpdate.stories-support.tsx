@@ -120,36 +120,63 @@ export function operationOf(overrides: Partial<BranchUpdateOperation> = {}): Bra
 }
 
 /**
- * What Continue checks, with each text conflict `open` (markers left) unless named resolved; a
- * resolved file is `edited` since the merge stopped.
+ * What Continue checks, as the Engine reads it. A file named resolved is a text file without
+ * markers (its unmerged entry stays until Continue stages it), or a binary, delete/modify or
+ * rename conflict whose resolution was staged; any other binary, delete/modify or rename conflict
+ * waits for a choice unless `accept` keeps it as Git left it. A resolved file is `edited`.
  */
 export function readinessOf(
   conflicts: BranchUpdateOperation['conflicts'],
   resolved: readonly string[] | 'all',
   overrides: Partial<ContinueReadiness> = {},
+  accept: readonly string[] = [],
 ): ContinueReadiness {
   const done = (path: string) => resolved === 'all' || resolved.includes(path);
+  const states = conflicts.map((conflict) => {
+    const text = conflict.kind === 'content';
+    const resolution: ContinueReadiness['conflicts'][number]['resolution'] = done(conflict.path)
+      ? 'resolved'
+      : text
+        ? 'open'
+        : accept.includes(conflict.path)
+          ? 'accepted'
+          : 'choice-required';
 
-  return {
-    conflicts: conflicts.map((conflict) => ({
+    return {
       path: conflict.path,
       kind: conflict.kind,
-      markers: !done(conflict.path) && conflict.kind === 'content',
-      // As the Engine reads it: the unmerged entry stays until Continue stages the file.
-      unmerged: true,
-      present: true,
+      resolution,
+      markers: resolution === 'open',
+      unmerged: text || !done(conflict.path),
+      present: conflict.kind !== 'delete-modify',
       edited: done(conflict.path),
-    })),
-    markersRemaining: conflicts
-      .filter((conflict) => !done(conflict.path) && conflict.kind === 'content')
-      .map((conflict) => conflict.path),
+    };
+  });
+  const paths = (resolution: string) =>
+    states.filter((state) => state.resolution === resolution).map((state) => state.path);
+  const base: ContinueReadiness = {
+    conflicts: states,
+    markersRemaining: paths('open'),
+    choiceRequired: paths('choice-required'),
+    acceptedAsIs: paths('accepted'),
+    invalidAccept: [],
     outsideChanges: [],
     included: [],
     invalidInclude: [],
     turnRunning: false,
-    ready: resolved === 'all',
+    ready: false,
     reviewFingerprint: fingerprint(resolved === 'all' ? '2' : '3'),
     ...overrides,
+  };
+
+  return {
+    ...base,
+    ready:
+      !base.turnRunning &&
+      base.markersRemaining.length === 0 &&
+      base.choiceRequired.length === 0 &&
+      base.outsideChanges.length === 0,
+    ...(overrides.ready !== undefined ? { ready: overrides.ready } : {}),
   };
 }
 
@@ -349,6 +376,15 @@ export const branchUpdateScenarios = {
         outsideChanges: [{ path: 'src/Persistence/OutboxWriter.cs', change: 'modified' }],
       }),
     ),
+  /** The text conflicts resolved; the binary, delete/modify and rename ones wait for a choice. */
+  'choose-version': () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(
+        CONFLICTS,
+        CONFLICTS.filter((file) => file.kind === 'content').map((file) => file.path),
+      ),
+    ),
   'agent-limit': () =>
     openOf(
       operationOf({ resolvers: [resolver] }),
@@ -458,8 +494,23 @@ export function fakeBranchUpdateApi(
 
       return Promise.resolve({ kind: 'operation', operation });
     },
-    readiness: (_specId, _operationId, include) => {
-      const base = readiness ?? readinessOf(CONFLICTS, []);
+    readiness: (_specId, _operationId, { include, accept }) => {
+      const read = readiness ?? readinessOf(CONFLICTS, []);
+      const conflicts = read.conflicts.map((state) =>
+        state.resolution === 'choice-required' && accept.includes(state.path)
+          ? { ...state, resolution: 'accepted' as const }
+          : state,
+      );
+      const base = {
+        ...read,
+        conflicts,
+        choiceRequired: conflicts
+          .filter((state) => state.resolution === 'choice-required')
+          .map((state) => state.path),
+        acceptedAsIs: conflicts
+          .filter((state) => state.resolution === 'accepted')
+          .map((state) => state.path),
+      };
       const outside = base.outsideChanges.filter(
         (change) => change.change === 'staged' || !include.includes(change.path),
       );
@@ -470,15 +521,20 @@ export function fakeBranchUpdateApi(
         ),
       ];
 
+      const choices = included.length - read.included.length + base.acceptedAsIs.length;
+
       return Promise.resolve({
         ...base,
         outsideChanges: outside,
         included,
-        // What the owner reviews changes with what is included.
+        ready:
+          !base.turnRunning &&
+          base.markersRemaining.length === 0 &&
+          base.choiceRequired.length === 0 &&
+          outside.length === 0,
+        // What the owner reviews changes with what is included and kept.
         reviewFingerprint:
-          included.length === base.included.length
-            ? base.reviewFingerprint
-            : fingerprint(String(included.length + 4)),
+          choices === 0 ? base.reviewFingerprint : fingerprint(String(choices + 4)),
       });
     },
     continue: async (_specId, _operationId, input) => {

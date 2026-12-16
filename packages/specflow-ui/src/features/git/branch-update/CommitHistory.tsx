@@ -6,7 +6,8 @@ import { TextAction } from '../../../shared/actions';
 import { agentDisplayName } from '../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../shared/product-icons';
 import { SessionProviderIcon } from '../../sessions';
-import { historyDay, useAgentCatalogue } from '../../tasks';
+import { useAgentCatalogue } from '../../sessions';
+import { historyDay } from '../../../shared/operations/panel/historyDay';
 import type { BranchCommit } from './api';
 import { useBranchCommits } from './queries';
 

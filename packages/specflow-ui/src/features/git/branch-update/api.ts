@@ -16,6 +16,12 @@ export type { BranchCommitPage, BranchUpdateAbortReport, BranchUpdateResolverRes
 export type BranchUpdateResult = BranchUpdateResultView;
 export type BranchCommit = BranchCommitPage['commits'][number];
 
+/** The owner's choice for Continue: paths outside the conflicts included, conflicts kept as is. */
+export interface ContinueChoice {
+  readonly include: readonly string[];
+  readonly accept: readonly string[];
+}
+
 /** Update a Specification branch from its integration branch (#264, `/api/specs/:specId/branch…`). */
 export interface BranchUpdateApi {
   status(specId: string, signal?: AbortSignal): Promise<BranchUpdateStatusView>;
@@ -32,13 +38,17 @@ export interface BranchUpdateApi {
   readiness(
     specId: string,
     operationId: string,
-    include: readonly string[],
+    choice: ContinueChoice,
     signal?: AbortSignal,
   ): Promise<ContinueReadiness>;
   continue(
     specId: string,
     operationId: string,
-    input: { readonly reviewFingerprint: string; readonly include: readonly string[] },
+    input: {
+      readonly reviewFingerprint: string;
+      readonly include: readonly string[];
+      readonly acceptedAsIs: readonly string[];
+    },
   ): Promise<BranchUpdateOperation>;
   abort(
     specId: string,
@@ -79,14 +89,18 @@ export function createRuntimeBranchUpdateApi(transport: ApiTransport): BranchUpd
   return {
     status: (specId, signal) => transport.get(base(specId), { signal }),
     update: (specId, input) => transport.post(base(specId), input, command),
-    readiness: (specId, operationId, include, signal) =>
-      transport.get(
+    readiness: (specId, operationId, choice, signal) => {
+      const query = [
+        ...choice.include.map((path) => `include=${encodeURIComponent(path)}`),
+        ...choice.accept.map((path) => `accept=${encodeURIComponent(path)}`),
+      ];
+
+      return transport.get(
         `${operation(specId, operationId)}/readiness` +
-          (include.length > 0
-            ? '?' + include.map((path) => `include=${encodeURIComponent(path)}`).join('&')
-            : ''),
+          (query.length > 0 ? '?' + query.join('&') : ''),
         { signal },
-      ),
+      );
+    },
     continue: (specId, operationId, input) =>
       transport.post(`${operation(specId, operationId)}/continue`, input, command),
     abort: (specId, operationId, input) =>

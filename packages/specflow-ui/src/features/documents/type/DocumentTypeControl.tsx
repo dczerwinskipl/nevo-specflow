@@ -48,8 +48,8 @@ function TypeMenuItem({ choice }: { choice: TypeChoice }) {
       className="py-1 data-[state=checked]:bg-surface-hover/60 focus-visible:ring-2 focus-visible:ring-focus-ring"
     >
       {/* Two-column track so description aligns directly under the title, not under the icon. */}
-      <span className="grid min-w-0 flex-1 grid-cols-[var(--spacing-icon-sm)_minmax(0,1fr)] items-start gap-x-2">
-        <Icon name={icon} size="sm" className="mt-0.5 shrink-0 text-content-secondary" />
+      <span className="grid min-w-0 flex-1 grid-cols-[var(--spacing-icon-sm)_minmax(0,1fr)] items-center gap-x-2">
+        <Icon name={icon} size="sm" className="shrink-0 text-content-secondary" />
         <span className="grid min-w-0 gap-0.5">
           <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <Typography as="span" variant="label-sm" className="text-content-primary">
@@ -207,8 +207,8 @@ export function DocumentTypeControl({
         >
           {!isKnownInCatalogue && (
             <>
-              <div className="flex items-start gap-2 px-2 py-1.5 text-body-sm text-content-secondary">
-                <Icon name="info" size="sm" className="mt-0.5 shrink-0 text-content-muted" />
+              <div className="flex items-center gap-2 px-2 py-1.5 text-body-sm text-content-secondary">
+                <Icon name="info" size="sm" className="shrink-0 text-content-muted" />
                 <span>{t('documents.retype.retiredNotice')}</span>
               </div>
               <MenuSeparator />
@@ -217,8 +217,8 @@ export function DocumentTypeControl({
 
           {currentRequirement && (
             <>
-              <div className="flex items-start gap-2 px-2 py-1.5 text-body-sm text-content-secondary">
-                <Icon name="info" size="sm" className="mt-0.5 shrink-0 text-content-muted" />
+              <div className="flex items-center gap-2 px-2 py-1.5 text-body-sm text-content-secondary">
+                <Icon name="info" size="sm" className="shrink-0 text-content-muted" />
                 <span>
                   {t('documents.retype.requirementWarning', {
                     type: typeTitle(catalogue.data, currentRequirement.documentType),

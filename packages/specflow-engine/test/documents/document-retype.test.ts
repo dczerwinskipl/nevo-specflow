@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { installProjectDefinitionFiles } from '../../src/definitions/install-project';
@@ -10,6 +10,8 @@ import { readSpecificationDocument } from '../../src/specs/documents/document-re
 import { readSpecificationDocumentTree } from '../../src/specs/documents/tree-reader';
 import { admitDocumentChange } from '../../src/specs/documents/write/admission';
 import { nodeDocumentFileOps } from '../../src/specs/documents/write/file-effects';
+import { serializeTaskIndex, serializeTaskManifest } from '../../src/tasks/resource/codec';
+import type { TaskManifest } from '../../src/tasks/resource/model';
 import { engineAgentContextSource } from '../../src/workflow/agent/context/engine-source';
 import { gatherAgentContext } from '../../src/workflow/agent/context/gather';
 import { text, writableProject } from '../support/document-writes';
@@ -247,15 +249,63 @@ describe('durable document retype (real I/O)', () => {
       catalogueRevision: catalogue.catalogue.revision,
     });
 
+    const taskDir = join(project.dir, 'tasks', 'task-1');
+    await mkdir(taskDir, { recursive: true });
+    const taskManifest: TaskManifest = {
+      id: 'task-1',
+      title: 'Task 1',
+      type: 'implementation',
+      status: 'draft',
+      dependsOn: [],
+      origin: { kind: 'manual', actorId: 'local:test' },
+      documents: [{ id: 'task', path: 'task.md', type: 'task' }],
+      context: [{ kind: 'specification-document', id: 'notes-1', required: true }],
+    };
+    await writeFile(
+      join(project.dir, 'tasks', 'index.yaml'),
+      serializeTaskIndex({ tasks: [{ id: 'task-1' }] }),
+    );
+    await writeFile(join(taskDir, 'task.yaml'), serializeTaskManifest(taskManifest));
+    await writeFile(join(taskDir, 'task.md'), '# Task 1\n');
+
     const gathered = await gatherAgentContext(
-      { references: () => Promise.resolve([]) },
+      {
+        references: {
+          specificationDocument: () => Promise.resolve(true),
+          specificationDocuments: () => Promise.resolve(new Set(['overview', 'notes-1'])),
+        } as never,
+      },
       engineAgentContextSource(project.engine),
       { kind: 'specification', specId: project.specId },
-      undefined,
+      {
+        specId: project.specId,
+        taskId: 'task-1',
+        ...taskManifest,
+      },
     );
 
     const entry = gathered.documents.find((doc) => doc.id === 'notes-1');
     expect(entry).toBeDefined();
     expect(entry?.type).toBe(replacementType);
+    // Explicit ID-based reference still resolves after retype.
+    const specRef = gathered.taskContext?.entries.find(
+      (item) => item.kind === 'specification-document' && item.ref === 'notes-1',
+    );
+    expect(specRef).toMatchObject({
+      kind: 'specification-document',
+      ref: 'notes-1',
+      path: 'notes-1.md',
+    });
+    // Type-based selection reflects the new type, not the old one.
+    expect(
+      gathered.documents.filter((doc) => doc.type === replacementType).map((d) => d.id),
+    ).toContain('notes-1');
+    expect(gathered.documents.filter((doc) => doc.type === 'notes').map((d) => d.id)).not.toContain(
+      'notes-1',
+    );
+    // Type-dependent instructions match the new type's definition in the catalogue.
+    const typeDef = gathered.documentTypes.find((t) => t.id === entry?.type);
+    const expectedDef = catalogue.catalogue.documentTypes.find((t) => t.id === replacementType);
+    expect(typeDef?.instructions).toBe(expectedDef?.instructions);
   });
 });

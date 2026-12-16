@@ -24,7 +24,7 @@ import type { BranchUpdateConsequence, BranchUpdatePreview } from '@nevo/specflo
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
-import { Note } from './BranchStatus';
+import { Note } from './StatusParts';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { FullPath, PathList } from './paths';
 

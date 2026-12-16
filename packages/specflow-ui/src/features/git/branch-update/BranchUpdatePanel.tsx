@@ -14,16 +14,16 @@ import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { outcomeCause } from '../../sessions';
 import { useAgentCatalogue } from '../../sessions';
 import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
-import {
-  BranchStatus,
-  EndedNote,
-  Note,
-  type BranchUpdateEnded,
-  type BranchStatusActions,
-  type BranchStatusView,
-  type ConflictFile,
-  type MergeView,
-} from './BranchStatus';
+import { BranchStatus } from './BranchStatus';
+import { Note } from './StatusParts';
+import { EndedNote } from './StatusResults';
+import type {
+  BranchUpdateEnded,
+  BranchStatusActions,
+  BranchStatusView,
+  ConflictFile,
+  MergeView,
+} from './statusView';
 import {
   AbortConsequences,
   BranchUpdatePreviewDialog,

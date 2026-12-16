@@ -428,6 +428,60 @@ describe('agent attempt start', () => {
       current,
     );
   });
+
+  it('refuses retry of a legacy digest mismatch (including modified process context) and recovers via Continue on the same attempt and Session', async () => {
+    const { dependencies, workflow, journal, state } = agentDependencies();
+    await specificationWithTasks(workflow);
+    const subject = task('api');
+    (workflow.references as unknown as { readonly paths: Set<string> }).paths.add('src');
+    const loaded = loadTask(workflow.catalogue, await workflow.store.read(SPEC), 'api');
+    await editTask(workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      expectedRevision: loaded.manifest.revision,
+      context: [{ kind: 'path', path: 'src', required: true }],
+      actor: owner,
+    });
+    const entry = catalogue.workflow(catalogue.taskType('implementation')!.workflow)!.entryStep;
+    const input = startInput({
+      subject,
+      actor: { ...writer, details: { ...writer.details, archetype: 'implementer' } },
+      expected: { step: entry },
+    });
+    await startAgentAttempt(dependencies, input);
+    const stored = (await journal.read(ATTEMPT_ID))!;
+    // Simulate a legacy Turn bound before #414 (unverifiable digest when path references exist).
+    await journal.publish({
+      ...stored,
+      turns: [{ ...stored.turns[0]!, contextDigest: '0'.repeat(64) }],
+    });
+
+    const turn = { subject, attemptId: ATTEMPT_ID, invocationId: INVOCATION_1 };
+    // Neither an unverifiable legacy digest nor a modified process document is silently accepted.
+    await expect(readAgentTurnContext(dependencies, turn)).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CONFLICT',
+    });
+    state.documentSha = 'd'.repeat(64);
+    await expect(readAgentTurnContext(dependencies, turn)).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CONFLICT',
+    });
+
+    // Explicit recovery: Continue binds a new Turn on the same attempt and Session with current brief.
+    const continued = await startAgentAttempt(dependencies, {
+      ...input,
+      expected: { step: entry, attempt: 1 },
+      turn: { invocationId: INVOCATION_2, turnId: 'turn-2' },
+    });
+    expect(continued.kind).toBe('resumed');
+    expect(continued.binding.attemptId).toBe(ATTEMPT_ID);
+    expect((await readAgentAttempt(dependencies, ATTEMPT_ID))?.actor.details.sessionId).toBe(
+      'session-a',
+    );
+    expect(
+      (await readAgentTurnContext(dependencies, { ...turn, invocationId: INVOCATION_2 })).agent
+        .taskContext?.digest,
+    ).toBe(continued.context.agent.taskContext?.digest);
+  });
 });
 
 describe('agent finish proposal', () => {

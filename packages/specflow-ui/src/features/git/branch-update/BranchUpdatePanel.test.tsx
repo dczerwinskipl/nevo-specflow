@@ -45,7 +45,22 @@ function renderPanel(
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <BranchUpdatePanel
             specId={SPEC_ID}
-            sessions={[{ id: 'session-resolve-1', title: 'Resolve conflicts with main' }]}
+            sessions={[
+              {
+                id: 'session-resolve-1',
+                title: 'Resolve conflicts with main',
+                providerId: 'claude',
+                modelId: 'claude-opus-4-7',
+                effort: 'high',
+              },
+              {
+                id: 'session-busy',
+                title: 'Implementation',
+                providerId: 'claude',
+                modelId: 'claude-opus-4-7',
+                status: 'active',
+              },
+            ]}
             onOpenSession={() => undefined}
             onViewChanges={() => undefined}
             onOpenDocuments={() => undefined}
@@ -212,7 +227,14 @@ describe('BranchUpdatePanel', () => {
     });
     fireEvent.click(await button('Resolve with agent'));
     const dialog = within(await screen.findByRole('dialog'));
+    // A Session where a Turn runs now is shown with why, never as a choice.
+    expect(dialog.getByRole<HTMLButtonElement>('radio', { name: 'Implementation' }).disabled).toBe(
+      true,
+    );
+    expect(dialog.getByText(/Implementation.*A turn is running in this session now/u)).toBeTruthy();
     fireEvent.click(dialog.getByRole('radio', { name: 'Resolve conflicts with main' }));
+    // Continuing a Session keeps its agent, model and effort, shown as Run with agent shows them.
+    expect(await dialog.findByText('Opus 4.7 · high')).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: 'Start agent' }));
 
     expect(await screen.findByRole('button', { name: 'Stop agent' })).toBeTruthy();

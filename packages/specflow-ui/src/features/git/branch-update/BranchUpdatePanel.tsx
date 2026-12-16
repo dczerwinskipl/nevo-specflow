@@ -598,6 +598,7 @@ export function BranchUpdatePanel({
           specId={specId}
           count={operation.conflicts.length}
           sessions={sessions}
+          current={resolver?.sessionId}
           pending={commands.resolver.isPending}
           refusal={resolveRefusal}
           onCancel={() => setDialog(undefined)}

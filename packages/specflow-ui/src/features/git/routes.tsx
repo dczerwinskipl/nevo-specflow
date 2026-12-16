@@ -88,7 +88,15 @@ function RepositoryScreen({
         <BranchUpdatePanel
           key={specId}
           specId={specId}
-          sessions={data.sessions.map((session) => ({ id: session.id, title: session.title }))}
+          sessions={data.sessions.map((session) => ({
+            id: session.id,
+            title: session.title,
+            providerId: session.providerId,
+            modelId: session.modelId,
+            effort: session.effort,
+            status: session.navigationStatus,
+            lastActivityAt: session.lastActivityAt,
+          }))}
           onOpenSession={(sessionId) =>
             void navigate({
               to: '/sessions/$sessionId',

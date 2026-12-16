@@ -1,22 +1,64 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, SegmentedControl, Typography } from '@nevo/ui';
-import type { SessionSelection } from '@nevo/specflow-contracts/workflow';
+import type { SessionReuseOption, SessionSelection } from '@nevo/specflow-contracts/workflow';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
 import { productIcons } from '../../../shared/product-icons';
 import {
   AgentSession,
+  ContinuedSession,
   startCatalogueFromProviders,
   type AgentCatalogue,
   type FreshChoice,
 } from '../../sessions';
 import { LongDialog } from './BranchUpdateDialogs';
 
-/** A Session of the Specification the agent may continue in. */
+/** A Session of the Specification the agent may continue in, as the workspace lists it. */
 export interface ResolverSessionOption {
   readonly id: string;
   readonly title: string;
+  /** The agent the Session runs: continuing it keeps its provider, model and effort. */
+  readonly providerId?: string | undefined;
+  readonly modelId?: string | undefined;
+  readonly effort?: string | undefined;
+  /** The Session's state as the workspace projects it (`active`: a Turn runs in it now). */
+  readonly status?: string | undefined;
+  readonly lastActivityAt?: string | undefined;
+}
+
+/** Most Sessions offered to continue, as Run with agent offers: the newest ones. */
+const OFFERED = 2;
+
+/**
+ * A Session as Run with agent shows one to continue (the same `ContinuedSession`): the agent it
+ * runs, and when it cannot be continued now, why. A Session without an agent is not offered.
+ */
+function reuseOption(session: ResolverSessionOption): SessionReuseOption | undefined {
+  if (!session.providerId) {
+    return undefined;
+  }
+
+  const reason =
+    session.status === 'active'
+      ? ('session-busy' as const)
+      : session.status === 'authenticationRequired'
+        ? ('provider-not-ready' as const)
+        : undefined;
+
+  return {
+    sessionId: session.id,
+    source: 'current',
+    origin: { step: '', stepTitle: '', attempt: 1 },
+    available: reason === undefined,
+    ...(reason ? { reason } : {}),
+    launch: {
+      archetype: '',
+      provider: session.providerId,
+      model: session.modelId ?? '',
+      ...(session.effort ? { effort: session.effort } : {}),
+    },
+  };
 }
 
 export interface ResolveWithAgentInput {
@@ -35,6 +77,7 @@ export function ResolveWithAgentDialog({
   specId,
   count,
   sessions,
+  current,
   pending,
   refusal,
   onCancel,
@@ -44,6 +87,8 @@ export function ResolveWithAgentDialog({
   readonly specId: string;
   readonly count: number;
   readonly sessions: readonly ResolverSessionOption[];
+  /** The update's current resolver Session, offered first. */
+  readonly current?: string | undefined;
   readonly pending: boolean;
   /** Why the Runtime refused the last start, in its words. */
   readonly refusal?: string | undefined;
@@ -54,6 +99,31 @@ export function ResolveWithAgentDialog({
   const { managedSessionsApi } = useAppServices();
   const sessionLabel = useId();
   const [session, setSession] = useState<string>('fresh');
+  useEffect(() => {
+    if (!open) {
+      setSession('fresh');
+    }
+  }, [open]);
+  // The current resolver first (it keeps the conversation of this update), then the newest.
+  const offered = [...sessions]
+    .sort((a, b) =>
+      a.id === current
+        ? -1
+        : b.id === current
+          ? 1
+          : (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? ''),
+    )
+    .map((option) => ({ option, reuse: reuseOption(option) }))
+    .filter(
+      (entry): entry is { option: ResolverSessionOption; reuse: SessionReuseOption } =>
+        entry.reuse !== undefined,
+    )
+    .slice(0, OFFERED);
+  const continued = offered.find((entry) => entry.option.id === session);
+  const unavailableWhy = (reuse: SessionReuseOption) =>
+    reuse.reason === 'session-busy'
+      ? t('workflowExecution.agent.session.unavailable.sessionBusy')
+      : t('workflowExecution.agent.session.unavailable.providerNotReady');
   const [choice, setChoice] = useState<FreshChoice>({ providerId: '', modelId: '' });
   const providers = useQuery({
     queryKey: ['workflow', 'agent-providers', specId],
@@ -70,8 +140,10 @@ export function ResolveWithAgentDialog({
     : providers.isError
       ? { status: 'error' }
       : { status: 'loading' };
-  const fresh = session === 'fresh';
-  const ready = fresh ? choice.providerId !== '' && choice.modelId !== '' : true;
+  const fresh = session === 'fresh' || continued === undefined;
+  const ready = fresh
+    ? choice.providerId !== '' && choice.modelId !== ''
+    : continued.reuse.available;
 
   return (
     <LongDialog
@@ -97,7 +169,7 @@ export function ResolveWithAgentDialog({
                       model: choice.modelId,
                       ...(choice.effort ? { effort: choice.effort } : {}),
                     }
-                  : { session: { kind: 'reuse', sessionId: session } },
+                  : { session: { kind: 'reuse', sessionId: continued.option.id } },
               )
             }
           >
@@ -106,7 +178,7 @@ export function ResolveWithAgentDialog({
         </>
       }
     >
-      {sessions.length > 0 ? (
+      {offered.length > 0 ? (
         <div className="grid min-w-0 gap-2" data-branch-update-session-choice="">
           <Typography as="p" variant="label-sm" id={sessionLabel}>
             {t('workflowExecution.agent.session.label')}
@@ -114,21 +186,45 @@ export function ResolveWithAgentDialog({
           <SegmentedControl
             className="w-full max-w-full"
             aria-labelledby={sessionLabel}
-            value={session}
+            value={fresh ? 'fresh' : session}
             onValueChange={setSession}
           >
             <SegmentedControl.Item value="fresh">
               {t('workflowExecution.agent.session.option.fresh')}
             </SegmentedControl.Item>
-            {sessions.map((option) => (
-              <SegmentedControl.Item key={option.id} value={option.id}>
+            {offered.map(({ option, reuse }) => (
+              // One that cannot be continued now stays in view with why, but is not a choice.
+              <SegmentedControl.Item key={option.id} value={option.id} disabled={!reuse.available}>
                 {option.title}
               </SegmentedControl.Item>
             ))}
           </SegmentedControl>
+          {offered
+            .filter(({ reuse }) => !reuse.available)
+            .map(({ option, reuse }) => (
+              <Typography
+                key={option.id}
+                as="p"
+                variant="body-sm"
+                className="text-content-secondary"
+              >
+                {t('workflowExecution.agent.session.unavailable.segment', {
+                  session: option.title,
+                  why: unavailableWhy(reuse),
+                })}
+              </Typography>
+            ))}
         </div>
       ) : null}
-      {fresh ? (
+      {!fresh ? (
+        <ContinuedSession
+          option={continued.reuse}
+          sessionTitle={continued.option.title}
+          catalogue={catalogue}
+          unavailable={continued.reuse.available ? undefined : unavailableWhy(continued.reuse)}
+          labelled={false}
+        />
+      ) : (
         <AgentSession
           mode="fresh"
           role={t('git.branchUpdate.agentLegend')}
@@ -139,8 +235,6 @@ export function ResolveWithAgentDialog({
           preselected={false}
           onChoice={setChoice}
         />
-      ) : (
-        <p className="text-content-secondary">{t('git.branchUpdate.reuseSessionHint')}</p>
       )}
       {refusal ? (
         <p className="text-status-danger" role="alert">

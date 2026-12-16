@@ -727,7 +727,13 @@ export function RepositoryScreenFixture({
           <BranchUpdatePanel
             specId={SPEC_ID}
             sessions={[
-              { id: RESOLVER_SESSION, title: SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'] },
+              {
+                id: RESOLVER_SESSION,
+                title: SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'],
+                providerId: 'claude',
+                modelId: 'claude-opus-4-7',
+                effort: 'high',
+              },
             ]}
             onOpenSession={() => undefined}
             onViewChanges={() => undefined}

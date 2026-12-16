@@ -4781,7 +4781,6 @@
       "startPointReplaced": "Each of them changed in {{integration}} too. Check that its version keeps your work.",
       "skippedDropped": "unchanged in {{integration}}: your change is dropped",
       "skippedReplaced": "changed in {{integration}} too: its version replaces yours",
-      "reuseSessionHint": "The agent continues in this session with its own agent and model.",
       "statusFailed": "Couldn't read the branch status.",
       "renamedFrom": "Renamed from {{path}}",
       "dismiss": "Dismiss",

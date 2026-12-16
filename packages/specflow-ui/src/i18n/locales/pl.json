@@ -4781,7 +4781,6 @@
       "startPointReplaced": "Każdy z nich zmienił się też w {{integration}}. Sprawdź, czy jego wersja zachowuje twoją pracę.",
       "skippedDropped": "bez zmian w {{integration}}: twoja zmiana przepada",
       "skippedReplaced": "zmieniony też w {{integration}}: jego wersja zastępuje twoją",
-      "reuseSessionHint": "Agent kontynuuje w tej sesji, z jej agentem i modelem.",
       "statusFailed": "Nie udało się odczytać stanu gałęzi.",
       "renamedFrom": "Poprzednio {{path}}",
       "dismiss": "Zamknij",

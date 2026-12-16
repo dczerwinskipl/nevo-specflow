@@ -437,7 +437,7 @@ export const SetAsideAfterSwitch: Story = {
   },
   play: async ({ canvasElement }) => {
     const section = await findDiscarded(canvasElement);
-    await expect(within(section).getByText(/set aside/)).toBeVisible();
+    await expect(within(section).getByText(/· set aside .* ago$/)).toBeVisible();
     await expect(within(section).getByText(/cannot close while it is set aside/)).toBeVisible();
     await expect(within(section).getByRole('button', { name: 'Restore' })).toBeVisible();
   },

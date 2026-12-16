@@ -3844,11 +3844,13 @@
       "unknown": {
         "title": "Nothing can be saved in this checkout right now.",
         "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in",
-        "sessionTurn": "SpecFlow cannot tell whether a session’s agent turn is still running in this checkout. Check it in its session."
+        "sessionTurn": "SpecFlow cannot tell whether a session’s agent turn is still running in this checkout. Check it in its session.",
+        "redacted": "SpecFlow cannot tell whether an agent of another specification or session is still running here."
       },
       "working": {
         "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on",
-        "sessionTurn": "A session’s agent turn is running in this checkout. Until it ends, starting, finishing or returning a step here is refused; this page updates by itself when it ends."
+        "sessionTurn": "A session’s agent turn is running in this checkout. Until it ends, starting, finishing or returning a step here is refused; this page updates by itself when it ends.",
+        "redacted": "Held by another specification or session. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops."
       }
     },
     "attemptHistory": {

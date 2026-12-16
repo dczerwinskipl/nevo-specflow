@@ -43,6 +43,7 @@ import {
   type RecordAgentOwnerMessageResult,
   type OwnerReturnResult,
   type CheckoutHold,
+  type IdentifiedCheckoutHold,
   type AgentWorkLeftBy,
   type ReturnToStepInput,
   type TakeOverAgentAttemptInput,
@@ -405,18 +406,18 @@ export function createAgentStepEngine(dependencies: {
   async function holdOf(
     claims: Awaited<ReturnType<typeof unsettled>>,
     specId?: string,
-  ): Promise<CheckoutHold | undefined> {
+  ): Promise<IdentifiedCheckoutHold | undefined> {
     if (specId === undefined && !claims.some((record) => record.intent.attempt)) {
       return undefined;
     }
 
     const attempts = await dependencies.openAttempts();
 
-    return checkoutHoldOf(claims, {
+    return (await checkoutHoldOf(claims, {
       journal: (attemptId) => attempts.journal.read(attemptId),
       title: (subject) => titleOf(attempts, subject),
       ...(specId !== undefined ? { turnSubject: { kind: 'specification' as const, specId } } : {}),
-    });
+    })) as IdentifiedCheckoutHold | undefined;
   }
 
   /**

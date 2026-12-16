@@ -92,6 +92,7 @@ export const CollapsibleTrigger = forwardRef<
     <AriaButton
       ref={ref}
       className={cn(
+        'group/collapsible-trigger',
         density === 'inline'
           ? 'inline-flex max-w-full cursor-pointer items-center gap-1 rounded-control-inline text-left'
           : 'flex min-h-control-height-default w-full items-center gap-2 rounded-control px-control-padding-compact text-left text-body-md text-content-secondary hover:bg-surface-hover hover:text-content-primary',
@@ -106,7 +107,7 @@ export const CollapsibleTrigger = forwardRef<
         <>
           {showIndicator ? (
             <Icon
-              className="text-content-muted transition-transform [transition-duration:var(--motion-duration-fast)] [transition-timing-function:var(--motion-ease-standard)] group-data-[expanded]/collapsible:rotate-90 motion-reduce:transition-none"
+              className="text-content-muted transition-transform [transition-duration:var(--motion-duration-fast)] [transition-timing-function:var(--motion-ease-standard)] group-aria-expanded/collapsible-trigger:rotate-90 motion-reduce:transition-none"
               name="chevron-right"
               size="sm"
             />

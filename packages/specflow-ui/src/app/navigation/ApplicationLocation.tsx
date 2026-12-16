@@ -176,7 +176,7 @@ function RoutedIdentity({
     // 56 px header), so a peer area needs no line in its body.
     return (
       <span className="flex min-w-0 items-center gap-2.5" data-narrow-identity="">
-        {icon ? <Icon name={icon} size="md" className="text-content-secondary" /> : null}
+        {icon ? <Icon name={icon} size="md" className="text-action-primary" /> : null}
         <span className="grid min-w-0">
           <span className="flex min-w-0 items-baseline gap-1.5">
             <span className="truncate text-title-sm text-content-primary">

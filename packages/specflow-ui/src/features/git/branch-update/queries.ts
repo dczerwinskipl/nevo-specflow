@@ -25,8 +25,11 @@ const ACTIVE_REFRESH_MS = 5_000;
 /** The newest commits the history shows before Show more. */
 export const COMMITS_PAGE = 50;
 
-/** Stages the Engine is changing Git in: they end on their own, so the screen follows them. */
-const TRANSIENT = new Set([
+/**
+ * Stages the Engine is changing Git in, without the owner: they end on their own, so the screen
+ * follows them and shows Updating.
+ */
+export const TRANSIENT_STAGES: ReadonlySet<string> = new Set([
   'reserved',
   'merge-initiated',
   'merged-clean',
@@ -38,7 +41,7 @@ const TRANSIENT = new Set([
 export function isActive(status: BranchUpdateStatusView | undefined): boolean {
   return (
     status?.kind === 'operation' &&
-    (TRANSIENT.has(status.operation.stage) || status.readiness?.turnRunning === true)
+    (TRANSIENT_STAGES.has(status.operation.stage) || status.readiness?.turnRunning === true)
   );
 }
 

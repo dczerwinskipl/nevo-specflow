@@ -86,6 +86,7 @@ function RepositoryScreen({
       onGoToChanges={() => goToChanges('base')}
       branchStatus={
         <BranchUpdatePanel
+          key={specId}
           specId={specId}
           sessions={data.sessions.map((session) => ({ id: session.id, title: session.title }))}
           onOpenSession={(sessionId) =>

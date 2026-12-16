@@ -32,6 +32,7 @@ import {
   type OutsideChange,
 } from './BranchUpdateDialogs';
 import {
+  TRANSIENT_STAGES,
   isActive,
   useBranchUpdateCommands,
   useBranchUpdateStatus,
@@ -45,15 +46,6 @@ type Operation = Extract<BranchUpdateStatusView, { kind: 'operation' }>['operati
 
 /** How long Stop agent waits for the Turn to end before it says it could not confirm the stop. */
 const STOP_CONFIRM_MS = 30_000;
-
-/** The Engine stages that change Git without the owner: the section shows Updating. */
-const WORKING = new Set([
-  'reserved',
-  'merge-initiated',
-  'merged-clean',
-  'commit-initiated',
-  'abort-initiated',
-]);
 
 /**
  * The files as the Engine's readiness reads them: a text file is resolved once its markers are
@@ -193,6 +185,32 @@ export function BranchUpdatePanel({
 
   const integration = operation?.integration.branch ?? lastRelation.current.integration;
 
+  // The note on how the last update ended belongs to the preview read right after it: a new
+  // update, or a branch that changed since (another update, a commit), clears it.
+  const endedFor = useRef<string | undefined>(undefined);
+  const endedOperation = useRef<string | undefined>(undefined);
+  const previewFingerprint = preview?.fingerprint;
+  const end = (how: BranchUpdateEnded, ofOperation: string | undefined) => {
+    endedFor.current = undefined;
+    endedOperation.current = ofOperation;
+    setEnded(how);
+  };
+
+  useEffect(() => {
+    if (ended === undefined) {
+      return;
+    }
+
+    if (operation !== undefined && operation.operationId !== endedOperation.current) {
+      setEnded(undefined);
+    } else if (previewFingerprint !== undefined) {
+      endedFor.current ??= previewFingerprint;
+      if (endedFor.current !== previewFingerprint) {
+        setEnded(undefined);
+      }
+    }
+  }, [ended, operation, previewFingerprint]);
+
   // Stop agent: confirmed once the Turn no longer runs, reported as unconfirmed after a while.
   useEffect(() => {
     if (stop === undefined) {
@@ -281,7 +299,7 @@ export function BranchUpdatePanel({
     view = { kind: 'loading' };
   } else if (preview) {
     view = previewView(preview);
-  } else if (operation && WORKING.has(operation.stage)) {
+  } else if (operation && TRANSIENT_STAGES.has(operation.stage)) {
     view = { kind: 'working' };
   } else if (operation && merging) {
     const files = conflictFiles(operation, readiness);
@@ -359,7 +377,7 @@ export function BranchUpdatePanel({
           setLocal(undefined);
           setStoppedFor(undefined);
           if (result.kind === 'operation' && result.operation.stage === 'completed') {
-            setEnded({ kind: 'completed' });
+            end({ kind: 'completed' }, result.operation.operationId);
           }
         },
         onError: (error) => {
@@ -387,7 +405,7 @@ export function BranchUpdatePanel({
     setDialog(undefined);
     setAbortDetails(undefined);
     setStop(undefined);
-    setEnded({ kind: 'aborted', report });
+    end({ kind: 'aborted', report }, operationId);
   };
 
   const actions: BranchStatusActions = {
@@ -408,7 +426,7 @@ export function BranchUpdatePanel({
         {
           onSuccess: (result) => {
             if (result.stage === 'completed') {
-              setEnded({ kind: 'completed' });
+              end({ kind: 'completed' }, operationId);
             }
           },
           onError: fail,

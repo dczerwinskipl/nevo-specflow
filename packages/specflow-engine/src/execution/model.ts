@@ -152,7 +152,11 @@ export function parseExecutionJournal(
 }
 
 export function validateExecutionIntent(value: WorkspaceExecutionIntent) {
-  if (!Value.Check(ExecutionIntentSchema, value)) {
+  if (
+    !Value.Check(ExecutionIntentSchema, value) ||
+    // A Turn is an agent attempt's or a branch update resolver's, never both.
+    (value.attempt !== undefined && value.branchUpdateOperationId !== undefined)
+  ) {
     throw new WorkspaceExecutionError(
       'EXECUTION_CONFLICT',
       'A bounded execution identity is required.',

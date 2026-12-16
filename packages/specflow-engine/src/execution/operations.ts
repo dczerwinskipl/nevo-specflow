@@ -127,6 +127,12 @@ export async function admitWorkspaceExecution(
   options: {
     readonly admissible?: () => Promise<void>;
     readonly maxConcurrent?: number;
+    /**
+     * Runs in the admission's control-lock section after every check passed, right before the
+     * claim is published (it must not take the lock): what must be recorded exactly when the claim
+     * is, like a branch update resolver's agent. A refusal it throws admits nothing.
+     */
+    readonly beforePublish?: () => Promise<void>;
   } = {},
 ): Promise<WorkspaceExecutionJournal> {
   validateExecutionIntent(intent);
@@ -189,6 +195,7 @@ export async function admitWorkspaceExecution(
       await assertBelowExecutionLimit(engine, options.maxConcurrent);
     }
 
+    await options.beforePublish?.();
     await publishExecutionJournal(engine.context, record);
 
     return record;

@@ -1,26 +1,16 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-  InlineNote,
-} from '@nevo/ui';
+import { Button, InlineNote } from '@nevo/ui';
 import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { useSecuredWork } from './securedWork';
 
 /**
- * In a Task's cancel confirmation (ADR 0037, O1): cancelling keeps the Task's set-aside work, which
- * then blocks the Specification's Close until it is restored or dropped. Drop set-aside work… is
- * the explicit way to delete it, a destructive confirmation that lists what it drops. Nothing while
- * the Task has none.
+ * In a Task's cancel confirmation (ADR 0037, O1): cancelling keeps the Task's stashed (set-aside)
+ * work, which then blocks the Specification's Close until it is restored or dropped. Drop stashed
+ * changes… is the explicit way to delete it: a destructive confirmation in place of the note (never
+ * a dialog over the cancel dialog) that lists what it drops. Nothing while the Task has none.
  */
 export function CancelKeepsSetAside({
   specId,
@@ -66,14 +56,50 @@ export function CancelKeepsSetAside({
     }
   };
 
+  if (confirmed !== undefined) {
+    return (
+      <div className="grid gap-2" data-cancel-drop-set-aside={confirmed.length}>
+        <InlineNote tone="attention" icon="trash">
+          <span className="font-medium text-content-primary">
+            {t('workflowExecution.work.dropSetAsideConfirm.body')}
+          </span>
+        </InlineNote>
+        <div className="grid gap-2 pl-6 text-body-sm text-content-secondary">
+          <ul className="grid list-disc gap-0.5 pl-5">
+            {confirmed.map((item) => (
+              <li key={item.attemptId}>{label(item)}</li>
+            ))}
+          </ul>
+          {dropFailed !== undefined ? <WorkflowRefusalAlert error={dropFailed} /> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={dropping}
+              onClick={() => setConfirmed(undefined)}
+            >
+              {t('workflowExecution.work.dropSetAsideConfirm.keep')}
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={dropping}
+              aria-busy={dropping}
+              onClick={() => void dropAll()}
+            >
+              {t('workflowExecution.work.dropSetAsideConfirm.confirm')}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <InlineNote tone="attention" icon="archive" data-cancel-keeps-set-aside={shown.length}>
       <span className="grid gap-1">
         <span>
-          {t('workflowExecution.work.cancelKeeps', {
-            count: shown.length,
-            list: shown.map(label).join(', '),
-          })}
+          {t('workflowExecution.work.cancelKeeps', { list: shown.map(label).join(', ') })}
         </span>
         <span>
           <TextAction
@@ -86,44 +112,6 @@ export function CancelKeepsSetAside({
           </TextAction>
         </span>
       </span>
-      <AlertDialog
-        open={confirmed !== undefined}
-        onOpenChange={(open) => !dropping && !open && setConfirmed(undefined)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t('workflowExecution.work.dropSetAsideDialog.title', { id: taskId })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('workflowExecution.work.dropSetAsideDialog.body', {
-                count: confirmed?.length ?? 0,
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <ul className="grid list-disc gap-0.5 pl-5 text-body-sm text-content-secondary">
-            {(confirmed ?? []).map((item) => (
-              <li key={item.attemptId}>{label(item)}</li>
-            ))}
-          </ul>
-          {dropFailed !== undefined ? <WorkflowRefusalAlert error={dropFailed} /> : null}
-          <AlertDialogFooter>
-            <AlertDialogCancel asChild>
-              <Button variant="secondary" disabled={dropping}>
-                {t('common.cancel')}
-              </Button>
-            </AlertDialogCancel>
-            <Button
-              variant="destructive"
-              disabled={dropping}
-              aria-busy={dropping}
-              onClick={() => void dropAll()}
-            >
-              {t('workflowExecution.work.dropSetAsideDialog.confirm')}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </InlineNote>
   );
 }

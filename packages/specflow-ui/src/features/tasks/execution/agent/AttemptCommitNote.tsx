@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
-import { Button, InlineNote } from '@nevo/ui';
+import { Button, Collapsible, InlineNote } from '@nevo/ui';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { POLL_MS } from './usePolling';
 import type { SecureDisposition } from './switchAgent';
@@ -229,65 +229,126 @@ function Failed({
   const count = commit.count ?? commit.paths.length;
   const more = count - shown.length;
   const reason = commitReason(t, commit.code);
+  const paths = (
+    <ul className="mt-1 grid list-disc gap-0.5 pl-5 text-body-sm marker:text-content-muted">
+      {shown.map((path) => (
+        <li key={path} className={MONO}>
+          {path}
+        </li>
+      ))}
+      {more > 0 ? (
+        <li className="list-none text-content-muted">
+          {t('workflowExecution.agent.blocker.dirty.more', { count: more })}
+        </li>
+      ) : null}
+    </ul>
+  );
+
+  if (commit.secure !== undefined) {
+    const setAside = commit.secure === 'set-aside';
+
+    // A stash or discard that failed: what failed and the way on; the files, SpecFlow's records and
+    // the code behind Details.
+    return (
+      <div className="grid gap-2" data-now-attempt-commit="failed">
+        <div className="grid gap-1" role="alert">
+          <InlineNote tone="attention">
+            <span className="grid gap-1">
+              <span>
+                <Trans
+                  i18nKey={
+                    setAside
+                      ? 'workflowExecution.attemptCommit.failedSetAside'
+                      : 'workflowExecution.attemptCommit.failedDiscard'
+                  }
+                  values={{ step: commit.stepTitle, reason }}
+                  components={{ strong: STRONG }}
+                />
+              </span>
+              <span>
+                {commit.waits === 'confirm'
+                  ? t('workflowExecution.attemptCommit.blocksConfirm')
+                  : commit.waits === 'workflow'
+                    ? setAside
+                      ? t('workflowExecution.attemptCommit.blocksWorkflowFailedSetAside')
+                      : t('workflowExecution.attemptCommit.blocksWorkflowFailedDiscard')
+                    : commit.nextTitle
+                      ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
+                      : t('workflowExecution.attemptCommit.blocksAgent')}
+              </span>
+            </span>
+          </InlineNote>
+          <div className="grid gap-2 pl-6 text-body-sm text-content-secondary">
+            <Collapsible density="inline">
+              <Collapsible.Trigger>
+                {t('workflowExecution.attemptCommit.details')}
+              </Collapsible.Trigger>
+              <Collapsible.Content>
+                <div className="grid gap-1">
+                  <p>
+                    {setAside
+                      ? t('workflowExecution.attemptCommit.staysSetAside', { count })
+                      : t('workflowExecution.attemptCommit.staysDiscard', { count })}
+                    {commit.records !== undefined ? (
+                      <>
+                        {' '}
+                        {setAside
+                          ? t('workflowExecution.attemptCommit.recordsSetAside', {
+                              count: commit.records,
+                            })
+                          : t('workflowExecution.attemptCommit.recordsDiscard', {
+                              count: commit.records,
+                            })}
+                      </>
+                    ) : null}
+                  </p>
+                  <p>
+                    <Trans
+                      i18nKey="workflowExecution.attemptCommit.code"
+                      values={{ code: commit.code }}
+                      components={{ code: CODE }}
+                    />
+                  </p>
+                  {paths}
+                </div>
+              </Collapsible.Content>
+            </Collapsible>
+            <div>
+              <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
+            </div>
+          </div>
+        </div>
+        {error ? <WorkflowRefusalAlert error={error} /> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-2" data-now-attempt-commit="failed">
       <InlineNote tone="attention" role="alert">
         <Trans
-          i18nKey={
-            commit.secure === 'set-aside'
-              ? 'workflowExecution.attemptCommit.failedSetAside'
-              : commit.secure === 'discard'
-                ? 'workflowExecution.attemptCommit.failedDiscard'
-                : 'workflowExecution.attemptCommit.failed'
-          }
+          i18nKey="workflowExecution.attemptCommit.failed"
           values={{ step: commit.stepTitle, reason, code: commit.code }}
           components={{ strong: STRONG, code: CODE }}
         />{' '}
         <Trans
           i18nKey={
-            commit.secure === 'set-aside'
-              ? 'workflowExecution.attemptCommit.staysSetAside'
-              : commit.secure === 'discard'
-                ? 'workflowExecution.attemptCommit.staysDiscard'
-                : commit.branch
-                  ? 'workflowExecution.attemptCommit.staysOn'
-                  : 'workflowExecution.attemptCommit.stays'
+            commit.branch
+              ? 'workflowExecution.attemptCommit.staysOn'
+              : 'workflowExecution.attemptCommit.stays'
           }
           count={count}
           values={{ branch: commit.branch }}
           components={{ code: CODE }}
         />{' '}
-        {commit.secure !== undefined && commit.records !== undefined ? (
-          <>
-            {commit.secure === 'set-aside'
-              ? t('workflowExecution.attemptCommit.recordsSetAside', { count: commit.records })
-              : t('workflowExecution.attemptCommit.recordsDiscard', { count: commit.records })}{' '}
-          </>
-        ) : null}
         {commit.waits === 'confirm'
           ? t('workflowExecution.attemptCommit.blocksConfirm')
           : commit.waits === 'workflow'
-            ? commit.secure === 'set-aside'
-              ? t('workflowExecution.attemptCommit.blocksWorkflowFailedSetAside')
-              : commit.secure === 'discard'
-                ? t('workflowExecution.attemptCommit.blocksWorkflowFailedDiscard')
-                : t('workflowExecution.attemptCommit.blocksWorkflowFailed')
+            ? t('workflowExecution.attemptCommit.blocksWorkflowFailed')
             : commit.nextTitle
               ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
               : t('workflowExecution.attemptCommit.blocksAgent')}
-        <ul className="mt-1 grid list-disc gap-0.5 pl-5 text-body-sm marker:text-content-muted">
-          {shown.map((path) => (
-            <li key={path} className={MONO}>
-              {path}
-            </li>
-          ))}
-          {more > 0 ? (
-            <li className="list-none text-content-muted">
-              {t('workflowExecution.agent.blocker.dirty.more', { count: more })}
-            </li>
-          ) : null}
-        </ul>
+        {paths}
         <div className="mt-2">
           <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
         </div>

@@ -56,7 +56,9 @@ later without the risk that a Close deletes it.
 1. **Vocabulary.** The Task's or Specification's execution state (for example Suspended) is not
    changed by this decision. _Commit_, _Set aside_ and _Discard_ are dispositions of the agent's
    work; set-aside and discarded work together are _secured work_. _Restore_ and _Drop_ are
-   operations on secured work. Polish: Odłóż (set aside), Porzuć (discard); Odrzuć stays Reject.
+   operations on secured work. Polish: Porzuć (discard); Odrzuć stays Reject. The UI labels
+   set-aside work _Stash_ (set-aside work: _Stashed changes_) in both languages, as Polish keeps
+   _Commit_ (owner, 2026-12-16); contracts, journal, refs and the CLI keep `set-aside`.
 2. **Who and where.** Only the owner sets aside or discards: in the Confirm of a held suspension
    (HTTP `confirmation/confirm` with `work: set-aside | discard`, CLI
    `workflow confirm --work set-aside` or `--work discard --yes`) and in the interrupt (HTTP

@@ -12,8 +12,8 @@ import { settleViewport } from '../../../../test-support/viewportSettle.stories-
 
 /*
  * The agent's work set aside or discarded instead of committed (ADR 0037) on the routed Full Task
- * page: Set aside work and suspend… and Discard work and suspend… in a held suspension's `⋯`,
- * Switch agent, set work aside… and Switch agent, discard work… in a stopped attempt's `⋯`, their
+ * page: Stash & suspend… and Discard & suspend… in a held suspension's `⋯`,
+ * Switch agent, stash work… and Switch agent, discard work… in a stopped attempt's `⋯`, their
  * confirmations, and the set-aside and discarded work under the Now block with Restore (one
  * button) and Drop… (`⋯`). The clock is pinned; only the Runtime ports are fakes.
  */
@@ -74,7 +74,7 @@ async function findDiscarded(canvasElement: HTMLElement) {
 
   return within(now).findByRole(
     'region',
-    { name: /Discarded work|Set-aside work|Set-aside and discarded work|Porzucona praca|Odłożona/ },
+    { name: /Discarded work|Stashed changes|Porzucona praca|Zmiany w stashu/ },
     wait,
   );
 }
@@ -83,7 +83,7 @@ async function findDiscarded(canvasElement: HTMLElement) {
 export const HeldDiscardMenu: Story = {
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    const item = await within(menu).findByRole('menuitem', { name: 'Discard work and suspend…' });
+    const item = await within(menu).findByRole('menuitem', { name: 'Discard & suspend…' });
     await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
   },
 };
@@ -102,7 +102,7 @@ export const HeldDiscardUnavailable: Story = {
   },
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    const item = await within(menu).findByRole('menuitem', { name: /Discard work and suspend/ });
+    const item = await within(menu).findByRole('menuitem', { name: /Discard & suspend/ });
     await waitFor(() => expect(item).toHaveTextContent('Git cannot keep these files'), wait);
     await expect(item).toHaveAttribute('data-disabled');
   },
@@ -112,11 +112,11 @@ export const HeldDiscardUnavailable: Story = {
 export const HeldDiscardDialog: Story = {
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    const item = await within(menu).findByRole('menuitem', { name: 'Discard work and suspend…' });
+    const item = await within(menu).findByRole('menuitem', { name: 'Discard & suspend…' });
     await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
     await userEvent.click(item);
     const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
-    await expect(within(dialog).getByRole('button', { name: 'Discard and suspend' })).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Discard & suspend' })).toBeVisible();
   },
 };
 
@@ -125,7 +125,7 @@ export const HeldDiscardDialogPolish: Story = {
   args: { locale: 'pl' },
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    const item = await within(menu).findByRole('menuitem', { name: 'Porzuć pracę i wstrzymaj…' });
+    const item = await within(menu).findByRole('menuitem', { name: 'Porzuć i wstrzymaj…' });
     await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
     await userEvent.click(item);
     await within(document.body).findByRole('alertdialog', {}, wait);
@@ -165,15 +165,11 @@ export const SwitchDiscardDialog: Story = {
   args: stoppedAtLimit,
   play: async ({ canvasElement }) => {
     const dialog = await openSwitchDiscard(canvasElement);
-    await expect(
-      await within(dialog).findByText('Discard 3 changed files.', {}, wait),
-    ).toBeVisible();
-    await userEvent.click(within(dialog).getByText(/^Details/));
+    await expect(await within(dialog).findByText('Discard 3 files', {}, wait)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'View 3 files' }));
     await expect(within(dialog).getByText('src/auth/state.ts')).toBeVisible();
     await expect(within(dialog).queryByText(/task\.md$/)).toBeNull();
-    await expect(
-      within(dialog).getByRole('button', { name: /^Discard and switch to / }),
-    ).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Discard & switch' })).toBeVisible();
   },
 };
 
@@ -195,9 +191,7 @@ export const SwitchDiscardRefused: Story = {
     await expect(
       await within(dialog).findByText('The work cannot be discarded now.', {}, wait),
     ).toBeVisible();
-    await expect(
-      within(dialog).getByRole('button', { name: /^Discard and switch to / }),
-    ).toBeDisabled();
+    await expect(within(dialog).getByRole('button', { name: 'Discard & switch' })).toBeDisabled();
   },
 };
 
@@ -365,30 +359,30 @@ const setAside = (restore: SecuredWork['restore']): SecuredWork => ({
   disposition: 'set-aside',
 });
 
-/** A held suspension's `⋯`: Set aside work and suspend… beside Discard work and suspend…. */
+/** A held suspension's `⋯`: Stash & suspend… beside Discard & suspend…. */
 export const HeldSetAsideMenu: Story = {
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    const item = await within(menu).findByRole('menuitem', { name: 'Set aside work and suspend…' });
+    const item = await within(menu).findByRole('menuitem', { name: 'Stash & suspend…' });
     await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
     await expect(
-      within(menu).getByRole('menuitem', { name: 'Discard work and suspend…' }),
+      within(menu).getByRole('menuitem', { name: 'Discard & suspend…' }),
     ).toBeInTheDocument();
   },
 };
 
-/** The set-aside confirmation: nothing is lost, kept until restored or dropped, blocks Close. */
+/** The stash confirmation: recoverable with Restore, blocks Close; the files behind View files. */
 export const HeldSetAsideDialog: Story = {
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    const item = await within(menu).findByRole('menuitem', { name: 'Set aside work and suspend…' });
+    const item = await within(menu).findByRole('menuitem', { name: 'Stash & suspend…' });
     await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
     await userEvent.click(item);
     const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
+    await expect(within(dialog).getByRole('button', { name: 'Stash & suspend' })).toBeVisible();
     await expect(
-      within(dialog).getByRole('button', { name: 'Set aside and suspend' }),
+      within(dialog).getByText('Recoverable with Restore. Blocks specification closure.'),
     ).toBeVisible();
-    await expect(within(dialog).getByText(/cannot close while it exists/)).toBeVisible();
   },
 };
 
@@ -397,11 +391,11 @@ export const HeldSetAsideDialogPolish: Story = {
   args: { locale: 'pl' },
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    const item = await within(menu).findByRole('menuitem', { name: 'Odłóż pracę i wstrzymaj…' });
+    const item = await within(menu).findByRole('menuitem', { name: 'Stash i wstrzymaj…' });
     await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
     await userEvent.click(item);
     const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
-    await expect(within(dialog).getByRole('button', { name: 'Odłóż i wstrzymaj' })).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Stash i wstrzymaj' })).toBeVisible();
   },
 };
 
@@ -411,18 +405,12 @@ export const SwitchSetAsideDialog: Story = {
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
     await userEvent.click(
-      await within(menu).findByRole('menuitem', { name: 'Switch agent, set work aside…' }),
+      await within(menu).findByRole('menuitem', { name: 'Switch agent, stash work…' }),
     );
     const dialog = await within(document.body).findByRole('dialog', {}, wait);
-    await expect(
-      await within(dialog).findByText('Set aside 3 changed files.', {}, wait),
-    ).toBeVisible();
-    await expect(
-      within(dialog).getByRole('button', { name: /^Set aside and switch to / }),
-    ).toBeVisible();
-    await expect(
-      within(dialog).getByRole('button', { name: 'Set aside without starting' }),
-    ).toBeVisible();
+    await expect(await within(dialog).findByText('Stash 3 files', {}, wait)).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Stash & switch' })).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Stash only' })).toBeVisible();
   },
 };
 
@@ -437,8 +425,8 @@ export const SetAsideAfterSwitch: Story = {
   },
   play: async ({ canvasElement }) => {
     const section = await findDiscarded(canvasElement);
-    await expect(within(section).getByText(/· set aside .* ago$/)).toBeVisible();
-    await expect(within(section).getByText(/cannot close while it is set aside/)).toBeVisible();
+    await expect(within(section).getByText(/· stashed .* ago$/)).toBeVisible();
+    await expect(within(section).getByText(/Blocks specification closure until/)).toBeVisible();
     await expect(within(section).getByRole('button', { name: 'Restore' })).toBeVisible();
   },
 };
@@ -468,14 +456,14 @@ export const SetAsideAndDiscarded: Story = {
   },
 };
 
-/** Setting the held work aside failed: Retry set aside, never Retry commit. */
+/** Stashing the held work failed: Retry stash, never Retry commit. */
 export const HeldSetAsideFailed: Story = {
   args: { scenario: 'finished-commit-failed', work: { finishedSecure: 'set-aside' } },
   play: async ({ canvasElement }) => {
     const now = await findNowBlock(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
-    await expect(within(alert).getByText(/Setting the agent’s work of/)).toBeVisible();
-    await expect(within(alert).getByRole('button', { name: 'Retry set aside' })).toBeVisible();
+    await expect(within(alert).getByText(/Stashing the agent’s work of/)).toBeVisible();
+    await expect(within(alert).getByRole('button', { name: 'Retry stash' })).toBeVisible();
     await expect(within(alert).queryByRole('button', { name: 'Retry commit' })).toBeNull();
   },
 };
@@ -496,7 +484,7 @@ export const SetAsideDropDialog: Story = {
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Drop…' }));
     const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
     await expect(
-      within(dialog).getByText(/Drop the set-aside work of Implementation/),
+      within(dialog).getByText(/Drop the stashed changes of Implementation/),
     ).toBeVisible();
   },
 };
@@ -533,32 +521,31 @@ const cancelWithSetAside = {
   work: { interruptedSecure: 'set-aside', discarded: [setAside({ kind: 'available', tier: 'B' })] },
 } as const;
 
-/** Cancel task keeps the Task's set-aside work and says so; Drop set-aside work… deletes it. */
+/** Cancel task keeps the Task's stashed changes and says so; Drop stashed changes… deletes them. */
 export const CancelKeepsSetAside: Story = {
   args: cancelWithSetAside,
   play: async ({ canvasElement }) => {
     const dialog = await openCancel(canvasElement);
+    await expect(await within(dialog).findByText(/Stashed changes stay/, {}, wait)).toBeVisible();
     await expect(
-      await within(dialog).findByText(/Cancelling keeps the set-aside work/, {}, wait),
-    ).toBeVisible();
-    await expect(
-      within(dialog).getByRole('button', { name: 'Drop set-aside work…' }),
+      within(dialog).getByRole('button', { name: 'Drop stashed changes…' }),
     ).toBeVisible();
   },
 };
 
-/** Drop set-aside work… is a destructive confirmation that lists what it drops. */
+/** Drop stashed changes… confirms in place of the note (no dialog over the cancel dialog). */
 export const CancelDropSetAsideDialog: Story = {
   args: cancelWithSetAside,
   play: async ({ canvasElement }) => {
     const dialog = await openCancel(canvasElement);
     await userEvent.click(
-      await within(dialog).findByRole('button', { name: 'Drop set-aside work…' }, wait),
+      await within(dialog).findByRole('button', { name: 'Drop stashed changes…' }, wait),
     );
-    const confirm = await within(document.body).findByRole('alertdialog', {}, wait);
-    await expect(within(confirm).getByText(/Implementation attempt 2 \(5 files\)/)).toBeVisible();
+    // The confirmation replaces the note in the cancel dialog: no dialog over the dialog.
+    await expect(within(document.body).queryByRole('alertdialog')).toBeNull();
+    await expect(within(dialog).getByText(/Implementation attempt 2 \(5 files\)/)).toBeVisible();
     await expect(
-      within(confirm).getByRole('button', { name: 'Drop set-aside work' }),
+      within(dialog).getByRole('button', { name: 'Drop stashed changes' }),
     ).toBeVisible();
   },
 };

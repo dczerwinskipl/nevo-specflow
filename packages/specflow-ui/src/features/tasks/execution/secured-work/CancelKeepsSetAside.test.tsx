@@ -40,12 +40,15 @@ afterEach(() => {
 });
 
 describe('CancelKeepsSetAside', () => {
-  it('drops exactly the set-aside work its confirmation named, even when the list refreshes while it is open', async () => {
+  it('drops exactly the stashed changes its confirmation named, even when the list refreshes while it is open', async () => {
     state.items = [work('a-1', 1), work('a-2', 2)];
-    const { rerender } = renderNote();
-    fireEvent.click(screen.getByText('Drop set-aside work…'));
-    const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getAllByRole('listitem')).toHaveLength(2);
+    const { container, rerender } = renderNote();
+    fireEvent.click(screen.getByText('Drop stashed changes…'));
+    // The confirmation takes the note's place: no dialog over the cancel dialog.
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    const confirmation = () =>
+      container.querySelector<HTMLElement>('[data-cancel-drop-set-aside]')!;
+    expect(within(confirmation()).getAllByRole('listitem')).toHaveLength(2);
 
     // The list refreshes while the confirmation is open: a third attempt's work appears.
     state.items = [work('a-1', 1), work('a-2', 2), work('a-3', 3)];
@@ -54,10 +57,19 @@ describe('CancelKeepsSetAside', () => {
         <CancelKeepsSetAside specId="sso" taskId="t-01" />
       </LocalizationProvider>,
     );
-    expect(within(screen.getByRole('alertdialog')).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(confirmation()).getAllByRole('listitem')).toHaveLength(2);
 
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /drop/i }));
+    fireEvent.click(within(confirmation()).getByRole('button', { name: 'Drop stashed changes' }));
     await waitFor(() => expect(state.drop).toHaveBeenCalledTimes(2));
     expect(state.drop.mock.calls.map(([id]) => id)).toEqual(['a-1', 'a-2']);
+  });
+
+  it('Keep returns to the note without dropping anything', () => {
+    state.items = [work('a-1', 1)];
+    renderNote();
+    fireEvent.click(screen.getByText('Drop stashed changes…'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.getByText(/Stashed changes stay/)).toBeTruthy();
+    expect(state.drop).not.toHaveBeenCalled();
   });
 });

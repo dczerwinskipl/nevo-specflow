@@ -1,4 +1,5 @@
-import { Alert, Button, InlineNote, Typography } from '@nevo/ui';
+import { Alert, Button, Collapsible, InlineNote, Typography } from '@nevo/ui';
+import type { ReactNode } from 'react';
 import type { AgentInterruptCheck, WorkSecureOption } from '@nevo/specflow-contracts/workflow';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -17,20 +18,23 @@ type InterruptOption = AgentInterruptCheck['interrupt'];
 
 /**
  * What Switch agent… does to attempt A's work, before the picker (mock 31): its changed files are
- * committed as work in progress (unfinished, not verified, A stays the author), or there is nothing
- * to commit. Commit wording is never used for an attempt without work.
+ * committed as work in progress (unfinished, not verified, A stays the author), stashed or
+ * discarded, or there is nothing to commit. Commit wording is never used for an attempt without
+ * work. `details` (View files) sits inside the note, under its consequence line.
  */
 export function SwitchConsequence({
   option,
   attempt,
   agent,
   secure,
+  details,
 }: {
   readonly option: Extract<InterruptOption, { kind: 'available' }>;
   readonly attempt: number;
   readonly agent: string;
   /** Switch agent, set work aside… / discard work… (ADR 0037): A's files are set back, recoverable. */
   readonly secure?: SecureDisposition | undefined;
+  readonly details?: ReactNode;
 }) {
   const { t } = useTranslation();
   const withWork = option.work === 'commit';
@@ -39,46 +43,49 @@ export function SwitchConsequence({
     const setAside = secure === 'set-aside';
 
     return (
-      <InlineNote tone={setAside ? 'info' : 'attention'} icon={setAside ? 'archive' : 'trash'}>
-        <span className="grid gap-1">
-          <span className="font-medium text-content-primary">
-            {setAside
-              ? t('switchAgent.dialog.consequenceSetAside', { count })
-              : t('switchAgent.dialog.consequenceDiscard', { count })}
+      <div className="grid gap-1">
+        <InlineNote tone={setAside ? 'info' : 'attention'} icon={setAside ? 'archive' : 'trash'}>
+          <span className="grid gap-1">
+            <span className="font-medium text-content-primary">
+              {setAside
+                ? t('switchAgent.dialog.consequenceSetAside', { count })
+                : t('switchAgent.dialog.consequenceDiscard', { count })}
+            </span>
+            <span>
+              {setAside
+                ? t('switchAgent.dialog.consequenceSetAsideBody')
+                : t('switchAgent.dialog.consequenceDiscardBody')}
+            </span>
           </span>
-          <span>
-            {setAside
-              ? t('switchAgent.dialog.consequenceSetAsideBody', { attempt })
-              : t('switchAgent.dialog.consequenceDiscardBody', { attempt })}
-          </span>
-        </span>
-      </InlineNote>
+        </InlineNote>
+        {details ? <div className="pl-6">{details}</div> : null}
+      </div>
     );
   }
 
   return (
-    <InlineNote tone="info" icon={productIcons.commit}>
-      <span className="grid gap-1">
-        <span className="font-medium text-content-primary">
-          {withWork
-            ? t('switchAgent.dialog.consequenceWork', { count: option.count })
-            : t('switchAgent.dialog.consequenceNone', { attempt })}
+    <div className="grid gap-1">
+      <InlineNote tone="info" icon={productIcons.commit}>
+        <span className="grid gap-1">
+          <span className="font-medium text-content-primary">
+            {withWork
+              ? t('switchAgent.dialog.consequenceWork', { count: option.count })
+              : t('switchAgent.dialog.consequenceNone', { attempt })}
+          </span>
+          {withWork ? <span>{t('switchAgent.dialog.consequenceWorkBody', { agent })}</span> : null}
         </span>
-        <span>
-          {withWork
-            ? t('switchAgent.dialog.consequenceWorkBody', { agent })
-            : t('switchAgent.dialog.consequenceNoneBody', { next: attempt + 1 })}
-        </span>
-      </span>
-    </InlineNote>
+      </InlineNote>
+      {details ? <div className="pl-6">{details}</div> : null}
+    </div>
   );
 }
 
 const SHOWN_FILES = 50;
 
 /**
- * The collapsed details of a switch: the files committed as work in progress (the check lists up to
- * 50) and the notes attempt A resolved, which stay resolved and are marked in Notes.
+ * The collapsed details of a switch (View files): the files committed, stashed or discarded (the
+ * check lists up to 50) and the notes attempt A resolved, which stay resolved and are marked in
+ * Notes. The files are headed only beside the notes.
  */
 export function SwitchDetails({
   option,
@@ -114,49 +121,51 @@ export function SwitchDetails({
   const more = listed !== undefined ? listed.count - Math.min(files.length, SHOWN_FILES) : 0;
 
   return (
-    <details className="group grid gap-2 text-body-sm">
-      <summary className="cursor-pointer text-content-secondary hover:text-content-primary">
-        {t('switchAgent.dialog.detailsSummary', { parts })}
-      </summary>
-      <div className="grid gap-4 pt-2">
-        {files.length > 0 ? (
-          <section className="grid gap-1">
-            <Typography as="p" variant="label-sm">
-              {secure === 'set-aside'
-                ? t('switchAgent.dialog.filesHeadingSetAside')
-                : secure === 'discard'
-                  ? t('switchAgent.dialog.filesHeadingDiscard')
-                  : t('switchAgent.dialog.filesHeading')}
-            </Typography>
-            <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
-              {files.slice(0, SHOWN_FILES).map((path) => (
-                <li key={path} className="break-all">
-                  {path}
-                </li>
-              ))}
-            </ul>
-            {more > 0 ? (
-              <p className="text-content-secondary">
-                {t('switchAgent.dialog.filesMore', { count: more })}
-              </p>
-            ) : null}
-          </section>
-        ) : null}
-        {notes.length > 0 ? (
-          <section className="grid gap-1">
-            <Typography as="p" variant="label-sm">
-              {t('switchAgent.dialog.notesHeading')}
-            </Typography>
-            <ul className="list-disc grid gap-0.5 pl-5 text-content-secondary">
-              {notes.map((title, index) => (
-                <li key={`${index}-${title}`}>{title}</li>
-              ))}
-            </ul>
-            <p className="text-content-secondary">{t('switchAgent.dialog.notesBody')}</p>
-          </section>
-        ) : null}
-      </div>
-    </details>
+    <Collapsible density="inline" className="text-body-sm">
+      <Collapsible.Trigger>{t('switchAgent.dialog.detailsSummary', { parts })}</Collapsible.Trigger>
+      <Collapsible.Content>
+        <div className="grid gap-4 pt-1">
+          {files.length > 0 ? (
+            <section className="grid gap-1">
+              {notes.length > 0 ? (
+                <Typography as="p" variant="label-sm">
+                  {secure === 'set-aside'
+                    ? t('switchAgent.dialog.filesHeadingSetAside')
+                    : secure === 'discard'
+                      ? t('switchAgent.dialog.filesHeadingDiscard')
+                      : t('switchAgent.dialog.filesHeading')}
+                </Typography>
+              ) : null}
+              <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
+                {files.slice(0, SHOWN_FILES).map((path) => (
+                  <li key={path} className="break-all">
+                    {path}
+                  </li>
+                ))}
+              </ul>
+              {more > 0 ? (
+                <p className="text-content-secondary">
+                  {t('switchAgent.dialog.filesMore', { count: more })}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+          {notes.length > 0 ? (
+            <section className="grid gap-1">
+              <Typography as="p" variant="label-sm">
+                {t('switchAgent.dialog.notesHeading')}
+              </Typography>
+              <ul className="list-disc grid gap-0.5 pl-5 text-content-secondary">
+                {notes.map((title, index) => (
+                  <li key={`${index}-${title}`}>{title}</li>
+                ))}
+              </ul>
+              <p className="text-content-secondary">{t('switchAgent.dialog.notesBody')}</p>
+            </section>
+          ) : null}
+        </div>
+      </Collapsible.Content>
+    </Collapsible>
   );
 }
 

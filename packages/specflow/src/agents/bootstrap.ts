@@ -13,7 +13,7 @@ import {
 } from '@nevo/specflow-engine';
 import { parse, stringify } from 'yaml';
 
-import { isGitTracked, resolveProjectLayout } from '../project/layout';
+import { hasUncommittedChanges, isGitTracked, resolveProjectLayout } from '../project/layout';
 import {
   buildAgents,
   expectedFiles,
@@ -362,6 +362,14 @@ export async function bootstrapAgents(
   }
 
   if (engine && options.commit !== false) {
+    for (const file of plannedFiles) {
+      if (existsSync(file.path) && (await hasUncommittedChanges(root, file.relativePath))) {
+        throw new Error(
+          `Cannot modify ${file.relativePath}: it has uncommitted changes. Commit or stash them first, then run "nevo-specflow agents bootstrap" again.`,
+        );
+      }
+    }
+
     await assertDefinitionsCommittable(engine, candidateCommitPaths);
   }
 

@@ -371,8 +371,23 @@ describe('portable skill and bootstrap', () => {
     ).rejects.toThrow(/does not commit on this branch/i);
     expect(existsSync(join(repo, 'AGENTS.md'))).toBe(false);
 
-    // Switch to allowed feature branch: bootstrap commits its own files, leaving unrelated user edits uncommitted
+    // Switch to allowed feature branch: uncommitted AGENTS.md must be refused before any write
     execFileSync('git', ['checkout', '-b', 'feature/bootstrap'], { cwd: repo, stdio: 'ignore' });
+    const agentsMdPath = join(repo, 'AGENTS.md');
+    writeFileSync(agentsMdPath, '# My Uncommitted Rules\n', 'utf8');
+    await expect(
+      bootstrapAgents({
+        cwd: repo,
+        providers: DEFAULT_PROVIDERS,
+        content: 'embed',
+      }),
+    ).rejects.toThrow(/uncommitted changes/i);
+    expect(readFileSync(agentsMdPath, 'utf8')).toBe('# My Uncommitted Rules\n');
+    expect(existsSync(join(repo, '.nevo', 'agent-instructions.md'))).toBe(false);
+
+    // Commit AGENTS.md, then leave user edits in reviewer.md: bootstrap commits only its own files
+    execFileSync('git', ['add', 'AGENTS.md'], { cwd: repo, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'commit AGENTS.md'], { cwd: repo, stdio: 'ignore' });
     const userInstructionPath = join(repo, '.nevo', 'agents', 'instructions', 'reviewer.md');
     mkdirSync(join(repo, '.nevo', 'agents', 'instructions'), { recursive: true });
     writeFileSync(userInstructionPath, 'WIP user reviewer rules.\n', 'utf8');

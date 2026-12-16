@@ -44,16 +44,17 @@ agent's delegated authority ends; it is not every problem an agent meets.
 ## Decision
 
 **A decision request is a note.** It is an agent note (ADR 0031) whose history holds an `escalate`
-event: a required reason (what is to be decided) and optionally a recommended checkpoint (a declared
-return of the Specification workflow that its run reached). There is no separate record and no flag
-on the note file. An agent records one with `notes add --decision` (the note and its `escalate` in
-one change) or turns an open note into one with `notes escalate`. A decision request is always about
-the whole Specification: it has no Task target, never falls back, and cannot be retargeted.
+or `decide` event (`isDecisionEventChange`): optionally an `escalate` reason (what is to be decided)
+and a recommended checkpoint (a declared return of the Specification workflow that its run reached).
+There is no separate record and no flag on the note file. An agent records one with `notes add --decision`
+(the note and its `escalate` in one change) or turns an open note into one with `notes escalate`. A
+decision request is always about the whole Specification: it has no Task target, never falls back, and
+cannot be retargeted.
 
 **The owner decides.** A `decide` event records the owner's instruction and its route: `in-place`
-(the run stays where it is) or `return` to a checkpoint. Only an escalated note is decided on: a
-`decide` on a note without an `escalate` is refused `WORKFLOW_NOTE_STATE_INVALID` (the owner asks for
-a decision first; an owner's own request carries its `escalate` already). A return is applied together with the
+(the run stays where it is) or `return` to a checkpoint. The owner may decide on an escalated note
+or directly on any open ordinary note (atomically in one `decide` event, promoting a Task-scoped note
+to Specification scope and clearing any prior closed status). A return is applied together with the
 decision in one Engine change, with the decision as the return's feedback, or not at all: it is
 refused while an agent's result waits for confirmation, while the active step's attempt is an
 agent's, and while an agent Turn holds the checkout (BUSY; there is no deferred queue). The

@@ -108,14 +108,20 @@ async function raised(workflow: Parameters<typeof addAgentNote>[0], recommendedR
 }
 
 describe('decision requests (#328 S2)', () => {
-  it('refuses a decision on a note that was never escalated (ADR 0034)', async () => {
-    const { workflow } = await workflowAt('breakdown');
-    await addAgentNote(workflow, { turn: bySession, noteId: NOTE, input: question });
-
-    await expect(change(workflow, id(1), decideInPlace)).rejects.toMatchObject({
-      code: 'WORKFLOW_NOTE_STATE_INVALID',
+  it('allows the owner to decide directly on an open ordinary note, promoting Task scope to Specification', async () => {
+    const { workflow } = await workflowAt('implementation');
+    await addAgentNote(workflow, {
+      turn: bySession,
+      noteId: NOTE,
+      input: { ...question, targetTaskId: 'api' },
     });
-    expect((await readAgentNote(workflow, SPEC, NOTE)).state.decision).toBeUndefined();
+
+    const result = await change(workflow, id(1), decideInPlace);
+    expect(result.entry.state.target).toEqual({});
+    expect(result.entry.state.decision).toMatchObject({
+      phase: 'awaiting-execution',
+      current: { instruction: decideInPlace.instruction.trim(), route: { kind: 'in-place' } },
+    });
     // An owner's own decision request carries its escalate, so the owner decides on it at once.
     await addAgentNote(workflow, {
       turn: byOwner,
@@ -123,6 +129,40 @@ describe('decision requests (#328 S2)', () => {
       input: { ...question, decision: {} },
     });
     await expect(change(workflow, id(3), decideInPlace, byOwner, id(2))).resolves.toBeDefined();
+  });
+
+  it('allows direct decide on a derived-reopened note without retaining prior done status, and supports return route', async () => {
+    const { workflow } = await workflowAt('implementation');
+    await addAgentNote(workflow, {
+      turn: bySession,
+      noteId: NOTE,
+      input: { ...question, targetTaskId: 'api' },
+    });
+    // Resolve with task-created for 'api', then test return route on a fresh open note:
+    await change(workflow, id(1), {
+      kind: 'resolve',
+      resolution: 'task-created',
+      taskId: 'api',
+      reason: 'Created task api.',
+    });
+    const note2 = id(2);
+    await addAgentNote(workflow, { turn: bySession, noteId: note2, input: question });
+    const returned = await change(
+      workflow,
+      id(3),
+      {
+        kind: 'decide',
+        instruction: 'Revisit the design.',
+        route: { kind: 'return', step: 'solution' },
+      },
+      byOwner,
+      note2,
+    );
+    expect(returned.entry.state.status).toBe('open');
+    expect(returned.entry.state.decision).toMatchObject({
+      phase: 'awaiting-execution',
+      current: { instruction: 'Revisit the design.', route: { kind: 'return', step: 'solution' } },
+    });
   });
 
   it('raises a decision request with its escalation in one change, always about the Specification', async () => {

@@ -4,28 +4,27 @@
  * pinned paths, and `git merge --abort`. Commits go through the commit port. Every merge-changing
  * step runs with the user's Git configuration (merge drivers, `autocrlf`) but with hooks off.
  */
-import { copyFile, lstat, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
 import { GitCapabilityError } from '../../git/errors';
+import { sha256Hex } from '../../hash';
 import { executeGitMutation, MUTATION_TERMINATED } from '../../git/mutation';
 import { executeGit, type GitCommandResult } from '../../git/process';
-import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
+import {
+  BUSY_STATE,
+  ENGINE_EMAIL,
+  readHeadCommit,
+  withPathspecFile,
+} from '../../version-control/commits/git-adapter';
 import type { MergeEvidence } from './evidence';
 import { isBinaryContent } from './markers';
 import type { ConflictEntry, ConflictKind } from './model';
 
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
-/** Git state files whose presence means another Git operation owns the checkout. */
-const OTHER_OPERATIONS = [
-  'CHERRY_PICK_HEAD',
-  'REVERT_HEAD',
-  'REBASE_HEAD',
-  'rebase-merge',
-  'rebase-apply',
-  'sequencer',
-] as const;
+/** Git state files of another Git operation than a merge. */
+const OTHER_OPERATIONS = BUSY_STATE.filter((name) => name !== 'MERGE_HEAD');
 /** A merge of a large history can take longer than a commit. */
 const MERGE_TIMEOUT_MS = 120_000;
 
@@ -378,27 +377,16 @@ async function headCommitOf(
   root: string,
   operationId: string,
 ): Promise<MergeEvidence['headCommit']> {
-  const result = await executeGit(root, [
-    'log',
-    '-1',
-    '--format=%P%x1f%T%x1f%ce%x1f%(trailers:key=Nevo-Operation,valueonly=true,unfold=true,separator=%x1d)',
-    'HEAD',
-  ]);
-  if (result.exitCode !== 0) {
-    return undefined;
-  }
+  const head = await readHeadCommit(root);
 
-  const [parents, tree, committer, operations] = result.stdout.trim().split('\x1f');
-
-  return {
-    parents: (parents ?? '').split(' ').filter(Boolean),
-    tree: tree ?? '',
-    ours:
-      committer === ENGINE_EMAIL &&
-      (operations ?? '')
-        .split('\x1d')
-        .some((value) => value.trim().toLowerCase() === operationId.toLowerCase()),
-  };
+  return head === undefined
+    ? undefined
+    : {
+        parents: head.parents,
+        tree: head.tree,
+        ours:
+          head.committer === ENGINE_EMAIL && head.operations.includes(operationId.toLowerCase()),
+      };
 }
 
 /**
@@ -506,27 +494,74 @@ export function runMergeAbort(root: string, hooks: string): Promise<GitStepOutco
  * `git add -A` on the checkout.
  */
 export async function stageExactly(root: string, paths: readonly string[]): Promise<void> {
-  if (paths.length === 0) {
+  // A path absent from both the index and the worktree is a deletion already staged (`git rm`):
+  // `git add` would refuse it as a pathspec that matches nothing.
+  const tracked = new Set(await indexedPaths(root, paths));
+  const present = await Promise.all(
+    paths.map(async (path) => tracked.has(path) || (await exists(join(root, path)))),
+  );
+  const staged = paths.filter((_, index) => present[index]);
+  if (staged.length === 0) {
     return;
   }
 
-  const directory = await mkdtemp(join(tmpdir(), 'nevo-branch-update-paths-'));
-  try {
-    const file = join(directory, 'paths');
-    await writeFile(file, paths.map((path) => path + '\0').join(''));
-    const args = [
-      '--literal-pathspecs',
-      'add',
-      '--all',
-      '--pathspec-from-file=' + file,
-      '--pathspec-file-nul',
-    ];
+  await withPathspecFile(staged, async (fileArguments) => {
+    const args = ['--literal-pathspecs', 'add', '--all', ...fileArguments];
     const result = await executeGitMutation(root, args);
     if (result.exitCode !== 0) {
       throw failed(args.slice(1), result);
     }
-  } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  });
+}
+
+/** Which of `paths` have an index entry (any stage). */
+async function indexedPaths(root: string, paths: readonly string[]): Promise<string[]> {
+  if (paths.length === 0) {
+    return [];
+  }
+
+  // `ls-files` takes no pathspec file: literal pathspecs on the command line, in bounded chunks.
+  const found: string[] = [];
+  for (const chunk of argumentChunks(paths)) {
+    found.push(
+      ...nul(
+        await gitRead(root, ['--literal-pathspecs', 'ls-files', '-z', '--cached', '--', ...chunk]),
+      ),
+    );
+  }
+
+  return found;
+}
+
+/** Splits paths into command-line chunks well below the Windows command-line limit. */
+function argumentChunks(paths: readonly string[], budget = 8000): string[][] {
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let length = 0;
+  for (const path of paths) {
+    if (current.length > 0 && length + path.length + 3 > budget) {
+      chunks.push(current);
+      current = [];
+      length = 0;
+    }
+
+    current.push(path);
+    length += path.length + 3;
+  }
+
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+
+  return chunks;
+}
+
+/** The SHA-256 of a working file, `null` when it is absent (or not a file). */
+export async function workingFileHash(root: string, path: string): Promise<string | null> {
+  try {
+    return sha256Hex(await readFile(join(root, path)));
+  } catch {
+    return null;
   }
 }
 
@@ -562,37 +597,68 @@ export async function releaseBridge(root: string, operationId: string): Promise<
 }
 
 /**
- * The Create commit of `specId` on HEAD's first-parent history (the newest, committed by the Engine
- * with `Nevo-Kind: specification-create` and `Nevo-Spec: <specId>`), and its first parent F.
+ * The Create commit of `specId` on HEAD's first-parent history (committed by the Engine with
+ * `Nevo-Kind: specification-create` and `Nevo-Spec: <specId>`), its first parent F, and whether it
+ * is the oldest Create commit of any Specification on that history (`first`).
  */
 export async function findCreateCommit(
   root: string,
   specId: string,
-): Promise<{ readonly create?: string; readonly start?: string }> {
+): Promise<{ readonly create?: string; readonly start?: string; readonly first?: boolean }> {
   const out = await gitRead(root, [
     'log',
     '--first-parent',
     '--fixed-strings',
-    '--grep=Nevo-Spec: ' + specId,
+    '--grep=Nevo-Kind: specification-create',
     '--format=%H%x1f%P%x1f%ce%x1f%(trailers:only,unfold)%x1e',
     'HEAD',
   ]);
+  // Newest first: the Create commits of every Specification on the first-parent history.
+  const creates: { sha: string; parents: string; specs: string[] }[] = [];
   for (const record of out.split('\x1e')) {
     const [sha, parents, committer, trailers] = record.trim().split('\x1f');
-    if (sha === undefined || committer !== ENGINE_EMAIL || trailers === undefined) {
+    if (sha === undefined || sha === '' || committer !== ENGINE_EMAIL || trailers === undefined) {
       continue;
     }
 
     const lines = trailers.split('\n').map((line) => line.trim());
-    if (
-      lines.includes('Nevo-Kind: specification-create') &&
-      lines.includes('Nevo-Spec: ' + specId)
-    ) {
-      const start = (parents ?? '').split(' ').find(Boolean);
-
-      return { create: sha, ...(start !== undefined ? { start } : {}) };
+    if (lines.includes('Nevo-Kind: specification-create')) {
+      creates.push({
+        sha,
+        parents: parents ?? '',
+        specs: lines
+          .filter((line) => line.startsWith('Nevo-Spec: '))
+          .map((line) => line.slice('Nevo-Spec: '.length)),
+      });
     }
   }
 
-  return {};
+  const index = creates.findIndex((entry) => entry.specs.includes(specId));
+  if (index < 0) {
+    return {};
+  }
+
+  const own = creates[index]!;
+  const start = own.parents.split(' ').find(Boolean);
+
+  return {
+    create: own.sha,
+    ...(start !== undefined ? { start } : {}),
+    first: index === creates.length - 1,
+  };
+}
+
+/** The operation ids that hold a bridge ref in the repository of `root`. */
+export async function listBridgeRefs(root: string): Promise<string[]> {
+  const out = await gitRead(root, [
+    'for-each-ref',
+    '--format=%(refname)',
+    'refs/nevo/branch-update/',
+  ]);
+
+  return out
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('refs/nevo/branch-update/'))
+    .map((line) => line.slice('refs/nevo/branch-update/'.length));
 }

@@ -73,20 +73,40 @@ const concluded = (ours: boolean, tree = TREE): MergeEvidence => ({
 });
 
 describe('decideStartPoint', () => {
+  const own = { createdCheckout: true, firstCreate: true } as const;
+
   it('is available only when the branch still starts from F', () => {
-    expect(decideStartPoint({})).toEqual({ status: 'unavailable', reason: 'no-create-commit' });
-    expect(decideStartPoint({ createIsRoot: true })).toMatchObject({ reason: 'no-start-commit' });
-    expect(decideStartPoint({ startCommit: H, startInIntegration: true })).toEqual({
+    expect(decideStartPoint({ createdCheckout: true })).toEqual({
+      status: 'unavailable',
+      reason: 'no-create-commit',
+    });
+    expect(decideStartPoint({ createdCheckout: true, createIsRoot: true })).toMatchObject({
+      reason: 'no-start-commit',
+    });
+    expect(decideStartPoint({ ...own, startCommit: H, startInIntegration: true })).toEqual({
       status: 'not-applicable',
       reason: 'start-in-integration',
     });
-    expect(decideStartPoint({ startCommit: H })).toMatchObject({ reason: 'no-merge-base' });
+    expect(decideStartPoint({ ...own, startCommit: H })).toMatchObject({ reason: 'no-merge-base' });
     expect(
-      decideStartPoint({ startCommit: H, mergeBaseOfHead: T, mergeBaseOfStart: M }),
+      decideStartPoint({ ...own, startCommit: H, mergeBaseOfHead: T, mergeBaseOfStart: M }),
     ).toMatchObject({ reason: 'merged-since-start' });
-    expect(decideStartPoint({ startCommit: H, mergeBaseOfHead: M, mergeBaseOfStart: M })).toEqual({
-      status: 'available',
-      startCommit: H,
+    expect(
+      decideStartPoint({ ...own, startCommit: H, mergeBaseOfHead: M, mergeBaseOfStart: M }),
+    ).toEqual({ status: 'available', startCommit: H });
+  });
+
+  it('is never offered where F is not where this branch started', () => {
+    const facts = { startCommit: H, mergeBaseOfHead: M, mergeBaseOfStart: M };
+    // A Create into an existing checkout, or a checkout moved to another branch.
+    expect(decideStartPoint({ ...facts, createdCheckout: false, firstCreate: true })).toEqual({
+      status: 'unavailable',
+      reason: 'not-created-checkout',
+    });
+    // Another Specification's Create came first on this branch.
+    expect(decideStartPoint({ ...facts, createdCheckout: true, firstCreate: false })).toEqual({
+      status: 'unavailable',
+      reason: 'not-first-create',
     });
   });
 });
@@ -98,11 +118,10 @@ describe('decideFromEvidence', () => {
     ...extra,
   });
 
-  it('treats a lock, another operation or a changed branch as ambiguous in every stage', () => {
-    expect(decideFromEvidence(at('conflicts'), { ...merging, indexLocked: true })).toMatchObject({
-      action: 'recovery-required',
-      reason: 'index-locked',
-    });
+  it('treats a lock, another operation or a changed branch as ambiguous', () => {
+    expect(
+      decideFromEvidence(at('merge-initiated'), { ...merging, indexLocked: true }),
+    ).toMatchObject({ action: 'recovery-required', reason: 'index-locked' });
     expect(
       decideFromEvidence(at('merge-initiated'), { ...merging, otherOperation: 'rebase' }),
     ).toMatchObject({ action: 'recovery-required', reason: 'other-git-operation' });
@@ -111,6 +130,12 @@ describe('decideFromEvidence', () => {
       reason: 'branch-changed',
       facts: { branch: 'x', unmerged: 1 },
     });
+  });
+
+  it('keeps a waiting update where it is while Git holds the index lock', () => {
+    const locked = { ...merging, indexLocked: true };
+    expect(decideFromEvidence(at('conflicts'), locked)).toEqual({ action: 'stay' });
+    expect(decideFromEvidence(at('recovery-required'), locked)).toEqual({ action: 'stay' });
   });
 
   it('decides a cut after merge-initiated', () => {

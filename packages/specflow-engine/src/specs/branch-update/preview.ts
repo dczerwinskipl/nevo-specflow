@@ -146,6 +146,12 @@ export interface SkippedFile {
   readonly path: string;
   readonly change: string;
   readonly alsoChangedOnBranch: boolean;
+  /**
+   * The integration branch never changed the path since the branch's merge base: its version is
+   * the one from before the start commit's work, so that work on the path is certainly lost (the
+   * squash did not carry it).
+   */
+  readonly integrationUnchanged: boolean;
 }
 
 export type BranchUpdateStartPoint =
@@ -494,6 +500,7 @@ async function pinnedRunsOf(
 async function startPointOf(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
+  branch: string | undefined,
   head: string,
   integrationCommit: string,
   mergeBaseOfHead: string | undefined,
@@ -501,10 +508,16 @@ async function startPointOf(
   const { root } = target;
   const create = await findCreateCommit(root, target.specId);
   const start = create.start;
+  const createdCheckout =
+    target.workspace.kind === 'linked' &&
+    target.workspace.branch !== undefined &&
+    target.workspace.branch === branch;
   const verdict = decideStartPoint(
     start === undefined
-      ? { createIsRoot: create.create !== undefined }
+      ? { createdCheckout, createIsRoot: create.create !== undefined }
       : {
+          createdCheckout,
+          ...(create.first !== undefined ? { firstCreate: create.first } : {}),
           startCommit: start,
           startInIntegration: await isAncestor(root, start, integrationCommit),
           ...(mergeBaseOfHead !== undefined ? { mergeBaseOfHead } : {}),
@@ -523,9 +536,17 @@ async function startPointOf(
   const integrationAgainstStart = await changedPathStatuses(root, startCommit, integrationCommit);
   const branchSinceStart = await changedPaths(root, startCommit, head);
   const onBranch = new Set(branchSinceStart);
+  const integrationSinceBase = new Set(
+    await changedPaths(root, mergeBaseOfHead!, integrationCommit),
+  );
   const skipped = [...integrationAgainstStart]
     .filter(([path]) => ownWork.has(path))
-    .map(([path, change]) => ({ path, change, alsoChangedOnBranch: onBranch.has(path) }))
+    .map(([path, change]) => ({
+      path,
+      change,
+      alsoChangedOnBranch: onBranch.has(path),
+      integrationUnchanged: !integrationSinceBase.has(path),
+    }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const incoming = [...integrationAgainstStart.keys()];
   const startedFrom = target.workspace.kind === 'linked' ? target.workspace.startedFrom : undefined;
@@ -654,7 +675,7 @@ export async function previewForTarget(
       }
 
       consequences = await consequencesOf(engine, target, incoming);
-      startPoint = await startPointOf(engine, target, head, commit, base);
+      startPoint = await startPointOf(engine, target, branch, head, commit, base);
     }
   }
 

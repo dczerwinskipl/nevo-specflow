@@ -28,7 +28,9 @@ import {
   writeIndexTree,
   attachedBranch,
   holdBridge,
+  listBridgeRefs,
   releaseBridge,
+  workingFileHash,
 } from './git';
 import {
   BranchUpdateMovedError,
@@ -38,6 +40,7 @@ import {
   publishReservedBranchUpdate,
   readConflictSet,
   transitionBranchUpdateJournal,
+  transitionBranchUpdateJournalInLock,
   withBranchUpdateLock,
 } from './journal-store';
 import { hasConflictMarkers } from './markers';
@@ -114,7 +117,10 @@ export async function viewOf(
     integration: plan.integration,
     base: plan.base,
     ...(plan.bridge !== undefined ? { bridge: plan.bridge } : {}),
-    conflicts: await readConflictSet(engine.context, journal),
+    conflicts: (await readConflictSet(engine.context, journal)).map(({ path, kind }) => ({
+      path,
+      kind,
+    })),
     resolvers: journal.resolvers,
     ...(journal.outcome !== undefined ? { outcome: journal.outcome } : {}),
     ...(journal.sha !== undefined ? { sha: journal.sha } : {}),
@@ -364,19 +370,13 @@ export async function updateBranch(
   };
 
   return inProcess(request.operationId, async () => {
+    const reserved = await reserve(engine, request.operationId, plan);
+    // After the reservation, so no ref outlives a refused one; a crash before it is repaired by
+    // Recover and the Runtime start (`holdOpenBridges`).
     if (bridge !== undefined) {
       await holdBridge(plan.root, request.operationId, bridge.commit);
     }
 
-    const reserved = await reserve(engine, request.operationId, plan).catch(
-      async (error: unknown) => {
-        if (bridge !== undefined) {
-          await releaseBridge(plan.root, request.operationId).catch(() => undefined);
-        }
-
-        throw error;
-      },
-    );
     await hooks.afterReserved?.();
     const journal = await runMergeStep(engine, reserved, hooks);
 
@@ -494,18 +494,34 @@ export async function recordBranchUpdateResolver(
   return viewOf(engine, next);
 }
 
+export interface ResolverAgentInput {
+  readonly operationId: string;
+  readonly sessionId: string;
+  readonly provider: string;
+  readonly model?: string;
+}
+
 /**
  * Records the agent (provider and model) a Turn of the current resolver Session runs with, when the
  * Turn runs (owner decision §8 Q0): never read back from the Session's configuration later.
  */
 export async function recordBranchUpdateResolverAgent(
   engine: SpecFlowEngine,
-  input: {
-    readonly operationId: string;
-    readonly sessionId: string;
-    readonly provider: string;
-    readonly model?: string;
-  },
+  input: ResolverAgentInput,
+): Promise<void> {
+  await withBranchUpdateLock(engine.context, () =>
+    recordBranchUpdateResolverAgentInLock(engine, input),
+  );
+}
+
+/**
+ * {@link recordBranchUpdateResolverAgent} inside the caller's control-lock section: the execution
+ * admission of the resolver's Turn records its agent in the same section that publishes the claim
+ * (`admitWorkspaceExecution` `beforePublish`), so an admitted Turn's agent is never lost.
+ */
+export async function recordBranchUpdateResolverAgentInLock(
+  engine: SpecFlowEngine,
+  input: ResolverAgentInput,
 ): Promise<void> {
   if (
     input.provider.length === 0 ||
@@ -515,7 +531,7 @@ export async function recordBranchUpdateResolverAgent(
     throw branchUpdateError('BRANCH_UPDATE_INVALID', 'A provider (and a model) is required.');
   }
 
-  await transitionBranchUpdateJournal(
+  await transitionBranchUpdateJournalInLock(
     engine.context,
     input.operationId,
     ['conflicts'],
@@ -584,6 +600,11 @@ export interface ConflictPathState {
   readonly unmerged: boolean;
   /** The working file exists (absent: deleted, as chosen or not). */
   readonly present: boolean;
+  /**
+   * Changed since the conflicts were pinned: the working file differs (a deletion included) or its
+   * resolution is staged. Abort discards it, so it needs a confirmation.
+   */
+  readonly edited: boolean;
 }
 
 /** A path outside the conflict set that changed since the merge. */
@@ -615,19 +636,23 @@ export interface ContinueReadiness {
   readonly reviewFingerprint: string;
 }
 
-async function fileHash(root: string, path: string): Promise<string | null> {
-  try {
-    return sha256Hex(await readFile(join(root, path)));
-  } catch {
-    return null;
-  }
-}
-
 async function readinessOf(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
   include: readonly string[],
 ): Promise<ContinueReadiness> {
+  return (await assess(engine, journal, include)).readiness;
+}
+
+/** The readiness, and the working file hash of every path its review fingerprint covers. */
+async function assess(
+  engine: SpecFlowEngine,
+  journal: BranchUpdateJournal,
+  include: readonly string[],
+): Promise<{
+  readonly readiness: ContinueReadiness;
+  readonly reviewed: ReadonlyMap<string, string | null>;
+}> {
   const root = journal.plan.root;
   const conflicts = await readConflictSet(engine.context, journal);
   const inC = new Set(conflicts.map((entry) => entry.path));
@@ -642,14 +667,17 @@ async function readinessOf(
       bytes = undefined;
     }
 
+    const hash = bytes !== undefined ? sha256Hex(bytes) : null;
+    const unmerged = unmergedNow.has(entry.path);
     states.push({
       path: entry.path,
       kind: entry.kind,
       markers: bytes !== undefined && hasConflictMarkers(bytes),
-      unmerged: unmergedNow.has(entry.path),
+      unmerged,
       present: bytes !== undefined,
+      edited: hash !== entry.pinned || !unmerged,
     });
-    hashes.push([entry.path, bytes !== undefined ? sha256Hex(bytes) : null]);
+    hashes.push([entry.path, hash]);
   }
 
   const outside = new Map<string, OutsideChange['change']>();
@@ -681,29 +709,67 @@ async function readinessOf(
   const invalidInclude = [...includeSet].filter((path) => !outside.has(path)).sort();
   const outsideHashes: [string, string, string | null][] = [];
   for (const entry of changes) {
-    outsideHashes.push([entry.path, entry.change, await fileHash(root, entry.path)]);
+    outsideHashes.push([entry.path, entry.change, await workingFileHash(root, entry.path)]);
   }
 
   const markersRemaining = states.filter((state) => state.markers).map((state) => state.path);
   const turnRunning = (await turnHolder(engine, journal.plan.workspaceId)) !== undefined;
 
   return {
-    conflicts: states,
-    markersRemaining,
-    outsideChanges,
-    included,
-    invalidInclude,
-    turnRunning,
-    ready: !turnRunning && markersRemaining.length === 0 && outsideChanges.length === 0,
-    reviewFingerprint: sha256Hex(
-      canonicalJson({
-        operationId: journal.operationId,
-        conflicts: hashes,
-        outside: outsideHashes,
-        include: [...includeSet].sort(),
-      }),
-    ),
+    readiness: {
+      conflicts: states,
+      markersRemaining,
+      outsideChanges,
+      included,
+      invalidInclude,
+      turnRunning,
+      ready: !turnRunning && markersRemaining.length === 0 && outsideChanges.length === 0,
+      reviewFingerprint: sha256Hex(
+        canonicalJson({
+          operationId: journal.operationId,
+          conflicts: hashes,
+          outside: outsideHashes,
+          include: [...includeSet].sort(),
+        }),
+      ),
+    },
+    reviewed: new Map([
+      ...hashes,
+      ...outsideHashes.map(([path, , hash]): [string, string | null] => [path, hash]),
+    ]),
   };
+}
+
+/**
+ * Inside the commit-initiated publication: what is staged is what the owner reviewed. The index
+ * is still the tree written after staging, and every staged path's working file is still the bytes
+ * the review fingerprint covered and equals its staged entry (a resolver Turn admitted, or an
+ * autosave, between the check and the staging would otherwise be committed unreviewed).
+ */
+async function assertStagedAsReviewed(
+  root: string,
+  tree: string,
+  paths: readonly string[],
+  reviewed: ReadonlyMap<string, string | null>,
+): Promise<void> {
+  const worktree = await worktreeChanges(root);
+  const changed = new Set([...worktree.modified, ...worktree.untracked]);
+  for (const path of paths) {
+    if (changed.has(path) || (await workingFileHash(root, path)) !== reviewed.get(path)) {
+      throw blockedContinue(
+        'review-stale',
+        'The files changed while they were staged: review them again.',
+        [path],
+      );
+    }
+  }
+
+  if ((await writeIndexTree(root)) !== tree) {
+    throw blockedContinue(
+      'review-stale',
+      'The index changed while the merge commit was prepared: review it again.',
+    );
+  }
 }
 
 /** The readiness of Continue for an include set (the UI asks it again when the include set changes). */
@@ -780,7 +846,7 @@ export async function continueBranchUpdate(
       );
     }
 
-    const readiness = await readinessOf(engine, journal, include);
+    const { readiness, reviewed } = await assess(engine, journal, include);
     if (readiness.invalidInclude.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
@@ -823,10 +889,11 @@ export async function continueBranchUpdate(
     }
 
     const conflicts = await readConflictSet(engine.context, journal);
-    await stageExactly(journal.plan.root, [
+    const staging = [
       ...conflicts.map((entry) => entry.path),
       ...readiness.included.map((entry) => entry.path),
-    ]);
+    ];
+    await stageExactly(journal.plan.root, staging);
     const unmerged = await unmergedPaths(journal.plan.root);
     if (unmerged.length > 0) {
       throw blockedContinue(
@@ -847,8 +914,10 @@ export async function continueBranchUpdate(
       {
         guard: (current) => current.updatedAt === journal.updatedAt,
         payload: { conflicts, included: readiness.included.map((entry) => entry.path) },
-        beforePublish: () =>
-          assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED'),
+        beforePublish: async () => {
+          await assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED');
+          await assertStagedAsReviewed(journal.plan.root, tree, staging, reviewed);
+        },
       },
     ).catch((error: unknown) => {
       if (error instanceof BranchUpdateMovedError) {
@@ -928,10 +997,17 @@ export async function abortBranchUpdate(
     }
 
     await assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_ABORT_BLOCKED');
+    if ((await gitOperationState(journal.plan.root)).indexLocked) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_ABORT_BLOCKED',
+        'Git holds the index lock of this checkout: retry when it is released.',
+        { reason: 'index-locked' },
+      );
+    }
+
     const readiness = await readinessOf(engine, journal, []);
     const edits =
-      readiness.conflicts.some((state) => !state.unmerged || !state.markers) ||
-      readiness.outsideChanges.length > 0;
+      readiness.conflicts.some((state) => state.edited) || readiness.outsideChanges.length > 0;
     if (edits && input.confirmDestructive !== true) {
       throw branchUpdateError(
         'BRANCH_UPDATE_ABORT_BLOCKED',
@@ -939,9 +1015,7 @@ export async function abortBranchUpdate(
           'untracked files stay. Confirm to abort.',
         {
           reason: 'confirmation-required',
-          resolved: readiness.conflicts
-            .filter((state) => !state.unmerged || !state.markers)
-            .map((state) => state.path),
+          resolved: readiness.conflicts.filter((state) => state.edited).map((state) => state.path),
           outside: readiness.outsideChanges,
         },
       );
@@ -1000,6 +1074,10 @@ export async function recoverBranchUpdate(
   }
 
   return inProcess(journal.operationId, async () => {
+    if (journal.plan.bridge !== undefined) {
+      await holdBridge(journal.plan.root, journal.operationId, journal.plan.bridge.commit);
+    }
+
     if (input.release === true) {
       if (journal.stage !== 'recovery-required') {
         throw branchUpdateError(
@@ -1060,7 +1138,20 @@ export async function resumeBranchUpdates(
   engine: SpecFlowEngine,
 ): Promise<readonly BranchUpdateOperationView[]> {
   const resumed: BranchUpdateOperationView[] = [];
-  for (const journal of await listBranchUpdateJournals(engine.context)) {
+  const journals = await listBranchUpdateJournals(engine.context);
+  // A bridge ref whose update is not open any more (a crash between settling and its release).
+  const open = new Set(
+    journals
+      .filter((journal) => !BRANCH_UPDATE_STAGE_FACTS[journal.stage].settled)
+      .map((journal) => journal.operationId),
+  );
+  for (const operationId of await listBridgeRefs(engine.workspace.root).catch(() => [])) {
+    if (!open.has(operationId)) {
+      await releaseBridge(engine.workspace.root, operationId).catch(() => undefined);
+    }
+  }
+
+  for (const journal of journals) {
     if (!BRANCH_UPDATE_STAGE_FACTS[journal.stage].mutating) {
       continue;
     }

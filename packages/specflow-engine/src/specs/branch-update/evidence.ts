@@ -83,7 +83,11 @@ export function decideFromEvidence(
     facts: factsOf(evidence),
   });
   if (evidence.indexLocked) {
-    return required('index-locked');
+    // A stage waiting for the owner changes nothing: a lock is transient there (Continue and Abort
+    // refuse it), never a move to recovery-required.
+    return journal.stage === 'conflicts' || journal.stage === 'recovery-required'
+      ? { action: 'stay' }
+      : required('index-locked');
   }
 
   if (evidence.otherOperation !== undefined) {

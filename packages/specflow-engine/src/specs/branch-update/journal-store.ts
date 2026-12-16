@@ -1,3 +1,4 @@
+import { holdsProjectControlLock } from '../../project/control-lock';
 import type { ResolvedProjectHome } from '../../project/home/home';
 import type { ExecutorIdentity } from '../../project/process/executor-identity';
 import { sha256Hex } from '../../hash';
@@ -30,6 +31,7 @@ import {
   type BranchUpdateRecoveryFacts,
   type BranchUpdateStage,
   type ConflictEntry,
+  type PinnedConflict,
   type ResolverRecord,
 } from './model';
 
@@ -165,7 +167,7 @@ export class BranchUpdateMovedError extends Error {
 
 /** Payload files a transition writes before it publishes (the whole set: the store replaces it). */
 export interface BranchUpdatePayload {
-  readonly conflicts: readonly ConflictEntry[];
+  readonly conflicts: readonly PinnedConflict[];
   readonly included?: readonly string[];
 }
 
@@ -185,7 +187,7 @@ export function encodeBranchUpdatePayload(payload: BranchUpdatePayload): {
   };
 
   const conflicts = encode(
-    payload.conflicts.map((entry) => [entry.path, entry.kind]),
+    payload.conflicts.map((entry) => [entry.path, entry.kind, entry.pinned]),
     payload.conflicts.length,
   );
   const included =
@@ -220,7 +222,30 @@ export function transitionBranchUpdateJournal(
     readonly beforePublish?: () => Promise<void>;
   } = {},
 ): Promise<BranchUpdateJournal> {
-  return withBranchUpdateLock(context, async () => {
+  return withBranchUpdateLock(context, () =>
+    transitionBranchUpdateJournalInLock(context, operationId, from, to, patch, now, options),
+  );
+}
+
+/** {@link transitionBranchUpdateJournal} for a caller that holds the Project Home control lock. */
+export async function transitionBranchUpdateJournalInLock(
+  context: ResolvedProjectHome,
+  operationId: string,
+  from: readonly BranchUpdateStage[],
+  to: BranchUpdateStage,
+  patch: BranchUpdatePatch | ((current: BranchUpdateJournal) => BranchUpdatePatch),
+  now: string,
+  options: {
+    readonly guard?: (current: BranchUpdateJournal) => boolean;
+    readonly payload?: BranchUpdatePayload;
+    readonly beforePublish?: () => Promise<void>;
+  } = {},
+): Promise<BranchUpdateJournal> {
+  if (!holdsProjectControlLock(context)) {
+    throw new Error('The Project Home control lock must be held.');
+  }
+
+  {
     const current = await readJournal(context, BRANCH_UPDATE_JOURNAL_KIND, operationId);
     if (current === undefined) {
       throw branchUpdateError('BRANCH_UPDATE_NOT_FOUND', 'The branch update does not exist.');
@@ -264,7 +289,7 @@ export function transitionBranchUpdateJournal(
     }
 
     return next;
-  });
+  }
 }
 
 /** Publishes the first record of an update (`reserved`) inside the caller's lock section. */
@@ -279,7 +304,7 @@ export async function publishReservedBranchUpdate(
 export async function readConflictSet(
   context: ResolvedProjectHome,
   journal: BranchUpdateJournal,
-): Promise<readonly ConflictEntry[]> {
+): Promise<readonly PinnedConflict[]> {
   if (journal.conflicts === undefined) {
     return [];
   }
@@ -293,15 +318,18 @@ export async function readConflictSet(
     !value.every(
       (entry) =>
         Array.isArray(entry) &&
-        entry.length === 2 &&
+        entry.length === 3 &&
         typeof entry[0] === 'string' &&
-        (CONFLICT_KINDS as readonly unknown[]).includes(entry[1]),
+        (CONFLICT_KINDS as readonly unknown[]).includes(entry[1]) &&
+        (entry[2] === null || (typeof entry[2] === 'string' && /^[0-9a-f]{64}$/u.test(entry[2]))),
     )
   ) {
     throw invalidBranchUpdateJournal();
   }
 
-  return (value as [string, ConflictEntry['kind']][]).map(([path, kind]) => ({ path, kind }));
+  return (value as [string, ConflictEntry['kind'], string | null][]).map(
+    ([path, kind, pinned]) => ({ path, kind, pinned }),
+  );
 }
 
 /** The verified paths the owner included at Continue (`commit-initiated` and after). */

@@ -73,7 +73,8 @@ export const BRANCH_UPDATE_TRANSITIONS = {
     'recovery-required',
   ],
   'commit-initiated': ['completed', 'conflicts', 'recovery-required'],
-  'abort-initiated': ['aborted', 'recovery-required'],
+  // `abort-initiated` back to `conflicts`: Git refused the abort and changed nothing.
+  'abort-initiated': ['aborted', 'conflicts', 'recovery-required'],
   completed: [],
   aborted: [],
   'recovery-required': ['conflicts', 'completed', 'aborted', 'recovery-required'],
@@ -140,6 +141,14 @@ export type ConflictKind = (typeof CONFLICT_KINDS)[number];
 export interface ConflictEntry {
   readonly path: string;
   readonly kind: ConflictKind;
+}
+
+/**
+ * A path of the pinned conflict set with the SHA-256 of its working file when it was pinned (`null`:
+ * absent then). Any difference since, a deletion included, is a resolution edit Abort would discard.
+ */
+export interface PinnedConflict extends ConflictEntry {
+  readonly pinned: string | null;
 }
 
 /** Where the integration branch comes from: the linked workspace's pinned destination, or `git.integrationTargetBranch`. */

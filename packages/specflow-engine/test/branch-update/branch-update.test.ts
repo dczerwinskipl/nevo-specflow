@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -227,6 +227,8 @@ describe('branch update against real Git', () => {
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     await rm(join(f.work, 'r-main.txt'));
+    // Resolved by deletion with Git itself: the path is gone from the index and the worktree.
+    git(f.work, 'rm', '-q', '--', 'dm.txt');
     await writeFile(join(f.work, 'extra.txt'), 'outside\n');
     readiness = await readContinueReadiness(f.engine, id);
     expect(readiness.outsideChanges).toEqual([{ path: 'extra.txt', change: 'untracked' }]);
@@ -253,9 +255,11 @@ describe('branch update against real Git', () => {
     expect(done).toMatchObject({ stage: 'completed', outcome: 'merged' });
     expect(git(f.work, 'status', '--porcelain')).toBe('');
     expect(git(f.work, 'ls-tree', '--name-only', 'HEAD').split('\n')).toEqual(
-      expect.arrayContaining(['bin.dat', 'c.txt', 'dm.txt', 'extra.txt', 'r-branch.txt']),
+      expect.arrayContaining(['bin.dat', 'c.txt', 'extra.txt', 'r-branch.txt']),
     );
-    expect(git(f.work, 'ls-tree', '--name-only', 'HEAD')).not.toMatch(/r-main\.txt|^r\.txt$/mu);
+    expect(git(f.work, 'ls-tree', '--name-only', 'HEAD')).not.toMatch(
+      /r-main\.txt|^r\.txt$|^dm\.txt$/mu,
+    );
     const trailers = git(f.work, 'log', '-1', '--format=%(trailers:only,unfold)');
     expect(trailers).toContain('Nevo-Conflicts: 6');
     expect(trailers).toContain('Nevo-Included: 1');
@@ -266,6 +270,37 @@ describe('branch update against real Git', () => {
       conflicts: 6,
       resolvers: [{ sessionId: 'session-1', agents: [{ provider: 'claude-code', model: 'opus' }] }],
     });
+  }, 150000);
+
+  it('keeps the pinned baseline and files across a recovery', async () => {
+    const f = await fixture({ 'c.txt': 'line\n' });
+    await put(f.work, { 'c.txt': 'branch\n' });
+    await put(f.root, { 'c.txt': 'main\n' });
+    const { operationId } = await start(f);
+    const id = { specId: f.specId, operationId };
+
+    // One hunk resolved, markers left: still an edit Abort would discard.
+    const conflicted = await readFile(join(f.work, 'c.txt'), 'utf8');
+    await writeFile(join(f.work, 'c.txt'), 'partly resolved\n' + conflicted);
+    await expect(abortBranchUpdate(f.engine, id)).rejects.toMatchObject({
+      details: { reason: 'confirmation-required', resolved: ['c.txt'] },
+    });
+
+    // An outside path staged, then a stop that needs a recovery: the baseline does not absorb it.
+    await writeFile(join(f.work, 'extra.txt'), 'outside\n');
+    git(f.work, 'add', '--', 'extra.txt');
+    const marker = join(git(f.work, 'rev-parse', '--absolute-git-dir'), 'CHERRY_PICK_HEAD');
+    await writeFile(marker, git(f.work, 'rev-parse', 'HEAD') + '\n');
+    expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({ stage: 'recovery-required' });
+    await rm(marker);
+    expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({ stage: 'conflicts' });
+
+    await writeFile(join(f.work, 'c.txt'), 'resolved\n');
+    const readiness = await readContinueReadiness(f.engine, id);
+    expect(readiness.outsideChanges).toEqual([{ path: 'extra.txt', change: 'staged' }]);
+    await expect(
+      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
+    ).rejects.toMatchObject({ details: { reason: 'index-changed', paths: ['extra.txt'] } });
   }, 150000);
 
   it('aborts after confirmation and reports the untracked files it left', async () => {

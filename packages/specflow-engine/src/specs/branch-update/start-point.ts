@@ -7,6 +7,17 @@
 
 /** What Git says about the start commit, read by `readStartPointFacts`. */
 export interface StartPointFacts {
+  /**
+   * The checkout is a linked worktree Create made for the Specification and is still on the branch
+   * Create made for it. Otherwise the commit before the Create commit is not where this branch
+   * started (a Create into an existing checkout: F would be the branch's own earlier work).
+   */
+  readonly createdCheckout: boolean;
+  /**
+   * The Specification's Create commit is the oldest `specification-create` commit on the branch's
+   * first-parent history: no other Specification's Create came before it on this branch.
+   */
+  readonly firstCreate?: boolean;
   /** F; absent when no Create commit of the Specification is on the first-parent history. */
   readonly startCommit?: string;
   /** The Create commit has no parent (it began the history): there is no F. */
@@ -33,15 +44,28 @@ export type StartPointVerdict =
        * squash of the branch's own earlier work is not recorded anywhere); `no-merge-base`.
        */
       readonly reason:
-        'no-create-commit' | 'no-start-commit' | 'merged-since-start' | 'no-merge-base';
+        | 'not-created-checkout'
+        | 'not-first-create'
+        | 'no-create-commit'
+        | 'no-start-commit'
+        | 'merged-since-start'
+        | 'no-merge-base';
     };
 
 export function decideStartPoint(facts: StartPointFacts): StartPointVerdict {
+  if (!facts.createdCheckout) {
+    return { status: 'unavailable', reason: 'not-created-checkout' };
+  }
+
   if (facts.startCommit === undefined) {
     return {
       status: 'unavailable',
       reason: facts.createIsRoot === true ? 'no-start-commit' : 'no-create-commit',
     };
+  }
+
+  if (facts.firstCreate !== true) {
+    return { status: 'unavailable', reason: 'not-first-create' };
   }
 
   if (facts.startInIntegration === true) {

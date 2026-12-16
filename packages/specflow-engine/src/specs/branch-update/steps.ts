@@ -12,7 +12,17 @@ import { openVersionControl } from '../../version-control';
 import { assertNoForeignExecutionClaim } from '../coordination/resources';
 import { SharedResourceError, type ClaimHolder } from '../durable/claims';
 import { decideFromEvidence, factsOf } from './evidence';
-import { indexTreeWithout, readConflicts, readMergeEvidence, runMerge, runMergeAbort } from './git';
+import {
+  gitOperationState,
+  indexTreeWithout,
+  readConflicts,
+  resolveCommit,
+  statusEntries,
+  readMergeEvidence,
+  runMerge,
+  runMergeAbort,
+  workingFileHash,
+} from './git';
 import {
   readConflictSet,
   readIncludedPaths,
@@ -26,6 +36,7 @@ import {
   type BranchUpdateJournal,
   type BranchUpdateStage,
   type ConflictEntry,
+  type PinnedConflict,
 } from './model';
 
 /** Test seams: each runs right after the journal stage it names was written, before Git runs. */
@@ -90,14 +101,22 @@ const pinnedTrees = (journal: BranchUpdateJournal): string[] =>
     (tree): tree is string => tree !== undefined,
   );
 
-/** The union of the pinned conflict set and the paths Git shows unmerged now (kinds of now win). */
-function mergeConflictSets(
-  pinned: readonly ConflictEntry[],
+/**
+ * The union of the pinned conflict set and the paths Git shows unmerged now (kinds of now win). A
+ * path pinned before keeps its pinned file hash; a new one is hashed as it is now.
+ */
+async function mergeConflictSets(
+  root: string,
+  pinned: readonly PinnedConflict[],
   current: readonly ConflictEntry[],
-): ConflictEntry[] {
+): Promise<PinnedConflict[]> {
   const byPath = new Map(pinned.map((entry) => [entry.path, entry]));
   for (const entry of current) {
-    byPath.set(entry.path, entry);
+    const known = byPath.get(entry.path);
+    byPath.set(entry.path, {
+      ...entry,
+      pinned: known !== undefined ? known.pinned : await workingFileHash(root, entry.path),
+    });
   }
 
   return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -131,24 +150,47 @@ export async function runMergeStep(
     executor: await ownExecutorIdentity(),
   });
   await hooks.afterMergeInitiated?.();
-  await runMerge(
+  const outcome = await runMerge(
     journal.plan.root,
     journal.plan.mergeCommit,
     await disabledIntegrationHooksDirectory(engine),
   );
   await hooks.afterMerge?.();
+  // A merge Git reports as failed is never committed without the owner, even with no unmerged
+  // entry left (`rerere.autoupdate` staged a recorded resolution).
+  const reported = typeof outcome.exitCode === 'number' && outcome.exitCode !== 0;
+  const settled = await settleFromEvidence(
+    engine,
+    journal,
+    hooks,
+    reported ? { mergeReported: true } : {},
+  );
+  if (reported && settled.stage === 'aborted' && settled.outcome === 'not-started') {
+    const stderr = outcome.stderr.trim().slice(0, 2000);
 
-  return settleFromEvidence(engine, journal, hooks);
+    throw branchUpdateError(
+      'BRANCH_UPDATE_BLOCKED',
+      `Git refused the merge and changed nothing: ${stderr || 'no message'}`,
+      { reason: 'merge-refused', stderr },
+    );
+  }
+
+  return settled;
 }
 
 /** Pins the conflict set C and the merged index tree, and waits for the owner. */
 async function pinConflicts(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
+  reason?: string,
 ): Promise<BranchUpdateJournal> {
   const root = journal.plan.root;
   const current = await readConflicts(root);
-  const conflicts = mergeConflictSets(await readConflictSet(engine.context, journal), current);
+  const conflicts = await mergeConflictSets(
+    root,
+    await readConflictSet(engine.context, journal),
+    current,
+  );
   if (conflicts.length > BRANCH_UPDATE_MAX_CONFLICTS) {
     return move(engine, journal, 'recovery-required', {
       reason: 'too-many-conflicts',
@@ -156,12 +198,22 @@ async function pinConflicts(
     });
   }
 
-  const mergedIndexTree = await indexTreeWithout(
-    root,
-    current.map((entry) => entry.path),
-  );
+  // Pinned once, right after the merge: a re-entry (from recovery, or after a refused commit) keeps
+  // it, so a change staged since is never absorbed into the baseline Continue compares against.
+  const mergedIndexTree =
+    journal.mergedIndexTree ??
+    (await indexTreeWithout(
+      root,
+      current.map((entry) => entry.path),
+    ));
 
-  return move(engine, journal, 'conflicts', { mergedIndexTree }, { payload: { conflicts } });
+  return move(
+    engine,
+    journal,
+    'conflicts',
+    { mergedIndexTree, ...(reason !== undefined ? { reason } : {}) },
+    { payload: { conflicts } },
+  );
 }
 
 /** The message of the merge commit and the Engine's conclusion of the merge. */
@@ -239,7 +291,30 @@ export async function runAbortStep(
       ? journal
       : await move(engine, journal, 'abort-initiated', { executor: await ownExecutorIdentity() });
   await hooks.afterAbortInitiated?.();
-  await runMergeAbort(started.plan.root, await disabledIntegrationHooksDirectory(engine));
+  const root = started.plan.root;
+  const outcome = await runMergeAbort(root, await disabledIntegrationHooksDirectory(engine));
+  if (typeof outcome.exitCode === 'number' && outcome.exitCode !== 0) {
+    // Git refused and the merge is still this update's own: nothing changed, the owner decides.
+    const state = await gitOperationState(root);
+    if (
+      (await resolveCommit(root, 'HEAD')) === started.plan.head &&
+      state.mergeHead === started.plan.mergeCommit
+    ) {
+      const back = await move(engine, started, 'conflicts', { reason: 'abort-refused' });
+      const stderr = outcome.stderr.trim().slice(0, 2000);
+
+      throw branchUpdateError(
+        'BRANCH_UPDATE_ABORT_BLOCKED',
+        `Git refused to abort the merge and changed nothing: ${stderr || 'no message'}`,
+        {
+          reason: 'abort-refused',
+          stderr,
+          paths: (await statusEntries(root)).map((entry) => entry.path).slice(0, 200),
+          stage: back.stage,
+        },
+      );
+    }
+  }
 
   return settleFromEvidence(engine, started, hooks, { noRetry: true });
 }
@@ -253,7 +328,11 @@ export async function settleFromEvidence(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
   hooks: BranchUpdateHooks = {},
-  options: { readonly noRetry?: boolean } = {},
+  options: {
+    readonly noRetry?: boolean;
+    /** `git merge` exited non-zero: a merge without unmerged entries still waits for the owner. */
+    readonly mergeReported?: boolean;
+  } = {},
 ): Promise<BranchUpdateJournal> {
   const evidence = await readMergeEvidence(
     journal.plan.root,
@@ -267,6 +346,10 @@ export async function settleFromEvidence(
     case 'conflicts':
       return pinConflicts(engine, journal);
     case 'merged-clean': {
+      if (options.mergeReported === true) {
+        return pinConflicts(engine, journal, 'merge-reported-conflicts');
+      }
+
       const tree = await indexTreeWithout(journal.plan.root, []);
       const clean = await move(engine, journal, 'merged-clean', { mergedIndexTree: tree });
 
@@ -304,7 +387,12 @@ export async function settleFromEvidence(
     case 'completed':
       return move(engine, journal, 'completed', { outcome: decision.outcome, sha: decision.sha });
     case 'aborted':
-      return move(engine, journal, 'aborted', { outcome: decision.outcome });
+      return move(engine, journal, 'aborted', {
+        outcome: decision.outcome,
+        ...(options.mergeReported === true && decision.outcome === 'not-started'
+          ? { reason: 'merge-refused' }
+          : {}),
+      });
     case 'recovery-required':
       return move(engine, journal, 'recovery-required', {
         reason: decision.reason,

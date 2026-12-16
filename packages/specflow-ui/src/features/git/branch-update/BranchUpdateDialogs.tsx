@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -169,6 +169,22 @@ export function LongDialog({
   );
 }
 
+/** The preview a dialog shows changed since it was read: Refresh reads it again. */
+function StaleNote({ onRefresh }: { readonly onRefresh: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <InlineNote tone="attention" data-branch-update-stale="">
+      <span className="flex flex-wrap items-center gap-x-2">
+        <span className="font-medium text-content-primary">
+          {t('git.branchUpdate.previewStale')}
+        </span>
+        <TextAction onClick={onRefresh}>{t('git.branchUpdate.refresh')}</TextAction>
+      </span>
+    </InlineNote>
+  );
+}
+
 /** Update branch's confirmation: what merges into what, and its consequences. */
 export function BranchUpdatePreviewDialog({
   open,
@@ -217,16 +233,7 @@ export function BranchUpdatePreviewDialog({
         </>
       }
     >
-      {stale ? (
-        <InlineNote tone="attention" data-branch-update-stale="">
-          <span className="flex flex-wrap items-center gap-x-2">
-            <span className="font-medium text-content-primary">
-              {t('git.branchUpdate.previewStale')}
-            </span>
-            <TextAction onClick={onRefresh}>{t('git.branchUpdate.refresh')}</TextAction>
-          </span>
-        </InlineNote>
-      ) : null}
+      {stale ? <StaleNote onRefresh={onRefresh} /> : null}
       <p className="text-content-secondary">
         {t('git.branchUpdate.newCommits', { count: preview.relation?.behind ?? 0, integration })} ·{' '}
         {t('git.branchUpdate.bothSides', { count: preview.relation?.bothSides.count ?? 0 })}
@@ -289,18 +296,33 @@ export function StartPointDialog({
   preview,
   startPoint,
   pending,
+  stale,
   onCancel,
   onConfirm,
+  onRefresh,
 }: {
   readonly open: boolean;
   readonly preview: BranchUpdatePreview;
   readonly startPoint: StartPoint;
   readonly pending: boolean;
+  /** The branch or the integration branch moved since this preview was read. */
+  readonly stale: boolean;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
+  readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
-  const [consented, setConsented] = useState(false);
+  // The assertion is about this start commit in this preview: a new preview, another start commit
+  // or a new opening of the dialog asks for it again.
+  const consentKey = `${preview.fingerprint}:${startPoint.startCommit}`;
+  const [consentFor, setConsentFor] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!open) {
+      setConsentFor(undefined);
+    }
+  }, [open]);
+  const consented = open && consentFor === consentKey;
+  const blocked = !consented || pending || stale;
   const integration = preview.integration?.branch ?? '';
   const commit = startPoint.startCommit.slice(0, 7);
   const files = startPoint.skipped;
@@ -324,8 +346,9 @@ export function StartPointDialog({
             {t('common.cancel')}
           </Button>
           <Button
-            variant={consented ? 'destructive' : 'secondary'}
-            disabled={!consented || pending}
+            variant={blocked ? 'secondary' : 'destructive'}
+            disabled={blocked}
+            aria-busy={pending}
             onClick={onConfirm}
           >
             {t('git.branchUpdate.startPointConfirm')}
@@ -333,6 +356,7 @@ export function StartPointDialog({
         </>
       }
     >
+      {stale ? <StaleNote onRefresh={onRefresh} /> : null}
       <BothSidesFigures
         normal={preview.relation?.bothSides.count ?? 0}
         startPoint={startPoint.bothSides.count}
@@ -390,9 +414,72 @@ export function StartPointDialog({
       <CheckboxField
         label={t('git.branchUpdate.consent', { commit, integration })}
         checked={consented}
-        onCheckedChange={(next) => setConsented(next === true)}
+        onCheckedChange={(next) => setConsentFor(next === true ? consentKey : undefined)}
       />
     </LongDialog>
+  );
+}
+
+/** A change since the merge stopped, outside its conflicts, as the readiness names it. */
+export interface OutsideChange {
+  readonly path: string;
+  readonly change: 'staged' | 'modified' | 'untracked';
+}
+
+/**
+ * What Abort discards, from what the Engine read: the conflicted files edited since the merge
+ * stopped and the changes outside the conflicts. New (untracked) files stay in place.
+ */
+export function AbortConsequences({
+  resolved,
+  outside,
+  stopsAgent = false,
+}: {
+  readonly resolved: readonly string[];
+  readonly outside: readonly OutsideChange[];
+  /** Stop agent & abort: the agent's edits until it stops go with the merge. */
+  readonly stopsAgent?: boolean;
+}) {
+  const { t } = useTranslation();
+  const staged = outside.filter((change) => change.change === 'staged').map((c) => c.path);
+  const modified = outside.filter((change) => change.change === 'modified').map((c) => c.path);
+  const untracked = outside.filter((change) => change.change === 'untracked').map((c) => c.path);
+
+  return (
+    <>
+      <span>
+        {stopsAgent ? `${t('git.branchUpdate.stopAndAbortBody')} ` : ''}
+        {t('git.branchUpdate.abortBody')}
+      </span>
+      {resolved.length > 0 ? (
+        <span className="grid gap-1" data-branch-update-abort-edits="">
+          <span className="font-medium text-content-primary">
+            {t('git.branchUpdate.workLost', { count: resolved.length })}
+          </span>
+          <PathList paths={resolved} />
+        </span>
+      ) : null}
+      {staged.length > 0 ? (
+        <span className="grid gap-1" data-branch-update-abort-staged="">
+          <span className="font-medium text-content-primary">
+            {t('git.branchUpdate.abortStaged', { count: staged.length })}
+          </span>
+          <PathList paths={staged} />
+        </span>
+      ) : null}
+      {modified.length > 0 ? (
+        <span className="grid gap-1" data-branch-update-abort-modified="">
+          <span className="text-content-primary">
+            {t('git.branchUpdate.abortModified', { count: modified.length })}
+          </span>
+          <PathList paths={modified} />
+        </span>
+      ) : null}
+      <span className="grid gap-1" data-branch-update-abort-untracked="">
+        <span>{t('git.branchUpdate.abortUntrackedStay')}</span>
+        {untracked.length > 0 ? <PathList paths={untracked} /> : null}
+      </span>
+    </>
   );
 }
 
@@ -403,6 +490,7 @@ export function ConfirmDialog({
   body,
   confirm,
   pending,
+  ready = true,
   onCancel,
   onConfirm,
 }: {
@@ -411,6 +499,8 @@ export function ConfirmDialog({
   readonly body: ReactNode;
   readonly confirm: string;
   readonly pending: boolean;
+  /** What the confirmation is about is read: until then Confirm waits. */
+  readonly ready?: boolean;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
 }) {
@@ -422,7 +512,8 @@ export function ConfirmDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
-            <div className="grid gap-2">{body}</div>
+            {/* A long list scrolls inside; the actions stay on screen. */}
+            <div className="grid max-h-[55dvh] gap-2 overflow-y-auto pr-1">{body}</div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -431,7 +522,12 @@ export function ConfirmDialog({
               {t('common.cancel')}
             </Button>
           </AlertDialogCancel>
-          <Button variant="destructive" disabled={pending} aria-busy={pending} onClick={onConfirm}>
+          <Button
+            variant="destructive"
+            disabled={pending || !ready}
+            aria-busy={pending}
+            onClick={onConfirm}
+          >
             {confirm}
           </Button>
         </AlertDialogFooter>

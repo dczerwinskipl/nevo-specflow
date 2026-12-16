@@ -25,11 +25,16 @@ import { FullPath, PathList } from './paths';
 
 type ConflictKind = BranchUpdateOperation['conflicts'][number]['kind'];
 
-/** A conflicted file as the screen shows it: resolved once no marker and no unmerged entry is left. */
+/**
+ * A conflicted file as the screen shows it. A text file is `resolved` once no conflict marker is
+ * left (its unmerged entry stays until Continue stages it); a binary, delete/modify or rename
+ * conflict has no marker to check, so it is `on-continue`: Continue stages the working tree's
+ * version. `open`: markers left.
+ */
 export interface ConflictFile {
   readonly path: string;
   readonly kind: ConflictKind;
-  readonly resolved: boolean;
+  readonly state: 'open' | 'resolved' | 'on-continue';
   /** The path one side renamed it from, when Git names a single source. */
   readonly from?: string | undefined;
 }
@@ -165,14 +170,28 @@ function ConflictFiles({ conflicts }: { readonly conflicts: readonly ConflictFil
               </div>
               <KindBadge kind={file.kind} />
               <Icon
-                name={file.resolved ? 'circle-check' : 'circle-alert'}
+                name={
+                  file.state === 'resolved'
+                    ? 'circle-check'
+                    : file.state === 'open'
+                      ? 'circle-alert'
+                      : 'info'
+                }
                 size="sm"
                 decorative={false}
-                className={file.resolved ? 'text-status-success' : 'text-status-attention'}
+                className={
+                  file.state === 'resolved'
+                    ? 'text-status-success'
+                    : file.state === 'open'
+                      ? 'text-status-attention'
+                      : 'text-content-muted'
+                }
                 aria-label={
-                  file.resolved
+                  file.state === 'resolved'
                     ? t('git.branchUpdate.fileResolved')
-                    : t('git.branchUpdate.fileMarked')
+                    : file.state === 'open'
+                      ? t('git.branchUpdate.fileMarked')
+                      : t('git.branchUpdate.checkOnContinue')
                 }
               />
             </li>
@@ -185,12 +204,13 @@ function ConflictFiles({ conflicts }: { readonly conflicts: readonly ConflictFil
 
 /**
  * The headline is its own status: N merge conflicts while none is resolved, "X of N unresolved"
- * part-way, "N conflicts resolved" when every file is. Git reporting conflicts without leaving one
- * (rerere) says so instead.
+ * part-way, "N conflicts resolved" when every file is. A file no marker can check (binary,
+ * delete/modify, rename) is not counted resolved: Continue takes its working-tree version. Git
+ * reporting conflicts without leaving one (rerere) says so instead.
  */
 function ConflictHeadline({ conflicts }: { readonly conflicts: readonly ConflictFile[] }) {
   const { t } = useTranslation();
-  const open = conflicts.filter((file) => !file.resolved).length;
+  const open = conflicts.filter((file) => file.state !== 'resolved').length;
   const done = open === 0;
   const text =
     conflicts.length === 0
@@ -415,7 +435,7 @@ export function continueReason(t: TFunction, merge: MergeView): string | undefin
     return t('git.branchUpdate.checking');
   }
 
-  const open = merge.conflicts.filter((file) => !file.resolved).length;
+  const open = readiness.markersRemaining.length;
   const staged = readiness.outsideChanges.filter((change) => change.change === 'staged');
   const outside = readiness.outsideChanges.filter((change) => change.change !== 'staged');
 
@@ -446,8 +466,8 @@ function ReviewChecks({
   const { t } = useTranslation();
   const readiness = merge.readiness;
   // Text files keep markers; binary, delete/modify and rename need a side chosen.
-  const markers = merge.conflicts.filter((file) => !file.resolved && file.kind === 'content');
-  const unmerged = merge.conflicts.filter((file) => !file.resolved && file.kind !== 'content');
+  const markers = merge.conflicts.filter((file) => file.state === 'open');
+  const onContinue = merge.conflicts.filter((file) => file.state === 'on-continue');
   const staged = (readiness?.outsideChanges ?? []).filter((change) => change.change === 'staged');
   const outside = [
     ...(readiness?.outsideChanges ?? []).filter((change) => change.change !== 'staged'),
@@ -479,13 +499,18 @@ function ReviewChecks({
           ) : (
             <Check tone="passed">{t('git.branchUpdate.checkMarkers')}</Check>
           )}
-          {unmerged.length > 0 ? (
-            <Check tone="failed">
-              <span>{t('git.branchUpdate.checkUnmergedLeft', { count: unmerged.length })}</span>
-              <PathList paths={unmerged.map((file) => file.path)} />
+          {merge.conflicts.length > 0 ? (
+            <Check tone="pending">
+              <span>{t('git.branchUpdate.checkUnmergedStaged')}</span>
+              {onContinue.length > 0 ? (
+                <>
+                  <span className="text-content-secondary">
+                    {t('git.branchUpdate.checkSideChosen', { count: onContinue.length })}
+                  </span>
+                  <PathList paths={onContinue.map((file) => file.path)} />
+                </>
+              ) : null}
             </Check>
-          ) : merge.conflicts.length > 0 ? (
-            <Check tone="pending">{t('git.branchUpdate.checkUnmergedStaged')}</Check>
           ) : null}
           {staged.length > 0 ? (
             <Check tone="failed">
@@ -550,7 +575,7 @@ function MergeInProgress({
   readonly actions: BranchStatusActions;
 }) {
   const { t } = useTranslation();
-  const open = merge.conflicts.filter((file) => !file.resolved).length;
+  const open = merge.conflicts.filter((file) => file.state === 'open').length;
   const abort = (
     <Button variant="destructive" disabled={merge.busy === true} onClick={actions.onAbort}>
       {t('git.branchUpdate.abort')}

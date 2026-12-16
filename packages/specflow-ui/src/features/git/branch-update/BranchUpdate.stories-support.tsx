@@ -119,7 +119,10 @@ export function operationOf(overrides: Partial<BranchUpdateOperation> = {}): Bra
   };
 }
 
-/** What Continue checks, with each conflict `open` (markers left) unless named resolved. */
+/**
+ * What Continue checks, with each text conflict `open` (markers left) unless named resolved; a
+ * resolved file is `edited` since the merge stopped.
+ */
 export function readinessOf(
   conflicts: BranchUpdateOperation['conflicts'],
   resolved: readonly string[] | 'all',
@@ -132,7 +135,8 @@ export function readinessOf(
       path: conflict.path,
       kind: conflict.kind,
       markers: !done(conflict.path) && conflict.kind === 'content',
-      unmerged: !done(conflict.path) && conflict.kind !== 'content',
+      // As the Engine reads it: the unmerged entry stays until Continue stages the file.
+      unmerged: true,
       present: true,
       edited: done(conflict.path),
     })),

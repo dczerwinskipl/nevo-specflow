@@ -24,8 +24,13 @@ import {
   type ConflictFile,
   type MergeView,
 } from './BranchStatus';
-import { BranchUpdatePreviewDialog, ConfirmDialog, StartPointDialog } from './BranchUpdateDialogs';
-import { PathList } from './paths';
+import {
+  AbortConsequences,
+  BranchUpdatePreviewDialog,
+  ConfirmDialog,
+  StartPointDialog,
+  type OutsideChange,
+} from './BranchUpdateDialogs';
 import {
   isActive,
   useBranchUpdateCommands,
@@ -50,7 +55,11 @@ const WORKING = new Set([
   'abort-initiated',
 ]);
 
-/** A conflicted file is resolved once neither a marker nor an unmerged entry is left. */
+/**
+ * The files as the Engine's readiness reads them: a text file is resolved once its markers are
+ * gone (Continue stages it, so its unmerged entry stays until then); the other kinds have no
+ * marker to read, so Continue takes the working tree's version.
+ */
 function conflictFiles(
   operation: Operation,
   readiness: ContinueReadiness | undefined,
@@ -62,7 +71,12 @@ function conflictFiles(
       path: conflict.path,
       kind: conflict.kind,
       from: conflict.from,
-      resolved: read !== undefined && !read.markers && !read.unmerged,
+      state:
+        conflict.kind !== 'content'
+          ? 'on-continue'
+          : read !== undefined && !read.markers
+            ? 'resolved'
+            : 'open',
     };
   });
 }
@@ -136,6 +150,9 @@ export function BranchUpdatePanel({
   const [stop, setStop] = useState<'stopping' | 'failed' | undefined>(undefined);
   const [stoppedFor, setStoppedFor] = useState<string | undefined>(undefined);
   const [checking, setChecking] = useState(false);
+  const [abortDetails, setAbortDetails] = useState<
+    { readonly resolved: readonly string[]; readonly outside: readonly OutsideChange[] } | undefined
+  >(undefined);
   const [ended, setEnded] = useState<BranchUpdateEnded | undefined>(undefined);
   // One id per update the owner confirms: a retry of the same confirmation replays it.
   const updateId = useRef<string | undefined>(undefined);
@@ -269,7 +286,9 @@ export function BranchUpdatePanel({
   } else if (operation && merging) {
     const files = conflictFiles(operation, readiness);
     const ownLocal = local === operation.operationId;
-    const anyResolved = files.some((file) => file.resolved);
+    const anyResolved =
+      files.some((file) => file.state === 'resolved') ||
+      files.every((file) => file.state !== 'open');
     const turnRunning = readiness?.turnRunning === true;
     const mode: MergeView['mode'] =
       turnRunning || stop !== undefined
@@ -358,8 +377,15 @@ export function BranchUpdatePanel({
     );
   };
 
+  const refreshPreview = () => {
+    setStale(false);
+    updateId.current = newId();
+    void status.refetch();
+  };
+
   const abortReport = (report: BranchUpdateAbortReport) => {
     setDialog(undefined);
+    setAbortDetails(undefined);
     setStop(undefined);
     setEnded({ kind: 'aborted', report });
   };
@@ -437,7 +463,33 @@ export function BranchUpdatePanel({
     onReviewed: (reviewed) => setReviewedFor(reviewed ? readiness?.reviewFingerprint : undefined),
   };
 
-  const edited = editedPaths(readiness);
+  // What Abort discards: the Engine's own lists after a `confirmation-required` refusal, else the
+  // readiness (the Engine asks for a confirmation on edited conflicts or any outside change).
+  const abortResolved = abortDetails?.resolved ?? editedPaths(readiness);
+  const abortOutside: readonly OutsideChange[] = abortDetails?.outside ?? [
+    ...(readiness?.outsideChanges ?? []),
+    ...(readiness?.included ?? []),
+  ];
+  const abortDestructive =
+    abortDetails !== undefined || abortResolved.length > 0 || abortOutside.length > 0;
+  const closeAbort = () => {
+    setDialog(undefined);
+    setAbortDetails(undefined);
+  };
+
+  const abortRefused = (error: unknown) => {
+    const body = branchUpdateRefusal(error);
+    if (body?.reason === 'confirmation-required') {
+      // Changed since the dialog read it: show the Engine's lists; the next confirm covers them.
+      setAbortDetails({ resolved: body.resolved ?? [], outside: body.outside ?? [] });
+
+      return;
+    }
+
+    closeAbort();
+    fail(error);
+  };
+
   const startPoint = preview?.startPoint?.status === 'available' ? preview.startPoint : undefined;
 
   if (data === undefined && status.isError) {
@@ -485,11 +537,7 @@ export function BranchUpdatePanel({
           stale={stale}
           onCancel={() => setDialog(undefined)}
           onConfirm={() => update('git')}
-          onRefresh={() => {
-            setStale(false);
-            updateId.current = newId();
-            void status.refetch();
-          }}
+          onRefresh={refreshPreview}
         />
       ) : null}
       {preview && startPoint ? (
@@ -498,8 +546,10 @@ export function BranchUpdatePanel({
           preview={preview}
           startPoint={startPoint}
           pending={commands.update.isPending}
+          stale={stale}
           onCancel={() => setDialog(undefined)}
           onConfirm={() => update('start-point')}
+          onRefresh={refreshPreview}
         />
       ) : null}
       {operation ? (
@@ -533,33 +583,16 @@ export function BranchUpdatePanel({
       <ConfirmDialog
         open={dialog === 'abort'}
         title={t('git.branchUpdate.abortTitle')}
-        body={
-          <>
-            <span>{t('git.branchUpdate.abortBody')}</span>
-            {edited.length > 0 ? (
-              <span className="grid gap-1" data-branch-update-abort-edits="">
-                <span className="font-medium text-content-primary">
-                  {t('git.branchUpdate.workLost', { count: edited.length })}
-                </span>
-                <PathList paths={edited} />
-              </span>
-            ) : null}
-          </>
-        }
+        body={<AbortConsequences resolved={abortResolved} outside={abortOutside} />}
         confirm={t('git.branchUpdate.abortConfirm')}
         pending={commands.abort.isPending}
-        onCancel={() => setDialog(undefined)}
+        ready={readiness !== undefined || abortDetails !== undefined}
+        onCancel={closeAbort}
         onConfirm={() =>
           operationId
             ? commands.abort.mutate(
-                { operationId, confirmDestructive: edited.length > 0 },
-                {
-                  onSuccess: abortReport,
-                  onError: (error) => {
-                    setDialog(undefined);
-                    fail(error);
-                  },
-                },
+                { operationId, confirmDestructive: abortDestructive },
+                { onSuccess: abortReport, onError: abortRefused },
               )
             : undefined
         }
@@ -567,21 +600,16 @@ export function BranchUpdatePanel({
       <ConfirmDialog
         open={dialog === 'stop-and-abort'}
         title={t('git.branchUpdate.stopAndAbortTitle')}
-        body={<span>{t('git.branchUpdate.stopAndAbortBody')}</span>}
+        body={<AbortConsequences resolved={abortResolved} outside={abortOutside} stopsAgent />}
         confirm={t('git.branchUpdate.stopAndAbortConfirm')}
         pending={commands.stopAndAbort.isPending}
-        onCancel={() => setDialog(undefined)}
+        onCancel={closeAbort}
         onConfirm={() =>
           operationId
             ? commands.stopAndAbort.mutate(
+                // The agent keeps editing until it stops: what it discards is confirmed as a whole.
                 { operationId, requestId: newId(), confirmDestructive: true },
-                {
-                  onSuccess: abortReport,
-                  onError: (error) => {
-                    setDialog(undefined);
-                    fail(error);
-                  },
-                },
+                { onSuccess: abortReport, onError: abortRefused },
               )
             : undefined
         }

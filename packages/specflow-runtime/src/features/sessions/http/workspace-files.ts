@@ -188,6 +188,7 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
       onRequest: noStore,
       preHandler: (request) =>
         authorizeSession(request, coordinator, (request.params as { sessionId: string }).sessionId),
+      config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
       schema: {
         tags: ['Sessions'],
         summary: 'Read a workspace file referenced in a Session',
@@ -232,7 +233,10 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
       onRequest: noStore,
       preHandler: (request) =>
         authorizeSession(request, coordinator, (request.params as { sessionId: string }).sessionId),
-      config: { openApiBinaryResponse: true },
+      config: {
+        openApiBinaryResponse: true,
+        rateLimit: { max: 120, timeWindow: '1 minute' },
+      },
       schema: {
         tags: ['Sessions'],
         summary: 'Download or preview raw bytes of a workspace file in a Session',

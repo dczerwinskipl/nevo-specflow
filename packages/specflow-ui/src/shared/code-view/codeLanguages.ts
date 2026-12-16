@@ -183,7 +183,7 @@ const xmlStream = StreamLanguage.define({
     }
 
     if (stream.match('<!--')) {
-      while (!stream.eol() && !stream.match('-->')) {
+      while (!stream.eol() && !stream.match(/^--!?>/)) {
         stream.next();
       }
 

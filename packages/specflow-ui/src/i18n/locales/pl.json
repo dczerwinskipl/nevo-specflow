@@ -5020,7 +5020,8 @@
     "repository": {
       "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
     },
-    "discardAction": "Zmień agenta, porzuć pracę…"
+    "discardAction": "Zmień agenta, porzuć pracę…",
+    "setAsideAction": "Zmień agenta, odłóż pracę…"
   },
   "workspaceFileViewer": {
     "title": "Plik obszaru roboczego",
@@ -5053,8 +5054,6 @@
       "imageLoadFailedTitle": "Nie można wczytać obrazu",
       "imageLoadFailedBody": "Podgląd obrazu nie mógł zostać załadowany. Plik mógł zostać usunięty lub nie jest już dostępny.",
       "genericTitle": "Nie można otworzyć pliku"
-    },
-    "discardAction": "Zmień agenta, porzuć pracę…",
-    "setAsideAction": "Zmień agenta, odłóż pracę…"
+    }
   }
 }

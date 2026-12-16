@@ -5020,7 +5020,8 @@
     "repository": {
       "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."
     },
-    "discardAction": "Switch agent, discard work…"
+    "discardAction": "Switch agent, discard work…",
+    "setAsideAction": "Switch agent, set work aside…"
   },
   "workspaceFileViewer": {
     "title": "Workspace file",
@@ -5053,8 +5054,6 @@
       "imageLoadFailedTitle": "Unable to load image",
       "imageLoadFailedBody": "The image preview could not be loaded. The file may have been removed or is no longer accessible.",
       "genericTitle": "Unable to open file"
-    },
-    "discardAction": "Switch agent, discard work…",
-    "setAsideAction": "Switch agent, set work aside…"
+    }
   }
 }

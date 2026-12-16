@@ -39,9 +39,11 @@ export function usePickerLayoutAnchor(
     }
 
     let anchor: ActiveAnchor | undefined;
+    let outsidePointer = false;
     let content: MutationObserver | undefined;
     let sizes: ResizeObserver | undefined;
     const clear = () => {
+      outsidePointer = false;
       if (anchor) {
         anchor.viewport.removeEventListener('scroll', onScroll);
         anchor.viewport.style.overflowAnchor = anchor.previousAnchoring;
@@ -68,6 +70,10 @@ export function usePickerLayoutAnchor(
     };
 
     const ownsFocus = (current: ActiveAnchor) => {
+      if (outsidePointer) {
+        return true;
+      }
+
       const focused = document.activeElement;
       if (focused === current.owner || current.owner.contains(focused)) {
         return true;
@@ -305,12 +311,27 @@ export function usePickerLayoutAnchor(
         }
       }
 
-      clear();
+      if (anchor) {
+        // Keep the hit target in place through pointer release. A centered dialog can otherwise
+        // move its footer between pointerdown and click when natural height is restored.
+        outsidePointer = true;
+      }
+    };
+
+    const finishPointer = () => {
+      if (outsidePointer) {
+        outsidePointer = false;
+        if (!begin(document.activeElement)) {
+          clear();
+        }
+      }
     };
 
     begin(document.activeElement);
     document.addEventListener('focusin', onFocus, true);
     document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('click', finishPointer, true);
+    document.addEventListener('pointercancel', finishPointer, true);
     window.addEventListener('resize', clear);
     window.addEventListener('blur', clear);
     window.visualViewport?.addEventListener('resize', clear);
@@ -319,6 +340,8 @@ export function usePickerLayoutAnchor(
       clear();
       document.removeEventListener('focusin', onFocus, true);
       document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('click', finishPointer, true);
+      document.removeEventListener('pointercancel', finishPointer, true);
       window.removeEventListener('resize', clear);
       window.removeEventListener('blur', clear);
       window.visualViewport?.removeEventListener('resize', clear);

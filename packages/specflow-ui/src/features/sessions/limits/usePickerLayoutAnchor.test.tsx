@@ -287,3 +287,21 @@ it('reports real interaction ownership and releases it after geometry cleanup', 
   expect(fixture.viewport.style.overflowAnchor).toBe('');
   expect(screen.getByText('A', { selector: 'span' }).closest('label')!.style.minHeight).toBe('');
 });
+
+it('keeps an outside pointer target stable until its click is dispatched', () => {
+  const active = vi.fn();
+  const action = vi.fn();
+  const fixture = prepare(false, false, active);
+  const outside = document.createElement('button');
+  outside.dataset.testPortal = '';
+  outside.onclick = action;
+  document.body.append(outside);
+  fireEvent.pointerDown(outside);
+  act(() => outside.focus());
+  fixture.change(0);
+  expect(active).toHaveBeenLastCalledWith(true);
+  fireEvent.click(outside);
+  expect(action).toHaveBeenCalledOnce();
+  expect(active).toHaveBeenLastCalledWith(false);
+  expect(fixture.viewport.style.overflowAnchor).toBe('');
+});

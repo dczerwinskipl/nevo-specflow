@@ -124,16 +124,11 @@ export function NowTaskProgress({
   const side = [
     ...(running ? [t('taskOverview.progress.running', { count: running })] : []),
     ...(ownerWorking ? [t('taskOverview.progress.ownerWorking', { count: ownerWorking })] : []),
+    ...(started ? [t('taskOverview.progress.started', { count: started })] : []),
     ...(ready ? [t('taskOverview.progress.ready', { count: ready })] : []),
   ].join(' · ');
   const parts = taskWorkParts(progress, { running, ownerWorking, started });
-  const summary = [
-    count,
-    ...(started ? [t('taskOverview.progress.started', { count: started })] : []),
-    side,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const summary = [count, side].filter(Boolean).join(' · ');
 
   if (variant === 'compact') {
     return (

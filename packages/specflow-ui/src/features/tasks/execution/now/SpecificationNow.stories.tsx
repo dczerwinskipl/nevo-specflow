@@ -438,8 +438,8 @@ export const ReportedZeroDone: Story = {
   play: async ({ canvasElement }) => {
     const progress = await within(canvasElement).findByText('0 of 12 tasks done', undefined, wait);
     await expect(progress).toBeVisible();
-    await expect(within(canvasElement).getByText('2 ready')).toBeVisible();
-    await expect(within(canvasElement).queryByText(/running/)).toBeNull();
+    await expect(within(canvasElement).getByText('4 started · 2 ready')).toBeVisible();
+    await expect(within(canvasElement).queryByText(/agent running/)).toBeNull();
     const needsYou = await findGroup(canvasElement, 'Needs you');
     await expect(rowsOf(needsYou).map((row) => row.dataset.nowRow)).toEqual([
       'awaiting-confirmation',

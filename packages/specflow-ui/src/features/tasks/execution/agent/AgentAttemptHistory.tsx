@@ -447,9 +447,11 @@ function InterruptLines({
       ? [
           interruption.work === 'none'
             ? t('switchAgent.history.noWork')
-            : agent.work.commit.by === 'owner'
-              ? t('switchAgent.history.workByOwner')
-              : t('switchAgent.history.workCommitted'),
+            : interruption.work === 'discard'
+              ? t('switchAgent.history.workDiscarded')
+              : agent.work.commit.by === 'owner'
+                ? t('switchAgent.history.workByOwner')
+                : t('switchAgent.history.workCommitted'),
         ]
       : []),
     ...(interruption && interruption.undelivered.length > 0

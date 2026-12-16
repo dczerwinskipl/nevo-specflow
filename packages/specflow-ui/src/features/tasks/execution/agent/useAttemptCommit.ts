@@ -226,8 +226,10 @@ export function useHeldAttemptCommit(
   }
 
   const title = stepTitle(hold);
+  // A discard's snapshot waits (ADR 0037): its retry discards again, so the note says so.
+  const discard = hold.action === 'work-snapshot' ? { discard: true as const } : {};
   if (hold.reason === 'attempt-commit-pending') {
-    return { hold, view: { state: 'pending', stepTitle: title, waits: 'workflow' } };
+    return { hold, view: { state: 'pending', stepTitle: title, waits: 'workflow', ...discard } };
   }
 
   const item = history.data?.items.find(
@@ -245,6 +247,22 @@ export function useHeldAttemptCommit(
     code: hold.code ?? 'COMMIT_FAILED',
     ...(branch ? { branch } : {}),
   });
+
+  if (view?.state === 'failed' && hold.action === 'work-snapshot') {
+    // The discard sets back the agent's own files only (its declared work, as the Switch and
+    // Confirm dialogs count them); SpecFlow's documents and records are committed, never discarded.
+    const records = work ? new Set([...work.documents, ...work.mixed]).size : 0;
+
+    return {
+      hold,
+      view: {
+        ...view,
+        discard: true,
+        paths: work?.declared ?? [],
+        ...(records > 0 ? { records } : {}),
+      },
+    };
+  }
 
   return view ? { hold, view } : undefined;
 }

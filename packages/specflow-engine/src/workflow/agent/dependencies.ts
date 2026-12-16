@@ -27,6 +27,7 @@ import { dirtySetOf, type DirtySetFacts } from './boundary/dirty-set';
 import { engineAttributionFacts, engineWhitespaceOnlyPaths } from './boundary/engine-facts';
 import { readAttemptCommitHolds } from './finalize/attempt-commit/holds';
 import { attemptCommitRunner } from './finalize/attempt-commit/run';
+import { workCheckoutRoot } from './work-snapshot/runner';
 import { ownerStatePaths } from './boundary/owner-state';
 import { startCommitPathsOf } from '../../specs/documents/execution-state-commit-plan';
 import { resolveSpecification, resolveSpecificationForRead } from '../../specs/discovery';
@@ -93,6 +94,20 @@ export interface AgentAttemptDependencies {
    * recorded on a failed attempt resolves to after a crash. Absent: such records wait.
    */
   ownerCommitOutcome?(operationId: string): Promise<OwnerCommitOutcome | undefined>;
+  /**
+   * The work operations' access to a checkout (ADR 0037): discard, Restore and Drop of an agent's
+   * work. Absent (tests without Git): none of them is available.
+   */
+  readonly work?: AgentWorkDependencies;
+}
+
+export interface AgentWorkDependencies {
+  /** The root of the registered checkout while Git is on; `undefined` otherwise. Lock-free. */
+  root(workspaceId: string): Promise<string | undefined>;
+  /** The checkout the Specification is available in; `undefined` when none. Lock-free. */
+  workspaceOf(specId: string): Promise<string | undefined>;
+  /** The Project Home whose checkout lease the work operations take. */
+  readonly home: SpecFlowEngine['context'];
 }
 
 /** Where an owner's commit stands (its manual commit journal). */
@@ -187,6 +202,15 @@ export async function openAgentAttempts(
     admission: (owned) => executionClaimAdmission(engine, owned),
     attributedStore: (executionId) => engineExecutionStore(engine, undefined, executionId),
     newId: randomUUID,
+    work: {
+      root: (workspaceId) => workCheckoutRoot(engine, workspaceId),
+      async workspaceOf(specId) {
+        const found = await resolveSpecificationForRead(engine, specId);
+
+        return found.status === 'available' ? found.workspaceId : undefined;
+      },
+      home: engine.context,
+    },
     boundary: {
       facts: (workspaceId) => engineAttributionFacts(engine, workspaceId),
       whitespaceOnly: (workspaceId, paths) => engineWhitespaceOnlyPaths(engine, workspaceId, paths),

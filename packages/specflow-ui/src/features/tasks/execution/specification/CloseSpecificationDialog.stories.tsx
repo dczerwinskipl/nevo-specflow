@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import type { DiscardedWork } from '@nevo/specflow-contracts/workflow';
 import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import { SPEC } from '../projections.stories-support';
 
 /*
  * The Close dialog over the routed Specification Overview, one story per outcome: the dialog is
@@ -279,6 +281,67 @@ export const ReadyIntegrates: Story = {
     await expect(
       dialog.getByText('Closing archives the specification; it cannot be reopened.'),
     ).toBeVisible();
+  },
+};
+
+const discardedWork = (
+  taskId: string,
+  attempt: number,
+  count: number,
+  restore: DiscardedWork['restore'],
+): DiscardedWork => ({
+  attemptId: `0f1e2d3c-4b5a-4968-8778-${String(attempt).padStart(4, '0')}a1b2c3d4`,
+  subject: { kind: 'task', specId: SPEC, taskId },
+  step: 'implement',
+  stepTitle: 'Implementation',
+  attempt,
+  ended: 'interrupted',
+  at: '2026-12-15T11:40:00Z',
+  sha: '9f3c2a1b7d4e5f60718293a4b5c6d7e8f9012345',
+  base: '1a2b3c4d5e6f708192a3b4c5d6e7f80910111213',
+  paths: ['src/auth/refresh.ts'],
+  count,
+  restore,
+});
+
+/**
+ * The agents' discarded work a Close deletes for good (ADR 0037), work waiting to be restored
+ * included: one line with the count, named before the Close.
+ */
+export const ReadyWithDiscardedWork: Story = {
+  args: {
+    scenario: 'close-integrates',
+    work: {
+      discarded: [
+        discardedWork('t-04', 2, 3, { kind: 'available', tier: 'A' }),
+        discardedWork('t-02', 1, 1, { kind: 'requested' }),
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(await dialog.findByText('Ready to close')).toBeVisible();
+    await expect(
+      await dialog.findByText(
+        /Close deletes the discarded work of 2 agent attempts for good: t-04: Implementation attempt 2 \(3 files\), t-02: Implementation attempt 1 \(1 file\)\./,
+      ),
+    ).toBeVisible();
+  },
+};
+
+/**
+ * The discarded work cannot be read: Close cannot name what it would delete, so it is not offered
+ * (Dismiss and Check again only), and nothing is deleted.
+ */
+export const DiscardedWorkUnreadable: Story = {
+  args: { scenario: 'close-discarded-unreadable' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(await dialog.findByRole('alert')).toHaveTextContent(
+      "The agents' discarded work of this specification cannot be read",
+    );
+    await expect(dialog.queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    await expect(dialog.getByRole('button', { name: 'Check again' })).toBeVisible();
   },
 };
 

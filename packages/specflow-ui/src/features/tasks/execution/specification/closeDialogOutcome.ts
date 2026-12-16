@@ -188,6 +188,8 @@ export type CloseRefusalKey =
   | `workflowExecution.close.refusal.${
       | 'preflight'
       | 'sharedWorktree'
+      | 'discardedWorkUnreadable'
+      | 'discardedWorkChanged'
       | 'conflict'
       | 'unavailable'
       | 'recovery'
@@ -320,6 +322,10 @@ export function closeRefusalKey(refusal: WorkflowRefusal): CloseRefusalKey {
       return 'workflowExecution.close.refusal.preflight';
     case 'CLOSE_SHARED_WORKTREE':
       return 'workflowExecution.close.refusal.sharedWorktree';
+    case 'CLOSE_DISCARDED_WORK_UNREADABLE':
+      return 'workflowExecution.close.refusal.discardedWorkUnreadable';
+    case 'CLOSE_DISCARDED_WORK_CHANGED':
+      return 'workflowExecution.close.refusal.discardedWorkChanged';
     case 'CLOSE_CONFLICT':
     case 'REGISTRY_CONFLICT':
     case 'SPEC_CONFLICT':
@@ -329,6 +335,7 @@ export function closeRefusalKey(refusal: WorkflowRefusal): CloseRefusalKey {
     case 'SPEC_SOURCE_INVALID':
       return 'workflowExecution.close.refusal.unavailable';
     case 'CLOSE_RECOVERY_REQUIRED':
+    case 'CLOSE_DISCARDED_WORK_DELETION_FAILED':
     case 'CLOSE_JOURNAL_CORRUPT':
     case 'REGISTRY_RECOVERY_REQUIRED':
       return 'workflowExecution.close.refusal.recovery';

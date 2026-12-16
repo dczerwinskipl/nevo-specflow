@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { SpecFlowEngine } from '../../../application';
+import { deleteConfirmedWork } from '../../../workflow/agent/work-snapshot/close';
 import { publishCloseCheckpoint } from './checkpoint';
 import { readWorkspaceRegistry } from '../../../project/workspace/registry/registry';
 import { readWorkspaceSpecification } from '../../repository';
@@ -12,6 +13,7 @@ import {
   CloseOperationError,
   assertNoExternalMergeForSpecificationClose,
   type CloseJournal,
+  type ConfirmedWorkRef,
 } from '../model';
 import { reserveCloseOperation } from '../reservation';
 import { pruneUncommitted } from '../../uncommitted';
@@ -76,6 +78,12 @@ async function settleArchiveWithoutIntegration(
   }
 
   await assertArchivedAt(journal.plan.source.root, journal.plan.specId);
+  // The agents' discarded work goes as the last step before `completed` (ADR 0037): exactly the set
+  // the admission recorded, while the unsettled journal still holds the Specification.
+  if (journal.plan.kind === 'specification-close') {
+    await deleteConfirmedWork(journal.plan.source.root, journal.discardedWork ?? []);
+  }
+
   const next: CloseJournal = {
     ...journal,
     stage: 'completed',
@@ -107,6 +115,12 @@ export async function closeSpecification(
     readonly integrateToTargetBranch?: boolean;
     /** Person-initiated: finish after the content was already merged externally (#157). */
     readonly finishAfterExternalMerge?: boolean;
+    /**
+     * The agents' discarded work the owner confirmed from the Close preview (ADR 0037), each ref
+     * with its sha: the admission refuses `CLOSE_DISCARDED_WORK_CHANGED` unless the current work
+     * equals it exactly (absent: only when there is none), and records it; exactly it is deleted.
+     */
+    readonly discardedWork?: readonly ConfirmedWorkRef[];
   },
 ): Promise<CloseSpecificationResult> {
   // Refused before any mutation, and before admission even starts (owner decision 2026-11-20): do

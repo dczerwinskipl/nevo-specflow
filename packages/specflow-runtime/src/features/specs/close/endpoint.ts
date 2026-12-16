@@ -56,6 +56,7 @@ import { requireCapability } from '../../auth';
 import { specScope } from '../scope';
 import { documentFailure } from '../../documents';
 import { contractRef } from '../../../server/shared-contracts';
+import { toWire } from '../../workflow/wire';
 import {
   assertNoRunningTurns,
   sessionTurnBlocker,
@@ -277,6 +278,7 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
     case 'SPEC_VALIDATION_ERROR':
       return 400;
     case 'CLOSE_CONFLICT':
+    case 'CLOSE_DISCARDED_WORK_CHANGED':
     case 'CLOSE_BLOCKED':
     case 'CLOSE_SHARED_WORKTREE':
     case 'CLOSE_EXTERNAL_MERGE_MISMATCH':
@@ -297,6 +299,8 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
     case 'SPEC_NOT_FOUND':
       return 404;
     case 'CLOSE_UNAVAILABLE':
+    case 'CLOSE_DISCARDED_WORK_UNREADABLE':
+    case 'CLOSE_DISCARDED_WORK_DELETION_FAILED':
     case 'CLOSE_RECOVERY_REQUIRED':
     case 'CLOSE_JOURNAL_CORRUPT':
     case 'PROJECT_HOME_NOT_FOUND':
@@ -403,6 +407,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             operationId: string;
             integrateToTargetBranch?: boolean;
             finishAfterExternalMerge?: boolean;
+            discardedWork?: readonly { ref: string; sha: string }[];
           };
           const plan = await authorizedPlan(
             request,
@@ -432,6 +437,10 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
                   ...(body.integrateToTargetBranch === undefined
                     ? {}
                     : { integrateToTargetBranch: body.integrateToTargetBranch }),
+                  // What the owner was shown: Close deletes exactly that (ADR 0037).
+                  ...(body.discardedWork === undefined
+                    ? {}
+                    : { discardedWork: body.discardedWork }),
                 }),
           );
 
@@ -526,7 +535,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
 
           await assertNoRunningTurns(options.runningSessions, preview.sourceWorkspace);
 
-          return reply.code(200).send(preview);
+          return reply.code(200).send(toWire(preview));
         } catch (error) {
           const busy = busyRefusal(error);
           if (busy) {

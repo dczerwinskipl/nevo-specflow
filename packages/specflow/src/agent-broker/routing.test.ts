@@ -547,6 +547,9 @@ describe('the placement of every command', () => {
   it.each([
     ['return', ['workflow', 'return', SPEC, '--step', 'draft']],
     ['take-over', ['workflow', 'take-over', SPEC, '--step', 'draft', '--attempt', '1']],
+    ['work list', ['workflow', 'work', 'list', SPEC]],
+    ['work restore', ['workflow', 'work', 'restore', SPEC, '--attempt-id', SPEC]],
+    ['work drop', ['workflow', 'work', 'drop', SPEC, '--attempt-id', SPEC, '--yes']],
   ])('refuses workflow %s, an owner action, without opening the Engine', async (name, args) => {
     expect(placementOf(`workflow ${name}`)).toBe('refused');
     const h = harness(AGENT);

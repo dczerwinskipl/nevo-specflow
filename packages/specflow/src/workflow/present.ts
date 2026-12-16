@@ -1,6 +1,7 @@
 import type {
   AbandonSpecificationResult,
   AgentInterruptFacts,
+  DiscardedWork,
   InterruptAgentAttemptResult,
   ActionPosition,
   AttentionItem,
@@ -290,17 +291,19 @@ export function actionLines(projection: ActionProjection): string[] {
   const { confirm, reject } = projection.actions;
   // Every workflow write of the Specification waits for an agent attempt's own commit: one line
   // says so, naming the attempt and its Retry commit; no action that writes is listed meanwhile.
+  // While a discard's snapshot is what waits (ADR 0037), the line says discard and Retry discard.
   const waiting = projection.attemptCommit;
   if (waiting) {
     const { subject, step, attempt } = waiting;
+    const discard = waiting.action === 'work-snapshot';
     lines.push(
-      `Nothing of this Specification's workflow changes until the commit of the agent's work in ` +
+      `Nothing of this Specification's workflow changes until the ${discard ? 'discard' : 'commit'} of the agent's work in ` +
         `${step}#${String(attempt)}${subject.taskId !== undefined ? ` of Task ${subject.taskId}` : ''} ` +
         `ran (${waiting.reason}${waiting.code !== undefined ? `, ${waiting.code}` : ''}): ` +
         (waiting.reason === 'attempt-commit-failed'
           ? 'it failed; fix the cause, then retry it. '
           : 'it has not run (an interruption); retry it if it does not end by itself. ') +
-        `Action: retry-commit ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
+        `Action: ${discard ? 'retry-discard' : 'retry-commit'} ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
         `--step ${step} --attempt ${String(attempt)}`,
     );
   }
@@ -669,6 +672,14 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
       return [`Post action ${post.action} failed: ${post.code} ${post.message}`];
     }
 
+    if (post.action === 'work-snapshot') {
+      return post.status === 'completed' && post.snapshot !== undefined
+        ? [
+            `Discarded the agent's work: ${String(post.snapshot.files)} files secured on ${post.snapshot.sha} and cleaned from the checkout (Restore: workflow work restore)`,
+          ]
+        : ["Nothing of the agent's work to discard (every file equals HEAD)"];
+    }
+
     if (post.action === 'attempt-commit') {
       return post.status === 'completed' && post.commit?.sha !== undefined
         ? [
@@ -720,7 +731,7 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
   });
 }
 
-/** `workflow retry-commit`: the attempt and what its commit did now. */
+/** `workflow retry-commit` (or `retry-discard`): the attempt and what its post actions did now. */
 export function retryCommitLines(
   subject: WorkflowSubject,
   step: string,
@@ -926,5 +937,48 @@ export function previousLines(page: PreviousPage, command: string): string[] {
           `${String(page.chainTotal - page.chain.length)} older interrupted attempts are not readable here; workflow context lists them.`,
         ]
       : []),
+  ];
+}
+
+/** `workflow work list`: each discarded work, its files and whether Restore can apply now. */
+export function discardedWorkLines(items: readonly DiscardedWork[]): string[] {
+  if (items.length === 0) {
+    return ['No discarded work.'];
+  }
+
+  return items.flatMap((item) => [
+    `${item.attemptId}  ${item.step}#${String(item.attempt)} (${item.ended}) discarded ${item.at}: ${String(item.count)} files on ${item.sha}`,
+    ...item.paths.slice(0, 10).map((path) => `  ${path}`),
+    ...(item.count > 10 ? [`  and ${String(item.count - 10)} more`] : []),
+    item.restore.kind === 'available'
+      ? `  Restore: available (tier ${item.restore.tier}, files and staged state)`
+      : item.restore.kind === 'requested'
+        ? '  Restore: comes back at the next start of its step'
+        : `  Restore: unavailable: ${item.restore.message}`,
+  ]);
+}
+
+/**
+ * The agents' discarded work a Specification's Close deletes for good (ADR 0037), restore requested
+ * included: one line with the count and the first ones named; nothing when there is none.
+ */
+export function discardedWorkCloseLines(
+  items: readonly Omit<DiscardedWork, 'restore'>[],
+): string[] {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const named = items
+    .slice(0, 3)
+    .map(
+      (item) =>
+        `${item.subject.kind === 'task' ? item.subject.taskId : 'specification'}: ${item.step}#${String(item.attempt)} (${String(item.count)} files)`,
+    );
+  const more =
+    items.length > named.length ? [`and ${String(items.length - named.length)} more`] : [];
+
+  return [
+    `Close deletes the discarded work of ${String(items.length)} agent attempt${items.length === 1 ? '' : 's'} for good: ${[...named, ...more].join(', ')}.`,
   ];
 }

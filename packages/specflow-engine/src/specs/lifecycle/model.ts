@@ -191,6 +191,18 @@ export interface CloseJournal {
   readonly reason?: string;
   /** Operator-proven removal of retained conflict scratch; original intent stays immutable. */
   readonly scratchRetired?: true;
+  /**
+   * Specification Close with Git: the agents' discarded work the owner confirmed (ADR 0037), each
+   * ref with the sha it held, verified equal to the current work at admission. Exactly these are
+   * deleted once the Close succeeds, also when its recovery completes it; never what exists then.
+   */
+  readonly discardedWork?: readonly ConfirmedWorkRef[];
+}
+
+/** One ref of discarded work with the value it held when confirmed. */
+export interface ConfirmedWorkRef {
+  readonly ref: string;
+  readonly sha: string;
 }
 
 /**
@@ -290,6 +302,21 @@ export type CloseOperationErrorCode =
   /** The workflow of the Specification is not finished (D07); `blockers` lists what holds it. */
   | 'CLOSE_BLOCKED'
   | 'CLOSE_SHARED_WORKTREE'
+  /**
+   * The agents' discarded work of the Specification (ADR 0037) cannot be read, so a Close preview
+   * cannot name what the Close would delete: refused before anything is written.
+   */
+  | 'CLOSE_DISCARDED_WORK_UNREADABLE'
+  /**
+   * The discarded work is no longer exactly what the Close preview named (the snapshot commits the
+   * Close was sent with): refused before anything is written; preview again.
+   */
+  | 'CLOSE_DISCARDED_WORK_CHANGED'
+  /**
+   * The Close could not delete the discarded work it recorded (a recorded ref at another sha, or Git
+   * refused the deletion): the Close stays in progress, not completed; run it again.
+   */
+  | 'CLOSE_DISCARDED_WORK_DELETION_FAILED'
   /** Finish after external merge (#157): the destination does not yet have the proven content. */
   | 'CLOSE_EXTERNAL_MERGE_MISMATCH'
   /**

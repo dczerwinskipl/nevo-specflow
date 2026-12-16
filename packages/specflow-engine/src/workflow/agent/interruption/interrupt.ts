@@ -24,6 +24,7 @@ import {
   type AgentDeclaredPath,
 } from '../journal/model';
 import { currentTurnClaim } from '../owner/claim';
+import { assertWorkDiscardable, discardPostActions } from '../work-snapshot/decide';
 import { verifyInterruptionWork } from './verify';
 import {
   hasInterruptionWork,
@@ -61,8 +62,15 @@ export interface InterruptAgentAttemptInput {
   /** Only the owner interrupts, from trusted Runtime/CLI context. */
   readonly actor: OwnerActor;
   readonly requestId: string;
-  /** `commit` when the attempt left work (it is committed as work in progress), else `none`. */
-  readonly work: 'none' | 'commit';
+  /**
+   * `commit` when the attempt left work (it is committed as work in progress), else `none`;
+   * `discard` (ADR 0037): the agent's files are secured on a private ref and cleaned back to HEAD,
+   * and only SpecFlow's records and documents are committed. Recoverable until it is dropped or the
+   * Specification closes.
+   */
+  readonly work: 'none' | 'commit' | 'discard';
+  /** Required for `discard`: the owner confirmed it (CLI `--yes`). */
+  readonly confirmDestructive?: boolean;
   /** The interrupt's digest as shown (`interrupt.digest`); a changed attempt refuses. */
   readonly interruptsDigest: string;
 }
@@ -222,10 +230,17 @@ function assertRequest(input: InterruptAgentAttemptInput): void {
     throw new WorkflowError('WORKFLOW_INPUT_INVALID', 'The request id is a UUID.');
   }
 
-  if (input.work !== 'none' && input.work !== 'commit') {
+  if (input.work !== 'none' && input.work !== 'commit' && input.work !== 'discard') {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
-      'Say what happens to the work: none or commit.',
+      'Say what happens to the work: none, commit or discard.',
+    );
+  }
+
+  if (input.work === 'discard' && input.confirmDestructive !== true) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      "Discarding the agent's work removes its files from the checkout; confirm it (`--yes`).",
     );
   }
 
@@ -293,13 +308,17 @@ async function judgeAndRecord(
   const declared: readonly AgentDeclaredPath[] =
     facts === undefined ? [] : verifyInterruptionWork(facts, journal, work);
   const hasWork = hasInterruptionWork({ documents: work.documents, declared });
-  if (hasWork !== (input.work === 'commit')) {
+  if (hasWork !== (input.work !== 'none')) {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
       hasWork
-        ? 'The attempt left work; it is committed as work in progress (`work: commit`), never discarded.'
+        ? 'The attempt left work; say what happens to it: commit it as work in progress, or discard it.'
         : 'The attempt left no work to commit; interrupt it with `work: none`.',
     );
+  }
+
+  if (input.work === 'discard') {
+    await assertWorkDiscardable(dependencies, journal.workspaceId, declared);
   }
 
   const interrupting: AgentAttemptJournal = {
@@ -378,19 +397,30 @@ async function complete(
   await dependencies.journal.publish({
     ...interrupting,
     interruption: { ...interruption, state: 'interrupted' },
-    postActions: [
-      {
-        kind: 'attempt-commit',
-        operationId: agentPostActionId(interrupting.operationId, 'attempt-commit'),
-        stepTitle: interruption.stepTitle,
-        state: 'pending',
-        declared: interruption.judged.declared,
-        interrupted: {
-          ...(interruption.work === 'commit' ? { work: 'commit' as const } : {}),
-          by: 'owner',
-        },
-      },
-    ],
+    postActions:
+      interruption.work === 'discard'
+        ? discardPostActions(
+            interrupting,
+            interruption.stepTitle,
+            interruption.judged.declared,
+            {
+              interrupted: { work: 'discard', by: 'owner' },
+            },
+            interruption.decision.at,
+          )
+        : [
+            {
+              kind: 'attempt-commit',
+              operationId: agentPostActionId(interrupting.operationId, 'attempt-commit'),
+              stepTitle: interruption.stepTitle,
+              state: 'pending',
+              declared: interruption.judged.declared,
+              interrupted: {
+                ...(interruption.work === 'commit' ? { work: 'commit' as const } : {}),
+                by: 'owner',
+              },
+            },
+          ],
   });
 
   return position;

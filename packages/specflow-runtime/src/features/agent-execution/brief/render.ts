@@ -99,6 +99,8 @@ export const BRIEF_SECTION_IDS = [
   'previous-attempt',
   // A continuation of attempts the owner interrupted (ADR 0036): their facts, apart from their claims.
   'continuation',
+  // Discarded work this attempt's start restored into the checkout (ADR 0037).
+  'restored-work',
   'task-context',
   'documents',
   'document-registration',
@@ -525,8 +527,8 @@ function renderHandoff(context: StepContext, fullRead: string): string[] {
     if (context.handoffAttempt) {
       fields.push(
         `Handed over by: ${actorPhrase(context.handoffAttempt.actor)}`,
-        ...commitLines(context.handoffAttempt),
-        ...interruptedBeforeLines(context.handoffAttempt),
+        ...commitLines(context.handoffAttempt, context.restoredWork?.fromAttemptId),
+        ...interruptedBeforeLines(context.handoffAttempt, context.restoredWork?.fromAttemptId),
       );
     }
   } else {
@@ -577,7 +579,24 @@ const stepName = (attempt: Pick<PriorAttempt, 'step' | 'stepTitle'>): string =>
  * attempt has no attempt commit; an agent attempt without a journal here names the grep that finds
  * its commit by its trailer. Nothing when the commit was not looked up.
  */
-function commitLines(attempt: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'commit'>): string[] {
+/**
+ * What became of an attempt's discarded work (ADR 0037), in one phrase: its commit holds only
+ * SpecFlow's records; the work is either restored into this checkout for this attempt (`restoredFrom`
+ * names that attempt) or not part of the step's work at all.
+ */
+function discardedPhrase(
+  agentAttemptId: string | undefined,
+  restoredFrom: string | undefined,
+): string {
+  return agentAttemptId !== undefined && agentAttemptId === restoredFrom
+    ? 'SpecFlow\'s records only: the owner discarded its work, then restored it into this checkout for you (see "Restored work")'
+    : "SpecFlow's records only: the owner discarded its work, which is not in the branch and not part of this step's work";
+}
+
+function commitLines(
+  attempt: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'commit'>,
+  restoredFrom?: string,
+): string[] {
   if (attempt.actor?.class === 'human') {
     return ["Commit: none by SpecFlow (a person's attempt)."];
   }
@@ -589,6 +608,10 @@ function commitLines(attempt: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'c
 
   switch (commit.state) {
     case 'committed': {
+      if (commit.discarded) {
+        return [`Commit: ${commit.sha}, ${discardedPhrase(attempt.agentAttemptId, restoredFrom)}.`];
+      }
+
       const files = commit.files;
       const owner = `${commit.byOwner ? ' (committed by the owner)' : ''}${
         commit.suspended
@@ -638,8 +661,15 @@ const interruptedPhrase = (entry: InterruptedChain['attempts'][number]): string 
   `attempt ${String(entry.attempt)} by ${actorPhrase(entry.actor)}`;
 
 /** Where an interrupted attempt's work is in Git, in one phrase. */
-function interruptedCommitPhrase(entry: InterruptedChain['attempts'][number]): string {
+function interruptedCommitPhrase(
+  entry: InterruptedChain['attempts'][number],
+  restoredFrom?: string,
+): string {
   const commit = entry.commit;
+  if (commit?.state === 'committed' && commit.discarded) {
+    return `${commit.sha}, ${discardedPhrase(entry.agentAttemptId, restoredFrom)}`;
+  }
+
   if (commit?.state === 'committed') {
     return `work in progress ${commit.sha}${commit.byOwner ? ' (committed by the owner after its own commit failed; no agent attribution)' : ''}`;
   }
@@ -658,7 +688,10 @@ function interruptedCommitPhrase(entry: InterruptedChain['attempts'][number]): s
  * work in progress is part of this step's work, in commits of their own (ADR 0036). One line each,
  * then how many more.
  */
-function interruptedBeforeLines(attempt: Pick<PriorAttempt, 'interruptedBefore'>): string[] {
+function interruptedBeforeLines(
+  attempt: Pick<PriorAttempt, 'interruptedBefore'>,
+  restoredFrom?: string,
+): string[] {
   const chain = attempt.interruptedBefore;
   if (!chain) {
     return [];
@@ -669,7 +702,8 @@ function interruptedBeforeLines(attempt: Pick<PriorAttempt, 'interruptedBefore'>
   return [
     `This step's work spans more commits: before it, the owner interrupted ${String(chain.total)} attempt${chain.total === 1 ? '' : 's'} of the step, whose work in progress (unfinished when committed) is part of it. Review all of them:`,
     ...chain.attempts.map(
-      (entry) => `  - ${interruptedPhrase(entry)}, interrupted: ${interruptedCommitPhrase(entry)}`,
+      (entry) =>
+        `  - ${interruptedPhrase(entry)}, interrupted: ${interruptedCommitPhrase(entry, restoredFrom)}`,
     ),
     ...(more > 0
       ? [`  - and ${String(more)} earlier interrupted attempts; \`workflow context\` lists all`]
@@ -692,6 +726,7 @@ function priorAttemptLines(
   attempt: PriorAttempt,
   feedbackBudget: number,
   fullRead: string,
+  restoredFrom?: string,
 ): string[] {
   const decision =
     attempt.confirmation === 'rejected'
@@ -707,8 +742,8 @@ function priorAttemptLines(
     `Step ${stepName(attempt)}, attempt ${String(attempt.attempt)}, by ${actorPhrase(attempt.actor)}: result ${
       attempt.result !== undefined ? oneLine(attempt.result) : 'none'
     } (transition ${oneLine(attempt.transition)})${decision}`,
-    ...commitLines(attempt),
-    ...interruptedBeforeLines(attempt),
+    ...commitLines(attempt, restoredFrom),
+    ...interruptedBeforeLines(attempt, restoredFrom),
     ...(attempt.artifacts.length > 0
       ? [
           'Artifacts:',
@@ -775,13 +810,17 @@ function renderDependencies(dependencies: readonly StepDependency[], fullRead: s
  * The step's own last finished attempt before this one: what a fresh Session needs to continue its
  * own work (`previous-attempt`).
  */
-function renderPreviousAttempt(attempt: PriorAttempt, fullRead: string): string[] {
+function renderPreviousAttempt(
+  attempt: PriorAttempt,
+  fullRead: string,
+  restoredFrom?: string,
+): string[] {
   return [
     "## This step's previous attempt",
     `Attempt ${String(attempt.attempt)} of this step finished before this one. If this conversation does not hold it, this is its own account and its commit; continue from that work.`,
     fence(
       'previous-attempt',
-      priorAttemptLines(attempt, BRIEF_PRIOR_FEEDBACK_BUDGET, fullRead).join('\n'),
+      priorAttemptLines(attempt, BRIEF_PRIOR_FEEDBACK_BUDGET, fullRead, restoredFrom).join('\n'),
     ),
   ];
 }
@@ -886,10 +925,15 @@ function renderContinuation(
 
   const independent = context.archetype?.sessionPolicy !== undefined;
   const commit = latest.commit;
+  const restoredFrom = context.restoredWork?.fromAttemptId;
   const facts: string[] = [
     `You continue step ${stepName(latest)} after ${interruptedPhrase(latest)}, which the owner interrupted${latest.interruptedAt !== undefined ? ` at ${oneLine(latest.interruptedAt)}` : ''}. ${turnEndSentence(turn)}`,
   ];
-  if (commit?.state === 'committed') {
+  if (commit?.state === 'committed' && commit.discarded) {
+    facts.push(
+      `Its commit ${commit.sha} holds ${discardedPhrase(latest.agentAttemptId, restoredFrom)}.`,
+    );
+  } else if (commit?.state === 'committed') {
     const files = commit.files ?? [];
     const shown = files.slice(0, CONTINUATION_FILES_SHOWN);
     facts.push(
@@ -904,7 +948,7 @@ function renderContinuation(
   } else if (latest.interruption?.work === 'none' || commit?.state === 'none') {
     facts.push('It left no work of its own.');
   } else {
-    facts.push(...commitLines(latest));
+    facts.push(...commitLines(latest, restoredFrom));
   }
 
   facts.push('SpecFlow records no build or test result for it.');
@@ -917,7 +961,7 @@ function renderContinuation(
 
   for (const entry of chain.attempts.slice(1)) {
     facts.push(
-      `Before it: ${interruptedPhrase(entry)}, interrupted: ${interruptedCommitPhrase(entry)}.`,
+      `Before it: ${interruptedPhrase(entry)}, interrupted: ${interruptedCommitPhrase(entry, restoredFrom)}.`,
     );
   }
 
@@ -975,6 +1019,44 @@ function renderContinuation(
   ];
 
   return lines;
+}
+
+const RESTORED_FILES_SHOWN = 30;
+
+/**
+ * The discarded work this attempt started with (ADR 0037): whose it was, the tier and the files,
+ * and that nobody verified it. Facts only, in a fence (paths are data).
+ */
+function renderRestoredWork(context: StepContext): string[] {
+  const work = context.restoredWork;
+  if (!work) {
+    return [];
+  }
+
+  const source =
+    work.step !== undefined && work.attempt !== undefined
+      ? `attempt ${String(work.attempt)} of step ${oneLine(work.step)}`
+      : `the attempt ${oneLine(work.fromAttemptId)}`;
+  const by = work.agent !== undefined ? ` by ${oneLine(work.agent)}` : '';
+  const tier =
+    work.tier === 'A'
+      ? 'on the commit it was secured on (HEAD has not moved since)'
+      : 'on a later commit: HEAD moved since it was secured, without changing any of its files';
+  const shown = work.files.slice(0, RESTORED_FILES_SHOWN);
+  const facts = [
+    `This attempt starts with work that ${source}${by} left when it was ${work.ended}. The owner discarded it, then restored it; SpecFlow put it back into this checkout before you started, ${tier}. Snapshot: ${work.snapshot}.`,
+    `${String(work.files.length)} file${work.files.length === 1 ? '' : 's'} (uncommitted in this checkout):`,
+    ...shown.map((file) => `  - ${neutralise(flat(file.path))}${file.removed ? ' (removed)' : ''}`),
+    ...(work.files.length > shown.length
+      ? [`  - and ${String(work.files.length - shown.length)} more: \`git status\``]
+      : []),
+  ];
+
+  return [
+    '## Restored work',
+    fence('restored-work', facts.join('\n')),
+    'This work is unfinished and unverified: nobody reviewed it and SpecFlow records no build or test result for it. It is part of your attempt now: verify it, then keep, change or remove what you need; your finish commits it with your own work.',
+  ];
 }
 
 const PASSED_THROUGH: Readonly<Record<HandoffTrailEntry['passedThroughBy'], string>> = {
@@ -1564,7 +1646,14 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
 
   add('handoff', renderHandoff(context, reads.stepContext));
   if (context.previousAttempt) {
-    add('previous-attempt', renderPreviousAttempt(context.previousAttempt, reads.stepContext));
+    add(
+      'previous-attempt',
+      renderPreviousAttempt(
+        context.previousAttempt,
+        reads.stepContext,
+        context.restoredWork?.fromAttemptId,
+      ),
+    );
   }
 
   add(
@@ -1579,6 +1668,8 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
         : undefined,
     ),
   );
+
+  add('restored-work', renderRestoredWork(context));
 
   if (agent?.taskContext) {
     add('task-context', [

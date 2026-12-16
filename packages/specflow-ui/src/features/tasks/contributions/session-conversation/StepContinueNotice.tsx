@@ -101,7 +101,7 @@ export function StepContinueNotice({
   // or failure belongs to the past and must not come back when the agent stops again.
   const checkAgain = useCheckContinueAgain(commands);
   // A suspension the agent proposed here waits for the owner's decision (#328), as in the Now block.
-  const suspension = useHeldSuspension({ projection, commands });
+  const suspension = useHeldSuspension({ subject, projection, commands });
   const { reset: resetContinue, isPending: continuePending } = commands.continueAttempt;
   useEffect(() => {
     if (runningTurnId !== undefined && !continuePending) {

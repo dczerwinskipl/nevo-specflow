@@ -8,7 +8,12 @@ import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
 import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
-import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
+import type {
+  DiscardedWork,
+  WorkDiscardOption,
+  WorkflowActionProjection,
+  WorkflowHistory,
+} from '@nevo/specflow-contracts/workflow';
 import { ApiError } from '../../../api';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
@@ -87,6 +92,8 @@ export type CloseStoryScenario =
   | 'close-commit-pending'
   | 'close-commit-failed'
   | 'close-check-failed'
+  /** The agents' discarded work cannot be read: Close cannot name what it deletes (ADR 0037). */
+  | 'close-discarded-unreadable'
   | 'close-engine-uncommitted'
   | 'close-repository'
   | 'close-repository-no-workspaces'
@@ -155,6 +162,7 @@ const closeScenarios: readonly string[] = [
   'close-commit-pending',
   'close-commit-failed',
   'close-check-failed',
+  'close-discarded-unreadable',
   'close-engine-uncommitted',
   'close-repository',
   'close-repository-no-workspaces',
@@ -370,6 +378,8 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
       );
     case 'close-check-failed':
       return Promise.reject(refusal('GIT_UNAVAILABLE'));
+    case 'close-discarded-unreadable':
+      return Promise.reject(refusal('CLOSE_DISCARDED_WORK_UNREADABLE'));
     // Another Specification's Task and step changes, left uncommitted with automatic commits off.
     case 'close-engine-uncommitted':
       return Promise.reject(
@@ -685,6 +695,7 @@ const INTERRUPT_PATHS = [
 function interruptedProjection(
   projection: WorkflowActionProjection,
   failed = false,
+  discarded = false,
 ): WorkflowActionProjection {
   return {
     ...projection,
@@ -709,10 +720,12 @@ function interruptedProjection(
       provider: 'claude',
       model: 'claude-sonnet',
       at: '2026-12-15T11:40:00Z',
-      work: 'commit',
+      work: discarded ? 'discard' : 'commit',
       commit: failed
         ? { state: 'failed', code: 'COMMIT_BLOCKED' }
-        : { state: 'committed', sha: STORY_SHA, files: INTERRUPT_PATHS.length },
+        : discarded
+          ? { state: 'committed', sha: STORY_SHA }
+          : { state: 'committed', sha: STORY_SHA, files: INTERRUPT_PATHS.length },
     },
   };
 }
@@ -761,6 +774,7 @@ function services(
   confirmationCommit?: ConfirmationCommit,
   storyGit: CheckoutGitApi = GIT_OFF,
   readProviderLimits?: () => Promise<ProviderLimits>,
+  work: StoryWork = {},
 ) {
   const git =
     scenario === 'interrupted-commit-failed' && storyGit === GIT_OFF
@@ -799,6 +813,7 @@ function services(
             : scenario === 'finished-commit-pending'
               ? { reason: 'attempt-commit-pending' }
               : undefined,
+          work.finishedDiscard === true ? 'work-snapshot' : undefined,
         )
       : attemptOf()
         ? agentAttemptProjection(attemptOf()!)
@@ -809,6 +824,7 @@ function services(
                 agent: agentOptions.fresh,
               }),
               scenario === 'interrupted-commit-failed',
+              work.interruptedDiscard === true,
             )
           : scenario === 'history-taken-over'
             ? ownerAttempt3(taskWorkflowProjection('rework'))
@@ -867,11 +883,28 @@ function services(
               paths: [...INTERRUPT_PATHS],
               count: INTERRUPT_PATHS.length,
               digest: 'a'.repeat(64),
+              // Only the agent's own files are discarded; SpecFlow's documents are committed.
+              discard: work.switchDiscard ?? {
+                kind: 'available' as const,
+                count: AGENT_FILES.length,
+                paths: [...AGENT_FILES].sort(),
+              },
             },
             successor: { step: 'implement', agent: agentOptions.fresh },
           })
         : never(),
     interruptAgentExecution: never,
+    checkHeldSuspensionDiscard: () =>
+      Promise.resolve(
+        work.heldDiscard ?? {
+          kind: 'available' as const,
+          count: AGENT_FILES.length,
+          paths: [...AGENT_FILES].sort(),
+        },
+      ),
+    listDiscardedWork: () => Promise.resolve({ items: [...(work.discarded ?? [])] }),
+    restoreDiscardedWork: never,
+    dropDiscardedWork: never,
     history: (subject) =>
       scenario === 'attempt-confirmation'
         ? Promise.resolve(confirmationAttemptHistory(confirmationCommit ?? 'committed') as never)
@@ -900,7 +933,15 @@ function services(
                     ),
                   ),
     rejectResult: never,
-    closePreview: () => closePreviewOf(scenario),
+    // The preview names the discarded work Close deletes (ADR 0037), as the Engine lists it.
+    closePreview: () =>
+      closePreviewOf(scenario).then((planned) => ({
+        ...planned,
+        discardedWork: (work.discarded ?? []).map(({ restore, ...item }) => ({
+          ref: `refs/nevo/${restore.kind === 'requested' ? 'restore-requested' : 'discarded'}/${item.subject.specId}/${item.subject.kind === 'task' ? `task/${item.subject.taskId}` : 'specification'}/${item.attemptId}`,
+          ...item,
+        })),
+      })),
     // An agent Session still works in the worktree of the blocked Specification.
     closeOccupancy: () =>
       Promise.resolve({
@@ -1456,12 +1497,27 @@ async function specificationWorkspace(
 }
 
 /** The routed application on a Task page or the Specification Overview. */
+/**
+ * The agent's work in a story (ADR 0037): whether a held suspension's and a switch's work can be
+ * discarded (available by default), the subject's discarded work (none by default), and whether an
+ * interrupted attempt's work was discarded instead of committed.
+ */
+export interface StoryWork {
+  readonly heldDiscard?: WorkDiscardOption;
+  readonly switchDiscard?: WorkDiscardOption;
+  readonly discarded?: readonly DiscardedWork[];
+  readonly interruptedDiscard?: boolean;
+  /** The finished attempt's waiting post action is a discard's snapshot (Retry discard). */
+  readonly finishedDiscard?: boolean;
+}
+
 export function WorkflowExecutionFixture({
   scenario,
   confirmationCommit,
   git,
   locale = 'en',
   readProviderLimits,
+  work,
 }: {
   readonly scenario: WorkflowStoryScenario;
   /** The UI language (English by default). */
@@ -1472,6 +1528,8 @@ export function WorkflowExecutionFixture({
   readonly git?: CheckoutGitApi;
   /** Real provider-limit query composition over a controlled story service. */
   readonly readProviderLimits?: () => Promise<ProviderLimits>;
+  /** The agent's work: discard options and discarded work (ADR 0037). */
+  readonly work?: StoryWork;
 }) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
@@ -1481,11 +1539,11 @@ export function WorkflowExecutionFixture({
       : `/specs/${SPEC}/tasks/${TASK}`;
     const router = createSpecFlowRouter(
       createMemoryHistory({ initialEntries: [path] }),
-      services(scenario, confirmationCommit, git, readProviderLimits),
+      services(scenario, confirmationCommit, git, readProviderLimits, work),
     );
 
     return { query, router };
-  }, [scenario, confirmationCommit, git, readProviderLimits]);
+  }, [scenario, confirmationCommit, git, readProviderLimits, work]);
 
   return (
     <QueryClientProvider client={setup.query}>

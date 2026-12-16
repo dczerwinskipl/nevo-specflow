@@ -91,6 +91,10 @@ function renderDialog({
     takeOverAgentExecution: vi.fn(never),
     checkAgentInterrupt: vi.fn(never),
     interruptAgentExecution: vi.fn(never),
+    checkHeldSuspensionDiscard: vi.fn(never),
+    listDiscardedWork: vi.fn(() => Promise.resolve({ items: [] })),
+    restoreDiscardedWork: vi.fn(never),
+    dropDiscardedWork: vi.fn(never),
     history: vi.fn(never),
     rejectResult: vi.fn(never),
     closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
@@ -370,6 +374,50 @@ describe('CloseSpecificationDialog', () => {
     expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
     expect(within(dialog).queryByRole('alert')).toBeNull();
     await waitFor(() => expect(closePreview).toHaveBeenCalledTimes(2));
+  });
+
+  it('names the discarded work from the preview, and Close sends exactly what it named', async () => {
+    const shown = {
+      ref: 'refs/nevo/discarded/sso/task/t-04/0f1e2d3c-4b5a-4968-8778-0002a1b2c3d4',
+      attemptId: '0f1e2d3c-4b5a-4968-8778-0002a1b2c3d4',
+      subject: { kind: 'task' as const, specId: SPEC, taskId: 't-04' },
+      step: 'implement',
+      stepTitle: 'Implementation',
+      attempt: 2,
+      ended: 'interrupted' as const,
+      at: '2026-12-15T11:40:00Z',
+      sha: '9f3c2a1b7d4e5f60718293a4b5c6d7e8f9012345',
+      base: '1a2b3c4d5e6f708192a3b4c5d6e7f80910111213',
+      paths: ['src/auth/refresh.ts'],
+      count: 3,
+    };
+    const close = vi.fn(never);
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.resolve({ ...planned(), discardedWork: [shown] })),
+      close,
+    });
+
+    expect(
+      await within(dialog).findByText(
+        'Close deletes the discarded work of 1 agent attempt for good: t-04: Implementation attempt 2 (3 files).',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close and archive' }));
+    await waitFor(() =>
+      expect(close).toHaveBeenCalledWith(SPEC, 'op-1', [{ ref: shown.ref, sha: shown.sha }]),
+    );
+  });
+
+  it('offers no Close while the discarded work cannot be read, only Check again', async () => {
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.reject(refusal('CLOSE_DISCARDED_WORK_UNREADABLE', 503))),
+    });
+
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(
+      "The agents' discarded work of this specification cannot be read",
+    );
+    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
 
   it('says what it merges, or why it merges nothing', async () => {

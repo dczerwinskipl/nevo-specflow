@@ -400,7 +400,9 @@ fail-closed refusal of a change made some other way.
 
 Close keeps refusing dirty paths it does not archive. Its preview lists them as the
 `uncommitted-changes` blocker; agent attempts whose commit failed are listed apart (`attempts`) with
-the remedy "retry the attempt commit". The product has no discard operation.
+the remedy "retry the attempt commit". The product has no discard operation (superseded by
+[ADR 0037](0037-discarded-work-snapshot.md): the owner may discard an agent's work, recoverably; Close
+still never discards uncommitted changes by itself).
 
 ### D17 — Owner authority and confirmation
 

@@ -1657,6 +1657,60 @@ describe('agent brief: continuing interrupted work (ADR 0036)', () => {
     expect(continuation()!.lines.join('\n')).toContain('Why its last Turn ended is unknown');
   });
 
+  it('names the discarded work it starts with, the tier and that nobody verified it, never as simply discarded', () => {
+    const discardedChain = {
+      ...chain,
+      attempts: [
+        {
+          ...chain.attempts[0],
+          commit: { state: 'committed', sha, files: [], interrupted: true, discarded: true },
+          interruption: { work: 'discard', undelivered: [] },
+        },
+      ],
+    };
+    const brief = (restored: boolean) =>
+      composeAgentBrief({
+        context: {
+          ...base,
+          subject: { kind: 'specification', specId: 'S1' },
+          interrupted: discardedChain,
+          ...(restored
+            ? {
+                restoredWork: {
+                  fromAttemptId: 'att-1',
+                  step: 'draft',
+                  attempt: 1,
+                  ended: 'interrupted',
+                  agent: 'Codex · gpt-x',
+                  snapshot: 'c'.repeat(40),
+                  tier: 'B',
+                  files: [{ path: 'src/a.ts' }, { path: 'src/old.ts', removed: true }],
+                },
+              }
+            : {}),
+        } as unknown as StepContext,
+        scope,
+      });
+    const text = (restored: boolean, id: string) =>
+      brief(restored)
+        .find((section) => section.id === id)
+        ?.lines.join('\n');
+
+    const restoredWork = text(true, 'restored-work')!;
+    expect(restoredWork).toContain('## Restored work');
+    expect(restoredWork).toContain('attempt 1 of step draft by Codex · gpt-x');
+    expect(restoredWork).toContain('HEAD moved since it was secured');
+    expect(restoredWork).toContain('- src/a.ts');
+    expect(restoredWork).toContain('- src/old.ts (removed)');
+    expect(restoredWork).toContain('unfinished and unverified');
+    expect(text(true, 'continuation')).toContain('then restored it into this checkout for you');
+    expect(text(false, 'restored-work')).toBeUndefined();
+    expect(text(false, 'continuation')).toContain(
+      'the owner discarded its work, which is not in the branch',
+    );
+    expect(text(false, 'continuation')).not.toContain('committed as work in progress');
+  });
+
   it('names the notes the interrupted attempt resolved', () => {
     const resolved = (id: string, attempt: number) => ({
       note: {

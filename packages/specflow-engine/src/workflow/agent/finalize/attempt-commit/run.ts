@@ -13,11 +13,13 @@ import { readProjectGitPolicy } from '../../../../version-control/worktrees/conf
 import type { PostActionResult } from '../../../operations/post-actions';
 import {
   agentPostActionRunId,
+  workSnapshotOf,
   type AgentAttemptJournal,
   type AgentPostActionRecord,
 } from '../../journal/model';
 import type { AgentPostActionRunner } from '../ports';
-import { attemptCommitMessage } from './message';
+import { runWorkSnapshot } from '../../work-snapshot/runner';
+import { attemptCommitMessage, type WorkInProgressCommit } from './message';
 import { attemptInvocations, selectAttemptLedgerEntries, unhashedDeclared } from './selection';
 
 const ACTION = 'attempt-commit';
@@ -127,6 +129,16 @@ export async function commitAgentAttempt(
       );
     }
 
+    // A discard's snapshot runs first; its commit never runs before the work is secured and clean.
+    const marker = action.interrupted?.work ?? action.suspended?.work;
+    const snapshot = journal.postActions?.find((entry) => entry.kind === 'work-snapshot');
+    if (marker === 'discard' && snapshot?.state !== 'done') {
+      throw new AttemptCommitRefusal(
+        'WORKFLOW_STATE_CORRUPT',
+        "The agent's discarded work is not secured yet; its commit waits for that.",
+      );
+    }
+
     if (ledger.paths.length === 0 && declared.length === 0) {
       return [{ action: ACTION, status: 'skipped', reason: 'nothing-to-commit' }];
     }
@@ -145,11 +157,7 @@ export async function commitAgentAttempt(
             journal,
             action.stepTitle,
             found.specification.slug,
-            action.interrupted !== undefined
-              ? { outcome: 'interrupted', ...action.interrupted }
-              : action.suspended !== undefined
-                ? { outcome: 'suspended', ...action.suspended }
-                : undefined,
+            wipOf(journal, action),
           ),
         },
         // The one commit exempt from this attempt's hold of its paths: its own.
@@ -176,6 +184,22 @@ export async function commitAgentAttempt(
       },
     ];
   }
+}
+
+/** How a work-in-progress commit came to be, with the snapshot of discarded work it names. */
+function wipOf(
+  journal: AgentAttemptJournal,
+  action: AgentPostActionRecord,
+): WorkInProgressCommit | undefined {
+  const marker =
+    action.interrupted !== undefined
+      ? { outcome: 'interrupted' as const, ...action.interrupted }
+      : action.suspended !== undefined
+        ? { outcome: 'suspended' as const, ...action.suspended }
+        : undefined;
+  const snapshot = marker?.work === 'discard' ? workSnapshotOf(journal)?.sha : undefined;
+
+  return marker === undefined ? undefined : { ...marker, ...(snapshot ? { snapshot } : {}) };
 }
 
 /** The paths a refusal names in its details, if any. */
@@ -211,17 +235,26 @@ function completed(result: ManualCommitCommandResult): readonly PostActionResult
   ];
 }
 
-/** The post-action runner of an opened Engine: the attempt commit. */
+/**
+ * The post-action runner of an opened Engine, by the action's kind: the snapshot of discarded work
+ * (ADR 0037) and the attempt commit.
+ */
 export function attemptCommitRunner(
   engine: SpecFlowEngine,
   options: AttemptCommitOptions = {},
 ): AgentPostActionRunner {
   return {
     run(journal, action) {
-      return journal.proposal?.state === 'finalized' ||
-        journal.interruption?.state === 'interrupted'
-        ? commitAgentAttempt(engine, journal, action, options)
-        : Promise.resolve([]);
+      if (
+        journal.proposal?.state !== 'finalized' &&
+        journal.interruption?.state !== 'interrupted'
+      ) {
+        return Promise.resolve([]);
+      }
+
+      return action.kind === 'work-snapshot'
+        ? runWorkSnapshot(engine, journal, action)
+        : commitAgentAttempt(engine, journal, action, options);
     },
   };
 }

@@ -368,6 +368,7 @@ describe('an agent result that waits for the owner (D17)', () => {
     const ready = await projected();
     expect(ready.attemptCommit).toEqual({
       ...failed,
+      action: 'attempt-commit',
       attemptId: ATTEMPT_ID,
       subject: { specId: SPEC },
       step: 'breakdown-review',

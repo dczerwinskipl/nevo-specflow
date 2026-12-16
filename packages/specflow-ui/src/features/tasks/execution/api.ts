@@ -6,6 +6,9 @@ import type {
   AgentStepExecutionResult,
   ConfirmWorkflowRequest,
   ConfirmWorkflowResult,
+  DiscardedWorkList,
+  DropDiscardedWorkRequest,
+  DropDiscardedWorkResult,
   FinishWorkflowRequest,
   FinishWorkflowResult,
   InterruptAgentStepExecutionRequest,
@@ -14,6 +17,8 @@ import type {
   ReevaluateWaitResult,
   RejectWorkflowRequest,
   RejectWorkflowResult,
+  RestoreDiscardedWorkRequest,
+  RestoreDiscardedWorkResult,
   RetryAttemptCommitRequest,
   RetryAttemptCommitResult,
   ReturnWorkflowRequest,
@@ -25,6 +30,7 @@ import type {
   TakeOverAgentStepExecutionResult,
   WorkflowHistory,
   StopAgentStepExecutionResult,
+  WorkDiscardOption,
 } from '@nevo/specflow-contracts/workflow';
 import type { CloseOccupancy, ClosePreview } from '@nevo/specflow-contracts/specs';
 import type { ApiTransport, ErrorCodeTable } from '../../../api';
@@ -36,10 +42,10 @@ export interface WorkflowSubjectRef {
 }
 
 /**
- * `GET /api/specs/:specId/close/preview`: the planned Close: the operation id the confirm sends and
- * what it merges (or why it merges nothing).
+ * `GET /api/specs/:specId/close/preview`: the planned Close: the operation id the confirm sends,
+ * what it merges (or why it merges nothing) and the agents' discarded work it deletes (ADR 0037).
  */
-export type ClosePreviewResult = Pick<ClosePreview, 'operationId' | 'merge'>;
+export type ClosePreviewResult = Pick<ClosePreview, 'operationId' | 'merge' | 'discardedWork'>;
 
 /** `POST /api/specs/:specId/close`: `completed`, or a Close that still needs attention. */
 export interface CloseSpecificationResult {
@@ -125,12 +131,38 @@ export interface WorkflowExecutionApi {
     subject: WorkflowSubjectRef,
     input: InterruptAgentStepExecutionRequest,
   ): Promise<InterruptAgentStepExecutionResult>;
+  /**
+   * Whether the Confirm of the held suspension `step#attempt` can discard the agent's work now
+   * (`GET .../workflow/agent-execution/discard/check`, ADR 0037): the ⋯ item reads it.
+   */
+  checkHeldSuspensionDiscard(
+    subject: WorkflowSubjectRef,
+    attempt: { readonly step: string; readonly attempt: number },
+    signal?: AbortSignal,
+  ): Promise<WorkDiscardOption>;
+  /** The subject's discarded work, newest first (`GET .../workflow/agent-execution/discarded-work`). */
+  listDiscardedWork(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<DiscardedWorkList>;
+  /** Restore it at the next start of its step (`POST .../discarded-work/restore`). */
+  restoreDiscardedWork(
+    subject: WorkflowSubjectRef,
+    input: RestoreDiscardedWorkRequest,
+  ): Promise<RestoreDiscardedWorkResult>;
+  /** Drop it for good (`POST .../discarded-work/drop`). */
+  dropDiscardedWork(
+    subject: WorkflowSubjectRef,
+    input: DropDiscardedWorkRequest,
+  ): Promise<DropDiscardedWorkResult>;
   /** Every attempt and return of the subject's run, with the agent attempts' work (`GET .../workflow/history`). */
   history(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<WorkflowHistory>;
   closePreview(specId: string, signal?: AbortSignal): Promise<ClosePreviewResult>;
   /** What else holds the checkout a Close would remove (running agent Turns), without planning it. */
   closeOccupancy(specId: string, signal?: AbortSignal): Promise<CloseOccupancy>;
-  close(specId: string, operationId: string): Promise<CloseSpecificationResult>;
+  /** `discardedWork`: the refs and shas the preview named, confirmed; Close deletes exactly those. */
+  close(
+    specId: string,
+    operationId: string,
+    discardedWork?: readonly { readonly ref: string; readonly sha: string }[],
+  ): Promise<CloseSpecificationResult>;
 }
 
 /** `CLOSE_BLOCKED` (409) carries the workflow blockers; every other Close code keeps its status. */
@@ -203,6 +235,25 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
       transport.post(`${workflowBase(subject)}/agent-execution/interrupt`, input, {
         operation: 'workflow.agent-execution-interrupt',
       }),
+    checkHeldSuspensionDiscard: (subject, { step, attempt }, signal) =>
+      transport.get(`${workflowBase(subject)}/agent-execution/discard/check`, {
+        signal,
+        params: { step, attempt },
+        operation: 'workflow.agent-execution-discard-check',
+      }),
+    listDiscardedWork: (subject, signal) =>
+      transport.get(`${workflowBase(subject)}/agent-execution/discarded-work`, {
+        signal,
+        operation: 'workflow.discarded-work',
+      }),
+    restoreDiscardedWork: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/agent-execution/discarded-work/restore`, input, {
+        operation: 'workflow.discarded-work-restore',
+      }),
+    dropDiscardedWork: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/agent-execution/discarded-work/drop`, input, {
+        operation: 'workflow.discarded-work-drop',
+      }),
     history: (subject, signal) =>
       transport.get(`${workflowBase(subject)}/history`, {
         signal,
@@ -218,7 +269,14 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
         signal,
         operation: 'workflow.close-occupancy',
       }),
-    close: (specId, operationId) =>
-      transport.post(`${specBase(specId)}/close`, { operationId }, { operation: 'workflow.close' }),
+    close: (specId, operationId, discardedWork) =>
+      transport.post(
+        `${specBase(specId)}/close`,
+        {
+          operationId,
+          ...(discardedWork !== undefined ? { discardedWork: [...discardedWork] } : {}),
+        },
+        { operation: 'workflow.close' },
+      ),
   };
 }

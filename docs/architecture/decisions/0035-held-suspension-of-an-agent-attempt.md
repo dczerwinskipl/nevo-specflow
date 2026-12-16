@@ -28,6 +28,8 @@ related:
 ## Status
 
 Current. Owner decisions of issue 328, rounds 2 to 4 (2026-12-13 to 2026-12-15), slice S3a, option H.
+Amended by [ADR 0037](0037-discarded-work-snapshot.md): Confirm takes the work's disposition,
+`commit` (default) or `discard`.
 It amends [ADR 0026](0026-agent-step-execution.md) D15 for escalating finishes only. The ordinary
 finish and D17 are unchanged. Private refs, stash, discard and restore of suspended work (S3b, S3c)
 are not part of it.

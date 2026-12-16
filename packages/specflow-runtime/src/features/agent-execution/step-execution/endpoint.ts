@@ -12,6 +12,12 @@ import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import {
   AgentAdmissionCheckSchema,
   AgentInterruptCheckSchema,
+  DiscardedWorkListSchema,
+  DropDiscardedWorkRequestSchema,
+  DropDiscardedWorkResultSchema,
+  RestoreDiscardedWorkRequestSchema,
+  RestoreDiscardedWorkResultSchema,
+  WorkDiscardOptionSchema,
   InterruptAgentStepExecutionRequestSchema,
   InterruptAgentStepExecutionResultSchema,
   AgentStepExecutionCheckSchema,
@@ -373,6 +379,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
           actor: ownerActorOf(principal(request)),
           requestId: request.body.requestId,
           work: request.body.work,
+          ...(request.body.confirmDestructive === true ? { confirmDestructive: true } : {}),
           interruptsDigest: request.body.interruptsDigest,
         });
 
@@ -405,6 +412,114 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
               subject: subjectOf(request),
               step: request.query.step,
               attempt: request.query.attempt,
+            }),
+          ),
+        ),
+      ),
+    );
+
+    // The agent's discarded work (ADR 0037): whether a held suspension's Confirm can discard it,
+    // the work discarded so far, and the owner's Restore and Drop of it.
+    typed.get(
+      `${base}/agent-execution/discard/check`,
+      {
+        onRequest: view,
+        schema: {
+          tags,
+          summary: `Check whether the Confirm of a ${label}'s held suspension can discard its work now`,
+          params,
+          querystring: Type.Object(
+            {
+              step: Type.String({ minLength: 1 }),
+              attempt: Type.Integer({ minimum: 1 }),
+            },
+            { additionalProperties: false },
+          ),
+          response: { 200: WorkDiscardOptionSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) =>
+        reply.code(200).send(
+          toWire(
+            await execution().discardCheck({
+              subject: subjectOf(request),
+              step: request.query.step,
+              attempt: request.query.attempt,
+            }),
+          ),
+        ),
+      ),
+    );
+
+    typed.get(
+      `${base}/agent-execution/discarded-work`,
+      {
+        onRequest: view,
+        schema: {
+          tags,
+          summary: `List the agents' discarded work of a ${label}`,
+          params,
+          response: { 200: DiscardedWorkListSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) =>
+        reply.code(200).send(
+          toWire({
+            items: await execution().discardedWork(subjectOf(request)),
+          }),
+        ),
+      ),
+    );
+
+    typed.post(
+      `${base}/agent-execution/discarded-work/restore`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Restore an agent's discarded work of a ${label} at the next start of its step`,
+          params,
+          body: RestoreDiscardedWorkRequestSchema,
+          response: { 200: RestoreDiscardedWorkResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) =>
+        reply.code(200).send(
+          toWire(
+            await execution().restoreDiscardedWork({
+              specId: subjectOf(request).specId,
+              subject: subjectOf(request),
+              attemptId: request.body.attemptId,
+              actor: ownerActorOf(principal(request)),
+            }),
+          ),
+        ),
+      ),
+    );
+
+    typed.post(
+      `${base}/agent-execution/discarded-work/drop`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Drop an agent's discarded work of a ${label}`,
+          params,
+          body: DropDiscardedWorkRequestSchema,
+          response: { 200: DropDiscardedWorkResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) =>
+        reply.code(200).send(
+          toWire(
+            await execution().dropDiscardedWork({
+              specId: subjectOf(request).specId,
+              subject: subjectOf(request),
+              attemptId: request.body.attemptId,
+              actor: ownerActorOf(principal(request)),
+              confirmDestructive: request.body.confirmDestructive,
             }),
           ),
         ),

@@ -2538,8 +2538,8 @@
       "approveMissingBody": "You can approve it now, but the task cannot start until it is replaced or removed.",
       "holdTitle": "Put {{id}} on hold",
       "holdDescription": "The task cannot start while it is on hold. Resume it to continue.",
-      "cancelTitle": "Cancel {{id}}",
-      "cancelDescription": "A cancelled task is not delivered and cannot be resumed. Its documents and history stay readable.",
+      "cancelTitle": "Cancel {{id}}?",
+      "cancelDescription": "The task cannot be resumed. Its documents and history remain available.",
       "removeTitle": "Remove {{id}}",
       "removeDescription": "Removes the task, its folder and its documents. This cannot be undone."
     },
@@ -4128,20 +4128,19 @@
         "line_other": "{{step}} · attempt {{attempt}} · {{count}} files · stashed {{ago}}",
         "kept": "Blocks specification closure until you restore or drop it."
       },
-      "cancelKeepsItem_one": "{{step}} attempt {{attempt}} ({{count}} file)",
-      "cancelKeepsItem_few": "{{step}} attempt {{attempt}} ({{count}} files)",
-      "cancelKeepsItem_many": "{{step}} attempt {{attempt}} ({{count}} files)",
-      "cancelKeepsItem_other": "{{step}} attempt {{attempt}} ({{count}} files)",
-      "dropSetAsideAction": "Drop stashed changes…",
+      "cancelKeepsItem_one": "{{step}} · Attempt {{attempt}} · {{count}} file",
+      "cancelKeepsItem_few": "{{step}} · Attempt {{attempt}} · {{count}} files",
+      "cancelKeepsItem_many": "{{step}} · Attempt {{attempt}} · {{count}} files",
+      "cancelKeepsItem_other": "{{step}} · Attempt {{attempt}} · {{count}} files",
       "viewFiles_one": "View {{count}} file",
       "viewFiles_few": "View {{count}} files",
       "viewFiles_many": "View {{count}} files",
       "viewFiles_other": "View {{count}} files",
-      "cancelKeeps": "Stashed changes stay: {{list}}. They block specification closure until restored or dropped.",
-      "dropSetAsideConfirm": {
-        "body": "These stashed changes are deleted for good:",
-        "confirm": "Drop stashed changes",
-        "back": "Back"
+      "cancelKeeps": "Stashed changes will be preserved and block specification closure.",
+      "cancelDrop": {
+        "label": "Permanently delete stashed changes",
+        "description": "Deleted for good when you cancel the task.",
+        "failed": "Couldn't delete the stashed changes: {{reason}} They are still listed under Stashed changes."
       }
     }
   },

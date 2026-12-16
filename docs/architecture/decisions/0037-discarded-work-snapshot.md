@@ -174,8 +174,10 @@ later without the risk that a Close deletes it.
    (`CLOSE_SECURED_WORK_DELETION_FAILED`): the Close stays in progress and is not reported
    completed, so it never deletes less than was confirmed silently. A failed Close keeps them.
    Cancel and abandon have no Git effect on secured work (O1): a cancelled Task's set-aside work is
-   kept and still blocks Close. The Task's cancel confirmation names it and offers Drop set-aside
-   work…, a destructive confirmation that lists what it drops; only that explicit Drop deletes it. Refs whose attempt journal cannot be read are
+   kept and still blocks Close. The Task's cancel confirmation lists it with an unchecked
+   "Permanently delete stashed changes" box; when checked, the UI cancels the Task first and then
+   sends an explicit Drop for each listed attempt. A refused cancel drops nothing, and a refused
+   Drop leaves the Task cancelled with that work still listed. Only a Drop deletes it. Refs whose attempt journal cannot be read are
    never listed, dropped or deleted by the product; they stay until removed manually.
 
 10. **Refs.** Every move and deletion is one `git update-ref --stdin` transaction with the expected

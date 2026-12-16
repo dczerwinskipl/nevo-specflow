@@ -521,31 +521,40 @@ const cancelWithSetAside = {
   work: { interruptedSecure: 'set-aside', discarded: [setAside({ kind: 'available', tier: 'B' })] },
 } as const;
 
-/** Cancel task keeps the Task's stashed changes and says so; Drop stashed changes… deletes them. */
+/** Cancel task lists the Task's stashed changes; unchecked, the cancel keeps them. */
 export const CancelKeepsSetAside: Story = {
   args: cancelWithSetAside,
   play: async ({ canvasElement }) => {
     const dialog = await openCancel(canvasElement);
-    await expect(await within(dialog).findByText(/Stashed changes stay/, {}, wait)).toBeVisible();
     await expect(
-      within(dialog).getByRole('button', { name: 'Drop stashed changes…' }),
+      await within(dialog).findByText(/Implementation · Attempt 2 · \d+ files?/, {}, wait),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByRole('checkbox', { name: 'Permanently delete stashed changes' }),
+    ).not.toBeChecked();
+    await expect(
+      within(dialog).getByText(
+        'Stashed changes will be preserved and block specification closure.',
+      ),
     ).toBeVisible();
   },
 };
 
-/** Drop stashed changes… confirms in place of the note (no dialog over the cancel dialog). */
-export const CancelDropSetAsideDialog: Story = {
+/** Checked, Cancel task deletes the listed stashed changes once the Task is cancelled. */
+export const CancelDeleteStashedChanges: Story = {
   args: cancelWithSetAside,
   play: async ({ canvasElement }) => {
     const dialog = await openCancel(canvasElement);
     await userEvent.click(
-      await within(dialog).findByRole('button', { name: 'Drop stashed changes…' }, wait),
+      await within(dialog).findByRole(
+        'checkbox',
+        { name: 'Permanently delete stashed changes' },
+        wait,
+      ),
     );
-    // The confirmation replaces the note in the cancel dialog: no dialog over the dialog.
-    await expect(within(document.body).queryByRole('alertdialog')).toBeNull();
-    await expect(within(dialog).getByText(/Implementation attempt 2 \(5 files\)/)).toBeVisible();
     await expect(
-      within(dialog).getByRole('button', { name: 'Drop stashed changes' }),
+      within(dialog).getByText('Deleted for good when you cancel the task.'),
     ).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Cancel task' })).toBeEnabled();
   },
 };

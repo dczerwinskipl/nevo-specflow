@@ -2538,8 +2538,8 @@
       "approveMissingBody": "Możesz je zatwierdzić teraz, ale zadanie nie wystartuje, dopóki wpis nie zostanie zastąpiony lub usunięty.",
       "holdTitle": "Wstrzymaj {{id}}",
       "holdDescription": "Wstrzymane zadanie nie może wystartować. Wznów je, aby kontynuować.",
-      "cancelTitle": "Anuluj {{id}}",
-      "cancelDescription": "Anulowane zadanie nie zostanie dostarczone i nie można go wznowić. Jego dokumenty i historia pozostają dostępne.",
+      "cancelTitle": "Anulować {{id}}?",
+      "cancelDescription": "Zadania nie będzie można wznowić. Jego dokumenty i historia pozostaną dostępne.",
       "removeTitle": "Usuń {{id}}",
       "removeDescription": "Usuwa zadanie, jego folder i dokumenty. Tego nie można cofnąć."
     },
@@ -4128,20 +4128,19 @@
         "line_other": "{{step}} · próba {{attempt}} · {{count}} pliku · stash {{ago}}",
         "kept": "Blokują zamknięcie specyfikacji, dopóki ich nie przywrócisz albo nie usuniesz."
       },
-      "cancelKeepsItem_one": "{{step}}, próba {{attempt}} ({{count}} plik)",
-      "cancelKeepsItem_few": "{{step}}, próba {{attempt}} ({{count}} pliki)",
-      "cancelKeepsItem_many": "{{step}}, próba {{attempt}} ({{count}} plików)",
-      "cancelKeepsItem_other": "{{step}}, próba {{attempt}} ({{count}} pliku)",
-      "dropSetAsideAction": "Usuń zmiany w stashu…",
+      "cancelKeepsItem_one": "{{step}} · Próba {{attempt}} · {{count}} plik",
+      "cancelKeepsItem_few": "{{step}} · Próba {{attempt}} · {{count}} pliki",
+      "cancelKeepsItem_many": "{{step}} · Próba {{attempt}} · {{count}} plików",
+      "cancelKeepsItem_other": "{{step}} · Próba {{attempt}} · {{count}} pliku",
       "viewFiles_one": "Pokaż {{count}} plik",
       "viewFiles_few": "Pokaż {{count}} pliki",
       "viewFiles_many": "Pokaż {{count}} plików",
       "viewFiles_other": "Pokaż {{count}} pliku",
-      "cancelKeeps": "Zmiany w stashu zostają: {{list}}. Blokują zamknięcie specyfikacji, dopóki ich nie przywrócisz albo nie usuniesz.",
-      "dropSetAsideConfirm": {
-        "body": "Te zmiany w stashu zostaną trwale usunięte:",
-        "confirm": "Usuń zmiany w stashu",
-        "back": "Wstecz"
+      "cancelKeeps": "Zmiany w stashu zostaną zachowane i zablokują zamknięcie specyfikacji.",
+      "cancelDrop": {
+        "label": "Trwale usuń zmiany w stashu",
+        "description": "Zostaną trwale usunięte, gdy anulujesz zadanie.",
+        "failed": "Nie udało się usunąć zmian w stashu: {{reason}} Nadal są na liście Zmiany w stashu."
       }
     }
   },

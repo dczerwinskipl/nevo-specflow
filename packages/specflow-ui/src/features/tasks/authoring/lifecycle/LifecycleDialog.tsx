@@ -13,44 +13,38 @@ import {
   Field,
   TextArea,
 } from '@nevo/ui';
+import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
 import { RefusalAlert } from '../RefusalAlert';
 import { CancelKeepsSetAside } from '../../execution/secured-work/CancelKeepsSetAside';
 
 export type LifecycleDecision = 'approve' | 'hold' | 'cancel' | 'remove';
 
 export interface LifecycleDialogProps {
-  /** The Task's Specification: a cancel names the set-aside work it keeps (ADR 0037). */
+  /** The Task's Specification: a cancel lists the stashed work it keeps or drops (ADR 0037). */
   readonly specId: string;
   readonly taskId: string;
   /** Undefined: closed. */
   readonly decision: LifecycleDecision | undefined;
   readonly missingContext: readonly string[];
+  /** The decision runs (a cancel until its drops are done): neither confirm nor close. */
   readonly pending: boolean;
   readonly error: unknown;
-  readonly onConfirm: (reason: string) => void;
+  /** `dropAttemptIds`: a cancel's stashed attempts to drop once the Task is cancelled. */
+  readonly onConfirm: (reason: string, dropAttemptIds: readonly string[]) => void;
   readonly onClose: () => void;
 }
 
 /** The confirmation of a lifecycle decision: its consequence, a reason where one is recorded. */
 export function LifecycleDialog(props: LifecycleDialogProps) {
   const { t } = useTranslation();
-  // A cancel's drop of set-aside work is being confirmed or runs: the dialog stays open.
-  const [locked, setLocked] = useState(false);
 
   return (
     <Dialog
       open={props.decision !== undefined}
-      onOpenChange={(open) => !open && !locked && props.onClose()}
+      onOpenChange={(open) => !open && !props.pending && props.onClose()}
     >
       <DialogContent closeLabel={t('common.close')}>
-        {props.decision ? (
-          <DecisionForm
-            {...props}
-            decision={props.decision}
-            locked={locked}
-            onLockedChange={setLocked}
-          />
-        ) : null}
+        {props.decision ? <DecisionForm {...props} decision={props.decision} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -65,16 +59,11 @@ function DecisionForm({
   error,
   onConfirm,
   onClose,
-  locked,
-  onLockedChange,
-}: LifecycleDialogProps & {
-  decision: LifecycleDecision;
-  /** Neither confirm nor close while set-aside work is being dropped (or its drop confirmed). */
-  locked: boolean;
-  onLockedChange: (locked: boolean) => void;
-}) {
+}: LifecycleDialogProps & { decision: LifecycleDecision }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState('');
+  // A cancel's stashed attempts to drop, captured when their box was checked.
+  const [drop, setDrop] = useState<readonly SecuredWork[]>();
   const copy = {
     approve: {
       title: t('taskAuthoring.lifecycle.approveTitle', { id: taskId }),
@@ -120,7 +109,13 @@ function DecisionForm({
           </Alert>
         ) : null}
         {decision === 'cancel' ? (
-          <CancelKeepsSetAside specId={specId} taskId={taskId} onBusyChange={onLockedChange} />
+          <CancelKeepsSetAside
+            specId={specId}
+            taskId={taskId}
+            selected={drop}
+            onSelectedChange={setDrop}
+            disabled={pending}
+          />
         ) : null}
         {withReason ? (
           <Field>
@@ -130,13 +125,18 @@ function DecisionForm({
         ) : null}
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={onClose} disabled={locked}>
+        <Button variant="secondary" onClick={onClose} disabled={pending}>
           {destructive ? t('taskAuthoring.lifecycle.keep') : t('common.cancel')}
         </Button>
         <Button
           variant={destructive ? 'destructive' : 'primary'}
-          disabled={pending || locked}
-          onClick={() => onConfirm(reason.trim())}
+          disabled={pending}
+          onClick={() =>
+            onConfirm(
+              reason.trim(),
+              (drop ?? []).map((item) => item.attemptId),
+            )
+          }
         >
           {copy.confirm}
         </Button>

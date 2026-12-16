@@ -217,9 +217,11 @@ export {
   previewBranchUpdate,
   readBranchCommits,
   readBranchUpdateStatus,
+  readBranchUpdateTurn,
   readContinueReadiness,
   recordBranchUpdateResolver,
   recordBranchUpdateResolverAgent,
+  recordBranchUpdateResolverAgentInLock,
   recoverBranchUpdate,
   resumeBranchUpdates,
   updateBranch,
@@ -234,6 +236,7 @@ export {
   type BranchUpdateErrorCode,
   type BranchUpdateOperationView,
   type BranchUpdatePreview,
+  type BranchUpdateReadOptions,
   type BranchUpdateRequest,
   type BranchUpdateResult,
   type BranchUpdateStage,
@@ -243,6 +246,7 @@ export {
   type ConflictKind,
   type ContinueReadiness,
   type ContinueRequest,
+  type ResolverAgentInput,
   type SkippedFile,
 } from './specs/branch-update';
 export type { ControlLockTakeoverResult } from './project/control-lock-takeover';

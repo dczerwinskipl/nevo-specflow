@@ -40,12 +40,15 @@ export {
   readBranchUpdateStatus,
   readContinueReadiness,
   recordBranchUpdateResolver,
+  readBranchUpdateTurn,
   recordBranchUpdateResolverAgent,
+  recordBranchUpdateResolverAgentInLock,
   recoverBranchUpdate,
   resumeBranchUpdates,
   updateBranch,
   type BranchUpdateAbortReport,
   type BranchUpdateOperationView,
+  type BranchUpdateReadOptions,
   type BranchUpdateRequest,
   type BranchUpdateResult,
   type BranchUpdateStatus,
@@ -53,6 +56,7 @@ export {
   type ContinueReadiness,
   type ContinueRequest,
   type OutsideChange,
+  type ResolverAgentInput,
 } from './operations';
 export {
   previewBranchUpdate,

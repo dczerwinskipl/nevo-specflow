@@ -13,8 +13,9 @@ import { sha256Hex } from '../../hash';
 import { judgeExecutor, ownExecutorIdentity } from '../durable';
 import { readWorkspaceRegistry } from '../../project/workspace/registry/registry';
 import { openVersionControl } from '../../version-control';
+import { flushDocumentCommits } from '../documents/queue';
 import { assertSharedResourcesAvailable } from '../coordination/resources';
-import { SharedResourceError } from '../durable/claims';
+import { SharedResourceError, type ClaimHolder } from '../durable/claims';
 import {
   gitOperationState,
   indexChangesAgainst,
@@ -76,7 +77,7 @@ import {
   turnHolder,
   type BranchUpdateHooks,
 } from './steps';
-import { resolveBranchUpdateTarget } from './target';
+import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
 
 /** An update as the owner sees it. */
 export interface BranchUpdateOperationView {
@@ -176,13 +177,39 @@ export type BranchUpdateStatus =
       readonly readiness?: ContinueReadiness;
     };
 
+/** Options of the status read and the update. */
+export interface BranchUpdateReadOptions {
+  /**
+   * Commit the checkout's queued document changes first (S7, the queue's own flush, ignoring the
+   * settle period): the preview then shows the checkout as the update would find it. A commit that
+   * stays pending or failed is the `uncommitted-changes` blocker.
+   */
+  readonly flushDocumentCommits?: boolean;
+}
+
+async function settleDocumentQueue(
+  engine: SpecFlowEngine,
+  target: BranchUpdateTarget,
+  options: BranchUpdateReadOptions,
+): Promise<void> {
+  if (options.flushDocumentCommits === true) {
+    await flushDocumentCommits(engine, {
+      workspaceId: target.workspace.workspaceId,
+      root: target.root,
+    });
+  }
+}
+
 export async function readBranchUpdateStatus(
   engine: SpecFlowEngine,
   specId: string,
+  options: BranchUpdateReadOptions = {},
 ): Promise<BranchUpdateStatus> {
   const target = await resolveBranchUpdateTarget(engine, specId);
   const open = await openBranchUpdateOf(engine.context, target.workspace.workspaceId);
   if (open === undefined) {
+    await settleDocumentQueue(engine, target, options);
+
     return { kind: 'preview', preview: await previewForTarget(engine, target) };
   }
 
@@ -246,6 +273,7 @@ export async function updateBranch(
   engine: SpecFlowEngine,
   request: BranchUpdateRequest,
   hooks: BranchUpdateHooks = {},
+  options: BranchUpdateReadOptions = {},
 ): Promise<BranchUpdateResult> {
   const replay = await findBranchUpdateJournal(engine.context, request.operationId);
   if (replay !== undefined) {
@@ -260,6 +288,7 @@ export async function updateBranch(
   }
 
   const target = await resolveBranchUpdateTarget(engine, request.specId);
+  await settleDocumentQueue(engine, target, options);
   const preview = await previewForTarget(engine, target);
   if (preview.blockers.length > 0) {
     throw branchUpdateError(
@@ -573,6 +602,20 @@ export async function recordBranchUpdateResolverAgentInLock(
     },
     nowIso(),
   ).catch(movedToRefusal);
+}
+
+/**
+ * The agent Turn that holds the checkout of the open update `operationId` now (its execution claim:
+ * the invocation and the Session), or `undefined` once no claim holds it. Stop agent & abort reads
+ * it before the stop and as the positive evidence that the Turn's claim was released.
+ */
+export async function readBranchUpdateTurn(
+  engine: SpecFlowEngine,
+  input: { readonly specId: string; readonly operationId: string },
+): Promise<Extract<ClaimHolder, { kind: 'external' }> | undefined> {
+  const journal = await openJournal(engine, input.specId, input.operationId);
+
+  return turnHolder(engine, journal.plan.workspaceId);
 }
 
 function movedToRefusal(error: unknown): never {

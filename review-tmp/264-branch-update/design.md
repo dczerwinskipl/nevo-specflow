@@ -322,12 +322,10 @@ The answers to Q0–Q6 are: Q0 A with a correction, Q1 A with conditions, and Q2
 
    - While the agent is stopping, every repository-changing action is blocked.
    - Fallback: if this composition needs a substantial extra orchestration or recovery mechanism, the MVP is a separate Stop agent plus Abort disabled while the agent works. The PR scope must not grow for one button's convenience.
-2. **RepositoryView gets redesigned within #264.** This is layout only: the existing data and actions are reorganised into a repository panel with these cards:
-   - repository: branch, integration branch, ahead/behind, Update branch, Advanced;
-   - Working tree: status and View changes;
-   - Pull requests.
-
-   A dedicated operation section appears only while an update is active. No functional extension; the backend stays as designed.
+2. **RepositoryView gets redesigned within #264** (layout only, no functional extension; the backend stays as designed). Corrected after the first redesign: **a flat, compact panel of sections with headings and separators, not a collection of cards.**
+   - Sections: Repository & checkout (repository, checkout, current and integration branch side by side); Branch status (ahead/behind with Update branch next to it, the comparison line, incoming commits, Advanced); Working tree (status, View changes); Pull requests.
+   - Use the desktop width with related facts in columns; actions sit next to the data they act on; responsive down to 375.
+   - Only an active operation, conflicts or recovery get a larger section, in the same flat style.
 
 3. **Completeness, before implementation starts:**
    - a recovery-required state and view;

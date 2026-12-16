@@ -1,6 +1,7 @@
 import {
   continueBranchUpdate,
   readBranchCommits,
+  readBranchUpdateOccupants,
   readBranchUpdateStatus,
   readContinueReadiness,
   recoverBranchUpdate,
@@ -34,10 +35,17 @@ import {
   ContinueReadinessSchema,
   SpecCapabilities,
 } from '@nevo/specflow-contracts/specs';
+import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
 import { requireCapability } from '../../auth';
+import {
+  authorizeSessionCapability,
+  authorizeSessionWrite,
+  requireStartSession,
+  type SessionCoordinator,
+} from '../../sessions';
 import { contractRef } from '../../../server/shared-contracts';
 import { specScope } from '../scope';
 import { branchUpdateRefusal } from './errors';
@@ -45,13 +53,12 @@ import {
   createBranchUpdateResolver,
   engineBranchUpdatePort,
   type BranchUpdateResolver,
-  type BranchUpdateSessions,
 } from './resolver';
 
 export interface SpecsBranchUpdateEndpointOptions {
   readonly engine?: SpecFlowEngine;
   /** The Session coordinator Resolve with agent and Stop agent & abort use; absent: no agents. */
-  readonly sessions?: () => BranchUpdateSessions | undefined;
+  readonly sessions?: () => SessionCoordinator | undefined;
   /** Replaces the resolver (tests). */
   readonly resolver?: BranchUpdateResolver;
 }
@@ -75,7 +82,12 @@ const REFUSALS =
 /**
  * Update a Specification branch from its integration branch (#264): status and preview, the update,
  * the readiness read and Continue, Abort, Recover, Resolve with agent, Stop agent & abort, and the
- * branch's commit list. Every route needs `spec.update-branch` at the Specification's scope.
+ * branch's commit list. The reads need `spec.view`; every change needs `spec.update-branch` on
+ * every Specification of the checkout (an update of a shared checkout changes each one's branch).
+ * Resolve with agent also needs what starting a write Turn needs (`session.execute-write`, never
+ * Specification-scoped, with `spec.start-session` and `session.create` for a new Session or
+ * `session.manage` on a chosen one); Stop agent & abort needs `session.manage` on the Session whose
+ * Turn it stops.
  */
 export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateEndpointOptions> = (
   app,
@@ -84,11 +96,17 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
   const engine = options.engine;
+  const projectId = engine?.context.project.projectId;
+  const specIdOf = (request: FastifyRequest) => (request.params as { specId: string }).specId;
+  const viewHandler = requireCapability({
+    resource: SpecCapabilities,
+    capability: SpecCapabilities.capabilities.View,
+    scope: (request) => specScope(projectId, specIdOf(request)),
+  });
   const preHandler = requireCapability({
     resource: SpecCapabilities,
     capability: SpecCapabilities.capabilities.UpdateBranch,
-    scope: (request) =>
-      specScope(engine?.context.project.projectId, (request.params as { specId: string }).specId),
+    scope: (request) => specScope(projectId, specIdOf(request)),
   });
   const resolver =
     options.resolver ??
@@ -99,6 +117,55 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         })
       : undefined);
   const principal = (request: FastifyRequest) => request.authz.readContext().subject;
+
+  /** `spec.update-branch` on the other Specifications of the checkout too (the route checked one). */
+  async function authorizeCheckout(
+    request: FastifyRequest,
+    current: SpecFlowEngine,
+    specId: string,
+  ): Promise<void> {
+    for (const occupant of await readBranchUpdateOccupants(current, specId)) {
+      if (occupant.specId !== specId) {
+        request.authz.require({
+          resource: SpecCapabilities,
+          capability: SpecCapabilities.capabilities.UpdateBranch,
+          scope: specScope(projectId, occupant.specId),
+        });
+      }
+    }
+  }
+
+  /**
+   * What starting the resolver's write Turn needs, as the Session routes check it: a new Session
+   * needs `spec.start-session` and `session.create`, a chosen one `session.manage`; either way
+   * `session.execute-write`, never at the Specification's scope.
+   */
+  async function authorizeResolverSession(
+    request: FastifyRequest,
+    specId: string,
+    session: { readonly kind: 'fresh' } | { readonly kind: 'reuse'; readonly sessionId: string },
+  ): Promise<void> {
+    const coordinator = options.sessions?.();
+    if (!coordinator || projectId === undefined) {
+      // No Sessions: the resolver refuses before anything runs.
+      return;
+    }
+
+    if (session.kind === 'reuse') {
+      const identity = await authorizeSessionCapability(
+        request,
+        coordinator,
+        session.sessionId,
+        SessionCapabilities.capabilities.Manage,
+      );
+      authorizeSessionWrite(request, identity);
+
+      return;
+    }
+
+    requireStartSession(request.authz, projectId, specId);
+    authorizeSessionWrite(request, { projectId });
+  }
 
   /** Runs `action` with the Engine, answering a refusal with its status and body. */
   async function answer<T>(
@@ -143,7 +210,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
   typed.get(
     BASE,
     {
-      preHandler,
+      preHandler: viewHandler,
       schema: {
         tags,
         summary: 'Read the branch update status of a Specification',
@@ -174,8 +241,8 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
       },
     },
     (request, reply) =>
-      answer(reply, async (current, resolve) => {
-        resolve.assertNotStopping(request.body.operationId);
+      answer(reply, async (current) => {
+        await authorizeCheckout(request, current, request.params.specId);
 
         return updateBranch(
           current,
@@ -200,7 +267,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
   typed.get(
     `${OPERATION}/readiness`,
     {
-      preHandler,
+      preHandler: viewHandler,
       schema: {
         tags,
         summary: 'Read the readiness of a branch update to continue',
@@ -242,6 +309,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
         resolve.assertNotStopping(request.params.operationId);
 
         return continueBranchUpdate(current, {
@@ -269,6 +337,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
         resolve.assertNotStopping(request.params.operationId);
 
         return abortBranchUpdate(current, {
@@ -297,6 +366,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
         resolve.assertNotStopping(request.params.operationId);
 
         return recoverBranchUpdate(current, {
@@ -325,8 +395,11 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
       },
     },
     (request, reply) =>
-      answer(reply, (_current, resolve) =>
-        resolve.resolveWithAgent({
+      answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeResolverSession(request, request.params.specId, request.body.session);
+
+        return resolve.resolveWithAgent({
           ...request.params,
           principal: principal(request),
           requestId: request.body.requestId,
@@ -335,8 +408,8 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           ...(request.body.model !== undefined ? { model: request.body.model } : {}),
           ...(request.body.effort !== undefined ? { effort: request.body.effort } : {}),
           ...(request.body.message !== undefined ? { message: request.body.message } : {}),
-        }),
-      ),
+        });
+      }),
   );
 
   typed.post(
@@ -355,22 +428,35 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
       },
     },
     (request, reply) =>
-      answer(reply, (_current, resolve) =>
-        resolve.stopAndAbort({
+      answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
+
+        return resolve.stopAndAbort({
           ...request.params,
           principal: principal(request),
           requestId: request.body.requestId,
           ...(request.body.confirmDestructive !== undefined
             ? { confirmDestructive: request.body.confirmDestructive }
             : {}),
-        }),
-      ),
+          authorizeHolder: async (sessionId) => {
+            const coordinator = options.sessions?.();
+            if (coordinator) {
+              await authorizeSessionCapability(
+                request,
+                coordinator,
+                sessionId,
+                SessionCapabilities.capabilities.Manage,
+              );
+            }
+          },
+        });
+      }),
   );
 
   typed.get(
     '/api/specs/:specId/branch/commits',
     {
-      preHandler,
+      preHandler: viewHandler,
       schema: {
         tags,
         summary: "List the commits of a Specification's branch",

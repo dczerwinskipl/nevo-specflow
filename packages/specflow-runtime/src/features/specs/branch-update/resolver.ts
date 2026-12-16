@@ -3,6 +3,9 @@ import type { SessionSelection } from '@nevo/specflow-contracts/workflow';
 import {
   BranchUpdateError,
   abortBranchUpdate,
+  checkBranchUpdateResolver,
+  readBranchCommits,
+  readBranchUpdateOccupants,
   readBranchUpdateStatus,
   readBranchUpdateTurn,
   recordBranchUpdateResolver,
@@ -14,7 +17,7 @@ import {
 
 import { derivedId } from '../../agent-execution';
 import { SessionError, type SessionCoordinator } from '../../sessions';
-import { resolverBrief } from './brief';
+import { RESOLVER_BRIEF_COMMITS, resolverBrief, type ResolverBriefContext } from './brief';
 
 /** What Resolve with agent and Stop agent & abort use of the Session coordinator. */
 export type BranchUpdateSessions = Pick<
@@ -33,6 +36,12 @@ export type BranchUpdateSessions = Pick<
 /** The Engine operations the resolver composes (a port, so tests replace them). */
 export interface BranchUpdateEnginePort {
   readonly status: (specId: string) => Promise<BranchUpdateStatus>;
+  /** What recording the resolver checks, without recording (before a Session is created). */
+  readonly checkResolver: (input: {
+    readonly specId: string;
+    readonly operationId: string;
+    readonly sessionId: string;
+  }) => Promise<void>;
   readonly recordResolver: (input: {
     readonly specId: string;
     readonly operationId: string;
@@ -43,6 +52,8 @@ export interface BranchUpdateEnginePort {
     readonly specId: string;
     readonly operationId: string;
   }) => ReturnType<typeof readBranchUpdateTurn>;
+  /** What the resolver's brief names beyond the update: the Specification and the incoming commits. */
+  readonly briefContext: (specId: string) => Promise<ResolverBriefContext>;
   readonly abort: (input: {
     readonly specId: string;
     readonly operationId: string;
@@ -53,8 +64,22 @@ export interface BranchUpdateEnginePort {
 export function engineBranchUpdatePort(engine: SpecFlowEngine): BranchUpdateEnginePort {
   return {
     status: (specId) => readBranchUpdateStatus(engine, specId),
+    checkResolver: (input) => checkBranchUpdateResolver(engine, input),
     recordResolver: (input) => recordBranchUpdateResolver(engine, input),
     turn: (input) => readBranchUpdateTurn(engine, input),
+    briefContext: async (specId) => {
+      const [occupants, incoming] = await Promise.all([
+        readBranchUpdateOccupants(engine, specId),
+        readBranchCommits(engine, { specId, range: 'incoming', limit: RESOLVER_BRIEF_COMMITS }),
+      ]);
+      const directory = occupants.find((entry) => entry.specId === specId)?.directory;
+
+      return {
+        ...(directory !== undefined ? { specDirectory: directory } : {}),
+        incoming: incoming.commits,
+        incomingTotal: incoming.total,
+      };
+    },
     abort: (input) => abortBranchUpdate(engine, input),
   };
 }
@@ -186,12 +211,19 @@ export function createBranchUpdateResolver(dependencies: {
     }
   }
 
-  /** The Session the Turn runs in: checked (and for a new one, created) before the update changes. */
+  /**
+   * The Session the Turn runs in, checked; a new one is only described (`create`): it is created
+   * once every check of the update passed, so a refusal never leaves a Session behind.
+   */
   async function sessionFor(
     sessions: BranchUpdateSessions,
     request: ResolveWithAgentRequest,
     operation: BranchUpdateOperationView,
-  ): Promise<{ readonly sessionId: string; readonly fresh: boolean }> {
+  ): Promise<{
+    readonly sessionId: string;
+    readonly fresh: boolean;
+    readonly create?: () => Promise<void>;
+  }> {
     if (request.session.kind === 'reuse') {
       const { sessionId } = request.session;
       if (
@@ -259,20 +291,22 @@ export function createBranchUpdateResolver(dependencies: {
     };
     await validated(sessions, selection, request.specId);
     const sessionId = derivedId(request.requestId, 'session');
-    if (!(await sessions.hasSession(sessionId))) {
-      await sessions.create(
-        request.principal,
-        {
-          requestId: derivedId(request.requestId, 'session-request'),
-          ...selection,
-          title: `Resolve conflicts: ${operation.integration.branch} into ${operation.branch}`,
-        },
-        { specId: request.specId, taskIds: [], origin: 'user' },
-        { sessionId },
-      );
-    }
+    const create = async () => {
+      if (!(await sessions.hasSession(sessionId))) {
+        await sessions.create(
+          request.principal,
+          {
+            requestId: derivedId(request.requestId, 'session-request'),
+            ...selection,
+            title: `Resolve conflicts: ${operation.integration.branch} into ${operation.branch}`,
+          },
+          { specId: request.specId, taskIds: [], origin: 'user' },
+          { sessionId },
+        );
+      }
+    };
 
-    return { sessionId, fresh: true };
+    return { sessionId, fresh: true, create };
   }
 
   /**
@@ -286,12 +320,16 @@ export function createBranchUpdateResolver(dependencies: {
     assertNotStopping(request.operationId);
     const sessions = sessionsOrRefuse();
     const waiting = await waitingUpdate(request.specId, request.operationId);
-    const { sessionId, fresh } = await sessionFor(sessions, request, waiting);
-    const operation = await port.recordResolver({
-      specId: request.specId,
-      operationId: request.operationId,
-      sessionId,
-    });
+    const { sessionId, fresh, create } = await sessionFor(sessions, request, waiting);
+    const id = { specId: request.specId, operationId: request.operationId, sessionId };
+    await port.checkResolver(id);
+    assertNotStopping(request.operationId);
+    await create?.();
+    const operation = await port.recordResolver(id);
+    // The brief's context is a help, never a reason to refuse: without it the brief names the update.
+    const context = await port
+      .briefContext(request.specId)
+      .catch((): ResolverBriefContext => ({ incoming: [], incomingTotal: 0 }));
     assertNotStopping(request.operationId);
     const turnId = derivedId(request.requestId, 'turn');
     await sessions.start(
@@ -299,7 +337,7 @@ export function createBranchUpdateResolver(dependencies: {
       sessionId,
       {
         requestId: derivedId(request.requestId, 'turn-request'),
-        message: resolverBrief(operation, request.message),
+        message: resolverBrief(operation, request.message, context),
         mode: 'workspace-write',
         ...(!fresh && request.model !== undefined ? { modelId: request.model } : {}),
         ...(!fresh && request.effort !== undefined ? { effort: request.effort } : {}),
@@ -327,8 +365,22 @@ export function createBranchUpdateResolver(dependencies: {
     readonly principal: string;
     readonly requestId: string;
     readonly confirmDestructive?: boolean;
+    /** Authorizes stopping the Turn of the holder's Session (`session.manage` on it). */
+    readonly authorizeHolder?: (sessionId: string) => Promise<void>;
   }): Promise<BranchUpdateAbortReport> {
     assertNotStopping(request.operationId);
+    // Marked before the first await: a concurrent request is refused, never run alongside.
+    stopping.add(request.operationId);
+    try {
+      return await stopThenAbort(request);
+    } finally {
+      stopping.delete(request.operationId);
+    }
+  }
+
+  async function stopThenAbort(
+    request: Parameters<typeof stopAndAbort>[0],
+  ): Promise<BranchUpdateAbortReport> {
     const id = { specId: request.specId, operationId: request.operationId };
     const abort = () =>
       port.abort({
@@ -351,46 +403,42 @@ export function createBranchUpdateResolver(dependencies: {
     }
 
     const sessions = sessionsOrRefuse();
-    stopping.add(request.operationId);
-    try {
-      const sessionId = holder.ownerId;
-      const { activeTurn } = await sessions.snapshot(sessionId, request.principal);
-      if (activeTurn !== undefined) {
-        await sessions.cancel(
-          request.principal,
-          sessionId,
-          activeTurn.turnId,
-          derivedId(request.requestId, 'stop'),
-        );
-      }
-
-      const deadline = now() + stopWaitMs;
-      const ended = activeTurn ? sessions.turnEnded(activeTurn.turnId) : undefined;
-      if (ended) {
-        await Promise.race([ended, sleep(stopWaitMs)]);
-      }
-
-      // Positive evidence: no execution claim holds the checkout any more.
-      let still = await port.turn(id);
-      while (still !== undefined && still.phase !== 'unknown' && now() < deadline) {
-        await sleep(STOP_POLL_MS);
-        still = await port.turn(id);
-      }
-
-      if (still !== undefined) {
-        throw refuse(
-          'BRANCH_UPDATE_ABORT_BLOCKED',
-          still.phase === 'unknown'
-            ? "The agent's Turn ended without a verified outcome: open its Session and use Check outcome, then abort."
-            : "The agent's Turn did not confirm that it stopped. The update stays open: open its Session and use Check outcome, then abort.",
-          { reason: 'turn-not-stopped', holder: still },
-        );
-      }
-
-      return await abort();
-    } finally {
-      stopping.delete(request.operationId);
+    const sessionId = holder.ownerId;
+    await request.authorizeHolder?.(sessionId);
+    const { activeTurn } = await sessions.snapshot(sessionId, request.principal);
+    if (activeTurn !== undefined) {
+      await sessions.cancel(
+        request.principal,
+        sessionId,
+        activeTurn.turnId,
+        derivedId(request.requestId, 'stop'),
+      );
     }
+
+    const deadline = now() + stopWaitMs;
+    const ended = activeTurn ? sessions.turnEnded(activeTurn.turnId) : undefined;
+    if (ended) {
+      await Promise.race([ended, sleep(stopWaitMs)]);
+    }
+
+    // Positive evidence: no execution claim holds the checkout any more.
+    let still = await port.turn(id);
+    while (still !== undefined && still.phase !== 'unknown' && now() < deadline) {
+      await sleep(STOP_POLL_MS);
+      still = await port.turn(id);
+    }
+
+    if (still !== undefined) {
+      throw refuse(
+        'BRANCH_UPDATE_ABORT_BLOCKED',
+        still.phase === 'unknown'
+          ? "The agent's Turn ended without a verified outcome: open its Session and use Check outcome, then abort."
+          : "The agent's Turn did not confirm that it stopped. The update stays open: open its Session and use Check outcome, then abort.",
+        { reason: 'turn-not-stopped', holder: still },
+      );
+    }
+
+    return abort();
   }
 
   return {

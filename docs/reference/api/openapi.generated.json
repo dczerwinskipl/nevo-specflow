@@ -1095,6 +1095,12 @@
                       "enum": [
                         "spec-records-changed"
                       ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "document-commits-failed"
+                      ]
                     }
                   ]
                 },
@@ -1652,6 +1658,10 @@
                     "maxLength": 4096
                   },
                   "maxItems": 1000
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               },
               "additionalProperties": false
@@ -2462,6 +2472,38 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "requiresConfirmation",
+                    "summary",
+                    "count"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "documents-pending"
+                      ]
+                    },
+                    "requiresConfirmation": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "summary": {
+                      "type": "string",
+                      "maxLength": 4096
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
                 }
               ]
             }
@@ -2899,6 +2941,38 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "requiresConfirmation",
+                                "summary",
+                                "count"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "documents-pending"
+                                  ]
+                                },
+                                "requiresConfirmation": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    false
+                                  ]
+                                },
+                                "summary": {
+                                  "type": "string",
+                                  "maxLength": 4096
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           ]
                         }
@@ -2947,12 +3021,6 @@
                             "type": "string",
                             "enum": [
                               "not-created-checkout"
-                            ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "not-first-create"
                             ]
                           },
                           {
@@ -3069,6 +3137,12 @@
                           "type": "string",
                           "enum": [
                             "spec-records-changed"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "document-commits-failed"
                           ]
                         }
                       ]
@@ -3627,6 +3701,10 @@
                         "maxLength": 4096
                       },
                       "maxItems": 1000
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
                     }
                   },
                   "additionalProperties": false
@@ -3827,6 +3905,38 @@
                             },
                             "additionalProperties": false
                           }
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "requiresConfirmation",
+                        "summary",
+                        "count"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "documents-pending"
+                          ]
+                        },
+                        "requiresConfirmation": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "summary": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
                         }
                       },
                       "additionalProperties": false
@@ -4126,6 +4236,38 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "requiresConfirmation",
+                            "summary",
+                            "count"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "documents-pending"
+                              ]
+                            },
+                            "requiresConfirmation": {
+                              "type": "boolean",
+                              "enum": [
+                                false
+                              ]
+                            },
+                            "summary": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       ]
                     }
@@ -4174,12 +4316,6 @@
                         "type": "string",
                         "enum": [
                           "not-created-checkout"
-                        ]
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "not-first-create"
                         ]
                       },
                       {
@@ -47964,7 +48100,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back. Queued document changes of the checkout are committed first (the queue's flush), so the preview shows the checkout the update would find. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back. A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "parameters": [
           {
             "schema": {
@@ -48409,6 +48545,38 @@
                                               }
                                             },
                                             "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "kind",
+                                              "requiresConfirmation",
+                                              "summary",
+                                              "count"
+                                            ],
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "documents-pending"
+                                                ]
+                                              },
+                                              "requiresConfirmation": {
+                                                "type": "boolean",
+                                                "enum": [
+                                                  false
+                                                ]
+                                              },
+                                              "summary": {
+                                                "type": "string",
+                                                "maxLength": 4096
+                                              },
+                                              "count": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              }
+                                            },
+                                            "additionalProperties": false
                                           }
                                         ]
                                       }
@@ -48457,12 +48625,6 @@
                                           "type": "string",
                                           "enum": [
                                             "not-created-checkout"
-                                          ]
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "not-first-create"
                                           ]
                                         },
                                         {
@@ -48579,6 +48741,12 @@
                                         "type": "string",
                                         "enum": [
                                           "spec-records-changed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "document-commits-failed"
                                         ]
                                       }
                                     ]
@@ -49137,6 +49305,10 @@
                                       "maxLength": 4096
                                     },
                                     "maxItems": 1000
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0
                                   }
                                 },
                                 "additionalProperties": false
@@ -49337,6 +49509,38 @@
                                           },
                                           "additionalProperties": false
                                         }
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "requiresConfirmation",
+                                      "summary",
+                                      "count"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "documents-pending"
+                                        ]
+                                      },
+                                      "requiresConfirmation": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          false
+                                        ]
+                                      },
+                                      "summary": {
+                                        "type": "string",
+                                        "maxLength": 4096
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1
                                       }
                                     },
                                     "additionalProperties": false
@@ -49902,6 +50106,15 @@
                             },
                             "turnRunning": {
                               "type": "boolean"
+                            },
+                            "rerereResolved": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "maxItems": 1000
                             },
                             "ready": {
                               "type": "boolean"
@@ -51866,6 +52079,15 @@
                     },
                     "turnRunning": {
                       "type": "boolean"
+                    },
+                    "rerereResolved": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "maxItems": 1000
                     },
                     "ready": {
                       "type": "boolean"

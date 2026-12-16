@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { BranchUpdateOperationView } from '@nevo/specflow-engine';
+import { BranchUpdateError, type BranchUpdateOperationView } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -35,12 +35,24 @@ function port(overrides: Partial<BranchUpdateEnginePort> = {}) {
   const calls: string[] = [];
   const value: BranchUpdateEnginePort = {
     status: vi.fn(() => Promise.resolve({ kind: 'operation' as const, operation })),
+    checkResolver: vi.fn(() => {
+      calls.push('check');
+
+      return Promise.resolve();
+    }),
     recordResolver: vi.fn(() => {
       calls.push('record');
 
       return Promise.resolve(operation);
     }),
     turn: vi.fn(() => Promise.resolve(undefined)),
+    briefContext: vi.fn(() =>
+      Promise.resolve({
+        specDirectory: 'specs/active/branch-update',
+        incoming: [{ shortSha: 'abc1234', subject: 'Add the parser' }],
+        incomingTotal: 3,
+      }),
+    ),
     abort: vi.fn(() => {
       calls.push('abort');
 
@@ -105,7 +117,7 @@ describe('Resolve with agent', () => {
       model: 'model-a',
     });
 
-    expect(engine.calls).toEqual(['create', 'record', 'start']);
+    expect(engine.calls).toEqual(['check', 'create', 'record', 'start']);
     expect(result.session).toBe('fresh');
     expect(vi.mocked(s.value.create).mock.calls[0]![1]).toMatchObject({
       providerId: 'codex',
@@ -127,6 +139,11 @@ describe('Resolve with agent', () => {
     expect(message).toContain('`src/a.ts` (content)');
     expect(message).toContain('`logo.png` (binary)');
     expect(message).toMatch(/git commit/u);
+    expect(message).toMatch(/no `git add` \(of any path\), `git rm`, `git restore --staged`/u);
+    expect(message).toContain('`specs/active/branch-update/`');
+    expect(message).toContain('abc1234 Add the parser');
+    expect(message).toContain('and 2 more');
+    expect(message).toContain("Base: Git's merge base of H and T.");
     expect(message).toMatch(/owner reviews your result and concludes it/u);
   });
 
@@ -148,6 +165,32 @@ describe('Resolve with agent', () => {
       code: 'BRANCH_UPDATE_INVALID',
       details: { reason: 'session-not-of-specification' },
     });
+    expect(engine.calls).toEqual([]);
+  });
+
+  it('creates no Session when the update refuses the resolver', async () => {
+    const engine = port({
+      checkResolver: vi.fn(() =>
+        Promise.reject(
+          new BranchUpdateError('BRANCH_UPDATE_BUSY', 'An agent is still working.', {
+            reason: 'turn-running',
+          }),
+        ),
+      ),
+    });
+    const s = sessions(engine.calls);
+    const resolver = createBranchUpdateResolver({ port: engine.port, sessions: () => s.value });
+    await expect(
+      resolver.resolveWithAgent({
+        specId,
+        operationId,
+        principal: 'owner',
+        requestId: randomUUID(),
+        session: { kind: 'fresh' },
+        provider: 'codex',
+      }),
+    ).rejects.toMatchObject({ code: 'BRANCH_UPDATE_BUSY', details: { reason: 'turn-running' } });
+    expect(s.value.create).not.toHaveBeenCalled();
     expect(engine.calls).toEqual([]);
   });
 
@@ -247,6 +290,39 @@ describe('Stop agent & abort', () => {
       details: { reason: 'turn-not-stopped' },
     });
     expect(engine.calls).not.toContain('abort');
+  });
+
+  it('refuses a second request at once, before either one awaits', async () => {
+    const engine = port();
+    const s = sessions(engine.calls);
+    const resolver = createBranchUpdateResolver({ port: engine.port, sessions: () => s.value });
+    const request = { specId, operationId, principal: 'owner', requestId: randomUUID() };
+    const first = resolver.stopAndAbort(request);
+    await expect(resolver.stopAndAbort(request)).rejects.toMatchObject({
+      code: 'BRANCH_UPDATE_BUSY',
+      details: { reason: 'stopping' },
+    });
+    await first;
+    expect(engine.calls).toEqual(['abort']);
+  });
+
+  it("stops nothing when the caller may not manage the holder's Session", async () => {
+    const engine = port({ turn: vi.fn(() => Promise.resolve(holder())) });
+    const s = sessions(engine.calls);
+    const resolver = createBranchUpdateResolver({ port: engine.port, sessions: () => s.value });
+    const authorizeHolder = vi.fn(() => Promise.reject(new Error('forbidden')));
+    await expect(
+      resolver.stopAndAbort({
+        specId,
+        operationId,
+        principal: 'owner',
+        requestId: randomUUID(),
+        authorizeHolder,
+      }),
+    ).rejects.toThrow('forbidden');
+    expect(authorizeHolder).toHaveBeenCalledWith('resolver-session');
+    expect(engine.calls).toEqual([]);
+    expect(() => resolver.assertNotStopping(operationId)).not.toThrow();
   });
 
   it('refuses at once a Turn whose outcome is unknown', async () => {

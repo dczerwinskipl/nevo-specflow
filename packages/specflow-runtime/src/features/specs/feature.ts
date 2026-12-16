@@ -15,7 +15,6 @@ import {
 } from './create/first-step';
 import { specsCloseEndpoint, type ReleaseWorkspace, type RunningSessions } from './close/endpoint';
 import { specsBranchUpdateEndpoint } from './branch-update/endpoint';
-import type { BranchUpdateSessions } from './branch-update/resolver';
 import { specsOverviewEndpoint } from './overview/endpoint';
 import type { SpecsOverviewRepository } from './overview/repository/read-repository';
 import {
@@ -29,7 +28,7 @@ import type {
   SpecificationWorkspaceRepository,
   WorkspaceContributions,
 } from './workspace/repository';
-import type { SessionReferenceOwner } from '../sessions';
+import type { SessionCoordinator, SessionReferenceOwner } from '../sessions';
 import type { RequestAuthorization } from '../auth';
 import type { OperationEventsStreamOptions, OperationProgressRegistry } from '../operations';
 
@@ -56,7 +55,7 @@ export interface SpecsFeatureDependencies {
    * The Session coordinator of branch update's Resolve with agent and Stop agent & abort (#264).
    * Absent (or answering `undefined`): this Runtime runs no agent Session for an update.
    */
-  readonly branchUpdateSessions?: () => BranchUpdateSessions | undefined;
+  readonly branchUpdateSessions?: () => SessionCoordinator | undefined;
   /**
    * The agent start of Create's first-step intents (agent step execution). Absent: this Runtime
    * runs no agent and a Create with `firstStep` is refused.

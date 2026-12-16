@@ -22,6 +22,8 @@ import {
 import { Command } from 'commander';
 
 import { definitionsBranchRefusalLines } from '../definitions/branch-refusal';
+import { bootstrapAgents } from '../agents/bootstrap';
+import { DEFAULT_PROVIDERS } from '../agents/generate';
 import { claimedGitInstanceLines } from '../project/claimed-instance';
 import {
   assertProjectCanInitialize,
@@ -62,7 +64,11 @@ export function createProjectInitCommand(context: ProjectInitCommandContext): Co
       '--no-definitions',
       'Do not install the default definitions (install them later with "definitions install")',
     )
-    .action(async (options: { definitions: boolean }) => {
+    .option(
+      '--no-agents',
+      'Do not bootstrap AGENTS.md, starter profiles, or the portable skill (run "agents bootstrap" later)',
+    )
+    .action(async (options: { definitions: boolean; agents: boolean }) => {
       const ui = context.ui;
       if (!ui) {
         throw new Error('Interactive project initialization is not available in this CLI context.');
@@ -113,14 +119,39 @@ export function createProjectInitCommand(context: ProjectInitCommandContext): Co
       let installDefinitions = options.definitions;
       let definitionsNote: string | undefined;
       let definitionsBranch: string | undefined;
+      let definitionsRefusal: DefinitionsRefusal | undefined;
       if (installDefinitions) {
-        const refusal = await definitionsRefusalForInit(layout.root, gitConfig);
-        if (refusal !== undefined) {
-          definitionsBranch = await chooseDefinitionsBranch(ui, layout.root, gitConfig, refusal);
+        definitionsRefusal = await definitionsRefusalForInit(layout.root, gitConfig);
+        if (definitionsRefusal !== undefined) {
+          definitionsBranch = await chooseDefinitionsBranch(
+            ui,
+            layout.root,
+            gitConfig,
+            definitionsRefusal,
+          );
           if (definitionsBranch === undefined) {
             installDefinitions = false;
-            definitionsNote = refusal.note;
+            definitionsNote = definitionsRefusal.note;
           }
+        }
+      }
+
+      let installAgents = options.agents
+        ? await ui.confirm(
+            'Bootstrap AGENTS.md, starter agent profiles, and the nevo-specflow skill?',
+            true,
+          )
+        : false;
+      let agentsNote: string | undefined;
+      if (installAgents && gitConfig.enabled && definitionsBranch === undefined) {
+        const refusal =
+          definitionsRefusal ?? (await definitionsRefusalForInit(layout.root, gitConfig));
+        if (refusal !== undefined) {
+          installAgents = false;
+          agentsNote =
+            'not bootstrapped: Nevo cannot commit them on the current branch' +
+            (refusal.reason ? ` (${refusal.reason})` : '') +
+            '. Run "nevo-specflow agents bootstrap" on a branch Nevo may commit on.';
         }
       }
 
@@ -187,6 +218,10 @@ export function createProjectInitCommand(context: ProjectInitCommandContext): Co
                   ? 'install and commit them'
                   : 'install them'
               : (definitionsNote ?? 'not installed (--no-definitions)')),
+          'Agent bootstrap: ' +
+            (installAgents
+              ? 'AGENTS.md, .nevo/agent-instructions.md, starter profiles, and nevo-specflow skill'
+              : (agentsNote ?? 'skipped')),
           ...docs.summary,
           '',
           `Project config: ${relative(layout.root, layout.projectConfigPath)}`,
@@ -270,6 +305,35 @@ export function createProjectInitCommand(context: ProjectInitCommandContext): Co
             'The default definitions were written but not committed' +
               (error instanceof Error ? ` (${error.message})` : '') +
               '. Run "nevo-specflow definitions install --add-missing" to commit them.',
+            { cause: error },
+          );
+        }
+      }
+
+      if (installAgents) {
+        try {
+          const agentsResult = await bootstrapAgents({
+            cwd: result.root,
+            providers: DEFAULT_PROVIDERS,
+            content: 'embed',
+            commit: true,
+          });
+          if (agentsResult.written.length > 0) {
+            context.stdout(
+              `Agent bootstrap: ${agentsResult.written.length} files (AGENTS.md, .nevo/agent-instructions.md, profiles, skills)`,
+            );
+          }
+
+          if (agentsResult.commit) {
+            context.stdout(
+              `Committed the agent bootstrap files as ${agentsResult.commit.sha.slice(0, 7)}.`,
+            );
+          }
+        } catch (error) {
+          throw new Error(
+            'Agent bootstrap could not be completed' +
+              (error instanceof Error ? ` (${error.message})` : '') +
+              '. Run "nevo-specflow agents bootstrap" to finish.',
             { cause: error },
           );
         }

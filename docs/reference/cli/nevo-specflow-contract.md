@@ -35,6 +35,8 @@ nevo-specflow project inspect|bootstrap                  # show the Project Home
 nevo-specflow specs ...                                  # Engine-backed Specifications, worktrees, workspaces and documents (offline)
 nevo-specflow commit [status]                            # manual commit of the uncommitted changes the Engine recorded
 nevo-specflow definitions list|show|validate|install     # the project's archetype and document type definitions
+nevo-specflow agents build|check|bootstrap               # compile, validate and bootstrap agent profiles, AGENTS.md and skills
+nevo-specflow agents skill show|install                  # inspect or install the portable nevo-specflow skill for external agents
 nevo-specflow docs list|find|get|context|check|search    # discover, validate and search the project documentation
 nevo-specflow docs semantic status|index                 # report and build the semantic search index
 nevo-specflow start [--demo]                             # serve the local SpecFlow UI and Runtime API; exit 0 after shutdown

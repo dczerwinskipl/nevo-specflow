@@ -6,7 +6,6 @@ Repository-internal tooling. **Never** published and never a Nevo SpecFlow produ
 | ----------------------- | ----------------------------------------------------------------- |
 | `tools/docs`            | Launcher for the product docs command, ADR authoring and rules.   |
 | `tools/docs-embeddings` | Optional local embedding model (Ollama) for docs search.          |
-| `tools/agents`          | Canonical agent-profile validation and provider projections.      |
 | `tools/release`         | Version lines, promotions, tags and GitHub Release orchestration. |
 | `tools/github`          | Repository governance reconciliation and verification.            |
 | `tools/figma-project`   | Repository-local design integration tooling.                      |

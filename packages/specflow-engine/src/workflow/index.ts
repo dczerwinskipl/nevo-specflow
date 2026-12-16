@@ -102,6 +102,7 @@ export {
   type AgentInterruptUnavailableReason,
   type InterruptedAttempt,
   type CheckoutHold,
+  type IdentifiedCheckoutHold,
   type AgentWorkLeftBy,
   type AgentOption,
   type AgentUnavailableReason,

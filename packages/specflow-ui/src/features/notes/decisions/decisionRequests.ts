@@ -112,11 +112,16 @@ export function checkoutBusyOf(
   }
 
   const hold = projection?.checkoutHold;
+  if (!hold) {
+    return undefined;
+  }
+
+  if (!('subject' in hold)) {
+    return {};
+  }
 
   // A Session's own Turn: its claim names the Session only, never which Specification it works on.
-  return hold
-    ? { sessionId: hold.sessionId, ...(hold.sessionTurn ? {} : { work: hold.subject.title }) }
-    : undefined;
+  return { sessionId: hold.sessionId, ...(hold.sessionTurn ? {} : { work: hold.subject.title }) };
 }
 
 /**

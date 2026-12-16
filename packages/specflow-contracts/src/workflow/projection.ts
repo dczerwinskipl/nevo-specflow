@@ -313,17 +313,24 @@ export type SessionOptions = Static<typeof SessionOptionsSchema>;
  * Specification it works on (a checkout may be shared): `subject` is the Specification read, so a
  * client names the Session and never presents `subject` as the Turn's work.
  */
-export const CheckoutHoldSchema = Type.Object({
-  kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
-  subject: Type.Object({
-    specId: SpecIdSchema,
-    taskId: Type.Optional(TaskIdSchema),
-    title: Type.String(),
+export const CheckoutHoldSchema = Type.Union([
+  Type.Object({
+    kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
+    subject: Type.Object({
+      specId: SpecIdSchema,
+      taskId: Type.Optional(TaskIdSchema),
+      title: Type.String(),
+    }),
+    sessionId: Type.String(),
+    /** A Session's own Turn, not an agent attempt's (#328 S2). */
+    sessionTurn: Type.Optional(Type.Literal(true)),
   }),
-  sessionId: Type.String(),
-  /** A Session's own Turn, not an agent attempt's (#328 S2). */
-  sessionTurn: Type.Optional(Type.Literal(true)),
-});
+  Type.Object({
+    kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
+    /** The caller lacks view rights on the holding Specification or Session (#257). */
+    redacted: Type.Literal(true),
+  }),
+]);
 export type CheckoutHold = Static<typeof CheckoutHoldSchema>;
 
 /**

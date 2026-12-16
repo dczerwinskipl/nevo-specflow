@@ -63,17 +63,20 @@ export function useSpecificationSessionList(
   });
   const { data, dataUpdatedAt, fetchNextPage, refetch } = query;
   const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
-  const hasUnknownReadiness = useMemo(
-    () => rows.some((row) => row.readiness === 'unknown'),
+  const unknownProvidersKey = useMemo(
+    () =>
+      [...new Set(rows.filter((row) => row.readiness === 'unknown').map((row) => row.providerId))]
+        .sort()
+        .join(','),
     [rows],
   );
   // One catalogue read settles all unverified rows together once provider discovery finishes;
   // keyed on each list read (`dataUpdatedAt`) so a failed or inconclusive check never suppresses
-  // subsequent refreshes, while never probing per row or polling in a loop.
+  // subsequent refreshes, and only refetches when at least one unknown row's own provider settled.
   const recheckedReadRef = useRef<{ scope: string; updatedAt: number } | undefined>(undefined);
   useEffect(() => {
     const scope = `${specId}:${collection}:${taskId ?? ''}`;
-    if (!hasUnknownReadiness) {
+    if (!unknownProvidersKey) {
       recheckedReadRef.current = undefined;
 
       return;
@@ -86,19 +89,23 @@ export function useSpecificationSessionList(
       return;
     }
 
+    const unknownIds = new Set(unknownProvidersKey.split(','));
     recheckedReadRef.current = { scope, updatedAt: dataUpdatedAt };
     const controller = new AbortController();
     void managedSessionsApi
       .providers({ specId }, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted && result.items.some((p) => p.readiness !== 'unknown')) {
+        if (
+          !controller.signal.aborted &&
+          result.items.some((p) => unknownIds.has(p.providerId) && p.readiness !== 'unknown')
+        ) {
           void refetch();
         }
       })
       .catch(() => undefined);
 
     return () => controller.abort();
-  }, [hasUnknownReadiness, dataUpdatedAt, managedSessionsApi, refetch, specId, collection, taskId]);
+  }, [unknownProvidersKey, dataUpdatedAt, managedSessionsApi, refetch, specId, collection, taskId]);
   const loadMore = useCallback(async (): Promise<SessionListLoadOutcome> => {
     const before = data?.pages.length ?? 0;
     const result = await fetchNextPage({ cancelRefetch: false });

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HttpClientError } from '@nevo/http-client';
 import type {
   ProviderDescriptor,
   SessionListItem,
@@ -26,9 +27,13 @@ afterEach(() => {
   providers.mockReset();
 });
 
-const row = (sessionId: string, readiness: SessionListItem['readiness']): SessionListItem => ({
+const row = (
+  sessionId: string,
+  readiness: SessionListItem['readiness'],
+  providerId = 'antigravity',
+): SessionListItem => ({
   sessionId,
-  providerId: 'antigravity',
+  providerId,
   readiness,
   createdAt: '2026-11-08T10:00:00Z',
   updatedAt: '2026-11-08T10:00:00Z',
@@ -36,9 +41,12 @@ const row = (sessionId: string, readiness: SessionListItem['readiness']): Sessio
   association: { kind: 'specification', specId: 'spec-1', taskIds: [] },
 });
 
-const provider = (readiness: ProviderDescriptor['readiness']): ProviderDescriptor => ({
-  providerId: 'antigravity',
-  title: 'Antigravity',
+const provider = (
+  readiness: ProviderDescriptor['readiness'],
+  providerId = 'antigravity',
+): ProviderDescriptor => ({
+  providerId,
+  title: providerId === 'claude' ? 'Claude Code' : 'Antigravity',
   readiness,
   models: [],
   modes: ['workspace-write'],
@@ -142,5 +150,64 @@ describe('useSpecificationSessionList readiness refresh', () => {
     );
     expect(providers).toHaveBeenCalledTimes(2);
     expect(list).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not loop when Antigravity remains unknown while another provider is ready', async () => {
+    list.mockResolvedValue({
+      items: [row('s-1', 'unknown', 'antigravity'), row('s-2', 'ready', 'claude')],
+    });
+    providers.mockResolvedValue({
+      items: [provider('unknown', 'antigravity'), provider('ready', 'claude')],
+    });
+    const { wrapper } = createWrapper();
+
+    const { result } = renderHook(() => useSpecificationSessionList('spec-1', 'current'), {
+      wrapper,
+    });
+
+    await waitFor(() => expect(providers).toHaveBeenCalledTimes(1));
+    // Give any accidental refetch a tick to fire — it must not loop.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(providers).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({
+      status: 'ready',
+      rows: [
+        expect.objectContaining({ sessionId: 's-1', readiness: 'unknown' }),
+        expect.objectContaining({ sessionId: 's-2', readiness: 'ready' }),
+      ],
+    });
+  });
+});
+
+describe('useSpecificationSessionList error handling', () => {
+  const httpError = (status: number, code?: string) =>
+    new HttpClientError(`HTTP ${status}`, {
+      kind: 'http',
+      status,
+      ...(code ? { data: { error: 'session_error', code } } : {}),
+    });
+
+  it('returns forbidden on 403 and failed on 404 or transient network failure', async () => {
+    list.mockRejectedValueOnce(httpError(403));
+    const forbidden = createWrapper();
+    const first = renderHook(() => useSpecificationSessionList('spec-1', 'current'), {
+      wrapper: forbidden.wrapper,
+    });
+    await waitFor(() => expect(first.result.current.status).toBe('forbidden'));
+
+    list.mockRejectedValueOnce(httpError(404));
+    const notFound = createWrapper();
+    const second = renderHook(() => useSpecificationSessionList('spec-1', 'current'), {
+      wrapper: notFound.wrapper,
+    });
+    await waitFor(() => expect(second.result.current.status).toBe('failed'));
+
+    list.mockRejectedValueOnce(new Error('network error'));
+    const transient = createWrapper();
+    const third = renderHook(() => useSpecificationSessionList('spec-1', 'current'), {
+      wrapper: transient.wrapper,
+    });
+    await waitFor(() => expect(third.result.current.status).toBe('failed'));
   });
 });

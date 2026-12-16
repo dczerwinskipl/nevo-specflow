@@ -276,6 +276,7 @@ export function WorkspaceFileViewer({
   const [imageError, setImageError] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
   const [copiedContent, setCopiedContent] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -295,6 +296,7 @@ export function WorkspaceFileViewer({
   useEffect(() => {
     setCopiedPath(false);
     setCopiedContent(false);
+    setCopyFailed(false);
     setFitImage(true);
     setZoomIndex(2);
     setImageError(false);
@@ -329,15 +331,25 @@ export function WorkspaceFileViewer({
 
   const handleCopyPath = async () => {
     if (await copyText(displayPath)) {
+      setCopyFailed(false);
       setCopiedPath(true);
       setTimeout(() => setCopiedPath(false), 1500);
+    } else {
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 2500);
     }
   };
 
   const handleCopyContent = async () => {
-    if (file?.text !== undefined && (await copyText(file.text))) {
-      setCopiedContent(true);
-      setTimeout(() => setCopiedContent(false), 1500);
+    if (file?.text !== undefined) {
+      if (await copyText(file.text)) {
+        setCopyFailed(false);
+        setCopiedContent(true);
+        setTimeout(() => setCopiedContent(false), 1500);
+      } else {
+        setCopyFailed(true);
+        setTimeout(() => setCopyFailed(false), 2500);
+      }
     }
   };
 
@@ -519,6 +531,15 @@ export function WorkspaceFileViewer({
           </Menu>
         </div>
       </div>
+
+      {copyFailed ? (
+        <div
+          role="status"
+          className="border-b border-border-default bg-surface-subtle px-4 py-1.5 text-body-xs text-content-muted"
+        >
+          {t('workspaceFileViewer.copyFailed')}
+        </div>
+      ) : null}
 
       {/* Body */}
       {state.status === 'loading' ? (

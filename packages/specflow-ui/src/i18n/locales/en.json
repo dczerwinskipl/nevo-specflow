@@ -4933,6 +4933,7 @@
     "copyPath": "Copy path",
     "copyContent": "Copy content",
     "copied": "Copied",
+    "copyFailed": "Could not copy to the clipboard.",
     "sourceView": "Source",
     "renderedView": "Rendered",
     "wrapLines": "Wrap",

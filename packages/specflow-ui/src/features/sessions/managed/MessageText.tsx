@@ -211,6 +211,9 @@ const RevisionText = forwardRef<
     [text, complete],
   );
 
+  const onOpenWorkspaceFileRef = useRef(onOpenWorkspaceFile);
+  onOpenWorkspaceFileRef.current = onOpenWorkspaceFile;
+
   const markdownSource = useMemo(
     () => (markdown && onOpenWorkspaceFile ? linkifyWorkspaceFileReferences(text) : text),
     [markdown, onOpenWorkspaceFile, text],
@@ -218,7 +221,7 @@ const RevisionText = forwardRef<
 
   const renderWorkspaceFileLink = useCallback(
     ({ children, href, title }: MarkdownDocumentLinkProps) => {
-      if (!onOpenWorkspaceFile) {
+      if (!onOpenWorkspaceFileRef.current) {
         return undefined;
       }
 
@@ -244,7 +247,7 @@ const RevisionText = forwardRef<
           type="button"
           data-workspace-file-ref={reference.path}
           title={title ?? `${reference.path}${lineSuffix}`}
-          onClick={() => onOpenWorkspaceFile(reference)}
+          onClick={() => onOpenWorkspaceFileRef.current?.(reference)}
           className="inline-flex cursor-pointer items-baseline gap-1 rounded-control-inline text-left text-content-link underline decoration-border-strong underline-offset-2 hover:text-content-link-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
           <Icon
@@ -256,17 +259,23 @@ const RevisionText = forwardRef<
         </button>
       );
     },
-    [onOpenWorkspaceFile],
+    [],
   );
 
   const renderWorkspaceFileImage = useCallback(
     ({ alt, src, title }: MarkdownDocumentImageProps) => {
-      if (!onOpenWorkspaceFile || !src) {
-        return alt ? <span>{alt}</span> : null;
+      if (!onOpenWorkspaceFileRef.current || !src) {
+        return src ? (
+          <img alt={alt ?? ''} className="my-3 h-auto max-w-full" src={src} title={title} />
+        ) : null;
       }
 
       const classified = classifyMarkdownHref(src);
-      if (classified.kind !== 'file') {
+      if (classified.kind === 'external') {
+        return <img alt={alt ?? ''} className="my-3 h-auto max-w-full" src={src} title={title} />;
+      }
+
+      if (classified.kind === 'blocked') {
         return alt ? <span>{alt}</span> : null;
       }
 
@@ -277,7 +286,7 @@ const RevisionText = forwardRef<
           type="button"
           data-workspace-file-ref={reference.path}
           title={title ?? reference.path}
-          onClick={() => onOpenWorkspaceFile(reference)}
+          onClick={() => onOpenWorkspaceFileRef.current?.(reference)}
           className="inline-flex cursor-pointer items-baseline gap-1 rounded-control-inline text-left text-content-link underline decoration-border-strong underline-offset-2 hover:text-content-link-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
           <Icon
@@ -289,7 +298,7 @@ const RevisionText = forwardRef<
         </button>
       );
     },
-    [onOpenWorkspaceFile],
+    [],
   );
 
   return (

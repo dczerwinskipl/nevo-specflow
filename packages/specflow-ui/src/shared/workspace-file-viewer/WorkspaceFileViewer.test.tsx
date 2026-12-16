@@ -195,4 +195,32 @@ describe('WorkspaceFileViewer', () => {
     expect(container.querySelector('.cm-editor')).toBe(initialEditor);
     expect(container.querySelector('.cm-lineWrapping')).not.toBeNull();
   });
+
+  it('shows feedback when copying content fails', async () => {
+    vi.stubGlobal('navigator', {});
+    renderWithI18n(
+      <WorkspaceFileViewer
+        requestedPath="src/Services/OrderService.cs"
+        state={{
+          status: 'ready',
+          file: {
+            relativePath: 'src/Services/OrderService.cs',
+            name: 'OrderService.cs',
+            kind: 'text',
+            mediaType: 'text/x-csharp',
+            size: 64,
+            tooLarge: false,
+            text: 'namespace App;',
+          },
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy content' }));
+
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'Could not copy to the clipboard.',
+    );
+    vi.unstubAllGlobals();
+  });
 });

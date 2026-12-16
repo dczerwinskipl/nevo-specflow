@@ -11,14 +11,17 @@ function copyWithExecCommand(text: string): boolean {
     typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
+  const container = active?.parentElement ?? document.body;
   const textarea = document.createElement('textarea');
   textarea.value = text;
   textarea.setAttribute('readonly', '');
   textarea.style.position = 'fixed';
   textarea.style.top = '0';
-  textarea.style.left = '-9999px';
+  textarea.style.left = '0';
+  textarea.style.width = '1px';
+  textarea.style.height = '1px';
   textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
+  container.appendChild(textarea);
   try {
     textarea.focus({ preventScroll: true });
     textarea.select();

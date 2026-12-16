@@ -4933,6 +4933,7 @@
     "copyPath": "Kopiuj ścieżkę",
     "copyContent": "Kopiuj zawartość",
     "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować do schowka.",
     "sourceView": "Źródło",
     "renderedView": "Podgląd",
     "wrapLines": "Zawijaj",

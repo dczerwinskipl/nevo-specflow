@@ -4,6 +4,7 @@ import { filesystemAgentAttemptJournal } from '../journal/store';
 import { readRef, updateRefs } from './git';
 import {
   listClosingWork,
+  listSecuredRefsWithoutGit,
   type ClosingWork,
   type SecuredWorkSummary,
   type SetAsideBlocker,
@@ -48,6 +49,26 @@ export async function readClosingWork(
       'CLOSE_SECURED_WORK_UNREADABLE',
       "The agents' secured work of this Specification cannot be read, so Close cannot name what " +
         `it would delete: ${error instanceof Error ? error.message : String(error)}. Nothing was changed.`,
+    );
+  }
+}
+
+/**
+ * The secured work a Close with Git integration off meets in `root`: nothing it deletes, and every
+ * ref of the Specification left from when Git integration was on as a blocker. An unreadable
+ * listing refuses.
+ */
+export async function readClosingWorkWithoutGit(
+  root: string,
+  specId: string,
+): Promise<ClosingWork> {
+  try {
+    return { deleted: [], setAside: await listSecuredRefsWithoutGit(root, specId) };
+  } catch (error) {
+    throw new CloseOperationError(
+      'CLOSE_SECURED_WORK_UNREADABLE',
+      "The agents' secured work of this Specification cannot be read, so Close cannot tell whether " +
+        `any is left: ${error instanceof Error ? error.message : String(error)}. Nothing was changed.`,
     );
   }
 }
@@ -130,9 +151,9 @@ export function assertConfirmedWork(
 
     throw new CloseOperationError(
       'CLOSE_SECURED_WORK_CHANGED',
-      `This Specification has secured work of ${String(now.size)} agent attempt${now.size === 1 ? '' : 's'} ` +
+      `This Specification has discarded work of ${String(now.size)} agent attempt${now.size === 1 ? '' : 's'} ` +
         'that Close would delete, and none was confirmed with the Close. Nothing was deleted: review ' +
-        'the Close again and confirm the secured work it names.',
+        'the Close again and confirm the discarded work it names.',
     );
   }
 
@@ -147,9 +168,9 @@ export function assertConfirmedWork(
   if (changes.length > 0) {
     throw new CloseOperationError(
       'CLOSE_SECURED_WORK_CHANGED',
-      `The agents' secured work changed since the Close was reviewed (${changes.join(', ')}: ` +
-        'set aside, discarded, dropped or asked to be restored meanwhile), so Close would not delete exactly ' +
-        'what was confirmed. Nothing was deleted: review the Close again.',
+      `The agents' discarded work changed since the Close was reviewed (${changes.join(', ')}: ` +
+        'discarded, dropped or asked to be restored meanwhile), so Close would not delete exactly ' +
+        'the discarded work that was confirmed. Nothing was deleted: review the Close again.',
     );
   }
 

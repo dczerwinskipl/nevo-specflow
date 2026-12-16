@@ -1,8 +1,9 @@
 import type { WorkflowSubject } from '../../state/model';
 import { workSnapshotOf } from '../journal/model';
 import type { AgentAttemptJournalStore } from '../journal/store';
-import { listRefs } from './git';
+import { isGitRepository, listRefs, readSnapshotCommit } from './git';
 import {
+  parseSnapshotMessage,
   workflowSubjectOf,
   type WorkSnapshotDisposition,
   type WorkSnapshotManifest,
@@ -127,7 +128,8 @@ export function newestFirst<T extends { readonly at: string }>(items: T[]): T[] 
  * Set-aside work that keeps a Specification from closing (ADR 0037): Close never deletes set-aside
  * work, so the owner restores or drops it first. `unreadable`: a `set-aside` ref of the
  * Specification that cannot be read as finished set-aside work (its journal is gone or unreadable,
- * or its set-aside has not finished); only its ref can be named.
+ * or its set-aside has not finished), or a `restore-requested` ref no attempt record names whose
+ * snapshot says set-aside or cannot be read; only its ref can be named.
  */
 export type SetAsideBlocker =
   | { readonly kind: 'set-aside'; readonly work: SecuredWorkSummary }
@@ -155,9 +157,19 @@ export async function listClosingWork(
   const located = await listLocated(dependencies, root, specId);
   const known = new Set(located.map((entry) => entry.ref));
   const summaries = newestFirst(located.map(summaryOf));
-  const unreadable = (await listRefs(root, `${WORK_REF_ROOT}/set-aside/${specId}/`))
-    .filter((row) => !known.has(row.ref))
-    .map((row) => ({ kind: 'unreadable' as const, ref: row.ref }));
+  const unreadable = [
+    ...(await listRefs(root, `${WORK_REF_ROOT}/set-aside/${specId}/`)).filter(
+      (row) => !known.has(row.ref),
+    ),
+    // A restore-requested ref keeps its disposition in its snapshot only: unlocated, it blocks
+    // unless the snapshot proves it is discarded work (when in doubt, a Close never passes it).
+    ...(await asyncFilter(
+      (await listRefs(root, `${WORK_REF_ROOT}/restore-requested/${specId}/`)).filter(
+        (row) => !known.has(row.ref),
+      ),
+      async (row) => (await snapshotDisposition(root, row.sha)) !== 'discard',
+    )),
+  ].map((row) => ({ kind: 'unreadable' as const, ref: row.ref }));
 
   return {
     deleted: summaries.filter((item) => item.disposition === 'discard'),
@@ -168,4 +180,56 @@ export async function listClosingWork(
       ...unreadable,
     ],
   };
+}
+
+async function snapshotDisposition(
+  root: string,
+  sha: string,
+): Promise<WorkSnapshotDisposition | undefined> {
+  const commit = await readSnapshotCommit(root, sha).catch(() => undefined);
+
+  return commit === undefined ? undefined : parseSnapshotMessage(commit.message)?.disposition;
+}
+
+async function asyncFilter<T>(
+  items: readonly T[],
+  keep: (item: T) => Promise<boolean>,
+): Promise<T[]> {
+  const kept: T[] = [];
+  for (const item of items) {
+    if (await keep(item)) {
+      kept.push(item);
+    }
+  }
+
+  return kept;
+}
+
+/**
+ * With Git integration off, the Engine neither reads nor deletes secured work, yet refs of it can
+ * remain from when it was on (the policy can change). Any ref of the Specification, in any state,
+ * blocks the Close by its ref (ADR 0037): a Close never passes over work it cannot judge. A
+ * checkout that is not a Git repository has none.
+ */
+export async function listSecuredRefsWithoutGit(
+  root: string,
+  specId: string,
+): Promise<readonly SetAsideBlocker[]> {
+  const blockers: SetAsideBlocker[] = [];
+  for (const state of WORK_REF_STATES) {
+    let rows: readonly { readonly ref: string }[];
+    try {
+      rows = await listRefs(root, `${WORK_REF_ROOT}/${state}/${specId}/`);
+    } catch (error) {
+      if (!(await isGitRepository(root))) {
+        return [];
+      }
+
+      throw error;
+    }
+
+    blockers.push(...rows.map((row) => ({ kind: 'unreadable' as const, ref: row.ref })));
+  }
+
+  return blockers;
 }

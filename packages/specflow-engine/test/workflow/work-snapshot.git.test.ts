@@ -1028,6 +1028,47 @@ it('refuses a Close while set-aside work exists, deleting nothing, and closes on
   await expect(close()).resolves.toMatchObject({ status: 'completed' });
 });
 
+it('refuses a Close over a requested restore of set-aside work no attempt record names', async () => {
+  await pinIntegrationTarget();
+  const { spec, subject, attempt } = await stoppedAttempt('Restore requested, journal lost');
+  const agent = await openAgentAttempts(engine);
+  await setAside(agent, subject);
+  await restoreSecuredWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+  });
+  const requested = refOf(spec, attempt.attemptId, 'restore-requested');
+  const sha = git(root, 'rev-parse', requested).trim();
+  const found = await resolveSpecificationForRead(engine, spec.specId);
+  const workspaceId = found.status === 'available' ? found.workspaceId : '';
+
+  // The requested restore whose attempt record is lost: only its snapshot says it is set aside.
+  const lost = `refs/nevo/restore-requested/${spec.specId}/task/a/${randomUUID()}`;
+  git(root, 'update-ref', lost, sha);
+  git(root, 'update-ref', '-d', requested);
+  // A requested restore whose snapshot cannot be read blocks too: when in doubt, never pass it.
+  const foreign = `refs/nevo/restore-requested/${spec.specId}/task/a/${randomUUID()}`;
+  git(root, 'update-ref', foreign, 'HEAD');
+  expect((await closingWorkOf(engine, workspaceId, spec.specId)).setAside).toEqual(
+    [
+      { kind: 'unreadable', ref: lost },
+      { kind: 'unreadable', ref: foreign },
+    ].sort((a, b) => (a.ref < b.ref ? -1 : 1)),
+  );
+
+  const close = () =>
+    closeSpecification(closable(), { operationId: randomUUID(), specId: spec.specId });
+  await expect(close()).rejects.toMatchObject({ code: 'CLOSE_SET_ASIDE_WORK' });
+  expect(git(root, 'rev-parse', lost).trim()).toBe(sha);
+  expect(refExists(foreign)).toBe(true);
+
+  // Removed by hand, as the refusal says: the Close goes through.
+  git(root, 'update-ref', '-d', lost);
+  git(root, 'update-ref', '-d', foreign);
+  await expect(close()).resolves.toMatchObject({ status: 'completed' });
+});
+
 it('closes once set-aside work was restored by the next attempt of its step', async () => {
   await pinIntegrationTarget();
   const { spec, subject, attempt } = await stoppedAttempt('Set aside restored then Close');

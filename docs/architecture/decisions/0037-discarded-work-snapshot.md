@@ -140,7 +140,13 @@ later without the risk that a Close deletes it.
    aside until its step restores it). A `refs/nevo/set-aside/<specId>/...` ref that cannot be read
    as finished set-aside work (its attempt journal is gone or unreadable, or its set-aside has not
    finished) blocks too, named by its ref with the manual remedy (`git log`, then
-   `git update-ref -d`), since the owner cannot see it otherwise. The refusal names the work (Task,
+   `git update-ref -d`), since the owner cannot see it otherwise. So does a
+   `refs/nevo/restore-requested/<specId>/...` ref no attempt journal names, unless its snapshot's
+   manifest proves it is discarded work: one whose manifest says set-aside, or cannot be read,
+   blocks, so a Close never passes over possible set-aside work. With Git integration off the
+   Engine neither reads nor deletes secured work, but refs left from when it was on (the policy can
+   change) still block: every secured-work ref of the Specification, in any state, is named by its
+   ref; a checkout that is not a Git repository has none. The refusal names the work (Task,
    step, attempt, file count), why (set-aside work must be restored or dropped first) and what to
    do. Set-aside refs are never part of the confirmed set: the deletion step refuses a `set-aside/`
    ref, and the Close journal accepts only `discarded` and `restore-requested` refs.

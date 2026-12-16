@@ -3485,9 +3485,9 @@
       "lockRecovery": "Proces SpecFlow, którego zatrzymania SpecFlow nie może potwierdzić, nadal trzyma blokadę projektu. Zatrzymaj wszystkie procesy SpecFlow tego projektu, a potem uruchom nevo-specflow specs documents recover --confirmed-stopped.",
       "suspensionHeld": "Agent zaproponował wstrzymanie swojego kroku w tym checkoucie i czeka na Twoją decyzję, więc nic innego tu nie wystartuje. Potwierdź albo odrzuć wstrzymanie w tamtym kroku i spróbuj ponownie.",
       "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana.",
-      "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie zostało porzucone. Zamiast tego zacommituj pracę.",
-      "workRestoreRefused": "Porzucona praca nie wróci bez scalania: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca pozostaje porzucona.",
-      "workNotFound": "Tej porzuconej pracy już nie ma: w międzyczasie została przywrócona albo usunięta."
+      "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie zostało odłożone ani porzucone. Zamiast tego zacommituj pracę.",
+      "workRestoreRefused": "Ta praca nie wróci bez scalania: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca jest nadal zachowana, dopóki jej nie przywrócisz albo nie usuniesz.",
+      "workNotFound": "Tej pracy już nie ma: w międzyczasie została przywrócona albo usunięta."
     },
     "time": {
       "today": "Dziś {{time}}",

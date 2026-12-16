@@ -32,6 +32,7 @@ import {
   assertConfirmedWork,
   assertNoSetAsideWork,
   readClosingWork,
+  readClosingWorkWithoutGit,
 } from '../../workflow/agent/work-snapshot/close';
 import type { UncommittedAllowance } from '../uncommitted';
 
@@ -162,6 +163,13 @@ async function admitClosePlan(
     // ADR 0037: the agents' secured work is read again here, under the lock. Set-aside work
     // blocks the Close (it is never deleted); the discarded work the Close will delete must equal
     // what the owner confirmed, and the journal records it for the deletion.
+    // With Git integration off nothing is deleted, but refs left from when it was on still block.
+    if (plan.kind === 'specification-close' && plan.gitOff) {
+      assertNoSetAsideWork(
+        (await readClosingWorkWithoutGit(plan.source.root, plan.specId)).setAside,
+      );
+    }
+
     const closing =
       plan.kind === 'specification-close' && !plan.gitOff && request.kind === 'specification-close'
         ? await readClosingWork(engine, plan.source.root, plan.specId)

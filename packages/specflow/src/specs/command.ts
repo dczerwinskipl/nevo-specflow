@@ -360,7 +360,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
     .option('--preview', 'Inspect the Close plan without writing')
     .option(
       '--secured-work <ref=sha>',
-      "Confirm one ref of the agents' set-aside or discarded work the preview named, as <ref>=<sha> (repeat for each); Close deletes exactly these and refuses when the work differs",
+      "Confirm one ref of the agents' discarded work the preview named, as <ref>=<sha> (repeat for each); Close deletes exactly these and refuses when the work differs. Close never deletes set-aside work: it refuses while any exists",
       collectSecuredWork,
       [] as { ref: string; sha: string }[],
     )

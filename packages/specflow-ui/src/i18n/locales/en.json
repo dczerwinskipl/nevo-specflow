@@ -3485,9 +3485,9 @@
       "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped.",
       "suspensionHeld": "An agent proposed to suspend its step in this checkout and waits for your decision, so nothing else starts here. Confirm or reject the suspension in that step, then try again.",
       "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue.",
-      "workUnsupported": "Git cannot keep the agent’s files exactly, so nothing was discarded. Commit the work instead.",
-      "workRestoreRefused": "The discarded work cannot come back without a merge: some of its files changed since, or have uncommitted changes. Nothing changed; it stays discarded.",
-      "workNotFound": "This discarded work is not there any more: it was restored or dropped meanwhile."
+      "workUnsupported": "Git cannot keep the agent’s files exactly, so nothing was set aside or discarded. Commit the work instead.",
+      "workRestoreRefused": "This work cannot come back without a merge: some of its files changed since, or have uncommitted changes. Nothing changed; it is still kept until you restore or drop it.",
+      "workNotFound": "This work is not there any more: it was restored or dropped meanwhile."
     },
     "time": {
       "today": "Today {{time}}",

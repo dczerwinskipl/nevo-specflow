@@ -237,11 +237,9 @@ async function resolveEntries(
       }
 
       case 'path': {
-        // A file is pinned by its digest, a folder or a glob by the digest of its file list.
-        const file = await source.checkoutFile(specId, entry.path, budget);
-        facts.push(
-          file || (await references.path(specId, entry.path)) ? found(entry, file) : { entry },
-        );
+        // Repository references are validated for existence and path safety without hashing contents.
+        const exists = await references.path(specId, entry.path);
+        facts.push(exists ? found(entry, undefined) : { entry });
         break;
       }
     }

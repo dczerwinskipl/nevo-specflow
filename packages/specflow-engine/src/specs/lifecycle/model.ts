@@ -312,6 +312,11 @@ export type CloseOperationErrorCode =
    * Close was sent with): refused before anything is written; preview again.
    */
   | 'CLOSE_DISCARDED_WORK_CHANGED'
+  /**
+   * The Close could not delete the discarded work it recorded (a recorded ref at another sha, or Git
+   * refused the deletion): the Close stays in progress, not completed; run it again.
+   */
+  | 'CLOSE_DISCARDED_WORK_DELETION_FAILED'
   /** Finish after external merge (#157): the destination does not yet have the proven content. */
   | 'CLOSE_EXTERNAL_MERGE_MISMATCH'
   /**

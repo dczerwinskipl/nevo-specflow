@@ -179,6 +179,7 @@ export function fakeHolds(): ExecutionHolds & {
     inProgress: false,
     pendingExecutionChange: () => Promise.resolve(holds.pendingChange),
     operationInProgress: () => Promise.resolve(holds.inProgress),
+    closeInProgress: () => Promise.resolve(false),
   };
 
   return holds;

@@ -123,6 +123,8 @@ deletes the discarded work of <n> agent attempts for good: ...` followed by `Clo
 the same `--discarded-work <ref>=<sha>` (repeated) and deletes exactly that work; when the work
 differs, or there is work and none is confirmed, it refuses with `CLOSE_DISCARDED_WORK_CHANGED` and
 deletes nothing. A preview that cannot read it is refused with `CLOSE_DISCARDED_WORK_UNREADABLE`.
+While the Close is in progress, `workflow work drop` and `workflow work restore` are refused; a
+deletion that fails keeps the Close in progress (`CLOSE_DISCARDED_WORK_DELETION_FAILED`).
 
 Usage errors of nested commands (for example a missing required option of `specs create`) now exit with code **2**
 like the top-level ones; they used to end the process with code 1. Operation failures still exit 1.

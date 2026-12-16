@@ -335,6 +335,7 @@ export function closeRefusalKey(refusal: WorkflowRefusal): CloseRefusalKey {
     case 'SPEC_SOURCE_INVALID':
       return 'workflowExecution.close.refusal.unavailable';
     case 'CLOSE_RECOVERY_REQUIRED':
+    case 'CLOSE_DISCARDED_WORK_DELETION_FAILED':
     case 'CLOSE_JOURNAL_CORRUPT':
     case 'REGISTRY_RECOVERY_REQUIRED':
       return 'workflowExecution.close.refusal.recovery';

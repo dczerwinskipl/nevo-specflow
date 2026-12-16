@@ -128,11 +128,18 @@ undone.
    ref added by a new discard, one dropped, one moved by a restore request, a changed sha), or work
    present with no confirmed set, refuses `CLOSE_DISCARDED_WORK_CHANGED`, naming what changed, and
    nothing is deleted. An empty set is accepted when there is no work. The admitted set is recorded
-   in the Close journal, and the successful Close, or the recovery that completes it, deletes
-   exactly that recorded set in one `update-ref --stdin` transaction with the expected old shas, so
-   a concurrent change fails the whole deletion and the work stays listed. A ref the listing cannot
-   name (an unreadable attempt journal) is never deleted. A failed Close keeps them. Cancel and
-   abandon have no Git effect on them.
+   in the Close journal. While the Close is in progress (its journal not completed), Drop and
+   Restore of the Specification's discarded work are refused (`WORKFLOW_SPECIFICATION_BUSY`, cause
+   `close`), so the recorded set cannot change before the Close deletes it. The deletion is the
+   Close's last step before its `completed` stage is published, in the Close and in the recovery
+   that completes it alike: exactly the recorded set, never a new listing, in one `update-ref
+--stdin` transaction with the expected old shas. It is idempotent for a replay or recovery after
+   a crash: a recorded ref already gone counts as deleted, one still at its recorded sha is deleted.
+   A recorded ref at another sha, or a deletion Git refuses, fails the step loudly
+   (`CLOSE_DISCARDED_WORK_DELETION_FAILED`): the Close stays in progress and is not reported
+   completed, so it never deletes less than was confirmed silently. A failed Close keeps them.
+   Cancel and abandon have no Git effect on them. Refs whose attempt journal cannot be read are
+   never listed, dropped or deleted by the product; they stay until removed manually.
 10. **Refs.** Every move and deletion is one `git update-ref --stdin` transaction with the expected
     old value. Objects reachable from the refs are never pruned. SpecFlow never pushes them; a
     `--mirror` push would carry `refs/nevo/*`.

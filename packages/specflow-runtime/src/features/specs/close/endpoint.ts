@@ -300,6 +300,7 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
       return 404;
     case 'CLOSE_UNAVAILABLE':
     case 'CLOSE_DISCARDED_WORK_UNREADABLE':
+    case 'CLOSE_DISCARDED_WORK_DELETION_FAILED':
     case 'CLOSE_RECOVERY_REQUIRED':
     case 'CLOSE_JOURNAL_CORRUPT':
     case 'PROJECT_HOME_NOT_FOUND':

@@ -1,7 +1,7 @@
 import type { SpecFlowEngine } from '../../../application';
 import { CloseOperationError, type ConfirmedWorkRef } from '../../../specs/lifecycle/model';
 import { filesystemAgentAttemptJournal } from '../journal/store';
-import { updateRefs } from './git';
+import { readRef, updateRefs } from './git';
 import { listClosingWork, type DiscardedWorkSummary } from './operations';
 import { workCheckoutRoot } from './runner';
 
@@ -14,9 +14,9 @@ import { workCheckoutRoot } from './runner';
  * - the admission, inside the Close's serialized section, reads it again and refuses
  *   (`CLOSE_DISCARDED_WORK_CHANGED`) unless it equals the confirmed set exactly
  *   ({@link assertConfirmedWork}), then records the set in the Close journal;
- * - a successful Close, or its recovery, deletes exactly the recorded set in one `update-ref
- *   --stdin` transaction that names each expected sha ({@link deleteConfirmedWork}): a ref changed
- *   meanwhile fails the whole transaction, and nothing it did not name is ever deleted.
+ * - Drop and Restore are refused while the Close is in progress, so the recorded set cannot change;
+ * - the Close, or its recovery, deletes exactly the recorded set as its last step before `completed`
+ *   ({@link deleteConfirmedWork}), idempotently, and fails loudly rather than delete less.
  *
  * A listing that cannot be read refuses (`CLOSE_DISCARDED_WORK_UNREADABLE`).
  */
@@ -99,27 +99,56 @@ export function assertConfirmedWork(
 }
 
 /**
- * Deletes exactly `confirmed` in one `update-ref --stdin` transaction with each expected sha: a ref
- * that changed fails it whole, and the work stays listed. Returns how many were deleted; never
- * throws (the Close already succeeded).
+ * Deletes exactly `confirmed`, the Close's last step before its `completed` stage is published (so
+ * the Close still holds the Specification: no Drop or Restore runs meanwhile). Idempotent for a
+ * replay or a recovery: a recorded ref already gone counts as deleted; the ones still at their
+ * recorded sha go in one `update-ref --stdin` transaction with each expected sha. A recorded ref
+ * at another sha, or a deletion Git refuses, fails the step loudly
+ * (`CLOSE_DISCARDED_WORK_DELETION_FAILED`): the Close stays in progress and is not reported completed.
+ * Returns how many refs this call deleted.
  */
 export async function deleteConfirmedWork(
   root: string,
   confirmed: readonly ConfirmedWorkRef[],
 ): Promise<number> {
-  if (confirmed.length === 0) {
+  const remaining: ConfirmedWorkRef[] = [];
+  for (const item of confirmed) {
+    const sha = await readRef(root, item.ref);
+    if (sha === undefined) {
+      continue;
+    }
+
+    if (sha !== item.sha) {
+      throw deletionFailed(
+        `${refLabel(item.ref)} now points at ${sha}, not the ${item.sha} the Close recorded`,
+      );
+    }
+
+    remaining.push(item);
+  }
+
+  if (remaining.length === 0) {
     return 0;
   }
 
   try {
     await updateRefs(
       root,
-      confirmed.map((item) => ({ kind: 'delete' as const, ref: item.ref, sha: item.sha })),
+      remaining.map((item) => ({ kind: 'delete' as const, ref: item.ref, sha: item.sha })),
       'nevo: specification closed',
     );
-
-    return confirmed.length;
-  } catch {
-    return 0;
+  } catch (error) {
+    throw deletionFailed(error instanceof Error ? error.message : String(error));
   }
+
+  return remaining.length;
+}
+
+function deletionFailed(reason: string): CloseOperationError {
+  return new CloseOperationError(
+    'CLOSE_DISCARDED_WORK_DELETION_FAILED',
+    `The Close could not delete the agents' discarded work it recorded (${reason}). The Close is ` +
+      'still in progress and was not completed; nothing else was deleted. Run the same Close again ' +
+      'once the cause is resolved.',
+  );
 }

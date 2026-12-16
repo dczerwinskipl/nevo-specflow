@@ -78,6 +78,12 @@ async function settleArchiveWithoutIntegration(
   }
 
   await assertArchivedAt(journal.plan.source.root, journal.plan.specId);
+  // The agents' discarded work goes as the last step before `completed` (ADR 0037): exactly the set
+  // the admission recorded, while the unsettled journal still holds the Specification.
+  if (journal.plan.kind === 'specification-close') {
+    await deleteConfirmedWork(journal.plan.source.root, journal.discardedWork ?? []);
+  }
+
   const next: CloseJournal = {
     ...journal,
     stage: 'completed',
@@ -225,13 +231,6 @@ export async function closeSpecification(
       }
     }
   }
-
-  // The agents' discarded work of the Specification goes only once its Close succeeded (ADR 0037).
-  // Exactly the work the owner confirmed and the admission recorded, never what exists now.
-  await deleteConfirmedWork(
-    journal.plan.target?.root ?? journal.plan.source.root,
-    final.discardedWork ?? [],
-  );
 
   return { status: 'completed', journal: final };
 }

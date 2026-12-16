@@ -1,4 +1,4 @@
-import { WorkflowError } from '../../errors';
+import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { assertOwner } from '../../operations/actors';
 import { loadSubject, ofSubject } from '../../operations/loaded-execution';
 import type { OwnerActor, WorkflowSubject } from '../../state/model';
@@ -306,6 +306,25 @@ async function locate(
   return { entry: elsewhere ? undefined : entry, all };
 }
 
+/**
+ * Inside the serialized section: refuses while a Close of the Specification is in progress. That
+ * Close recorded the discarded work it deletes (ADR 0037); a Drop or Restore now would make it
+ * delete less than the owner confirmed.
+ */
+async function assertNoClose(
+  dependencies: AgentAttemptDependencies,
+  input: DiscardedWorkInput,
+  action: string,
+): Promise<void> {
+  if (await dependencies.workflow.holds.closeInProgress(input.specId)) {
+    throw new SpecificationBusyError(
+      `A Close of the Specification "${input.specId}" is in progress; its discarded work cannot be ` +
+        `${action} now.`,
+      { cause: 'close' },
+    );
+  }
+}
+
 function notFound(input: DiscardedWorkInput): never {
   throw new WorkflowError(
     'WORKFLOW_WORK_NOT_FOUND',
@@ -335,6 +354,7 @@ export async function restoreDiscardedWork(
   assertOwner(input.actor, 'restores discarded work');
 
   return dependencies.workflow.serialize(async () => {
+    await assertNoClose(dependencies, input, 'restored');
     const { entry, all } = await locate(dependencies, input);
     if (entry === undefined) {
       notFound(input);
@@ -412,6 +432,7 @@ export async function dropDiscardedWork(
   }
 
   return dependencies.workflow.serialize(async () => {
+    await assertNoClose(dependencies, input, 'dropped');
     const { entry } = await locate(dependencies, input);
     if (entry === undefined || (await readRef(entry.root, entry.ref)) !== entry.sha) {
       notFound(input);

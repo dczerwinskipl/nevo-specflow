@@ -62,6 +62,12 @@ export interface ExecutionHolds {
    */
   operationInProgress(specId: string): Promise<boolean>;
   /**
+   * An unsettled Close (Specification, Worktree or Workspace Close) names the Specification: the
+   * owner's Drop and Restore of its discarded work are refused meanwhile, so the set the Close
+   * recorded cannot change before it deletes it (ADR 0037).
+   */
+  closeInProgress(specId: string): Promise<boolean>;
+  /**
    * With Git on, the finished agent attempt of the Specification `specId` (or of one of its Tasks)
    * whose own commit (D15) still waits (not run yet, or failed): every workflow write of the
    * Specification is refused meanwhile (`attempt-commit-admission.ts`). `undefined` when none waits

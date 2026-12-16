@@ -366,11 +366,22 @@ it('runs nothing after a snapshot that failed: the records commit waits, and a r
   expect(git(root, 'status', '--porcelain')).toBe('');
   expect(await listDiscardedWork(agent, spec.specId)).toHaveLength(1);
 
-  // A successful Close deletes the confirmed discarded work (the slice's own deletion).
+  // A Close's deletion step deletes the recorded discarded work; again (a replay after a crash
+  // before `completed`), the ref already gone counts as deleted.
   const ref = refOf(spec, attempt.attemptId);
-  await expect(deleteConfirmedWork(root, [{ ref, sha: built.sha.trim() }])).resolves.toBe(1);
+  const recorded = [{ ref, sha: built.sha.trim() }];
+  await expect(deleteConfirmedWork(root, recorded)).resolves.toBe(1);
   expect(refExists(refOf(spec, attempt.attemptId))).toBe(false);
   expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
+  await expect(deleteConfirmedWork(root, recorded)).resolves.toBe(0);
+
+  // A recorded ref at another sha fails the step loudly and is kept.
+  git(root, 'update-ref', ref, 'HEAD');
+  await expect(deleteConfirmedWork(root, recorded)).rejects.toMatchObject({
+    code: 'CLOSE_DISCARDED_WORK_DELETION_FAILED',
+  });
+  expect(refExists(ref)).toBe(true);
+  git(root, 'update-ref', '-d', ref);
 });
 
 it('discards the work of a held suspension on Confirm: secured, cleaned, the records committed', async () => {
@@ -740,10 +751,20 @@ it('deletes exactly the confirmed set a Close recorded, also when its replay com
     discardedWork: confirmed,
   });
   expect(reserved.journal.discardedWork).toEqual(confirmed);
+  // While the Close is in progress, Drop and Restore are refused: the recorded set cannot change.
+  const work = { specId: spec.specId, attemptId: attempt.attemptId, actor: owner };
+  const busy = { code: 'WORKFLOW_SPECIFICATION_BUSY', busy: { cause: 'close' } };
+  await expect(
+    dropDiscardedWork(agent, { ...work, confirmDestructive: true }),
+  ).rejects.toMatchObject(busy);
+  await expect(restoreDiscardedWork(agent, work)).rejects.toMatchObject(busy);
+  expect(git(root, 'rev-parse', ref).trim()).toBe(sha);
+
   // Work that appears after the admission (here a listed ref of the same attempt) is not deleted.
   const later = refOf(spec, attempt.attemptId, 'restore-requested');
   git(root, 'update-ref', later, sha);
 
+  // The replay (the recovery of the interrupted Close) runs the deletion step before `completed`.
   const result = await closeSpecification(closable(), {
     operationId,
     specId: spec.specId,

@@ -503,7 +503,13 @@ export async function reconcileDisposedWorktree(
     throw recovery('Source registration still exists after physical removal.');
   }
 
-  const completed = await stage(engine, record, {
+  // A Specification Close deletes its agents' discarded work as its last step before `completed`
+  // (ADR 0037), here as in the Close itself: exactly the recorded set, never what exists now.
+  if (record.plan.kind === 'specification-close' && record.plan.target !== undefined) {
+    await deleteConfirmedWork(record.plan.target.root, record.discardedWork ?? []);
+  }
+
+  return stage(engine, record, {
     ...record,
     stage: 'completed',
     outcome:
@@ -511,13 +517,6 @@ export async function reconcileDisposedWorktree(
         ? 'integrated-and-removed'
         : 'worktree-integrated-and-removed',
   });
-  // A Specification Close completed here deletes its agents' discarded work as the Close itself
-  // does (ADR 0037): exactly the set recorded with the Close, never what exists at recovery.
-  if (record.plan.kind === 'specification-close' && record.plan.target !== undefined) {
-    await deleteConfirmedWork(record.plan.target.root, record.discardedWork ?? []);
-  }
-
-  return completed;
 }
 
 /**

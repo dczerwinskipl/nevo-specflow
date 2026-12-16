@@ -30,6 +30,7 @@ function renderPanel(
   resolverSession?: SessionSnapshot | 'pending',
   cancel?: (control: { endTurn?: () => void }) => void,
   control: { endTurn?: () => void; stage?: (path: string) => void } = {},
+  changesAvailable = true,
 ) {
   stubLayoutApis();
   const calls: BranchUpdateCall[] = [];
@@ -62,7 +63,7 @@ function renderPanel(
               },
             ]}
             onOpenSession={() => undefined}
-            onViewChanges={() => undefined}
+            onViewChanges={changesAvailable ? () => undefined : undefined}
             onOpenDocuments={() => undefined}
           />
         </LocalizationProvider>
@@ -443,6 +444,26 @@ describe('BranchUpdatePanel', () => {
     expect(await screen.findByText(/updating it needs the permission/u)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Advanced' })).toBeNull();
+  });
+
+  it('names uncommitted files with Open changes only where the Changes page is available', async () => {
+    renderPanel(branchUpdateScenarios['behind-blocked']());
+    expect(await button('Open changes')).toBeTruthy();
+    cleanup();
+
+    renderPanel(
+      branchUpdateScenarios['behind-blocked'](),
+      {},
+      false,
+      undefined,
+      undefined,
+      {},
+      false,
+    );
+    expect(
+      await screen.findByText(/3 uncommitted files\. Commit or stash them first\./u),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open changes' })).toBeNull();
   });
 
   it('says the status could not be read instead of checking forever', async () => {

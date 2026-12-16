@@ -12,6 +12,11 @@ import { type RepoContext } from '../../specs/read-model';
 export interface RepositoryWorkingTree {
   readonly state: 'clean' | 'dirty' | 'merge';
   readonly count: number;
+  /**
+   * More files than SpecFlow can tell apart (the checkout's Git state): `count` is a lower bound,
+   * so the line says so instead of a number (as the Overview's Repository block does).
+   */
+  readonly incomplete?: boolean;
 }
 
 export interface RepositoryViewProps {
@@ -26,7 +31,8 @@ export interface RepositoryViewProps {
   readonly currentBranch?: string;
   /** The integration branch the branch status compares with, read on this screen (no repo context). */
   readonly integrationBranch?: string;
-  readonly onGoToChanges: () => void;
+  /** Opens the Changes page; absent where it is not available (no link offered). */
+  readonly onGoToChanges?: (() => void) | undefined;
   /**
    * The Branch status body (#264): ahead/behind, Update branch and its details,
    * and an open or just-finished branch update in the same section. Without it the section says
@@ -217,20 +223,28 @@ export function RepositoryView({
                     </span>
                     <span className="text-body-sm text-content-secondary">
                       {[
-                        ...(known ? [t('git.repository.uncommitted', { count: tree.count })] : []),
+                        ...(known
+                          ? [
+                              tree.incomplete
+                                ? t('git.repository.incomplete')
+                                : t('git.repository.uncommitted', { count: tree.count }),
+                            ]
+                          : []),
                         unknown
                           ? t('specification.gitSyncUnknown')
                           : (repoContext?.syncStatus ?? t('common.unknown')),
                       ].join(' · ')}
                     </span>
                   </div>
-                  <TextAction
-                    chevron="navigate"
-                    className="shrink-0 text-body-sm"
-                    onClick={onGoToChanges}
-                  >
-                    {t('git.repository.viewChanges')}
-                  </TextAction>
+                  {onGoToChanges ? (
+                    <TextAction
+                      chevron="navigate"
+                      className="shrink-0 text-body-sm"
+                      onClick={onGoToChanges}
+                    >
+                      {t('git.repository.viewChanges')}
+                    </TextAction>
+                  ) : null}
                 </div>
               </div>
             </Section>

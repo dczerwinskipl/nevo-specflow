@@ -34,7 +34,8 @@ Repository block (**Open repository**) whenever the Specification has a Git chec
 workspace read's `checkout` (Git on), or a repository projection where a Runtime has one. Without a
 checkout (Git off) neither is offered. The page reads its own Git facts (the branch update status,
 the checkout's Git state and the history), so a Runtime without a repository projection does not
-hide it.
+hide it; a failed workspace read still shows its error with Retry. Where the Changes page is not
+available (no repository projection), the page offers no View changes or Open changes link.
 
 ## Layout
 

@@ -48,6 +48,7 @@ export function SpecificationAggregatePage({
   loading,
   loadingShape = 'list',
   ownSource = false,
+  sectionGate = true,
   headerActions,
   hideMobilePageTitle = false,
 }: {
@@ -58,6 +59,12 @@ export function SpecificationAggregatePage({
    * notice for data the screen does not show.
    */
   ownSource?: boolean;
+  /**
+   * `false`: the section's availability does not replace the content, which does not depend on
+   * the section's projection (the Repository reads its own Git sources). Read failures, Retry and
+   * the stale notice stay as for any section.
+   */
+  sectionGate?: boolean;
   loadingShape?: 'list' | 'summary';
   specId: string;
   title: string;
@@ -74,7 +81,7 @@ export function SpecificationAggregatePage({
   const query = useSpecificationWorkspace(specId);
   const resolvedActions = headerActions?.(query.data);
   const availability =
-    section && !ownSource ? query.data?.sectionAvailability?.[section] : undefined;
+    section && !ownSource && sectionGate ? query.data?.sectionAvailability?.[section] : undefined;
   const accessDenied = query.errorStatus === 403;
   const sectionDenied = availability === 'forbidden';
   const deniedCopy = {

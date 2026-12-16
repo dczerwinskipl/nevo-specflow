@@ -3,7 +3,6 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { SpecFlowEngine } from '../application';
-import { GitCapabilityError } from '../git/errors';
 import type { WorkspaceRegistry } from '../project/workspace/registry/types';
 import { readProjectGitPolicy } from '../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../version-control/worktrees/policy';
@@ -60,7 +59,7 @@ export interface CanonicalSpecSourceReadOptions {
   /**
    * Describe each included Specification's checkout (`CanonicalSpecCheckout`) from the registry this
    * read already verified and the Git policy (configuration files; no Git process). Absent while Git
-   * is off, and while the policy is invalid (the reads that need Git refuse with its error).
+   * is off, and while the policy cannot be read (the reads that need Git refuse with its error).
    */
   readonly checkout?: boolean;
 }
@@ -165,18 +164,18 @@ async function readSourcesInRequest(
   return sources;
 }
 
-/** The Git policy, or `undefined` while it is invalid: nothing about a checkout is then claimed. */
+/**
+ * The Git policy, or `undefined` when it cannot be read (invalid, missing or unparsable
+ * configuration): the checkout is advisory, so nothing about it is claimed and the read goes on,
+ * as `advisoryPolicyReason` does. The reads that need Git refuse with the policy's own error.
+ */
 async function readGitPolicyForCheckout(
   engine: SpecFlowEngine,
 ): Promise<GitWorktreePolicy | undefined> {
   try {
     return (await readProjectGitPolicy(engine.context)).policy;
-  } catch (error) {
-    if (error instanceof GitCapabilityError && error.code === 'GIT_POLICY_INVALID') {
-      return undefined;
-    }
-
-    throw error;
+  } catch {
+    return undefined;
   }
 }
 

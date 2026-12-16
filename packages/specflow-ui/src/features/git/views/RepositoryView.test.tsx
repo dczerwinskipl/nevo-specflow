@@ -13,10 +13,10 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-function renderView(props: Omit<RepositoryViewProps, 'onGoToChanges'>) {
+function renderView(props: RepositoryViewProps) {
   return render(
     <LocalizationProvider instance={createSpecFlowI18n('en')}>
-      <RepositoryView onGoToChanges={() => undefined} {...props} />
+      <RepositoryView {...props} />
     </LocalizationProvider>,
   );
 }
@@ -59,5 +59,24 @@ describe('RepositoryView checkout facts', () => {
     expect(screen.getByText('Main folder')).toBeTruthy();
     expect(fact('Current branch')).toBe('develop');
     expect(screen.queryByText('Specification branch')).toBeNull();
+  });
+});
+
+describe('RepositoryView working tree', () => {
+  it('offers View changes only where the Changes page is available', () => {
+    renderView({ onGoToChanges: () => undefined, workingTree: { state: 'clean', count: 0 } });
+    expect(screen.getByText('View changes')).toBeTruthy();
+    cleanup();
+
+    renderView({ workingTree: { state: 'clean', count: 0 } });
+    expect(screen.queryByText('View changes')).toBeNull();
+  });
+
+  it('says SpecFlow cannot tell the files apart instead of a truncated count', () => {
+    renderView({ workingTree: { state: 'dirty', count: 0, incomplete: true } });
+
+    expect(screen.getByText('Uncommitted changes')).toBeTruthy();
+    expect(screen.getByText(/SpecFlow cannot tell these files apart/u)).toBeTruthy();
+    expect(screen.queryByText(/0 uncommitted files/u)).toBeNull();
   });
 });

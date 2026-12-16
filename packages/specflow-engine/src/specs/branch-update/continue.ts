@@ -62,7 +62,7 @@ async function assertStagedAsReviewed(
 export interface ContinueRequest {
   readonly specId: string;
   readonly operationId: string;
-  /** Changed paths outside the conflict set the owner includes in the merge commit (Q2). */
+  /** Changed paths outside the conflict set the owner includes in the merge commit (ADR 0038 D6). */
   readonly include?: readonly string[];
   /**
    * Binary, delete/modify or rename conflicts the owner keeps as Git left them in the working tree
@@ -74,7 +74,7 @@ export interface ContinueRequest {
 }
 
 /**
- * Concludes the merge on the owner's Continue (design 2.4): checks the readiness, refuses with a
+ * Concludes the merge on the owner's Continue (ADR 0038 D6): checks the readiness, refuses with a
  * reason (`turn-running`, `markers-remaining`, `choice-required`, `outside-changes`,
  * `index-changed`, `unmerged-remaining`, `review-stale`), claims the update exclusively
  * (`staging`) before it stages anything, stages exactly the pinned conflict set and the included

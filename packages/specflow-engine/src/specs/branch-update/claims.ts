@@ -17,7 +17,7 @@ import {
  * The branch update journals as a claim source (#264): while an update has not settled it holds its
  * checkout and branch exclusively and its Specifications, so an agent Turn or attempt in the
  * checkout, a Close, a Create, a document change, a manual commit, a workflow write of an occupant
- * and another update are refused. One exemption (owner decision Q0, §8.1): while the update waits in
+ * and another update are refused. One exemption (ADR 0038 D8): while the update waits in
  * `conflicts`, an agent Turn bound to this very operation (`branchUpdateOperationId`) whose Session
  * is the operation's current resolver. A Session id alone never grants the checkout.
  */

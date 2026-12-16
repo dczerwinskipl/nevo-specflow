@@ -1,5 +1,5 @@
 /**
- * The decision rule of "Update from start point" (#264, design 1.1, owner decision Q1): an advanced
+ * The decision rule of "Update from start point" (#264, ADR 0038 D11): an advanced
  * mode the owner chooses explicitly, never a detected squash. The one recorded fact it rests on is
  * the start commit F: the parent of the Specification's Create commit (`Nevo-Kind:
  * specification-create`, `Nevo-Spec: <id>`) on the branch's first-parent history. Pure.

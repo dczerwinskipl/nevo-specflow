@@ -31,7 +31,7 @@ export interface ResolverBriefContext {
 const bytes = (text: string): number => Buffer.byteLength(text, 'utf8');
 
 /**
- * The message of a resolver Turn (Resolve with agent, #264, design 3.3): written by SpecFlow, never
+ * The message of a resolver Turn (Resolve with agent, #264, ADR 0038 D8): written by SpecFlow, never
  * by the agent's Session configuration. It names the update (H, T, the base mode and what comes in),
  * the Specification, the conflicts with their kinds (capped: the rest are the unmerged paths
  * `git status` shows), what to do, what never to do (the owner concludes the update) and how to

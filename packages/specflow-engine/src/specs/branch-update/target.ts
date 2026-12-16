@@ -33,7 +33,7 @@ export interface BranchUpdateTarget {
   readonly occupants: readonly BranchUpdateOccupant[];
   readonly policy: GitWorktreePolicy;
   readonly configRevision: string;
-  /** The integration branch, resolved in Close's order (design 2.1), or the blocker that says none is. */
+  /** The integration branch, resolved in Close's order (ADR 0038 D1), or the blocker that says none is. */
   readonly integration:
     | { readonly branch: string; readonly source: IntegrationSource }
     | { readonly missing: CloseRepositoryBlocker };

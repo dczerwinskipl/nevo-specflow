@@ -120,7 +120,7 @@ const timerSleep = (ms: number): Promise<void> =>
   });
 
 /**
- * Resolve with agent (§8, owner decision Q0 A) and Stop agent & abort (§8.1, option C) of a branch
+ * Resolve with agent (ADR 0038 D8) and Stop agent & abort (ADR 0038 D9) of a branch
  * update waiting in `conflicts`. Both compose existing contracts: an ordinary Session of the
  * Specification runs a Turn bound to the update (its claim names the operation), and the stop is the
  * Session's own Turn stop followed by the Engine's Abort once the Turn's claim is released.
@@ -352,7 +352,7 @@ export function createBranchUpdateResolver(dependencies: {
   }
 
   /**
-   * Stop agent & abort (§8.1, option C): the Session's own Turn stop, then positive evidence that
+   * Stop agent & abort (ADR 0038 D9): the Session's own Turn stop, then positive evidence that
    * the Turn ended and its execution claim on the checkout was released, then the Engine's Abort.
    * Without that evidence within the wait it refuses (`turn-not-stopped`) and the update stays open:
    * the Session's Check outcome settles the Turn, then Abort (or this again) runs. A Turn another

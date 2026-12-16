@@ -1,5 +1,5 @@
 /**
- * The status and preview of a branch update (#264, design 2.2): a read, rechecked at the
+ * The status and preview of a branch update (#264, ADR 0038 D2): a read, rechecked at the
  * reservation. Every precondition that does not hold is a blocker with what, why and what to do;
  * every consequence the owner has to confirm is named; the preview carries a fingerprint so a stale
  * one is refused at the reservation.
@@ -93,7 +93,7 @@ export type BranchUpdateConsequence =
     }
   | {
       /**
-       * Set-aside or discarded agent work whose files the incoming side changes (Q4): its Restore
+       * Set-aside or discarded agent work whose files the incoming side changes (ADR 0038 D2): its Restore
        * would be refused after the update (ADR 0037 §8 tiers A and B).
        */
       readonly kind: 'secured-work-restore';
@@ -111,7 +111,7 @@ export type BranchUpdateConsequence =
     }
   | {
       /**
-       * The checkout is Project Home (Q5): the incoming side changes `.nevo/`. A changed workflow
+       * The checkout is Project Home (ADR 0038 D2): the incoming side changes `.nevo/`. A changed workflow
        * definition makes the runs pinned to it stop with `definition-changed` (fail closed).
        */
       readonly kind: 'project-home';
@@ -157,7 +157,7 @@ export interface BothSides {
 
 /**
  * A file of the start commit's own work whose integration-branch version the update from the start
- * point takes (owner decision Q1): `change` is what the integration branch has against F (`A`, `M`,
+ * point takes (ADR 0038 D11): `change` is what the integration branch has against F (`A`, `M`,
  * `D`, `T`); `alsoChangedOnBranch`: the branch changed it after F too, so it conflicts instead of
  * being taken silently. The diff is `git diff <startCommit> <integration commit> -- <path>`.
  */
@@ -373,7 +373,7 @@ async function claimBlocker(
   }
 }
 
-/** The occupants' own records the incoming side changes (S24): SpecFlow never merges them. */
+/** The occupants' own records the incoming side changes (ADR 0038 D2): SpecFlow never merges them. */
 function specRecordsChanged(target: BranchUpdateTarget, incoming: readonly string[]): string[] {
   return incoming
     .filter((path) => target.occupants.some((entry) => path.startsWith(entry.directory + '/')))
@@ -515,7 +515,7 @@ async function pinnedRunsOf(
   return runs;
 }
 
-/** The start-point mode (design 1.1), with what it would skip. */
+/** The start-point mode (ADR 0038 D11), with what it would skip. */
 async function startPointOf(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,

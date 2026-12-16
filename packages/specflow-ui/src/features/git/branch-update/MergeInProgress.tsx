@@ -129,7 +129,7 @@ export function continueReason(t: TFunction, merge: MergeView): string | undefin
 
 /**
  * After resolution (locally or by an agent): what the Engine checks and the owner's review, which
- * the Engine cannot check (design 8.3). Continue needs both, and says what it waits for.
+ * the Engine cannot check (ADR 0038 D5). Continue needs both, and says what it waits for.
  */
 function ReviewChecks({
   merge,

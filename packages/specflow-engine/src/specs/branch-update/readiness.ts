@@ -58,7 +58,7 @@ export interface OutsideChange {
 /**
  * What the Engine checks before Continue (technical readiness): it says the merge CAN be concluded,
  * never that it was resolved correctly. That is the owner's judgement, confirmed by naming
- * `reviewFingerprint` (owner decision §8 Q3); the fingerprint changes whenever a file of the
+ * `reviewFingerprint` (ADR 0038 D5); the fingerprint changes whenever a file of the
  * conflict set, a changed path outside it or the include set changes.
  */
 export interface ContinueReadiness {

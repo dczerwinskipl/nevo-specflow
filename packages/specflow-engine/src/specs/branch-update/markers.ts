@@ -1,5 +1,5 @@
 /**
- * The conflict-marker scan of Continue (#264, design 2.4): a text file still holds a conflict when a
+ * The conflict-marker scan of Continue (#264, ADR 0038 D6): a text file still holds a conflict when a
  * line starts with `<<<<<<<` or `>>>>>>>` (seven characters, then a space or the end of the line).
  * `=======` alone is not looked for: Markdown uses it as a heading underline. A file is binary when
  * its first 8000 bytes hold a NUL byte (Git's own test); a binary file has no markers to scan. Pure.

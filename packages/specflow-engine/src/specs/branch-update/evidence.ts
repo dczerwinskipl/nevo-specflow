@@ -1,6 +1,6 @@
 /**
  * The one decision of what a branch update's journal stage and Git's state mean together (#264,
- * design 2.3 and S25): after each Git step, on every read of an open update, and after a crash.
+ * ADR 0038 D3 and D12): after each Git step, on every read of an open update, and after a crash.
  * Every move is taken on positive evidence only; anything the stage does not expect is
  * `recovery-required` with the facts. Pure.
  */

@@ -1,5 +1,5 @@
 /**
- * The messages of a branch update (#264, design 2.5) and the SpecFlow trailers a commit list reads
+ * The messages of a branch update (#264, ADR 0038 D7) and the SpecFlow trailers a commit list reads
  * back. Pure.
  *
  * Agent attribution has one format for every Engine commit an agent's work went into: the attempt
@@ -114,7 +114,7 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
   };
 }
 
-/** The bridge commit's subject and trailers (design 1.1). */
+/** The bridge commit's subject and trailers (ADR 0038 D11). */
 export function bridgeMessage(
   plan: Pick<BranchUpdatePlan, 'integration'>,
   startCommit: string,

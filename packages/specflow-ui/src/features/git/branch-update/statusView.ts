@@ -67,7 +67,7 @@ export type BranchStatusView =
       readonly kind: 'behind';
       readonly bothSides: number;
       readonly blockers: readonly BranchUpdateBlocker[];
-      /** Advanced is offered only when the start-point rule applies (design 1.1). */
+      /** Advanced is offered only when the start-point rule applies (ADR 0038 D11). */
       readonly startPoint: boolean;
     }
   | {

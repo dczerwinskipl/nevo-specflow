@@ -1,6 +1,6 @@
 /**
  * A bounded commit list of a range between a Specification's branch and its integration branch
- * (#264, owner decision §8.2): `branch` is `integration..HEAD` ("Commits on this branch"),
+ * (#264, ADR 0038 D7): `branch` is `integration..HEAD` ("Commits on this branch"),
  * `incoming` is `HEAD..integration` ("View incoming commits"). Newest first, `limit` at a time, with
  * a cursor for "Show more". Git facts only: the Git author is never merged with the agent recorded
  * in the trailers, and the trailers are read only on commits the Engine committed.

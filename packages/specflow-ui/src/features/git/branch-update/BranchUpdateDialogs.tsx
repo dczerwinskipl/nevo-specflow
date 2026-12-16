@@ -287,7 +287,7 @@ function BothSidesFigures({
 }
 
 /**
- * The advanced Update from start point (design 8.2): the two figures it is for, the files whose
+ * The advanced Update from start point (ADR 0038 D11): the two figures it is for, the files whose
  * integration-branch version wins, each with what the Engine verified of it, the same warnings as
  * Update branch, the owner's explicit assertion and a destructive confirm. Never presented as a
  * detected squash.

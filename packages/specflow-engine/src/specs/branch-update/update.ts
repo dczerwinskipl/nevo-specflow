@@ -49,7 +49,7 @@ export interface BranchUpdateRequest {
   readonly confirmConsequences?: boolean;
   /**
    * `start-point` only: the owner's explicit assumption that the integration branch already
-   * contains the start commit's work, naming that commit (owner decision Q1).
+   * contains the start commit's work, naming that commit (ADR 0038 D11).
    */
   readonly confirmStartPointIntegrated?: string;
 }

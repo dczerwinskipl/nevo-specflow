@@ -108,7 +108,7 @@ export interface ResolverAgentInput {
 /**
  * Records the agent (provider and model) a Turn of the current resolver Session runs with, and that
  * Turn as the resolver's latest (the UI reads why the agent stopped from its outcome), when the
- * Turn runs (owner decision §8 Q0): never read back from the Session's configuration later. Runs
+ * Turn runs (ADR 0038 D8): never read back from the Session's configuration later. Runs
  * inside the caller's control-lock section: the execution admission of the resolver's Turn records
  * its agent in the same section that publishes the claim (`admitWorkspaceExecution`
  * `beforePublish`), so an admitted Turn's agent is never lost.

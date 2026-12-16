@@ -256,33 +256,37 @@ function ResolverLine({
   const busy = status === 'working' || status === 'stopping';
 
   return (
-    <div
-      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-body-sm"
-      data-branch-update-resolver=""
-    >
-      <productIcons.agent aria-hidden="true" className="size-4 shrink-0 text-content-muted" />
-      {resolver.agent ? (
-        <>
-          <span className="text-content-primary">{resolver.agent}</span>
-          <span className="text-content-muted">·</span>
-        </>
-      ) : null}
-      <TextAction onClick={() => onOpenSession(resolver.sessionId)}>
-        {t('git.branchUpdate.resolverSession', { title: resolver.sessionTitle })}
-      </TextAction>
-      <span className="text-content-muted">·</span>
-      <span className="flex items-center gap-1.5 text-content-secondary">
-        {busy ? <Spinner size="sm" /> : null}
-        {status === 'working'
-          ? t('git.branchUpdate.resolverWorking')
-          : status === 'stopping'
-            ? t('git.branchUpdate.resolverStopping')
-            : status === 'stopped'
-              ? t('git.branchUpdate.resolverStopped')
-              : status === 'unknown'
-                ? t('git.branchUpdate.resolverUnknown')
-                : t('git.branchUpdate.resolverFinished')}
-      </span>
+    // One line of text beside the mark: a long agent or Session name wraps inside it, and each
+    // separator stays with the name before it.
+    <div className="flex min-w-0 items-start gap-2 text-body-sm" data-branch-update-resolver="">
+      <productIcons.agent
+        aria-hidden="true"
+        className="mt-0.5 size-4 shrink-0 text-content-muted"
+      />
+      <p className="m-0 min-w-0 [overflow-wrap:anywhere]">
+        {resolver.agent ? (
+          <>
+            <span className="text-content-primary">{resolver.agent}</span>
+            <span className="text-content-muted"> · </span>
+          </>
+        ) : null}
+        <TextAction onClick={() => onOpenSession(resolver.sessionId)}>
+          {t('git.branchUpdate.resolverSession', { title: resolver.sessionTitle })}
+        </TextAction>
+        <span className="text-content-muted"> · </span>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-bottom text-content-secondary">
+          {busy ? <Spinner size="sm" /> : null}
+          {status === 'working'
+            ? t('git.branchUpdate.resolverWorking')
+            : status === 'stopping'
+              ? t('git.branchUpdate.resolverStopping')
+              : status === 'stopped'
+                ? t('git.branchUpdate.resolverStopped')
+                : status === 'unknown'
+                  ? t('git.branchUpdate.resolverUnknown')
+                  : t('git.branchUpdate.resolverFinished')}
+        </span>
+      </p>
     </div>
   );
 }

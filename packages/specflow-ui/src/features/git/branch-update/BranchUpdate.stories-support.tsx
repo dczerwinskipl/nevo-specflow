@@ -35,7 +35,8 @@ import { useMergeWorkingTree } from './queries';
 export const SPEC_ID = '6b7f4f62-3a52-4f3c-9d55-0b9a8f3a2c11';
 export const INTEGRATION = 'main';
 export const BRANCH = 'feature/nevo-3-single-sign-on';
-const RESOLVER_SESSION = 'session-resolve-1';
+// A Session of the shared Specification fixture, so the app shell story names it too.
+const RESOLVER_SESSION = 'recent';
 /** The resolver Turn the update recorded at its admission (the one a usage limit stopped). */
 const RESOLVER_TURN = '00000000-0000-4000-8000-0000000000ab';
 const AT = '2026-12-16T10:00:00.000Z';
@@ -200,7 +201,8 @@ const commit = (
 const BRANCH_COMMITS: readonly BranchCommit[] = [
   commit(1, 'feat(identity): enterprise SAML sign-in', {
     kind: 'attempt-commit',
-    task: { taskId: 'task-4' },
+    // A Task of the shared Specification fixture, so the app shell story names it too.
+    task: { taskId: 'TASK-04' },
     agent: { provider: 'claude', model: 'claude-opus-4-7' },
     resolvers: [],
   }),
@@ -220,6 +222,44 @@ const BRANCH_COMMITS: readonly BranchCommit[] = [
     kind: 'specification-create',
     resolvers: [],
   }),
+];
+
+/** Long names everywhere a name is shown: the screen truncates or wraps each, never overflows. */
+const LONG_BRANCH =
+  'feature/nevo-3-single-sign-on-for-enterprise-tenants-with-saml-and-scim-provisioning';
+const LONG_MODEL = 'claude-opus-4-7-20261201-extended-context-preview';
+const LONG_CONFLICTS: BranchUpdateOperation['conflicts'] = [
+  {
+    path: 'src/Identity/Providers/Saml/Configuration/Tenants/EnterpriseTenantSamlConfigurationValidator.cs',
+    kind: 'content',
+  },
+  {
+    path: 'docs/architecture/decisions/0042-single-sign-on-for-enterprise-tenants-with-saml.md',
+    kind: 'content',
+  },
+];
+const LONG_COMMITS: readonly BranchCommit[] = [
+  commit(
+    1,
+    'feat(identity): validate every enterprise tenant SAML configuration before the first sign-in attempt reaches the provider',
+    {
+      kind: 'attempt-commit',
+      task: { taskId: 'TASK-03' },
+      agent: { provider: 'claude', model: LONG_MODEL },
+      resolvers: [],
+    },
+  ),
+  {
+    ...commit(3, `Merge branch 'main' into ${LONG_BRANCH}`, {
+      action: 'branch-update',
+      integration: { branch: INTEGRATION },
+      conflicts: 2,
+      resolvers: [
+        { sessionId: RESOLVER_SESSION, agents: [{ provider: 'claude', model: LONG_MODEL }] },
+      ],
+    }),
+    merge: true,
+  },
 ];
 
 const INCOMING: readonly BranchCommit[] = [
@@ -246,6 +286,8 @@ const openOf = (
 
 /** Fixture data a person would have typed in their language: the resolving Session's title. */
 const SESSION_TITLE = { en: 'Resolve conflicts with main', pl: 'Rozwiąż konflikty z main' };
+const LONG_SESSION_TITLE =
+  'Resolve the conflicts between main and the enterprise single sign-on branch, keeping the tenant validation';
 
 const resolver = {
   sessionId: RESOLVER_SESSION,
@@ -424,6 +466,15 @@ export const branchUpdateScenarios = {
     openOf(operationOf({ stage: 'recovery-required', reason: 'process-gone' }), undefined),
   /** Someone committed the merge with plain Git: Check again records it. */
   'concluded-outside': () => openOf(operationOf(), undefined, 'concluded-outside'),
+  'long-names': () =>
+    openOf(
+      operationOf({
+        branch: LONG_BRANCH,
+        conflicts: LONG_CONFLICTS,
+        resolvers: [{ ...resolver, agents: [{ provider: 'claude', model: LONG_MODEL }] }],
+      }),
+      readinessOf(LONG_CONFLICTS, []),
+    ),
 } satisfies Record<string, () => BranchUpdateStatusView>;
 
 export type BranchUpdateScenario = keyof typeof branchUpdateScenarios;
@@ -456,6 +507,8 @@ export function fakeBranchUpdateApi(
     readonly calls?: BranchUpdateCall[];
     /** Receives `endTurn`: the resolver's Turn ends (as after Stop agent). */
     readonly control?: { endTurn?: () => void };
+    /** The branch's own commits (`main..HEAD`), when not the default fixture. */
+    readonly commits?: readonly BranchCommit[];
   } = {},
 ): BranchUpdateApi {
   let status = initial;
@@ -600,7 +653,7 @@ export function fakeBranchUpdateApi(
       return Promise.resolve(abortReport());
     },
     commits: (_specId, input) => {
-      const all = input.range === 'incoming' ? INCOMING : BRANCH_COMMITS;
+      const all = input.range === 'incoming' ? INCOMING : (options.commits ?? BRANCH_COMMITS);
       const start = input.cursor ? Number(input.cursor) : 0;
       const limit = input.limit ?? 50;
       const page = all.slice(start, start + limit);
@@ -628,7 +681,8 @@ const CLAUDE_CODE = providerDescriptor({
   ],
   modes: ['read-only', 'workspace-write'],
 });
-const PROVIDERS = [
+/** The provider catalogue the stories' agents are named from ("Claude Code · Opus 4.7"). */
+export const PROVIDERS = [
   CLAUDE_CODE,
   ...managedProviders.filter((provider) => provider.providerId !== 'claude'),
 ];
@@ -712,13 +766,37 @@ export function branchUpdateServices(
 /** The Repository screen as the route composes it, without the router's page frame. */
 export function RepositoryScreenFixture({
   historyOpen = false,
+  longNames = false,
 }: {
   readonly historyOpen?: boolean;
+  /** Long repository, branch, pull request and Session names (the `long-names` scenario). */
+  readonly longNames?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const sessionTitle = longNames
+    ? LONG_SESSION_TITLE
+    : SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'];
+  const repo: RepoContext = longNames
+    ? {
+        ...REPO,
+        repositoryName: 'nevo-customer-relationship-management-platform-monorepo',
+        branch: LONG_BRANCH,
+        linkedPr: {
+          number: 1284,
+          title:
+            'Single sign-on for enterprise tenants with SAML, SCIM provisioning and just-in-time accounts',
+        },
+      }
+    : REPO;
   const history = useCommitHistorySection({
     specId: SPEC_ID,
-    taskTitle: (taskId) => (taskId === 'task-4' ? 'Enterprise sign-in' : undefined),
+    taskTitle: (taskId) =>
+      taskId === 'TASK-04'
+        ? 'Enterprise sign-in'
+        : taskId === 'TASK-03'
+          ? 'Validate every enterprise tenant SAML configuration before the first sign-in attempt'
+          : undefined,
+    sessionTitle: (sessionId) => (sessionId === RESOLVER_SESSION ? sessionTitle : undefined),
     onOpenTask: () => undefined,
   });
   const workingTree = useMergeWorkingTree(SPEC_ID);
@@ -730,7 +808,7 @@ export function RepositoryScreenFixture({
       </Typography>
       <RepositoryView
         showHeading={false}
-        repoContext={{ ...REPO, syncStatus: t('git.panel.localOnly') }}
+        repoContext={{ ...repo, syncStatus: t('git.panel.localOnly') }}
         onGoToChanges={() => undefined}
         branchStatus={
           <BranchUpdatePanel
@@ -738,7 +816,7 @@ export function RepositoryScreenFixture({
             sessions={[
               {
                 id: RESOLVER_SESSION,
-                title: SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'],
+                title: sessionTitle,
                 providerId: 'claude',
                 modelId: 'claude-opus-4-7',
                 effort: 'high',
@@ -771,7 +849,10 @@ export function BranchUpdateFixture({
   const services = useMemo(
     () =>
       branchUpdateServices(
-        fakeBranchUpdateApi(branchUpdateScenarios[scenario]()),
+        fakeBranchUpdateApi(
+          branchUpdateScenarios[scenario](),
+          scenario === 'long-names' ? { commits: LONG_COMMITS } : {},
+        ),
         scenario === 'agent-limit'
           ? limitStoppedSession(LIMIT_RESETS_AT)
           : scenario === 'resolving'
@@ -785,7 +866,10 @@ export function BranchUpdateFixture({
     <QueryClientProvider client={queryClient}>
       <TestServicesRouterContext services={services}>
         <StoryLocalization locale={locale}>
-          <RepositoryScreenFixture historyOpen={historyOpen} />
+          <RepositoryScreenFixture
+            historyOpen={historyOpen}
+            longNames={scenario === 'long-names'}
+          />
         </StoryLocalization>
       </TestServicesRouterContext>
     </QueryClientProvider>

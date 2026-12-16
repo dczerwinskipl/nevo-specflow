@@ -387,3 +387,15 @@ export const HistoryNarrowOpen: Story = {
     await expect(within(canvasElement).getByText('Task Enterprise sign-in')).toBeVisible();
   },
 };
+
+/** Long repository, branch, file, agent, Session and commit names: wrapped or truncated, never wider. */
+export const LongNames: Story = {
+  tags: ['contract'],
+  args: { scenario: 'long-names' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('2 merge conflicts')).toBeVisible();
+    const root = canvasElement.querySelector<HTMLElement>('[data-repository-columns]')!;
+    await waitFor(() => expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth));
+  },
+};

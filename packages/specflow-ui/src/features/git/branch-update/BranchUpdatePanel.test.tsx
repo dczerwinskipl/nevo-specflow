@@ -47,7 +47,7 @@ function renderPanel(
             specId={SPEC_ID}
             sessions={[
               {
-                id: 'session-resolve-1',
+                id: 'recent',
                 title: 'Resolve conflicts with main',
                 providerId: 'claude',
                 modelId: 'claude-opus-4-7',
@@ -242,7 +242,7 @@ describe('BranchUpdatePanel', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       name: 'resolver',
-      input: { session: { kind: 'reuse', sessionId: 'session-resolve-1' } },
+      input: { session: { kind: 'reuse', sessionId: 'recent' } },
     });
   });
 

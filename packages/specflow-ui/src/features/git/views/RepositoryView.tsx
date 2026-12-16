@@ -114,159 +114,165 @@ export function RepositoryView({
   ];
 
   return (
-    <div
-      ref={setRoot}
-      className="grid min-w-0 gap-4 py-2"
-      data-repository-columns={twoColumns ? 2 : 1}
-    >
-      {/* Measured instead of the content, whose height changes with the arrangement. */}
+    <div ref={setRoot} className="min-w-0 py-2" data-repository-columns={twoColumns ? 2 : 1}>
+      {/* Measured instead of the content, whose height changes with the arrangement; outside the
+        grid, so it adds no gap under the heading. */}
       <div ref={setSentinel} aria-hidden="true" className="h-0" />
-      {showHeading ? (
-        <Typography as="h2" variant="title-md" className="font-semibold text-content-primary">
-          {t('specification.repositoryHeading')}
-        </Typography>
-      ) : null}
-
-      <div
-        className={
-          twoColumns
-            ? 'grid grid-cols-[minmax(35rem,var(--spacing-content-narrow))_20rem] items-start gap-x-12'
-            : 'max-w-content-narrow'
-        }
-      >
-        <div className="min-w-0 divide-y divide-divider" data-repository-panel="">
-          <Section marker="checkout">
-            <div className="flex min-w-0 items-center gap-3">
-              <productIcons.repository
-                aria-hidden="true"
-                className="block size-icon-md shrink-0 text-content-secondary"
-              />
-              <div className="grid min-w-0 gap-0.5">
-                <span className="font-medium text-content-primary [overflow-wrap:anywhere]">
-                  {repoContext?.repositoryName ?? t('common.unknown')}
-                </span>
-                <span className="text-body-sm text-content-secondary">
-                  {t('git.panel.dedicatedWorktree')}
-                </span>
-              </div>
-            </div>
-            <dl className="m-0 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-              <Fact
-                label={t('git.panel.currentBranch')}
-                value={repoContext?.branch ?? t('common.unknown')}
-              />
-              <Fact
-                label={t('git.panel.integrationBranch')}
-                value={repoContext?.baseBranch ?? t('git.panel.integrationNotSet')}
-              />
-            </dl>
-          </Section>
-
-          <Section marker="branch-status" title={t('git.panel.branchStatus')}>
-            {branchStatus ?? (
-              <p className="text-body-sm text-content-secondary">
-                {t('specification.repoNotChecked')}
-              </p>
-            )}
-          </Section>
-
-          <Section marker="working-tree" title={t('git.panel.workingTree')}>
-            <div className="flex min-w-0 items-center gap-3">
-              {known ? (
-                <Icon
-                  name={tree.state === 'clean' ? 'circle-check' : 'circle-alert'}
-                  size="md"
-                  className={
-                    tree.state === 'clean' ? 'text-status-success' : 'text-status-attention'
-                  }
-                />
-              ) : null}
-              <div className="grid min-w-0 flex-1 gap-0.5">
-                <span className="font-medium text-content-primary">
-                  {!known
-                    ? t('specification.gitLocalChangesUnknown')
-                    : tree.state === 'clean'
-                      ? t('git.panel.clean')
-                      : tree.state === 'merge'
-                        ? t('git.panel.mergeInProgress')
-                        : t('git.panel.uncommittedChanges')}
-                </span>
-                <span className="text-body-sm text-content-secondary">
-                  {[
-                    ...(known ? [t('git.repository.uncommitted', { count: tree.count })] : []),
-                    unknown
-                      ? t('specification.gitSyncUnknown')
-                      : (repoContext?.syncStatus ?? t('common.unknown')),
-                  ].join(' · ')}
-                </span>
-              </div>
-              <TextAction
-                chevron="navigate"
-                className="shrink-0 text-body-sm"
-                onClick={onGoToChanges}
-              >
-                {t('git.repository.viewChanges')}
-              </TextAction>
-            </div>
-          </Section>
-
-          <Section marker="pull-requests" title={t('git.panel.pullRequests')}>
-            {pullRequests.length > 0 ? (
-              <ul className="grid gap-3">
-                {pullRequests.map((pr) => (
-                  <li key={pr.number} className="flex min-w-0 items-center gap-3">
-                    <GitPullRequest
-                      aria-hidden="true"
-                      className="block size-icon-md shrink-0 text-status-success"
-                    />
-                    <div className="grid min-w-0 gap-0.5">
-                      <span className="text-content-primary [overflow-wrap:anywhere]">
-                        {`#${pr.number} ${pr.title}`}
-                      </span>
-                      <span className="text-body-sm text-content-secondary">{pr.status}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
-            )}
-          </Section>
-        </div>
-        {history && secondaryReady ? (
-          <div
-            ref={setSecondary}
-            className={twoColumns ? 'grid min-w-0 gap-3' : 'border-t border-divider py-4'}
-            data-repository-history=""
-          >
-            {twoColumns ? (
-              <>
-                <Typography as="h2" variant="section-title" className="text-content-primary">
-                  {history.title}
-                </Typography>
-                {history.description ? (
-                  <p className="-mt-2 text-body-sm text-content-muted">{history.description}</p>
-                ) : null}
-                {history.content}
-              </>
-            ) : (
-              <Collapsible density="inline" defaultExpanded={historyOpen}>
-                {/* The section's own heading is the trigger, so it reads as the sections above. */}
-                <Typography as="h2" variant="section-title" className="text-content-primary">
-                  <Collapsible.Trigger>{history.title}</Collapsible.Trigger>
-                </Typography>
-                <Collapsible.Content>
-                  <div className="grid gap-3 pt-2">
-                    {history.description ? (
-                      <p className="text-body-sm text-content-muted">{history.description}</p>
-                    ) : null}
-                    {history.content}
-                  </div>
-                </Collapsible.Content>
-              </Collapsible>
-            )}
-          </div>
+      <div className="grid min-w-0 gap-4">
+        {showHeading ? (
+          <Typography as="h2" variant="title-md" className="font-semibold text-content-primary">
+            {t('specification.repositoryHeading')}
+          </Typography>
         ) : null}
+
+        <div
+          className={
+            twoColumns
+              ? 'grid grid-cols-[minmax(35rem,var(--spacing-content-narrow))_20rem] items-start gap-x-12'
+              : 'max-w-content-narrow'
+          }
+        >
+          <div className="min-w-0 divide-y divide-divider-section" data-repository-panel="">
+            <Section marker="checkout">
+              <div className="flex min-w-0 items-center gap-3">
+                <productIcons.repository
+                  aria-hidden="true"
+                  className="block size-icon-md shrink-0 text-content-secondary"
+                />
+                <div className="grid min-w-0 gap-0.5">
+                  <span className="font-medium text-content-primary [overflow-wrap:anywhere]">
+                    {repoContext?.repositoryName ?? t('common.unknown')}
+                  </span>
+                  <span className="text-body-sm text-content-secondary">
+                    {t('git.panel.dedicatedWorktree')}
+                  </span>
+                </div>
+              </div>
+              <dl className="m-0 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                <Fact
+                  label={t('git.panel.currentBranch')}
+                  value={repoContext?.branch ?? t('common.unknown')}
+                />
+                <Fact
+                  label={t('git.panel.integrationBranch')}
+                  value={repoContext?.baseBranch ?? t('git.panel.integrationNotSet')}
+                />
+              </dl>
+            </Section>
+
+            <Section marker="branch-status" title={t('git.panel.branchStatus')}>
+              {branchStatus ?? (
+                <p className="text-body-sm text-content-secondary">
+                  {t('specification.repoNotChecked')}
+                </p>
+              )}
+            </Section>
+
+            <Section marker="working-tree" title={t('git.panel.workingTree')}>
+              <div className="flex min-w-0 items-center gap-3">
+                {known ? (
+                  <Icon
+                    name={tree.state === 'clean' ? 'circle-check' : 'circle-alert'}
+                    size="md"
+                    className={
+                      tree.state === 'clean' ? 'text-status-success' : 'text-status-attention'
+                    }
+                  />
+                ) : null}
+                {/* The action wraps under the text rather than narrowing it (long Polish lines). */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="grid min-w-0 flex-[1_1_14rem] gap-0.5">
+                    <span className="font-medium text-content-primary">
+                      {!known
+                        ? t('specification.gitLocalChangesUnknown')
+                        : tree.state === 'clean'
+                          ? t('git.panel.clean')
+                          : tree.state === 'merge'
+                            ? t('git.panel.mergeInProgress')
+                            : t('git.panel.uncommittedChanges')}
+                    </span>
+                    <span className="text-body-sm text-content-secondary">
+                      {[
+                        ...(known ? [t('git.repository.uncommitted', { count: tree.count })] : []),
+                        unknown
+                          ? t('specification.gitSyncUnknown')
+                          : (repoContext?.syncStatus ?? t('common.unknown')),
+                      ].join(' · ')}
+                    </span>
+                  </div>
+                  <TextAction
+                    chevron="navigate"
+                    className="shrink-0 text-body-sm"
+                    onClick={onGoToChanges}
+                  >
+                    {t('git.repository.viewChanges')}
+                  </TextAction>
+                </div>
+              </div>
+            </Section>
+
+            <Section marker="pull-requests" title={t('git.panel.pullRequests')}>
+              {pullRequests.length > 0 ? (
+                <ul className="grid gap-3">
+                  {pullRequests.map((pr) => (
+                    <li key={pr.number} className="flex min-w-0 items-center gap-3">
+                      <GitPullRequest
+                        aria-hidden="true"
+                        className="block size-icon-md shrink-0 text-status-success"
+                      />
+                      <div className="grid min-w-0 gap-0.5">
+                        <span className="text-content-primary [overflow-wrap:anywhere]">
+                          {`#${pr.number} ${pr.title}`}
+                        </span>
+                        <span className="text-body-sm text-content-secondary">{pr.status}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
+              )}
+            </Section>
+          </div>
+          {history && secondaryReady ? (
+            <div
+              ref={setSecondary}
+              className={twoColumns ? 'grid min-w-0 gap-3' : 'border-t border-divider-section py-4'}
+              data-repository-history=""
+            >
+              {twoColumns ? (
+                <>
+                  <div>
+                    <Typography as="h2" variant="section-title" className="text-content-primary">
+                      {history.title}
+                    </Typography>
+                    {history.description ? (
+                      <Typography variant="body-sm" className="mt-0.5 text-content-muted">
+                        {history.description}
+                      </Typography>
+                    ) : null}
+                  </div>
+                  {history.content}
+                </>
+              ) : (
+                <Collapsible density="inline" defaultExpanded={historyOpen}>
+                  {/* The section's own heading is the trigger, so it reads as the sections above. */}
+                  <Typography as="h2" variant="section-title" className="text-content-primary">
+                    <Collapsible.Trigger>{history.title}</Collapsible.Trigger>
+                  </Typography>
+                  <Collapsible.Content>
+                    <div className="grid gap-3 pt-2">
+                      {history.description ? (
+                        <p className="text-body-sm text-content-muted">{history.description}</p>
+                      ) : null}
+                      {history.content}
+                    </div>
+                  </Collapsible.Content>
+                </Collapsible>
+              )}
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );

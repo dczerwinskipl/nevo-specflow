@@ -4,16 +4,21 @@ import type {
   BranchUpdateStatusView,
   ContinueReadiness,
 } from '@nevo/specflow-contracts/specs';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
-import { agentDisplayName } from '../../../shared/agents/agentDisplayName';
+import { agentDisplayName, agentNameParts } from '../../../shared/agents/agentDisplayName';
 import { TextAction } from '../../../shared/actions';
 import { newId } from '../../../shared/ids/newId';
+import { useNow } from '../../../shared/operations/panel/relativeTime';
+import { outcomeCause } from '../../sessions';
 import { useAgentCatalogue } from '../../tasks';
 import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
 import {
   BranchStatus,
+  EndedNote,
   Note,
+  type BranchUpdateEnded,
   type BranchStatusActions,
   type BranchStatusView,
   type ConflictFile,
@@ -56,6 +61,7 @@ function conflictFiles(
     return {
       path: conflict.path,
       kind: conflict.kind,
+      from: conflict.from,
       resolved: read !== undefined && !read.markers && !read.unmerged,
     };
   });
@@ -93,11 +99,6 @@ function previewView(preview: BranchUpdatePreview): BranchStatusView {
   };
 }
 
-/** What the section ended with in this screen: a merged update, or the facts Abort verified. */
-type Ended =
-  | { readonly kind: 'completed' }
-  | { readonly kind: 'aborted'; readonly report: BranchUpdateAbortReport };
-
 /**
  * The Branch status section of the Repository screen (#264): the preview with Update branch, the
  * open update with its resolution, review and conclusion, and how it just ended. Reads follow the
@@ -118,7 +119,8 @@ export function BranchUpdatePanel({
   readonly onViewChanges: () => void;
   readonly onOpenDocuments: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const now = useNow();
   const { managedSessionsApi } = useAppServices();
   const catalogue = useAgentCatalogue(specId);
   const status = useBranchUpdateStatus(specId);
@@ -134,7 +136,7 @@ export function BranchUpdatePanel({
   const [stop, setStop] = useState<'stopping' | 'failed' | undefined>(undefined);
   const [stoppedFor, setStoppedFor] = useState<string | undefined>(undefined);
   const [checking, setChecking] = useState(false);
-  const [ended, setEnded] = useState<Ended | undefined>(undefined);
+  const [ended, setEnded] = useState<BranchUpdateEnded | undefined>(undefined);
   // One id per update the owner confirms: a retry of the same confirmation replays it.
   const updateId = useRef<string | undefined>(undefined);
   // The counts of the last preview: an open update has no preview of its own.
@@ -221,10 +223,45 @@ export function BranchUpdatePanel({
       }
     : undefined;
 
+  // How the resolver's last Turn ended, from its Session: read once the Turn no longer runs.
+  const resolverSessionId = resolver?.sessionId;
+  const resolverEnded = useQuery({
+    queryKey: [
+      'git',
+      'branch-update',
+      specId,
+      'resolver-outcome',
+      resolverSessionId ?? '',
+      readiness?.reviewFingerprint ?? '',
+    ],
+    queryFn: ({ signal }) => managedSessionsApi.snapshot(resolverSessionId!, signal),
+    enabled:
+      merging &&
+      resolverSessionId !== undefined &&
+      readiness !== undefined &&
+      !readiness.turnRunning &&
+      stoppedFor !== operationId,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const lastOutcome = resolverEnded.data?.entries
+    .filter((entry) => entry.kind === 'outcome')
+    .at(-1);
+  const endedHow = lastOutcome?.text.text;
+  const stoppedProvider = resolverAgent
+    ? agentNameParts({ provider: resolverAgent.provider, catalogue }).provider
+    : undefined;
+  const agentStopped =
+    endedHow === 'failed' || endedHow === 'interrupted'
+      ? outcomeCause(endedHow, lastOutcome?.error, [], t, {
+          locale: i18n.language,
+          now,
+          ...(stoppedProvider ? { provider: stoppedProvider } : {}),
+        })
+      : undefined;
+
   let view: BranchStatusView;
-  if (ended && data?.kind !== 'operation') {
-    view = ended;
-  } else if (status.isPending || data === undefined) {
+  if (status.isPending || data === undefined) {
     view = { kind: 'loading' };
   } else if (preview) {
     view = previewView(preview);
@@ -253,6 +290,7 @@ export function BranchUpdatePanel({
       resolver: resolverView,
       stop,
       stoppedByOwner: stoppedFor === operation.operationId,
+      agentStopped,
       local: ownLocal,
       included,
       reviewed: readiness !== undefined && reviewedFor === readiness.reviewFingerprint,
@@ -423,6 +461,15 @@ export function BranchUpdatePanel({
       {refusal ? (
         <div className="pb-3" role="alert">
           <Note tone="danger" title={refusal} />
+        </div>
+      ) : null}
+      {ended && data?.kind !== 'operation' ? (
+        <div className="pb-3">
+          <EndedNote
+            ended={ended}
+            integration={integration}
+            onDismiss={() => setEnded(undefined)}
+          />
         </div>
       ) : null}
       <BranchStatus

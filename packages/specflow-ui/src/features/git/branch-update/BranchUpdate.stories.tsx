@@ -276,7 +276,62 @@ export const Aborted: Story = {
     await userEvent.click(block.getByRole('button', { name: 'Abort…' }));
     const confirm = within(await dialog('alertdialog'));
     await userEvent.click(confirm.getByRole('button', { name: 'Abort update' }));
-    await expect(await within(canvasElement).findByText('Update aborted.')).toBeVisible();
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Update aborted.')).toBeVisible();
+    // The branch is behind again: Update branch is back under the note.
+    await expect(await canvas.findByRole('button', { name: 'Update branch' })).toBeEnabled();
+  },
+};
+
+export const Completed: Story = {
+  tags: ['contract'],
+  args: { scenario: 'ready' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(
+      block.getByRole('checkbox', {
+        name: 'Include src/Persistence/OutboxWriter.cs in the merge commit',
+      }),
+    );
+    await userEvent.click(block.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(() => expect(block.getByRole('button', { name: 'Continue' })).toBeEnabled());
+    await userEvent.click(block.getByRole('button', { name: 'Continue' }));
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Updated with main.')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(canvas.queryByText('Updated with main.')).toBeNull());
+  },
+};
+
+export const Stopping: Story = {
+  tags: ['contract'],
+  args: { scenario: 'resolving' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Stop agent' }));
+    await expect(
+      await block.findByText('Stopping the agent. The actions return once it stops.'),
+    ).toBeVisible();
+  },
+};
+
+export const AgentLimit: Story = {
+  tags: ['contract'],
+  args: { scenario: 'agent-limit' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(await block.findByText('The agent stopped.')).toBeVisible();
+  },
+};
+
+export const RenamedFrom: Story = {
+  tags: ['contract'],
+  args: { scenario: 'conflicts' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(
+      block.getByText('Renamed from src/Identity/Providers/EnterpriseSaml.cs'),
+    ).toBeVisible();
   },
 };
 

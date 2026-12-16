@@ -4787,7 +4787,10 @@
       "skippedDropped": "unchanged in {{integration}}: your change is dropped",
       "skippedReplaced": "changed in {{integration}} too: its version replaces yours",
       "reuseSessionHint": "The agent continues in this session with its own agent and model.",
-      "statusFailed": "Couldn't read the branch status."
+      "statusFailed": "Couldn't read the branch status.",
+      "renamedFrom": "Renamed from {{path}}",
+      "dismiss": "Dismiss",
+      "agentStopped": "The agent stopped."
     },
     "panel": {
       "dedicatedWorktree": "Dedicated worktree",

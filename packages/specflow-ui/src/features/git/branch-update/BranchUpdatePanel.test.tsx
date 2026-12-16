@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BranchUpdateErrorBody, BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
+import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -12,6 +13,7 @@ import {
   branchUpdateScenarios,
   branchUpdateServices,
   fakeBranchUpdateApi,
+  limitStoppedSession,
   operationOf,
   readinessOf,
   type BranchUpdateCall,
@@ -24,12 +26,14 @@ function renderPanel(
   status: BranchUpdateStatusView,
   refuse: Partial<Record<string, BranchUpdateErrorBody>> = {},
   unreadable = false,
+  resolverSession?: SessionSnapshot,
 ) {
   stubLayoutApis();
   const calls: BranchUpdateCall[] = [];
   const api = fakeBranchUpdateApi(status, { refuse, calls });
   const services = branchUpdateServices(
     unreadable ? { ...api, status: () => Promise.reject(new Error('offline')) } : api,
+    resolverSession,
   );
   render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
@@ -141,6 +145,11 @@ describe('BranchUpdatePanel', () => {
     ).toBeTruthy();
     expect(screen.getByText('1 new file was left in place:')).toBeTruthy();
     expect(calls).toEqual([{ name: 'abort', input: { confirmDestructive: true } }]);
+
+    // The branch is behind again: Update branch is offered under the note, which can be dismissed.
+    expect(await button('Update branch')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.queryByText('Update aborted.')).toBeNull());
   });
 
   it('offers Abort after an interruption only once Check again confirms the merge', async () => {
@@ -201,5 +210,18 @@ describe('BranchUpdatePanel', () => {
 
     expect(await screen.findByText("Couldn't read the branch status.")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+  });
+
+  it('says why the resolver stopped when its Session shows a usage limit', async () => {
+    renderPanel(
+      branchUpdateScenarios['agent-limit'](),
+      {},
+      false,
+      limitStoppedSession('2099-01-01T15:00:00.000Z'),
+    );
+
+    expect(await screen.findByText('The agent stopped.')).toBeTruthy();
+    expect(screen.getByText(/usage limit/i)).toBeTruthy();
+    expect(screen.queryByText('You stopped the agent.')).toBeNull();
   });
 });

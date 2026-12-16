@@ -78,3 +78,5 @@ export {
   type SessionWorkflowNoticeContext,
   type SessionWorkflowNoticeContribution,
 } from './extensions/sessionWorkflowNotices';
+/** Why a Turn that did not complete ended, as the Session's conversation words it. */
+export { outcomeCause } from './managed/outcomeReason';

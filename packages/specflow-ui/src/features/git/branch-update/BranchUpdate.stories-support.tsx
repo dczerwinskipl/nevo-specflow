@@ -15,6 +15,8 @@ import { ApiError } from '../../../api';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
+import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import { sessionFixture } from '../../sessions/managed/managedSession.stories-support';
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { providerDescriptor } from '../../sessions/start/catalogue/startCatalogue.stories-support';
 import type { RepoContext } from '../../specs/read-model';
@@ -35,6 +37,8 @@ export const INTEGRATION = 'main';
 export const BRANCH = 'feature/nevo-3-single-sign-on';
 const RESOLVER_SESSION = 'session-resolve-1';
 const AT = '2026-12-16T10:00:00.000Z';
+/** Ahead of any day a story runs on, so the reset still reads as to come. */
+const LIMIT_RESETS_AT = '2099-01-01T15:00:00.000Z';
 
 const sha = (seed: string) => seed.repeat(40).slice(0, 40);
 const fingerprint = (seed: string) => seed.repeat(64).slice(0, 64);
@@ -54,7 +58,11 @@ const CONFLICTS: BranchUpdateOperation['conflicts'] = [
   { path: 'Directory.Packages.props', kind: 'content' },
   { path: 'docs/assets/sign-in-flow.png', kind: 'binary' },
   { path: 'src/Identity/LegacyTokenStore.cs', kind: 'delete-modify' },
-  { path: 'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs', kind: 'rename' },
+  {
+    path: 'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+    kind: 'rename',
+    from: 'src/Identity/Providers/EnterpriseSaml.cs',
+  },
 ];
 
 const MANY: BranchUpdateOperation['conflicts'] = Array.from({ length: 412 }, (_, index) => ({
@@ -121,7 +129,8 @@ export function readinessOf(
 
   return {
     conflicts: conflicts.map((conflict) => ({
-      ...conflict,
+      path: conflict.path,
+      kind: conflict.kind,
       markers: !done(conflict.path) && conflict.kind === 'content',
       unmerged: !done(conflict.path) && conflict.kind !== 'content',
       present: true,
@@ -336,6 +345,14 @@ export const branchUpdateScenarios = {
         outsideChanges: [{ path: 'src/Persistence/OutboxWriter.cs', change: 'modified' }],
       }),
     ),
+  'agent-limit': () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(
+        CONFLICTS,
+        CONFLICTS.slice(0, 2).map((file) => file.path),
+      ),
+    ),
   'blocked-markers': () =>
     openOf(
       operationOf({ resolvers: [resolver] }),
@@ -538,8 +555,42 @@ const PROVIDERS = [
   ...managedProviders.filter((provider) => provider.providerId !== 'claude'),
 ];
 
+/**
+ * The resolver Session after its Turn failed on the provider's usage limit, which resets at
+ * `resetsAt` (the Session's conversation as the Runtime returns it).
+ */
+export function limitStoppedSession(resetsAt: string): SessionSnapshot {
+  const base = sessionFixture();
+
+  return {
+    ...base,
+    session: { ...base.session, sessionId: RESOLVER_SESSION, providerId: 'claude' },
+    entries: [
+      {
+        id: '00000000-0000-4000-8000-0000000000aa',
+        turnId: '00000000-0000-4000-8000-0000000000ab',
+        ordinal: 1,
+        revision: 1,
+        kind: 'outcome',
+        createdAt: AT,
+        text: { text: 'failed', complete: true },
+        error: {
+          code: 'PROVIDER_ERROR',
+          message: 'Usage limit reached.',
+          reason: 'provider-limit',
+          limit: { kind: 'usage', resetsAt },
+        },
+      },
+    ],
+  };
+}
+
 /** The app's services with the fake branch update and the story provider catalogue. */
-export function branchUpdateServices(api: BranchUpdateApi) {
+export function branchUpdateServices(
+  api: BranchUpdateApi,
+  /** The resolver Session's snapshot; `pending` never answers (Stop agent stays Stopping). */
+  resolverSession?: SessionSnapshot | 'pending',
+) {
   const defaults = createSpecFlowAppServices();
 
   return createSpecFlowAppServices({
@@ -547,7 +598,12 @@ export function branchUpdateServices(api: BranchUpdateApi) {
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () => Promise.resolve({ items: PROVIDERS }),
-      snapshot: () => Promise.reject(new Error('No Session in this story')),
+      snapshot: () =>
+        resolverSession === 'pending'
+          ? new Promise<never>(() => undefined)
+          : resolverSession
+            ? Promise.resolve(resolverSession)
+            : Promise.reject(new Error('No Session in this story')),
     },
   });
 }
@@ -606,7 +662,15 @@ export function BranchUpdateFixture({
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
   const services = useMemo(
-    () => branchUpdateServices(fakeBranchUpdateApi(branchUpdateScenarios[scenario]())),
+    () =>
+      branchUpdateServices(
+        fakeBranchUpdateApi(branchUpdateScenarios[scenario]()),
+        scenario === 'agent-limit'
+          ? limitStoppedSession(LIMIT_RESETS_AT)
+          : scenario === 'resolving'
+            ? 'pending'
+            : undefined,
+      ),
     [scenario],
   );
 

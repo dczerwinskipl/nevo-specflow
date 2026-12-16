@@ -5,6 +5,7 @@ import {
   CheckboxField,
   Collapsible,
   Icon,
+  IconButton,
   InlineNote,
   Spinner,
   Typography,
@@ -29,6 +30,8 @@ export interface ConflictFile {
   readonly path: string;
   readonly kind: ConflictKind;
   readonly resolved: boolean;
+  /** The path one side renamed it from, when Git names a single source. */
+  readonly from?: string | undefined;
 }
 
 /** The agent resolving, as named and linked. */
@@ -54,6 +57,8 @@ export interface MergeView {
   readonly stop?: 'stopping' | 'failed' | undefined;
   /** The owner stopped the agent in this screen. */
   readonly stoppedByOwner?: boolean;
+  /** The agent's Turn ended without completing (a usage limit, its process ended): why. */
+  readonly agentStopped?: string | undefined;
   /** Resolve locally chosen. */
   readonly local: boolean;
   readonly included: ReadonlySet<string>;
@@ -80,7 +85,10 @@ export type BranchStatusView =
     }
   | { readonly kind: 'working' }
   | ({ readonly kind: 'merge' } & MergeView)
-  | { readonly kind: 'recovery'; readonly operationId: string; readonly checking: boolean }
+  | { readonly kind: 'recovery'; readonly operationId: string; readonly checking: boolean };
+
+/** How the last update ended in this screen: merged, or the facts Abort verified. */
+export type BranchUpdateEnded =
   | { readonly kind: 'completed' }
   | { readonly kind: 'aborted'; readonly report: BranchUpdateAbortReport };
 
@@ -147,7 +155,14 @@ function ConflictFiles({ conflicts }: { readonly conflicts: readonly ConflictFil
         >
           {conflicts.map((file) => (
             <li key={file.path} className="flex min-w-0 items-center gap-2">
-              <FullPath path={file.path} className="flex-1" />
+              <div className="grid min-w-0 flex-1">
+                <FullPath path={file.path} />
+                {file.from ? (
+                  <span className="truncate text-content-muted" title={file.from}>
+                    {t('git.branchUpdate.renamedFrom', { path: file.from })}
+                  </span>
+                ) : null}
+              </div>
               <KindBadge kind={file.kind} />
               <Icon
                 name={file.resolved ? 'circle-check' : 'circle-alert'}
@@ -635,11 +650,15 @@ function MergeInProgress({
           <Note tone="info" title={t('git.branchUpdate.agentStoppedByYou')}>
             {t('git.branchUpdate.mergeKept')}
           </Note>
+        ) : merge.agentStopped ? (
+          <Note tone="attention" title={t('git.branchUpdate.agentStopped')}>
+            {merge.agentStopped} {t('git.branchUpdate.mergeKept')}
+          </Note>
         ) : null}
         {merge.resolver ? (
           <ResolverLine
             resolver={merge.resolver}
-            status={merge.stoppedByOwner ? 'stopped' : 'finished'}
+            status={merge.stoppedByOwner || merge.agentStopped ? 'stopped' : 'finished'}
             onOpenSession={actions.onOpenSession}
           />
         ) : null}
@@ -838,6 +857,47 @@ function Aborted({ report }: { readonly report: BranchUpdateAbortReport }) {
 }
 
 /**
+ * How the last update ended, above the branch's status as read again: dismissible, so the section
+ * goes on with Update branch when the branch is still behind.
+ */
+export function EndedNote({
+  ended,
+  integration,
+  onDismiss,
+}: {
+  readonly ended: BranchUpdateEnded;
+  readonly integration: string;
+  readonly onDismiss: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex min-w-0 items-start gap-2" data-branch-update-ended={ended.kind}>
+      <div className="grid min-w-0 flex-1 gap-1">
+        {ended.kind === 'completed' ? (
+          <>
+            <p className="flex items-center gap-2 font-medium text-content-primary">
+              <Icon name="circle-check" size="sm" className="text-status-success" />
+              {t('git.branchUpdate.completed', { integration })}
+            </p>
+            <p className="text-body-sm text-content-secondary">{t('git.branchUpdate.pushHint')}</p>
+          </>
+        ) : (
+          <Aborted report={ended.report} />
+        )}
+      </div>
+      <IconButton
+        icon="close"
+        size="sm"
+        variant="ghost"
+        aria-label={t('git.branchUpdate.dismiss')}
+        onClick={onDismiss}
+      />
+    </div>
+  );
+}
+
+/**
  * The Branch status section's body (owner concept 2026-12-16, accepted): ahead and behind with
  * Update branch beside them and what they are compared with; while an update is open or has just
  * ended, the update itself follows in the same section, never as a second one.
@@ -923,16 +983,6 @@ export function BranchStatus({
         </>
       ) : null}
       {view.kind === 'merge' ? <MergeInProgress merge={view} actions={actions} /> : null}
-      {view.kind === 'completed' ? (
-        <>
-          <p className="flex items-center gap-2 font-medium text-content-primary">
-            <Icon name="circle-check" size="sm" className="text-status-success" />
-            {t('git.branchUpdate.completed', { integration })}
-          </p>
-          <p className="text-body-sm text-content-secondary">{t('git.branchUpdate.pushHint')}</p>
-        </>
-      ) : null}
-      {view.kind === 'aborted' ? <Aborted report={view.report} /> : null}
     </div>
   );
 }

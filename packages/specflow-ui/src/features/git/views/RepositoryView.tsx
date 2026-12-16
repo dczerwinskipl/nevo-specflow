@@ -39,6 +39,13 @@ export interface RepositoryViewProps {
   readonly workingTree?: RepositoryWorkingTree;
 }
 
+/**
+ * Content width from which the commit history gets its own column: the sections' 560 px minimum,
+ * the 48 px gap and the 320 px column (the work screens' Secondary). The sections keep their
+ * narrow reading width when there is room and shrink to 560 px before the history moves under them.
+ */
+const REPOSITORY_TWO_COLUMN_MIN_WIDTH = 560 + 48 + 320;
+
 /** A flat section of the panel: its heading, then its content. A divider separates sections. */
 function Section({
   title,
@@ -87,6 +94,9 @@ export function RepositoryView({
   const { t } = useTranslation();
   const { twoColumns, secondaryReady, setRoot, setSentinel, setSecondary } = useMainSecondaryLayout(
     history !== undefined,
+    {
+      minWidth: REPOSITORY_TWO_COLUMN_MIN_WIDTH,
+    },
   );
   const unknown = repoContext?.freshness === 'unknown';
   const tree: RepositoryWorkingTree | undefined =
@@ -120,7 +130,7 @@ export function RepositoryView({
       <div
         className={
           twoColumns
-            ? 'grid grid-cols-[minmax(0,var(--spacing-content-narrow))_20rem] items-start gap-x-12'
+            ? 'grid grid-cols-[minmax(35rem,var(--spacing-content-narrow))_20rem] items-start gap-x-12'
             : 'max-w-content-narrow'
         }
       >

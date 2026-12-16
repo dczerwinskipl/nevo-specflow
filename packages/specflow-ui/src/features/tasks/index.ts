@@ -46,3 +46,5 @@ export {
   type TaskWorkSectionContribution,
 } from './extensions/taskWorkSections';
 export { OPEN_UP_TO, SupportSection } from './authoring/SupportSection';
+/** A changed path as the app shows it: file name, folder muted (also the branch update's lists). */
+export { PathLine, pathParts } from './execution/agent/AttemptChanges';

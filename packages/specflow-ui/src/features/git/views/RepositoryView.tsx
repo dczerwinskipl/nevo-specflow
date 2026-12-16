@@ -17,12 +17,11 @@ export interface RepositoryViewProps {
   readonly repoContext?: RepoContext;
   readonly onGoToChanges: () => void;
   /**
-   * The Branch status body (#264, mock only so far): ahead/behind, Update branch and its details.
-   * Without it the section says the integration was not checked.
+   * The Branch status body (#264, mock only so far): ahead/behind, Update branch and its details,
+   * and an open or just-finished branch update in the same section. Without it the section says
+   * the integration was not checked.
    */
   readonly branchStatus?: ReactNode;
-  /** An open branch update (conflicts, resolving, recovery): its section, right after Branch status. */
-  readonly operation?: ReactNode;
   /** The working tree as the operation knows it (a merge in progress is never Clean). */
   readonly workingTree?: RepositoryWorkingTree;
 }
@@ -38,7 +37,7 @@ function Section({
   readonly marker: string;
 }) {
   return (
-    <section className="grid gap-3 py-5 first:pt-0" data-repository-section={marker}>
+    <section className="grid gap-3 py-4 first:pt-0" data-repository-section={marker}>
       {title ? (
         <Typography as="h2" variant="section-title" className="text-content-primary">
           {title}
@@ -61,14 +60,13 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
 /**
  * The Repository screen of a Specification (#264 owner concept, 2026-12-16): one flat panel of
  * sections, related facts in columns and each action beside the data it acts on. Repository and
- * checkout; Branch status (and, while one is open, the branch update); Working tree; Pull requests.
+ * checkout; Branch status (with the branch update, while one is open); Working tree; Pull requests.
  */
 export function RepositoryView({
   repoContext,
   onGoToChanges,
   showHeading = true,
   branchStatus,
-  operation,
   workingTree,
 }: RepositoryViewProps) {
   const { t } = useTranslation();
@@ -97,10 +95,10 @@ export function RepositoryView({
 
       <div className="divide-y divide-divider" data-repository-panel="">
         <Section marker="checkout">
-          <div className="flex min-w-0 items-start gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <productIcons.repository
               aria-hidden="true"
-              className="mt-0.5 size-5 shrink-0 text-content-secondary"
+              className="block size-icon-md shrink-0 text-content-secondary"
             />
             <div className="grid min-w-0 gap-0.5">
               <span className="font-medium text-content-primary [overflow-wrap:anywhere]">
@@ -111,7 +109,7 @@ export function RepositoryView({
               </span>
             </div>
           </div>
-          <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3">
+          <dl className="m-0 grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <Fact
               label={t('git.panel.currentBranch')}
               value={repoContext?.branch ?? t('common.unknown')}
@@ -131,23 +129,13 @@ export function RepositoryView({
           )}
         </Section>
 
-        {operation ? (
-          <div className="py-5" data-repository-section="operation">
-            {operation}
-          </div>
-        ) : null}
-
         <Section marker="working-tree" title={t('git.panel.workingTree')}>
-          <div className="flex min-w-0 items-start gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             {known ? (
               <Icon
                 name={tree.state === 'clean' ? 'circle-check' : 'circle-alert'}
-                size="sm"
-                className={
-                  tree.state === 'clean'
-                    ? 'mt-0.5 shrink-0 text-status-success'
-                    : 'mt-0.5 shrink-0 text-status-attention'
-                }
+                size="md"
+                className={tree.state === 'clean' ? 'text-status-success' : 'text-status-attention'}
               />
             ) : null}
             <div className="grid min-w-0 flex-1 gap-0.5">
@@ -183,10 +171,10 @@ export function RepositoryView({
           {pullRequests.length > 0 ? (
             <ul className="grid gap-3">
               {pullRequests.map((pr) => (
-                <li key={pr.number} className="flex min-w-0 items-start gap-3">
+                <li key={pr.number} className="flex min-w-0 items-center gap-3">
                   <GitPullRequest
                     aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-status-success"
+                    className="block size-icon-md shrink-0 text-status-success"
                   />
                   <div className="grid min-w-0 gap-0.5">
                     <span className="text-content-primary [overflow-wrap:anywhere]">

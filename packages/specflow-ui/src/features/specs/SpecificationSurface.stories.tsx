@@ -261,6 +261,15 @@ export const ArchivedDocumentBackFromDirectLink: Story = {
   },
 };
 
+/** The Repository screen in the app shell, at its real width (#264 layout review). */
+export const Repository: Story = {
+  tags: ['contract'],
+  args: { path: '/specs/admission/repository' },
+  play: async ({ canvas }) => {
+    await canvas.findByRole('heading', { name: 'Branch status' }, { timeout: 10000 });
+  },
+};
+
 export const RepositoryNavigation: Story = {
   tags: ['integration'],
   args: { path: '/specs/admission/repository' },

@@ -1,15 +1,19 @@
 import { Typography } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
+import { startCatalogueFromProviders } from '../../sessions';
+import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import type { RepoContext } from '../../specs/read-model';
 import { RepositoryView, type RepositoryWorkingTree } from '../views/RepositoryView';
 import {
+  AbortDialog,
   BranchStatus,
-  BranchUpdateCard,
   BranchUpdatePreviewDialog,
+  ResolveWithAgentDialog,
   StartPointDialog,
   StopAndAbortDialog,
   type BranchUpdateMockState,
+  type Commit,
   type ConflictFile,
   type PreviewConsequences,
   type Resolver,
@@ -25,17 +29,18 @@ import {
 export const INTEGRATION = 'main';
 export const BRANCH = 'feature/nevo-3-single-sign-on';
 
+type Locale = 'en' | 'pl';
+
 const REPO: RepoContext = {
   branch: BRANCH,
   baseBranch: INTEGRATION,
   uncommittedCount: 0,
-  syncStatus: 'Local only',
   repositoryName: 'nevo-crm',
   linkedPr: { number: 128, title: 'Single sign-on for project members' },
   freshness: 'fresh',
 };
 
-const COMMITS = [
+const COMMITS: readonly Commit[] = [
   { sha: '9c1e2f4', subject: 'feat(billing): prorate seat changes mid-cycle (#412)' },
   { sha: '41ab7d0', subject: 'fix(identity): keep the return URL after a session refresh (#409)' },
   { sha: 'e07c3b9', subject: 'build(deps): bump the npm-minor-patch group (#407)' },
@@ -50,35 +55,45 @@ const CONFLICTS: readonly ConflictFile[] = [
   { path: 'docs/assets/sign-in-flow.png', kind: 'binary', resolved: false },
   { path: 'src/Identity/LegacyTokenStore.cs', kind: 'delete-modify', resolved: false },
   {
-    path: 'src/Identity/Providers/EnterpriseSaml.cs → src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+    path: 'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+    from: 'src/Identity/Providers/EnterpriseSaml.cs',
     kind: 'rename',
     resolved: false,
   },
 ];
 
+/** Several hundred conflicts: a long-lived branch against a large integration change. */
+const MANY: readonly ConflictFile[] = Array.from({ length: 412 }, (_, index) => ({
+  path: `src/Modules/Module${String(Math.floor(index / 12) + 1).padStart(2, '0')}/Handlers/Handler${String((index % 12) + 1).padStart(2, '0')}.cs`,
+  kind: 'content' as const,
+  resolved: false,
+}));
+
 const resolved = (files: readonly ConflictFile[], open: readonly string[] = []) =>
   files.map((file) => ({ ...file, resolved: !open.includes(file.path) }));
 
-const AGENT: Resolver = {
-  agent: 'Claude Code · Opus 4.7',
-  session: 'Resolve conflicts with main',
-  running: true,
-};
-
 const OUTSIDE = ['src/Persistence/OutboxWriter.cs', 'tests/Persistence.Tests/OutboxTests.cs'];
 
-const behind = (extra: Partial<Extract<BranchUpdateMockState, { kind: 'behind' }>> = {}) =>
-  ({
-    kind: 'behind',
-    ahead: 12,
-    behind: 5,
-    bothSides: 3,
-    commits: COMMITS,
-    blockers: [],
-    ...extra,
-  }) as const;
-
 const PREVIEW: PreviewConsequences = { behind: 5, bothSides: 3 };
+
+const WARNINGS: PreviewConsequences = {
+  ...PREVIEW,
+  otherSpecs: ['Audit log export'],
+  stashes: [
+    {
+      name: 'Implementation · attempt 2 · 3 files',
+      paths: [
+        'src/Persistence/Outbox.cs',
+        'src/Persistence/OutboxWriter.cs',
+        'tests/Persistence.Tests/OutboxTests.cs',
+      ],
+    },
+  ],
+  projectHome: {
+    paths: ['.nevo/config.yaml', '.nevo/workflows/task.yaml'],
+    runs: ['Task T-04 · Implementation', 'Task T-06 · Review'],
+  },
+};
 
 const SKIPPED: readonly SkippedFile[] = [
   'src/Agents/AskAgent.cs',
@@ -106,76 +121,82 @@ const PARTIAL: readonly SkippedFile[] = SKIPPED.map((file) =>
         : file,
 );
 
-export type BranchUpdateScenario =
-  | 'up-to-date'
-  | 'behind'
-  | 'behind-advanced'
-  | 'behind-blocked'
-  | 'preview'
-  | 'preview-warnings'
-  | 'updating'
-  | 'conflicts'
-  | 'resolving-locally'
-  | 'resolving'
-  | 'stop-and-abort'
-  | 'ready'
-  | 'ready-confirmed'
-  | 'blocked-markers'
-  | 'blocked-turn'
-  | 'blocked-index'
-  | 'agent-crashed'
-  | 'agent-limit'
-  | 'start-point'
-  | 'start-point-partial'
-  | 'start-point-confirmed'
-  | 'refused-not-configured'
-  | 'refused-missing'
-  | 'refused-start-point'
-  | 'completed';
-
-export const branchUpdateScenarios: readonly BranchUpdateScenario[] = [
+/** Scenarios in the order the owner meets them. */
+export const branchUpdateScenarios = [
   'up-to-date',
   'behind',
   'behind-advanced',
   'behind-blocked',
   'preview',
   'preview-warnings',
+  'preview-stale',
   'updating',
-  'conflicts',
-  'resolving-locally',
-  'resolving',
-  'stop-and-abort',
-  'ready',
-  'ready-confirmed',
-  'blocked-markers',
-  'blocked-turn',
-  'blocked-index',
-  'agent-crashed',
-  'agent-limit',
   'start-point',
   'start-point-partial',
   'start-point-confirmed',
   'refused-not-configured',
   'refused-missing',
-  'refused-start-point',
+  'conflicts',
+  'resolve-with-agent',
+  'resolving-locally',
+  'resolving',
+  'stop-and-abort',
+  'stopping',
+  'stop-failed',
+  'agent-stopped',
+  'abort-confirm',
+  'agent-crashed',
+  'agent-limit',
+  'many-conflicts',
+  'ready',
+  'ready-confirmed',
+  'blocked-markers',
+  'blocked-turn',
+  'blocked-index',
+  'recovery',
   'completed',
-];
+  'aborted',
+] as const;
 
-function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
+export type BranchUpdateScenario = (typeof branchUpdateScenarios)[number];
+
+const AGENT_NAME = 'Claude Code · Opus 4.7';
+
+const CATALOGUE = startCatalogueFromProviders(managedProviders);
+
+/** Fixture data a person would have typed in their language: the resolving Session's title. */
+const sessionTitle = {
+  en: 'Resolve conflicts with main',
+  pl: 'Rozwiąż konflikty z main',
+} as const;
+
+function stateOf(scenario: BranchUpdateScenario, agent: Resolver): BranchUpdateMockState {
+  const behind = (extra: Partial<Extract<BranchUpdateMockState, { kind: 'behind' }>> = {}) =>
+    ({ kind: 'behind', bothSides: 3, commits: COMMITS, blockers: [], ...extra }) as const;
+  const partway = resolved(
+    CONFLICTS,
+    CONFLICTS.slice(2).map((file) => file.path),
+  );
+  const half = resolved(
+    CONFLICTS,
+    CONFLICTS.slice(3).map((file) => file.path),
+  );
+
   switch (scenario) {
     case 'up-to-date':
-      return { kind: 'up-to-date', ahead: 12 };
+      return { kind: 'up-to-date' };
     case 'behind':
     case 'preview':
     case 'preview-warnings':
+    case 'preview-stale':
     case 'updating':
       return behind();
     case 'behind-advanced':
-      return behind({ bothSides: 553, startPoint: 'available', advancedOpen: true });
+      return behind({ bothSides: 553, startPoint: true, advancedOpen: true });
     case 'start-point':
     case 'start-point-partial':
     case 'start-point-confirmed':
-      return behind({ bothSides: 553, startPoint: 'available' });
+      return behind({ bothSides: 553, startPoint: true });
     case 'behind-blocked':
       return behind({
         blockers: [
@@ -185,34 +206,46 @@ function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
           { kind: 'git-operation' },
         ],
       });
+    case 'refused-not-configured':
+      return { kind: 'refused', reason: 'not-configured', candidates: ['main', 'develop'] };
+    case 'refused-missing':
+      return { kind: 'refused', reason: 'missing-ref' };
     case 'conflicts':
+    case 'resolve-with-agent':
       return { kind: 'conflicts', conflicts: CONFLICTS };
     case 'resolving-locally':
       return { kind: 'conflicts', conflicts: CONFLICTS, local: true };
     case 'resolving':
     case 'stop-and-abort':
-      return {
-        kind: 'resolving',
-        conflicts: resolved(
-          CONFLICTS,
-          CONFLICTS.slice(2).map((file) => file.path),
-        ),
-        resolver: AGENT,
-      };
+      return { kind: 'resolving', conflicts: partway, resolver: agent };
+    case 'stopping':
+      return { kind: 'resolving', conflicts: partway, resolver: agent, stop: 'stopping' };
+    case 'stop-failed':
+      return { kind: 'resolving', conflicts: partway, resolver: agent, stop: 'failed' };
+    case 'agent-stopped':
+    case 'abort-confirm':
+      return { kind: 'agent-stopped', conflicts: partway, resolver: agent, cause: 'owner' };
     case 'blocked-turn':
-      return { kind: 'resolving', conflicts: resolved(CONFLICTS), resolver: AGENT };
-    case 'ready':
+      return { kind: 'resolving', conflicts: resolved(CONFLICTS), resolver: agent };
+    case 'agent-crashed':
+      return { kind: 'agent-stopped', conflicts: half, resolver: agent, cause: 'crashed' };
+    case 'agent-limit':
       return {
-        kind: 'review',
-        conflicts: resolved(CONFLICTS),
-        resolver: { ...AGENT, running: false },
-        outside: OUTSIDE,
+        kind: 'agent-stopped',
+        conflicts: half,
+        resolver: agent,
+        cause: 'limit',
+        resetsAt: '14:00',
       };
+    case 'many-conflicts':
+      return { kind: 'conflicts', conflicts: MANY };
+    case 'ready':
+      return { kind: 'review', conflicts: resolved(CONFLICTS), resolver: agent, outside: OUTSIDE };
     case 'ready-confirmed':
       return {
         kind: 'review',
         conflicts: resolved(CONFLICTS),
-        resolver: { ...AGENT, running: false },
+        resolver: agent,
         outside: OUTSIDE,
         included: OUTSIDE,
         reviewed: true,
@@ -233,51 +266,30 @@ function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
         outside: [],
         indexChanged: ['src/Billing/SeatProration.cs'],
       };
-    case 'agent-crashed':
-      return {
-        kind: 'agent-stopped',
-        conflicts: resolved(
-          CONFLICTS,
-          CONFLICTS.slice(3).map((file) => file.path),
-        ),
-        resolver: AGENT,
-        cause: 'crashed',
-      };
-    case 'agent-limit':
-      return {
-        kind: 'agent-stopped',
-        conflicts: resolved(
-          CONFLICTS,
-          CONFLICTS.slice(3).map((file) => file.path),
-        ),
-        resolver: AGENT,
-        cause: 'limit',
-        resetsAt: '14:00',
-      };
-    case 'refused-not-configured':
-      return { kind: 'refused', reason: 'not-configured', candidates: ['main', 'develop'] };
-    case 'refused-missing':
-      return { kind: 'refused', reason: 'missing-ref' };
-    case 'refused-start-point':
-      return behind({ bothSides: 553, startPoint: 'unavailable', advancedOpen: true });
+    case 'recovery':
+      return { kind: 'recovery' };
     case 'completed':
       return {
         kind: 'completed',
         sha: '7f3a9c2',
         subject: `spec(update): merge ${INTEGRATION} into ${BRANCH}`,
         conflicts: CONFLICTS.length,
-        resolver: { ...AGENT, running: false },
+        resolver: agent,
       };
+    case 'aborted':
+      return { kind: 'aborted', sha: '3e81b0d' };
   }
 }
 
 /** The screen's facts for the scenario: one source, so the panel never contradicts the update. */
 function screenOf(scenario: BranchUpdateScenario, state: BranchUpdateMockState) {
-  const merge =
+  const conflicts =
     state.kind === 'conflicts' ||
     state.kind === 'resolving' ||
     state.kind === 'review' ||
-    state.kind === 'agent-stopped';
+    state.kind === 'agent-stopped'
+      ? state.conflicts.length
+      : 0;
   const outside = state.kind === 'review' ? state.outside.length : 0;
   const repo: RepoContext =
     scenario === 'refused-not-configured'
@@ -285,44 +297,37 @@ function screenOf(scenario: BranchUpdateScenario, state: BranchUpdateMockState) 
       : scenario === 'behind-blocked'
         ? { ...REPO, uncommittedCount: 3 }
         : REPO;
-  const workingTree: RepositoryWorkingTree | undefined = merge
-    ? { state: 'merge', count: CONFLICTS.length + outside }
-    : undefined;
+  const workingTree: RepositoryWorkingTree | undefined =
+    conflicts > 0
+      ? { state: 'merge', count: conflicts + outside }
+      : state.kind === 'recovery'
+        ? { state: 'merge', count: CONFLICTS.length }
+        : undefined;
+  const counts =
+    state.kind === 'up-to-date'
+      ? { ahead: 12, behind: 0 }
+      : state.kind === 'completed'
+        ? { ahead: 13, behind: 0 }
+        : { ahead: 12, behind: 5 };
 
-  return { merge, repo, workingTree };
+  return { repo, workingTree, counts };
 }
 
-function Screen({ scenario }: { readonly scenario: BranchUpdateScenario }) {
+function Screen({
+  scenario,
+  locale,
+}: {
+  readonly scenario: BranchUpdateScenario;
+  readonly locale: Locale;
+}) {
   const { t } = useTranslation();
-  const state = cardState(scenario);
-  const { merge, repo, workingTree } = screenOf(scenario, state);
-  const status =
-    state.kind === 'behind' ? (
-      <BranchStatus
-        ahead={state.ahead}
-        behind={state.behind}
-        bothSides={state.bothSides}
-        integration={INTEGRATION}
-        commits={state.commits}
-        {...(state.startPoint ? { startPoint: state.startPoint } : {})}
-        blockers={state.blockers}
-        advancedOpen={state.advancedOpen ?? false}
-      />
-    ) : merge ? (
-      <BranchStatus
-        ahead={12}
-        behind={5}
-        bothSides={3}
-        integration={INTEGRATION}
-        commits={COMMITS}
-        merging
-      />
-    ) : undefined;
-  // Behind keeps everything in Branch status; any other state is the update's own section.
-  const operation =
-    state.kind === 'behind' ? undefined : (
-      <BranchUpdateCard state={state} integration={INTEGRATION} flat />
-    );
+  const agent: Resolver = { agent: AGENT_NAME, session: sessionTitle[locale] };
+  const state = stateOf(scenario, agent);
+  const { repo, workingTree, counts } = screenOf(scenario, state);
+  const startPoint =
+    scenario === 'start-point' ||
+    scenario === 'start-point-partial' ||
+    scenario === 'start-point-confirmed';
 
   return (
     <div className="grid gap-4 px-4 py-6 sm:px-8">
@@ -331,48 +336,36 @@ function Screen({ scenario }: { readonly scenario: BranchUpdateScenario }) {
       </Typography>
       <RepositoryView
         showHeading={false}
-        repoContext={repo}
+        repoContext={{ ...repo, syncStatus: t('git.panel.localOnly') }}
         onGoToChanges={() => undefined}
-        {...(status ? { branchStatus: status } : {})}
-        {...(operation ? { operation } : {})}
+        branchStatus={
+          <BranchStatus
+            state={state}
+            ahead={counts.ahead}
+            behind={counts.behind}
+            integration={INTEGRATION}
+          />
+        }
         {...(workingTree ? { workingTree } : {})}
       />
       {scenario === 'stop-and-abort' ? <StopAndAbortDialog /> : null}
-      {scenario === 'preview' || scenario === 'updating' ? (
+      {scenario === 'abort-confirm' ? <AbortDialog /> : null}
+      {scenario === 'resolve-with-agent' ? (
+        <ResolveWithAgentDialog count={CONFLICTS.length} catalogue={CATALOGUE} />
+      ) : null}
+      {scenario === 'preview' ||
+      scenario === 'updating' ||
+      scenario === 'preview-stale' ||
+      scenario === 'preview-warnings' ? (
         <BranchUpdatePreviewDialog
           integration={INTEGRATION}
           branch={BRANCH}
-          consequences={PREVIEW}
+          consequences={scenario === 'preview-warnings' ? WARNINGS : PREVIEW}
           pending={scenario === 'updating'}
+          stale={scenario === 'preview-stale'}
         />
       ) : null}
-      {scenario === 'preview-warnings' ? (
-        <BranchUpdatePreviewDialog
-          integration={INTEGRATION}
-          branch={BRANCH}
-          consequences={{
-            ...PREVIEW,
-            otherSpecs: ['Audit log export'],
-            stashes: [
-              {
-                name: 'Implementation · attempt 2 · 3 files',
-                paths: [
-                  'src/Persistence/Outbox.cs',
-                  'src/Persistence/OutboxWriter.cs',
-                  'tests/Persistence.Tests/OutboxTests.cs',
-                ],
-              },
-            ],
-            projectHome: {
-              paths: ['.nevo/config.yaml', '.nevo/workflows/task.yaml'],
-              runs: ['Task T-04 · Implementation', 'Task T-06 · Review'],
-            },
-          }}
-        />
-      ) : null}
-      {scenario === 'start-point' ||
-      scenario === 'start-point-partial' ||
-      scenario === 'start-point-confirmed' ? (
+      {startPoint ? (
         <StartPointDialog
           integration={INTEGRATION}
           branch={BRANCH}
@@ -382,6 +375,7 @@ function Screen({ scenario }: { readonly scenario: BranchUpdateScenario }) {
           consented={scenario === 'start-point-confirmed'}
           detailsOpen={scenario === 'start-point-partial'}
           files={scenario === 'start-point-partial' ? PARTIAL : SKIPPED}
+          {...(scenario === 'start-point-partial' ? { consequences: WARNINGS } : {})}
         />
       ) : null}
     </div>
@@ -394,11 +388,11 @@ export function BranchUpdateMockFixture({
   locale = 'en',
 }: {
   readonly scenario: BranchUpdateScenario;
-  readonly locale?: 'en' | 'pl';
+  readonly locale?: Locale;
 }) {
   return (
     <StoryLocalization locale={locale}>
-      <Screen scenario={scenario} />
+      <Screen scenario={scenario} locale={locale} />
     </StoryLocalization>
   );
 }

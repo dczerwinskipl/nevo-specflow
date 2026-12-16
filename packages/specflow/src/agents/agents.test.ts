@@ -371,35 +371,37 @@ describe('portable skill and bootstrap', () => {
     ).rejects.toThrow(/does not commit on this branch/i);
     expect(existsSync(join(repo, 'AGENTS.md'))).toBe(false);
 
-    // Switch to allowed feature branch: simulate interrupted commit (commit: false) then retry
+    // Switch to allowed feature branch: bootstrap commits its own files, leaving unrelated user edits uncommitted
     execFileSync('git', ['checkout', '-b', 'feature/bootstrap'], { cwd: repo, stdio: 'ignore' });
-    await bootstrapAgents({
-      cwd: repo,
-      providers: DEFAULT_PROVIDERS,
-      content: 'embed',
-      commit: false,
-    });
-    expect(existsSync(join(repo, 'AGENTS.md'))).toBe(true);
-    const statusBeforeRetry = execFileSync('git', ['status', '--porcelain'], {
-      cwd: repo,
-      encoding: 'utf8',
-    });
-    expect(statusBeforeRetry.trim().length).toBeGreaterThan(0);
+    const userInstructionPath = join(repo, '.nevo', 'agents', 'instructions', 'reviewer.md');
+    mkdirSync(join(repo, '.nevo', 'agents', 'instructions'), { recursive: true });
+    writeFileSync(userInstructionPath, 'WIP user reviewer rules.\n', 'utf8');
 
-    // Re-running bootstrap retries and commits all previously uncommitted files
-    const retryResult = await bootstrapAgents({
+    const bootstrapResult = await bootstrapAgents({
       cwd: repo,
       providers: DEFAULT_PROVIDERS,
       content: 'embed',
     });
-    expect(retryResult.commit).toBeDefined();
-    const statusAfterRetry = execFileSync('git', ['status', '--porcelain'], {
+    expect(bootstrapResult.commit).toBeDefined();
+    expect(readFileSync(userInstructionPath, 'utf8')).toBe('WIP user reviewer rules.\n');
+    const statusAfterBootstrap = execFileSync('git', ['status', '--porcelain'], {
       cwd: repo,
       encoding: 'utf8',
     });
-    expect(statusAfterRetry.trim()).toBe('');
+    // User's pre-existing uncommitted instruction must stay uncommitted; bootstrap's own files are committed
+    expect(statusAfterBootstrap).toContain('.nevo/agents/instructions/reviewer.md');
+    expect(statusAfterBootstrap).not.toContain('AGENTS.md');
+    expect(statusAfterBootstrap).not.toContain('nevo-specflow/SKILL.md');
 
-    // Remove a definition and re-run bootstrap: stale skill deletion is committed
+    // Commit remaining user file, then remove a definition and re-run bootstrap: stale skill deletion is committed
+    execFileSync('git', ['add', '.nevo/agents/instructions/reviewer.md'], {
+      cwd: repo,
+      stdio: 'ignore',
+    });
+    execFileSync('git', ['commit', '-m', 'commit user reviewer rules'], {
+      cwd: repo,
+      stdio: 'ignore',
+    });
     rmSync(join(repo, '.nevo', 'agents', 'definitions', 'task-planner.yaml'));
     execFileSync('git', ['add', '.nevo/agents/definitions/task-planner.yaml'], {
       cwd: repo,

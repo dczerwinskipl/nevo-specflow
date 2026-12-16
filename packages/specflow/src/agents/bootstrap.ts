@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 import {
@@ -123,37 +123,17 @@ interface PlannedTextFile {
   readonly content: string;
 }
 
-interface PlannedStarterProfiles {
-  readonly files: readonly PlannedTextFile[];
-  readonly existingPaths: readonly string[];
-}
-
 async function planStarterProfileFiles(
   repoRoot: string,
   force = false,
-): Promise<PlannedStarterProfiles> {
+): Promise<PlannedTextFile[]> {
   const definitionsDir = join(repoRoot, '.nevo', 'agents', 'definitions');
   if (existsSync(definitionsDir)) {
-    const existingPaths: string[] = [];
-    for (const file of readdirSync(definitionsDir)) {
-      if (file.endsWith('.yaml') || file.endsWith('.yml')) {
-        existingPaths.push(`.nevo/agents/definitions/${file}`);
-      }
-    }
-
-    const instructionsDir = join(repoRoot, '.nevo', 'agents', 'instructions');
-    if (existsSync(instructionsDir)) {
-      for (const file of readdirSync(instructionsDir)) {
-        existingPaths.push(`.nevo/agents/instructions/${file}`);
-      }
-    }
-
-    return { files: [], existingPaths };
+    return [];
   }
 
   const seeds = await readStarterArchetypes();
   const planned: PlannedTextFile[] = [];
-  const existingPaths: string[] = [];
   for (const seed of seeds) {
     const instructionRel = `.nevo/agents/instructions/${seed.id}.md`;
     const definitionRel = `.nevo/agents/definitions/${seed.id}.yaml`;
@@ -187,8 +167,6 @@ async function planStarterProfileFiles(
         relativePath: instructionRel,
         content: `${seed.instructions}\n`,
       });
-    } else {
-      existingPaths.push(instructionRel);
     }
 
     if (!existsSync(definitionAbs) || force) {
@@ -197,12 +175,10 @@ async function planStarterProfileFiles(
         relativePath: definitionRel,
         content: definitionYaml,
       });
-    } else {
-      existingPaths.push(definitionRel);
     }
   }
 
-  return { files: planned, existingPaths };
+  return planned;
 }
 
 export async function tryOpenEngineForAgents(
@@ -273,10 +249,9 @@ export async function installPortableSkill(
     });
   const result = engine ? await admitProjectWrite(engine, writeFiles) : writeFiles();
 
-  const committablePaths = [...result.written, ...result.unchanged];
   const commit =
-    engine && committablePaths.length > 0
-      ? await commitInstalledDefinitions(engine, committablePaths)
+    engine && result.written.length > 0
+      ? await commitInstalledDefinitions(engine, result.written)
       : undefined;
 
   return {
@@ -308,7 +283,6 @@ export async function bootstrapAgents(
 ): Promise<BootstrapAgentsResult> {
   const { root, engine } = await tryOpenEngineForAgents(options.cwd, options.projectRoot);
   const plannedFiles: PlannedTextFile[] = [];
-  const existingUnchangedPaths: string[] = [];
 
   const agentsMdPath = join(root, 'AGENTS.md');
   const existingAgentsMd = existsSync(agentsMdPath)
@@ -321,8 +295,6 @@ export async function bootstrapAgents(
       relativePath: 'AGENTS.md',
       content: mergedAgentsMd.content,
     });
-  } else if (existingAgentsMd !== undefined) {
-    existingUnchangedPaths.push('AGENTS.md');
   }
 
   const instructionsPath = join(root, '.nevo', 'agent-instructions.md');
@@ -332,13 +304,10 @@ export async function bootstrapAgents(
       relativePath: '.nevo/agent-instructions.md',
       content: STARTER_AGENT_INSTRUCTIONS,
     });
-  } else {
-    existingUnchangedPaths.push('.nevo/agent-instructions.md');
   }
 
-  const starter = await planStarterProfileFiles(root, options.force === true);
-  plannedFiles.push(...starter.files);
-  existingUnchangedPaths.push(...starter.existingPaths);
+  const starterFiles = await planStarterProfileFiles(root, options.force === true);
+  plannedFiles.push(...starterFiles);
 
   const portableFiles = expectedPortableSkillFiles(root, options.providers);
   const hasDefinitions = existsSync(join(root, '.nevo', 'agents', 'definitions'));
@@ -353,7 +322,7 @@ export async function bootstrapAgents(
     ? expectedFiles(root, options.providers, options.content).map((file) =>
         relative(root, file.path).replaceAll('\\', '/'),
       )
-    : starter.files
+    : starterFiles
         .filter((file) => file.relativePath.endsWith('.yaml'))
         .flatMap((file) => {
           const id = file.relativePath
@@ -368,7 +337,6 @@ export async function bootstrapAgents(
   const candidateCommitPaths = [
     ...new Set([
       ...plannedFiles.map((file) => file.relativePath),
-      ...existingUnchangedPaths,
       ...existingAgentSkillPaths,
       ...(dryRunBuild ? dryRunBuild.removed : []),
       ...portableFiles.map((file) => relative(root, file.path).replaceAll('\\', '/')),
@@ -428,14 +396,7 @@ export async function bootstrapAgents(
     }
   }
 
-  const committablePaths = [
-    ...new Set([
-      ...written,
-      ...existingUnchangedPaths,
-      ...buildResult.unchanged,
-      ...trackedRemoved,
-    ]),
-  ];
+  const committablePaths = [...new Set([...written, ...trackedRemoved])];
 
   const commit =
     engine && options.commit !== false && committablePaths.length > 0

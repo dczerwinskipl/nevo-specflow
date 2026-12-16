@@ -40,6 +40,7 @@ import {
   statusEntries,
 } from './git';
 import { resourcesForBranchUpdate, type IntegrationSource } from './model';
+import { createdForOf } from './created-for';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
 import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
 
@@ -526,16 +527,19 @@ async function startPointOf(
   const { root } = target;
   const create = await findCreateCommit(root, target.specId);
   const start = create.start;
+  const createdFor = await createdForOf(engine, target.workspace);
+  const creationUnrecorded = target.workspace.kind === 'linked' && createdFor.specId === undefined;
   const createdCheckout =
     target.workspace.kind === 'linked' &&
-    target.workspace.createdFor === target.specId &&
+    createdFor.specId === target.specId &&
     target.workspace.branch !== undefined &&
     target.workspace.branch === branch;
   const verdict = decideStartPoint(
     start === undefined
-      ? { createdCheckout, createIsRoot: create.create !== undefined }
+      ? { createdCheckout, creationUnrecorded, createIsRoot: create.create !== undefined }
       : {
           createdCheckout,
+          creationUnrecorded,
           startCommit: start,
           startInIntegration: await isAncestor(root, start, integrationCommit),
           ...(mergeBaseOfHead !== undefined ? { mergeBaseOfHead } : {}),

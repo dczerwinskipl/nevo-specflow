@@ -16,6 +16,11 @@ export interface StartPointFacts {
    * into the integration branch) do not matter.
    */
   readonly createdCheckout: boolean;
+  /**
+   * The linked checkout was registered before `createdFor` was recorded and no Create journal
+   * names its Specification: nothing says which Create made it.
+   */
+  readonly creationUnrecorded?: boolean;
   /** F; absent when no Create commit of the Specification is on the first-parent history. */
   readonly startCommit?: string;
   /** The Create commit has no parent (it began the history): there is no F. */
@@ -35,7 +40,8 @@ export type StartPointVerdict =
   | {
       readonly status: 'unavailable';
       /**
-       * `no-create-commit`: no Create commit of the Specification on the branch's first-parent
+       * `creation-not-recorded`: the linked checkout was created before SpecFlow recorded which
+       * Specification's Create made it; `no-create-commit`: no Create commit of the Specification on the branch's first-parent
        * history (an older Specification, a Create into an existing checkout, a rewritten history);
        * `no-start-commit`: the Create commit began the history; `merged-since-start`: the branch
        * merged the integration branch after it started, so F is not the base any more (the
@@ -43,6 +49,7 @@ export type StartPointVerdict =
        */
       readonly reason:
         | 'not-created-checkout'
+        | 'creation-not-recorded'
         | 'no-create-commit'
         | 'no-start-commit'
         | 'merged-since-start'
@@ -51,7 +58,10 @@ export type StartPointVerdict =
 
 export function decideStartPoint(facts: StartPointFacts): StartPointVerdict {
   if (!facts.createdCheckout) {
-    return { status: 'unavailable', reason: 'not-created-checkout' };
+    return {
+      status: 'unavailable',
+      reason: facts.creationUnrecorded === true ? 'creation-not-recorded' : 'not-created-checkout',
+    };
   }
 
   if (facts.startCommit === undefined) {

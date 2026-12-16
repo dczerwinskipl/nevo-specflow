@@ -382,6 +382,7 @@ export const BranchUpdateStartPointSchema = Type.Union([
       status: Type.Literal('unavailable'),
       reason: Type.Union([
         Type.Literal('not-created-checkout'),
+        Type.Literal('creation-not-recorded'),
         Type.Literal('no-create-commit'),
         Type.Literal('no-start-commit'),
         Type.Literal('merged-since-start'),

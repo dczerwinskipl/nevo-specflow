@@ -67,6 +67,7 @@ import {
   type ConflictEntry,
   type ResolverRecord,
 } from './model';
+import { backfillCreatedFor } from './created-for';
 import { previewForTarget, type BranchUpdatePreview } from './preview';
 import {
   assertNoTurn,
@@ -279,6 +280,8 @@ export async function updateBranch(
   }
 
   const target = await resolveBranchUpdateTarget(engine, request.specId);
+  // Before the Create journal that proves it expires (the preview only derives it).
+  await backfillCreatedFor(engine, target.workspace);
   const seen = await previewForTarget(engine, target);
   assertUpdatable(seen);
   if (seen.relation?.upToDate === true) {

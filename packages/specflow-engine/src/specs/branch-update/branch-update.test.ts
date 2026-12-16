@@ -103,6 +103,10 @@ describe('decideStartPoint', () => {
       status: 'unavailable',
       reason: 'not-created-checkout',
     });
+    // A worktree created before SpecFlow recorded which Create made it.
+    expect(
+      decideStartPoint({ ...facts, createdCheckout: false, creationUnrecorded: true }),
+    ).toEqual({ status: 'unavailable', reason: 'creation-not-recorded' });
   });
 });
 

@@ -259,8 +259,11 @@ function sameRegistration(
       (after.kind === 'linked' ? after.startedFrom : undefined) &&
     (before.kind === 'linked' ? before.branch : undefined) ===
       (after.kind === 'linked' ? after.branch : undefined) &&
-    (before.kind === 'linked' ? before.createdFor : undefined) ===
-      (after.kind === 'linked' ? after.createdFor : undefined)
+    // A fact of creation never changes once recorded; a workspace registered before it was
+    // recorded may get it once, from positive evidence (the branch update's backfill).
+    (before.kind !== 'linked' ||
+      before.createdFor === undefined ||
+      (after.kind === 'linked' && after.createdFor === before.createdFor))
   );
 }
 

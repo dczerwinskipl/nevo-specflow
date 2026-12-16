@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,8 @@ import {
   updateBranch,
   type BranchUpdateHooks,
 } from '../../src/specs/branch-update';
+import { workspaceRegistryPath } from '../../src/project/workspace/registry/registry';
+import { createJournalPath, listCreateJournals } from '../../src/specs/create/journal';
 import {
   bootstrapProjectHome,
   createSpecificationForTesting,
@@ -549,6 +551,25 @@ describe('branch update against real Git', () => {
     await put(f.root, { 'a.txt': 'a squashed\n' });
     const tip = git(f.root, 'rev-parse', 'main');
 
+    // A worktree registered before `createdFor` was recorded: the Create journal is the evidence.
+    const registryFile = workspaceRegistryPath(f.engine.context);
+    const registry = JSON.parse(await readFile(registryFile, 'utf8')) as {
+      workspaces: { createdFor?: string }[];
+    };
+    for (const workspace of registry.workspaces) {
+      delete workspace.createdFor;
+    }
+
+    await writeFile(registryFile, JSON.stringify(registry));
+    const [created] = await listCreateJournals(f.engine.context);
+    const journals = dirname(createJournalPath(f.engine.context, created!.operationId));
+    await rename(journals, journals + '.aside');
+    expect((await previewBranchUpdate(f.engine, f.specId)).startPoint).toEqual({
+      status: 'unavailable',
+      reason: 'creation-not-recorded',
+    });
+    await rename(journals + '.aside', journals);
+
     const preview = await previewBranchUpdate(f.engine, f.specId);
     expect(preview.relation?.bothSides).toMatchObject({ count: 1, paths: ['a.txt'] });
     expect(preview.startPoint).toMatchObject({
@@ -570,6 +591,9 @@ describe('branch update against real Git', () => {
     await expect(updateBranch(f.engine, request)).rejects.toMatchObject({
       code: 'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
     });
+    // The update's write path records it before the journal expires.
+    const backfilled = JSON.parse(await readFile(registryFile, 'utf8')) as typeof registry;
+    expect(backfilled.workspaces.map((workspace) => workspace.createdFor)).toContain(f.specId);
 
     // The bridge is held by a private ref while the update is open, and released when it settles.
     const bridgeRef = 'refs/nevo/branch-update/' + request.operationId;

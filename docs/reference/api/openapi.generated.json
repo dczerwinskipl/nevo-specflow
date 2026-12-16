@@ -3032,6 +3032,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "creation-not-recorded"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "no-create-commit"
                             ]
                           },
@@ -4322,6 +4328,12 @@
                         "type": "string",
                         "enum": [
                           "not-created-checkout"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "creation-not-recorded"
                         ]
                       },
                       {
@@ -48632,6 +48644,12 @@
                                           "type": "string",
                                           "enum": [
                                             "not-created-checkout"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "creation-not-recorded"
                                           ]
                                         },
                                         {

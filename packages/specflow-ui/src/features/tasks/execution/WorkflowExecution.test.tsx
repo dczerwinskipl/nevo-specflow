@@ -575,15 +575,17 @@ describe('manual workflow execution', () => {
       { execution: fakeExecutionApi({ listSecuredWork }) },
     );
 
-    const kept = await screen.findByText(/The agent work secured in this specification is kept/);
+    const kept = await screen.findByText(/^Kept: /);
     expect(listSecuredWork).toHaveBeenCalledWith({ specId: SPEC }, expect.anything(), {
       all: true,
     });
     const item = kept.closest('li')!;
-    expect(item.textContent).toContain('t-04: Implementation attempt 2 (3 files), set aside');
-    expect(item.textContent).toContain('t-04: Implementation attempt 1 (1 file), discarded');
-    expect(item.textContent).toContain('keeps the specification from closing');
-    expect(item.textContent).toContain('deleted for good when the specification closes');
+    expect(item.textContent).toContain(
+      'Kept: stashed changes of t-04 (3 files), discarded work of t-04 (1 file).',
+    );
+    expect(item.textContent).toContain(
+      'Stashed changes block closing until restored or dropped; discarded work is deleted on close.',
+    );
   });
   it('closes the Finish dialog when a lost finish turns out recorded, instead of offering a retry', async () => {
     let finished = false;

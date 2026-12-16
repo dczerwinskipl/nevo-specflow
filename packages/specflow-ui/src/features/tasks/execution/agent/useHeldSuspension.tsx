@@ -24,13 +24,18 @@ export interface HeldSuspensionDecision {
   readonly confirm: ReactNode;
   readonly reject: ReactNode;
   /**
-   * The row's `⋯` items: the dispositions other than the preselected one (Commit work and suspend,
-   * Set aside work and suspend…, Discard work and suspend…, ADR 0037); a set-aside or discard is
+   * The row's `⋯` items: the dispositions other than the preselected one (Commit & suspend,
+   * Stash & suspend…, Discard & suspend…, ADR 0037); a set-aside or discard is
    * disabled with why when the check says it cannot be done.
    */
   readonly secure: readonly RowCommand[];
   /** What the agent proposed (`workflow finish --work`), preselected as Confirm; commit if none. */
   readonly proposed: 'commit' | SecureDisposition;
+  /**
+   * The files the proposed stash or discard takes, once checked (SpecFlow's documents are always
+   * committed, so they can be fewer than the unfinished work); the unfinished work until then.
+   */
+  readonly proposalFiles: { readonly count: number; readonly paths: readonly string[] };
   /** Why the preselected set-aside or discard cannot be done now, if it cannot. */
   readonly proposalUnavailable?: string;
   readonly dialog: ReactNode;
@@ -142,6 +147,10 @@ export function useHeldSuspension({
     result,
     failed: rejecting ? undefined : failed,
     proposed,
+    proposalFiles:
+      secureOption?.kind === 'available'
+        ? { count: secureOption.count, paths: secureOption.paths }
+        : { count: held.count, paths: held.paths },
     ...(proposalUnavailable !== undefined ? { proposalUnavailable } : {}),
     confirm:
       proposed === 'commit' ? (

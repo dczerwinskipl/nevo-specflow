@@ -568,13 +568,9 @@ export const HeldProposedSetAside: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNowBlock(canvasElement);
     await expect(
-      await within(now).findByText(/The agent proposes to set its work aside/, {}, wait),
+      await within(now).findByText(/Agent proposes: Stash 3 files/, {}, wait),
     ).toBeVisible();
-    const primary = await within(now).findByRole(
-      'button',
-      { name: 'Set aside work and suspend…' },
-      wait,
-    );
+    const primary = await within(now).findByRole('button', { name: 'Stash & suspend…' }, wait);
     await waitFor(() => expect(primary).toBeEnabled(), wait);
     await expect(within(now).queryByRole('button', { name: 'Confirm and suspend' })).toBeNull();
   },
@@ -585,34 +581,24 @@ export const HeldProposedSetAsideDialog: Story = {
   args: { work: { proposedWork: 'set-aside' } },
   play: async ({ canvasElement }) => {
     const now = await findNowBlock(canvasElement);
-    const primary = await within(now).findByRole(
-      'button',
-      { name: 'Set aside work and suspend…' },
-      wait,
-    );
+    const primary = await within(now).findByRole('button', { name: 'Stash & suspend…' }, wait);
     await waitFor(() => expect(primary).toBeEnabled(), wait);
     await userEvent.click(primary);
     const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
-    await expect(
-      within(dialog).getByRole('button', { name: 'Set aside and suspend' }),
-    ).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Stash & suspend' })).toBeVisible();
   },
 };
 
-/** The owner overrides the proposal: `⋯` offers Commit work and suspend and Discard, not the proposal. */
+/** The owner overrides the proposal: `⋯` offers Commit & suspend and Discard, not the proposal. */
 export const HeldProposalOverride: Story = {
   args: { work: { proposedWork: 'set-aside' } },
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
     await expect(
-      await within(menu).findByRole('menuitem', { name: 'Commit work and suspend' }),
+      await within(menu).findByRole('menuitem', { name: 'Commit & suspend' }),
     ).toBeVisible();
-    await expect(
-      within(menu).getByRole('menuitem', { name: 'Discard work and suspend…' }),
-    ).toBeVisible();
-    await expect(
-      within(menu).queryByRole('menuitem', { name: 'Set aside work and suspend…' }),
-    ).toBeNull();
+    await expect(within(menu).getByRole('menuitem', { name: 'Discard & suspend…' })).toBeVisible();
+    await expect(within(menu).queryByRole('menuitem', { name: 'Stash & suspend…' })).toBeNull();
   },
 };
 
@@ -622,10 +608,14 @@ export const HeldProposedDiscard: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNowBlock(canvasElement);
     await expect(
-      await within(now).findByText(/The agent proposes to discard its work/, {}, wait),
+      await within(now).findByText(
+        /Agent proposes: Discard 3 files, deleted when the specification closes/,
+        {},
+        wait,
+      ),
     ).toBeVisible();
     await expect(
-      await within(now).findByRole('button', { name: 'Discard work and suspend…' }, wait),
+      await within(now).findByRole('button', { name: 'Discard & suspend…' }, wait),
     ).toBeVisible();
   },
 };
@@ -636,7 +626,7 @@ export const HeldProposedSetAsidePolish: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNowBlock(canvasElement);
     await expect(
-      await within(now).findByText(/Agent proponuje odłożyć swoją pracę/, {}, wait),
+      await within(now).findByText(/Agent proponuje: Stash \(3 pliki\)/, {}, wait),
     ).toBeVisible();
   },
 };

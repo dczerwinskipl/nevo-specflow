@@ -555,17 +555,14 @@ export const AbandonKeepsSecuredWork: Story = {
     const dialog = await openAbandon(canvasElement, 'Now', 'Abandon specification');
     await expect(
       await dialog.findByText(
-        /The agent work secured in this specification is kept/,
+        /^Kept: stashed changes of t-04 \(3 files\)/,
         {},
         {
           timeout: 10000,
         },
       ),
     ).toBeVisible();
-    await expect(
-      dialog.getByText(/t-04: Implementation attempt 2 \(3 files\), set aside/),
-    ).toBeVisible();
-    await expect(dialog.getByText(/keeps the specification from closing/)).toBeVisible();
+    await expect(dialog.getByText(/Stashed changes block closing/)).toBeVisible();
   },
 };
 
@@ -575,7 +572,7 @@ export const AbandonKeepsSecuredWorkPolish: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openAbandon(canvasElement, 'Teraz', 'Porzuć specyfikację');
     await expect(
-      await dialog.findByText(/Zabezpieczona praca agentów/, {}, { timeout: 10000 }),
+      await dialog.findByText(/^Zachowane: zmiany w stashu t-04/, {}, { timeout: 10000 }),
     ).toBeVisible();
   },
 };

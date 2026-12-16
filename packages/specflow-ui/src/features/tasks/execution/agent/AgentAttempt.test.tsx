@@ -784,7 +784,7 @@ describe('a suspension that waits for the owner', () => {
     );
   });
 
-  it('preselects the agent’s proposed set-aside as Confirm; the owner may commit instead from ⋯', async () => {
+  it('preselects the agent’s proposed stash as Confirm; the owner may commit instead from ⋯', async () => {
     const confirmResult = vi.fn(() => Promise.resolve(settled as never));
     const shown = agentAttemptProjection('suspension-held');
     const held = { ...shown.heldSuspension!, proposedWork: 'set-aside' as const };
@@ -799,13 +799,15 @@ describe('a suspension that waits for the owner', () => {
       { projection: { ...shown, heldSuspension: held } },
     );
 
-    expect(await screen.findByText(/The agent proposes to set its work aside/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Agent proposes: Stash \d+ files\. Change it in ⋯\./),
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm and suspend' })).toBeNull();
-    const primary = await screen.findByRole('button', { name: 'Set aside work and suspend…' });
+    const primary = await screen.findByRole('button', { name: 'Stash & suspend…' });
     await waitFor(() => expect(primary.hasAttribute('disabled')).toBe(false));
     fireEvent.click(primary);
     const dialog = await screen.findByRole('alertdialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Set aside and suspend' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stash & suspend' }));
     await waitFor(() =>
       expect(confirmResult).toHaveBeenCalledWith(
         { specId: SPEC, taskId: TASK },
@@ -820,7 +822,7 @@ describe('a suspension that waits for the owner', () => {
     );
   });
 
-  it('lets the owner override the proposal: Commit work and suspend from ⋯', async () => {
+  it('lets the owner override the proposal: Commit & suspend from ⋯', async () => {
     const confirmResult = vi.fn(() => Promise.resolve(settled as never));
     const shown = agentAttemptProjection('suspension-held');
     const held = { ...shown.heldSuspension!, proposedWork: 'set-aside' as const };
@@ -835,14 +837,14 @@ describe('a suspension that waits for the owner', () => {
       { projection: { ...shown, heldSuspension: held } },
     );
 
-    await screen.findByRole('button', { name: 'Set aside work and suspend…' });
+    await screen.findByRole('button', { name: 'Stash & suspend…' });
     // The proposal is the primary; the others are in the row's ⋯.
     fireEvent.pointerDown(
       document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
       { button: 0, pointerType: 'mouse' },
     );
-    expect(screen.queryByRole('menuitem', { name: 'Set aside work and suspend…' })).toBeNull();
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Commit work and suspend' }));
+    expect(screen.queryByRole('menuitem', { name: 'Stash & suspend…' })).toBeNull();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Commit & suspend' }));
     await waitFor(() =>
       expect(confirmResult).toHaveBeenCalledWith(
         { specId: SPEC, taskId: TASK },

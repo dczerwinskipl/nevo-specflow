@@ -15,6 +15,7 @@
   },
   "scripts": {
     "build": "node packaging/bin.ts bundle",
+    "build:agents-cli": "esbuild src/agents/repo-cli.ts --bundle --platform=node --format=esm --target=node24 --packages=bundle --banner:js=\"import { createRequire as __nevoCreateRequire } from 'node:module'; const require = __nevoCreateRequire(import.meta.url);\" --outfile=.tsbuild/agents-cli.mjs --log-level=silent",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run --no-file-parallelism",

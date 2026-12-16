@@ -58,6 +58,23 @@ export async function isGitTracked(root: string, relativePath: string): Promise<
   );
 }
 
+export async function hasUncommittedChanges(root: string, relativePath: string): Promise<boolean> {
+  const result = await runGit(root, [
+    'status',
+    '--porcelain=v1',
+    '--untracked-files=all',
+    '--',
+    relativePath,
+  ]);
+  if (result.code !== 0) {
+    throw new Error(
+      `Unable to verify Git status for ${relativePath}: ${result.stderr.trim() || `git status exited ${String(result.code)}`}`,
+    );
+  }
+
+  return result.stdout.trim().length > 0;
+}
+
 interface GitResult {
   readonly code: number;
   readonly stdout: string;

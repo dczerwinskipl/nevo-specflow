@@ -40,6 +40,9 @@ export const BROKERED_READS: ReadonlySet<string> = AGENT_BROKERED_READ_COMMANDS;
  * into an agent Turn unseen. Anything not in the others is refused whether or not it is listed here.
  */
 export const REFUSED: ReadonlySet<string> = new Set([
+  'agents bootstrap',
+  'agents build',
+  'agents skill install',
   'auth hash-password',
   'definitions install',
   'docs semantic index',

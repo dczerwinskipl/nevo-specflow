@@ -3,6 +3,7 @@ import { resolveSpecification } from '../specs/discovery';
 import {
   attemptCommitState,
   attemptHoldRemedy,
+  attemptOperationDone,
   attemptOperationOf,
   namedAttempt,
   NO_ATTEMPT_COMMIT_HOLDS,
@@ -128,7 +129,7 @@ export function attemptCommitRequired(wait: SpecificationAttemptCommitWait): Wor
   return new WorkflowError(
     'WORKFLOW_ATTEMPT_COMMIT_REQUIRED',
     `The ${operation} of the agent's work in ${named} ${state}. Nothing of this Specification's ` +
-      `workflow can change until it is ${operation === 'discard' ? 'discarded' : 'committed'}, so that ` +
+      `workflow can change until it is ${attemptOperationDone(wait)}, so that ` +
       `the agent and you never share an uncommitted file: ${attemptHoldRemedy(wait)}.`,
   );
 }

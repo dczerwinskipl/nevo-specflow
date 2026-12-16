@@ -33,21 +33,21 @@ export {
   type AgentInterruptSuccessor,
 } from './interruption/read';
 export {
-  checkHeldSuspensionDiscard,
-  type HeldSuspensionDiscardCheckInput,
-  type WorkDiscardOption,
+  checkHeldSuspensionSecure,
+  type HeldSuspensionSecureCheckInput,
+  type WorkSecureOption,
 } from './work-snapshot/decide';
 export {
-  dropDiscardedWork,
-  listDiscardedWork,
-  restoreDiscardedWork,
-  type DiscardedWork,
-  type DiscardedWorkInput,
-  type DiscardedWorkRestore,
-  type DropDiscardedWorkInput,
-  type RestoreDiscardedWorkResult,
+  dropSecuredWork,
+  listSecuredWork,
+  restoreSecuredWork,
+  type SecuredWork,
+  type SecuredWorkInput,
+  type SecuredWorkRestore,
+  type DropSecuredWorkInput,
+  type RestoreSecuredWorkResult,
 } from './work-snapshot/operations';
-export type { DiscardedWorkSummary } from './work-snapshot/located';
+export type { SecuredWorkSummary, SetAsideBlocker } from './work-snapshot/located';
 export {
   openAgentAttempts,
   type AgentAttemptDependencies,

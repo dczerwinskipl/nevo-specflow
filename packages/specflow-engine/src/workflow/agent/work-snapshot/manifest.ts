@@ -5,11 +5,11 @@ import type { WorkflowSubject } from '../../state/model';
  * it was secured. Written as one JSON line in the snapshot commit's body, with trailers beside it, so
  * the ref alone is enough to list, restore or drop the work (the local journal only cross-checks it).
  *
- * The vocabulary is kept apart: `disposition` is what was decided about the partial work (`discard`;
- * `set-aside` follows in a later slice), never the Task's execution state (suspended) and never an
- * operation on the secured work (Restore, Drop).
+ * The vocabulary is kept apart: `disposition` is what was decided about the partial work (`set-aside`
+ * or `discard`), never the Task's execution state (suspended) and never an operation on the secured
+ * work (Restore, Drop).
  */
-export type WorkSnapshotDisposition = 'discard';
+export type WorkSnapshotDisposition = 'set-aside' | 'discard';
 
 /** One file of the secured work: its raw bytes' sha256 (`null`: the attempt removed it) and mode. */
 export interface WorkSnapshotPath {
@@ -63,7 +63,7 @@ export function snapshotMessage(manifest: WorkSnapshotManifest, base: string): s
   ];
 
   return [
-    `${FIRST_LINE} ${manifest.disposition === 'discard' ? 'discarded' : manifest.disposition} work of ${who} (${manifest.step}#${String(manifest.attempt)})`,
+    `${FIRST_LINE} ${manifest.disposition === 'discard' ? 'discarded' : 'set aside'} work of ${who} (${manifest.step}#${String(manifest.attempt)})`,
     '',
     JSON.stringify(manifest),
     '',
@@ -95,7 +95,7 @@ export function parseSnapshotMessage(message: string): WorkSnapshotManifest | un
   if (
     !isRecord(value) ||
     value.version !== 1 ||
-    value.disposition !== 'discard' ||
+    (value.disposition !== 'discard' && value.disposition !== 'set-aside') ||
     typeof value.specId !== 'string' ||
     !isRecord(value.subject) ||
     (value.subject.kind !== 'task' && value.subject.kind !== 'specification') ||

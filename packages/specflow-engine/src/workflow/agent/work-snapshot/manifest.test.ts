@@ -27,6 +27,12 @@ describe('work snapshot manifest', () => {
     expect(message).toContain('Nevo-Action: work-discard');
     expect(message).toContain(`Nevo-Base: ${'b'.repeat(40)}`);
     expect(parseSnapshotMessage(message)).toEqual(manifest);
+
+    const setAside = { ...manifest, disposition: 'set-aside' as const };
+    const kept = snapshotMessage(setAside, 'b'.repeat(40));
+    expect(kept.split('\n')[0]).toBe('nevo: set aside work of a (implement#2)');
+    expect(kept).toContain('Nevo-Action: work-set-aside');
+    expect(parseSnapshotMessage(kept)).toEqual(setAside);
   });
 
   it('reads nothing from a message that is not a snapshot', () => {
@@ -52,6 +58,18 @@ describe('work refs', () => {
     expect(parseWorkRef(spec)).toMatchObject({
       state: 'restore-requested',
       subject: { kind: 'specification', specId: 'spec-1' },
+    });
+    expect(
+      parseWorkRef(
+        workRefName('set-aside', {
+          specId: 'spec-1',
+          subject: { kind: 'task', specId: 'spec-1', taskId: 'a' },
+          attemptId: manifest.attemptId,
+        }),
+      ),
+    ).toMatchObject({
+      state: 'set-aside',
+      ref: `refs/nevo/set-aside/spec-1/task/a/${manifest.attemptId}`,
     });
     expect(parseWorkRef('refs/nevo/other/spec-1/specification/x')).toBeUndefined();
   });

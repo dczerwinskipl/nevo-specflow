@@ -14,18 +14,20 @@ import { expect, it } from 'vitest';
 
 import {
   checkAgentInterrupt,
-  checkHeldSuspensionDiscard,
+  checkHeldSuspensionSecure,
   closeSpecification,
   confirmAgentResult,
   reserveCloseOperation,
-  dropDiscardedWork,
+  abandonSpecification,
+  dropSecuredWork,
   inspectActions,
   openWorkflow,
   interruptAgentAttempt,
-  listDiscardedWork,
+  listSecuredWork,
   openAgentAttempts,
-  restoreDiscardedWork,
+  restoreSecuredWork,
   retryAgentAttemptCommit,
+  setTaskStatus,
   startAgentAttempt,
   type AgentAttemptDependencies,
 } from '../../src/testing';
@@ -40,7 +42,7 @@ import {
   planRestore,
   preflightWorkSnapshot,
 } from '../../src/workflow/agent/work-snapshot/git';
-import { discardedRefOf, readOwnSnapshot } from '../../src/workflow/agent/work-snapshot/runner';
+import { readOwnSnapshot, securedRefOf } from '../../src/workflow/agent/work-snapshot/runner';
 import {
   agentAttempt,
   attemptCommits,
@@ -106,6 +108,7 @@ async function discard(
   agent: AgentAttemptDependencies,
   subject: { kind: 'task'; specId: string; taskId: string },
   confirmDestructive = true,
+  work: 'discard' | 'set-aside' = 'discard',
 ) {
   const check = await checkAgentInterrupt(agent, { subject, step: 'implement', attempt: 1 });
   const digest = check.interrupt.kind === 'available' ? check.interrupt.digest : '';
@@ -116,11 +119,17 @@ async function discard(
     attempt: 1,
     actor: owner,
     requestId: randomUUID(),
-    work: 'discard',
+    work,
     ...(confirmDestructive ? { confirmDestructive: true } : {}),
     interruptsDigest: digest,
   });
 }
+
+/** Interrupts attempt 1 and sets its work aside: no destructive confirmation, nothing is lost. */
+const setAside = (
+  agent: AgentAttemptDependencies,
+  subject: { kind: 'task'; specId: string; taskId: string },
+) => discard(agent, subject, false, 'set-aside');
 
 /** The next agent attempt of `implement`, which restores what the owner asked to restore. */
 const nextAttempt = (spec: Spec, subject: { kind: 'task'; specId: string; taskId: string }) =>
@@ -146,7 +155,7 @@ it('secures and cleans the discarded files, commits only the records, and restor
   expect(check.interrupt).toMatchObject({
     kind: 'available',
     work: 'commit',
-    discard: { kind: 'available', count: 2 },
+    secure: { kind: 'available', count: 2 },
   });
   await expect(discard(agent, subject, false)).rejects.toMatchObject({
     code: 'WORKFLOW_INPUT_INVALID',
@@ -173,7 +182,7 @@ it('secures and cleans the discarded files, commits only the records, and restor
   expect(message).toContain(`Nevo-Snapshot: ${sha}`);
   expect(filesOf(commit!)).not.toContain('src/app.ts');
 
-  const [listed] = await listDiscardedWork(agent, spec.specId);
+  const [listed] = await listSecuredWork(agent, spec.specId);
   expect(listed).toMatchObject({
     attemptId: attempt.attemptId,
     step: 'implement',
@@ -184,14 +193,14 @@ it('secures and cleans the discarded files, commits only the records, and restor
   });
 
   // Restore marks it; nothing in the checkout changes until the step starts again.
-  const restored = await restoreDiscardedWork(agent, {
+  const restored = await restoreSecuredWork(agent, {
     specId: spec.specId,
     attemptId: attempt.attemptId,
     actor: owner,
   });
   expect(restored).toMatchObject({ step: 'implement', tier: 'B' });
   await expect(
-    restoreDiscardedWork(agent, {
+    restoreSecuredWork(agent, {
       specId: spec.specId,
       attemptId: attempt.attemptId,
       actor: owner,
@@ -208,7 +217,7 @@ it('secures and cleans the discarded files, commits only the records, and restor
     tier: 'B',
   });
   expect(refExists(refOf(spec, attempt.attemptId, 'restore-requested'))).toBe(false);
-  expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
+  expect(await listSecuredWork(agent, spec.specId)).toEqual([]);
 });
 
 it('refuses a restore onto a changed file and keeps the work, and drops it', async () => {
@@ -222,7 +231,7 @@ it('refuses a restore onto a changed file and keeps the work, and drops it', asy
   await put('README.md', 'unrelated\n');
   git(root, 'add', 'README.md');
   commitStaged(root, 'Unrelated');
-  expect((await listDiscardedWork(agent, spec.specId))[0]?.restore).toEqual({
+  expect((await listSecuredWork(agent, spec.specId))[0]?.restore).toEqual({
     kind: 'available',
     tier: 'B',
   });
@@ -231,13 +240,13 @@ it('refuses a restore onto a changed file and keeps the work, and drops it', asy
   await put('src/app.ts', 'export const app = "owner";\n');
   git(root, 'add', 'src/app.ts');
   commitStaged(root, 'Owner change');
-  expect((await listDiscardedWork(agent, spec.specId))[0]?.restore).toMatchObject({
+  expect((await listSecuredWork(agent, spec.specId))[0]?.restore).toMatchObject({
     kind: 'unavailable',
     code: 'WORKFLOW_WORK_RESTORE_REFUSED',
     paths: ['src/app.ts'],
   });
   await expect(
-    restoreDiscardedWork(agent, {
+    restoreSecuredWork(agent, {
       specId: spec.specId,
       attemptId: attempt.attemptId,
       actor: owner,
@@ -248,16 +257,16 @@ it('refuses a restore onto a changed file and keeps the work, and drops it', asy
 
   // Drop: confirmed only; then it is gone.
   const input = { specId: spec.specId, attemptId: attempt.attemptId, actor: owner };
-  await expect(dropDiscardedWork(agent, input)).rejects.toMatchObject({
+  await expect(dropSecuredWork(agent, input)).rejects.toMatchObject({
     code: 'WORKFLOW_INPUT_INVALID',
   });
-  await expect(dropDiscardedWork(agent, { ...input, confirmDestructive: true })).resolves.toEqual({
+  await expect(dropSecuredWork(agent, { ...input, confirmDestructive: true })).resolves.toEqual({
     attemptId: attempt.attemptId,
     sha,
   });
   expect(refExists(ref)).toBe(false);
   await expect(
-    dropDiscardedWork(agent, { ...input, confirmDestructive: true }),
+    dropSecuredWork(agent, { ...input, confirmDestructive: true }),
   ).rejects.toMatchObject({ code: 'WORKFLOW_WORK_NOT_FOUND' });
 });
 
@@ -271,7 +280,7 @@ it('restores the files and their staged state after an unrelated commit', async 
   git(root, 'add', 'README.md');
   commitStaged(root, 'Unrelated');
 
-  await restoreDiscardedWork(agent, {
+  await restoreSecuredWork(agent, {
     specId: spec.specId,
     attemptId: attempt.attemptId,
     actor: owner,
@@ -339,15 +348,20 @@ it('runs nothing after a snapshot that failed: the records commit waits, and a r
     },
     await preflightWorkSnapshot(root, declared.declared ?? []),
   );
-  await createRef(root, discardedRefOf(journal), built.sha, 'test: published before the clean');
+  await createRef(
+    root,
+    securedRefOf(journal, 'discard'),
+    built.sha,
+    'test: published before the clean',
+  );
   expect(git(root, 'status', '--porcelain')).not.toBe('');
-  expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
+  expect(await listSecuredWork(agent, spec.specId)).toEqual([]);
   const input = { specId: spec.specId, attemptId: attempt.attemptId, actor: owner };
-  await expect(restoreDiscardedWork(agent, input)).rejects.toMatchObject({
+  await expect(restoreSecuredWork(agent, input)).rejects.toMatchObject({
     code: 'WORKFLOW_WORK_NOT_FOUND',
   });
   await expect(
-    dropDiscardedWork(agent, { ...input, confirmDestructive: true }),
+    dropSecuredWork(agent, { ...input, confirmDestructive: true }),
   ).rejects.toMatchObject({ code: 'WORKFLOW_WORK_NOT_FOUND' });
 
   // Retry finds the published ref, cleans the files, then commits the records.
@@ -364,7 +378,7 @@ it('runs nothing after a snapshot that failed: the records commit waits, and a r
   expect(git(root, 'rev-parse', refOf(spec, attempt.attemptId))).toBe(built.sha);
   expect(attemptCommits(attempt.attemptId)).toHaveLength(1);
   expect(git(root, 'status', '--porcelain')).toBe('');
-  expect(await listDiscardedWork(agent, spec.specId)).toHaveLength(1);
+  expect(await listSecuredWork(agent, spec.specId)).toHaveLength(1);
 
   // A Close's deletion step deletes the recorded discarded work; again (a replay after a crash
   // before `completed`), the ref already gone counts as deleted.
@@ -372,13 +386,13 @@ it('runs nothing after a snapshot that failed: the records commit waits, and a r
   const recorded = [{ ref, sha: built.sha.trim() }];
   await expect(deleteConfirmedWork(root, recorded)).resolves.toBe(1);
   expect(refExists(refOf(spec, attempt.attemptId))).toBe(false);
-  expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
+  expect(await listSecuredWork(agent, spec.specId)).toEqual([]);
   await expect(deleteConfirmedWork(root, recorded)).resolves.toBe(0);
 
   // A recorded ref at another sha fails the step loudly and is kept.
   git(root, 'update-ref', ref, 'HEAD');
   await expect(deleteConfirmedWork(root, recorded)).rejects.toMatchObject({
-    code: 'CLOSE_DISCARDED_WORK_DELETION_FAILED',
+    code: 'CLOSE_SECURED_WORK_DELETION_FAILED',
   });
   expect(refExists(ref)).toBe(true);
   git(root, 'update-ref', '-d', ref);
@@ -402,7 +416,7 @@ it('discards the work of a held suspension on Confirm: secured, cleaned, the rec
   const agent = await openAgentAttempts(engine);
   const held = (await inspectActions(await openWorkflow(engine), subject)).heldSuspension!;
   await expect(
-    checkHeldSuspensionDiscard(agent, { subject, step: 'implement', attempt: 1 }),
+    checkHeldSuspensionSecure(agent, { subject, step: 'implement', attempt: 1 }),
   ).resolves.toEqual({ kind: 'available', count: 1, paths: ['src/app.ts'] });
 
   const confirm = (confirmDestructive: boolean) =>
@@ -428,7 +442,7 @@ it('discards the work of a held suspension on Confirm: secured, cleaned, the rec
   const message = git(root, 'log', '-1', '--format=%B', commit!);
   expect(message).toContain('suspended, work discarded');
   expect(message).toContain(`Nevo-Snapshot: ${sha}`);
-  expect((await listDiscardedWork(agent, spec.specId))[0]).toMatchObject({
+  expect((await listSecuredWork(agent, spec.specId))[0]).toMatchObject({
     attemptId: attempt.attemptId,
     ended: 'suspended',
     paths: ['src/app.ts'],
@@ -441,7 +455,7 @@ it('refuses a start whose restore would need a merge and keeps the work, then dr
   await discard(agent, subject);
   const sha = git(root, 'rev-parse', refOf(spec, attempt.attemptId));
   const input = { specId: spec.specId, attemptId: attempt.attemptId, actor: owner };
-  await restoreDiscardedWork(agent, input);
+  await restoreSecuredWork(agent, input);
   const requested = refOf(spec, attempt.attemptId, 'restore-requested');
 
   // The owner changes one of its files before the step starts again: the start refuses, naming
@@ -462,7 +476,7 @@ it('refuses a start whose restore would need a merge and keeps the work, then dr
   // Asked on another Task's page, it is not that Task's work: not found there.
   git(root, 'checkout', '--', 'src/app.ts');
   await expect(
-    dropDiscardedWork(agent, {
+    dropSecuredWork(agent, {
       ...input,
       confirmDestructive: true,
       subject: { kind: 'task', specId: spec.specId, taskId: 'other' },
@@ -470,12 +484,12 @@ it('refuses a start whose restore would need a merge and keeps the work, then dr
   ).rejects.toMatchObject({ code: 'WORKFLOW_WORK_NOT_FOUND' });
 
   // Drop of a requested restore: confirmed, it is gone.
-  await expect(dropDiscardedWork(agent, { ...input, confirmDestructive: true })).resolves.toEqual({
+  await expect(dropSecuredWork(agent, { ...input, confirmDestructive: true })).resolves.toEqual({
     attemptId: attempt.attemptId,
     sha,
   });
   expect(refExists(requested)).toBe(false);
-  expect(await listDiscardedWork(agent, spec.specId)).toEqual([]);
+  expect(await listSecuredWork(agent, spec.specId)).toEqual([]);
 });
 
 it('keeps a restore a crash cut short before its attempt was recorded, and only settles one recorded already', async () => {
@@ -483,7 +497,7 @@ it('keeps a restore a crash cut short before its attempt was recorded, and only 
   const agent = await openAgentAttempts(engine);
   await discard(agent, subject);
   const sha = git(root, 'rev-parse', refOf(spec, attempt.attemptId));
-  await restoreDiscardedWork(agent, {
+  await restoreSecuredWork(agent, {
     specId: spec.specId,
     attemptId: attempt.attemptId,
     actor: owner,
@@ -525,7 +539,7 @@ it('settles a restore whose attempt recorded it already, without applying it aga
   const agent = await openAgentAttempts(engine);
   await discard(agent, subject);
   const sha = git(root, 'rev-parse', refOf(spec, attempt.attemptId));
-  await restoreDiscardedWork(agent, {
+  await restoreSecuredWork(agent, {
     specId: spec.specId,
     attemptId: attempt.attemptId,
     actor: owner,
@@ -763,18 +777,21 @@ async function closingWork(specId: string) {
   const found = await resolveSpecificationForRead(engine, specId);
   const workspaceId = found.status === 'available' ? found.workspaceId : '';
 
-  return (await closingWorkOf(engine, workspaceId, specId)).map(({ ref, sha }) => ({ ref, sha }));
+  return (await closingWorkOf(engine, workspaceId, specId)).deleted.map(({ ref, sha }) => ({
+    ref,
+    sha,
+  }));
 }
 
 it('refuses a Close whose discarded work is not what was confirmed, and deletes nothing', async () => {
   await pinIntegrationTarget();
   const { spec, subject, attempt } = await stoppedAttempt('Discard closing changed');
   const agent = await openAgentAttempts(engine);
-  const close = (discardedWork?: readonly { ref: string; sha: string }[]) =>
+  const close = (securedWork?: readonly { ref: string; sha: string }[]) =>
     closeSpecification(closable(), {
       operationId: randomUUID(),
       specId: spec.specId,
-      ...(discardedWork ? { discardedWork } : {}),
+      ...(securedWork ? { securedWork } : {}),
     });
 
   // Reviewed before a new discard: the Close refuses, naming it; the ref stays.
@@ -784,34 +801,34 @@ it('refuses a Close whose discarded work is not what was confirmed, and deletes 
   const ref = refOf(spec, attempt.attemptId);
   const sha = git(root, 'rev-parse', ref).trim();
   await expect(close(before)).rejects.toMatchObject({
-    code: 'CLOSE_DISCARDED_WORK_CHANGED',
+    code: 'CLOSE_SECURED_WORK_CHANGED',
     message: expect.stringContaining('added discarded/') as string,
   });
   // Work present, nothing confirmed: refused.
-  await expect(close()).rejects.toMatchObject({ code: 'CLOSE_DISCARDED_WORK_CHANGED' });
+  await expect(close()).rejects.toMatchObject({ code: 'CLOSE_SECURED_WORK_CHANGED' });
   expect(git(root, 'rev-parse', ref).trim()).toBe(sha);
 
   // Reviewed, then asked to be restored meanwhile: refused; the moved ref stays.
   const reviewed = await closingWork(spec.specId);
   expect(reviewed).toEqual([{ ref, sha }]);
-  await restoreDiscardedWork(agent, {
+  await restoreSecuredWork(agent, {
     specId: spec.specId,
     attemptId: attempt.attemptId,
     actor: owner,
   });
-  await expect(close(reviewed)).rejects.toMatchObject({ code: 'CLOSE_DISCARDED_WORK_CHANGED' });
+  await expect(close(reviewed)).rejects.toMatchObject({ code: 'CLOSE_SECURED_WORK_CHANGED' });
   expect(refExists(refOf(spec, attempt.attemptId, 'restore-requested'))).toBe(true);
 
   // Reviewed, then dropped meanwhile: refused.
   const requested = await closingWork(spec.specId);
-  await dropDiscardedWork(agent, {
+  await dropSecuredWork(agent, {
     specId: spec.specId,
     attemptId: attempt.attemptId,
     actor: owner,
     confirmDestructive: true,
   });
   await expect(close(requested)).rejects.toMatchObject({
-    code: 'CLOSE_DISCARDED_WORK_CHANGED',
+    code: 'CLOSE_SECURED_WORK_CHANGED',
     message: expect.stringContaining('gone restore-requested/') as string,
   });
 });
@@ -832,16 +849,16 @@ it('deletes exactly the confirmed set a Close recorded, also when its replay com
     kind: 'specification-close',
     operationId,
     specId: spec.specId,
-    discardedWork: confirmed,
+    securedWork: confirmed,
   });
-  expect(reserved.journal.discardedWork).toEqual(confirmed);
+  expect(reserved.journal.securedWork).toEqual(confirmed);
   // While the Close is in progress, Drop and Restore are refused: the recorded set cannot change.
   const work = { specId: spec.specId, attemptId: attempt.attemptId, actor: owner };
   const busy = { code: 'WORKFLOW_SPECIFICATION_BUSY', busy: { cause: 'close' } };
-  await expect(
-    dropDiscardedWork(agent, { ...work, confirmDestructive: true }),
-  ).rejects.toMatchObject(busy);
-  await expect(restoreDiscardedWork(agent, work)).rejects.toMatchObject(busy);
+  await expect(dropSecuredWork(agent, { ...work, confirmDestructive: true })).rejects.toMatchObject(
+    busy,
+  );
+  await expect(restoreSecuredWork(agent, work)).rejects.toMatchObject(busy);
   expect(git(root, 'rev-parse', ref).trim()).toBe(sha);
 
   // Work that appears after the admission (here a listed ref of the same attempt) is not deleted.
@@ -852,9 +869,189 @@ it('deletes exactly the confirmed set a Close recorded, also when its replay com
   const result = await closeSpecification(closable(), {
     operationId,
     specId: spec.specId,
-    discardedWork: confirmed,
+    securedWork: confirmed,
   });
   expect(result.status).toBe('completed');
   expect(refExists(ref)).toBe(false);
   expect(refExists(later)).toBe(true);
+});
+
+it('sets work aside without a destructive confirmation and restores it at the next start, attributed to its attempt', async () => {
+  const { spec, subject, attempt, head } = await stoppedAttempt('Set aside');
+  const agent = await openAgentAttempts(engine);
+
+  const interrupted = await setAside(agent, subject);
+  expect(interrupted.postActions.map((post) => [post.action, post.status])).toEqual([
+    ['work-snapshot', 'completed'],
+    ['attempt-commit', 'completed'],
+  ]);
+  const ref = refOf(spec, attempt.attemptId, 'set-aside');
+  const sha = git(root, 'rev-parse', ref).trim();
+  expect(git(root, 'rev-parse', `${sha}^1`).trim()).toBe(head.trim());
+  expect(git(root, 'log', '-1', '--format=%s', sha)).toContain('nevo: set aside work of');
+  expect(refExists(refOf(spec, attempt.attemptId))).toBe(false);
+  expect(git(root, 'status', '--porcelain')).toBe('');
+  const [commit] = attemptCommits(attempt.attemptId);
+  const message = git(root, 'log', '-1', '--format=%B', commit!);
+  expect(message).toContain('interrupted, work set aside');
+  expect(message).toContain('Nevo-Work: set-aside');
+  expect(message).toContain(`Nevo-Snapshot: ${sha}`);
+  expect(await listSecuredWork(agent, spec.specId)).toMatchObject([
+    { attemptId: attempt.attemptId, disposition: 'set-aside', count: 2 },
+  ]);
+
+  await restoreSecuredWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+  });
+  expect(refExists(refOf(spec, attempt.attemptId, 'restore-requested'))).toBe(true);
+  const next = await nextAttempt(spec, subject);
+  expect(await readFile(join(root, 'src', 'app.ts'), 'utf8')).toBe(HALF);
+  expect(await readFile(join(root, 'src', 'lib.ts'), 'utf8')).toBe(LIB);
+  expect((await agent.journal.read(next.attemptId))?.inherited).toMatchObject({
+    fromAttemptId: attempt.attemptId,
+    snapshot: sha,
+    disposition: 'set-aside',
+  });
+  expect(await listSecuredWork(agent, spec.specId)).toEqual([]);
+
+  // Attempt 2's commit of the restored files names the attempt it inherited them from.
+  await next.finalize(next.agent);
+  const check = await checkAgentInterrupt(agent, { subject, step: 'implement', attempt: 2 });
+  await interruptAgentAttempt(agent, {
+    subject,
+    step: 'implement',
+    attempt: 2,
+    actor: owner,
+    requestId: randomUUID(),
+    work: 'commit',
+    interruptsDigest: check.interrupt.kind === 'available' ? check.interrupt.digest : '',
+  });
+  const [second] = attemptCommits(next.attemptId);
+  expect(git(root, 'log', '-1', '--format=%B', second!)).toContain(
+    `Nevo-Inherited: ${attempt.attemptId}`,
+  );
+});
+
+it('keeps set-aside work when its Task is cancelled and the Specification abandoned; only Drop deletes it', async () => {
+  const { spec, subject, attempt } = await stoppedAttempt('Set aside kept');
+  const agent = await openAgentAttempts(engine);
+  await setAside(agent, subject);
+  const ref = refOf(spec, attempt.attemptId, 'set-aside');
+  const sha = git(root, 'rev-parse', ref).trim();
+
+  await setTaskStatus(await openWorkflow(engine), {
+    specId: spec.specId,
+    taskId: 'a',
+    status: 'cancelled',
+    reason: 'Not needed.',
+    actor: owner,
+  });
+  await abandonSpecification(await openWorkflow(engine), {
+    specId: spec.specId,
+    reason: 'Not needed any more.',
+    actor: owner,
+  });
+  expect(git(root, 'rev-parse', ref).trim()).toBe(sha);
+  expect(await listSecuredWork(agent, spec.specId)).toMatchObject([
+    { attemptId: attempt.attemptId, disposition: 'set-aside' },
+  ]);
+
+  const input = { specId: spec.specId, attemptId: attempt.attemptId, actor: owner };
+  await expect(dropSecuredWork(agent, input)).rejects.toMatchObject({
+    code: 'WORKFLOW_INPUT_INVALID',
+  });
+  await expect(dropSecuredWork(agent, { ...input, confirmDestructive: true })).resolves.toEqual({
+    attemptId: attempt.attemptId,
+    sha,
+  });
+  expect(refExists(ref)).toBe(false);
+});
+
+it('refuses a Close while set-aside work exists, deleting nothing, and closes once it is dropped', async () => {
+  await pinIntegrationTarget();
+  const { spec, subject, attempt } = await stoppedAttempt('Set aside blocks Close');
+  const agent = await openAgentAttempts(engine);
+  await setAside(agent, subject);
+  const ref = refOf(spec, attempt.attemptId, 'set-aside');
+  const sha = git(root, 'rev-parse', ref).trim();
+  const found = await resolveSpecificationForRead(engine, spec.specId);
+  const workspaceId = found.status === 'available' ? found.workspaceId : '';
+
+  // The preview names it as a blocker, never in what the Close deletes.
+  const closing = await closingWorkOf(engine, workspaceId, spec.specId);
+  expect(closing.deleted).toEqual([]);
+  expect(closing.setAside).toMatchObject([
+    { kind: 'set-aside', work: { ref, sha, disposition: 'set-aside', count: 2 } },
+  ]);
+
+  // A set-aside ref that cannot be read (no journal) blocks too, named by its ref.
+  const orphan = `refs/nevo/set-aside/${spec.specId}/task/a/${randomUUID()}`;
+  git(root, 'update-ref', orphan, sha);
+  expect((await closingWorkOf(engine, workspaceId, spec.specId)).setAside).toContainEqual({
+    kind: 'unreadable',
+    ref: orphan,
+  });
+  const close = () =>
+    closeSpecification(closable(), { operationId: randomUUID(), specId: spec.specId });
+  const refused = (await close().catch((error: unknown) => error)) as Error;
+  expect(refused).toMatchObject({ code: 'CLOSE_SET_ASIDE_WORK' });
+  expect(refused.message).toContain('Task a, step');
+  expect(refused.message).toContain('must be restored or dropped first');
+  expect(refused.message).toContain('git update-ref -d <ref>');
+  git(root, 'update-ref', '-d', orphan);
+
+  // A Close's deletion step never accepts set-aside work, even when a recorded set names it.
+  await expect(deleteConfirmedWork(root, [{ ref, sha }])).rejects.toMatchObject({
+    code: 'CLOSE_SECURED_WORK_DELETION_FAILED',
+  });
+  expect(git(root, 'rev-parse', ref).trim()).toBe(sha);
+
+  // A requested restore is still set-aside work: Close keeps refusing until the restore applies.
+  await restoreSecuredWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+  });
+  const requested = refOf(spec, attempt.attemptId, 'restore-requested');
+  await expect(close()).rejects.toMatchObject({ code: 'CLOSE_SET_ASIDE_WORK' });
+  expect(git(root, 'rev-parse', requested).trim()).toBe(sha);
+
+  // Dropped: the Close goes through.
+  await dropSecuredWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+    confirmDestructive: true,
+  });
+  await expect(close()).resolves.toMatchObject({ status: 'completed' });
+});
+
+it('closes once set-aside work was restored by the next attempt of its step', async () => {
+  await pinIntegrationTarget();
+  const { spec, subject, attempt } = await stoppedAttempt('Set aside restored then Close');
+  const agent = await openAgentAttempts(engine);
+  await setAside(agent, subject);
+  await restoreSecuredWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+  });
+  const next = await nextAttempt(spec, subject);
+  await next.finalize(next.agent);
+  const check = await checkAgentInterrupt(agent, { subject, step: 'implement', attempt: 2 });
+  await interruptAgentAttempt(agent, {
+    subject,
+    step: 'implement',
+    attempt: 2,
+    actor: owner,
+    requestId: randomUUID(),
+    work: 'commit',
+    interruptsDigest: check.interrupt.kind === 'available' ? check.interrupt.digest : '',
+  });
+
+  await expect(
+    closeSpecification(closable(), { operationId: randomUUID(), specId: spec.specId }),
+  ).resolves.toMatchObject({ status: 'completed' });
 });

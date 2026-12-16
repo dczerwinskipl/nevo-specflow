@@ -91,10 +91,10 @@ function renderDialog({
     takeOverAgentExecution: vi.fn(never),
     checkAgentInterrupt: vi.fn(never),
     interruptAgentExecution: vi.fn(never),
-    checkHeldSuspensionDiscard: vi.fn(never),
-    listDiscardedWork: vi.fn(() => Promise.resolve({ items: [] })),
-    restoreDiscardedWork: vi.fn(never),
-    dropDiscardedWork: vi.fn(never),
+    checkHeldSuspensionSecure: vi.fn(never),
+    listSecuredWork: vi.fn(() => Promise.resolve({ items: [] })),
+    restoreSecuredWork: vi.fn(never),
+    dropSecuredWork: vi.fn(never),
     history: vi.fn(never),
     rejectResult: vi.fn(never),
     closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
@@ -384,6 +384,7 @@ describe('CloseSpecificationDialog', () => {
       step: 'implement',
       stepTitle: 'Implementation',
       attempt: 2,
+      disposition: 'discard' as const,
       ended: 'interrupted' as const,
       at: '2026-12-15T11:40:00Z',
       sha: '9f3c2a1b7d4e5f60718293a4b5c6d7e8f9012345',
@@ -393,7 +394,7 @@ describe('CloseSpecificationDialog', () => {
     };
     const close = vi.fn(never);
     const dialog = renderDialog({
-      closePreview: vi.fn(() => Promise.resolve({ ...planned(), discardedWork: [shown] })),
+      closePreview: vi.fn(() => Promise.resolve({ ...planned(), securedWork: [shown] })),
       close,
     });
 
@@ -410,7 +411,7 @@ describe('CloseSpecificationDialog', () => {
 
   it('offers no Close while the discarded work cannot be read, only Check again', async () => {
     const dialog = renderDialog({
-      closePreview: vi.fn(() => Promise.reject(refusal('CLOSE_DISCARDED_WORK_UNREADABLE', 503))),
+      closePreview: vi.fn(() => Promise.reject(refusal('CLOSE_SECURED_WORK_UNREADABLE', 503))),
     });
 
     expect((await within(dialog).findByRole('alert')).textContent).toContain(

@@ -79,10 +79,10 @@ function renderNow(
       takeOverAgentExecution: vi.fn(never),
       checkAgentInterrupt: vi.fn(never),
       interruptAgentExecution: vi.fn(never),
-      checkHeldSuspensionDiscard: vi.fn(never),
-      listDiscardedWork: vi.fn(() => Promise.resolve({ items: [] })),
-      restoreDiscardedWork: vi.fn(never),
-      dropDiscardedWork: vi.fn(never),
+      checkHeldSuspensionSecure: vi.fn(never),
+      listSecuredWork: vi.fn(() => Promise.resolve({ items: [] })),
+      restoreSecuredWork: vi.fn(never),
+      dropSecuredWork: vi.fn(never),
       history: vi.fn(never),
       rejectResult: vi.fn(never),
       closePreview: vi.fn(never),
@@ -1211,7 +1211,7 @@ function renderSwitchDialog(
     WorkflowExecutionApi,
     'checkAgentInterrupt' | 'interruptAgentExecution' | 'startAgentExecution'
   >,
-  discard = false,
+  secure?: 'set-aside' | 'discard',
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -1246,7 +1246,7 @@ function renderSwitchDialog(
               attemptId: 'a2',
               agent: 'Codex',
               provider: 'codex',
-              ...(discard ? { discard: true } : {}),
+              ...(secure ? { secure } : {}),
             }}
           />
         </LocalizationProvider>
@@ -1286,10 +1286,8 @@ const interrupted = (
     } as never),
   );
 
-const switchButton = async (dialog: HTMLElement) => {
-  const button = await within(dialog).findByRole<HTMLButtonElement>('button', {
-    name: /^Switch to /,
-  });
+const switchButton = async (dialog: HTMLElement, name = /^Switch to /) => {
+  const button = await within(dialog).findByRole<HTMLButtonElement>('button', { name });
   await waitFor(() => expect(button.disabled).toBe(false));
 
   return button;
@@ -1302,7 +1300,7 @@ describe('Switch agent…', () => {
 
       return {
         ...read,
-        interrupt: { ...read.interrupt, discard: { kind: 'available', count: 2 } },
+        interrupt: { ...read.interrupt, secure: { kind: 'available', count: 2 } },
       } as never;
     });
     const interrupt = interrupted([
@@ -1316,17 +1314,55 @@ describe('Switch agent…', () => {
         interruptAgentExecution: interrupt,
         startAgentExecution: start,
       },
-      true,
+      'discard',
     );
 
     const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
     expect(await within(dialog).findByText('Discard 2 changed files.')).toBeTruthy();
-    fireEvent.click(await switchButton(dialog));
+    fireEvent.click(await switchButton(dialog, /^Discard and switch to /));
 
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     expect(interrupt).toHaveBeenCalledWith(
       { specId: SPEC, taskId: TASK },
       expect.objectContaining({ work: 'discard', confirmDestructive: true }),
+    );
+  });
+
+  it('sets the work it read aside without a destructive confirmation, the primary naming it', async () => {
+    const check = vi.fn<WorkflowExecutionApi['checkAgentInterrupt']>(async () => {
+      const read = await interruptCheck()({ specId: SPEC }, { step: 'implement', attempt: 2 });
+
+      return {
+        ...read,
+        interrupt: { ...read.interrupt, secure: { kind: 'available', count: 2 } },
+      } as never;
+    });
+    const interrupt = interrupted([
+      { action: 'work-snapshot', status: 'completed' },
+      { action: 'attempt-commit', status: 'completed' },
+    ]);
+    const start = vi.fn<WorkflowExecutionApi['startAgentExecution']>(never);
+    renderSwitchDialog(
+      {
+        checkAgentInterrupt: check,
+        interruptAgentExecution: interrupt,
+        startAgentExecution: start,
+      },
+      'set-aside',
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    expect(await within(dialog).findByText('Set aside 2 changed files.')).toBeTruthy();
+    fireEvent.click(await switchButton(dialog, /^Set aside and switch to /));
+
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(interrupt).toHaveBeenCalledWith(
+      { specId: SPEC, taskId: TASK },
+      expect.not.objectContaining({ confirmDestructive: true }),
+    );
+    expect(interrupt).toHaveBeenCalledWith(
+      { specId: SPEC, taskId: TASK },
+      expect.objectContaining({ work: 'set-aside' }),
     );
   });
 
@@ -1338,7 +1374,7 @@ describe('Switch agent…', () => {
         ...read,
         interrupt: {
           ...read.interrupt,
-          discard: {
+          secure: {
             kind: 'unavailable',
             code: 'WORKFLOW_WORK_UNSUPPORTED',
             message: 'display only',
@@ -1354,7 +1390,7 @@ describe('Switch agent…', () => {
         interruptAgentExecution: interrupt,
         startAgentExecution: never,
       },
-      true,
+      'discard',
     );
 
     const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
@@ -1362,7 +1398,7 @@ describe('Switch agent…', () => {
     expect(alert.textContent).toContain('The work cannot be discarded now.');
     expect(alert.textContent).toContain('assets/big.bin');
     const button = await within(dialog).findByRole<HTMLButtonElement>('button', {
-      name: /^Switch to /,
+      name: /^Discard and switch to /,
     });
     expect(button.disabled).toBe(true);
     expect(interrupt).not.toHaveBeenCalled();

@@ -151,7 +151,7 @@ async function runSelectedNow(
 ): Promise<readonly PostActionResult[]> {
   const results: PostActionResult[] = [];
   const ran = new Set<string>();
-  // In order: an action runs only once every one before it is done (a discard's snapshot before its
+  // In order: an action runs only once every one before it is done (a set-aside's or discard's snapshot before its
   // commit, ADR 0037), and each run is recorded before the next one starts.
   for (;;) {
     const journal = await dependencies.journal.read(attemptId);

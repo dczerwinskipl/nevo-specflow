@@ -1957,6 +1957,183 @@
                 ]
               }
             ]
+          },
+          "setAsideWork": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "work"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "set-aside"
+                      ]
+                    },
+                    "work": {
+                      "type": "object",
+                      "required": [
+                        "ref",
+                        "disposition",
+                        "attemptId",
+                        "subject",
+                        "step",
+                        "stepTitle",
+                        "attempt",
+                        "ended",
+                        "at",
+                        "sha",
+                        "base",
+                        "paths",
+                        "count"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "type": "string"
+                        },
+                        "disposition": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "set-aside"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "discard"
+                              ]
+                            }
+                          ]
+                        },
+                        "attemptId": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "specId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "specification"
+                                  ]
+                                },
+                                "specId": {
+                                  "$ref": "#/components/schemas/SpecId"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "specId",
+                                "taskId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "task"
+                                  ]
+                                },
+                                "specId": {
+                                  "$ref": "#/components/schemas/SpecId"
+                                },
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "step": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "stepTitle": {
+                          "type": "string"
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "ended": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "suspended"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "interrupted"
+                              ]
+                            }
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "sha": {
+                          "type": "string"
+                        },
+                        "base": {
+                          "type": "string"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "ref"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable"
+                      ]
+                    },
+                    "ref": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
           }
         },
         "additionalProperties": false
@@ -2152,12 +2329,13 @@
             ],
             "description": "Preview interpretation: integrates is branch merge with commitsAhead; not-integrated means archive-only, primary checkout, asserted external merge or Git-off archive. A preview is not a proof of future success."
           },
-          "discardedWork": {
+          "securedWork": {
             "type": "array",
             "items": {
               "type": "object",
               "required": [
                 "ref",
+                "disposition",
                 "attemptId",
                 "subject",
                 "step",
@@ -2173,6 +2351,22 @@
               "properties": {
                 "ref": {
                   "type": "string"
+                },
+                "disposition": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "set-aside"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "discard"
+                      ]
+                    }
+                  ]
                 },
                 "attemptId": {
                   "type": "string"
@@ -2271,6 +2465,183 @@
                 }
               },
               "additionalProperties": false
+            }
+          },
+          "setAsideWork": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "work"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "set-aside"
+                      ]
+                    },
+                    "work": {
+                      "type": "object",
+                      "required": [
+                        "ref",
+                        "disposition",
+                        "attemptId",
+                        "subject",
+                        "step",
+                        "stepTitle",
+                        "attempt",
+                        "ended",
+                        "at",
+                        "sha",
+                        "base",
+                        "paths",
+                        "count"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "type": "string"
+                        },
+                        "disposition": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "set-aside"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "discard"
+                              ]
+                            }
+                          ]
+                        },
+                        "attemptId": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "specId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "specification"
+                                  ]
+                                },
+                                "specId": {
+                                  "$ref": "#/components/schemas/SpecId"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "specId",
+                                "taskId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "task"
+                                  ]
+                                },
+                                "specId": {
+                                  "$ref": "#/components/schemas/SpecId"
+                                },
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "step": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "stepTitle": {
+                          "type": "string"
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "ended": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "suspended"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "interrupted"
+                              ]
+                            }
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "sha": {
+                          "type": "string"
+                        },
+                        "base": {
+                          "type": "string"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "ref"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable"
+                      ]
+                    },
+                    "ref": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
             }
           }
         },
@@ -18984,6 +19355,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "set-aside"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "discard"
                                 ]
                               }
@@ -19016,6 +19393,12 @@
                                 "type": "string",
                                 "enum": [
                                   "commit"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "set-aside"
                                 ]
                               },
                               {
@@ -19218,7 +19601,13 @@
                   {
                     "type": "string",
                     "enum": [
-                      "work-snapshot"
+                      "work-set-aside"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "work-discard"
                     ]
                   },
                   {
@@ -19849,6 +20238,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "set-aside"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "discard"
                     ]
                   }
@@ -19910,7 +20305,13 @@
                       {
                         "type": "string",
                         "enum": [
-                          "work-snapshot"
+                          "work-set-aside"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "work-discard"
                         ]
                       },
                       {
@@ -23784,6 +24185,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "set-aside"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "discard"
                                   ]
                                 }
@@ -24231,6 +24638,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "set-aside"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "discard"
                                           ]
                                         }
@@ -24263,6 +24676,12 @@
                                           "type": "string",
                                           "enum": [
                                             "commit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "set-aside"
                                           ]
                                         },
                                         {
@@ -44079,7 +44498,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, an unsettled operation 202. Workflow/Session blockers are 409 CLOSE_BLOCKED; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.",
+        "description": "Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, an unsettled operation 202. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.",
         "requestBody": {
           "required": true,
           "content": {
@@ -44097,7 +44516,7 @@
                     "type": "boolean",
                     "description": "When false, archive only without integrating. Git-off mode requires false or omitted; true is 400 CLOSE_INVALID. A replay must not flip this value."
                   },
-                  "discardedWork": {
+                  "securedWork": {
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -44119,7 +44538,7 @@
                       "additionalProperties": false
                     },
                     "maxItems": 1000,
-                    "description": "The agents' discarded work the owner confirmed from the Close preview (its discardedWork, each ref with its sha). The Close refuses 409 CLOSE_DISCARDED_WORK_CHANGED, deleting nothing, unless the work equals it exactly when the Close is admitted; omitted is accepted only when there is none. Exactly this set is deleted as the Close's last step before it completes (Drop and Restore are refused meanwhile); if that deletion fails, the Close stays in progress and answers 503 CLOSE_DISCARDED_WORK_DELETION_FAILED."
+                    "description": "The agents' discarded work the owner confirmed from the Close preview (its securedWork, each ref with its sha). Set-aside work is never part of it: while any exists the Close refuses 409 CLOSE_SET_ASIDE_WORK. The Close refuses 409 CLOSE_SECURED_WORK_CHANGED, deleting nothing, unless the work equals it exactly when the Close is admitted; omitted is accepted only when there is none. Exactly this set is deleted as the Close's last step before it completes (Drop and Restore are refused meanwhile); if that deletion fails, the Close stays in progress and answers 503 CLOSE_SECURED_WORK_DELETION_FAILED."
                   }
                 },
                 "additionalProperties": false
@@ -48611,7 +49030,13 @@
                             {
                               "type": "string",
                               "enum": [
-                                "work-snapshot"
+                                "work-set-aside"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "work-discard"
                               ]
                             },
                             {
@@ -70725,1009 +71150,6 @@
         }
       }
     },
-    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/discard/check": {
-      "get": {
-        "operationId": "getSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionDiscardCheck",
-        "summary": "Check whether the Confirm of a Task's held suspension can discard its work now",
-        "tags": [
-          "Workflow"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "in": "query",
-            "name": "step",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "in": "query",
-            "name": "attempt",
-            "required": true
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/SpecId"
-            },
-            "in": "path",
-            "name": "specId",
-            "required": true
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/TaskId"
-            },
-            "in": "path",
-            "name": "taskId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "count",
-                        "paths"
-                      ],
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "available"
-                          ]
-                        },
-                        "count": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "paths": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "maxItems": 50
-                        }
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "code",
-                        "message"
-                      ],
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "unavailable"
-                          ]
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "paths": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "maxItems": 50
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The principal lacks a required capability.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state of the resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request is well-formed but cannot be processed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the budget renews."
-              },
-              "x-ratelimit-limit": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The budget of the time window."
-              },
-              "x-ratelimit-remaining": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`0` on a refusal."
-              },
-              "x-ratelimit-reset": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the window resets."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/discarded-work": {
-      "get": {
-        "operationId": "getSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionDiscardedWork",
-        "summary": "List the agents' discarded work of a Task",
-        "tags": [
-          "Workflow"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/SpecId"
-            },
-            "in": "path",
-            "name": "specId",
-            "required": true
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/TaskId"
-            },
-            "in": "path",
-            "name": "taskId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "items"
-                  ],
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "attemptId",
-                          "subject",
-                          "step",
-                          "stepTitle",
-                          "attempt",
-                          "ended",
-                          "at",
-                          "sha",
-                          "base",
-                          "paths",
-                          "count",
-                          "restore"
-                        ],
-                        "properties": {
-                          "attemptId": {
-                            "type": "string"
-                          },
-                          "subject": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "specId"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "specification"
-                                    ]
-                                  },
-                                  "specId": {
-                                    "$ref": "#/components/schemas/SpecId"
-                                  }
-                                }
-                              },
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "specId",
-                                  "taskId"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "task"
-                                    ]
-                                  },
-                                  "specId": {
-                                    "$ref": "#/components/schemas/SpecId"
-                                  },
-                                  "taskId": {
-                                    "$ref": "#/components/schemas/TaskId"
-                                  }
-                                }
-                              }
-                            ]
-                          },
-                          "step": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 200
-                          },
-                          "stepTitle": {
-                            "type": "string"
-                          },
-                          "attempt": {
-                            "type": "integer",
-                            "minimum": 1
-                          },
-                          "ended": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "suspended"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "interrupted"
-                                ]
-                              }
-                            ]
-                          },
-                          "at": {
-                            "type": "string"
-                          },
-                          "sha": {
-                            "type": "string"
-                          },
-                          "base": {
-                            "type": "string"
-                          },
-                          "paths": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            },
-                            "maxItems": 50
-                          },
-                          "count": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "restore": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "tier"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "available"
-                                    ]
-                                  },
-                                  "tier": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "A"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "B"
-                                        ]
-                                      }
-                                    ]
-                                  }
-                                }
-                              },
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "requested"
-                                    ]
-                                  }
-                                }
-                              },
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "reason",
-                                  "code",
-                                  "message"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "unavailable"
-                                    ]
-                                  },
-                                  "reason": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "not-next-step"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "run-unreadable"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "restore-waiting"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "files"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "code": {
-                                    "type": "string"
-                                  },
-                                  "message": {
-                                    "type": "string"
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            ]
-                          }
-                        },
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The principal lacks a required capability.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state of the resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request is well-formed but cannot be processed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the budget renews."
-              },
-              "x-ratelimit-limit": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The budget of the time window."
-              },
-              "x-ratelimit-remaining": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`0` on a refusal."
-              },
-              "x-ratelimit-reset": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the window resets."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/discarded-work/drop": {
-      "post": {
-        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionDiscardedWorkDrop",
-        "summary": "Drop an agent's discarded work of a Task",
-        "tags": [
-          "Workflow"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "attemptId",
-                  "confirmDestructive"
-                ],
-                "properties": {
-                  "attemptId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "confirmDestructive": {
-                    "type": "boolean",
-                    "enum": [
-                      true
-                    ]
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/SpecId"
-            },
-            "in": "path",
-            "name": "specId",
-            "required": true
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/TaskId"
-            },
-            "in": "path",
-            "name": "taskId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "attemptId",
-                    "sha"
-                  ],
-                  "properties": {
-                    "attemptId": {
-                      "type": "string"
-                    },
-                    "sha": {
-                      "type": "string"
-                    }
-                  },
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The principal lacks a required capability.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state of the resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request is well-formed but cannot be processed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the budget renews."
-              },
-              "x-ratelimit-limit": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The budget of the time window."
-              },
-              "x-ratelimit-remaining": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`0` on a refusal."
-              },
-              "x-ratelimit-reset": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the window resets."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/discarded-work/restore": {
-      "post": {
-        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionDiscardedWorkRestore",
-        "summary": "Restore an agent's discarded work of a Task at the next start of its step",
-        "tags": [
-          "Workflow"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "attemptId"
-                ],
-                "properties": {
-                  "attemptId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/SpecId"
-            },
-            "in": "path",
-            "name": "specId",
-            "required": true
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/TaskId"
-            },
-            "in": "path",
-            "name": "taskId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "attemptId",
-                    "step",
-                    "tier"
-                  ],
-                  "properties": {
-                    "attemptId": {
-                      "type": "string"
-                    },
-                    "step": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200
-                    },
-                    "tier": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "enum": [
-                            "A"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "B"
-                          ]
-                        }
-                      ]
-                    },
-                    "replayed": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    }
-                  },
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The principal lacks a required capability.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state of the resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request is well-formed but cannot be processed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the budget renews."
-              },
-              "x-ratelimit-limit": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The budget of the time window."
-              },
-              "x-ratelimit-remaining": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`0` on a refusal."
-              },
-              "x-ratelimit-reset": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the window resets."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/interrupt": {
       "post": {
         "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionInterrupt",
@@ -71774,6 +71196,12 @@
                         "type": "string",
                         "enum": [
                           "commit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "set-aside"
                         ]
                       },
                       {
@@ -72484,7 +71912,7 @@
                               "type": "string",
                               "pattern": "^[0-9a-f]{64}$"
                             },
-                            "discard": {
+                            "secure": {
                               "anyOf": [
                                 {
                                   "type": "object",
@@ -74337,6 +73765,1026 @@
         }
       }
     },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/secure/check": {
+      "get": {
+        "operationId": "getSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionSecureCheck",
+        "summary": "Check whether the Confirm of a Task's held suspension can set its work aside or discard it now",
+        "tags": [
+          "Workflow"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "step",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "in": "query",
+            "name": "attempt",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "count",
+                        "paths"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "available"
+                          ]
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "unavailable"
+                          ]
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/secured-work": {
+      "get": {
+        "operationId": "getSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionSecuredWork",
+        "summary": "List the agents' set-aside and discarded work of a Task",
+        "tags": [
+          "Workflow"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "disposition",
+                          "attemptId",
+                          "subject",
+                          "step",
+                          "stepTitle",
+                          "attempt",
+                          "ended",
+                          "at",
+                          "sha",
+                          "base",
+                          "paths",
+                          "count",
+                          "restore"
+                        ],
+                        "properties": {
+                          "disposition": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "set-aside"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "discard"
+                                ]
+                              }
+                            ]
+                          },
+                          "attemptId": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "specId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "specification"
+                                    ]
+                                  },
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "specId",
+                                  "taskId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "task"
+                                    ]
+                                  },
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "stepTitle": {
+                            "type": "string"
+                          },
+                          "attempt": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "ended": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "suspended"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "interrupted"
+                                ]
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "sha": {
+                            "type": "string"
+                          },
+                          "base": {
+                            "type": "string"
+                          },
+                          "paths": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 50
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "restore": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "tier"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "available"
+                                    ]
+                                  },
+                                  "tier": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "A"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "B"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "requested"
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "reason",
+                                  "code",
+                                  "message"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "unavailable"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-next-step"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "run-unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "restore-waiting"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "files"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/secured-work/drop": {
+      "post": {
+        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionSecuredWorkDrop",
+        "summary": "Drop an agent's set-aside or discarded work of a Task",
+        "tags": [
+          "Workflow"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId",
+                  "confirmDestructive"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "confirmDestructive": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "sha"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/secured-work/restore": {
+      "post": {
+        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionSecuredWorkRestore",
+        "summary": "Restore an agent's set-aside or discarded work of a Task at the next start of its step",
+        "tags": [
+          "Workflow"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "step",
+                    "tier"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "tier": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "A"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "B"
+                          ]
+                        }
+                      ]
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/stop": {
       "post": {
         "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionStop",
@@ -75327,6 +75775,12 @@
                         "type": "string",
                         "enum": [
                           "commit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "set-aside"
                         ]
                       },
                       {
@@ -82700,977 +83154,6 @@
         }
       }
     },
-    "/api/specs/{specId}/workflow/agent-execution/discard/check": {
-      "get": {
-        "operationId": "getSpecsBySpecIdWorkflowAgentExecutionDiscardCheck",
-        "summary": "Check whether the Confirm of a Specification's held suspension can discard its work now",
-        "tags": [
-          "Workflow"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "in": "query",
-            "name": "step",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "in": "query",
-            "name": "attempt",
-            "required": true
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/SpecId"
-            },
-            "in": "path",
-            "name": "specId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "count",
-                        "paths"
-                      ],
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "available"
-                          ]
-                        },
-                        "count": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "paths": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "maxItems": 50
-                        }
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "code",
-                        "message"
-                      ],
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "unavailable"
-                          ]
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "paths": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "maxItems": 50
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The principal lacks a required capability.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state of the resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request is well-formed but cannot be processed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the budget renews."
-              },
-              "x-ratelimit-limit": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The budget of the time window."
-              },
-              "x-ratelimit-remaining": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`0` on a refusal."
-              },
-              "x-ratelimit-reset": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the window resets."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/specs/{specId}/workflow/agent-execution/discarded-work": {
-      "get": {
-        "operationId": "getSpecsBySpecIdWorkflowAgentExecutionDiscardedWork",
-        "summary": "List the agents' discarded work of a Specification",
-        "tags": [
-          "Workflow"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/SpecId"
-            },
-            "in": "path",
-            "name": "specId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "items"
-                  ],
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "attemptId",
-                          "subject",
-                          "step",
-                          "stepTitle",
-                          "attempt",
-                          "ended",
-                          "at",
-                          "sha",
-                          "base",
-                          "paths",
-                          "count",
-                          "restore"
-                        ],
-                        "properties": {
-                          "attemptId": {
-                            "type": "string"
-                          },
-                          "subject": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "specId"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "specification"
-                                    ]
-                                  },
-                                  "specId": {
-                                    "$ref": "#/components/schemas/SpecId"
-                                  }
-                                }
-                              },
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "specId",
-                                  "taskId"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "task"
-                                    ]
-                                  },
-                                  "specId": {
-                                    "$ref": "#/components/schemas/SpecId"
-                                  },
-                                  "taskId": {
-                                    "$ref": "#/components/schemas/TaskId"
-                                  }
-                                }
-                              }
-                            ]
-                          },
-                          "step": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 200
-                          },
-                          "stepTitle": {
-                            "type": "string"
-                          },
-                          "attempt": {
-                            "type": "integer",
-                            "minimum": 1
-                          },
-                          "ended": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "suspended"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "interrupted"
-                                ]
-                              }
-                            ]
-                          },
-                          "at": {
-                            "type": "string"
-                          },
-                          "sha": {
-                            "type": "string"
-                          },
-                          "base": {
-                            "type": "string"
-                          },
-                          "paths": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            },
-                            "maxItems": 50
-                          },
-                          "count": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "restore": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "tier"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "available"
-                                    ]
-                                  },
-                                  "tier": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "A"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "B"
-                                        ]
-                                      }
-                                    ]
-                                  }
-                                }
-                              },
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "requested"
-                                    ]
-                                  }
-                                }
-                              },
-                              {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "reason",
-                                  "code",
-                                  "message"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "unavailable"
-                                    ]
-                                  },
-                                  "reason": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "not-next-step"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "run-unreadable"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "restore-waiting"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "files"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "code": {
-                                    "type": "string"
-                                  },
-                                  "message": {
-                                    "type": "string"
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            ]
-                          }
-                        },
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The principal lacks a required capability.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state of the resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request is well-formed but cannot be processed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the budget renews."
-              },
-              "x-ratelimit-limit": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The budget of the time window."
-              },
-              "x-ratelimit-remaining": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`0` on a refusal."
-              },
-              "x-ratelimit-reset": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the window resets."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/specs/{specId}/workflow/agent-execution/discarded-work/drop": {
-      "post": {
-        "operationId": "postSpecsBySpecIdWorkflowAgentExecutionDiscardedWorkDrop",
-        "summary": "Drop an agent's discarded work of a Specification",
-        "tags": [
-          "Workflow"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "attemptId",
-                  "confirmDestructive"
-                ],
-                "properties": {
-                  "attemptId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "confirmDestructive": {
-                    "type": "boolean",
-                    "enum": [
-                      true
-                    ]
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/SpecId"
-            },
-            "in": "path",
-            "name": "specId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "attemptId",
-                    "sha"
-                  ],
-                  "properties": {
-                    "attemptId": {
-                      "type": "string"
-                    },
-                    "sha": {
-                      "type": "string"
-                    }
-                  },
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The principal lacks a required capability.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state of the resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request is well-formed but cannot be processed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the budget renews."
-              },
-              "x-ratelimit-limit": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The budget of the time window."
-              },
-              "x-ratelimit-remaining": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`0` on a refusal."
-              },
-              "x-ratelimit-reset": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the window resets."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/specs/{specId}/workflow/agent-execution/discarded-work/restore": {
-      "post": {
-        "operationId": "postSpecsBySpecIdWorkflowAgentExecutionDiscardedWorkRestore",
-        "summary": "Restore an agent's discarded work of a Specification at the next start of its step",
-        "tags": [
-          "Workflow"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "attemptId"
-                ],
-                "properties": {
-                  "attemptId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/SpecId"
-            },
-            "in": "path",
-            "name": "specId",
-            "required": true
-          }
-        ],
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "attemptId",
-                    "step",
-                    "tier"
-                  ],
-                  "properties": {
-                    "attemptId": {
-                      "type": "string"
-                    },
-                    "step": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200
-                    },
-                    "tier": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "enum": [
-                            "A"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "B"
-                          ]
-                        }
-                      ]
-                    },
-                    "replayed": {
-                      "type": "boolean",
-                      "enum": [
-                        true
-                      ]
-                    }
-                  },
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not authenticated.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The principal lacks a required capability.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflicts with the current state of the resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request is well-formed but cannot be processed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the budget renews."
-              },
-              "x-ratelimit-limit": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The budget of the time window."
-              },
-              "x-ratelimit-remaining": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "`0` on a refusal."
-              },
-              "x-ratelimit-reset": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "Seconds until the window resets."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Temporarily unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/specs/{specId}/workflow/agent-execution/interrupt": {
       "post": {
         "operationId": "postSpecsBySpecIdWorkflowAgentExecutionInterrupt",
@@ -83717,6 +83200,12 @@
                         "type": "string",
                         "enum": [
                           "commit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "set-aside"
                         ]
                       },
                       {
@@ -84411,7 +83900,7 @@
                               "type": "string",
                               "pattern": "^[0-9a-f]{64}$"
                             },
-                            "discard": {
+                            "secure": {
                               "anyOf": [
                                 {
                                   "type": "object",
@@ -86264,6 +85753,994 @@
         }
       }
     },
+    "/api/specs/{specId}/workflow/agent-execution/secure/check": {
+      "get": {
+        "operationId": "getSpecsBySpecIdWorkflowAgentExecutionSecureCheck",
+        "summary": "Check whether the Confirm of a Specification's held suspension can set its work aside or discard it now",
+        "tags": [
+          "Workflow"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "query",
+            "name": "step",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "in": "query",
+            "name": "attempt",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "count",
+                        "paths"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "available"
+                          ]
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "unavailable"
+                          ]
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/workflow/agent-execution/secured-work": {
+      "get": {
+        "operationId": "getSpecsBySpecIdWorkflowAgentExecutionSecuredWork",
+        "summary": "List the agents' set-aside and discarded work of a Specification",
+        "tags": [
+          "Workflow"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "disposition",
+                          "attemptId",
+                          "subject",
+                          "step",
+                          "stepTitle",
+                          "attempt",
+                          "ended",
+                          "at",
+                          "sha",
+                          "base",
+                          "paths",
+                          "count",
+                          "restore"
+                        ],
+                        "properties": {
+                          "disposition": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "set-aside"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "discard"
+                                ]
+                              }
+                            ]
+                          },
+                          "attemptId": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "specId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "specification"
+                                    ]
+                                  },
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "specId",
+                                  "taskId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "task"
+                                    ]
+                                  },
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "stepTitle": {
+                            "type": "string"
+                          },
+                          "attempt": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "ended": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "suspended"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "interrupted"
+                                ]
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "sha": {
+                            "type": "string"
+                          },
+                          "base": {
+                            "type": "string"
+                          },
+                          "paths": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 50
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "restore": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "tier"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "available"
+                                    ]
+                                  },
+                                  "tier": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "A"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "B"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "requested"
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "reason",
+                                  "code",
+                                  "message"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "unavailable"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-next-step"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "run-unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "restore-waiting"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "files"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/workflow/agent-execution/secured-work/drop": {
+      "post": {
+        "operationId": "postSpecsBySpecIdWorkflowAgentExecutionSecuredWorkDrop",
+        "summary": "Drop an agent's set-aside or discarded work of a Specification",
+        "tags": [
+          "Workflow"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId",
+                  "confirmDestructive"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "confirmDestructive": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "sha"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/workflow/agent-execution/secured-work/restore": {
+      "post": {
+        "operationId": "postSpecsBySpecIdWorkflowAgentExecutionSecuredWorkRestore",
+        "summary": "Restore an agent's set-aside or discarded work of a Specification at the next start of its step",
+        "tags": [
+          "Workflow"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "step",
+                    "tier"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "tier": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "A"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "B"
+                          ]
+                        }
+                      ]
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/workflow/agent-execution/stop": {
       "post": {
         "operationId": "postSpecsBySpecIdWorkflowAgentExecutionStop",
@@ -87230,6 +87707,12 @@
                         "type": "string",
                         "enum": [
                           "commit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "set-aside"
                         ]
                       },
                       {

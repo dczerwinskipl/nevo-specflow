@@ -112,7 +112,7 @@ describe('a document an agent attempt commit holds', () => {
   });
 
   it('offers Retry discard, never Retry commit, while the discard of that work waits', async () => {
-    const { retryAttemptCommit } = renderHeld({ ...hold, action: 'work-snapshot' });
+    const { retryAttemptCommit } = renderHeld({ ...hold, action: 'work-discard' });
 
     const note = screen.getByRole('alert').textContent;
     expect(note).toContain(

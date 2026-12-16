@@ -75,6 +75,7 @@ function specsCommand() {
 describe('specs close --preview', () => {
   const discarded = {
     ref: `refs/nevo/discarded/${SPEC}/task/t-04/0f1e2d3c-4b5a-4968-8778-0002a1b2c3d4`,
+    disposition: 'discard' as const,
     attemptId: '0f1e2d3c-4b5a-4968-8778-0002a1b2c3d4',
     subject: { kind: 'task' as const, specId: SPEC, taskId: 't-04' },
     step: 'implement',
@@ -95,14 +96,14 @@ describe('specs close --preview', () => {
     integrationRequired: false,
     sourceWorkspace: { workspaceId: WORKSPACE, kind: 'primary' as const },
     merge: { status: 'not-integrated' as const, reason: 'primary-checkout' as const },
-    discardedWork: [discarded],
+    securedWork: [discarded],
   };
 
   it('names the discarded work Close deletes, in the JSON plan and in the human note', async () => {
     vi.mocked(previewPublicCloseOperation).mockResolvedValue(plan as never);
     const json = specsCommand();
     await json.command.parseAsync(['close', SPEC, '--preview', '--json'], { from: 'user' });
-    expect(JSON.parse(json.stdout[0]!)).toMatchObject({ discardedWork: [{ sha: discarded.sha }] });
+    expect(JSON.parse(json.stdout[0]!)).toMatchObject({ securedWork: [{ sha: discarded.sha }] });
 
     const human = specsCommand();
     await human.command.parseAsync(['close', SPEC, '--preview'], { from: 'user' });
@@ -110,14 +111,39 @@ describe('specs close --preview', () => {
       'Close deletes the discarded work of 1 agent attempt for good: t-04: implement#2 (3 files).',
     );
     expect(human.stderr).toContain(
-      `Close it with: --discarded-work ${discarded.ref}=${discarded.sha}`,
+      `Close it with: --secured-work ${discarded.ref}=${discarded.sha}`,
     );
+  });
+
+  it('names the set-aside work that blocks Close, never in what it deletes', async () => {
+    const setAside = {
+      ...discarded,
+      ref: `refs/nevo/set-aside/${SPEC}/task/t-04/${discarded.attemptId}`,
+      disposition: 'set-aside' as const,
+    };
+    const orphan = `refs/nevo/set-aside/${SPEC}/task/t-03/7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d4e5`;
+    vi.mocked(previewPublicCloseOperation).mockResolvedValue({
+      ...plan,
+      securedWork: [],
+      setAsideWork: [
+        { kind: 'set-aside', work: setAside },
+        { kind: 'unreadable', ref: orphan },
+      ],
+    } as never);
+    const human = specsCommand();
+    await human.command.parseAsync(['close', SPEC, '--preview'], { from: 'user' });
+    expect(human.stderr).toContain(
+      'Blocked: set-aside work of 2 agent attempts. Close never deletes set-aside work: restore or drop it first.',
+    );
+    expect(human.stderr.join(' ')).toContain(`--task t-04 --attempt-id ${discarded.attemptId}`);
+    expect(human.stderr.join(' ')).toContain(`git update-ref -d ${orphan}`);
+    expect(human.stderr.join(' ')).not.toContain('Close deletes');
   });
 
   it('refuses the preview when the discarded work cannot be read', async () => {
     vi.mocked(previewPublicCloseOperation).mockRejectedValue(
       new CloseOperationError(
-        'CLOSE_DISCARDED_WORK_UNREADABLE',
+        'CLOSE_SECURED_WORK_UNREADABLE',
         "The agents' discarded work of this Specification cannot be read.",
       ),
     );

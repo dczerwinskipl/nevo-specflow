@@ -1546,7 +1546,11 @@
       "heldDiscard": "The agent's work on this document in {{step}} is not discarded yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
       "pendingDiscard": "SpecFlow is discarding it; if that does not finish, Retry discard runs it now.",
       "failedDiscard": "Its discard failed (<code>{{code}}</code>): fix the cause, then Retry discard.",
-      "retryFailedDiscard": "The discard did not run; see why in the workflow of the specification."
+      "retryFailedDiscard": "The discard did not run; see why in the workflow of the specification.",
+      "heldSetAside": "The agent's work on this document in {{step}} is not set aside yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
+      "failedSetAside": "Setting it aside failed (<code>{{code}}</code>): fix the cause, then Retry set aside.",
+      "pendingSetAside": "SpecFlow is setting it aside; if that does not finish, Retry set aside runs it now.",
+      "retryFailedSetAside": "Setting it aside did not run; see why in the workflow of the specification."
     },
     "commitRecovery": {
       "title": "A document commit failed",
@@ -3291,10 +3295,10 @@
         "uncommittedGit": "Files SpecFlow wrote in this checkout are not committed. Commit them with Git, then check again.",
         "agentCommitFailed": "An agent finished its work, but its commit failed. Retry the commit below, then check again.",
         "agentAndOthers": "Some files in this checkout are not committed: an agent's work whose commit failed, and files of other specifications. Each group below says how to commit its files, then check again.",
-        "documentsFailed": "Document commits of this checkout failed or need recovery. Resolve each one where it is listed, then check again.",
         "documentsFailed": "A document commit failed. Retry or resolve it in Documents, then check again.",
-        "discardedWorkUnreadable": "The agents' discarded work of this specification cannot be read, so Close cannot name what it would delete, and nothing is deleted. Check the repository, then check again.",
-        "discardedWorkChanged": "The agents' discarded work changed since this check, so Close would not delete exactly what was named. Nothing changed. Check again to see it as it is now."
+        "securedWorkUnreadable": "The agents' discarded work of this specification cannot be read, so Close cannot name what it would delete, and nothing is deleted. Check the repository, then check again.",
+        "securedWorkChanged": "The agents' discarded work changed since this check, so Close would not delete exactly what was named. Nothing changed. Check again to see it as it is now.",
+        "setAsideWork": "This specification has set-aside work, and Close never deletes it. Restore or drop it from its task, then check again."
       },
       "repository": {
         "checkout": {
@@ -3419,15 +3423,24 @@
         "unnamedSpecification": "another specification ({{id}})"
       },
       "refusedByCommits": "{{title}} cannot close yet",
-      "discardedWork_one": "Close deletes the discarded work of {{count}} agent attempt for good: {{list}}.",
-      "discardedWork_few": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
-      "discardedWork_many": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
-      "discardedWork_other": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
-      "discardedWorkItem_one": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} file)",
-      "discardedWorkItem_few": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
-      "discardedWorkItem_many": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
-      "discardedWorkItem_other": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
-      "discardedWorkSpecification": "specification"
+      "securedWork_one": "Close deletes the discarded work of {{count}} agent attempt for good: {{list}}.",
+      "securedWork_few": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "securedWork_many": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "securedWork_other": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "securedWorkItem_one": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} file)",
+      "securedWorkItem_few": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "securedWorkItem_many": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "securedWorkItem_other": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "securedWorkSpecification": "specification",
+      "setAsideTitle": "Set-aside work blocks the Close",
+      "setAsideBody_one": "Close never deletes set-aside work. Restore it, or drop it, first: {{count}} agent attempt has set-aside work.",
+      "setAsideBody_few": "Close never deletes set-aside work. Restore it, or drop it, first: {{count}} agent attempts have set-aside work.",
+      "setAsideBody_many": "Close never deletes set-aside work. Restore it, or drop it, first: {{count}} agent attempts have set-aside work.",
+      "setAsideBody_other": "Close never deletes set-aside work. Restore it, or drop it, first: {{count}} agent attempts have set-aside work.",
+      "setAsideReason": "set-aside work must be restored or dropped first",
+      "setAsideUnreadable": "{{ref}} cannot be read as set-aside work (no attempt record names it). Inspect it with “git log {{ref}}”; once nothing in it is needed, delete it with “git update-ref -d {{ref}}”.",
+      "setAsideOpen": "Open task",
+      "setAsideOpenWorkflow": "See workflow"
     },
     "abandon": {
       "action": "Abandon specification",
@@ -3782,7 +3795,21 @@
       "recordsDiscard_one": "SpecFlow's document or record of the attempt is not discarded: it is committed after the discard.",
       "recordsDiscard_few": "SpecFlow's {{count}} documents and records of the attempt are not discarded: they are committed after the discard.",
       "recordsDiscard_many": "SpecFlow's {{count}} documents and records of the attempt are not discarded: they are committed after the discard.",
-      "recordsDiscard_other": "SpecFlow's {{count}} documents and records of the attempt are not discarded: they are committed after the discard."
+      "recordsDiscard_other": "SpecFlow's {{count}} documents and records of the attempt are not discarded: they are committed after the discard.",
+      "retrySetAside": "Retry set aside",
+      "pendingSetAside": "SpecFlow is setting the agent’s work of {{step}} aside…",
+      "failedSetAside": "<strong>Setting the agent’s work of {{step}} aside failed: {{reason}} (<code>{{code}}</code>).</strong>",
+      "staysSetAside_one": "The agent's file to set aside stays as it is until it is set aside.",
+      "staysSetAside_few": "The agent's {{count}} files to set aside stay as they are until they are set aside.",
+      "staysSetAside_many": "The agent's {{count}} files to set aside stay as they are until they are set aside.",
+      "staysSetAside_other": "The agent's {{count}} files to set aside stay as they are until they are set aside.",
+      "blocksWorkflowSetAside": "Until it is set aside, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it.",
+      "blocksWorkflowFailedSetAside": "Until it is set aside, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it. Fix the cause, then Retry set aside.",
+      "stalledSetAside": "Setting the work aside has not finished. If it does not finish by itself, Retry set aside runs it now.",
+      "recordsSetAside_one": "SpecFlow's document or record of the attempt is not set aside: it is committed after the work is set aside.",
+      "recordsSetAside_few": "SpecFlow's {{count}} documents and records of the attempt are not set aside: they are committed after the work is set aside.",
+      "recordsSetAside_many": "SpecFlow's {{count}} documents and records of the attempt are not set aside: they are committed after the work is set aside.",
+      "recordsSetAside_other": "SpecFlow's {{count}} documents and records of the attempt are not set aside: they are committed after the work is set aside."
     },
     "checkoutHold": {
       "session": "Session:",
@@ -4058,7 +4085,8 @@
         "body_one": "Its {{count}} file is deleted for good and cannot be restored.",
         "body_few": "Its {{count}} files are deleted for good and cannot be restored.",
         "body_many": "Its {{count}} files are deleted for good and cannot be restored.",
-        "body_other": "Its {{count}} files are deleted for good and cannot be restored."
+        "body_other": "Its {{count}} files are deleted for good and cannot be restored.",
+        "titleSetAside": "Drop the set-aside work of {{step}}, attempt {{attempt}}?"
       },
       "restoreHint": {
         "files": "Files changed since",
@@ -4067,17 +4095,60 @@
         "runUnreadable": "The run cannot be read"
       },
       "restoreRefused": {
-        "paths_one": "Cannot restore: {{paths}} changed since the discard, or has uncommitted changes. Restore never merges: undo those changes, or drop the work.",
-        "paths_few": "Cannot restore: {{paths}} changed since the discard, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
-        "paths_many": "Cannot restore: {{paths}} changed since the discard, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
-        "paths_other": "Cannot restore: {{paths}} changed since the discard, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
-        "body": "Cannot restore: its files changed since the discard. Restore never merges: undo those changes, or drop the work.",
+        "paths_one": "Cannot restore: {{paths}} changed since the work was set back, or has uncommitted changes. Restore never merges: undo those changes, or drop the work.",
+        "paths_few": "Cannot restore: {{paths}} changed since the work was set back, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
+        "paths_many": "Cannot restore: {{paths}} changed since the work was set back, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
+        "paths_other": "Cannot restore: {{paths}} changed since the work was set back, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
+        "body": "Cannot restore: its files changed since the work was set back. Restore never merges: undo those changes, or drop the work.",
         "engine": "Cannot restore now: {{message}}",
         "notNextStep": "Cannot restore now: the work comes back when {{step}} starts, and {{step}} is not the step the run starts next. Restore it once the run is ready to start {{step}} again, or drop it.",
-        "restoreWaiting": "Cannot restore now: other discarded work here already comes back at the next start, and only one can. Drop that one (or let it come back first), then restore this.",
-        "runUnreadable": "Cannot restore now: SpecFlow cannot read this run, so it cannot tell when the work would come back. It stays discarded; repair the run record from Repository, then try again."
+        "restoreWaiting": "Cannot restore now: other work here already comes back at the next start, and only one can. Drop that one (or let it come back first), then restore this.",
+        "runUnreadable": "Cannot restore now: SpecFlow cannot read this run, so it cannot tell when the work would come back. It stays as it is; repair the run record from Repository, then try again."
       },
-      "discardCheckFailed": "Could not check the files: reopen the menu to check again."
+      "discardCheckFailed": "Could not check the files: reopen the menu to check again.",
+      "setAsideAndSuspend": "Set aside work and suspend…",
+      "setAsideUnavailable": {
+        "none": "Attempt {{attempt}} changed only SpecFlow’s documents, which are always committed: there is nothing to set aside.",
+        "git": "Setting work aside needs Git on for this project: commit the work instead.",
+        "other": "The work cannot be set aside now ({{code}})."
+      },
+      "setAsideDialog": {
+        "suspendTitle": "Set the work aside and suspend {{step}} ({{result}})?",
+        "body_one": "The agent’s {{count}} changed file is set back to the last commit and kept aside. SpecFlow’s documents are committed as usual.",
+        "body_few": "The agent’s {{count}} changed files are set back to the last commit and kept aside. SpecFlow’s documents are committed as usual.",
+        "body_many": "The agent’s {{count}} changed files are set back to the last commit and kept aside. SpecFlow’s documents are committed as usual.",
+        "body_other": "The agent’s {{count}} changed files are set back to the last commit and kept aside. SpecFlow’s documents are committed as usual.",
+        "recoverable": "Nothing is lost: Restore brings the files back when the step next starts. Set-aside work is kept until you restore or drop it, and the Specification cannot close while it exists.",
+        "suspendConfirm": "Set aside and suspend"
+      },
+      "secured": {
+        "heading": "Set-aside and discarded work"
+      },
+      "setAside": {
+        "heading": "Set-aside work",
+        "line_one": "{{step}} · attempt {{attempt}} · {{count}} file · set aside {{ago}}",
+        "line_few": "{{step}} · attempt {{attempt}} · {{count}} files · set aside {{ago}}",
+        "line_many": "{{step}} · attempt {{attempt}} · {{count}} files · set aside {{ago}}",
+        "line_other": "{{step}} · attempt {{attempt}} · {{count}} files · set aside {{ago}}",
+        "kept": "Kept until you restore or drop it; the Specification cannot close while it is set aside."
+      },
+      "cancelKeeps_one": "Cancelling keeps the set-aside work of {{count}} agent attempt of this task: {{list}}. The specification cannot close until it is restored or dropped.",
+      "cancelKeeps_few": "Cancelling keeps the set-aside work of {{count}} agent attempts of this task: {{list}}. The specification cannot close until it is restored or dropped.",
+      "cancelKeeps_many": "Cancelling keeps the set-aside work of {{count}} agent attempts of this task: {{list}}. The specification cannot close until it is restored or dropped.",
+      "cancelKeeps_other": "Cancelling keeps the set-aside work of {{count}} agent attempts of this task: {{list}}. The specification cannot close until it is restored or dropped.",
+      "cancelKeepsItem_one": "{{step}} attempt {{attempt}} ({{count}} file)",
+      "cancelKeepsItem_few": "{{step}} attempt {{attempt}} ({{count}} files)",
+      "cancelKeepsItem_many": "{{step}} attempt {{attempt}} ({{count}} files)",
+      "cancelKeepsItem_other": "{{step}} attempt {{attempt}} ({{count}} files)",
+      "dropSetAsideAction": "Drop set-aside work…",
+      "dropSetAsideDialog": {
+        "title": "Drop the set-aside work of {{id}}?",
+        "body_one": "The set-aside work of {{count}} agent attempt is deleted for good and cannot be restored:",
+        "body_few": "The set-aside work of {{count}} agent attempts is deleted for good and cannot be restored:",
+        "body_many": "The set-aside work of {{count}} agent attempts is deleted for good and cannot be restored:",
+        "body_other": "The set-aside work of {{count}} agent attempts is deleted for good and cannot be restored:",
+        "confirm": "Drop set-aside work"
+      }
     }
   },
   "taskOverview": {
@@ -4860,7 +4931,8 @@
         "securing": "Ending attempt {{attempt}} and committing its work in progress",
         "securingNone": "Ending attempt {{attempt}}",
         "starting": "Starting {{agent}} in a new session",
-        "securingDiscard": "Ending attempt {{attempt}} and discarding its work"
+        "securingDiscard": "Ending attempt {{attempt}} and discarding its work",
+        "securingSetAside": "Ending attempt {{attempt}} and setting its work aside"
       },
       "cancelLocked": "Cancel waits while attempt {{attempt}} ends: its work is committed to the end. If the next agent then does not start, the work stays committed and the step waits, ready to continue.",
       "workChangedTitle": "Some files of attempt {{attempt}} cannot be committed as its work.",
@@ -4883,7 +4955,22 @@
       "discardUnavailableTitle": "The work cannot be discarded now.",
       "startFailedDiscarded": "Attempt {{attempt}} ended and its work is discarded (recoverable with Restore), but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
       "discardFailedAfterInterrupt": "Attempt {{attempt}} ended, but discarding its work failed ({{code}}): its files stay as they were, so no agent starts. Close this and use Retry discard on the step.",
-      "recordsFailedAfterInterrupt": "Attempt {{attempt}} ended and its work is discarded, but committing SpecFlow’s records failed ({{code}}), so no agent starts. Close this and use Retry commit on the step."
+      "recordsFailedAfterInterrupt": "Attempt {{attempt}} ended and its work is discarded, but committing SpecFlow’s records failed ({{code}}), so no agent starts. Close this and use Retry commit on the step.",
+      "consequenceSetAside_one": "Set aside {{count}} changed file.",
+      "consequenceSetAside_few": "Set aside {{count}} changed files.",
+      "consequenceSetAside_many": "Set aside {{count}} changed files.",
+      "consequenceSetAside_other": "Set aside {{count}} changed files.",
+      "consequenceSetAsideBody": "Attempt {{attempt}}’s files are set back to the last commit and kept aside until you restore or drop them: Restore brings them back when the step next starts. The specification cannot close while they are set aside. SpecFlow’s documents are committed as usual.",
+      "filesHeadingSetAside": "Files set aside",
+      "setAsideWithoutStarting": "Set aside without starting",
+      "setAsideUnavailableTitle": "The work cannot be set aside now.",
+      "startFailedSetAside": "Attempt {{attempt}} ended and its work is set aside (Restore brings it back), but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
+      "setAsideFailedAfterInterrupt": "Attempt {{attempt}} ended, but setting its work aside failed ({{code}}): its files stay as they were, so no agent starts. Close this and use Retry set aside on the step.",
+      "recordsFailedAfterSetAside": "Attempt {{attempt}} ended and its work is set aside, but committing SpecFlow’s records failed ({{code}}), so no agent starts. Close this and use Retry commit on the step.",
+      "submitSetAside": "Set aside and switch to {{agent}}",
+      "submitSetAsideNoAgent": "Set aside and switch",
+      "submitDiscard": "Discard and switch to {{agent}}",
+      "submitDiscardNoAgent": "Discard and switch"
     },
     "ready": {
       "title": "You interrupted attempt {{attempt}} by {{agent}}; it ended without a result.",
@@ -4907,7 +4994,14 @@
       "retryDiscard": "Retry discard",
       "recordsPending": "Its work is discarded; SpecFlow is committing its records.",
       "recordsCommitFailed": "Its work is discarded, but committing SpecFlow’s records failed (<code>{{code}}</code>).",
-      "runWaitsRecords": "Run with agent waits until attempt {{attempt}}’s records are committed: Retry commit makes the commit again once you fix the cause."
+      "runWaitsRecords": "Run with agent waits until attempt {{attempt}}’s records are committed: Retry commit makes the commit again once you fix the cause.",
+      "setAside": "Its work is set aside; Restore brings it back, and the specification cannot close until it is restored or dropped.",
+      "setAsidePending": "SpecFlow is setting its work aside.",
+      "setAsideFailed": "Setting its work aside failed (<code>{{code}}</code>). Its files stay as they were, and no agent starts in this checkout until it is set aside.",
+      "runWaitsSetAside": "Run with agent waits until attempt {{attempt}}’s work is set aside: Retry set aside runs it again once you fix the cause.",
+      "retrySetAside": "Retry set aside",
+      "recordsPendingSetAside": "Its work is set aside; SpecFlow is committing its records.",
+      "recordsCommitFailedSetAside": "Its work is set aside, but committing SpecFlow’s records failed (<code>{{code}}</code>)."
     },
     "history": {
       "continues": "Continues attempt {{attempt}}",
@@ -4920,7 +5014,8 @@
       "undelivered_few": "{{count}} messages of yours had not reached the agent",
       "undelivered_many": "{{count}} messages of yours had not reached the agent",
       "interrupted": "Interrupted by you",
-      "workDiscarded": "Work discarded; recoverable until the Specification closes"
+      "workDiscarded": "Work discarded; recoverable until the Specification closes",
+      "workSetAside": "Work set aside; kept until restored or dropped"
     },
     "repository": {
       "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."
@@ -4958,6 +5053,8 @@
       "imageLoadFailedTitle": "Unable to load image",
       "imageLoadFailedBody": "The image preview could not be loaded. The file may have been removed or is no longer accessible.",
       "genericTitle": "Unable to open file"
-    }
+    },
+    "discardAction": "Switch agent, discard work…",
+    "setAsideAction": "Switch agent, set work aside…"
   }
 }

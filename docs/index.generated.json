@@ -3393,11 +3393,11 @@
     {
       "id": "adr.0037-discarded-work-snapshot",
       "type": "adr",
-      "title": "An agent attempt's uncommitted work is committed or discarded through one snapshot operation",
+      "title": "An agent attempt's uncommitted work is committed, set aside or discarded through one snapshot operation",
       "status": "current",
       "file": "docs/architecture/decisions/0037-discarded-work-snapshot.md",
       "read_when": [],
-      "summary": "When the owner confirms a held suspension or interrupts an agent attempt, the agent's uncommitted work is either committed as work in progress (as before) or discarded. A discard secures the agent's files in a snapshot commit on a private ref (`refs/nevo/discarded/...`), sets the files back to HEAD, and then commits only SpecFlow's records and documents. The snapshot is a post action (`work-snapshot`) ordered before the attempt commit, so holds, recovery and Retry commit apply to it unchanged. Discarded work stays recoverable: the owner's Restore brings it back at the next start of its step, before the agent runs, only when nothing has to be merged; Drop deletes it; a successful Specification Close deletes what is left.",
+      "summary": "When the owner confirms a held suspension or interrupts an agent attempt, the agent's uncommitted work is committed as work in progress (as before), set aside or discarded. Setting aside and discarding both secure the agent's files in a snapshot commit on a private ref (`refs/nevo/set-aside/...` or `refs/nevo/discarded/...`), set the files back to HEAD, and then commit only SpecFlow's records and documents. The snapshot is a post action (`work-snapshot`) ordered before the attempt commit, so holds, recovery and Retry apply to it unchanged. Both stay recoverable: the owner's Restore brings the work back at the next start of its step, before the agent runs, only when nothing has to be merged; Drop deletes it. Set-aside work blocks the Specification's Close until it is restored or dropped; a successful Close deletes the discarded work that is left.",
       "related": [
         "adr.0026-agent-step-execution",
         "adr.0029-owner-commit-of-checkout-files",
@@ -3415,6 +3415,7 @@
       "tags": [
         "agent",
         "attempt-commit",
+        "set-aside",
         "discard",
         "restore",
         "snapshot",

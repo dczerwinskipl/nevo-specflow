@@ -503,10 +503,10 @@ export async function reconcileDisposedWorktree(
     throw recovery('Source registration still exists after physical removal.');
   }
 
-  // A Specification Close deletes its agents' discarded work as its last step before `completed`
+  // A Specification Close deletes its agents' secured work as its last step before `completed`
   // (ADR 0037), here as in the Close itself: exactly the recorded set, never what exists now.
   if (record.plan.kind === 'specification-close' && record.plan.target !== undefined) {
-    await deleteConfirmedWork(record.plan.target.root, record.discardedWork ?? []);
+    await deleteConfirmedWork(record.plan.target.root, record.securedWork ?? []);
   }
 
   return stage(engine, record, {

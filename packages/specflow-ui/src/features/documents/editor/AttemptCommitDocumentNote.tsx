@@ -13,7 +13,7 @@ const CODE = <span className="font-mono whitespace-nowrap text-content-primary" 
  * Why a document an agent attempt's commit still takes cannot be edited, before any edit (the
  * editor is read-only and Save unavailable meanwhile): the agent's work on it is not committed yet,
  * pending (SpecFlow is committing it) or failed (with its code), and Retry commit makes that commit
- * again (Retry discard, when what waits is a discard's `work-snapshot`, ADR 0037) (`POST .../workflow/attempt-commit/retry` of the attempt). The same action as the workflow's
+ * again (Retry set aside or Retry discard, when what waits is a set-aside's or discard's snapshot, ADR 0037) (`POST .../workflow/attempt-commit/retry` of the attempt). The same action as the workflow's
  * notice of that attempt; after it the tree and the workflow are read again.
  */
 export function AttemptCommitDocumentNote({
@@ -42,8 +42,10 @@ export function AttemptCommitDocumentNote({
   });
   const step = hold.stepTitle || hold.step;
   const failed = hold.reason === 'attempt-commit-failed';
-  // A discard's snapshot is what waits (ADR 0037): Retry discard, never "commit".
-  const discard = hold.action === 'work-snapshot';
+  // A set-aside's or discard's snapshot is what waits (ADR 0037): Retry set aside or Retry
+  // discard, never "commit".
+  const setAside = hold.action === 'work-set-aside';
+  const discard = hold.action === 'work-discard';
   // A suspension held for the owner (#328): its Confirm or Reject in the step decides, no retry.
   if (hold.reason === 'held-suspension') {
     return (
@@ -65,27 +67,41 @@ export function AttemptCommitDocumentNote({
       role={failed ? 'alert' : 'status'}
       data-document-attempt-commit={failed ? 'failed' : 'pending'}
     >
-      {t(discard ? 'documents.attemptCommit.heldDiscard' : 'documents.attemptCommit.held', {
-        step,
-      })}{' '}
+      {setAside
+        ? t('documents.attemptCommit.heldSetAside', { step })
+        : discard
+          ? t('documents.attemptCommit.heldDiscard', { step })
+          : t('documents.attemptCommit.held', { step })}{' '}
       {failed ? (
         <Trans
           i18nKey={
-            discard ? 'documents.attemptCommit.failedDiscard' : 'documents.attemptCommit.failed'
+            setAside
+              ? 'documents.attemptCommit.failedSetAside'
+              : discard
+                ? 'documents.attemptCommit.failedDiscard'
+                : 'documents.attemptCommit.failed'
           }
           values={{ code: hold.code ?? 'COMMIT_FAILED' }}
           components={{ code: CODE }}
         />
       ) : (
-        t(discard ? 'documents.attemptCommit.pendingDiscard' : 'documents.attemptCommit.pending')
+        t(
+          setAside
+            ? 'documents.attemptCommit.pendingSetAside'
+            : discard
+              ? 'documents.attemptCommit.pendingDiscard'
+              : 'documents.attemptCommit.pending',
+        )
       )}
       {retry.isError ? (
         <>
           {' '}
           {t(
-            discard
-              ? 'documents.attemptCommit.retryFailedDiscard'
-              : 'documents.attemptCommit.retryFailed',
+            setAside
+              ? 'documents.attemptCommit.retryFailedSetAside'
+              : discard
+                ? 'documents.attemptCommit.retryFailedDiscard'
+                : 'documents.attemptCommit.retryFailed',
           )}
         </>
       ) : null}
@@ -100,9 +116,11 @@ export function AttemptCommitDocumentNote({
         >
           {retry.isPending
             ? t('workflowExecution.attemptCommit.retrying')
-            : discard
-              ? t('workflowExecution.attemptCommit.retryDiscard')
-              : t('workflowExecution.attemptCommit.retry')}
+            : setAside
+              ? t('workflowExecution.attemptCommit.retrySetAside')
+              : discard
+                ? t('workflowExecution.attemptCommit.retryDiscard')
+                : t('workflowExecution.attemptCommit.retry')}
         </Button>
       </div>
     </InlineNote>

@@ -2,7 +2,7 @@ import { Type, type Static } from 'typebox';
 
 import { DocumentErrorDetailsSchema, UncommittedAttemptSchema } from '../documents/errors';
 import { ExitBlockerSchema } from '../workflow/projection';
-import { DiscardedWorkSummarySchema } from '../workflow/commands';
+import { SecuredWorkSummarySchema, SetAsideBlockerSchema } from '../workflow/commands';
 import { WorkspaceIdSchema } from '../identifiers';
 import { OperationIdSchema } from '../operations/progress';
 
@@ -59,7 +59,7 @@ export const CloseSpecificationRequestSchema = Type.Object(
           'When false, archive only without integrating. Git-off mode requires false or omitted; true is 400 CLOSE_INVALID. A replay must not flip this value.',
       }),
     ),
-    discardedWork: Type.Optional(
+    securedWork: Type.Optional(
       Type.Array(
         Type.Object(
           {
@@ -71,7 +71,7 @@ export const CloseSpecificationRequestSchema = Type.Object(
         {
           maxItems: 1000,
           description:
-            "The agents' discarded work the owner confirmed from the Close preview (its discardedWork, each ref with its sha). The Close refuses 409 CLOSE_DISCARDED_WORK_CHANGED, deleting nothing, unless the work equals it exactly when the Close is admitted; omitted is accepted only when there is none. Exactly this set is deleted as the Close's last step before it completes (Drop and Restore are refused meanwhile); if that deletion fails, the Close stays in progress and answers 503 CLOSE_DISCARDED_WORK_DELETION_FAILED.",
+            "The agents' discarded work the owner confirmed from the Close preview (its securedWork, each ref with its sha). Set-aside work is never part of it: while any exists the Close refuses 409 CLOSE_SET_ASIDE_WORK. The Close refuses 409 CLOSE_SECURED_WORK_CHANGED, deleting nothing, unless the work equals it exactly when the Close is admitted; omitted is accepted only when there is none. Exactly this set is deleted as the Close's last step before it completes (Drop and Restore are refused meanwhile); if that deletion fails, the Close stays in progress and answers 503 CLOSE_SECURED_WORK_DELETION_FAILED.",
         },
       ),
     ),
@@ -190,9 +190,16 @@ export const ClosePreviewSchema = Type.Object(
     /**
      * Specification Close with Git: the agents' discarded work (ADR 0037) the Close deletes once it
      * succeeds, exactly these (empty: none). A preview that cannot read it is refused
-     * `CLOSE_DISCARDED_WORK_UNREADABLE` (503).
+     * `CLOSE_SECURED_WORK_UNREADABLE` (503).
      */
-    discardedWork: Type.Optional(Type.Array(DiscardedWorkSummarySchema)),
+    securedWork: Type.Optional(Type.Array(SecuredWorkSummarySchema)),
+    /**
+     * Specification Close with Git: the agents' set-aside work (ADR 0037), which blocks the Close
+     * (absent: none). A Close never deletes it: while any exists the Close refuses 409
+     * `CLOSE_SET_ASIDE_WORK` until it is restored or dropped. `unreadable`: a set-aside ref no
+     * attempt record names, only its ref known.
+     */
+    setAsideWork: Type.Optional(Type.Array(SetAsideBlockerSchema)),
   },
   { $id: 'ClosePreview', additionalProperties: false },
 );
@@ -419,6 +426,11 @@ export const CloseErrorSchema = Type.Object(
     localConfig: Type.Optional(
       Type.Union([Type.Literal('changed'), Type.Literal('unrecorded'), Type.Literal('unreadable')]),
     ),
+    /**
+     * `CLOSE_SET_ASIDE_WORK` (409): the set-aside work that blocks the Close (ADR 0037), which a
+     * Close never deletes; restore or drop it, then preview again.
+     */
+    setAsideWork: Type.Optional(Type.Array(SetAsideBlockerSchema)),
   },
   { $id: 'CloseError', additionalProperties: false },
 );

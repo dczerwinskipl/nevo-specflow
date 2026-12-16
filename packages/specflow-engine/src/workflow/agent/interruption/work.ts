@@ -93,7 +93,7 @@ export function interruptRequestDigest(input: {
   readonly step: string;
   readonly attempt: number;
   readonly requestId: string;
-  readonly work: 'none' | 'commit' | 'discard';
+  readonly work: 'none' | 'commit' | 'set-aside' | 'discard';
   readonly interruptsDigest: string;
 }): string {
   return sha256Hex(

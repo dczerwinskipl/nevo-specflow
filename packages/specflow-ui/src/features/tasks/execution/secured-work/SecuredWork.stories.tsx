@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { DiscardedWork } from '@nevo/specflow-contracts/workflow';
+import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
   WorkflowExecutionFixture,
@@ -11,13 +11,14 @@ import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
 /*
- * The agent's work discarded instead of committed (ADR 0037) on the routed Full Task page: Discard
- * work and suspend… in a held suspension's `⋯`, Switch agent, discard work… in a stopped attempt's
- * `⋯`, their confirmations, and the Discarded work under the Now block with Restore (one button)
- * and Drop… (`⋯`). The clock is pinned; only the Runtime ports are fakes.
+ * The agent's work set aside or discarded instead of committed (ADR 0037) on the routed Full Task
+ * page: Set aside work and suspend… and Discard work and suspend… in a held suspension's `⋯`,
+ * Switch agent, set work aside… and Switch agent, discard work… in a stopped attempt's `⋯`, their
+ * confirmations, and the set-aside and discarded work under the Now block with Restore (one
+ * button) and Drop… (`⋯`). The clock is pinned; only the Runtime ports are fakes.
  */
 const meta = {
-  title: 'SpecFlow/Screens/Discarded work',
+  title: 'SpecFlow/Screens/Set-aside and discarded work',
   component: WorkflowExecutionFixture,
   excludeStories: ['WorkflowExecutionFixture'],
   parameters: { layout: 'fullscreen' },
@@ -29,7 +30,8 @@ type Story = StoryObj<typeof meta>;
 
 const wait = { timeout: 10000 };
 
-const discarded = (restore: DiscardedWork['restore']): DiscardedWork => ({
+const discarded = (restore: SecuredWork['restore']): SecuredWork => ({
+  disposition: 'discard',
   attemptId: ATTEMPT_ID,
   subject: { kind: 'task', specId: SPEC, taskId: TASK },
   step: 'implement',
@@ -70,7 +72,11 @@ async function openRowMenu(canvasElement: HTMLElement) {
 async function findDiscarded(canvasElement: HTMLElement) {
   const now = await findNowBlock(canvasElement);
 
-  return within(now).findByRole('region', { name: /Discarded work|Porzucona praca/ }, wait);
+  return within(now).findByRole(
+    'region',
+    { name: /Discarded work|Set-aside work|Set-aside and discarded work|Porzucona praca|Odłożona/ },
+    wait,
+  );
 }
 
 /** A held suspension's `⋯`: Discard work and suspend…, available. */
@@ -165,6 +171,9 @@ export const SwitchDiscardDialog: Story = {
     await userEvent.click(within(dialog).getByText(/^Details/));
     await expect(within(dialog).getByText('src/auth/state.ts')).toBeVisible();
     await expect(within(dialog).queryByText(/task\.md$/)).toBeNull();
+    await expect(
+      within(dialog).getByRole('button', { name: /^Discard and switch to / }),
+    ).toBeVisible();
   },
 };
 
@@ -186,7 +195,9 @@ export const SwitchDiscardRefused: Story = {
     await expect(
       await within(dialog).findByText('The work cannot be discarded now.', {}, wait),
     ).toBeVisible();
-    await expect(within(dialog).getByRole('button', { name: /^Switch to / })).toBeDisabled();
+    await expect(
+      within(dialog).getByRole('button', { name: /^Discard and switch to / }),
+    ).toBeDisabled();
   },
 };
 
@@ -197,7 +208,10 @@ export const SwitchDiscardRefused: Story = {
 export const DiscardedAfterSwitch: Story = {
   args: {
     scenario: 'interrupted-committed',
-    work: { interruptedDiscard: true, discarded: [discarded({ kind: 'available', tier: 'B' })] },
+    work: {
+      interruptedSecure: 'discard',
+      discarded: [discarded({ kind: 'available', tier: 'B' })],
+    },
   },
   play: async ({ canvasElement }) => {
     const section = await findDiscarded(canvasElement);
@@ -210,7 +224,7 @@ export const DiscardedAfterSwitch: Story = {
  * Retry discard, never Retry commit; nothing of the workflow can change until it is discarded.
  */
 export const HeldDiscardFailed: Story = {
-  args: { scenario: 'finished-commit-failed', work: { finishedDiscard: true } },
+  args: { scenario: 'finished-commit-failed', work: { finishedSecure: 'discard' } },
   play: async ({ canvasElement }) => {
     const now = await findNowBlock(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
@@ -225,7 +239,7 @@ export const HeldDiscardFailed: Story = {
 export const RestoreRequested: Story = {
   args: {
     scenario: 'interrupted-committed',
-    work: { interruptedDiscard: true, discarded: [discarded({ kind: 'requested' })] },
+    work: { interruptedSecure: 'discard', discarded: [discarded({ kind: 'requested' })] },
   },
   play: async ({ canvasElement }) => {
     const section = await findDiscarded(canvasElement);
@@ -248,7 +262,7 @@ const refused = discarded({
 export const RestoreRefused: Story = {
   args: {
     scenario: 'interrupted-committed',
-    work: { interruptedDiscard: true, discarded: [refused] },
+    work: { interruptedSecure: 'discard', discarded: [refused] },
   },
   play: async ({ canvasElement }) => {
     const section = await findDiscarded(canvasElement);
@@ -269,7 +283,7 @@ export const RestoreWaiting: Story = {
   args: {
     scenario: 'interrupted-committed',
     work: {
-      interruptedDiscard: true,
+      interruptedSecure: 'discard',
       discarded: [
         discarded({
           kind: 'unavailable',
@@ -299,7 +313,10 @@ export const RestoreWaiting: Story = {
 export const DropDialog: Story = {
   args: {
     scenario: 'interrupted-committed',
-    work: { interruptedDiscard: true, discarded: [discarded({ kind: 'available', tier: 'B' })] },
+    work: {
+      interruptedSecure: 'discard',
+      discarded: [discarded({ kind: 'available', tier: 'B' })],
+    },
   },
   play: async ({ canvasElement }) => {
     const section = await findDiscarded(canvasElement);
@@ -316,7 +333,7 @@ export const RestoreRefusedPolish: Story = {
   args: {
     scenario: 'interrupted-committed',
     locale: 'pl',
-    work: { interruptedDiscard: true, discarded: [refused] },
+    work: { interruptedSecure: 'discard', discarded: [refused] },
   },
   play: async ({ canvasElement }) => {
     await findDiscarded(canvasElement);
@@ -327,7 +344,10 @@ export const RestoreRefusedPolish: Story = {
 export const DiscardedPhone: Story = {
   args: {
     scenario: 'interrupted-committed',
-    work: { interruptedDiscard: true, discarded: [discarded({ kind: 'available', tier: 'B' })] },
+    work: {
+      interruptedSecure: 'discard',
+      discarded: [discarded({ kind: 'available', tier: 'B' })],
+    },
   },
   play: async ({ canvasElement }) => {
     try {
@@ -337,5 +357,208 @@ export const DiscardedPhone: Story = {
     } finally {
       await settleViewport();
     }
+  },
+};
+
+const setAside = (restore: SecuredWork['restore']): SecuredWork => ({
+  ...discarded(restore),
+  disposition: 'set-aside',
+});
+
+/** A held suspension's `⋯`: Set aside work and suspend… beside Discard work and suspend…. */
+export const HeldSetAsideMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const menu = await openRowMenu(canvasElement);
+    const item = await within(menu).findByRole('menuitem', { name: 'Set aside work and suspend…' });
+    await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
+    await expect(
+      within(menu).getByRole('menuitem', { name: 'Discard work and suspend…' }),
+    ).toBeInTheDocument();
+  },
+};
+
+/** The set-aside confirmation: nothing is lost, kept until restored or dropped, blocks Close. */
+export const HeldSetAsideDialog: Story = {
+  play: async ({ canvasElement }) => {
+    const menu = await openRowMenu(canvasElement);
+    const item = await within(menu).findByRole('menuitem', { name: 'Set aside work and suspend…' });
+    await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
+    await userEvent.click(item);
+    const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
+    await expect(
+      within(dialog).getByRole('button', { name: 'Set aside and suspend' }),
+    ).toBeVisible();
+    await expect(within(dialog).getByText(/cannot close while it exists/)).toBeVisible();
+  },
+};
+
+/** The set-aside confirmation in Polish. */
+export const HeldSetAsideDialogPolish: Story = {
+  args: { locale: 'pl' },
+  play: async ({ canvasElement }) => {
+    const menu = await openRowMenu(canvasElement);
+    const item = await within(menu).findByRole('menuitem', { name: 'Odłóż pracę i wstrzymaj…' });
+    await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'), wait);
+    await userEvent.click(item);
+    const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
+    await expect(within(dialog).getByRole('button', { name: 'Odłóż i wstrzymaj' })).toBeVisible();
+  },
+};
+
+/** Switch agent… in its set-aside mode: the primary names the disposition. */
+export const SwitchSetAsideDialog: Story = {
+  args: stoppedAtLimit,
+  play: async ({ canvasElement }) => {
+    const menu = await openRowMenu(canvasElement);
+    await userEvent.click(
+      await within(menu).findByRole('menuitem', { name: 'Switch agent, set work aside…' }),
+    );
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    await expect(
+      await within(dialog).findByText('Set aside 3 changed files.', {}, wait),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByRole('button', { name: /^Set aside and switch to / }),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByRole('button', { name: 'Set aside without starting' }),
+    ).toBeVisible();
+  },
+};
+
+/** After Switch agent, set work aside…: the notice says so, and the list offers Restore. */
+export const SetAsideAfterSwitch: Story = {
+  args: {
+    scenario: 'interrupted-committed',
+    work: {
+      interruptedSecure: 'set-aside',
+      discarded: [setAside({ kind: 'available', tier: 'B' })],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const section = await findDiscarded(canvasElement);
+    await expect(within(section).getByText(/set aside/)).toBeVisible();
+    await expect(within(section).getByText(/cannot close while it is set aside/)).toBeVisible();
+    await expect(within(section).getByRole('button', { name: 'Restore' })).toBeVisible();
+  },
+};
+
+/** Set-aside and discarded work of the same Task, each named by its disposition. */
+export const SetAsideAndDiscarded: Story = {
+  args: {
+    scenario: 'interrupted-committed',
+    work: {
+      interruptedSecure: 'set-aside',
+      discarded: [
+        setAside({ kind: 'available', tier: 'B' }),
+        {
+          ...discarded({ kind: 'available', tier: 'B' }),
+          attemptId: '5b0e7c1a-3d2f-4e8a-9b6c-1f2e3d4c5b6a',
+          attempt: 1,
+          at: '2026-12-15T10:05:00Z',
+          paths: ['src/auth/refresh.ts'],
+          count: 1,
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const section = await findDiscarded(canvasElement);
+    await expect(section.querySelectorAll('[data-secured-work-item]')).toHaveLength(2);
+  },
+};
+
+/** Setting the held work aside failed: Retry set aside, never Retry commit. */
+export const HeldSetAsideFailed: Story = {
+  args: { scenario: 'finished-commit-failed', work: { finishedSecure: 'set-aside' } },
+  play: async ({ canvasElement }) => {
+    const now = await findNowBlock(canvasElement);
+    const alert = await within(now).findByRole('alert', {}, wait);
+    await expect(within(alert).getByText(/Setting the agent’s work of/)).toBeVisible();
+    await expect(within(alert).getByRole('button', { name: 'Retry set aside' })).toBeVisible();
+    await expect(within(alert).queryByRole('button', { name: 'Retry commit' })).toBeNull();
+  },
+};
+
+/** Drop… of set-aside work asks first, naming it set-aside. */
+export const SetAsideDropDialog: Story = {
+  args: {
+    scenario: 'interrupted-committed',
+    work: {
+      interruptedSecure: 'set-aside',
+      discarded: [setAside({ kind: 'available', tier: 'B' })],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const section = await findDiscarded(canvasElement);
+    await userEvent.click(section.querySelector<HTMLElement>('[data-now-row-menu] button')!);
+    const menu = await within(document.body).findByRole('menu', {}, wait);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Drop…' }));
+    const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
+    await expect(
+      within(dialog).getByText(/Drop the set-aside work of Implementation/),
+    ).toBeVisible();
+  },
+};
+
+/** Set-aside work in Polish. */
+export const SetAsidePolish: Story = {
+  args: {
+    scenario: 'interrupted-committed',
+    locale: 'pl',
+    work: {
+      interruptedSecure: 'set-aside',
+      discarded: [setAside({ kind: 'available', tier: 'B' })],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await findDiscarded(canvasElement);
+  },
+};
+
+async function openCancel(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await findNowBlock(canvasElement);
+  const [more] = canvas.getAllByRole('button', { name: 'More actions' });
+  await userEvent.click(more!);
+  await userEvent.click(
+    await within(document.body).findByRole('menuitem', { name: 'Cancel task' }, wait),
+  );
+
+  return within(document.body).findByRole('dialog', {}, wait);
+}
+
+const cancelWithSetAside = {
+  scenario: 'interrupted-committed',
+  work: { interruptedSecure: 'set-aside', discarded: [setAside({ kind: 'available', tier: 'B' })] },
+} as const;
+
+/** Cancel task keeps the Task's set-aside work and says so; Drop set-aside work… deletes it. */
+export const CancelKeepsSetAside: Story = {
+  args: cancelWithSetAside,
+  play: async ({ canvasElement }) => {
+    const dialog = await openCancel(canvasElement);
+    await expect(
+      await within(dialog).findByText(/Cancelling keeps the set-aside work/, {}, wait),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByRole('button', { name: 'Drop set-aside work…' }),
+    ).toBeVisible();
+  },
+};
+
+/** Drop set-aside work… is a destructive confirmation that lists what it drops. */
+export const CancelDropSetAsideDialog: Story = {
+  args: cancelWithSetAside,
+  play: async ({ canvasElement }) => {
+    const dialog = await openCancel(canvasElement);
+    await userEvent.click(
+      await within(dialog).findByRole('button', { name: 'Drop set-aside work…' }, wait),
+    );
+    const confirm = await within(document.body).findByRole('alertdialog', {}, wait);
+    await expect(within(confirm).getByText(/Implementation attempt 2 \(5 files\)/)).toBeVisible();
+    await expect(
+      within(confirm).getByRole('button', { name: 'Drop set-aside work' }),
+    ).toBeVisible();
   },
 };

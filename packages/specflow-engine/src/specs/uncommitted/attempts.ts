@@ -28,8 +28,9 @@ export interface AttemptCommitWait {
   readonly reason: 'attempt-commit-pending' | 'attempt-commit-failed' | 'held-suspension';
   readonly code?: string;
   /**
-   * The post action that waits (pending or failed): a discard's `work-snapshot` (ADR 0037; its retry
-   * discards again) before the `attempt-commit`. Absent for `held-suspension`.
+   * The post action that waits (pending or failed): the snapshot of a set-aside or a discard (ADR
+   * 0037; its retry secures the work again) before the `attempt-commit`. Absent for
+   * `held-suspension`.
    */
   readonly action?: AttemptWaitAction;
 }
@@ -65,8 +66,8 @@ export interface HeldSuspensionFacts {
 }
 
 /**
- * What resolves a hold, as a refusal says it: Retry commit (Retry discard while a discard's
- * `work-snapshot` waits), or the owner's decision on a suspension.
+ * What resolves a hold, as a refusal says it: Retry commit (Retry set aside or Retry discard while
+ * the snapshot waits), or the owner's decision on a suspension.
  */
 export function attemptHoldRemedy(
   wait: Pick<SpecificationAttemptCommitWait, 'reason' | 'action'>,
@@ -76,9 +77,22 @@ export function attemptHoldRemedy(
     : `retry the ${attemptOperationOf(wait)} of that attempt, then try again`;
 }
 
-/** The waiting operation as a refusal names it: the discard (`work-snapshot`) or the commit. */
+/** The waiting operation as a refusal names it: the set-aside, the discard or the commit. */
 export function attemptOperationOf(wait: Pick<AttemptCommitWait, 'action'>): string {
-  return wait.action === 'work-snapshot' ? 'discard' : 'commit';
+  return wait.action === 'work-set-aside'
+    ? 'set-aside'
+    : wait.action === 'work-discard'
+      ? 'discard'
+      : 'commit';
+}
+
+/** What the waiting operation leaves the work, as a refusal says it: set aside, discarded, committed. */
+export function attemptOperationDone(wait: Pick<AttemptCommitWait, 'action'>): string {
+  return wait.action === 'work-set-aside'
+    ? 'set aside'
+    : wait.action === 'work-discard'
+      ? 'discarded'
+      : 'committed';
 }
 
 /** The attempt as a refusal names it: `Requirements (requirements#1 of Task api)`. */

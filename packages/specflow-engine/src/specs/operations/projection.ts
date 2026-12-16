@@ -5,7 +5,10 @@ import type {
   ClosePlan,
   CloseKind,
 } from '../lifecycle';
-import type { DiscardedWorkSummary } from '../../workflow/agent/work-snapshot/located';
+import type {
+  SecuredWorkSummary,
+  SetAsideBlocker,
+} from '../../workflow/agent/work-snapshot/located';
 
 export type PublicCloseStatus =
   'completed' | 'in-progress' | 'requires-resolution' | 'recovery-required';
@@ -42,11 +45,13 @@ export type PublicCloseMerge = CloseMergeFacts;
 
 /**
  * A fresh, read-only Close preview: the plan and its merge facts, and for a Specification Close with
- * Git the agents' discarded work it deletes (ADR 0037; empty: none). Close deletes exactly these.
+ * Git the agents' discarded work it deletes (ADR 0037; empty: none; Close deletes exactly these)
+ * and the set-aside work that blocks it (absent: none; Close is refused while any exists).
  */
 export interface PublicClosePreview extends PublicClosePlan {
   readonly merge: PublicCloseMerge;
-  readonly discardedWork?: readonly DiscardedWorkSummary[];
+  readonly securedWork?: readonly SecuredWorkSummary[];
+  readonly setAsideWork?: readonly SetAsideBlocker[];
 }
 
 /** A linked registration always records its instance; the primary never does. */

@@ -27,10 +27,10 @@ export function isCloseJournal(
   }
 
   if (
-    value.discardedWork !== undefined &&
+    value.securedWork !== undefined &&
     (plan.kind !== 'specification-close' ||
       plan.gitOff !== undefined ||
-      !isConfirmedWork(value.discardedWork))
+      !isConfirmedWork(value.securedWork))
   ) {
     return false;
   }
@@ -468,7 +468,7 @@ const ARCHIVE_EVIDENCE_KEYS = [...MOVE_KEYS, 'sourceCommit', 'committedHead', 'c
 const WORK_REF = /^refs\/nevo\/(?:discarded|restore-requested)\/[^\s]+$/u;
 const OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
 
-/** The confirmed discarded work of a Specification Close: refs with the sha each held. */
+/** The confirmed secured work of a Specification Close: refs with the sha each held. */
 function isConfirmedWork(value: unknown): boolean {
   return (
     Array.isArray(value) &&

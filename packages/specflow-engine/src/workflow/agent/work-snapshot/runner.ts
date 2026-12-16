@@ -7,6 +7,7 @@ import {
   agentPostActionRunId,
   type AgentAttemptJournal,
   type AgentPostActionRecord,
+  type SecuredWorkDisposition,
 } from '../journal/model';
 import {
   buildWorkSnapshot,
@@ -18,7 +19,7 @@ import {
 } from './git';
 import { withCheckoutLease } from './lease';
 import { manifestSubjectOf, parseSnapshotMessage, type WorkSnapshotManifest } from './manifest';
-import { workRefName } from './refs';
+import { securedRefState, workRefName } from './refs';
 
 const ACTION = 'work-snapshot';
 
@@ -39,9 +40,12 @@ export async function workCheckoutRoot(
   )?.root;
 }
 
-/** The ref a discard of the attempt's work secures it on. */
-export function discardedRefOf(journal: AgentAttemptJournal): string {
-  return workRefName('discarded', {
+/** The ref the attempt's work is secured on with `disposition` (set aside or discarded). */
+export function securedRefOf(
+  journal: AgentAttemptJournal,
+  disposition: SecuredWorkDisposition,
+): string {
+  return workRefName(securedRefState(disposition), {
     specId: journal.subject.specId,
     subject: journal.subject,
     attemptId: journal.operationId,
@@ -71,7 +75,7 @@ export async function readOwnSnapshot(
 }
 
 /**
- * The `work-snapshot` post action of a discard (ADR 0037), under the checkout's lease:
+ * The `work-snapshot` post action of a set-aside or a discard (ADR 0037), under the checkout's lease:
  *
  * 1. the declared files are checked (they still have the content they were judged with, and Git can
  *    secure them exactly, `preflightWorkSnapshot`); nothing is written on a refusal;
@@ -96,7 +100,7 @@ export async function runWorkSnapshot(
       );
     }
 
-    const ref = discardedRefOf(journal);
+    const ref = securedRefOf(journal, action.snapshot.disposition);
 
     return await withCheckoutLease(
       engine.context,
@@ -130,7 +134,12 @@ export async function runWorkSnapshot(
             },
             kept,
           );
-          await createRef(root, ref, built.sha, `nevo: discard work of ${journal.operationId}`);
+          await createRef(
+            root,
+            ref,
+            built.sha,
+            `nevo: ${action.snapshot!.disposition} work of ${journal.operationId}`,
+          );
           sha = built.sha;
           secured = { manifest: built.manifest, base: built.base };
         }

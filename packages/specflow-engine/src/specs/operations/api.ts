@@ -55,10 +55,14 @@ export async function previewPublicCloseOperation(
     return preview;
   }
 
-  // The discarded work Close deletes, named before it: a listing that fails refuses the preview.
+  // The discarded work Close deletes, and the set-aside work that blocks it, named before it: a
+  // listing that fails refuses the preview.
+  const closing = await closingWorkOf(engine, plan.source.workspaceId, plan.specId);
+
   return {
     ...preview,
-    discardedWork: await closingWorkOf(engine, plan.source.workspaceId, plan.specId),
+    securedWork: closing.deleted,
+    ...(closing.setAside.length > 0 ? { setAsideWork: closing.setAside } : {}),
   };
 }
 
@@ -133,8 +137,8 @@ export async function closeSpecificationOperation(
     readonly specId: string;
     readonly integrateToTargetBranch?: boolean;
     readonly finishAfterExternalMerge?: boolean;
-    /** The discarded work the owner confirmed from the preview, ref and sha (`closeSpecification`). */
-    readonly discardedWork?: readonly { readonly ref: string; readonly sha: string }[];
+    /** The secured work the owner confirmed from the preview, ref and sha (`closeSpecification`). */
+    readonly securedWork?: readonly { readonly ref: string; readonly sha: string }[];
   },
 ): Promise<PublicCloseOperation> {
   return projectCloseOperation((await closeSpecification(engine, request)).journal);

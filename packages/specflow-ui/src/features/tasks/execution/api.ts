@@ -6,9 +6,9 @@ import type {
   AgentStepExecutionResult,
   ConfirmWorkflowRequest,
   ConfirmWorkflowResult,
-  DiscardedWorkList,
-  DropDiscardedWorkRequest,
-  DropDiscardedWorkResult,
+  SecuredWorkList,
+  DropSecuredWorkRequest,
+  DropSecuredWorkResult,
   FinishWorkflowRequest,
   FinishWorkflowResult,
   InterruptAgentStepExecutionRequest,
@@ -17,8 +17,8 @@ import type {
   ReevaluateWaitResult,
   RejectWorkflowRequest,
   RejectWorkflowResult,
-  RestoreDiscardedWorkRequest,
-  RestoreDiscardedWorkResult,
+  RestoreSecuredWorkRequest,
+  RestoreSecuredWorkResult,
   RetryAttemptCommitRequest,
   RetryAttemptCommitResult,
   ReturnWorkflowRequest,
@@ -30,7 +30,7 @@ import type {
   TakeOverAgentStepExecutionResult,
   WorkflowHistory,
   StopAgentStepExecutionResult,
-  WorkDiscardOption,
+  WorkSecureOption,
 } from '@nevo/specflow-contracts/workflow';
 import type { CloseOccupancy, ClosePreview } from '@nevo/specflow-contracts/specs';
 import type { ApiTransport, ErrorCodeTable } from '../../../api';
@@ -45,7 +45,10 @@ export interface WorkflowSubjectRef {
  * `GET /api/specs/:specId/close/preview`: the planned Close: the operation id the confirm sends,
  * what it merges (or why it merges nothing) and the agents' discarded work it deletes (ADR 0037).
  */
-export type ClosePreviewResult = Pick<ClosePreview, 'operationId' | 'merge' | 'discardedWork'>;
+export type ClosePreviewResult = Pick<
+  ClosePreview,
+  'operationId' | 'merge' | 'securedWork' | 'setAsideWork'
+>;
 
 /** `POST /api/specs/:specId/close`: `completed`, or a Close that still needs attention. */
 export interface CloseSpecificationResult {
@@ -133,35 +136,35 @@ export interface WorkflowExecutionApi {
   ): Promise<InterruptAgentStepExecutionResult>;
   /**
    * Whether the Confirm of the held suspension `step#attempt` can discard the agent's work now
-   * (`GET .../workflow/agent-execution/discard/check`, ADR 0037): the ⋯ item reads it.
+   * (`GET .../workflow/agent-execution/secure/check`, ADR 0037): the ⋯ item reads it.
    */
-  checkHeldSuspensionDiscard(
+  checkHeldSuspensionSecure(
     subject: WorkflowSubjectRef,
     attempt: { readonly step: string; readonly attempt: number },
     signal?: AbortSignal,
-  ): Promise<WorkDiscardOption>;
-  /** The subject's discarded work, newest first (`GET .../workflow/agent-execution/discarded-work`). */
-  listDiscardedWork(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<DiscardedWorkList>;
-  /** Restore it at the next start of its step (`POST .../discarded-work/restore`). */
-  restoreDiscardedWork(
+  ): Promise<WorkSecureOption>;
+  /** The subject's discarded work, newest first (`GET .../workflow/agent-execution/secured-work`). */
+  listSecuredWork(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<SecuredWorkList>;
+  /** Restore it at the next start of its step (`POST .../secured-work/restore`). */
+  restoreSecuredWork(
     subject: WorkflowSubjectRef,
-    input: RestoreDiscardedWorkRequest,
-  ): Promise<RestoreDiscardedWorkResult>;
-  /** Drop it for good (`POST .../discarded-work/drop`). */
-  dropDiscardedWork(
+    input: RestoreSecuredWorkRequest,
+  ): Promise<RestoreSecuredWorkResult>;
+  /** Drop it for good (`POST .../secured-work/drop`). */
+  dropSecuredWork(
     subject: WorkflowSubjectRef,
-    input: DropDiscardedWorkRequest,
-  ): Promise<DropDiscardedWorkResult>;
+    input: DropSecuredWorkRequest,
+  ): Promise<DropSecuredWorkResult>;
   /** Every attempt and return of the subject's run, with the agent attempts' work (`GET .../workflow/history`). */
   history(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<WorkflowHistory>;
   closePreview(specId: string, signal?: AbortSignal): Promise<ClosePreviewResult>;
   /** What else holds the checkout a Close would remove (running agent Turns), without planning it. */
   closeOccupancy(specId: string, signal?: AbortSignal): Promise<CloseOccupancy>;
-  /** `discardedWork`: the refs and shas the preview named, confirmed; Close deletes exactly those. */
+  /** `securedWork`: the refs and shas the preview named, confirmed; Close deletes exactly those. */
   close(
     specId: string,
     operationId: string,
-    discardedWork?: readonly { readonly ref: string; readonly sha: string }[],
+    securedWork?: readonly { readonly ref: string; readonly sha: string }[],
   ): Promise<CloseSpecificationResult>;
 }
 
@@ -235,24 +238,24 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
       transport.post(`${workflowBase(subject)}/agent-execution/interrupt`, input, {
         operation: 'workflow.agent-execution-interrupt',
       }),
-    checkHeldSuspensionDiscard: (subject, { step, attempt }, signal) =>
-      transport.get(`${workflowBase(subject)}/agent-execution/discard/check`, {
+    checkHeldSuspensionSecure: (subject, { step, attempt }, signal) =>
+      transport.get(`${workflowBase(subject)}/agent-execution/secure/check`, {
         signal,
         params: { step, attempt },
         operation: 'workflow.agent-execution-discard-check',
       }),
-    listDiscardedWork: (subject, signal) =>
-      transport.get(`${workflowBase(subject)}/agent-execution/discarded-work`, {
+    listSecuredWork: (subject, signal) =>
+      transport.get(`${workflowBase(subject)}/agent-execution/secured-work`, {
         signal,
-        operation: 'workflow.discarded-work',
+        operation: 'workflow.secured-work',
       }),
-    restoreDiscardedWork: (subject, input) =>
-      transport.post(`${workflowBase(subject)}/agent-execution/discarded-work/restore`, input, {
-        operation: 'workflow.discarded-work-restore',
+    restoreSecuredWork: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/agent-execution/secured-work/restore`, input, {
+        operation: 'workflow.secured-work-restore',
       }),
-    dropDiscardedWork: (subject, input) =>
-      transport.post(`${workflowBase(subject)}/agent-execution/discarded-work/drop`, input, {
-        operation: 'workflow.discarded-work-drop',
+    dropSecuredWork: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/agent-execution/secured-work/drop`, input, {
+        operation: 'workflow.secured-work-drop',
       }),
     history: (subject, signal) =>
       transport.get(`${workflowBase(subject)}/history`, {
@@ -269,12 +272,12 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
         signal,
         operation: 'workflow.close-occupancy',
       }),
-    close: (specId, operationId, discardedWork) =>
+    close: (specId, operationId, securedWork) =>
       transport.post(
         `${specBase(specId)}/close`,
         {
           operationId,
-          ...(discardedWork !== undefined ? { discardedWork: [...discardedWork] } : {}),
+          ...(securedWork !== undefined ? { securedWork: [...securedWork] } : {}),
         },
         { operation: 'workflow.close' },
       ),

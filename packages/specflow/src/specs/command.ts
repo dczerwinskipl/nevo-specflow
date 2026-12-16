@@ -37,7 +37,7 @@ import {
 } from './close-preview';
 import { runExecution } from '../execution-session';
 import { localOwner } from '../local-actor';
-import { abandonLines, discardedWorkCloseLines } from '../workflow/present';
+import { abandonLines, securedWorkCloseLines, setAsideCloseLines } from '../workflow/present';
 
 export interface SpecsCommandContext extends Partial<
   Omit<DocumentsCommandContext, 'cwd' | 'stdout'>
@@ -359,9 +359,9 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
     .option('--archive-only', 'Archive linked Specification without merging or removing worktree')
     .option('--preview', 'Inspect the Close plan without writing')
     .option(
-      '--discarded-work <ref=sha>',
-      "Confirm one ref of the agents' discarded work the preview named, as <ref>=<sha> (repeat for each); Close deletes exactly these and refuses when the work differs",
-      collectDiscardedWork,
+      '--secured-work <ref=sha>',
+      "Confirm one ref of the agents' set-aside or discarded work the preview named, as <ref>=<sha> (repeat for each); Close deletes exactly these and refuses when the work differs",
+      collectSecuredWork,
       [] as { ref: string; sha: string }[],
     )
     .option('--yes', 'Confirm archival mutation')
@@ -371,7 +371,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         specId: string,
         options: CliCloseOptions & {
           archiveOnly?: boolean;
-          discardedWork: { ref: string; sha: string }[];
+          securedWork: { ref: string; sha: string }[];
         },
       ) => {
         const engine = await engineForClose(context.cwd, options.projectRoot);
@@ -399,14 +399,16 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
               }
 
               // The agents' discarded work Close deletes for good (ADR 0037), named by the preview
-              // itself (`discardedWork` in the JSON plan); a preview that cannot read it is refused.
+              // itself (`securedWork` in the JSON plan), and the set-aside work that blocks it
+              // (`setAsideWork`); a preview that cannot read it is refused.
               if (!options.json) {
-                const discarded = plan.discardedWork ?? [];
-                discardedWorkCloseLines(discarded).forEach(stderrOf(context));
-                if (discarded.length > 0) {
+                setAsideCloseLines(plan.setAsideWork ?? []).forEach(stderrOf(context));
+                const secured = plan.securedWork ?? [];
+                securedWorkCloseLines(secured).forEach(stderrOf(context));
+                if (secured.length > 0) {
                   stderrOf(context)(
                     'Close it with: ' +
-                      discarded.map((item) => `--discarded-work ${item.ref}=${item.sha}`).join(' '),
+                      secured.map((item) => `--secured-work ${item.ref}=${item.sha}`).join(' '),
                   );
                 }
               }
@@ -422,8 +424,8 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         }
 
         const result = await refusedAsReported(context, options.json, specId, () =>
-          // The confirmed discarded work: the Engine refuses unless it is exactly the current work.
-          closeSpecificationOperation(engine, { ...request, discardedWork: options.discardedWork }),
+          // The confirmed secured work: the Engine refuses unless it is exactly the current work.
+          closeSpecificationOperation(engine, { ...request, securedWork: options.securedWork }),
         );
         if (options.json) {
           output(context, result);
@@ -618,8 +620,8 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
  * does not own the Session store, so its Close asks the store's owner record whether an agent can
  * work in a checkout it removes.
  */
-/** `--discarded-work <ref>=<sha>`, repeated: the discarded work the owner confirms for Close. */
-function collectDiscardedWork(
+/** `--secured-work <ref>=<sha>`, repeated: the secured work the owner confirms for Close. */
+function collectSecuredWork(
   value: string,
   previous: { ref: string; sha: string }[],
 ): { ref: string; sha: string }[] {

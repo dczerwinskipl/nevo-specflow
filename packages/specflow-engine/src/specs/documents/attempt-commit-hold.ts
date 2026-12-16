@@ -6,6 +6,7 @@ import type { SpecFlowEngine } from '../../application';
 import {
   attemptCommitState,
   attemptHoldRemedy,
+  attemptOperationDone,
   attemptOperationOf,
   namedAttempt,
   NO_ATTEMPT_COMMIT_HOLDS,
@@ -60,7 +61,7 @@ export function attemptCommitHeld(
 
     const operation = attemptOperationOf(hold.wait);
     const lead =
-      `The agent's work in ${namedAttempt(hold.wait)} is not ${operation === 'discard' ? 'discarded' : 'committed'} ` +
+      `The agent's work in ${namedAttempt(hold.wait)} is not ${attemptOperationDone(hold.wait)} ` +
       `yet (its ${operation} ${attemptCommitState(hold.wait)}), and these files are part of it.`;
 
     return documentChangeError(

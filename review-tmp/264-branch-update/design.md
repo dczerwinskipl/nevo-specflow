@@ -307,3 +307,39 @@ The answers to Q0–Q6 are: Q0 A with a correction, Q1 A with conditions, and Q2
    - The UI shows two separate things: the technical readiness that the Engine checks, and the owner's judgement of correctness, which the owner confirms on Continue.
    - Binary, delete/modify and rename conflicts are listed with their kind, so the owner can review them.
 4. **Agent Git safety.** The broker does not block raw `git` run by an agent. Reconciliation detects an unauthorised state change; it does not prevent one, and the design must not describe that as harmless. The existing trust model is accepted for #264. Sandboxing is out of scope.
+
+### 8.1 Owner decisions, round 2 (2026-12-16, after the mock)
+
+1. **Abort while the agent works: option C, with an MVP fallback.**
+   - While the agent works, the actions are **Stop agent** and **Stop agent & abort**.
+   - "Stop agent & abort" is a composition of the existing Turn stop and this operation's Abort, not new session-interruption logic. In order:
+     1. the owner confirms;
+     2. the Runtime stops the Turn with the existing mechanism;
+     3. the Engine gets positive evidence that the Turn ended and its claim was released;
+     4. only then does it Abort.
+
+     If the stop can't be confirmed, the merge stays open and recovery is offered.
+
+   - While the agent is stopping, every repository-changing action is blocked.
+   - Fallback: if this composition needs a substantial extra orchestration or recovery mechanism, the MVP is a separate Stop agent plus Abort disabled while the agent works. The PR scope must not grow for one button's convenience.
+2. **RepositoryView gets redesigned within #264.** This is layout only: the existing data and actions are reorganised into a repository panel with these cards:
+   - repository: branch, integration branch, ahead/behind, Update branch, Advanced;
+   - Working tree: status and View changes;
+   - Pull requests.
+
+   A dedicated operation section appears only while an update is active. No functional extension; the backend stays as designed.
+
+3. **Completeness, before implementation starts:**
+   - a recovery-required state and view;
+   - the Abort confirm, the stopping state and a cancelled result;
+   - "no conflict markers" kept apart from "unmerged index entries" (the Engine stages on Continue, so no green result for a check that hasn't run);
+   - the start-point dialog shares the standard warnings (stash Restore, Project Home, shared checkout) and shows the full skipped list with diffs;
+   - the agent/Session choice flow and the Resolve locally flow;
+   - a list of hundreds of conflicts that stays usable;
+   - the branch changing after the preview;
+   - Repository facts that always match the operation state.
+4. **For implementation:**
+   - The review confirmation is invalidated whenever files or the include set change.
+   - Attribution lists every resolver Session when there were several, not just the last one.
+   - The update appears through the existing activity/history mechanism; there is no separate history on the card.
+   - Interaction tests cover state transitions, confirmations and blocking, not just visibility.

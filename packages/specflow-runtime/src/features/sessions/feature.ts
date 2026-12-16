@@ -239,7 +239,9 @@ export function createSessionsFeature(
               ownerMessage: options.agentTurns.ownerMessage.bind(options.agentTurns),
             }
           : {}),
-        ...(options.engine && options.storage?.workspace === options.engine.workspace.root
+        ...(enabled &&
+        options.engine &&
+        options.storage?.workspace === options.engine.workspace.root
           ? { engine: options.engine }
           : {}),
         ...(options.storage?.workspace ? { fallbackWorkspace: options.storage.workspace } : {}),

@@ -419,7 +419,7 @@ export const branchUpdateScenarios = {
 
 export type BranchUpdateScenario = keyof typeof branchUpdateScenarios;
 
-function refusal(status: 409, body: BranchUpdateErrorBody): ApiError {
+export function refusal(status: 409, body: BranchUpdateErrorBody): ApiError {
   return new ApiError({
     kind: 'conflict',
     operation: 'specs.branchUpdate.command',

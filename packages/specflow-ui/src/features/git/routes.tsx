@@ -71,6 +71,7 @@ function RepositoryScreen({
   const history = useCommitHistorySection({
     specId,
     taskTitle: (taskId) => tasks.find((task) => task.id === taskId)?.title,
+    sessionTitle: (sessionId) => data.sessions.find((session) => session.id === sessionId)?.title,
     onOpenTask: (taskSpecId, taskId) =>
       void navigate({
         to: '/specs/$specId/tasks/$taskId',

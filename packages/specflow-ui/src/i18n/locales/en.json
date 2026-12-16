@@ -4835,7 +4835,9 @@
       "task": "Task {{task}}",
       "byAgent": "Agent: {{agent}}",
       "showMore": "Show more",
-      "title": "Commits on this branch"
+      "title": "Commits on this branch",
+      "failed": "Couldn't read the commits of this branch.",
+      "moreFailed": "Couldn't read more commits. Try Show more again."
     }
   },
   "agentNotes": {

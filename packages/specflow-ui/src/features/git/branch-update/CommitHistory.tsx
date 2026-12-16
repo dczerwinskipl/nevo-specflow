@@ -1,15 +1,23 @@
 import type { ReactNode } from 'react';
-import { Button, Spinner, Timeline, Typography, type TimelineTone } from '@nevo/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  Button,
+  Icon,
+  InlineNote,
+  Spinner,
+  Timeline,
+  Typography,
+  type TimelineTone,
+} from '@nevo/ui';
 import { GitMerge, User, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { agentDisplayName } from '../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../shared/product-icons';
-import { SessionProviderIcon } from '../../sessions';
-import { useAgentCatalogue } from '../../sessions';
+import { SessionLink, SessionProviderIcon, useAgentCatalogue } from '../../sessions';
 import { historyDay } from '../../../shared/operations/panel/historyDay';
-import type { BranchCommit } from './api';
-import { useBranchCommits } from './queries';
+import { branchUpdateRefusal, type BranchCommit } from './api';
+import { branchUpdateKeys, useBranchCommits } from './queries';
 
 type CommitKind = 'agent' | 'owner' | 'record' | 'update';
 
@@ -70,8 +78,10 @@ export function CommitHistoryList({
   integration,
   hasMore,
   loadingMore,
+  moreFailed = false,
   onShowMore,
   taskTitle,
+  sessionTitle = () => undefined,
   onOpenTask,
   now = new Date(),
 }: {
@@ -80,29 +90,35 @@ export function CommitHistoryList({
   readonly integration: string;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
+  /** The last Show more failed (for another reason than a moved branch, which starts over). */
+  readonly moreFailed?: boolean;
   readonly onShowMore: () => void;
   readonly taskTitle: (taskId: string) => string | undefined;
+  /** A resolver Session's title, while the Specification lists it. */
+  readonly sessionTitle?: (sessionId: string) => string | undefined;
   readonly onOpenTask: (specId: string, taskId: string) => void;
   readonly now?: Date;
 }) {
   const { t, i18n } = useTranslation();
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: 'short' });
-  const days: { key: string; day: Date; commits: BranchCommit[] }[] = [];
+  // One group per day: Git lists commits by topology, so an author date may come back to a day
+  // already shown; its commit joins that day's group instead of repeating the day.
+  const days = new Map<string, { day: Date; commits: BranchCommit[] }>();
   for (const commit of commits) {
     const at = new Date(commit.authoredAt);
     const key = at.toDateString();
-    const last = days.at(-1);
-    if (last?.key === key) {
-      last.commits.push(commit);
+    const group = days.get(key);
+    if (group) {
+      group.commits.push(commit);
     } else {
-      days.push({ key, day: at, commits: [commit] });
+      days.set(key, { day: at, commits: [commit] });
     }
   }
 
   return (
     <div className="grid min-w-0 gap-3" data-branch-commits="">
-      {days.map((group) => (
-        <div key={group.key} className="grid min-w-0 gap-2">
+      {[...days].map(([key, group]) => (
+        <div key={key} className="grid min-w-0 gap-2">
           <Typography
             as="p"
             variant="label-sm"
@@ -116,10 +132,7 @@ export function CommitHistoryList({
               const mark = COMMIT_MARK[kind];
               const record = commit.specflow;
               const task = record?.task;
-              const resolverAgents =
-                kind === 'update'
-                  ? (record?.resolvers ?? []).flatMap((resolver) => resolver.agents)
-                  : [];
+              const resolvers = kind === 'update' ? (record?.resolvers ?? []) : [];
 
               return (
                 <Timeline.Item key={commit.sha}>
@@ -156,16 +169,35 @@ export function CommitHistoryList({
                           model={record.agent.model}
                         />
                       ) : null}
-                      {resolverAgents.map((agent, index) =>
-                        agent.provider ? (
-                          <AgentLine
-                            key={`${agent.provider}-${agent.model ?? ''}-${String(index)}`}
-                            specId={specId}
-                            provider={agent.provider}
-                            model={agent.model}
-                          />
-                        ) : null,
-                      )}
+                      {resolvers.map((resolver) => (
+                        // Each resolver Session with the agents its Turns ran, as recorded.
+                        <div key={resolver.sessionId} className="grid min-w-0 gap-1">
+                          {resolver.agents.map((agent, index) =>
+                            agent.provider ? (
+                              <AgentLine
+                                key={`${agent.provider}-${agent.model ?? ''}-${String(index)}`}
+                                specId={specId}
+                                provider={agent.provider}
+                                model={agent.model}
+                              />
+                            ) : null,
+                          )}
+                          <p className="flex min-w-0 items-center gap-2 text-body-sm">
+                            <Icon
+                              name={productIcons.session.item}
+                              size="sm"
+                              className="shrink-0 text-content-secondary"
+                            />
+                            <SessionLink
+                              sessionId={resolver.sessionId}
+                              title={
+                                sessionTitle(resolver.sessionId) ?? resolver.sessionId.slice(0, 8)
+                              }
+                              className="min-w-0 truncate"
+                            />
+                          </p>
+                        </div>
+                      ))}
                       {task ? (
                         <p className="text-body-sm">
                           <TextAction
@@ -185,6 +217,11 @@ export function CommitHistoryList({
           </Timeline>
         </div>
       ))}
+      {moreFailed ? (
+        <Typography as="p" variant="body-sm" className="text-status-danger" role="alert">
+          {t('git.history.moreFailed')}
+        </Typography>
+      ) : null}
       {hasMore ? (
         <div>
           <Button
@@ -206,15 +243,18 @@ export function CommitHistoryList({
 export function useCommitHistorySection({
   specId,
   taskTitle,
+  sessionTitle,
   onOpenTask,
 }: {
   readonly specId: string;
   readonly taskTitle: (taskId: string) => string | undefined;
+  readonly sessionTitle?: (sessionId: string) => string | undefined;
   readonly onOpenTask: (specId: string, taskId: string) => void;
 }):
   | { readonly title: string; readonly description?: string; readonly content: ReactNode }
   | undefined {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const commits = useBranchCommits(specId);
   const pages = commits.data?.pages;
   const first = pages?.[0];
@@ -226,8 +266,34 @@ export function useCommitHistorySection({
   }
 
   if (first === undefined) {
-    return undefined;
+    const body = branchUpdateRefusal(commits.error);
+
+    return {
+      title: t('git.history.title'),
+      content: (
+        <InlineNote tone="attention" role="alert">
+          {t('git.history.failed')} {body?.message ? `${body.message} ` : ''}
+          <TextAction onClick={() => void commits.refetch()}>
+            {t('git.branchUpdate.checkAgain')}
+          </TextAction>
+        </InlineNote>
+      ),
+    };
   }
+
+  // The branch moved since the first page: its cursor is refused, and the list is read again from
+  // the newest commit instead of mixing two histories.
+  const showMore = () => {
+    void commits.fetchNextPage().then((result) => {
+      if (branchUpdateRefusal(result.error)?.code === 'BRANCH_UPDATE_STALE') {
+        void queryClient.resetQueries({ queryKey: branchUpdateKeys.commits(specId) });
+      }
+    });
+  };
+
+  const moreFailed =
+    commits.isFetchNextPageError &&
+    branchUpdateRefusal(commits.error)?.code !== 'BRANCH_UPDATE_STALE';
 
   const integration = first.integration.branch;
 
@@ -241,8 +307,10 @@ export function useCommitHistorySection({
         integration={integration}
         hasMore={commits.hasNextPage}
         loadingMore={commits.isFetchingNextPage}
-        onShowMore={() => void commits.fetchNextPage()}
+        moreFailed={moreFailed}
+        onShowMore={showMore}
         taskTitle={taskTitle}
+        {...(sessionTitle ? { sessionTitle } : {})}
         onOpenTask={onOpenTask}
       />
     ),

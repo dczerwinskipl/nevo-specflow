@@ -4835,7 +4835,9 @@
       "task": "Zadanie {{task}}",
       "byAgent": "Agent: {{agent}}",
       "showMore": "Pokaż więcej",
-      "title": "Commity na tej gałęzi"
+      "title": "Commity na tej gałęzi",
+      "failed": "Nie udało się odczytać commitów tej gałęzi.",
+      "moreFailed": "Nie udało się odczytać kolejnych commitów. Spróbuj ponownie Pokaż więcej."
     }
   },
   "agentNotes": {

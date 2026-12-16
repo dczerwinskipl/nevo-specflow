@@ -69,7 +69,7 @@ describe('decision requests', () => {
       position: { kind: 'ready' },
       checkoutHold: { kind: 'agent-working', redacted: true },
     } as unknown as WorkflowActionProjection;
-    expect(checkoutBusyOf(redactedHold)).toBeUndefined();
+    expect(checkoutBusyOf(redactedHold)).toEqual({});
     expect(returnBlockOf(ended)).toEqual({ kind: 'agent-attempt', step: 'Implement' });
     expect(returnBlockOf(confirming)).toEqual({ kind: 'confirmation', step: 'Implement' });
     expect(returnBlockOf(held)).toBeUndefined();

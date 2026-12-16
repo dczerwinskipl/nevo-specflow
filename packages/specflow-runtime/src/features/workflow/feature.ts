@@ -39,7 +39,10 @@ export interface WorkflowFeatureDependencies {
    * The refused agent start of the first step Create was asked to run (the Specifications feature
    * keeps it): added to a Specification's projection while its run has not started.
    */
-  readonly firstStepNotStarted?: (specId: string) => Promise<FirstStepNotStarted | undefined>;
+  readonly firstStepNotStarted?: (
+    specId: string,
+    authz?: RequestAuthorization,
+  ) => Promise<FirstStepNotStarted | undefined>;
   /**
    * The owner's Return when an agent attempt may be active (D19): recorded on the attempt and its
    * Turn stopped while it may still run, applied now otherwise. Absent: the Engine's return.
@@ -83,7 +86,7 @@ export function createWorkflowFeature(
         // Said only before the run started: once a step started, Now shows that instead.
         const refused =
           available.position.kind === 'not-started'
-            ? await notStarted(subject.specId).catch(() => undefined)
+            ? await notStarted(subject.specId, authz).catch(() => undefined)
             : undefined;
         const withRefusal: ActionProjection & { firstStepNotStarted?: FirstStepNotStarted } =
           refused ? { ...available, firstStepNotStarted: refused } : available;

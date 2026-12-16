@@ -46,6 +46,7 @@ import { createEngineBrokerDocuments } from './broker/documents';
 import type { BrokerEndpoint } from './broker/endpoint';
 import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
+import { redactFirstStepNotStarted } from './step-execution/checkout-hold';
 import { sessionStepAttempts } from './step-execution/session-titles';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createBrokerPrevious } from './broker/previous';
@@ -177,6 +178,7 @@ export function createAgentExecutionFeature(
       const result = await agentStepExecution.startAgentStepExecution({
         subject: { kind: 'specification', specId: input.specId },
         principal: input.principal,
+        ...(input.authz ? { authz: input.authz } : {}),
         requestId: derivedId(input.operationId, 'create-first-step'),
         expected: { step: input.step },
         // A new Specification has no Session yet: its first step starts a new one.
@@ -189,6 +191,12 @@ export function createAgentExecutionFeature(
       return { sessionId: result.sessionId, attemptId: result.attemptId };
     },
     refusal: firstStepRefusal,
+    redact: (result, authz) =>
+      redactFirstStepNotStarted(result, {
+        authz,
+        projectId: options.projectId?.(),
+        sessionOwners: options.sessionOwners?.(),
+      }),
     // The providers' first readiness check (each catalogue read waits only for what still runs of
     // it), so a start right after the Runtime started is judged against what the providers say.
     async ready() {

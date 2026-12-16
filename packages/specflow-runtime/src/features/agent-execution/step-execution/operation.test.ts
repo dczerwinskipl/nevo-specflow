@@ -922,13 +922,17 @@ describe('agent step execution', () => {
       subject: { specId: SPEC, taskId: 'api', title: 'API' },
       sessionId: 'session-b',
     };
+    const allowAll = { can: () => true } as unknown as RequestAuthorization;
     const { execution } = fakes({ hold });
 
-    expect((await execution.decorate(subject, ready)).checkoutHold).toEqual(hold);
+    expect((await execution.decorate(subject, ready, allowAll)).checkoutHold).toEqual(hold);
     expect(
-      (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready)).checkoutHold,
+      (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready, allowAll))
+        .checkoutHold,
     ).toBeUndefined();
-    expect((await fakes().execution.decorate(subject, ready)).checkoutHold).toBeUndefined();
+    expect(
+      (await fakes().execution.decorate(subject, ready, allowAll)).checkoutHold,
+    ).toBeUndefined();
 
     // A Session's own Turn (no attempt) holds the checkout on the Specification's own projection.
     const turn: CheckoutHold = {
@@ -938,9 +942,36 @@ describe('agent step execution', () => {
       sessionTurn: true,
     };
     const spec = { kind: 'specification', specId: SPEC } as const;
-    expect((await fakes({ hold: turn }).execution.decorate(spec, ready)).checkoutHold).toEqual(
-      turn,
-    );
+    const adhocOwners: SessionReferenceOwner = {
+      resolve: () => Promise.resolve(null),
+      resolveMany: (ids) =>
+        Promise.resolve(
+          new Map(
+            ids.includes('session-adhoc')
+              ? [
+                  [
+                    'session-adhoc',
+                    {
+                      projectId: 'proj-1',
+                      sessionId: 'session-adhoc',
+                      specId: SPEC,
+                      workspaceId: WORKSPACE,
+                    },
+                  ],
+                ]
+              : [],
+          ),
+        ),
+    };
+    expect(
+      (
+        await fakes({ hold: turn, sessionOwners: adhocOwners }).execution.decorate(
+          spec,
+          ready,
+          allowAll,
+        )
+      ).checkoutHold,
+    ).toEqual(turn);
   });
 
   it('redacts checkout holds and 409/check busy holders when the caller lacks view rights (#257)', async () => {
@@ -1045,6 +1076,65 @@ describe('agent step execution', () => {
     expect((await turnExecution.decorate(specSubject, ready, allowSession)).checkoutHold).toEqual(
       turnHold,
     );
+
+    // interruptCheck also passes authz to judged() for successor.agent (#257).
+    const interruptCheckHold = async (authz?: RequestAuthorization) => {
+      const f = fakes({ hold: otherHold, busyWriter: busy, projectId: 'proj-1' });
+      const checked = await f.execution.check(subject, allowSpec);
+      expect(checked.agent.kind).toBe('unavailable');
+      const engineWithInterrupt: AgentStepEngine = {
+        ...({} as AgentStepEngine),
+        activeAttempt: () => Promise.resolve(undefined),
+        workspaceIdOf: () => Promise.resolve(WORKSPACE),
+        busyWriter: () => Promise.resolve(busy),
+        runningAgents: () => Promise.resolve([]),
+        interruptCheck: () =>
+          Promise.resolve({
+            interrupt: {
+              kind: 'available',
+              work: 'none',
+              paths: [],
+              count: 0,
+              digest: 'a'.repeat(64),
+            },
+            successor: {
+              step: 'review',
+              agent: { kind: 'available', launch },
+            },
+          }),
+      };
+      const exec = createAgentStepExecution({
+        engine: engineWithInterrupt,
+        sessions: () =>
+          ({
+            available: () => true,
+            provider: () => undefined,
+            create: () => Promise.reject(new Error('unused')),
+            validate: () => Promise.resolve({ ok: true as const, model: 'm' }),
+            startTurn: () => Promise.reject(new Error('unused')),
+            read: () => Promise.resolve(undefined),
+            stop: () => Promise.resolve({ stopped: true as const }),
+            turnEnding: () => Promise.resolve(undefined),
+            listBySpec: () => Promise.resolve([]),
+          }) as unknown as AgentStepSessions,
+        projectId: () => 'proj-1',
+      });
+
+      return exec.interruptCheck({ subject, step: 'breakdown', attempt: 1 }, authz);
+    };
+
+    const deniedInterrupt = await interruptCheckHold(denyAll);
+    expect(deniedInterrupt.successor?.agent).toMatchObject({
+      kind: 'unavailable',
+      reason: 'checkout-busy',
+      holder: { kind: 'agent-working', redacted: true },
+    });
+    const allowedInterrupt = await interruptCheckHold(allowSpec);
+    expect(allowedInterrupt.successor?.agent).toMatchObject({
+      kind: 'unavailable',
+      reason: 'checkout-busy',
+      holder: otherHold,
+    });
   });
 
   it('tells the owner a fresh Session is missing and creates it before Continue binds a Turn', async () => {

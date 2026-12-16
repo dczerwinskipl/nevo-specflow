@@ -409,11 +409,14 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
       refusing(async (request, reply) =>
         reply.code(200).send(
           toWire(
-            await execution().interruptCheck({
-              subject: subjectOf(request),
-              step: request.query.step,
-              attempt: request.query.attempt,
-            }),
+            await execution().interruptCheck(
+              {
+                subject: subjectOf(request),
+                step: request.query.step,
+                attempt: request.query.attempt,
+              },
+              request.authz,
+            ),
           ),
         ),
       ),

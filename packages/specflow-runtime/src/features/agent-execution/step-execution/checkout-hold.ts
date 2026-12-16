@@ -1,5 +1,6 @@
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
+import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import type { AgentAttemptJournal, CheckoutHold, WorkflowSubject } from '@nevo/specflow-engine';
 
 import type { RequestAuthorization } from '../../auth';
@@ -15,16 +16,19 @@ export interface CheckoutHoldVisibility {
 
 /**
  * Whether `authz` may see who holds the checkout (#257): `session.view` on a Session's own Turn,
- * `spec.view` on another Specification's agent attempt. Absent `authz` (internal/unscoped test
- * calls) leaves the hold unredacted; HTTP routes always pass `request.authz`.
+ * `spec.view` on another Specification's agent attempt. Fails closed when `authz` is absent.
  */
 export async function canViewCheckoutHold(
   hold: CheckoutHold,
   visibility: CheckoutHoldVisibility = {},
 ): Promise<boolean> {
-  const { authz } = visibility;
-  if (!authz || !('subject' in hold)) {
+  if (!('subject' in hold)) {
     return true;
+  }
+
+  const { authz } = visibility;
+  if (!authz) {
+    return false;
   }
 
   if (hold.sessionTurn === true) {
@@ -84,6 +88,41 @@ export async function redactBusyWriter(
       ? 'SpecFlow cannot tell whether an agent is still running; nothing can be saved in this checkout until that is known.'
       : "An agent is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
     holder: { kind: busy.holder.kind, redacted: true },
+  };
+}
+
+/**
+ * Redact a stored `FirstStepNotStarted` refusal when the caller lacks view rights on its
+ * `checkout-busy` holder (#257), replacing both `agent.holder`/`agent.detail` and top-level `detail`.
+ */
+export async function redactFirstStepNotStarted(
+  result: FirstStepNotStarted,
+  visibility: CheckoutHoldVisibility = {},
+): Promise<FirstStepNotStarted> {
+  if (
+    result.agent?.kind !== 'unavailable' ||
+    result.agent.reason !== 'checkout-busy' ||
+    !result.agent.holder
+  ) {
+    return result;
+  }
+
+  const busy = await redactBusyWriter(
+    { detail: result.agent.detail ?? result.detail ?? '', holder: result.agent.holder },
+    visibility,
+  );
+  if (!busy?.holder || 'subject' in busy.holder) {
+    return result;
+  }
+
+  return {
+    ...result,
+    agent: {
+      ...result.agent,
+      detail: busy.detail,
+      holder: busy.holder,
+    },
+    detail: busy.detail,
   };
 }
 

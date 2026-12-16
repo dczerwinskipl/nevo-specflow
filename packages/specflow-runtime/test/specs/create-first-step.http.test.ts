@@ -660,4 +660,175 @@ describe('a Create in flight when the Runtime died (real Git)', () => {
       code: response.json<{ code: string }>().code,
     });
   }, 240000);
+
+  it('redacts stored firstStep checkout-busy holders on Create inspection and workflow actions without spec.view (#257)', async () => {
+    const engine = await project();
+    const store = new InMemoryAuthenticationStore();
+    const session = store.createSession({
+      userId: 'demo-user',
+      authenticatedWith: { kind: 'password' },
+    });
+    const headers = {
+      cookie: `${authCookieNames(passwordConfig().server.port).session}=${session}`,
+    };
+
+    const starter: FirstStepStarter = {
+      start: () => Promise.reject(new Error('busy')),
+      refusal: () => ({
+        code: 'WORKFLOW_AGENT_UNAVAILABLE',
+        detail:
+          "The agent working on Secret Feature is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+        agent: {
+          kind: 'unavailable',
+          reason: 'checkout-busy',
+          detail:
+            "The agent working on Secret Feature is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+          holder: {
+            kind: 'agent-working',
+            subject: { specId: 'secret-spec', title: 'Secret Feature' },
+            sessionId: 'secret-session',
+          },
+        },
+      }),
+    };
+
+    const app = await createRuntimeApp(
+      {
+        ...passwordConfig(),
+        authorization: { assignments: [{ userId: 'demo-user', role: 'developer', scope: {} }] },
+      },
+      { auth: { store }, specs: { engine, firstStepStarter: starter } },
+    );
+    apps.push(app);
+    await app.ready();
+
+    const operationId = randomUUID();
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/specs',
+      headers,
+      payload: {
+        ...ARCHETYPE_REQUEST,
+        operationId,
+        title: 'New Spec',
+        target: { kind: 'existing', workspaceId: engine.workspace.workspaceId },
+        firstStep: { run: 'agent', provider: 'codex' },
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const { specId } = created.json<{ specId: string }>();
+
+    // Simulate a reader who can view the created spec, but NOT secret-spec.
+    const limitedApp = await createRuntimeApp(
+      {
+        ...passwordConfig(),
+        authorization: {
+          assignments: [{ userId: 'demo-user', role: 'developer', scope: { specId } }],
+        },
+      },
+      { auth: { store }, specs: { engine, firstStepStarter: starter } },
+    );
+    apps.push(limitedApp);
+    await limitedApp.ready();
+
+    const limitedActions = await limitedApp.inject({
+      method: 'GET',
+      url: `/api/specs/${specId}/workflow/actions`,
+      headers,
+    });
+    expect(limitedActions.statusCode).toBe(200);
+    expect(limitedActions.json()).toMatchObject({
+      firstStepNotStarted: {
+        status: 'not-started',
+        agent: {
+          kind: 'unavailable',
+          reason: 'checkout-busy',
+          holder: { kind: 'agent-working', redacted: true },
+        },
+      },
+    });
+    expect(JSON.stringify(limitedActions.json())).not.toContain('Secret Feature');
+    expect(JSON.stringify(limitedActions.json())).not.toContain('secret-spec');
+
+    // Create inspection without spec.view on secret-spec also redacts the stored refusal.
+    const { createAuthorization } = await import('@nevo/authorization');
+    const { SpecCapabilities } = await import('@nevo/specflow-contracts/specs');
+    const { createRequestAuthorization } =
+      await import('../../src/features/auth/authorization/request-authorization');
+    const { specsCreateEndpoint } = await import('../../src/features/specs/create/endpoint');
+    const { createFirstStep, firstStepIntentDirectory } =
+      await import('../../src/features/specs/create/first-step');
+    const { registerSharedContracts } = await import('../../src/server/shared-contracts');
+    const { registerRuntimeErrorHandler } = await import('../../src/server/error-handler');
+    const Fastify = (await import('fastify')).default;
+    const { RUNTIME_FASTIFY_OPTIONS } = await import('../../src/server/app');
+
+    const limitedPolicy = createAuthorization({
+      resources: [SpecCapabilities],
+      roles: {
+        creator: [SpecCapabilities.capabilities.Create],
+        viewer: [SpecCapabilities.capabilities.View],
+      },
+      assignments: [
+        { subject: { kind: 'user', id: 'limited' }, role: 'creator', scope: {} },
+        { subject: { kind: 'user', id: 'limited' }, role: 'viewer', scope: { specId } },
+      ],
+    });
+    const inspectApp = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    registerSharedContracts(inspectApp);
+    registerRuntimeErrorHandler(inspectApp);
+    inspectApp.decorateRequest('authz', {
+      getter: () =>
+        createRequestAuthorization(
+          { mode: 'subject', subject: { kind: 'user', id: 'limited' } },
+          limitedPolicy,
+        ),
+    });
+    inspectApp.register(specsCreateEndpoint, {
+      engine,
+      firstStep: createFirstStep({
+        starter,
+        directory: () => firstStepIntentDirectory(engine),
+      }),
+    });
+    apps.push(inspectApp);
+
+    const limitedInspect = await inspectApp.inject({
+      method: 'GET',
+      url: `/api/specs/create/operations/${operationId}`,
+    });
+    expect(limitedInspect.statusCode).toBe(200);
+    expect(limitedInspect.json()).toMatchObject({
+      firstStep: {
+        status: 'not-started',
+        agent: {
+          kind: 'unavailable',
+          reason: 'checkout-busy',
+          holder: { kind: 'agent-working', redacted: true },
+        },
+      },
+    });
+    expect(JSON.stringify(limitedInspect.json())).not.toContain('Secret Feature');
+    expect(JSON.stringify(limitedInspect.json())).not.toContain('secret-spec');
+
+    const authorizedActions = await app.inject({
+      method: 'GET',
+      url: `/api/specs/${specId}/workflow/actions`,
+      headers,
+    });
+    expect(authorizedActions.statusCode).toBe(200);
+    expect(authorizedActions.json()).toMatchObject({
+      firstStepNotStarted: {
+        status: 'not-started',
+        agent: {
+          kind: 'unavailable',
+          reason: 'checkout-busy',
+          holder: {
+            kind: 'agent-working',
+            subject: { specId: 'secret-spec', title: 'Secret Feature' },
+          },
+        },
+      },
+    });
+  }, 240000);
 });

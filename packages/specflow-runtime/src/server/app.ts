@@ -357,7 +357,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     : {};
   // The Specifications feature keeps Create's first-step results; bound once it is composed below.
   const firstStepRefusals: {
-    of?: (specId: string) => Promise<FirstStepNotStarted | undefined>;
+    of?: (specId: string, authz?: RequestAuthorization) => Promise<FirstStepNotStarted | undefined>;
   } = {};
   const contributions = demo
     ? specContributions
@@ -501,7 +501,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           }),
     },
   });
-  firstStepRefusals.of = (specId) => specsFeature.firstStepNotStarted(specId);
+  firstStepRefusals.of = (specId, authz) => specsFeature.firstStepNotStarted(specId, authz);
   const productFeatures: readonly RuntimeFeature[] = [
     specsFeature,
     createTasksFeature({
@@ -539,7 +539,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           ? { agentAvailability: demoAgentAvailability }
           : {}),
       // Now says why the agent Create was asked to start did not start (project Runtime only).
-      ...(demo ? {} : { firstStepNotStarted: (specId: string) => firstStepRefusals.of!(specId) }),
+      ...(demo
+        ? {}
+        : {
+            firstStepNotStarted: (specId: string, authz) => firstStepRefusals.of!(specId, authz),
+          }),
       // Retry commit acts on the Project Home's agent attempts; the demo Runtime has none.
       ...(engine && !demo ? { openAgentAttempts: () => openAgentAttempts(engine) } : {}),
       ...dependencies.workflow,

@@ -2042,7 +2042,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * read, and the next attempt's agent option with the Runtime's reasons (provider readiness, the
    * limit of agents at once); its checkout baseline is judged at its start.
    */
-  async function interruptCheck(input: AgentInterruptCheckInput): Promise<AgentInterruptCheck> {
+  async function interruptCheck(
+    input: AgentInterruptCheckInput,
+    authz?: RequestAuthorization,
+  ): Promise<AgentInterruptCheck> {
     const active = await engine.activeAttempt(input.subject);
     const state = active ? await turnState(active) : undefined;
     const checked = await engine.interruptCheck(input);
@@ -2072,7 +2075,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         ? {
             successor: {
               ...successor,
-              agent: await judged(successor.agent, input.subject, { step: successor.step }, false),
+              agent: await judged(
+                successor.agent,
+                input.subject,
+                { step: successor.step },
+                false,
+                {},
+                authz,
+              ),
             },
           }
         : {}),

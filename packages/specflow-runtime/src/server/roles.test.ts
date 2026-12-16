@@ -15,6 +15,17 @@ describe('built-in role capabilities', () => {
     expect(roles.viewer).not.toContain(start);
   });
 
+  it('grants spec.update-branch wherever spec.manage is granted', () => {
+    const roles = specFlowRoleCapabilities();
+    for (const role of [roles.viewer, roles.developer, roles.admin]) {
+      expect(role.includes(SpecCapabilities.capabilities.UpdateBranch)).toBe(
+        role.includes(SpecCapabilities.capabilities.Manage),
+      );
+    }
+
+    expect(roles.developer).toContain(SpecCapabilities.capabilities.UpdateBranch);
+  });
+
   it('gives viewer the read capabilities only and every role a superset of the one below it', () => {
     const roles = specFlowRoleCapabilities();
     expect([...roles.viewer].sort()).toEqual(

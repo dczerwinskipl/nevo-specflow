@@ -294,7 +294,9 @@ export const ProfileMissing: Story = {
     await expect(
       within(dialog).getByText('The agent cannot read its profile in this checkout'),
     ).toBeVisible();
-    await expect(within(dialog).getByText(/Bring the file into the branch with Git/)).toBeVisible();
+    await expect(
+      within(dialog).getByText(/Update the branch from its integration branch/),
+    ).toBeVisible();
     await expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeVisible();
     await expectFooter(dialog, false);
   },

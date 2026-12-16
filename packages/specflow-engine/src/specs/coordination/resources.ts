@@ -22,6 +22,7 @@ import {
 } from '../durable';
 import { documentChangeClaims } from '../documents/write/claim-source';
 import { manualCommitClaims } from '../manual-commit/claims';
+import { branchUpdateClaims } from '../branch-update/claims';
 import { closeClaims } from '../lifecycle/claim-source';
 
 // The resource algebra and the claim check live in the generic durable core; these re-exports keep
@@ -211,7 +212,7 @@ export async function assertNoForeignExecutionClaim(
  * Cross-slice durable admission, invoked only while holding the short Project
  * Home control lock. Journals themselves are the claim records; there is no
  * secondary reservation store and no PID/TTL-based recovery. Creates are checked
- * before Closes, and both before document changes and manual commits.
+ * before Closes, and both before document changes, manual commits and branch updates.
  */
 export async function assertSharedResourcesAvailable(
   context: ResolvedProjectHome,
@@ -227,6 +228,7 @@ export async function assertSharedResourcesAvailable(
       claimCheckOf(closeClaims),
       claimCheckOf(documentChangeClaims),
       claimCheckOf(manualCommitClaims),
+      claimCheckOf(branchUpdateClaims),
     ],
     requested,
     self,

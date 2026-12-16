@@ -5,29 +5,10 @@ import { Collapsible, Icon, Typography, type IconGlyph } from '@nevo/ui';
 import type { AgentAttemptChanges } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
+import { pathParts } from '../../../../shared/paths/pathParts';
 
 /** A Task list opens with this many titles; the rest wait behind "N more tasks". */
 const TASKS_SHOWN = 4;
-
-/**
- * A changed path as people find it: its file name, and the folder it is in relative to the
- * Specification's folder (or to the checkout, for a file outside it). Never the repeated
- * `specs/active/<slug>/` prefix.
- */
-export function pathParts(
-  path: string,
-  directory: string | undefined,
-): { readonly name: string; readonly folder?: string } {
-  const relative =
-    directory !== undefined && path.startsWith(directory + '/')
-      ? path.slice(directory.length + 1)
-      : path;
-  const cut = relative.lastIndexOf('/');
-
-  return cut < 0
-    ? { name: relative }
-    : { name: relative.slice(cut + 1), folder: relative.slice(0, cut) };
-}
 
 /** One changed path: the file name, then its folder in the muted tone. */
 export function PathLine({

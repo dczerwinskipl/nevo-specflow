@@ -1,0 +1,150 @@
+---
+id: product.specflow.ui.specification-repository
+type: product
+title: Specification Repository page and branch update
+status: current
+scope: specflow
+areas: [ui]
+tags: [repository, git, branch-update, merge, conflicts, resolver, start-point, commit-history]
+read_when:
+  - changing the Repository page of a Specification at /specs/:specId/repository
+  - changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history
+summary: >
+  The Repository page of one Specification: its sections (Repository & checkout, Branch status,
+  Working tree, Pull requests) and the branch commit history column, and the branch update flow
+  shown in Branch status: the preview and its blockers, Update branch and Update from start point,
+  conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review,
+  Continue, Abort, Stop agent & abort, recovery and the result.
+related:
+  - adr.0038-specification-branch-update
+  - reference.cli.specflow-specification-commands
+  - product.specflow.ui.specification-overview
+  - product.specflow.ui.specification-sessions
+---
+
+# Specification Repository page and branch update
+
+`/specs/:specId/repository` (page title **Repository**) shows the Git facts of a Specification's
+checkout and is where the owner updates its branch from the integration branch. The rules of the
+operation itself are in [ADR 0038](../../../architecture/decisions/0038-specification-branch-update.md);
+this page describes what the screen shows and offers.
+
+## Layout
+
+One flat panel of sections with headings and separators, not cards:
+
+| Section               | Shows                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch and the integration branch.        |
+| Branch status         | Ahead and behind with Update branch beside them, the comparison line ("Compared with local `main`"), and the branch update. |
+| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                      |
+| Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419).                                                   |
+
+From 928 px of content width the page has two columns: the sections (560–760 px) and, 48 px apart,
+the commit history (320 px). Below that the history is a collapsed section after Pull requests.
+The page works down to 375 px; long dialogs scroll their body and keep their actions visible.
+
+Facts always match the operation: while an update is open the Working tree says Merge in progress
+and Branch status shows the update instead of the preview.
+
+## Branch status before an update
+
+- **Up to date**: "Up to date with `main`"; no action.
+- **Behind**: the number of new commits, the files changed on both sides, View incoming commits,
+  and **Update branch**. SpecFlow compares with the local integration branch and never fetches.
+- **Blockers** replace nothing: Update branch stays visible, disabled, with one line per blocker
+  saying what to do (uncommitted files, a Git operation in progress, an agent working in the
+  checkout, failed document commits), with Open changes, Open session or Open documents where it
+  helps. Queued document saves are named and committed first.
+- **Not configured**: no integration branch is set, with the fix (`git.integrationTargetBranch`)
+  and the local candidates; or there is no local branch of that name ("SpecFlow doesn't fetch").
+- **Read only**: without `spec.update-branch` the status is shown and every action is replaced by
+  why.
+
+**Update branch** opens a confirmation: it merges `main` into the branch and creates a merge
+commit; nothing is pushed; conflicts wait for the owner. The dialog lists the consequences that
+need confirming: other Specifications in the same checkout, Project Home files under `.nevo/` and
+the runs that stop because their workflow changed, and stashes that may not apply cleanly
+afterwards. If the branch changed since the preview, the dialog says so and offers Refresh.
+
+### Update from start point
+
+Under **Advanced**, for a branch whose start commit the integration branch may contain by content
+(for example after a squash merge). It is never preselected and SpecFlow does not claim to have
+detected a squash. The dialog shows where the branch started, the files changed on both sides for
+both bases, and every file of the start commit whose integration-branch version wins, marked as
+"your change is dropped" or "its version replaces yours". Under the list, a copyable
+`git diff <start commit> <integration commit> -- <path>` lets the owner inspect a file locally.
+The owner confirms "I confirm the work of `<commit>` is already in `main`" before it runs.
+
+## Conflicts
+
+A merge that stops shows "Merging `main` into this branch", the number of conflicts and
+**Conflicted files**: each path with its kind (content, binary, delete/modify, rename with "Renamed
+from …") and its state (Not resolved, Resolved, Choose a version, Kept as Git left it). Up to ten
+files the list starts open; a longer one starts closed and stays usable with hundreds of entries.
+Full paths wrap and are readable on touch devices, not only in a tooltip.
+
+The owner chooses how to resolve:
+
+- **Resolve locally**: edit the files in an IDE or terminal (Git's own mid-merge state is kept, so
+  merge tools work), then Continue.
+- **Resolve with agent**: choose a new Session or an existing Session of this Specification and its
+  agent configuration, as for Run with agent. The agent edits the conflicted files and may run the
+  project's checks; only the owner continues or aborts. The resolver line names the agent, links
+  its Session and shows Working, Stopping, Stopped, Finished or Not confirmed; if the agent's Turn
+  ended without finishing, it says why.
+
+While the agent works the actions are **Stop agent** and **Stop agent & abort**. Stop agent & abort
+asks for confirmation, stops the agent first and aborts only once its stop is confirmed; if it
+cannot be confirmed, the merge stays open with Stop agent again. While the agent stops, the other
+actions wait.
+
+### Checks and review
+
+The Engine's checks are shown apart from the owner's judgement:
+
+- **Checks**: no conflict markers; files with no markers to show them resolved (binary,
+  delete/modify, rename), each with **Keep this version** or **Keep deletion**, or the owner stages
+  the version to keep; resolved files are staged on Continue (shown as done on Continue, never as
+  passed before it runs).
+- **Changes outside the conflicts**: each changed file can be included in the merge commit; staged
+  ones must be unstaged; or the owner undoes the change.
+- **Review the resolution**: "Checks don't show whether the resolution is right." The owner
+  confirms "I reviewed the resolved files". Any change of the files or of the included set clears
+  the confirmation.
+
+**Continue** stays visible; while it cannot run, the one reason in the order the owner fixes it is
+shown above the actions (markers left, a version to choose, changes outside the conflicts, staged
+changes, the agent still working, the review not confirmed, or choices that no longer apply).
+A choice the Engine can no longer take, such as a file accepted earlier and staged since, is
+dropped before it is sent.
+
+### Abort
+
+**Abort** asks for confirmation and lists what it discards: the resolution of the conflicts, staged
+changes outside them and files changed since the merge. New (untracked) files stay. The result says
+what the Engine verified: the branch is back at its earlier commit, or that Git could not confirm
+it, and the files left in place.
+
+## Recovery
+
+When SpecFlow restarted during the merge or Git shows a state the update did not expect, the
+section says "The update was interrupted" and offers **Check again**. Abort is disabled until Check
+again confirms the merge is this update's own. A merge committed or aborted with plain Git is
+named as such, and Check again records it without changing the checkout.
+
+## Result
+
+A completed update says "Updated with `main`. Push the branch to update its pull request." with
+the number of conflicts resolved; an aborted one says what was restored. The result can be
+dismissed and clears once a new update or a branch change follows.
+
+## Commit history
+
+**Commits on this branch (N)** lists `main..HEAD`, read only, 50 entries and then Show more, on a
+timeline grouped by day. Each entry shows the Git author apart from the agent and model and the
+Task recorded for it (the Task links to the Task page when it exists). Merge commits are shown; an
+update merge is titled "Update from `main`" and names each resolver Session with its agent. The
+heading line states only the Git fact "Not in `main`'s history": after a squash merge, earlier
+commits may already be in `main` by content.

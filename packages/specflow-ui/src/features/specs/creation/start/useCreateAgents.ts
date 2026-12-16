@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { useAppServices } from '../../../../app/useAppServices';
 import { startCatalogueFromProviders } from '../../../sessions';
-import type { AgentCatalogue } from '../../../tasks';
+import type { AgentCatalogue } from '../../../sessions';
 
 export const createAgentsKey = ['create', 'agent-providers'] as const;
 

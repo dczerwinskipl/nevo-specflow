@@ -27,5 +27,6 @@ export function registrationOf(
     ...(target.startedFrom !== undefined ? { startedFrom: target.startedFrom } : {}),
     // Only a name the registry can record (Git accepts longer ones); otherwise it stays unknown.
     ...(isWorkspaceBranchName(target.branch) ? { branch: target.branch } : {}),
+    createdFor: record.specId,
   };
 }

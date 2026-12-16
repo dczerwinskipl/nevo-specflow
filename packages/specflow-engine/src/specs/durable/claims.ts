@@ -10,7 +10,7 @@ export type MutationResource = string;
  */
 export type ClaimHolder =
   | {
-      readonly kind: 'create' | 'close' | 'document-change' | 'manual-commit';
+      readonly kind: 'create' | 'close' | 'document-change' | 'manual-commit' | 'branch-update';
       readonly operationId: string;
     }
   | {
@@ -88,8 +88,16 @@ export function overlaps(left: readonly string[], right: readonly string[]): boo
 
 /** The operation asking for resources; its own journal never conflicts with itself. */
 export interface ClaimSelf {
-  readonly kind: 'create' | 'close' | 'document-change' | 'manual-commit' | 'external';
+  readonly kind:
+    'create' | 'close' | 'document-change' | 'manual-commit' | 'branch-update' | 'external';
   readonly operationId: string;
+  /**
+   * `external` only: the branch update this agent Turn is bound to (#264, ADR 0026 D11b), with the
+   * Session the Turn runs in. Built by the trusted host from the Turn's durable intent, never from a
+   * request: an open branch update admits a Turn only when it names that operation and its Session
+   * is the operation's recorded resolver. A Session id alone grants nothing.
+   */
+  readonly branchUpdate?: { readonly operationId: string; readonly sessionId: string };
   /**
    * The native agent execution the caller acts for, named in-process by the trusted host (never
    * taken from a request): its claim is the caller's own (see {@link OwnedExecutionClaim}). Every

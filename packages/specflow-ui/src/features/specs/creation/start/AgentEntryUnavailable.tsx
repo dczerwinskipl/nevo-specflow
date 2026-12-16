@@ -10,7 +10,7 @@ import {
   agentStatusText,
   recheckCanHelp,
 } from '../../../sessions';
-import type { AgentCatalogue } from '../../../tasks';
+import type { AgentCatalogue } from '../../../sessions';
 
 /** "CLI not found" keeps its acronym; "Needs sign-in" reads "needs sign-in" after a colon. */
 function lowerFirst(value: string) {

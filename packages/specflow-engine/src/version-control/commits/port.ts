@@ -14,7 +14,14 @@ export type EngineCommitKind =
   | 'definitions-install'
   | 'document-change'
   /** A person-requested commit of the paths the uncommitted-changes ledger holds (ADR 0018). */
-  | 'manual-commit';
+  | 'manual-commit'
+  /** The merge commit that concludes a branch update (#264): parents HEAD and the merged commit. */
+  | 'branch-update'
+  /**
+   * The bridge commit of a branch update from the start point (#264): a commit object only, the
+   * integration tree with the parents (integration tip, start commit); no ref moves.
+   */
+  | 'branch-update-bridge';
 
 /** Default request-level budget of a document-change commit attempt. */
 export const DOCUMENT_COMMIT_DEADLINE_MS = 150_000;
@@ -51,6 +58,43 @@ export interface EngineCommitRequest {
    * intent-to-add step, the commit and its verification). Default `DOCUMENT_COMMIT_DEADLINE_MS`.
    */
   readonly deadlineMs?: number;
+}
+
+/**
+ * The conclusion of a merge Git left in progress (`MERGE_HEAD`), as the branch update (#264) makes
+ * it: the index as it is now becomes the merge commit. Everything named is a pinned expectation the
+ * port verifies before and after `git commit`.
+ */
+export interface ConcludeMergeRequest {
+  readonly root: string;
+  readonly expectedBranch: string;
+  readonly operationId: string;
+  readonly kind: 'branch-update';
+  readonly subject: string;
+  /** Several lines (the Engine's own text), cleaned like a document-change body. */
+  readonly body?: string;
+  /**
+   * Additional trailer lines (`Nevo-Key: value`), in order; keys may repeat (`Nevo-Operation` and
+   * `Nevo-Kind` are added by the port, first).
+   */
+  readonly trailerLines: readonly string[];
+  /** HEAD the merge started on: the first parent. */
+  readonly parentHead: string;
+  /** `MERGE_HEAD`: the second parent. */
+  readonly mergeHead: string;
+  /** `git write-tree` of the index the owner's Continue judged: the commit's tree. */
+  readonly tree: string;
+}
+
+/** A commit object the Engine writes without moving any ref (the bridge of a branch update). */
+export interface CommitObjectRequest {
+  readonly root: string;
+  readonly operationId: string;
+  readonly kind: 'branch-update-bridge';
+  readonly subject: string;
+  readonly tree: string;
+  readonly parents: readonly string[];
+  readonly trailers?: Readonly<Record<string, string>>;
 }
 
 export interface EngineCommitResult {
@@ -137,6 +181,20 @@ export interface CommitPort {
   ): Promise<DocumentPathInspection[]>;
   /** True when `ancestor` is `descendant` or one of its ancestors. */
   isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean>;
+  /**
+   * Concludes the merge in progress as an Engine commit: the same guards as `commit` (protected
+   * branch, HEAD attached to `expectedBranch`, no index lock), plus HEAD = `parentHead`,
+   * `MERGE_HEAD` = `mergeHead`, no unmerged entry and the index tree = `tree`; then `git commit`
+   * with the owner as author, the Engine as committer, hooks and signing off. Verified after: HEAD
+   * carries the operation, its parents are (`parentHead`, `mergeHead`) and its tree is `tree`.
+   * `COMMIT_BLOCKED` before anything ran; `GIT_OPERATION_UNCERTAIN` when the outcome is not provable.
+   */
+  concludeMerge(request: ConcludeMergeRequest): Promise<EngineCommitResult>;
+  /**
+   * Writes a commit object (owner as author, Engine as committer, the trailers of the operation) and
+   * returns its id. No ref, index or file changes.
+   */
+  writeCommitObject(request: CommitObjectRequest): Promise<string>;
 }
 
 export interface EffectivePaths {

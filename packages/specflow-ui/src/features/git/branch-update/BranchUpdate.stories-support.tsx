@@ -1,0 +1,917 @@
+import { useMemo, useState } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { HttpClientError } from '@nevo/http-client';
+import type {
+  BranchUpdateErrorBody,
+  BranchUpdateOperation,
+  BranchUpdatePreview,
+  BranchUpdateStatusView,
+  ContinueReadiness,
+} from '@nevo/specflow-contracts/specs';
+import { Typography } from '@nevo/ui';
+import { useTranslation } from 'react-i18next';
+import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
+import { ApiError } from '../../../api';
+import { createSpecFlowQueryClient } from '../../../app/queryClient';
+import { StoryLocalization } from '../../../i18n/StoryLocalization';
+import { createSpecFlowAppServices } from '../../../services';
+import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import { sessionFixture } from '../../sessions/managed/managedSession.stories-support';
+import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
+import { providerDescriptor } from '../../sessions/start/catalogue/startCatalogue.stories-support';
+import type { RepoContext } from '../../specs/read-model';
+import { RepositoryView } from '../views/RepositoryView';
+import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './api';
+import { BranchUpdatePanel } from './BranchUpdatePanel';
+import { useCommitHistorySection } from './CommitHistory';
+import { useMergeWorkingTree } from './queries';
+
+/*
+ * The branch update (#264) on the real Repository screen components with the Runtime replaced by
+ * an in-memory branch update: each scenario is a status the Runtime returns, and the commands move
+ * it the way the Engine does (Update stops on conflicts, Continue completes, Abort restores).
+ */
+
+export const SPEC_ID = '6b7f4f62-3a52-4f3c-9d55-0b9a8f3a2c11';
+export const INTEGRATION = 'main';
+export const BRANCH = 'feature/nevo-3-single-sign-on';
+// A Session of the shared Specification fixture, so the app shell story names it too.
+const RESOLVER_SESSION = 'recent';
+/** The resolver Turn the update recorded at its admission (the one a usage limit stopped). */
+const RESOLVER_TURN = '00000000-0000-4000-8000-0000000000ab';
+const AT = '2026-12-16T10:00:00.000Z';
+/** Ahead of any day a story runs on, so the reset still reads as to come. */
+const LIMIT_RESETS_AT = '2099-01-01T15:00:00.000Z';
+
+const sha = (seed: string) => seed.repeat(40).slice(0, 40);
+const fingerprint = (seed: string) => seed.repeat(64).slice(0, 64);
+
+const REPO: RepoContext = {
+  branch: BRANCH,
+  baseBranch: INTEGRATION,
+  uncommittedCount: 0,
+  repositoryName: 'nevo-crm',
+  linkedPr: { number: 128, title: 'Single sign-on for project members' },
+  freshness: 'fresh',
+};
+
+const CONFLICTS: BranchUpdateOperation['conflicts'] = [
+  { path: 'src/Persistence/Inbox.cs', kind: 'content' },
+  { path: 'src/Persistence/Outbox.cs', kind: 'content' },
+  { path: 'Directory.Packages.props', kind: 'content' },
+  { path: 'docs/assets/sign-in-flow.png', kind: 'binary' },
+  { path: 'src/Identity/LegacyTokenStore.cs', kind: 'delete-modify' },
+  {
+    path: 'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+    kind: 'rename',
+    from: 'src/Identity/Providers/EnterpriseSaml.cs',
+  },
+];
+
+const MANY: BranchUpdateOperation['conflicts'] = Array.from({ length: 412 }, (_, index) => ({
+  path: `src/Modules/Module${String(Math.floor(index / 12) + 1).padStart(2, '0')}/Handlers/Handler${String((index % 12) + 1).padStart(2, '0')}.cs`,
+  kind: 'content' as const,
+}));
+
+const SKIPPED = [
+  'src/Agents/AskAgent.cs',
+  'src/Agents/AskAgentBroker.cs',
+  'src/Agents/Routing.cs',
+  'src/Sessions/TurnAdmission.cs',
+  'src/Sessions/TurnClaims.cs',
+  'docs/agents/ask-agent.md',
+];
+
+export function previewOf(overrides: Partial<BranchUpdatePreview> = {}): BranchUpdatePreview {
+  return {
+    specId: SPEC_ID,
+    workspaceId: 'workspace-1',
+    checkout: 'linked',
+    branch: BRANCH,
+    head: sha('a1'),
+    integration: { branch: INTEGRATION, source: 'configured', commit: sha('b2') },
+    relation: {
+      ahead: 12,
+      behind: 5,
+      upToDate: false,
+      bothSides: { count: 3, paths: CONFLICTS.slice(0, 3).map((file) => file.path) },
+    },
+    startPoint: { status: 'unavailable', reason: 'not-created-checkout' },
+    blockers: [],
+    consequences: [],
+    fingerprint: fingerprint('1'),
+    ...overrides,
+  };
+}
+
+export function operationOf(overrides: Partial<BranchUpdateOperation> = {}): BranchUpdateOperation {
+  return {
+    operationId: '0f9e1c2d-3b4a-4c5d-8e6f-7a8b9c0d1e2f',
+    specId: SPEC_ID,
+    occupants: [SPEC_ID],
+    stage: 'conflicts',
+    branch: BRANCH,
+    head: sha('a1'),
+    integration: { branch: INTEGRATION, source: 'configured', commit: sha('b2') },
+    base: 'git',
+    conflicts: CONFLICTS,
+    resolvers: [],
+    createdAt: AT,
+    updatedAt: AT,
+    ...overrides,
+  };
+}
+
+/**
+ * What Continue checks, as the Engine reads it. A file named resolved is a text file without
+ * markers (its unmerged entry stays until Continue stages it), or a binary, delete/modify or
+ * rename conflict whose resolution was staged; any other binary, delete/modify or rename conflict
+ * waits for a choice unless `accept` keeps it as Git left it. A resolved file is `edited`.
+ */
+export function readinessOf(
+  conflicts: BranchUpdateOperation['conflicts'],
+  resolved: readonly string[] | 'all',
+  overrides: Partial<ContinueReadiness> = {},
+  accept: readonly string[] = [],
+): ContinueReadiness {
+  const done = (path: string) => resolved === 'all' || resolved.includes(path);
+  const states = conflicts.map((conflict) => {
+    const text = conflict.kind === 'content';
+    const resolution: ContinueReadiness['conflicts'][number]['resolution'] = done(conflict.path)
+      ? 'resolved'
+      : text
+        ? 'open'
+        : accept.includes(conflict.path)
+          ? 'accepted'
+          : 'choice-required';
+
+    return {
+      path: conflict.path,
+      kind: conflict.kind,
+      resolution,
+      markers: resolution === 'open',
+      unmerged: text || !done(conflict.path),
+      present: conflict.kind !== 'delete-modify',
+      edited: done(conflict.path),
+    };
+  });
+  const paths = (resolution: string) =>
+    states.filter((state) => state.resolution === resolution).map((state) => state.path);
+  const base: ContinueReadiness = {
+    conflicts: states,
+    markersRemaining: paths('open'),
+    choiceRequired: paths('choice-required'),
+    acceptedAsIs: paths('accepted'),
+    invalidAccept: [],
+    outsideChanges: [],
+    included: [],
+    invalidInclude: [],
+    turnRunning: false,
+    ready: false,
+    reviewFingerprint: fingerprint(resolved === 'all' ? '2' : '3'),
+    ...overrides,
+  };
+
+  return {
+    ...base,
+    ready:
+      !base.turnRunning &&
+      base.markersRemaining.length === 0 &&
+      base.choiceRequired.length === 0 &&
+      base.outsideChanges.length === 0,
+    ...(overrides.ready !== undefined ? { ready: overrides.ready } : {}),
+  };
+}
+
+const commit = (
+  index: number,
+  subject: string,
+  specflow?: BranchCommit['specflow'],
+): BranchCommit => ({
+  sha: sha(String(index % 10)),
+  shortSha: sha(String(index % 10)).slice(0, 7),
+  subject,
+  author: { name: 'Dominik', email: 'owner@example.invalid' },
+  authoredAt: new Date(Date.parse(AT) - index * 3_600_000).toISOString(),
+  parents: [sha('f')],
+  merge: false,
+  ...(specflow ? { specflow } : {}),
+});
+
+const BRANCH_COMMITS: readonly BranchCommit[] = [
+  commit(1, 'feat(identity): enterprise SAML sign-in', {
+    kind: 'attempt-commit',
+    // A Task of the shared Specification fixture, so the app shell story names it too.
+    task: { taskId: 'TASK-04' },
+    agent: { provider: 'claude', model: 'claude-opus-4-7' },
+    resolvers: [],
+  }),
+  commit(2, 'Update the sign-in flow diagram'),
+  {
+    ...commit(3, "Merge branch 'main' into feature/nevo-3-single-sign-on", {
+      action: 'branch-update',
+      integration: { branch: INTEGRATION },
+      conflicts: 2,
+      resolvers: [
+        { sessionId: RESOLVER_SESSION, agents: [{ provider: 'claude', model: 'claude-opus-4-7' }] },
+      ],
+    }),
+    merge: true,
+  },
+  commit(26, 'docs(specification): create Single sign-on', {
+    kind: 'specification-create',
+    resolvers: [],
+  }),
+];
+
+/** Long names everywhere a name is shown: the screen truncates or wraps each, never overflows. */
+const LONG_BRANCH =
+  'feature/nevo-3-single-sign-on-for-enterprise-tenants-with-saml-and-scim-provisioning';
+const LONG_MODEL = 'claude-opus-4-7-20261201-extended-context-preview';
+const LONG_CONFLICTS: BranchUpdateOperation['conflicts'] = [
+  {
+    path: 'src/Identity/Providers/Saml/Configuration/Tenants/EnterpriseTenantSamlConfigurationValidator.cs',
+    kind: 'content',
+  },
+  {
+    path: 'docs/architecture/decisions/0042-single-sign-on-for-enterprise-tenants-with-saml.md',
+    kind: 'content',
+  },
+];
+const LONG_COMMITS: readonly BranchCommit[] = [
+  commit(
+    1,
+    'feat(identity): validate every enterprise tenant SAML configuration before the first sign-in attempt reaches the provider',
+    {
+      kind: 'attempt-commit',
+      task: { taskId: 'TASK-03' },
+      agent: { provider: 'claude', model: LONG_MODEL },
+      resolvers: [],
+    },
+  ),
+  {
+    ...commit(3, `Merge branch 'main' into ${LONG_BRANCH}`, {
+      action: 'branch-update',
+      integration: { branch: INTEGRATION },
+      conflicts: 2,
+      resolvers: [
+        { sessionId: RESOLVER_SESSION, agents: [{ provider: 'claude', model: LONG_MODEL }] },
+      ],
+    }),
+    merge: true,
+  },
+];
+
+const INCOMING: readonly BranchCommit[] = [
+  commit(4, 'feat(billing): prorate seat changes mid-cycle (#412)'),
+  commit(5, 'fix(identity): keep the return URL after a session refresh (#409)'),
+];
+
+const statusOf = (preview: BranchUpdatePreview): BranchUpdateStatusView => ({
+  kind: 'preview',
+  preview,
+  canUpdate: true,
+});
+const openOf = (
+  operation: BranchUpdateOperation,
+  readiness?: ContinueReadiness,
+  observed?: Extract<BranchUpdateStatusView, { kind: 'operation' }>['observed'],
+): BranchUpdateStatusView => ({
+  kind: 'operation',
+  canUpdate: true,
+  operation,
+  ...(readiness ? { readiness } : {}),
+  ...(observed ? { observed } : {}),
+});
+
+/** Fixture data a person would have typed in their language: the resolving Session's title. */
+const SESSION_TITLE = { en: 'Resolve conflicts with main', pl: 'Rozwiąż konflikty z main' };
+const LONG_SESSION_TITLE =
+  'Resolve the conflicts between main and the enterprise single sign-on branch, keeping the tenant validation';
+
+const resolver = {
+  sessionId: RESOLVER_SESSION,
+  recordedAt: AT,
+  agents: [{ provider: 'claude', model: 'claude-opus-4-7' }],
+  turnId: RESOLVER_TURN,
+};
+
+/** The scenarios: what the Runtime returns when the screen opens. */
+export const branchUpdateScenarios = {
+  'up-to-date': () =>
+    statusOf(
+      previewOf({
+        relation: { ahead: 12, behind: 0, upToDate: true, bothSides: { count: 0, paths: [] } },
+      }),
+    ),
+  behind: () => statusOf(previewOf()),
+  /** The caller may read the branch but not change it (no `spec.update-branch`). */
+  'read-only': () => ({ ...statusOf(previewOf()), canUpdate: false }),
+  'behind-advanced': () =>
+    statusOf(
+      previewOf({
+        startPoint: {
+          status: 'available',
+          startCommit: sha('c3'),
+          startedFrom: 'feature/nevo-2-ask-agent',
+          bothSides: { count: 1, paths: ['Directory.Packages.props'] },
+          skipped: SKIPPED.map((path, index) => ({
+            path,
+            change: 'M',
+            alsoChangedOnBranch: index < 2,
+            integrationUnchanged: index === 2 || index === 4,
+          })),
+          specRecordsChanged: [],
+          consequences: [],
+        },
+      }),
+    ),
+  'behind-blocked': () =>
+    statusOf(
+      previewOf({
+        blockers: [
+          {
+            kind: 'uncommitted-changes',
+            summary: '3 uncommitted files',
+            reason: 'The merge needs a clean checkout.',
+            remedy: 'Commit or stash them.',
+            paths: ['a.ts', 'b.ts', 'c.ts'],
+          },
+          {
+            kind: 'document-commits-failed',
+            summary: '1 document commit failed',
+            reason: 'A saved document change could not be committed.',
+            remedy: 'Retry or recover it in Documents.',
+            count: 1,
+          },
+        ],
+      }),
+    ),
+  'behind-warnings': () =>
+    statusOf(
+      previewOf({
+        consequences: [
+          {
+            kind: 'documents-pending',
+            requiresConfirmation: false,
+            summary: '2 pending',
+            count: 2,
+          },
+          {
+            kind: 'shared-checkout',
+            requiresConfirmation: false,
+            summary: 'Shared checkout',
+            specIds: ['spec-2'],
+          },
+          {
+            kind: 'project-home',
+            requiresConfirmation: true,
+            summary: 'Project Home changes',
+            paths: ['.nevo/config.yaml', '.nevo/workflows/task.yaml'],
+            count: 2,
+            definitionsChanged: true,
+            pinnedRuns: [
+              { specId: SPEC_ID, taskId: 'task-4', workflowId: 'task', state: 'running' },
+            ],
+          },
+        ],
+      }),
+    ),
+  'refused-not-configured': () =>
+    statusOf(
+      previewOf({
+        relation: undefined,
+        integration: undefined,
+        blockers: [
+          {
+            kind: 'integration-target-missing',
+            summary: 'No integration branch',
+            reason: 'git.integrationTargetBranch is not set.',
+            remedy: 'Set it in .nevo/config.yaml.',
+          },
+        ],
+      }),
+    ),
+  'refused-missing': () =>
+    statusOf(
+      previewOf({
+        relation: undefined,
+        blockers: [
+          {
+            kind: 'integration-branch-not-found',
+            summary: 'No local main',
+            reason: 'There is no local branch main.',
+            remedy: 'Create or pull it.',
+          },
+        ],
+      }),
+    ),
+  updating: () => openOf(operationOf({ stage: 'merge-initiated', conflicts: [] })),
+  conflicts: () => openOf(operationOf(), readinessOf(CONFLICTS, [])),
+  'many-conflicts': () => openOf(operationOf({ conflicts: MANY }), readinessOf(MANY, [])),
+  resolving: () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(
+        CONFLICTS,
+        CONFLICTS.slice(0, 2).map((file) => file.path),
+        { turnRunning: true },
+      ),
+    ),
+  ready: () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(CONFLICTS, 'all', {
+        outsideChanges: [{ path: 'src/Persistence/OutboxWriter.cs', change: 'modified' }],
+      }),
+    ),
+  /** The text conflicts resolved; the binary, delete/modify and rename ones wait for a choice. */
+  'choose-version': () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(
+        CONFLICTS,
+        CONFLICTS.filter((file) => file.kind === 'content').map((file) => file.path),
+      ),
+    ),
+  'agent-limit': () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(
+        CONFLICTS,
+        CONFLICTS.slice(0, 2).map((file) => file.path),
+      ),
+    ),
+  'blocked-markers': () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(
+        CONFLICTS,
+        CONFLICTS.slice(2).map((file) => file.path),
+      ),
+    ),
+  'blocked-index': () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(CONFLICTS, 'all', {
+        outsideChanges: [{ path: 'src/Persistence/OutboxWriter.cs', change: 'staged' }],
+      }),
+    ),
+  rerere: () =>
+    openOf(
+      operationOf({ conflicts: [] }),
+      readinessOf([], 'all', { rerereResolved: ['src/Persistence/Inbox.cs'] }),
+    ),
+  recovery: () =>
+    openOf(operationOf({ stage: 'recovery-required', reason: 'process-gone' }), undefined),
+  /** Someone committed the merge with plain Git: Check again records it. */
+  'concluded-outside': () => openOf(operationOf(), undefined, 'concluded-outside'),
+  'long-names': () =>
+    openOf(
+      operationOf({
+        branch: LONG_BRANCH,
+        conflicts: LONG_CONFLICTS,
+        resolvers: [{ ...resolver, agents: [{ provider: 'claude', model: LONG_MODEL }] }],
+      }),
+      readinessOf(LONG_CONFLICTS, []),
+    ),
+} satisfies Record<string, () => BranchUpdateStatusView>;
+
+export type BranchUpdateScenario = keyof typeof branchUpdateScenarios;
+
+export function refusal(status: 409, body: BranchUpdateErrorBody): ApiError {
+  return new ApiError({
+    kind: 'conflict',
+    operation: 'specs.branchUpdate.command',
+    outcome: 'not-applied',
+    retryable: false,
+    code: body.code,
+    cause: new HttpClientError(body.error, { kind: 'http', status, data: body }),
+  });
+}
+
+/** Every command the fake received, in order, with its input. */
+export interface BranchUpdateCall {
+  readonly name: string;
+  readonly input?: unknown;
+}
+
+/**
+ * An in-memory Runtime of one branch update. `refuse` makes a command fail once with that body
+ * (the Engine's refusal), the way a stale preview or a running Turn refuses.
+ */
+export function fakeBranchUpdateApi(
+  initial: BranchUpdateStatusView,
+  options: {
+    readonly refuse?: Partial<Record<string, BranchUpdateErrorBody>>;
+    readonly calls?: BranchUpdateCall[];
+    /**
+     * Receives `endTurn` (the resolver's Turn ends, as after Stop agent) and `stage` (a file is
+     * staged outside SpecFlow: in the editor, by the agent).
+     */
+    readonly control?: { endTurn?: () => void; stage?: (path: string) => void };
+    /** The branch's own commits (`main..HEAD`), when not the default fixture. */
+    readonly commits?: readonly BranchCommit[];
+  } = {},
+): BranchUpdateApi {
+  let status = initial;
+  let readiness = initial.kind === 'operation' ? initial.readiness : undefined;
+  let branchCommits = options.commits ?? BRANCH_COMMITS;
+  const refuse = { ...options.refuse };
+  const calls = options.calls ?? [];
+  const record = (name: string, input?: unknown) => {
+    calls.push({ name, input });
+    const body = refuse[name];
+    if (body) {
+      delete refuse[name];
+
+      throw refusal(409, body);
+    }
+  };
+
+  const open = () => {
+    if (status.kind !== 'operation') {
+      throw refusal(409, { error: 'No update', code: 'BRANCH_UPDATE_NOT_FOUND' });
+    }
+
+    return status.operation;
+  };
+
+  if (options.control) {
+    options.control.endTurn = () => {
+      readiness = { ...(readiness ?? readinessOf(CONFLICTS, [])), turnRunning: false };
+      status = openOf(open(), readiness);
+    };
+
+    options.control.stage = (path) => {
+      const read = readiness ?? readinessOf(CONFLICTS, []);
+      const conflicts = read.conflicts.map((state) =>
+        state.path === path
+          ? { ...state, resolution: 'resolved' as const, unmerged: false }
+          : state,
+      );
+      readiness = {
+        ...read,
+        conflicts,
+        choiceRequired: read.choiceRequired.filter((entry) => entry !== path),
+        reviewFingerprint: fingerprint('9'),
+      };
+      status = openOf(open(), readiness);
+    };
+  }
+
+  const abortReport = (): BranchUpdateAbortReport => {
+    const operation = { ...open(), stage: 'aborted' as const, outcome: 'aborted' as const };
+    status = statusOf(previewOf());
+    readiness = undefined;
+
+    return {
+      operation,
+      headRestored: true,
+      mergeStateCleared: true,
+      untrackedLeft: ['src/Persistence/OutboxWriter.generated.cs'],
+      modifiedLeft: [],
+    };
+  };
+
+  return {
+    status: () => Promise.resolve(status),
+    update: async (_specId, input) => {
+      record('update', input);
+
+      const operation = operationOf({ operationId: input.operationId, base: input.base });
+      readiness = readinessOf(CONFLICTS, []);
+      status = openOf(operation, readiness);
+
+      return Promise.resolve({ kind: 'operation', operation });
+    },
+    readiness: (_specId, _operationId, { include, accept }) => {
+      const read = readiness ?? readinessOf(CONFLICTS, []);
+      const conflicts = read.conflicts.map((state) =>
+        state.resolution === 'choice-required' && accept.includes(state.path)
+          ? { ...state, resolution: 'accepted' as const }
+          : state,
+      );
+      const base = {
+        ...read,
+        conflicts,
+        choiceRequired: conflicts
+          .filter((state) => state.resolution === 'choice-required')
+          .map((state) => state.path),
+        acceptedAsIs: conflicts
+          .filter((state) => state.resolution === 'accepted')
+          .map((state) => state.path),
+      };
+      const outside = base.outsideChanges.filter(
+        (change) => change.change === 'staged' || !include.includes(change.path),
+      );
+      const included = [
+        ...base.included,
+        ...base.outsideChanges.filter(
+          (change) => change.change !== 'staged' && include.includes(change.path),
+        ),
+      ];
+
+      const choices = included.length - read.included.length + base.acceptedAsIs.length;
+      // As the Engine: a choice naming what it cannot take is never ready.
+      const invalidAccept = accept.filter((path) => !base.acceptedAsIs.includes(path));
+
+      return Promise.resolve({
+        ...base,
+        outsideChanges: outside,
+        included,
+        invalidAccept,
+        ready:
+          !base.turnRunning &&
+          base.markersRemaining.length === 0 &&
+          base.choiceRequired.length === 0 &&
+          outside.length === 0 &&
+          invalidAccept.length === 0,
+        // What the owner reviews changes with what is included and kept.
+        reviewFingerprint:
+          choices === 0 ? base.reviewFingerprint : fingerprint(String(choices + 4)),
+      });
+    },
+    continue: async (_specId, _operationId, input) => {
+      record('continue', input);
+
+      const operation = { ...open(), stage: 'completed' as const, outcome: 'merged' as const };
+      // The merge commit Continue made tops the branch's history.
+      branchCommits = [
+        {
+          ...commit(0, `Merge branch '${INTEGRATION}' into ${operation.branch}`, {
+            action: 'branch-update',
+            integration: { branch: INTEGRATION },
+            conflicts: operation.conflicts.length,
+            resolvers: operation.resolvers.map((record) => ({
+              sessionId: record.sessionId,
+              agents: record.agents,
+            })),
+          }),
+          merge: true,
+        },
+        ...branchCommits,
+      ];
+      status = statusOf(
+        previewOf({
+          relation: { ahead: 13, behind: 0, upToDate: true, bothSides: { count: 0, paths: [] } },
+        }),
+      );
+
+      return Promise.resolve(operation);
+    },
+    abort: async (_specId, _operationId, input) => {
+      record('abort', input);
+
+      return Promise.resolve(abortReport());
+    },
+    recover: async (_specId, operationId) => {
+      record('recover', { operationId });
+
+      readiness = readinessOf(CONFLICTS, []);
+      status = openOf({ ...open(), stage: 'conflicts' }, readiness);
+
+      return Promise.resolve(open());
+    },
+    resolver: async (_specId, _operationId, input) => {
+      record('resolver', input);
+
+      const operation = { ...open(), resolvers: [resolver] };
+      readiness = { ...(readiness ?? readinessOf(CONFLICTS, [])), turnRunning: true };
+      status = openOf(operation, readiness);
+
+      return Promise.resolve({
+        operation,
+        sessionId: RESOLVER_SESSION,
+        turnId: 'turn-1',
+        session: input.session.kind === 'fresh' ? 'fresh' : 'reuse',
+      });
+    },
+    stopAndAbort: async (_specId, _operationId, input) => {
+      record('stopAndAbort', input);
+
+      return Promise.resolve(abortReport());
+    },
+    commits: (_specId, input) => {
+      const all = input.range === 'incoming' ? INCOMING : branchCommits;
+      const start = input.cursor ? Number(input.cursor) : 0;
+      const limit = input.limit ?? 50;
+      const page = all.slice(start, start + limit);
+      const next = start + limit < all.length ? String(start + limit) : undefined;
+
+      return Promise.resolve({
+        range: input.range,
+        integration: { branch: INTEGRATION, commit: sha('b2') },
+        head: sha('a1'),
+        total: all.length,
+        commits: [...page],
+        ...(next ? { nextCursor: next } : {}),
+      });
+    },
+  };
+}
+
+/** The agent the fixture commits and the resolver ran with, as the catalogue names it. */
+const CLAUDE_CODE = providerDescriptor({
+  providerId: 'claude',
+  title: 'Claude Code',
+  models: [
+    { modelId: 'claude-opus-4-7', title: 'Opus 4.7', efforts: ['low', 'medium', 'high'] },
+    { modelId: 'claude-sonnet', title: 'Sonnet', efforts: [] },
+  ],
+  modes: ['read-only', 'workspace-write'],
+});
+/** The provider catalogue the stories' agents are named from ("Claude Code · Opus 4.7"). */
+export const PROVIDERS = [
+  CLAUDE_CODE,
+  ...managedProviders.filter((provider) => provider.providerId !== 'claude'),
+];
+
+/**
+ * The resolver Session after its Turn failed on the provider's usage limit, which resets at
+ * `resetsAt` (the Session's conversation as the Runtime returns it).
+ */
+export function limitStoppedSession(resetsAt: string): SessionSnapshot {
+  const base = sessionFixture();
+
+  return {
+    ...base,
+    session: { ...base.session, sessionId: RESOLVER_SESSION, providerId: 'claude' },
+    entries: [
+      {
+        id: '00000000-0000-4000-8000-0000000000aa',
+        turnId: RESOLVER_TURN,
+        ordinal: 1,
+        revision: 1,
+        kind: 'outcome',
+        createdAt: AT,
+        text: { text: 'failed', complete: true },
+        error: {
+          code: 'PROVIDER_ERROR',
+          message: 'Usage limit reached.',
+          reason: 'provider-limit',
+          limit: { kind: 'usage', resetsAt },
+        },
+      },
+    ],
+  };
+}
+
+/** The resolver Session while its Turn runs. */
+export function workingSession(): SessionSnapshot {
+  const base = sessionFixture();
+
+  return {
+    ...base,
+    session: { ...base.session, sessionId: RESOLVER_SESSION, providerId: 'claude' },
+    activeTurn: {
+      turnId: '00000000-0000-4000-8000-0000000000ac',
+      state: 'active',
+      revision: 1,
+      startedAt: AT,
+    },
+  };
+}
+
+/** The app's services with the fake branch update and the story provider catalogue. */
+export function branchUpdateServices(
+  api: BranchUpdateApi,
+  /** The resolver Session's snapshot; `pending` never answers (Stop agent stays Stopping). */
+  resolverSession?: SessionSnapshot | 'pending',
+  /** What the cancellation of the resolver's Turn does (Stop agent). */
+  cancel?: () => void,
+) {
+  const defaults = createSpecFlowAppServices();
+
+  return createSpecFlowAppServices({
+    branchUpdateApi: api,
+    managedSessionsApi: {
+      ...defaults.managedSessionsApi,
+      providers: () => Promise.resolve({ items: PROVIDERS }),
+      snapshot: () =>
+        resolverSession === 'pending'
+          ? new Promise<never>(() => undefined)
+          : resolverSession
+            ? Promise.resolve(resolverSession)
+            : Promise.reject(new Error('No Session in this story')),
+      cancel: (_sessionId, turnId) => {
+        cancel?.();
+
+        return Promise.resolve({ turnId });
+      },
+    },
+  });
+}
+
+/** The Repository screen as the route composes it, without the router's page frame. */
+export function RepositoryScreenFixture({
+  historyOpen = false,
+  longNames = false,
+}: {
+  readonly historyOpen?: boolean;
+  /** Long repository, branch, pull request and Session names (the `long-names` scenario). */
+  readonly longNames?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const sessionTitle = longNames
+    ? LONG_SESSION_TITLE
+    : SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'];
+  const repo: RepoContext = longNames
+    ? {
+        ...REPO,
+        repositoryName: 'nevo-customer-relationship-management-platform-monorepo',
+        branch: LONG_BRANCH,
+        linkedPr: {
+          number: 1284,
+          title:
+            'Single sign-on for enterprise tenants with SAML, SCIM provisioning and just-in-time accounts',
+        },
+      }
+    : REPO;
+  const history = useCommitHistorySection({
+    specId: SPEC_ID,
+    taskTitle: (taskId) =>
+      taskId === 'TASK-04'
+        ? 'Enterprise sign-in'
+        : taskId === 'TASK-03'
+          ? 'Validate every enterprise tenant SAML configuration before the first sign-in attempt'
+          : undefined,
+    sessionTitle: (sessionId) => (sessionId === RESOLVER_SESSION ? sessionTitle : undefined),
+    onOpenTask: () => undefined,
+  });
+  const workingTree = useMergeWorkingTree(SPEC_ID);
+
+  return (
+    <div className="grid gap-4 px-4 py-6 sm:px-8">
+      <Typography as="h1" variant="title-lg" className="font-semibold text-content-primary">
+        {t('specification.repositoryHeading')}
+      </Typography>
+      <RepositoryView
+        showHeading={false}
+        repoContext={{ ...repo, syncStatus: t('git.panel.localOnly') }}
+        onGoToChanges={() => undefined}
+        branchStatus={
+          <BranchUpdatePanel
+            specId={SPEC_ID}
+            sessions={[
+              {
+                id: RESOLVER_SESSION,
+                title: sessionTitle,
+                providerId: 'claude',
+                modelId: 'claude-opus-4-7',
+                effort: 'high',
+              },
+            ]}
+            onOpenSession={() => undefined}
+            onViewChanges={() => undefined}
+            onOpenDocuments={() => undefined}
+          />
+        }
+        {...(workingTree ? { workingTree } : {})}
+        {...(history ? { history } : {})}
+        historyOpen={historyOpen}
+      />
+    </div>
+  );
+}
+
+/** One scenario of the branch update on the Repository screen, in English or Polish. */
+export function BranchUpdateFixture({
+  scenario,
+  locale = 'en',
+  historyOpen = false,
+}: {
+  readonly scenario: BranchUpdateScenario;
+  readonly locale?: 'en' | 'pl';
+  readonly historyOpen?: boolean;
+}) {
+  const [queryClient] = useState(() => createSpecFlowQueryClient());
+  const services = useMemo(
+    () =>
+      branchUpdateServices(
+        fakeBranchUpdateApi(
+          branchUpdateScenarios[scenario](),
+          scenario === 'long-names' ? { commits: LONG_COMMITS } : {},
+        ),
+        scenario === 'agent-limit'
+          ? limitStoppedSession(LIMIT_RESETS_AT)
+          : scenario === 'resolving'
+            ? 'pending'
+            : undefined,
+      ),
+    [scenario],
+  );
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TestServicesRouterContext services={services}>
+        <StoryLocalization locale={locale}>
+          <RepositoryScreenFixture
+            historyOpen={historyOpen}
+            longNames={scenario === 'long-names'}
+          />
+        </StoryLocalization>
+      </TestServicesRouterContext>
+    </QueryClientProvider>
+  );
+}

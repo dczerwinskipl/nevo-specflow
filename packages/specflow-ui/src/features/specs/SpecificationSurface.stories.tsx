@@ -261,12 +261,22 @@ export const ArchivedDocumentBackFromDirectLink: Story = {
   },
 };
 
+/** The Repository screen in the app shell, at its real width (#264 layout review). */
+export const Repository: Story = {
+  tags: ['contract'],
+  args: { path: '/specs/admission/repository' },
+  play: async ({ canvas }) => {
+    await canvas.findByRole('heading', { name: 'Branch status' }, { timeout: 10000 });
+    await canvas.findByRole('button', { name: 'Update branch' }, { timeout: 10000 });
+  },
+};
+
 export const RepositoryNavigation: Story = {
   tags: ['integration'],
   args: { path: '/specs/admission/repository' },
   play: async ({ canvas, userEvent }) => {
     const toChanges = await canvas.findByRole('button', {
-      name: /Go to changes|Przejdź do zmian/i,
+      name: /View changes|Zobacz zmiany/i,
     });
     await userEvent.click(toChanges);
     await canvas.findByRole('heading', { name: /Changes|Zmiany/i, level: 1 }, { timeout: 10000 });

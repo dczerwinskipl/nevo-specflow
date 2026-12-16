@@ -5,7 +5,7 @@ import { createManagedInvocation } from './managed-invocation';
 import { createMockDriver } from '../providers/mock';
 import type { Invocation, ProviderOperation, SessionDriver } from '../providers/driver';
 import type { DriverFact } from '../persistence/protocol';
-import type { SessionEffectClaim, SessionEffects } from './effects';
+import type { SessionEffectClaim, SessionEffectIdentity, SessionEffects } from './effects';
 import { SessionError } from '../errors';
 
 type Result = Extract<DriverFact, { kind: 'outcome' }>;
@@ -146,6 +146,28 @@ it('admits before launching and proves settlement before canonical terminal publ
   });
   expect(f.persist).not.toHaveBeenCalled();
   expect(f.finalize).toHaveBeenCalledWith(f.result, 'native-result', false);
+});
+it("names a resolver Turn's branch update and the agent it runs with in the admitted identity", async () => {
+  const f = fixture();
+  const operationId = randomUUID();
+  f.options.invocation.selection = { ...f.options.invocation.selection, modelId: 'model-a' };
+  const admitted: SessionEffectIdentity[] = [];
+  const effects: SessionEffects = {
+    ...f.options.effects,
+    admit: (identity) => {
+      admitted.push(identity);
+
+      return f.options.effects.admit(identity);
+    },
+  };
+  await createManagedInvocation({ ...f.options, effects, branchUpdate: { operationId } }).done;
+  const [identity] = admitted;
+  expect(identity?.branchUpdate).toEqual({
+    operationId,
+    turnId: f.options.invocation.turnId,
+    agent: { provider: 'claude', model: 'model-a' },
+  });
+  expect(identity?.attemptId).toBeUndefined();
 });
 it('retains an unknown claim after a forced stop without an authoritative native terminal result', async () => {
   const f = fixture('forced-stop');

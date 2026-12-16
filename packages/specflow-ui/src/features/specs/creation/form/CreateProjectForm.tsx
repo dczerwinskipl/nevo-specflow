@@ -57,7 +57,7 @@ import {
 import type { WorkspaceChoice } from '../workspace/model/workspaceChoice';
 import { activeTile } from '../workspace/model/workspaceTiles';
 import { useWorkspacePlace } from '../workspace/useWorkspacePlace';
-import type { FreshChoice } from '../../../tasks';
+import type { FreshChoice } from '../../../sessions';
 import { useCreateAgents } from '../start/useCreateAgents';
 import {
   agentCanStart,

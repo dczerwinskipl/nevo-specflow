@@ -81,6 +81,7 @@ describe('authorization HTTP API', () => {
           'close-worktree': true,
           'close-specification': true,
           'start-session': true,
+          'update-branch': true,
         },
       });
 
@@ -116,6 +117,7 @@ describe('authorization HTTP API', () => {
         'close-worktree': false,
         'close-specification': false,
         'start-session': false,
+        'update-branch': false,
       });
     } finally {
       await app.close();
@@ -170,6 +172,7 @@ describe('authorization HTTP API', () => {
         'close-worktree': false,
         'close-specification': false,
         'start-session': false,
+        'update-branch': false,
       });
 
       const global = await app.inject({
@@ -187,6 +190,7 @@ describe('authorization HTTP API', () => {
           'close-worktree': false,
           'close-specification': false,
           'start-session': false,
+          'update-branch': false,
         },
       });
     } finally {
@@ -271,6 +275,7 @@ describe('authorization HTTP API', () => {
         'close-worktree': false,
         'close-specification': false,
         'start-session': false,
+        'update-branch': false,
       });
     } finally {
       await app.close();
@@ -297,6 +302,7 @@ describe('authorization HTTP API', () => {
         'close-worktree': true,
         'close-specification': true,
         'start-session': true,
+        'update-branch': true,
       });
     } finally {
       await app.close();

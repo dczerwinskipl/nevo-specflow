@@ -80,7 +80,11 @@ function useHoldsContent(element: HTMLElement | null) {
  * (`secondaryReady`), so a screen opening wide does not lay it out in one column first. Focus is
  * kept across a crossing (`usePreserveFocusAcrossLayout` on the root).
  */
-export function useMainSecondaryLayout(hasSecondary: boolean) {
+export function useMainSecondaryLayout(
+  hasSecondary: boolean,
+  /** A screen whose Main has a smaller minimum passes its own threshold (hysteresis unchanged). */
+  { minWidth = MAIN_SECONDARY_MIN_WIDTH }: { readonly minWidth?: number } = {},
+) {
   const client = useIsClient();
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [secondary, setSecondary] = useState<HTMLElement | null>(null);
@@ -89,7 +93,7 @@ export function useMainSecondaryLayout(hasSecondary: boolean) {
     matches: wide,
     measured,
     setElement: setSentinel,
-  } = useContainerMinWidth(MAIN_SECONDARY_MIN_WIDTH, { hysteresis: MAIN_SECONDARY_HYSTERESIS });
+  } = useContainerMinWidth(minWidth, { hysteresis: MAIN_SECONDARY_HYSTERESIS });
   const twoColumns = wide && hasSecondary && filled;
   usePreserveFocusAcrossLayout(root, twoColumns);
 

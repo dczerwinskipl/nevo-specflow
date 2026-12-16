@@ -1,0 +1,218 @@
+/**
+ * A bounded commit list of a range between a Specification's branch and its integration branch
+ * (#264, ADR 0038 D7): `branch` is `integration..HEAD` ("Commits on this branch"),
+ * `incoming` is `HEAD..integration` ("View incoming commits"). Newest first, `limit` at a time, with
+ * a cursor for "Show more". Git facts only: the Git author is never merged with the agent recorded
+ * in the trailers, and the trailers are read only on commits the Engine committed.
+ */
+import type { SpecFlowEngine } from '../../application';
+import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
+import { gitRead, resolveCommit } from './git';
+import { branchUpdateError } from './model';
+import { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
+import { resolveBranchUpdateTarget } from './target';
+
+export const BRANCH_COMMITS_DEFAULT_LIMIT = 50;
+export const BRANCH_COMMITS_MAX_LIMIT = 200;
+
+export type BranchCommitRange = 'branch' | 'incoming';
+
+/** One commit of the list. */
+export interface BranchCommit {
+  readonly sha: string;
+  readonly shortSha: string;
+  readonly subject: string;
+  /** The Git author (who the commit names), never the agent. */
+  readonly author: { readonly name: string; readonly email: string };
+  /** Author time, ISO 8601. */
+  readonly authoredAt: string;
+  readonly parents: readonly string[];
+  readonly merge: boolean;
+  /** The SpecFlow record of a commit the Engine committed; absent for any other commit. */
+  readonly specflow?: BranchCommitRecord;
+}
+
+/** What the trailers of an Engine commit record. */
+export interface BranchCommitRecord {
+  /** `Nevo-Kind`: `specification-create`, `manual-commit`, `branch-update`, ... */
+  readonly kind?: string;
+  /** `Nevo-Action`: `attempt-commit`, `branch-update`, ... */
+  readonly action?: string;
+  readonly attempt?: SpecFlowTrailers['attempt'];
+  /** The Task, with its Specification when the commit or the checkout names it (a link target). */
+  readonly task?: { readonly taskId: string; readonly specId?: string };
+  /** The agent of an attempt commit. */
+  readonly agent?: TrailerAgent;
+  /** A branch update merge: every resolver Session with its agents. */
+  readonly resolvers: SpecFlowTrailers['resolvers'];
+  /** A branch update merge: the integration branch and commit it merged. */
+  readonly integration?: SpecFlowTrailers['integration'];
+  readonly conflicts?: number;
+}
+
+export interface BranchCommitPage {
+  readonly range: BranchCommitRange;
+  readonly integration: { readonly branch: string; readonly commit: string };
+  readonly head: string;
+  /** How many commits the range holds. */
+  readonly total: number;
+  readonly commits: readonly BranchCommit[];
+  /** Pass it back for the next page; absent on the last. */
+  readonly nextCursor?: string;
+}
+
+interface Cursor {
+  readonly offset: number;
+  readonly head: string;
+  readonly tip: string;
+}
+
+function encodeCursor(cursor: Cursor): string {
+  return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
+}
+
+function decodeCursor(text: string): Cursor {
+  try {
+    const value = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as Cursor;
+    if (
+      Number.isSafeInteger(value.offset) &&
+      value.offset >= 0 &&
+      typeof value.head === 'string' &&
+      typeof value.tip === 'string'
+    ) {
+      return value;
+    }
+  } catch {
+    // Refused below.
+  }
+
+  throw branchUpdateError('BRANCH_UPDATE_INVALID', 'The cursor is not valid.');
+}
+
+const FIELD = '\x1f';
+const RECORD = '\x1e';
+
+/** The Engine record of a commit, from its trailer lines. */
+export function recordOf(
+  lines: readonly string[],
+  occupants: readonly string[],
+): BranchCommitRecord {
+  const trailers = parseSpecFlowTrailers(lines);
+  // A Task link needs its Specification: the commit's own `Nevo-Spec`, else the checkout's only one.
+  const specId =
+    trailers.specIds.length === 1
+      ? trailers.specIds[0]
+      : occupants.length === 1
+        ? occupants[0]
+        : undefined;
+
+  return {
+    ...(trailers.kind !== undefined ? { kind: trailers.kind } : {}),
+    ...(trailers.action !== undefined ? { action: trailers.action } : {}),
+    ...(trailers.attempt !== undefined ? { attempt: trailers.attempt } : {}),
+    ...(trailers.taskId !== undefined
+      ? { task: { taskId: trailers.taskId, ...(specId !== undefined ? { specId } : {}) } }
+      : {}),
+    ...(trailers.agent !== undefined ? { agent: trailers.agent } : {}),
+    resolvers: trailers.resolvers,
+    ...(trailers.integration !== undefined ? { integration: trailers.integration } : {}),
+    ...(trailers.conflicts !== undefined ? { conflicts: trailers.conflicts } : {}),
+  };
+}
+
+/**
+ * The commits of `range`, newest first: `limit` (default 50, at most 200) after the cursor's
+ * offset. A cursor from before HEAD or the integration tip moved is refused (`BRANCH_UPDATE_STALE`):
+ * the list starts again.
+ */
+export async function readBranchCommits(
+  engine: SpecFlowEngine,
+  input: {
+    readonly specId: string;
+    readonly range: BranchCommitRange;
+    readonly limit?: number;
+    readonly cursor?: string;
+  },
+): Promise<BranchCommitPage> {
+  const limit = input.limit ?? BRANCH_COMMITS_DEFAULT_LIMIT;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > BRANCH_COMMITS_MAX_LIMIT) {
+    throw branchUpdateError('BRANCH_UPDATE_INVALID', 'The limit is 1 to 200 commits.');
+  }
+
+  const target = await resolveBranchUpdateTarget(engine, input.specId);
+  if ('missing' in target.integration) {
+    throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'No integration branch is set.', {
+      blocker: target.integration.missing,
+    });
+  }
+
+  const { root } = target;
+  const head = await resolveCommit(root, 'HEAD');
+  const tip = await resolveCommit(root, 'refs/heads/' + target.integration.branch);
+  if (head === undefined || tip === undefined) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_BLOCKED',
+      `There is no local branch ${target.integration.branch}, or the checkout has no commit.`,
+    );
+  }
+
+  const cursor = input.cursor !== undefined ? decodeCursor(input.cursor) : undefined;
+  if (cursor !== undefined && (cursor.head !== head || cursor.tip !== tip)) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_STALE',
+      'The branch or its integration branch moved: list the commits again.',
+    );
+  }
+
+  const offset = cursor?.offset ?? 0;
+  const spec = input.range === 'branch' ? `${tip}..${head}` : `${head}..${tip}`;
+  const total = Number((await gitRead(root, ['rev-list', '--count', spec])).trim());
+  const out = await gitRead(root, [
+    'log',
+    '--no-color',
+    `--max-count=${String(limit)}`,
+    `--skip=${String(offset)}`,
+    `--format=${['%H', '%h', '%an', '%ae', '%aI', '%P', '%ce', '%s', '%(trailers:only,unfold)'].join('%x1f')}%x1e`,
+    spec,
+  ]);
+  const occupants = target.occupants.map((entry) => entry.specId);
+  const commits: BranchCommit[] = [];
+  for (const record of out.split(RECORD)) {
+    const fields = record.replace(/^\n+/u, '').split(FIELD);
+    if (fields.length < 9 || fields[0] === '') {
+      continue;
+    }
+
+    const [sha, shortSha, name, email, authoredAt, parents, committer, subject, trailers] =
+      fields as [string, string, string, string, string, string, string, string, string];
+    const parentList = parents.split(' ').filter(Boolean);
+    commits.push({
+      sha,
+      shortSha,
+      subject,
+      author: { name, email },
+      authoredAt,
+      parents: parentList,
+      merge: parentList.length > 1,
+      ...(committer === ENGINE_EMAIL
+        ? {
+            specflow: recordOf(
+              trailers.split('\n').filter((line) => line.trim() !== ''),
+              occupants,
+            ),
+          }
+        : {}),
+    });
+  }
+
+  const next = offset + commits.length;
+
+  return {
+    range: input.range,
+    integration: { branch: target.integration.branch, commit: tip },
+    head,
+    total,
+    commits,
+    ...(next < total ? { nextCursor: encodeCursor({ offset: next, head, tip }) } : {}),
+  };
+}

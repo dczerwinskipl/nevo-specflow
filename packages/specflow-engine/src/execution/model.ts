@@ -19,6 +19,12 @@ export const ExecutionIntentSchema = Type.Object(
      * from the durable intent. Absent for a Turn without an attempt.
      */
     attempt: Type.Optional(Type.Object({ attemptId: identifier }, closed)),
+    /**
+     * The branch update (#264) whose conflicts this Turn resolves: written by the trusted host when
+     * it admits the claim. An open branch update admits only a Turn that names it and runs in its
+     * recorded resolver Session (`ownerId`). Absent for every other Turn.
+     */
+    branchUpdateOperationId: Type.Optional(identifier),
   },
   closed,
 );
@@ -146,7 +152,11 @@ export function parseExecutionJournal(
 }
 
 export function validateExecutionIntent(value: WorkspaceExecutionIntent) {
-  if (!Value.Check(ExecutionIntentSchema, value)) {
+  if (
+    !Value.Check(ExecutionIntentSchema, value) ||
+    // A Turn is an agent attempt's or a branch update resolver's, never both.
+    (value.attempt !== undefined && value.branchUpdateOperationId !== undefined)
+  ) {
     throw new WorkspaceExecutionError(
       'EXECUTION_CONFLICT',
       'A bounded execution identity is required.',

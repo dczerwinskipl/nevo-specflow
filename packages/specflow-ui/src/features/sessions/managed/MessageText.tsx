@@ -1,18 +1,26 @@
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, MarkdownDocument, Spinner } from '@nevo/ui';
+import { Button, Icon, MarkdownDocument, Spinner, type MarkdownDocumentLinkProps } from '@nevo/ui';
 import { utf8Bytes, type ContentRef, type TextPreview } from '@nevo/specflow-contracts/sessions';
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import type { ManagedSessionsApi } from './api';
 import { copyText } from '../../../shared/clipboard/copyText';
+import { productIcons } from '../../../shared/product-icons';
+import {
+  classifyMarkdownHref,
+  linkifyWorkspaceFileReferences,
+  type WorkspaceFileReference,
+} from './workspaceFiles/fileReferences';
 
 /** Imperative handle exposed by {@link ReadableText}: the one owner of the message's fully
  * resolved text (initial preview plus every auto-stitched page), for actions that need the whole
@@ -46,8 +54,13 @@ export const ReadableText = forwardRef<
      * part of the very React commit that grew the text.
      */
     onGrow?: () => void;
+    /** Opens a recognized workspace file reference when clicked by the user. */
+    onOpenWorkspaceFile?: (reference: WorkspaceFileReference) => void;
   }
->(function ReadableText({ api, sessionId, value, markdown = false, render, onGrow }, ref) {
+>(function ReadableText(
+  { api, sessionId, value, markdown = false, render, onGrow, onOpenWorkspaceFile },
+  ref,
+) {
   // Loaded pages, pagination and in-flight reads all belong to one immutable revision.
   const identity = JSON.stringify([sessionId, value.content?.contentId, value.content?.revision]);
 
@@ -61,6 +74,7 @@ export const ReadableText = forwardRef<
       markdown={markdown}
       render={render}
       onGrow={onGrow}
+      onOpenWorkspaceFile={onOpenWorkspaceFile}
     />
   );
 });
@@ -84,8 +98,12 @@ const RevisionText = forwardRef<
     markdown: boolean;
     render?: ((text: string) => ReactNode) | undefined;
     onGrow?: (() => void) | undefined;
+    onOpenWorkspaceFile?: ((reference: WorkspaceFileReference) => void) | undefined;
   }
->(function RevisionText({ api, sessionId, value, markdown, render, onGrow }, ref) {
+>(function RevisionText(
+  { api, sessionId, value, markdown, render, onGrow, onOpenWorkspaceFile },
+  ref,
+) {
   const { t } = useTranslation();
   const markdownLabels = useMarkdownLabels();
   // Text fetched beyond the initial preview, appended page by page as the auto-fetch progresses.
@@ -186,12 +204,65 @@ const RevisionText = forwardRef<
     [text, complete],
   );
 
+  const markdownSource = useMemo(
+    () => (markdown && onOpenWorkspaceFile ? linkifyWorkspaceFileReferences(text) : text),
+    [markdown, onOpenWorkspaceFile, text],
+  );
+
+  const renderWorkspaceFileLink = useCallback(
+    ({ children, href, title }: MarkdownDocumentLinkProps) => {
+      if (!onOpenWorkspaceFile) {
+        return undefined;
+      }
+
+      const classified = classifyMarkdownHref(href);
+      if (classified.kind === 'external') {
+        return undefined;
+      }
+
+      if (classified.kind === 'blocked') {
+        return <span>{children}</span>;
+      }
+
+      const { reference } = classified;
+      const lineSuffix =
+        reference.line !== undefined
+          ? reference.endLine !== undefined && reference.endLine > reference.line
+            ? `:${reference.line}-${reference.endLine}`
+            : `:${reference.line}`
+          : '';
+
+      return (
+        <button
+          type="button"
+          data-workspace-file-ref={reference.path}
+          title={title ?? `${reference.path}${lineSuffix}`}
+          onClick={() => onOpenWorkspaceFile(reference)}
+          className="inline-flex cursor-pointer items-baseline gap-1 rounded-control-inline text-left text-content-link underline decoration-border-strong underline-offset-2 hover:text-content-link-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+        >
+          <Icon
+            name={productIcons.document.item}
+            size="sm"
+            className="shrink-0 self-center opacity-80"
+          />
+          <span>{children}</span>
+        </button>
+      );
+    },
+    [onOpenWorkspaceFile],
+  );
+
   return (
     <div className="grid min-w-0 gap-2">
       {render ? (
         render(text)
       ) : markdown ? (
-        <MarkdownDocument source={text} labels={markdownLabels} headingOffset={1} />
+        <MarkdownDocument
+          source={markdownSource}
+          labels={markdownLabels}
+          headingOffset={1}
+          {...(onOpenWorkspaceFile ? { renderLink: renderWorkspaceFileLink } : {})}
+        />
       ) : (
         // `wrap-anywhere`, not `break-words`: a long unbroken token (a JSON blob or a path in an
         // agent brief) must not set the message's minimum width, or it widens the conversation

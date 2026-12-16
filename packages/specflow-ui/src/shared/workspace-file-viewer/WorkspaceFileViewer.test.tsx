@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { StoryLocalization } from '../../i18n/StoryLocalization';
+import { WorkspaceFileViewer } from './WorkspaceFileViewer';
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe = () => undefined;
+    unobserve = () => undefined;
+    disconnect = () => undefined;
+  };
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+function renderWithI18n(ui: React.ReactElement) {
+  return render(<StoryLocalization>{ui}</StoryLocalization>);
+}
+
+describe('WorkspaceFileViewer', () => {
+  it('renders source code with read-only indicator, line numbers, and highlighted line', () => {
+    const { container } = renderWithI18n(
+      <WorkspaceFileViewer
+        requestedPath="src/Services/OrderService.cs"
+        line={2}
+        endLine={3}
+        state={{
+          status: 'ready',
+          file: {
+            relativePath: 'src/Services/OrderService.cs',
+            name: 'OrderService.cs',
+            kind: 'text',
+            mediaType: 'text/x-csharp',
+            size: 64,
+            tooLarge: false,
+            text: 'namespace App;\npublic class OrderService {\n  public void Run() {}\n}',
+          },
+        }}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('OrderService.cs:2-3')).toBeTruthy();
+    expect(screen.getByText('src/Services/OrderService.cs')).toBeTruthy();
+    expect(screen.getByText('C# · 64 B')).toBeTruthy();
+    expect(screen.getByText('Read-only')).toBeTruthy();
+    expect(container.querySelectorAll('[data-highlighted-line="true"]').length).toBeGreaterThan(0);
+  });
+
+  it('renders Markdown with YAML front matter safely without external images and toggles to source', () => {
+    const { container } = renderWithI18n(
+      <WorkspaceFileViewer
+        requestedPath="docs/guide.md"
+        state={{
+          status: 'ready',
+          file: {
+            relativePath: 'docs/guide.md',
+            name: 'guide.md',
+            kind: 'text',
+            mediaType: 'text/markdown',
+            size: 84,
+            tooLarge: false,
+            text: '---\nid: docs.guide\nstatus: current\n---\n# Title\n\n![ext](https://evil.example/a.png)\n\nHello',
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Title' })).toBeTruthy();
+    expect(container.querySelector('[data-document-properties]')).not.toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('Markdown · 84 B')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Source' }));
+    expect(screen.getByRole('button', { name: 'Rendered' })).toBeTruthy();
+  });
+
+  it('renders image preview with fit/actual-size toggle and download action', () => {
+    const onDownload = vi.fn();
+    renderWithI18n(
+      <WorkspaceFileViewer
+        requestedPath="screenshots/home.png"
+        rawUrl="/api/sessions/s1/workspace/file/raw?path=screenshots%2Fhome.png"
+        onDownload={onDownload}
+        state={{
+          status: 'ready',
+          file: {
+            relativePath: 'screenshots/home.png',
+            name: 'home.png',
+            kind: 'image',
+            mediaType: 'image/png',
+            size: 2048,
+            tooLarge: false,
+          },
+        }}
+      />,
+    );
+
+    const img = screen.getByRole('img', { name: 'home.png' });
+    expect(img.getAttribute('src')).toContain('/api/sessions/s1/workspace/file/raw');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actual size' }));
+    expect(screen.getByRole('button', { name: 'Fit' })).toBeTruthy();
+    expect(screen.getByText('PNG image · 2 kB · 100%')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(onDownload).toHaveBeenCalledOnce();
+  });
+
+  it('renders clear states for denied, unavailable, and missing files', () => {
+    const { rerender } = renderWithI18n(
+      <WorkspaceFileViewer
+        requestedPath=".env"
+        state={{ status: 'error', code: 'WORKSPACE_FILE_ACCESS_DENIED', message: 'Denied' }}
+      />,
+    );
+    expect(screen.getByText('Access denied')).toBeTruthy();
+
+    rerender(
+      <StoryLocalization>
+        <WorkspaceFileViewer
+          requestedPath="src/a.ts"
+          state={{ status: 'error', code: 'WORKSPACE_UNAVAILABLE', message: 'Unavailable' }}
+        />
+      </StoryLocalization>,
+    );
+    expect(screen.getByText('Workspace unavailable')).toBeTruthy();
+
+    rerender(
+      <StoryLocalization>
+        <WorkspaceFileViewer
+          requestedPath="src/deleted.ts"
+          state={{ status: 'error', code: 'WORKSPACE_FILE_NOT_FOUND', message: 'Missing' }}
+        />
+      </StoryLocalization>,
+    );
+    expect(screen.getByText('File not found')).toBeTruthy();
+  });
+});

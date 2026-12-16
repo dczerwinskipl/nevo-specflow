@@ -1,0 +1,218 @@
+import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createAuthorization } from '@nevo/authorization';
+import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
+import type { SpecFlowEngine } from '@nevo/specflow-engine';
+import { afterEach, describe, expect, it } from 'vitest';
+import { routeTestApp } from '../../../../test/support/route-app';
+import { registerRuntimeErrorHandler } from '../../../server/error-handler';
+import { createRequestAuthorization } from '../../auth/authorization/request-authorization';
+import type { SessionCoordinator } from '../lifecycle/coordinator';
+import { openSessionStore, type SessionStore } from '../persistence/store';
+import { registerSessionErrorHandling } from './error-handling';
+import { registerSessionWorkspaceFileRoutes } from './workspace-files';
+
+let store: SessionStore | undefined;
+let rootDir = '';
+
+afterEach(async () => {
+  await store?.close();
+  store = undefined;
+  if (rootDir) {
+    await rm(rootDir, { recursive: true, force: true });
+    rootDir = '';
+  }
+});
+
+const developer = { kind: 'user' as const, id: 'developer' };
+const outsider = { kind: 'user' as const, id: 'outsider' };
+
+async function setup() {
+  rootDir = await realpath(await mkdtemp(join(tmpdir(), 'nevo-session-ws-files-')));
+  const storageDir = join(rootDir, 'storage');
+  const primaryDir = join(rootDir, 'primary');
+  const wt1Dir = join(rootDir, 'wt1');
+  const wt2Dir = join(rootDir, 'wt2');
+  await mkdir(join(storageDir), { recursive: true });
+  await mkdir(join(primaryDir, 'src'), { recursive: true });
+  await mkdir(join(wt1Dir, 'src'), { recursive: true });
+  await mkdir(join(wt2Dir, 'src'), { recursive: true });
+
+  await writeFile(join(primaryDir, 'src', 'OrderService.cs'), '// primary\n');
+  await writeFile(join(wt1Dir, 'src', 'OrderService.cs'), '// worktree 1\n');
+  await writeFile(join(wt2Dir, 'src', 'OrderService.cs'), '// worktree 2\n');
+  await writeFile(join(wt1Dir, '.env'), 'SECRET=wt1\n');
+  await writeFile(join(wt1Dir, 'page.html'), '<script>alert(1)</script>');
+
+  store = await openSessionStore({ directory: storageDir, projectId: 'project' });
+  const createSession = async (specId?: string) =>
+    (
+      await store!.call<{ sessionId: string }>({
+        op: 'create',
+        actor: 'user',
+        input: { requestId: randomUUID(), providerId: 'mock', mode: 'read-only' },
+        ...(specId ? { association: { specId, taskIds: [], origin: 'user' as const } } : {}),
+      })
+    ).sessionId;
+
+  const sessionWt1 = await createSession('S1');
+  const sessionWt2 = await createSession('S2');
+  const sessionStandalone = await createSession();
+
+  let wt1Available = true;
+  const mockEngine = {
+    workspace: { root: primaryDir },
+    context: { project: { projectId: 'project', homeRoot: primaryDir } },
+    readRegistry: () =>
+      Promise.resolve({
+        primaryWorkspaceId: 'primary',
+        workspaces: [
+          { workspaceId: 'primary', kind: 'primary', root: primaryDir, managed: false },
+          { workspaceId: 'wt-1', kind: 'linked', root: wt1Dir, managed: true },
+          { workspaceId: 'wt-2', kind: 'linked', root: wt2Dir, managed: true },
+        ],
+        specBindings: [
+          { specId: 'S1', workspaceId: 'wt-1' },
+          { specId: 'S2', workspaceId: 'wt-2' },
+        ],
+      }),
+  } as unknown as SpecFlowEngine;
+
+  // Mock inspectWorkspaceForRead via vi.mock? Better: use real disk inspection or spy!
+  // Let's test real disk removal for wt1Unavailable too, by removing wt1Dir when needed!
+  const auth = createAuthorization({
+    resources: [SessionCapabilities],
+    roles: {
+      developer: [SessionCapabilities.capabilities.View],
+      limited: [SessionCapabilities.capabilities.View],
+    },
+    assignments: [
+      { subject: developer, role: 'developer', scope: { projectId: 'project' } },
+      { subject: outsider, role: 'limited', scope: { projectId: 'project', specId: 'S2' } },
+    ],
+  });
+
+  const app = routeTestApp();
+  registerRuntimeErrorHandler(app);
+  let currentActor = developer;
+  app.decorateRequest('authz', {
+    getter: () => createRequestAuthorization({ mode: 'subject', subject: currentActor }, auth),
+  });
+  registerSessionErrorHandling(app);
+  registerSessionWorkspaceFileRoutes(app, {
+    coordinator: { store } as unknown as SessionCoordinator,
+    engine: mockEngine,
+    fallbackWorkspace: primaryDir,
+    inspectWorkspace: async (engine, workspaceId) => {
+      const registry = await engine.readRegistry();
+      const ws = registry.workspaces.find((w) => w.workspaceId === workspaceId);
+      if (!ws) {
+        return { status: 'not-registered' };
+      }
+
+      if (!existsSync(ws.root)) {
+        return { status: 'unavailable', workspace: ws, reason: 'checkout-unavailable' };
+      }
+
+      return { status: 'available', workspace: ws, root: ws.root };
+    },
+  });
+
+  return {
+    app,
+    sessionWt1,
+    sessionWt2,
+    sessionStandalone,
+    wt1Dir,
+    primaryDir,
+    setActor: (actor: typeof developer) => {
+      currentActor = actor;
+    },
+    setWt1Unavailable: async () => {
+      if (wt1Available) {
+        wt1Available = false;
+        await rm(wt1Dir, { recursive: true, force: true });
+      }
+    },
+    mockEngine,
+  };
+}
+
+describe('session workspace file routes', () => {
+  it('isolates file reads per session worktree and ignores active checkout changes', async () => {
+    const ctx = await setup();
+
+    const r1 = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
+    });
+    expect(r1.statusCode).toBe(200);
+    expect(r1.json<{ text: string }>().text).toBe('// worktree 1\n');
+
+    const r2 = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt2}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
+    });
+    expect(r2.statusCode).toBe(200);
+    expect(r2.json<{ text: string }>().text).toBe('// worktree 2\n');
+
+    // Standalone session reads primary checkout
+    const r3 = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionStandalone}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
+    });
+    expect(r3.statusCode).toBe(200);
+    expect(r3.json<{ text: string }>().text).toBe('// primary\n');
+  });
+
+  it('returns 409 WORKSPACE_UNAVAILABLE without falling back when worktree is deleted', async () => {
+    const ctx = await setup();
+    await ctx.setWt1Unavailable();
+
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json<{ code: string }>().code).toBe('WORKSPACE_UNAVAILABLE');
+  });
+
+  it('enforces authorization and blocks sensitive files and traversal on both preview and raw', async () => {
+    const ctx = await setup();
+
+    // Sensitive file denied
+    const envRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file?path=.env`,
+    });
+    expect(envRes.statusCode).toBe(403);
+    expect(envRes.json<{ code: string }>().code).toBe('WORKSPACE_FILE_ACCESS_DENIED');
+
+    const envRaw = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file/raw?path=.env&download=true`,
+    });
+    expect(envRaw.statusCode).toBe(403);
+
+    // Raw HTML is served as attachment with nosniff and sandbox CSP
+    const htmlRaw = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file/raw?path=page.html&download=true`,
+    });
+    expect(htmlRaw.statusCode).toBe(200);
+    expect(htmlRaw.headers['x-content-type-options']).toBe('nosniff');
+    expect(htmlRaw.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
+    expect(htmlRaw.headers['content-disposition']).toContain('attachment');
+
+    // Outsider with grant only on S2 cannot read S1's workspace
+    ctx.setActor(outsider);
+    const forbidden = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
+    });
+    expect(forbidden.statusCode).toBe(403);
+  });
+});

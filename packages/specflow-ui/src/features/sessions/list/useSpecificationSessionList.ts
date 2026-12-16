@@ -61,28 +61,32 @@ export function useSpecificationSessionList(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: SessionListLoad) => last.nextCursor,
   });
-  const { data, fetchNextPage, refetch } = query;
+  const { data, dataUpdatedAt, fetchNextPage, refetch } = query;
   const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
   const hasUnknownReadiness = useMemo(
     () => rows.some((row) => row.readiness === 'unknown'),
     [rows],
   );
   // One catalogue read settles all unverified rows together once provider discovery finishes;
-  // never probe per row.
-  const recheckedKeyRef = useRef<string | undefined>(undefined);
+  // keyed on each list read (`dataUpdatedAt`) so a failed or inconclusive check never suppresses
+  // subsequent refreshes, while never probing per row or polling in a loop.
+  const recheckedReadRef = useRef<{ scope: string; updatedAt: number } | undefined>(undefined);
   useEffect(() => {
-    const scopeKey = `${specId}:${collection}:${taskId ?? ''}`;
+    const scope = `${specId}:${collection}:${taskId ?? ''}`;
     if (!hasUnknownReadiness) {
-      recheckedKeyRef.current = undefined;
+      recheckedReadRef.current = undefined;
 
       return;
     }
 
-    if (recheckedKeyRef.current === scopeKey) {
+    if (
+      recheckedReadRef.current?.scope === scope &&
+      recheckedReadRef.current.updatedAt === dataUpdatedAt
+    ) {
       return;
     }
 
-    recheckedKeyRef.current = scopeKey;
+    recheckedReadRef.current = { scope, updatedAt: dataUpdatedAt };
     const controller = new AbortController();
     void managedSessionsApi
       .providers({ specId }, controller.signal)
@@ -94,7 +98,7 @@ export function useSpecificationSessionList(
       .catch(() => undefined);
 
     return () => controller.abort();
-  }, [hasUnknownReadiness, managedSessionsApi, refetch, specId, collection, taskId]);
+  }, [hasUnknownReadiness, dataUpdatedAt, managedSessionsApi, refetch, specId, collection, taskId]);
   const loadMore = useCallback(async (): Promise<SessionListLoadOutcome> => {
     const before = data?.pages.length ?? 0;
     const result = await fetchNextPage({ cancelRefetch: false });

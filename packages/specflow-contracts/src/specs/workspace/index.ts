@@ -91,11 +91,12 @@ export const WorkspaceSessionSchema = Type.Object(
         Type.Literal('quiet'),
         /** The provider needs a sign-in and no Turn is active. */
         Type.Literal('authenticationRequired'),
+        Type.Literal('unavailable'),
         Type.Literal('unknown'),
       ],
       {
         description:
-          'Effective Session provider readiness, not Task run status: active, attention, quiet, authenticationRequired or unknown.',
+          'Effective Session provider readiness, not Task run status: active, attention, quiet, authenticationRequired, unavailable or unknown.',
       },
     ),
     providerId: Type.String({ minLength: 1, maxLength: 128 }),

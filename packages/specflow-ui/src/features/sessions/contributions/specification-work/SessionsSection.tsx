@@ -33,6 +33,7 @@ const readinessOf: Record<NonNullable<SessionSummary['navigationStatus']>, Sessi
   attention: 'requiresAttention',
   quiet: 'ready',
   authenticationRequired: 'authenticationRequired',
+  unavailable: 'unavailable',
   unknown: 'unknown',
 };
 

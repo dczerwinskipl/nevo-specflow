@@ -6,6 +6,8 @@ import {
   settleWorkspaceExecution,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
+  recordBranchUpdateResolverAgentInLock,
+  BranchUpdateError,
   ProjectControlLockError,
   WorkspaceExecutionError,
   type SpecFlowEngine,
@@ -91,6 +93,16 @@ export interface AgentTurnAdmission {
  * is published). The Turn then ends as never started instead of with an unknown outcome.
  */
 function notAdmitted(error: unknown): SessionError | undefined {
+  if (error instanceof BranchUpdateError) {
+    // Refused while recording the resolver's agent, before the claim was published.
+    return new SessionError(
+      'TURN_CONFLICT',
+      'The branch update no longer waits for this Session to resolve its conflicts.',
+      { reason: 'branch-update-not-resolvable' },
+      { cause: error },
+    );
+  }
+
   if (error instanceof ProjectControlLockError && error.code === 'CONTROL_LOCK_BUSY') {
     return new SessionError(
       'TURN_CONFLICT',
@@ -127,6 +139,9 @@ export function createEngineSessionEffects(
       ownerId: identity.sessionId,
       binding: identity.binding,
       ...(identity.attemptId !== undefined ? { attempt: { attemptId: identity.attemptId } } : {}),
+      ...(identity.branchUpdate !== undefined
+        ? { branchUpdateOperationId: identity.branchUpdate.operationId }
+        : {}),
     };
   }
 
@@ -280,9 +295,21 @@ export function createEngineSessionEffects(
             }
           }
         : undefined;
+      const resolver = identity.branchUpdate;
+      // The resolver's agent is recorded on the update in the section that publishes the claim:
+      // an admitted resolver Turn always has its agent in the update's attribution (#264).
+      const beforePublish = resolver
+        ? () =>
+            recordBranchUpdateResolverAgentInLock(engine, {
+              operationId: resolver.operationId,
+              sessionId: identity.sessionId,
+              ...resolver.agent,
+            })
+        : undefined;
       const record = await guarded(() =>
         admitWorkspaceExecution(engine, request, target, {
           ...(admissible ? { admissible } : {}),
+          ...(beforePublish ? { beforePublish } : {}),
           ...(options.maxConcurrentAgents !== undefined
             ? { maxConcurrent: options.maxConcurrentAgents }
             : {}),

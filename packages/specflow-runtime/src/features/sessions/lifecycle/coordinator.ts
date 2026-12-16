@@ -46,6 +46,12 @@ import { createSessionTelemetryService } from './telemetry';
 export interface TurnStartOptions {
   readonly ids?: { readonly turnId: string; readonly invocationId: string };
   readonly agentAttempt?: { readonly attemptId: string };
+  /**
+   * In-process only (Resolve with agent, #264): the branch update whose conflicts the Turn
+   * resolves. Its claim names the update, which admits it in the checkout the update holds while
+   * the Session is the update's current resolver; such a Turn must write.
+   */
+  readonly branchUpdate?: { readonly operationId: string };
   /** The archetype's provider allowlist for this Turn (D20); applied only by a driver that supports it. */
   readonly agentPermissions?: { readonly allow: readonly string[] };
   /** In-process only (agent step execution): the Turn's request is SpecFlow's brief of this step. */
@@ -747,6 +753,13 @@ export function createSessionCoordinator(
         throw new SessionError('SESSION_INPUT_INVALID', 'An agent attempt Turn writes.');
       }
 
+      if (options.branchUpdate && (!writing || options.agentAttempt)) {
+        throw new SessionError(
+          'SESSION_INPUT_INVALID',
+          'A branch update resolver Turn writes and belongs to no agent attempt.',
+        );
+      }
+
       const placement =
         selection.providerId === 'mock'
           ? { context: executionContext }
@@ -943,6 +956,7 @@ export function createSessionCoordinator(
                 effects: effects!,
                 ...(invocationCapabilities ? { capabilities: invocationCapabilities } : {}),
                 ...(options.agentAttempt ? { agentAttempt: options.agentAttempt } : {}),
+                ...(options.branchUpdate ? { branchUpdate: options.branchUpdate } : {}),
                 ...(options.agentPermissions ? { permissions: options.agentPermissions } : {}),
                 signal: controller.signal,
                 stop: () => controller.abort('persistence-loss'),

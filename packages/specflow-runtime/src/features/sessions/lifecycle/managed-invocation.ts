@@ -28,6 +28,8 @@ export function createManagedInvocation(options: {
   capabilities?: InvocationCapabilities;
   /** The agent attempt the Turn is bound to (agent step execution): recorded in the claim, scopes the capability. */
   agentAttempt?: { readonly attemptId: string };
+  /** The branch update a resolver Turn is bound to (#264): recorded in the claim with its agent. */
+  branchUpdate?: { readonly operationId: string };
   /** The archetype allowlist of an agent step execution Turn (D20); reported when the driver cannot apply it. */
   permissions?: { readonly allow: readonly string[] };
   signal: AbortSignal;
@@ -165,6 +167,19 @@ export function createManagedInvocation(options: {
         workspaceIdentity: context.workspaceIdentity,
         ...(context.specId !== undefined ? { specId: context.specId } : {}),
         ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
+        ...(options.branchUpdate
+          ? {
+              branchUpdate: {
+                operationId: options.branchUpdate.operationId,
+                agent: {
+                  provider: options.invocation.selection.providerId,
+                  ...(options.invocation.selection.modelId !== undefined
+                    ? { model: options.invocation.selection.modelId }
+                    : {}),
+                },
+              },
+            }
+          : {}),
       });
       // Every write driver works only in the root the Engine claimed; checked before dispatch, so a
       // mismatch is abandoned as never started.

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   admitWorkspaceExecution,
+  BranchUpdateError,
+  recordBranchUpdateResolverAgentInLock,
   ProjectControlLockError,
   WorkspaceExecutionError,
   type SpecFlowEngine,
@@ -19,8 +21,10 @@ import { SessionError } from '../errors';
 vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   admitWorkspaceExecution: vi.fn(),
+  recordBranchUpdateResolverAgentInLock: vi.fn(),
 }));
 const admit = vi.mocked(admitWorkspaceExecution);
+const recordAgent = vi.mocked(recordBranchUpdateResolverAgentInLock);
 
 let root = '',
   runtime: SessionCoordinator | undefined;
@@ -28,6 +32,7 @@ afterEach(async () => {
   await runtime?.close();
   runtime = undefined;
   admit.mockReset();
+  recordAgent.mockReset();
   if (root) {
     await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
   }
@@ -76,6 +81,60 @@ it.each([
     code: 'TURN_CONFLICT',
     details: { reason },
     cause: error,
+  });
+});
+
+it('binds a resolver Turn to its branch update and records its agent in the admission section', async () => {
+  const engine = engineIn(join(tmpdir(), 'checkout'));
+  const identity = {
+    ...identityIn(engine),
+    branchUpdate: {
+      operationId: randomUUID(),
+      agent: { provider: 'codex', model: 'model-a' },
+    },
+  };
+  const order: string[] = [];
+  recordAgent.mockImplementation(() => {
+    order.push('record');
+
+    return Promise.resolve();
+  });
+  admit.mockImplementationOnce(async (_engine, intent, _target, options) => {
+    expect(intent).toMatchObject({
+      operationId: identity.invocationId,
+      ownerId: identity.sessionId,
+      branchUpdateOperationId: identity.branchUpdate.operationId,
+    });
+    await options?.beforePublish?.();
+    order.push('publish');
+
+    return {
+      phase: 'admitted',
+      workspace: { root: engine.workspace.root },
+    } as unknown as Awaited<ReturnType<typeof admitWorkspaceExecution>>;
+  });
+  await createEngineSessionEffects(engine).admit(identity);
+  expect(recordAgent).toHaveBeenCalledWith(engine, {
+    operationId: identity.branchUpdate.operationId,
+    sessionId: identity.sessionId,
+    provider: 'codex',
+    model: 'model-a',
+  });
+  expect(order).toEqual(['record', 'publish']);
+});
+
+it('refuses a resolver Turn the update no longer admits as never started', async () => {
+  const engine = engineIn(join(tmpdir(), 'checkout'));
+  const error = new BranchUpdateError('BRANCH_UPDATE_STATE_INVALID', 'Not the resolver.');
+  admit.mockRejectedValueOnce(error);
+  await expect(
+    createEngineSessionEffects(engine).admit({
+      ...identityIn(engine),
+      branchUpdate: { operationId: randomUUID(), agent: { provider: 'codex' } },
+    }),
+  ).rejects.toMatchObject({
+    code: 'TURN_CONFLICT',
+    details: { reason: 'branch-update-not-resolvable' },
   });
 });
 

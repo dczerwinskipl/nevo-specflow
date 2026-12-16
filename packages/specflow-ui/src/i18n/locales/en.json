@@ -3176,11 +3176,12 @@
       "descriptionActive": "Ends the current attempt of {{step}} without a result. The earlier step starts a new attempt.",
       "description": "The earlier step starts a new attempt.",
       "to": "Return to",
+      "targetStep": "Step: {{step}}",
       "reasonRequired": "Reason (required)",
       "reasonOptional": "Reason (optional)",
       "reasonTooLong": "Reason cannot exceed {{max}} characters (currently {{current}}).",
-      "reasonHint": "Handed to the earlier step as its feedback.",
-      "submit": "Return to {{step}}"
+      "reasonHint": "Saved as feedback for the selected step.",
+      "submit": "Return to step"
     },
     "start": {
       "title": "Start {{id}}",

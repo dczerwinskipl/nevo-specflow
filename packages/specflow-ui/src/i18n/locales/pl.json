@@ -3176,11 +3176,12 @@
       "descriptionActive": "Kończy bieżącą próbę kroku {{step}} bez wyniku. Wcześniejszy krok rozpoczyna nową próbę.",
       "description": "Wcześniejszy krok rozpoczyna nową próbę.",
       "to": "Wróć do",
+      "targetStep": "Krok: {{step}}",
       "reasonRequired": "Powód (wymagany)",
       "reasonOptional": "Powód (opcjonalny)",
       "reasonTooLong": "Powód może mieć maksymalnie {{max}} znaków (obecnie {{current}}).",
-      "reasonHint": "Przekazywany wcześniejszemu krokowi jako uwagi.",
-      "submit": "Wróć do: {{step}}"
+      "reasonHint": "Zostaje zapisany jako uwagi dla wybranego kroku.",
+      "submit": "Wróć do kroku"
     },
     "start": {
       "title": "Rozpocznij {{id}}",

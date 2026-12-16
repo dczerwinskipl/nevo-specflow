@@ -531,6 +531,37 @@ export async function stageExactly(root: string, paths: readonly string[]): Prom
 }
 
 /**
+ * The private ref that keeps the start-point bridge commit reachable while its update is open, so
+ * `git gc` never prunes it: under `refs/nevo/` like secured work, keyed by the operation id.
+ */
+export const bridgeRefName = (operationId: string): string =>
+  `refs/nevo/branch-update/${operationId}`;
+
+/** Creates the bridge ref at `sha` (only when absent or already there). */
+export async function holdBridge(root: string, operationId: string, sha: string): Promise<void> {
+  const ref = bridgeRefName(operationId);
+  const args = ['update-ref', '-m', 'nevo: branch update bridge', ref, sha, '0'.repeat(sha.length)];
+  const result = await executeGitMutation(root, args);
+  if (result.exitCode !== 0 && (await resolveCommit(root, ref)) !== sha) {
+    throw failed(args, result);
+  }
+}
+
+/** Deletes the bridge ref; an absent ref is fine. */
+export async function releaseBridge(root: string, operationId: string): Promise<void> {
+  const ref = bridgeRefName(operationId);
+  if ((await resolveCommit(root, ref)) === undefined) {
+    return;
+  }
+
+  const args = ['update-ref', '-d', ref];
+  const result = await executeGitMutation(root, args);
+  if (result.exitCode !== 0) {
+    throw failed(args, result);
+  }
+}
+
+/**
  * The Create commit of `specId` on HEAD's first-parent history (the newest, committed by the Engine
  * with `Nevo-Kind: specification-create` and `Nevo-Spec: <specId>`), and its first parent F.
  */

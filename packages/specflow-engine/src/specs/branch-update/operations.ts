@@ -27,6 +27,8 @@ import {
   worktreeChanges,
   writeIndexTree,
   attachedBranch,
+  holdBridge,
+  releaseBridge,
 } from './git';
 import {
   BranchUpdateMovedError,
@@ -362,7 +364,19 @@ export async function updateBranch(
   };
 
   return inProcess(request.operationId, async () => {
-    const reserved = await reserve(engine, request.operationId, plan);
+    if (bridge !== undefined) {
+      await holdBridge(plan.root, request.operationId, bridge.commit);
+    }
+
+    const reserved = await reserve(engine, request.operationId, plan).catch(
+      async (error: unknown) => {
+        if (bridge !== undefined) {
+          await releaseBridge(plan.root, request.operationId).catch(() => undefined);
+        }
+
+        throw error;
+      },
+    );
     await hooks.afterReserved?.();
     const journal = await runMergeStep(engine, reserved, hooks);
 
@@ -978,6 +992,10 @@ export async function recoverBranchUpdate(
 ): Promise<BranchUpdateOperationView> {
   const journal = await openJournal(engine, input.specId, input.operationId);
   if (BRANCH_UPDATE_STAGE_FACTS[journal.stage].settled) {
+    if (journal.plan.bridge !== undefined) {
+      await releaseBridge(journal.plan.root, journal.operationId);
+    }
+
     return viewOf(engine, journal);
   }
 

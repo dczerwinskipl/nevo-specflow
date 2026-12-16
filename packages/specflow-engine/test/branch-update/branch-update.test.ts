@@ -375,15 +375,27 @@ describe('branch update against real Git', () => {
       code: 'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
     });
 
-    const result = await updateBranch(f.engine, {
-      ...request,
-      confirmStartPointIntegrated: startCommit,
-    });
+    // The bridge is held by a private ref while the update is open, and released when it settles.
+    const bridgeRef = 'refs/nevo/branch-update/' + request.operationId;
+    let held = '';
+    const result = await updateBranch(
+      f.engine,
+      { ...request, confirmStartPointIntegrated: startCommit },
+      {
+        afterReserved: () => {
+          held = git(f.root, 'rev-parse', bridgeRef);
+
+          return Promise.resolve();
+        },
+      },
+    );
+    expect(git(f.root, 'for-each-ref', 'refs/nevo/branch-update')).toBe('');
     expect(result).toMatchObject({
       kind: 'operation',
       operation: { stage: 'completed', outcome: 'merged', bridge: { startCommit } },
     });
     const bridge = git(f.work, 'rev-parse', 'HEAD^2');
+    expect(held).toBe(bridge);
     expect(git(f.work, 'log', '-1', '--format=%P', bridge)).toBe(tip + ' ' + startCommit);
     expect(git(f.work, 'log', '-1', '--format=%(trailers:only,unfold)', bridge)).toContain(
       'Nevo-Assumes-Integrated: ' + startCommit,

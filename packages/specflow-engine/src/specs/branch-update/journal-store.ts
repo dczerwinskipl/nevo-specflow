@@ -14,6 +14,7 @@ import {
   type PayloadEvidence,
 } from '../durable';
 import { invalidBranchUpdateJournal, parseBranchUpdateJournal } from './codec';
+import { releaseBridge } from './git';
 import {
   BRANCH_UPDATE_JOURNAL_MAX_BYTES,
   BRANCH_UPDATE_JOURNAL_VERSION,
@@ -251,6 +252,11 @@ export function transitionBranchUpdateJournal(
     await options.beforePublish?.();
     await publishJournal(context, BRANCH_UPDATE_JOURNAL_KIND, next);
     if (BRANCH_UPDATE_STAGE_FACTS[next.stage].settled) {
+      // A settled update needs its bridge no more; Recover releases one a crash left behind.
+      if (next.plan.bridge !== undefined) {
+        await releaseBridge(next.plan.root, operationId).catch(() => undefined);
+      }
+
       await removeExpiredSettledJournals(context, BRANCH_UPDATE_JOURNAL_KIND, {
         retentionMs: BRANCH_UPDATE_SETTLED_RETENTION_MS,
         keepOperationId: operationId,

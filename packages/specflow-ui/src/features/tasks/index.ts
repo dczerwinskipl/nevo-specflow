@@ -1,5 +1,6 @@
 /** Public API of the tasks feature: the only module other features may import. */
 export { useSpecificationTask } from './useSpecificationTask';
+export { invalidateAfterTaskChange, taskAuthoringKeys } from './authoring/queries';
 export {
   SpecificationWorkflowProvider,
   useSpecificationExitActions,

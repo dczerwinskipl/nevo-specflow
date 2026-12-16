@@ -1610,6 +1610,19 @@
       "draft": "Draft",
       "ready": "Ready",
       "permission": "Nie masz uprawnienia do zmiany statusu dokumentu. Tekst w edytorze pozostaje."
+    },
+    "retype": {
+      "accessible": "Typ dokumentu: {{type}}",
+      "menuLabel": "Zmień typ dokumentu",
+      "retiredNotice": "Obecny typ nie jest już dostępny w katalogu.",
+      "requirementWarning": "Zmiana typu pozostawi wymaganie „{{type}}” niespełnione ({{count}} z {{min}}).",
+      "changing": "Zmiana typu dokumentu…",
+      "unknown": "Wynik zmiany jest nieznany. Sprawdź tę operację przed kolejną zmianą typu; tekst w edytorze pozostaje.",
+      "conflict": "Rejestr dokumentów lub katalog uległ zmianie. Sprawdź aktualną wersję i wybierz ponownie; tekst w edytorze pozostaje.",
+      "refused": "Typ dokumentu nie został zmieniony. Tekst w edytorze pozostaje.",
+      "unavailable": "Niedostępny",
+      "reconcile": "Sprawdź wynik",
+      "permission": "Nie masz uprawnienia do zmiany typu dokumentu. Tekst w edytorze pozostaje."
     }
   },
   "sessions": {

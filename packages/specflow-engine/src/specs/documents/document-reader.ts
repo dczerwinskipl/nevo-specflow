@@ -1,3 +1,4 @@
+import { sha256Hex } from '../../hash';
 import { authoringOf } from '../document-authoring';
 import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 
@@ -183,6 +184,7 @@ async function readDocumentOfLoaded(
       mediaType: analysis.mediaType,
       size: analysis.size,
       revision: analysis.revision,
+      registryRevision: sha256Hex(loaded.manifestBytes),
       editable:
         loaded.location === 'active' &&
         isEditable({ path: located.path, kind: analysis.kind, size: analysis.size }),

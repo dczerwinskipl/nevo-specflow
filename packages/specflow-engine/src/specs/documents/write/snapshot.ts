@@ -119,3 +119,75 @@ export async function readContainerSnapshot(
     },
   };
 }
+
+/**
+ * Bounded metadata snapshot for `retype`: reads ONLY the container registry and observes ONLY the
+ * named registered document's file (no directory scan, no unrelated file hashing).
+ */
+export async function readTargetMetadataSnapshot(
+  engine: SpecFlowEngine,
+  target: DocumentContainerRef,
+  documentId: string,
+  options: DocumentReadOptions = {},
+): Promise<ContainerSnapshot> {
+  const resolved = resolveReadOptions(options);
+  const loaded = await loadDocumentContainer(engine, target, resolved.fs);
+  const entry = loaded.manifest.documents.find((candidate) => candidate.id === documentId);
+  const files: PlanObservedFile[] = [];
+
+  if (entry !== undefined) {
+    const observation = await observe(loaded, entry.path, resolved);
+    if (observation.kind === 'skipped' && observation.error instanceof FileChangedDuringOpen) {
+      throw observation.error;
+    }
+
+    if (observation.kind === 'file') {
+      let sha256 = observation.file.revision;
+      if (sha256.startsWith('stat:')) {
+        const outcome = await withOpenFile(
+          resolved.fs,
+          loaded.rootDir,
+          entry.path,
+          async (open) => {
+            const hash = createHash('sha256');
+            let position = 0;
+            for (;;) {
+              const chunk = await readAt(open.handle, position, HASH_CHUNK_BYTES);
+              if (chunk.length === 0) {
+                break;
+              }
+
+              hash.update(chunk);
+              position += chunk.length;
+            }
+
+            return hash.digest('hex');
+          },
+        );
+        if (outcome.state !== 'opened') {
+          throw documentChangeError('file-missing', 'A document file is unavailable.');
+        }
+
+        sha256 = outcome.value;
+      }
+
+      files.push({
+        path: observation.file.path,
+        revision: observation.file.revision,
+        bytes: observation.file.size,
+        sha256,
+        kind: observation.file.kind,
+      });
+    }
+  }
+
+  return {
+    loaded,
+    snapshot: {
+      container: loaded.container,
+      manifest: loaded.manifest,
+      manifestText: loaded.manifestBytes.toString('utf8'),
+      files,
+    },
+  };
+}

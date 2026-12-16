@@ -1,21 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { invalidateSpecificationWorkspace } from '../../specs/read-model';
-import { specificationActionsKey } from '../read-model/specificationActions';
+import { taskAuthoringKeys } from '../read-model/queries';
 
-/**
- * Task authoring caches, under the Specification scope like the Task detail
- * (`['specifications', specId, 'task', taskId]`).
- */
-export const taskAuthoringKeys = {
-  specificationActions: specificationActionsKey,
-  all: (specId: string) => ['specifications', specId, 'task-authoring'] as const,
-  taskActions: (specId: string, taskId: string) =>
-    [...taskAuthoringKeys.all(specId), taskId, 'actions'] as const,
-  documents: (specId: string, taskId: string) =>
-    [...taskAuthoringKeys.all(specId), taskId, 'documents'] as const,
-  projectDocuments: (query: string) => ['docs', 'search', query] as const,
-  catalogue: ['task-authoring', 'catalogue'] as const,
-};
+export { taskAuthoringKeys };
 
 /**
  * After a Task command: a change of one Task can change what the others may do (dependencies,

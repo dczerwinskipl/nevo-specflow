@@ -502,3 +502,12 @@ Declares the saved content of registered Specification text only; Tasks are refu
 validators from the current document/tree JSON. Save retains the declaration. An agent Turn
 uses the Runtime broker, its trusted actor and derived operation identity; this never opens a
 parallel writer around the claim. An uncertain retry repeats the exact body and operation ID.
+
+## Change registered document type (#278)
+
+`specs documents retype <spec-id> <document-id> --type <type-id> --expected-registry-revision <registry-revision> [--catalogue-revision <catalogue-revision>] [--task <task-id>] [--operation-id <uuid>] [--json]`
+
+Changes the registered type of an existing Specification or Task document while keeping its
+identity, path, bytes, baseline and authoring declaration. Protected `overview` and `task.md`
+documents cannot be retyped, and system-owned types (`overview`, `task`) cannot be assigned.
+Fails closed in agent broker mode.

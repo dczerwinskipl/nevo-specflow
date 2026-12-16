@@ -47,8 +47,13 @@ export interface PlanningOptions {
    */
   readonly folderRevision?: (folderPath: string) => string;
   /**
-   * The current catalogue revision. A create that uses a template must carry the same revision
-   * (`CATALOGUE_STALE` otherwise). Not consulted by any other action.
+   * The current catalogue revision. A create that uses a template, or a retype, compares it when
+   * supplied (`CATALOGUE_STALE` otherwise). Not consulted by any other action.
    */
   readonly currentCatalogueRevision?: string;
+  /**
+   * Active project document type ids, used by `retype` to validate replacement types.
+   * When omitted in direct planner calls, only syntax + system-type protection apply.
+   */
+  readonly validDocumentTypes?: ReadonlySet<string>;
 }

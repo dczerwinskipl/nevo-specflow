@@ -111,6 +111,13 @@ function canonicalRequest(request: DocumentWriteRequest): Record<string, unknown
         type: request.type,
         expectedRevision: request.expectedRevision,
       };
+    case 'retype':
+      return {
+        action: request.action,
+        documentId: request.documentId,
+        type: request.type,
+        expectedRegistryRevision: request.expectedRegistryRevision,
+      };
     default: {
       const exhaustive: never = request;
 

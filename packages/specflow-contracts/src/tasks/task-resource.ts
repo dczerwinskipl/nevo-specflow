@@ -221,7 +221,12 @@ export const TaskDocumentListingSchema = Type.Object({
    * initial content as it is (registered documents with a file; a no-op for an `authored` one).
    * Absent where the source cannot tell (the demo Runtime: its documents have no baseline).
    */
-  actions: Type.Optional(Type.Object({ acceptInitial: ActionSchema })),
+  actions: Type.Optional(
+    Type.Object({
+      acceptInitial: ActionSchema,
+      retype: Type.Optional(ActionSchema),
+    }),
+  ),
   /** Absent for a registered document without a readable file. */
   file: Type.Optional(
     Type.Object({

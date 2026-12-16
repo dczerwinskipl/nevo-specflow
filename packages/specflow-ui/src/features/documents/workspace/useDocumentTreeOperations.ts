@@ -309,7 +309,9 @@ export function useDocumentTreeOperations(options: { specId: string }): Document
     // The revision each document had when the operation started: the one it names for a document
     // target, the tree's for the documents of a folder.
     const revisionBefore = (id: string) =>
-      operation.kind === 'document' && operation.documentId === id
+      operation.kind === 'document' &&
+      operation.documentId === id &&
+      operation.expectedRevision !== undefined
         ? operation.expectedRevision
         : before?.documents.find((item) => item.id === id)?.revision;
     for (const record of result.documents) {

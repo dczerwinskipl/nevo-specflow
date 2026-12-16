@@ -105,6 +105,52 @@ describe('seeded document directories', () => {
     expect(node(await tree('localization'), 'overview.md')).toEqual(overview);
   });
 
+  it('changes the type of a registered document via retype while preserving id, path, and authoring', async () => {
+    const { env, find, source, tree } = setup();
+    const beforeTree = await tree('review');
+    const doc = beforeTree.documents.find(
+      (entry) => entry.classification === 'registered' && !entry.protected && entry.kind === 'text',
+    )!;
+    const beforeContent = await source.read('review', doc.id);
+
+    await env.documents.operate(
+      'alice',
+      'review',
+      {
+        operationId: op(920),
+        action: 'retype',
+        kind: 'document',
+        documentId: doc.id,
+        type: 'architecture',
+        expectedRegistryRevision: beforeTree.registryRevision!,
+      },
+      find,
+    );
+
+    const afterContent = await source.read('review', doc.id);
+    expect(afterContent.id).toBe(beforeContent.id);
+    expect(afterContent.path).toBe(beforeContent.path);
+    expect(afterContent.content).toBe(beforeContent.content);
+    expect(afterContent.authoring).toEqual(beforeContent.authoring);
+    expect(afterContent.type).toBe('architecture');
+
+    await expect(
+      env.documents.operate(
+        'alice',
+        'review',
+        {
+          operationId: op(921),
+          action: 'retype',
+          kind: 'document',
+          documentId: doc.id,
+          type: 'notes',
+          expectedRegistryRevision: beforeTree.registryRevision!,
+        },
+        find,
+      ),
+    ).rejects.toMatchObject({ code: 'DOCUMENT_REVISION_CONFLICT' });
+  });
+
   it('give every seeded Specification a protected, registered overview', async () => {
     const { tree } = setup();
     expect(node(await tree('localization'), 'overview.md')).toMatchObject({

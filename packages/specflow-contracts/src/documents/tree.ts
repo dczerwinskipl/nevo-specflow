@@ -117,6 +117,7 @@ export const DocumentTreeDocumentSchema = Type.Object(
         move: ActionSchema,
         delete: ActionSchema,
         classify: ActionSchema,
+        retype: Type.Optional(ActionSchema),
       },
       { additionalProperties: false },
     ),
@@ -229,6 +230,8 @@ export type DocumentAttemptCommit = Static<typeof DocumentAttemptCommitSchema>;
 export const DocumentTreeSchema = Type.Object(
   {
     revision: Type.String({ minLength: 1 }),
+    /** sha256 of the container registry bytes (`specification.yaml` or `task.yaml`). */
+    registryRevision: Type.Optional(Type.String({ minLength: 1 })),
     archetype: Type.Object(
       {
         id: CatalogueIdSchema,
@@ -284,6 +287,8 @@ export const DocumentContentSchema = Type.Object(
     mediaType: Type.String({ minLength: 1 }),
     size: Type.Integer({ minimum: 0 }),
     revision: Type.String({ minLength: 1 }),
+    /** sha256 of the container registry bytes (`specification.yaml` or `task.yaml`). */
+    registryRevision: Type.Optional(Type.String({ minLength: 1 })),
     editable: Type.Boolean(),
     content: Type.Optional(Type.String()),
   },

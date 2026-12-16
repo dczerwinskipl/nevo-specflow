@@ -189,7 +189,7 @@ function Workspace({
 
   const operate = (operation: DocumentOperation) => {
     setCalls((value) => value + 1);
-    setSubmittedRevision(operation.expectedRevision);
+    setSubmittedRevision(operation.expectedRevision ?? '');
     setSubmittedTarget(operation.targetFolder ?? 'none');
     // As the Engine: a folder operation is checked against the FOLDER revision, a document one
     // (in the concurrent fixture) against the document's.

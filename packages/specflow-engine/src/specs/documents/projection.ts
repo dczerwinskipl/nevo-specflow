@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { sha256Hex } from '../../hash';
 import { authoringOf } from '../document-authoring';
 
 import type {
@@ -215,6 +216,7 @@ export function projectDocumentTree(input: TreeProjectionInput): DocumentTree {
       ...input,
       commits: context.commits,
     }),
+    registryRevision: sha256Hex(input.manifestBytes),
     archetype: {
       id: manifest.archetype.id,
       version: manifest.archetype.version,
@@ -317,7 +319,12 @@ function projectDocumentNodes(
             : {}),
           // Accepting the initial content changes only the registry entry (a no-op once authored).
           ...(entry
-            ? { acceptInitial: registryEntryAvailability(context, file.path, 'specification.yaml') }
+            ? {
+                acceptInitial: registryEntryAvailability(context, file.path, 'specification.yaml'),
+                retype: isProtected
+                  ? availabilityOf(context, target, { kind: 'refused', reason: 'protected' })
+                  : registryEntryAvailability(context, file.path, 'specification.yaml'),
+              }
             : {}),
           save: availabilityOf(
             context,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type {
   CreateDocumentsInput,
   DocumentErrorCode,
@@ -24,6 +25,7 @@ import {
   baseName,
   foldKey,
   joinPath,
+  manifestBytes,
   parentOf,
   textFile,
   within,
@@ -302,10 +304,16 @@ function assertOperationShape(input: DocumentOperationInput) {
     (input.action === 'rename' &&
       (!input.name || input.name.includes('/') || input.targetFolder !== undefined)) ||
     (input.action === 'move' && (input.targetFolder === undefined || input.name !== undefined)) ||
-    ((input.action === 'delete' || input.action === 'classify') &&
+    ((input.action === 'delete' || input.action === 'classify' || input.action === 'retype') &&
       (input.name !== undefined || input.targetFolder !== undefined)) ||
-    (input.action === 'classify') !== (input.type !== undefined) ||
-    (input.action === 'classify' && input.kind !== 'document') ||
+    (input.action === 'classify' || input.action === 'retype') !== (input.type !== undefined) ||
+    ((input.action === 'classify' || input.action === 'retype') && input.kind !== 'document') ||
+    (input.action === 'retype' &&
+      (input.expectedRegistryRevision === undefined || input.expectedRevision !== undefined)) ||
+    (input.action !== 'retype' &&
+      (input.expectedRegistryRevision !== undefined ||
+        input.catalogueRevision !== undefined ||
+        input.expectedRevision === undefined)) ||
     (input.action === 'authoring' &&
       (input.kind !== 'document' ||
         input.state === undefined ||
@@ -386,6 +394,45 @@ function planDocumentOperation(
     throw refuse('DOCUMENT_PROTECTED', 'The overview cannot be deleted, renamed or moved.', {
       reason: 'protected',
     });
+  }
+
+  if (input.action === 'retype') {
+    if (!located.entry) {
+      throw refuse('DOCUMENT_NOT_FOUND', 'A registered document is required.');
+    }
+
+    const currentRegistryRevision = createHash('sha256')
+      .update(manifestBytes(documents))
+      .digest('hex');
+    if (currentRegistryRevision !== input.expectedRegistryRevision) {
+      throw refuse('DOCUMENT_REVISION_CONFLICT', 'The document registry changed.');
+    }
+
+    if (input.catalogueRevision !== undefined && input.catalogueRevision !== catalogue.revision) {
+      throw refuse('CATALOGUE_STALE', 'The catalogue changed since it was read.');
+    }
+
+    if (located.entry.type === input.type) {
+      return {
+        registry: documents.registry,
+        files: documents.files,
+        folders: documents.folders,
+        affectedPaths: [],
+        removedDocumentIds: [],
+      };
+    }
+
+    const nextType = documentType(catalogue, input.type!);
+
+    return {
+      registry: documents.registry.map((entry) =>
+        entry.id === located.id ? { ...entry, type: nextType } : entry,
+      ),
+      files: documents.files,
+      folders: documents.folders,
+      affectedPaths: [],
+      removedDocumentIds: [],
+    };
   }
 
   if (located.file.revision !== input.expectedRevision) {

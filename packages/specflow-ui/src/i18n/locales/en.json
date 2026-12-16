@@ -1610,6 +1610,19 @@
       "draft": "Draft",
       "ready": "Ready",
       "permission": "You do not have permission to change the document status. Your editor text is kept."
+    },
+    "retype": {
+      "accessible": "Document type: {{type}}",
+      "menuLabel": "Change document type",
+      "retiredNotice": "The current type is no longer available in the catalogue.",
+      "requirementWarning": "Changing the type will leave the \"{{type}}\" requirement unsatisfied (0 of {{min}}).",
+      "changing": "Changing document type…",
+      "unknown": "The outcome is unknown. Reconcile this request before changing the type again; your editor text is kept.",
+      "conflict": "The document registry or catalogue changed. Inspect the current version and choose again; your editor text is kept.",
+      "refused": "The document type was not changed. Your editor text is kept.",
+      "unavailable": "Unavailable",
+      "reconcile": "Check outcome",
+      "permission": "You do not have permission to change the document type. Your editor text is kept."
     }
   },
   "sessions": {

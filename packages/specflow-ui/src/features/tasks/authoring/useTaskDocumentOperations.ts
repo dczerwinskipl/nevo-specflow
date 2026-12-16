@@ -68,7 +68,29 @@ export function useTaskDocumentOperations(specId: string, taskId: string) {
     onError: () => void refresh(),
   });
 
-  return { create, rename, remove, acceptInitial };
+  const retype = useMutation({
+    mutationFn: (input: {
+      documentId: string;
+      type: string;
+      expectedRegistryRevision: string;
+      catalogueRevision?: string;
+    }) =>
+      taskAuthoringApi.operateDocument(specId, taskId, {
+        operationId: newId(),
+        action: 'retype',
+        kind: 'document',
+        documentId: input.documentId,
+        type: input.type,
+        expectedRegistryRevision: input.expectedRegistryRevision,
+        ...(input.catalogueRevision !== undefined
+          ? { catalogueRevision: input.catalogueRevision }
+          : {}),
+      }),
+    onSuccess: refresh,
+    onError: () => void refresh(),
+  });
+
+  return { create, rename, remove, acceptInitial, retype };
 }
 
 /** The document types a new Task document may have (the project's catalogue). */

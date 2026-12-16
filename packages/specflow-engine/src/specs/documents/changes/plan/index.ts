@@ -2,6 +2,7 @@ import { documentChangeError } from '../errors';
 import { planCreate, planFolder } from './create';
 import { planAcceptInitial } from './accept-initial';
 import { planAuthoring } from './authoring';
+import { planRetype } from './retype';
 import type { PlanResult } from './draft';
 import type { DocumentChangeRequest } from './request';
 import { planSave, planSaveAll } from './save';
@@ -30,6 +31,8 @@ export function planDocumentChange(
   }
 
   switch (request.action) {
+    case 'retype':
+      return planRetype(snapshot, request, options);
     case 'authoring':
       return planAuthoring(snapshot, request, options);
     case 'accept-initial':
@@ -65,6 +68,7 @@ function assertTaskAction(request: DocumentChangeRequest): void {
     case 'save':
     case 'save-all':
     case 'accept-initial':
+    case 'retype':
       return;
     case 'create':
       if (request.folders.length > 0) {

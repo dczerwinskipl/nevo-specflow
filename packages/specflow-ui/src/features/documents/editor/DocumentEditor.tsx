@@ -1,27 +1,12 @@
 import { DocumentAuthoringControl } from '../authoring/DocumentAuthoringControl';
+import { DocumentTypeControl } from '../type/DocumentTypeControl';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Alert,
-  Button,
-  Icon,
-  InlineNote,
-  MarkdownDocument,
-  ScrollArea,
-  Typography,
-} from '@nevo/ui';
+import { Alert, Button, InlineNote, MarkdownDocument, ScrollArea } from '@nevo/ui';
 import { useMessage } from '../../../i18n/message';
 import type { DocumentStateLabel } from '../workflow/documentState';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
-import {
-  declaredTypeIcon,
-  documentRowGlyph,
-  readOnlyLine,
-  reasonFragment,
-  reasonRemedy,
-  typeTitle,
-} from '../catalogue/documentTypePolicy';
-import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
+import { readOnlyLine, reasonFragment, reasonRemedy } from '../catalogue/documentTypePolicy';
 import { documentKindOf, documentViewOf } from '../content-kinds/documentContentKinds';
 import { DocumentFileView, DocumentImageView } from '../content/DocumentFileViews';
 import { refusalReason } from '../mutationErrors';
@@ -222,7 +207,6 @@ function DocumentContentView({
     [editorRoot],
   );
   const { width } = usePanelSize(root);
-  const catalogue = useDocumentCatalogue();
   // The source editor keeps at least 960 px beside the guidance column, so it is a column there only
   // from the two-column threshold; otherwise the guidance opens as a sheet. The preview reports its
   // own room (it measures its panel), images and files have none.
@@ -251,23 +235,7 @@ function DocumentContentView({
   // row tooltip is not reachable, and the tree may not be on screen.
   const typeLine =
     document.classification === 'registered' && document.type ? (
-      <Typography
-        as="p"
-        variant="label-sm"
-        data-document-type=""
-        title={t('documents.tree.typeOf', { type: typeTitle(catalogue.data, document.type) })}
-        className="m-0 flex min-w-0 items-center gap-1.5 text-content-muted"
-      >
-        <Icon
-          name={documentRowGlyph(
-            { kind: document.kind },
-            declaredTypeIcon(catalogue.data, document.type),
-          )}
-          size="sm"
-          className="shrink-0"
-        />
-        <span className="truncate">{typeTitle(catalogue.data, document.type)}</span>
-      </Typography>
+      <DocumentTypeControl session={session} />
     ) : undefined;
   // The preview carries the type line in its reading column, on the document's one text edge; the
   // other views (source, image, file) show it above them on the same gutter.

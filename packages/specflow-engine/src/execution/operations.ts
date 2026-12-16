@@ -176,6 +176,14 @@ export async function admitWorkspaceExecution(
     await assertSharedResourcesAvailable(engine.context, record.resources, {
       kind: 'external',
       operationId: intent.operationId,
+      ...(intent.branchUpdateOperationId !== undefined
+        ? {
+            branchUpdate: {
+              operationId: intent.branchUpdateOperationId,
+              sessionId: intent.ownerId,
+            },
+          }
+        : {}),
     });
     if (options.maxConcurrent !== undefined) {
       await assertBelowExecutionLimit(engine, options.maxConcurrent);

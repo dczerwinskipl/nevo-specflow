@@ -19,6 +19,12 @@ export const ExecutionIntentSchema = Type.Object(
      * from the durable intent. Absent for a Turn without an attempt.
      */
     attempt: Type.Optional(Type.Object({ attemptId: identifier }, closed)),
+    /**
+     * The branch update (#264) whose conflicts this Turn resolves: written by the trusted host when
+     * it admits the claim. An open branch update admits only a Turn that names it and runs in its
+     * recorded resolver Session (`ownerId`). Absent for every other Turn.
+     */
+    branchUpdateOperationId: Type.Optional(identifier),
   },
   closed,
 );

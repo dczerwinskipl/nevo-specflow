@@ -172,11 +172,9 @@ export function createSessionFeed(
   };
 
   let pending: StartTurn | undefined;
-  // The newest entry ordinal and Turn id known when the retained Send was first attempted in this
-  // view (absent after a reload): a newer request entry is that Send arriving, while another Turn
-  // starting or ending without it means another surface (e.g. Task NOW) resumed the attempt.
+  // The newest entry ordinal known when the retained Send was first attempted in this view (absent
+  // after a reload): a newer request entry is that Send arriving.
   let sentAfter: number | undefined;
-  let pendingTurnId: string | undefined;
   // `unreadable`: a record is there but malformed (explicit discard only); `unavailable`: the
   // storage itself cannot be read (blocks until it can).
   let retention: 'ready' | 'unreadable' | 'unavailable' = 'ready';
@@ -295,40 +293,6 @@ export function createSessionFeed(
   let burst: ReturnType<typeof setTimeout> | undefined,
     unpublished = false;
   const update = (next: FeedState) => {
-    if (next.pending && !next.commandBusy && next.snapshot) {
-      const request = next.pending;
-      const requests = next.snapshot.entries.filter((entry) => entry.kind === 'request');
-      const delivered =
-        sentAfter !== undefined &&
-        requests.some(
-          (entry) => entry.ordinal > sentAfter! && request.message.startsWith(entry.text.text),
-        );
-      const turnStartedElsewhere =
-        next.snapshot.activeTurn !== undefined &&
-        state.snapshot?.activeTurn === undefined &&
-        sentAfter !== undefined &&
-        !delivered;
-      const turnChangedAfterPending =
-        next.latestTurnId !== undefined &&
-        pendingTurnId !== undefined &&
-        next.latestTurnId !== pendingTurnId &&
-        !delivered;
-      const attemptClosed = next.snapshot.session.agentAttempt?.open === false;
-      if (
-        (delivered || turnStartedElsewhere || turnChangedAfterPending || attemptClosed) &&
-        releaseRetained(JSON.stringify(request))
-      ) {
-        next = { ...next, commandError: false };
-        delete next.pending;
-        if (!delivered && !next.draft) {
-          next.draft = request.message;
-        }
-
-        sentAfter = undefined;
-        pendingTurnId = undefined;
-      }
-    }
-
     // A Send's failure reason belongs to the error it explains; a cleared error clears it too.
     if (!next.commandError && next.sendFailure !== undefined) {
       next = { ...next };
@@ -660,7 +624,6 @@ export function createSessionFeed(
     }
 
     sentAfter ??= state.pending ? undefined : latestOrdinal;
-    pendingTurnId ??= state.pending ? undefined : state.latestTurnId;
     notify({ ...state, pending: request, commandBusy: true, commandError: false });
     try {
       const started = await api.start(sessionId, request);
@@ -682,7 +645,6 @@ export function createSessionFeed(
 
       const next: FeedState = { ...state, draft, commandBusy: false };
       delete next.pending;
-      pendingTurnId = undefined;
       notify(next);
       if (started.delivery === 'queued' || started.delivery === 'delivered') {
         // No Session change says so: the attempt's messages are read again, so the message shows
@@ -709,7 +671,6 @@ export function createSessionFeed(
       if (released) {
         delete next.pending;
         sentAfter = undefined;
-        pendingTurnId = undefined;
       }
 
       if (!archived) {
@@ -814,11 +775,10 @@ export function createSessionFeed(
     const requests = fresh.entries.filter((entry) => entry.kind === 'request');
     const newest = requests.at(-1);
     const arrived =
-      sentAfter !== undefined
-        ? requests.some(
-            (entry) => entry.ordinal > sentAfter! && request.message.startsWith(entry.text.text),
-          )
-        : !!fresh.activeTurn || (!!newest && request.message.startsWith(newest.text.text));
+      !!fresh.activeTurn ||
+      (sentAfter !== undefined
+        ? requests.some((entry) => entry.ordinal > sentAfter!)
+        : !!newest && request.message.startsWith(newest.text.text));
     notify({ ...state, commandBusy: false });
     if (arrived) {
       await send();
@@ -833,7 +793,6 @@ export function createSessionFeed(
     }
 
     sentAfter = undefined;
-    pendingTurnId = undefined;
     const next: FeedState = { ...state, commandError: false, draft: request.message };
     delete next.pending;
     notify(next);

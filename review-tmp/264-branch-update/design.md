@@ -362,3 +362,9 @@ The mock states are accepted (layout and concepts). The remaining corrections go
 - There are no cards and no separate operation history. Completed no longer has an "In history" block.
 - Layout: two columns from 928 px of content width (sections panel 560–760 px, gap 48 px, history 320 px), via an optional `minWidth` on `useMainSecondaryLayout`. Below that, the history is a collapsed section after Pull requests.
 - New read model: a bounded commit list for a range, shared with "View incoming commits".
+
+**History, final owner notes (layout frozen; no further mock iterations):**
+
+- PL copy: "Agent: Claude Code · Opus 4.7" (not "wykonał"); the heading line "Commity spoza historii main". The EN "Not in main's history" stays.
+- The Task in a history entry is a link to the Task when the association exists.
+- A merge commit whose conflicts were resolved by agents shows their attribution in the timeline: each resolver Session with its provider and model, from the merge commit's trailers.

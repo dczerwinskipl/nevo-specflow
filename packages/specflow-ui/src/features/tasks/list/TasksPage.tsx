@@ -16,7 +16,6 @@ import { TaskRow } from './TaskRow';
 import type { TaskListView } from './taskListModel';
 import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskStepTitle } from '../read-model';
-import { productIcons } from '../../../shared/product-icons';
 
 export type TaskListState =
   | { readonly status: 'loading' }
@@ -191,15 +190,19 @@ export function TasksPage({
         </div>
       ) : null}
       {notice}
-      <WorkspaceSection aria-labelledby="tasks-heading">
-        <WorkspaceSection.Header
-          id="tasks-heading"
-          headingTag="h2"
-          title={t('specification.tasksHeading')}
-          icon={productIcons.task.collection}
-          count={count}
-          actions={newTask}
-        />
+      <WorkspaceSection aria-label={t('specification.tasksHeading')}>
+        {count || newTask ? (
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            {count ? (
+              <Typography as="p" variant="body-sm" className="text-content-secondary">
+                {count}
+              </Typography>
+            ) : (
+              <span />
+            )}
+            {newTask}
+          </div>
+        ) : null}
         {listed === 0 && !filterChip ? (
           <EmptyState
             variant="inline"

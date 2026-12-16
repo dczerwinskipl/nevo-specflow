@@ -22,9 +22,10 @@ function renderSection(
   telemetry?: TelemetrySnapshot,
   runningTurnId?: string,
   limitsRefresh?: LimitsRefreshControl,
+  locale: 'en' | 'pl' = 'en',
 ) {
   return render(
-    <StoryLocalization locale="en">
+    <StoryLocalization locale={locale}>
       <SessionTelemetrySection
         telemetry={telemetry}
         runningTurnId={runningTurnId}
@@ -56,10 +57,10 @@ describe('SessionTelemetrySection', () => {
     expect(screen.getByText('Session usage')).toBeTruthy();
     // The title already says "session"; no repeated "for the whole session" caption.
     expect(screen.queryByText('for the whole session')).toBeNull();
-    // Cost stat cell: big number + "Cost" caption, no estimate/unconfirmed caveat for a
+    // Cost stat cell: big number + "Billed cost" caption, no estimate/unconfirmed caveat for a
     // provider-reported + billed reading.
     expect(screen.getByText('$0.47')).toBeTruthy();
-    expect(screen.getByText('Cost')).toBeTruthy();
+    expect(screen.getByText('Billed cost')).toBeTruthy();
     // Tokens stat cell: compact input/output figures, not the full joined sentence.
     expect(screen.getByText('12.4K / 3.2K')).toBeTruthy();
     expect(screen.getByText('Input / output tokens')).toBeTruthy();
@@ -94,9 +95,12 @@ describe('SessionTelemetrySection', () => {
     expect(screen.getByText('454.3K / 15.8K')).toBeTruthy();
     expect(screen.queryByText('Incomplete data')).toBeNull();
     expect(screen.queryByText('Updating…')).toBeNull();
-    expect(
-      screen.getByText('20 uncached input · 402,819 cache read · 51,480 cache write'),
-    ).toBeTruthy();
+    expect(screen.getByText('Uncached input tokens')).toBeTruthy();
+    expect(screen.getByText('20')).toBeTruthy();
+    expect(screen.getByText('Cache read')).toBeTruthy();
+    expect(screen.getByText('402,819')).toBeTruthy();
+    expect(screen.getByText('Cache write')).toBeTruthy();
+    expect(screen.getByText('51,480')).toBeTruthy();
   });
 
   it('says a running Turn is still updating, and incomplete data wins over it', () => {
@@ -150,24 +154,35 @@ describe('SessionTelemetrySection', () => {
       },
     });
     renderSection(withCost('available', true));
-    expect(screen.getByText('Updating…, API-equivalent')).toBeTruthy();
+    expect(screen.getByText('Estimated API cost')).toBeTruthy();
+    expect(screen.getByText('Updating…')).toBeTruthy();
+    expect(
+      screen.getByText('Usage equivalent at API rates, not necessarily a billed charge.'),
+    ).toBeTruthy();
     cleanup();
 
     renderSection(withCost('partial', false));
-    expect(screen.getByText('Incomplete data, API-equivalent')).toBeTruthy();
+    expect(screen.getByText('Estimated API cost')).toBeTruthy();
+    expect(screen.getByText('Incomplete data')).toBeTruthy();
+    expect(
+      screen.getByText('Some turns or counters are missing; totals are lower bounds.'),
+    ).toBeTruthy();
   });
 
   it('keeps the cache/reasoning token breakdown behind a collapsed-by-default disclosure', () => {
     const { container } = renderSection(fullTelemetrySnapshot);
 
-    const trigger = screen.getByText('Additional token stats');
+    const trigger = screen.getByText('Token breakdown');
     expect(trigger).toBeTruthy();
     // The panel starts collapsed (`hidden`), carrying the cache-read/reasoning breakdown that
     // used to always be shown inline next to the token stat cell.
     expect(container.querySelector('[hidden]')).toBeTruthy();
-    expect(
-      screen.getByText('4,300 uncached input · 8,100 cache read · 640 reasoning'),
-    ).toBeTruthy();
+    expect(screen.getByText('Uncached input tokens')).toBeTruthy();
+    expect(screen.getByText('4,300')).toBeTruthy();
+    expect(screen.getByText('Cache read')).toBeTruthy();
+    expect(screen.getByText('8,100')).toBeTruthy();
+    expect(screen.getByText('Reasoning tokens')).toBeTruthy();
+    expect(screen.getByText('640')).toBeTruthy();
 
     const button = trigger.closest('button');
     if (!button) {
@@ -269,7 +284,7 @@ describe('SessionTelemetrySection', () => {
     // Context is unavailable on this fixture, so no occupancy section at all.
     expect(screen.queryByText('Model context window')).toBeNull();
     // No token breakdown disclosure either: this fixture has no cache/reasoning figures.
-    expect(screen.queryByText('Additional token stats')).toBeNull();
+    expect(screen.queryByText('Token breakdown')).toBeNull();
   });
 
   it('colors a limit bar by usage threshold: default below 70%, attention 70-90%, danger above 90%', () => {
@@ -415,7 +430,68 @@ describe('SessionTelemetrySection', () => {
     expect(staleMarks.length).toBeGreaterThanOrEqual(3);
     // Cost is `estimated`/`api-equivalent` on this fixture — must say so, not read as billed.
     expect(screen.getByText('$1.08')).toBeTruthy();
-    expect(screen.getByText('estimated, API-equivalent')).toBeTruthy();
+    expect(screen.getByText('Estimated API cost')).toBeTruthy();
+  });
+
+  it('uses technical English token labels and distinguishes estimated API cost and partial coverage in Polish', () => {
+    const session = fullTelemetrySnapshot.usage.session;
+    const cost = fullTelemetrySnapshot.cost.session;
+    if (session.status === 'unavailable' || cost.status === 'unavailable') {
+      throw new Error('Expected observed usage and cost fixtures.');
+    }
+
+    renderSection(
+      {
+        ...fullTelemetrySnapshot,
+        usage: {
+          session: {
+            ...session,
+            status: 'partial',
+            value: {
+              inputTokens: 1_220_748,
+              uncachedInputTokens: 36,
+              cacheReadTokens: 1_132_532,
+              cacheWriteTokens: 88_180,
+              outputTokens: 9_400,
+              coverage: { complete: false, observedTurns: 3, pendingTurns: 0, totalTurns: 4 },
+              relationships: { reasoningToOutput: 'unknown' },
+            },
+          },
+        },
+        cost: {
+          session: {
+            ...cost,
+            status: 'partial',
+            value: {
+              ...cost.value,
+              amount: '0.5509',
+              basis: 'estimated',
+              meaning: 'api-equivalent',
+              coverage: { complete: false, observedTurns: 3, pendingTurns: 0, totalTurns: 4 },
+            },
+          },
+        },
+      },
+      undefined,
+      undefined,
+      'pl',
+    );
+
+    expect(screen.getByText('Szacowany koszt API')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Równowartość zużycia według stawek API — nie musi oznaczać faktycznej opłaty.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getAllByText('Niepełne dane').length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getByText('Brakuje części tur lub liczników; podane sumy to wartości minimalne.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Input / output tokens')).toBeTruthy();
+    expect(screen.getByText('Szczegóły tokenów')).toBeTruthy();
+    expect(screen.getByText('Uncached input tokens')).toBeTruthy();
+    expect(screen.getByText('Cache read')).toBeTruthy();
+    expect(screen.getByText('Cache write')).toBeTruthy();
   });
   describe('provider-limits refresh', () => {
     it('offers a ghost Refresh in the limits heading row to a manager of refreshable limits', () => {
@@ -580,5 +656,34 @@ describe('SessionTelemetrySection', () => {
       expect(screen.queryByRole('heading', { name: 'Provider limits' })).toBeNull();
       expect(document.activeElement).toBe(screen.getByTestId('context'));
     });
+  });
+
+  it('distinguishes estimated charge, unconfirmed, and estimated unconfirmed cost labels', () => {
+    const cost = fullTelemetrySnapshot.cost.session;
+    if (cost.status === 'unavailable') {
+      throw new Error('Expected an observed cost fixture.');
+    }
+
+    const renderCost = (basis: 'estimated' | 'provider-reported', meaning: 'billed' | 'unknown') =>
+      renderSection({
+        ...unavailableTelemetrySnapshot,
+        cost: {
+          session: {
+            ...cost,
+            value: { ...cost.value, basis, meaning },
+          },
+        },
+      });
+
+    renderCost('estimated', 'billed');
+    expect(screen.getByText('Estimated charge')).toBeTruthy();
+    cleanup();
+
+    renderCost('provider-reported', 'unknown');
+    expect(screen.getByText('Cost (unconfirmed)')).toBeTruthy();
+    cleanup();
+
+    renderCost('estimated', 'unknown');
+    expect(screen.getByText('Estimated cost (unconfirmed)')).toBeTruthy();
   });
 });

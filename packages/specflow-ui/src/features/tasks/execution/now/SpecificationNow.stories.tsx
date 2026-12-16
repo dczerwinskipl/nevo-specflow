@@ -426,3 +426,51 @@ export const WorkflowInspector: Story = {
     await expect(canvas.getByRole('button', { name: 'Execution history' })).toBeVisible();
   },
 };
+
+/**
+ * Reported dogfood case (#286): 0/12 done, two Tasks waiting for Start and two waiting for
+ * owner review; zero agents running and no animated spinners.
+ */
+export const ReportedZeroDone: Story = {
+  tags: ['contract'],
+  args: { scenario: 'reportedZeroDone' },
+  beforeEach: pinStoryClock,
+  play: async ({ canvasElement }) => {
+    const progress = await within(canvasElement).findByText('0 of 12 tasks done', undefined, wait);
+    await expect(progress).toBeVisible();
+    await expect(within(canvasElement).getByText('4 started · 2 ready')).toBeVisible();
+    await expect(within(canvasElement).queryByText(/agent running/)).toBeNull();
+    const needsYou = await findGroup(canvasElement, 'Needs you');
+    await expect(rowsOf(needsYou).map((row) => row.dataset.nowRow)).toEqual([
+      'awaiting-confirmation',
+      'awaiting-confirmation',
+    ]);
+    const next = await findGroup(canvasElement, 'Next');
+    await expect(rowsOf(next)).toHaveLength(2);
+    await expect(canvasElement.querySelectorAll('.animate-spin')).toHaveLength(0);
+  },
+};
+
+/** NOW loading state: reserves the typical NOW footprint while the projection is being read. */
+export const NowLoading: Story = {
+  tags: ['!autodocs'],
+  args: { scenario: 'ordinaryDay', projectionPending: true },
+};
+
+/** NOW transitions from the loading skeleton to the real content without popping in from zero height. */
+export const LoadingTransition: Story = {
+  tags: ['contract'],
+  args: { scenario: 'ordinaryDay', projectionDelayMs: 500 },
+  beforeEach: pinStoryClock,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => {
+      const node = canvasElement.querySelector<HTMLElement>('[data-now-loading]');
+      void expect(node).not.toBeNull();
+      void expect(node!.getBoundingClientRect().height).toBeGreaterThanOrEqual(180);
+    }, wait);
+
+    await findGroup(canvasElement, 'Needs you');
+    await expect(canvasElement.querySelector('[data-now-loading]')).toBeNull();
+    await expect(within(canvasElement).getByText('Waiting for tasks')).toBeVisible();
+  },
+};

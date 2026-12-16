@@ -677,6 +677,90 @@ export const SCENARIOS = {
     tasks: MANY_TASKS,
     results: 'ordinary',
   },
+  /**
+   * Reported dogfood case (#286): 0/12 done, two Tasks waiting for Start and two waiting for
+   * owner review, with zero agents running and no spinners.
+   */
+  reportedZeroDone: {
+    works: () => [
+      work('T-01', 'Install the provider SDKs', STEP.review, 'awaiting-confirmation', 12, 1),
+      work('T-02', 'Token exchange endpoint', STEP.review, 'awaiting-confirmation', 6, 1),
+    ],
+    tasks: [
+      { id: 'T-01', title: 'Install the provider SDKs', type: 'Backend', group: 'in-progress' },
+      { id: 'T-02', title: 'Token exchange endpoint', type: 'Backend', group: 'in-progress' },
+      {
+        id: 'T-03',
+        title: 'Sign-in route and callback',
+        type: 'Backend',
+        group: 'in-progress',
+        readyStep: STEP.implement.id,
+      },
+      {
+        id: 'T-04',
+        title: 'Return users to where they were',
+        type: 'UI',
+        group: 'in-progress',
+        readyStep: STEP.implement.id,
+      },
+      {
+        id: 'T-05',
+        title: 'Audit log for sign-ins',
+        type: 'Backend',
+        group: 'waiting',
+        dependsOn: ['T-01'],
+      },
+      {
+        id: 'T-06',
+        title: 'Sign-out route',
+        type: 'Backend',
+        group: 'waiting',
+        dependsOn: ['T-02'],
+      },
+      {
+        id: 'T-07',
+        title: 'Rate limits on token exchange',
+        type: 'Backend',
+        group: 'waiting',
+        dependsOn: ['T-02'],
+      },
+      {
+        id: 'T-08',
+        title: 'Remember the last tenant per browser',
+        type: 'UI',
+        group: 'waiting',
+        dependsOn: ['T-03'],
+      },
+      {
+        id: 'T-09',
+        title: 'Map identity provider groups to project roles',
+        type: 'Backend',
+        group: 'waiting',
+        dependsOn: ['T-03'],
+      },
+      {
+        id: 'T-10',
+        title: 'Session expiry warning banner',
+        type: 'UI',
+        group: 'waiting',
+        dependsOn: ['T-04'],
+      },
+      {
+        id: 'T-11',
+        title: 'Sign out everywhere from account settings',
+        type: 'UI',
+        group: 'waiting',
+        dependsOn: ['T-06'],
+      },
+      {
+        id: 'T-12',
+        title: 'Provider discovery metadata cache',
+        type: 'Backend',
+        group: 'waiting',
+        dependsOn: ['T-07'],
+      },
+    ],
+  },
 } satisfies Record<string, ScenarioFacts>;
 
 export type Scenario = keyof typeof SCENARIOS;
@@ -1379,9 +1463,13 @@ function noTasksHistory(): WorkflowHistory {
 export function SpecificationNowScreen({
   scenario,
   locale = 'en',
+  projectionPending = false,
+  projectionDelayMs,
 }: {
   readonly scenario: Scenario;
   readonly locale?: AppLocale;
+  readonly projectionPending?: boolean;
+  readonly projectionDelayMs?: number;
 }) {
   const source = useMemo<ControlCenterSource>(() => {
     const counts = facts(scenario);
@@ -1396,8 +1484,12 @@ export function SpecificationNowScreen({
           ? Promise.reject(new Error('The Runtime did not answer'))
           : workspaceOf(scenario);
       },
-      projection: () =>
-        counts.noTasks
+      projection: () => {
+        if (projectionPending) {
+          return new Promise(() => undefined);
+        }
+
+        const resolved = counts.noTasks
           ? noTasksProjection()
           : {
               ...waitingProjection(list),
@@ -1414,7 +1506,14 @@ export function SpecificationNowScreen({
                     },
                   }
                 : {}),
-            },
+            };
+
+        return projectionDelayMs !== undefined
+          ? new Promise<WorkflowActionProjection>((resolve) =>
+              setTimeout(() => resolve(resolved), projectionDelayMs),
+            )
+          : resolved;
+      },
       taskList: (query) =>
         counts.sections?.tasks
           ? failedTaskListRead(counts.sections.tasks)
@@ -1439,7 +1538,7 @@ export function SpecificationNowScreen({
         ? { providerLimits: () => Promise.resolve(providerLimitsScenario('claudeAtLimit')) }
         : {}),
     };
-  }, [scenario]);
+  }, [scenario, projectionPending, projectionDelayMs]);
 
   return <RoutedSpecificationApp source={source} page="overview" locale={locale} />;
 }

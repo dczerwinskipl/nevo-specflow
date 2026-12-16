@@ -86,6 +86,11 @@ export function runningWorkCount(works: readonly ActiveWork[]): number {
   return works.filter((work) => RUNNING_WORK_STATES.has(work.state)).length;
 }
 
+/** How many of the works are worked on by a person (`owner-working`). */
+export function ownerWorkingCount(works: readonly ActiveWork[]): number {
+  return works.filter((work) => work.state === 'owner-working').length;
+}
+
 /** Those that need the owner first, then the most recent activity, then Task id. Pure. */
 export function orderActiveWorks(works: readonly ActiveWork[]): ActiveWork[] {
   const time = (work: ActiveWork) => {

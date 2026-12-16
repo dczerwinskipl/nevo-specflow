@@ -43,7 +43,7 @@ describe('the attempt commit a document tree reports', () => {
         holdOf({
           reason: 'attempt-commit-failed',
           code: 'COMMIT_BLOCKED',
-          action: 'work-snapshot',
+          action: 'work-discard',
         }),
       ),
       DIRECTORY,
@@ -52,7 +52,7 @@ describe('the attempt commit a document tree reports', () => {
     expect(tree).toMatchObject({
       kind: 'held',
       paths: ['overview.md'],
-      hold: { reason: 'attempt-commit-failed', action: 'work-snapshot', count: 1 },
+      hold: { reason: 'attempt-commit-failed', action: 'work-discard', count: 1 },
     });
   });
 

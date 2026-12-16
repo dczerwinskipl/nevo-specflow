@@ -99,19 +99,19 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_INTERRUPT_WORK_CHANGED',
   /**
-   * Discard of an agent's work (#328, ADR 0037): a file of it cannot be secured exactly (a symbolic
+   * Set-aside or discard of an agent's work (#328, ADR 0037): a file of it cannot be secured exactly (a symbolic
    * link, a submodule, a Git filter, unmerged, partially staged, too large, changed since it was
    * judged), or a secured file cannot be cleaned; thrown as an attribution refusal naming the paths.
    * Nothing is lost: nothing was written, or the secured version is kept.
    */
   'WORKFLOW_WORK_UNSUPPORTED',
   /**
-   * Restore of discarded work: a file of it changed in the commits since, has uncommitted changes
+   * Restore of set-aside or discarded work: a file of it changed in the commits since, has uncommitted changes
    * now, or collides by case; thrown as an attribution refusal naming the paths. Nothing was written
    * and the work stays secured.
    */
   'WORKFLOW_WORK_RESTORE_REFUSED',
-  /** Restore or Drop of discarded work that is not there (already restored or dropped). */
+  /** Restore or Drop of secured work that is not there (already restored or dropped). */
   'WORKFLOW_WORK_NOT_FOUND',
   /**
    * Agent step execution attribution (B3, B6), thrown as `AttributionRefusalError` naming the paths: the

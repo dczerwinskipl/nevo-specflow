@@ -5,6 +5,7 @@ import { Value } from 'typebox/value';
 
 import { ERROR_DETAIL_PATHS_MAX } from '@nevo/specflow-contracts/documents';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
+import type { AttemptWaitAction } from '@nevo/specflow-contracts/documents';
 
 import type { JournalKind } from '../../../specs/durable';
 import type { AttemptCommitWait } from '../../../specs/uncommitted/attempts';
@@ -202,24 +203,35 @@ export interface AgentReturnRequest {
 export type AgentPostActionKind = 'attempt-commit' | 'work-snapshot';
 
 /**
- * What a `work-snapshot` action does: `disposition` the owner's choice for the work (`discard`;
- * `set-aside` comes with its restore), `at` the date the snapshot commit carries (fixed, so a run
- * repeated after a crash builds the same commit).
+ * The dispositions of an agent's partial work that secure it on a private ref (ADR 0037) instead of
+ * committing it: `set-aside` (kept to resume later) and `discard` (removed, recoverable until the
+ * Specification closes). Never an execution state (suspended) nor an operation on the secured work
+ * (Restore, Drop).
+ */
+export type SecuredWorkDisposition = 'set-aside' | 'discard';
+
+export const isSecuredWorkDisposition = (work: unknown): work is SecuredWorkDisposition =>
+  work === 'set-aside' || work === 'discard';
+
+/**
+ * What a `work-snapshot` action does: `disposition` the owner's choice for the work, `at` the date
+ * the snapshot commit carries (fixed, so a run repeated after a crash builds the same commit).
  */
 export interface AgentWorkSnapshotAction {
-  readonly disposition: 'discard';
+  readonly disposition: SecuredWorkDisposition;
   readonly at: string;
 }
 
 /**
- * The work an attempt started with, restored from discarded work at its start (ADR 0037): the
- * attempt that left it, the snapshot commit, the base it came back on (`A`: the one it was secured
+ * The work an attempt started with, restored from set-aside or secured work at its start (ADR
+ * 0037): the attempt that left it, how the owner had secured it (`disposition`), the snapshot commit, the base it came back on (`A`: the one it was secured
  * on; `B`: a later one where none of its files changed) and each file with its restored content hash
  * (`null`: removed). A dirty file with exactly
  * this content is the attempt's baseline, never someone else's change.
  */
 export interface AgentInheritedWork {
   readonly fromAttemptId: string;
+  readonly disposition: SecuredWorkDisposition;
   readonly snapshot: string;
   readonly tier: 'A' | 'B';
   readonly paths: readonly { readonly path: string; readonly sha256: string | null }[];
@@ -340,8 +352,8 @@ export interface AgentPostActionRecord {
  * no actor uses yet).
  */
 export interface AgentInterruptedCommit {
-  /** `discard`: the agent's files were secured and cleaned by the `work-snapshot` before it. */
-  readonly work?: 'commit' | 'discard';
+  /** `set-aside`, `discard`: the agent's files were secured and cleaned by the `work-snapshot` before it. */
+  readonly work?: 'commit' | SecuredWorkDisposition;
   readonly by: 'owner' | 'definition';
 }
 
@@ -362,7 +374,7 @@ export interface AgentInterruptedCommit {
  */
 export interface AgentInterruption {
   readonly state: 'interrupting' | 'interrupted';
-  readonly work: 'none' | 'commit' | 'discard';
+  readonly work: 'none' | 'commit' | SecuredWorkDisposition;
   readonly stepTitle: string;
   readonly invocationId: string;
   readonly judged: {
@@ -387,8 +399,8 @@ export interface AgentInterruption {
  * definition's delegation (`work.delegated: [commit]`). A suspension without work needs nobody.
  */
 export interface AgentSuspendedCommit {
-  /** `discard`: the agent's files were secured and cleaned by the `work-snapshot` before it. */
-  readonly work?: 'commit' | 'discard';
+  /** `set-aside`, `discard`: the agent's files were secured and cleaned by the `work-snapshot` before it. */
+  readonly work?: 'commit' | SecuredWorkDisposition;
   readonly by?: 'owner' | 'definition';
 }
 
@@ -472,8 +484,8 @@ export interface AgentSuspension {
     readonly requestDigest: string;
     readonly actor: OwnerActor;
     readonly at: string;
-    /** A Confirm that discards the work (ADR 0037); absent: it is committed. */
-    readonly work?: 'discard';
+    /** A Confirm that sets the work aside or discards it (ADR 0037); absent: it is committed. */
+    readonly work?: SecuredWorkDisposition;
   };
 }
 
@@ -508,7 +520,7 @@ export interface AgentAttemptJournal {
   readonly suspension?: AgentSuspension;
   /** Only once the owner interrupted the attempt (ADR 0036). */
   readonly interruption?: AgentInterruption;
-  /** The discarded work the attempt's start restored (ADR 0037). */
+  /** The secured work the attempt's start restored (ADR 0037). */
   readonly inherited?: AgentInheritedWork;
 }
 
@@ -540,7 +552,7 @@ export function attemptCommitWaitOf(journal: AgentAttemptJournal): AttemptCommit
   }
 
   if (action.state === 'pending') {
-    return { reason: 'attempt-commit-pending', action: action.kind };
+    return { reason: 'attempt-commit-pending', action: waitActionOf(action) };
   }
 
   const code = action.outcomes?.find((outcome) => outcome.status === 'failed')?.code;
@@ -548,8 +560,19 @@ export function attemptCommitWaitOf(journal: AgentAttemptJournal): AttemptCommit
   return {
     reason: 'attempt-commit-failed',
     ...(code !== undefined ? { code } : {}),
-    action: action.kind,
+    action: waitActionOf(action),
   };
+}
+
+/** The post action that waits as the surfaces name it: the set-aside, the discard or the commit. */
+export function waitActionOf(
+  action: Pick<AgentPostActionRecord, 'kind' | 'snapshot'>,
+): AttemptWaitAction {
+  return action.kind === 'attempt-commit'
+    ? 'attempt-commit'
+    : action.snapshot?.disposition === 'set-aside'
+      ? 'work-set-aside'
+      : 'work-discard';
 }
 
 /**
@@ -571,6 +594,15 @@ export function workSnapshotOf(
   return action?.state === 'done'
     ? action.outcomes?.find((outcome) => outcome.snapshot !== undefined)?.snapshot
     : undefined;
+}
+
+/** How the attempt's work was secured (set aside or discarded), once its snapshot is done. */
+export function securedDispositionOf(
+  journal: Pick<AgentAttemptJournal, 'postActions'>,
+): SecuredWorkDisposition | undefined {
+  const action = journal.postActions?.find((entry) => entry.kind === 'work-snapshot');
+
+  return workSnapshotOf(journal) !== undefined ? action?.snapshot?.disposition : undefined;
 }
 
 /**
@@ -602,6 +634,7 @@ const uuid = Type.String({
 const text = (maxLength: number) => Type.String({ minLength: 1, maxLength });
 const timestamp = Type.String({ minLength: 20, maxLength: 40 });
 const sha256 = Type.String({ pattern: '^[0-9a-f]{64}$' });
+const securedWork = Type.Union([Type.Literal('set-aside'), Type.Literal('discard')]);
 const pathList = Type.Array(text(AGENT_DIRTY_PATH_LENGTH_MAX), {
   maxItems: ERROR_DETAIL_PATHS_MAX,
 });
@@ -727,7 +760,7 @@ const JournalSchema = Type.Object(
                 requestDigest: sha256,
                 actor: ActorSchema,
                 at: timestamp,
-                work: Type.Optional(Type.Literal('discard')),
+                work: Type.Optional(securedWork),
               },
               closed,
             ),
@@ -821,7 +854,7 @@ const JournalSchema = Type.Object(
             ranAt: Type.Optional(timestamp),
             declared: Type.Optional(declaredPaths),
             snapshot: Type.Optional(
-              Type.Object({ disposition: Type.Literal('discard'), at: timestamp }, closed),
+              Type.Object({ disposition: securedWork, at: timestamp }, closed),
             ),
             state: Type.Union([
               Type.Literal('pending'),
@@ -877,9 +910,7 @@ const JournalSchema = Type.Object(
             suspended: Type.Optional(
               Type.Object(
                 {
-                  work: Type.Optional(
-                    Type.Union([Type.Literal('commit'), Type.Literal('discard')]),
-                  ),
+                  work: Type.Optional(Type.Union([Type.Literal('commit'), securedWork])),
                   by: Type.Optional(
                     Type.Union([Type.Literal('owner'), Type.Literal('definition')]),
                   ),
@@ -890,9 +921,7 @@ const JournalSchema = Type.Object(
             interrupted: Type.Optional(
               Type.Object(
                 {
-                  work: Type.Optional(
-                    Type.Union([Type.Literal('commit'), Type.Literal('discard')]),
-                  ),
+                  work: Type.Optional(Type.Union([Type.Literal('commit'), securedWork])),
                   by: Type.Union([Type.Literal('owner'), Type.Literal('definition')]),
                 },
                 closed,
@@ -931,7 +960,7 @@ const JournalSchema = Type.Object(
       Type.Object(
         {
           state: Type.Union([Type.Literal('interrupting'), Type.Literal('interrupted')]),
-          work: Type.Union([Type.Literal('none'), Type.Literal('commit'), Type.Literal('discard')]),
+          work: Type.Union([Type.Literal('none'), Type.Literal('commit'), securedWork]),
           stepTitle: text(1000),
           invocationId: uuid,
           judged: Type.Object(
@@ -962,6 +991,7 @@ const JournalSchema = Type.Object(
       Type.Object(
         {
           fromAttemptId: uuid,
+          disposition: securedWork,
           snapshot: Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' }),
           tier: Type.Union([Type.Literal('A'), Type.Literal('B')]),
           paths: declaredPaths,
@@ -975,7 +1005,7 @@ const JournalSchema = Type.Object(
 
 /**
  * The post actions are an ordered list: at most one `work-snapshot`, first, with what it does, and
- * after it the records commit marked `discard` that takes none of the agent's files.
+ * after it the records commit marked with the same disposition that takes none of the agent's files.
  */
 function hasValidPostActionOrder(actions: readonly AgentPostActionRecord[]): boolean {
   const snapshots = actions.filter((action) => action.kind === 'work-snapshot');
@@ -994,7 +1024,7 @@ function hasValidPostActionOrder(actions: readonly AgentPostActionRecord[]): boo
     second!.kind === 'attempt-commit' &&
     second!.snapshot === undefined &&
     (second!.declared ?? []).length === 0 &&
-    marker === 'discard' &&
+    marker === first!.snapshot.disposition &&
     // Nothing runs after an action that is not done.
     (first!.state === 'done' || second!.state === 'pending')
   );

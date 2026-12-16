@@ -1,7 +1,8 @@
 import type {
   AbandonSpecificationResult,
   AgentInterruptFacts,
-  DiscardedWork,
+  SecuredWork,
+  SetAsideBlocker,
   InterruptAgentAttemptResult,
   ActionPosition,
   AttentionItem,
@@ -291,19 +292,25 @@ export function actionLines(projection: ActionProjection): string[] {
   const { confirm, reject } = projection.actions;
   // Every workflow write of the Specification waits for an agent attempt's own commit: one line
   // says so, naming the attempt and its Retry commit; no action that writes is listed meanwhile.
-  // While a discard's snapshot is what waits (ADR 0037), the line says discard and Retry discard.
+  // While a set-aside's or discard's snapshot is what waits (ADR 0037), the line names it and its
+  // retry.
   const waiting = projection.attemptCommit;
   if (waiting) {
     const { subject, step, attempt } = waiting;
-    const discard = waiting.action === 'work-snapshot';
+    const operation =
+      waiting.action === 'work-set-aside'
+        ? 'set-aside'
+        : waiting.action === 'work-discard'
+          ? 'discard'
+          : 'commit';
     lines.push(
-      `Nothing of this Specification's workflow changes until the ${discard ? 'discard' : 'commit'} of the agent's work in ` +
+      `Nothing of this Specification's workflow changes until the ${operation} of the agent's work in ` +
         `${step}#${String(attempt)}${subject.taskId !== undefined ? ` of Task ${subject.taskId}` : ''} ` +
         `ran (${waiting.reason}${waiting.code !== undefined ? `, ${waiting.code}` : ''}): ` +
         (waiting.reason === 'attempt-commit-failed'
           ? 'it failed; fix the cause, then retry it. '
           : 'it has not run (an interruption); retry it if it does not end by itself. ') +
-        `Action: ${discard ? 'retry-discard' : 'retry-commit'} ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
+        `Action: retry-${operation} ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
         `--step ${step} --attempt ${String(attempt)}`,
     );
   }
@@ -675,9 +682,9 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
     if (post.action === 'work-snapshot') {
       return post.status === 'completed' && post.snapshot !== undefined
         ? [
-            `Discarded the agent's work: ${String(post.snapshot.files)} files secured on ${post.snapshot.sha} and cleaned from the checkout (Restore: workflow work restore)`,
+            `Secured the agent's work: ${String(post.snapshot.files)} files on ${post.snapshot.sha}, cleaned from the checkout (Restore: workflow work restore)`,
           ]
-        : ["Nothing of the agent's work to discard (every file equals HEAD)"];
+        : ["Nothing of the agent's work to secure (every file equals HEAD)"];
     }
 
     if (post.action === 'attempt-commit') {
@@ -940,14 +947,17 @@ export function previousLines(page: PreviousPage, command: string): string[] {
   ];
 }
 
-/** `workflow work list`: each discarded work, its files and whether Restore can apply now. */
-export function discardedWorkLines(items: readonly DiscardedWork[]): string[] {
+const securedWord = (item: Pick<SecuredWork, 'disposition'>): string =>
+  item.disposition === 'discard' ? 'discarded' : 'set aside';
+
+/** `workflow work list`: each set-aside or discarded work, its files and whether Restore can apply now. */
+export function securedWorkLines(items: readonly SecuredWork[]): string[] {
   if (items.length === 0) {
-    return ['No discarded work.'];
+    return ['No set-aside or discarded work.'];
   }
 
   return items.flatMap((item) => [
-    `${item.attemptId}  ${item.step}#${String(item.attempt)} (${item.ended}) discarded ${item.at}: ${String(item.count)} files on ${item.sha}`,
+    `${item.attemptId}  ${item.step}#${String(item.attempt)} (${item.ended}) ${securedWord(item)} ${item.at}: ${String(item.count)} files on ${item.sha}`,
     ...item.paths.slice(0, 10).map((path) => `  ${path}`),
     ...(item.count > 10 ? [`  and ${String(item.count - 10)} more`] : []),
     item.restore.kind === 'available'
@@ -962,9 +972,7 @@ export function discardedWorkLines(items: readonly DiscardedWork[]): string[] {
  * The agents' discarded work a Specification's Close deletes for good (ADR 0037), restore requested
  * included: one line with the count and the first ones named; nothing when there is none.
  */
-export function discardedWorkCloseLines(
-  items: readonly Omit<DiscardedWork, 'restore'>[],
-): string[] {
+export function securedWorkCloseLines(items: readonly Omit<SecuredWork, 'restore'>[]): string[] {
   if (items.length === 0) {
     return [];
   }
@@ -980,5 +988,25 @@ export function discardedWorkCloseLines(
 
   return [
     `Close deletes the discarded work of ${String(items.length)} agent attempt${items.length === 1 ? '' : 's'} for good: ${[...named, ...more].join(', ')}.`,
+  ];
+}
+
+/**
+ * The set-aside work that blocks a Specification's Close (ADR 0037): a Close never deletes it, so
+ * each is named with where it is restored or dropped; a set-aside ref no attempt record names is
+ * named by its ref with the manual remedy. Nothing when there is none.
+ */
+export function setAsideCloseLines(items: readonly SetAsideBlocker[]): string[] {
+  if (items.length === 0) {
+    return [];
+  }
+
+  return [
+    `Blocked: set-aside work of ${String(items.length)} agent attempt${items.length === 1 ? '' : 's'}. Close never deletes set-aside work: restore or drop it first.`,
+    ...items.map((item) =>
+      item.kind === 'unreadable'
+        ? `  ${item.ref}: no attempt record names it. Inspect it with "git log ${item.ref}"; once nothing in it is needed, delete it with "git update-ref -d ${item.ref}".`
+        : `  ${item.work.subject.kind === 'task' ? item.work.subject.taskId : 'specification'}: ${item.work.step}#${String(item.work.attempt)} (${String(item.work.count)} files): "workflow work restore ${item.work.subject.specId} ${item.work.subject.kind === 'task' ? `--task ${item.work.subject.taskId} ` : ''}--attempt-id ${item.work.attemptId}" or "workflow work drop ... --yes"`,
+    ),
   ];
 }

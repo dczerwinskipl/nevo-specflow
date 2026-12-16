@@ -18,7 +18,7 @@ import { TestServicesRouterContext } from '../../../../../test-support/app/TestS
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { pushedLocations } from '../../../../../test-support/app/pushedLocations';
 import { fakeTaskAuthoringApi } from '../../authoring/authoring.test-support';
-import type { DiscardedWork, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { SecuredWork, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
@@ -97,10 +97,10 @@ function renderNow(
       takeOverAgentExecution: vi.fn(never),
       checkAgentInterrupt: vi.fn(never),
       interruptAgentExecution: vi.fn(never),
-      checkHeldSuspensionDiscard: vi.fn(never),
-      listDiscardedWork: vi.fn(() => Promise.resolve({ items: [] })),
-      restoreDiscardedWork: vi.fn(never),
-      dropDiscardedWork: vi.fn(never),
+      checkHeldSuspensionSecure: vi.fn(never),
+      listSecuredWork: vi.fn(() => Promise.resolve({ items: [] })),
+      restoreSecuredWork: vi.fn(never),
+      dropSecuredWork: vi.fn(never),
       history: vi.fn(() =>
         Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
       ),
@@ -743,7 +743,7 @@ describe('a suspension that waits for the owner', () => {
     const held = agentAttemptProjection('suspension-held');
     renderNow('suspension-held', {
       confirmResult,
-      checkHeldSuspensionDiscard: vi.fn(() =>
+      checkHeldSuspensionSecure: vi.fn(() =>
         Promise.resolve({
           kind: 'available' as const,
           count: 2,
@@ -785,7 +785,7 @@ describe('a suspension that waits for the owner', () => {
 
   it('keeps Discard work and suspend… disabled with why when the files cannot be secured', async () => {
     renderNow('suspension-held', {
-      checkHeldSuspensionDiscard: vi.fn(() =>
+      checkHeldSuspensionSecure: vi.fn(() =>
         Promise.resolve({
           kind: 'unavailable' as const,
           code: 'WORKFLOW_WORK_UNSUPPORTED',
@@ -807,7 +807,8 @@ describe('a suspension that waits for the owner', () => {
 });
 
 describe('discarded work', () => {
-  const item = (restore: DiscardedWork['restore']): DiscardedWork => ({
+  const item = (restore: SecuredWork['restore']): SecuredWork => ({
+    disposition: 'discard',
     attemptId: ATTEMPT_ID,
     subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
     step: 'implement',
@@ -823,14 +824,14 @@ describe('discarded work', () => {
   });
 
   it('restores it at the next start of its step, and says when it comes back', async () => {
-    const restoreDiscardedWork = vi.fn(() =>
+    const restoreSecuredWork = vi.fn(() =>
       Promise.resolve({ attemptId: ATTEMPT_ID, step: 'implement', tier: 'B' as const }),
     );
     renderNow('stopped', {
-      listDiscardedWork: vi.fn(() =>
+      listSecuredWork: vi.fn(() =>
         Promise.resolve({ items: [item({ kind: 'available', tier: 'B' })] }),
       ),
-      restoreDiscardedWork,
+      restoreSecuredWork,
     });
 
     const section = await screen.findByRole('region', { name: 'Discarded work' });
@@ -838,7 +839,7 @@ describe('discarded work', () => {
     expect(section.textContent).toContain('src/auth/refresh.ts, src/auth/state.ts');
     fireEvent.click(within(section).getByRole('button', { name: 'Restore' }));
     await waitFor(() =>
-      expect(restoreDiscardedWork).toHaveBeenCalledWith(
+      expect(restoreSecuredWork).toHaveBeenCalledWith(
         { specId: SPEC, taskId: TASK },
         { attemptId: ATTEMPT_ID },
       ),
@@ -846,11 +847,11 @@ describe('discarded work', () => {
   });
 
   it('says why Restore cannot apply, naming the files, and keeps Drop… behind a confirmation', async () => {
-    const dropDiscardedWork = vi.fn(() =>
+    const dropSecuredWork = vi.fn(() =>
       Promise.resolve({ attemptId: ATTEMPT_ID, sha: 'a'.repeat(40) }),
     );
     renderNow('stopped', {
-      listDiscardedWork: vi.fn(() =>
+      listSecuredWork: vi.fn(() =>
         Promise.resolve({
           items: [
             item({
@@ -863,7 +864,7 @@ describe('discarded work', () => {
           ],
         }),
       ),
-      dropDiscardedWork,
+      dropSecuredWork,
     });
 
     const section = await screen.findByRole('region', { name: 'Discarded work' });
@@ -878,7 +879,7 @@ describe('discarded work', () => {
     expect(dialog.textContent).toContain('deleted for good');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drop' }));
     await waitFor(() =>
-      expect(dropDiscardedWork).toHaveBeenCalledWith(
+      expect(dropSecuredWork).toHaveBeenCalledWith(
         { specId: SPEC, taskId: TASK },
         { attemptId: ATTEMPT_ID, confirmDestructive: true },
       ),
@@ -931,7 +932,7 @@ describe('the commit of a finished attempt', () => {
       {
         projection: finishedAttemptProjection(
           { reason: 'attempt-commit-failed', code: 'COMMIT_BLOCKED' },
-          'work-snapshot',
+          'work-discard',
         ),
       },
     );

@@ -12,12 +12,12 @@ import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import {
   AgentAdmissionCheckSchema,
   AgentInterruptCheckSchema,
-  DiscardedWorkListSchema,
-  DropDiscardedWorkRequestSchema,
-  DropDiscardedWorkResultSchema,
-  RestoreDiscardedWorkRequestSchema,
-  RestoreDiscardedWorkResultSchema,
-  WorkDiscardOptionSchema,
+  SecuredWorkListSchema,
+  DropSecuredWorkRequestSchema,
+  DropSecuredWorkResultSchema,
+  RestoreSecuredWorkRequestSchema,
+  RestoreSecuredWorkResultSchema,
+  WorkSecureOptionSchema,
   InterruptAgentStepExecutionRequestSchema,
   InterruptAgentStepExecutionResultSchema,
   AgentStepExecutionCheckSchema,
@@ -418,15 +418,15 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
       ),
     );
 
-    // The agent's discarded work (ADR 0037): whether a held suspension's Confirm can discard it,
-    // the work discarded so far, and the owner's Restore and Drop of it.
+    // The agent's set-aside and discarded work (ADR 0037): whether a held suspension's Confirm can secure it,
+    // the work secured so far, and the owner's Restore and Drop of it.
     typed.get(
-      `${base}/agent-execution/discard/check`,
+      `${base}/agent-execution/secure/check`,
       {
         onRequest: view,
         schema: {
           tags,
-          summary: `Check whether the Confirm of a ${label}'s held suspension can discard its work now`,
+          summary: `Check whether the Confirm of a ${label}'s held suspension can set its work aside or discard it now`,
           params,
           querystring: Type.Object(
             {
@@ -435,13 +435,13 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
             },
             { additionalProperties: false },
           ),
-          response: { 200: WorkDiscardOptionSchema, ...errors },
+          response: { 200: WorkSecureOptionSchema, ...errors },
         },
       },
       refusing(async (request, reply) =>
         reply.code(200).send(
           toWire(
-            await execution().discardCheck({
+            await execution().secureCheck({
               subject: subjectOf(request),
               step: request.query.step,
               attempt: request.query.attempt,
@@ -452,42 +452,42 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
     );
 
     typed.get(
-      `${base}/agent-execution/discarded-work`,
+      `${base}/agent-execution/secured-work`,
       {
         onRequest: view,
         schema: {
           tags,
-          summary: `List the agents' discarded work of a ${label}`,
+          summary: `List the agents' set-aside and discarded work of a ${label}`,
           params,
-          response: { 200: DiscardedWorkListSchema, ...errors },
+          response: { 200: SecuredWorkListSchema, ...errors },
         },
       },
       refusing(async (request, reply) =>
         reply.code(200).send(
           toWire({
-            items: await execution().discardedWork(subjectOf(request)),
+            items: await execution().securedWork(subjectOf(request)),
           }),
         ),
       ),
     );
 
     typed.post(
-      `${base}/agent-execution/discarded-work/restore`,
+      `${base}/agent-execution/secured-work/restore`,
       {
         onRequest: manage,
         bodyLimit: BODY_LIMIT_BYTES,
         schema: {
           tags,
-          summary: `Restore an agent's discarded work of a ${label} at the next start of its step`,
+          summary: `Restore an agent's set-aside or discarded work of a ${label} at the next start of its step`,
           params,
-          body: RestoreDiscardedWorkRequestSchema,
-          response: { 200: RestoreDiscardedWorkResultSchema, ...errors },
+          body: RestoreSecuredWorkRequestSchema,
+          response: { 200: RestoreSecuredWorkResultSchema, ...errors },
         },
       },
       refusing(async (request, reply) =>
         reply.code(200).send(
           toWire(
-            await execution().restoreDiscardedWork({
+            await execution().restoreSecuredWork({
               specId: subjectOf(request).specId,
               subject: subjectOf(request),
               attemptId: request.body.attemptId,
@@ -499,22 +499,22 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
     );
 
     typed.post(
-      `${base}/agent-execution/discarded-work/drop`,
+      `${base}/agent-execution/secured-work/drop`,
       {
         onRequest: manage,
         bodyLimit: BODY_LIMIT_BYTES,
         schema: {
           tags,
-          summary: `Drop an agent's discarded work of a ${label}`,
+          summary: `Drop an agent's set-aside or discarded work of a ${label}`,
           params,
-          body: DropDiscardedWorkRequestSchema,
-          response: { 200: DropDiscardedWorkResultSchema, ...errors },
+          body: DropSecuredWorkRequestSchema,
+          response: { 200: DropSecuredWorkResultSchema, ...errors },
         },
       },
       refusing(async (request, reply) =>
         reply.code(200).send(
           toWire(
-            await execution().dropDiscardedWork({
+            await execution().dropSecuredWork({
               specId: subjectOf(request).specId,
               subject: subjectOf(request),
               attemptId: request.body.attemptId,

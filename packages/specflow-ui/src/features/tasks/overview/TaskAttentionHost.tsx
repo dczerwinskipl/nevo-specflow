@@ -186,6 +186,7 @@ function CancelTask({
 
   return (
     <LifecycleDialog
+      specId={specId}
       taskId={taskId}
       decision="cancel"
       missingContext={[]}

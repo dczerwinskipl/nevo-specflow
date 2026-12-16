@@ -289,7 +289,7 @@ export const PostActionResultSchema = Type.Union([
      */
     held: Type.Optional(HeldPathsSchema),
     /**
-     * `work-snapshot` (ADR 0037): the commit that secures the agent's discarded files (`sha`, on
+     * `work-snapshot` (ADR 0037): the commit that secures the agent's set-aside or discarded files (`sha`, on
      * top of `base`) and how many files it holds; absent when none differed from HEAD.
      */
     snapshot: Type.Optional(
@@ -374,11 +374,11 @@ export const ConfirmWorkflowRequestSchema = Type.Object(
      */
     confirmsDigest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
     /**
-     * A held suspension's work (ADR 0037): `commit` (default) as work in progress, or `discard`:
-     * its files are secured on a private ref and cleaned from the checkout (Restore brings them
-     * back at the next start of the step), and needs `confirmDestructive`.
+     * A held suspension's work (ADR 0037): `commit` (default) as work in progress, `set-aside` or
+     * `discard`: its files are secured on a private ref and cleaned from the checkout (Restore
+     * brings them back at the next start of the step). `discard` needs `confirmDestructive`.
      */
-    work: Type.Optional(literals(['commit', 'discard'] as const)),
+    work: Type.Optional(literals(['commit', 'set-aside', 'discard'] as const)),
     confirmDestructive: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
@@ -565,18 +565,18 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_INTERRUPT_WORK_CHANGED',
   /**
-   * Discard of an agent's work: a file of it cannot be secured exactly (a symbolic link, a submodule,
+   * Set-aside or discard of an agent's work: a file of it cannot be secured exactly (a symbolic link, a submodule,
    * a Git filter such as LFS, unmerged, partially staged, too large, changed since it was judged), or
    * a secured file cannot be cleaned; `details.attribution` names the paths. Nothing is lost.
    */
   'WORKFLOW_WORK_UNSUPPORTED',
   /**
-   * Restore of discarded work: a file of it changed in the commits since, has uncommitted changes
+   * Restore of set-aside or discarded work: a file of it changed in the commits since, has uncommitted changes
    * now, or collides by case; `details.attribution` names the paths. Nothing was written and the
    * work stays secured: Drop it, or undo the listed changes.
    */
   'WORKFLOW_WORK_RESTORE_REFUSED',
-  /** Restore or Drop of discarded work that is not there any more (already restored or dropped). */
+  /** Restore or Drop of secured work that is not there any more (already restored or dropped). */
   'WORKFLOW_WORK_NOT_FOUND',
   /**
    * Agent step execution attribution (B3, B6): the checkout has uncommitted changes SpecFlow cannot attribute
@@ -986,11 +986,12 @@ export const InterruptAgentStepExecutionRequestSchema = Type.Object(
     step: StepId,
     attempt: Type.Integer({ minimum: 1 }),
     /**
-     * `commit`: the work is committed as work in progress; `discard` (ADR 0037): the agent's files
-     * are secured on a private ref and cleaned from the checkout, recoverable (Restore) until dropped
-     * or the Specification closes; SpecFlow's records and documents are committed either way.
+     * `commit`: the work is committed as work in progress; `set-aside` or `discard` (ADR 0037): the
+     * agent's files are secured on a private ref and cleaned from the checkout, recoverable
+     * (Restore) until dropped or the Specification closes; SpecFlow's records and documents are
+     * committed either way.
      */
-    work: literals(['none', 'commit', 'discard'] as const),
+    work: literals(['none', 'commit', 'set-aside', 'discard'] as const),
     /** Required with `discard`: the owner confirmed it. */
     confirmDestructive: Type.Optional(Type.Literal(true)),
     interruptsDigest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
@@ -1025,16 +1026,17 @@ export type InterruptAgentStepExecutionResult = Static<
 export const AGENT_INTERRUPT_PATHS_MAX = 50;
 
 /**
- * Whether an agent's work can be discarded now (ADR 0037), before the click: `available` with the
+ * Whether an agent's work can be secured now (ADR 0037), set aside or discarded alike, before the
+ * click: `available` with the
  * agent's files it secures and cleans (`count`; SpecFlow's documents are committed anyway), or
  * `unavailable` with the refusal: Git off, no file of the agent's, or a file Git cannot secure
  * exactly (`paths`).
  */
-export const WorkDiscardOptionSchema = Type.Union([
+export const WorkSecureOptionSchema = Type.Union([
   Type.Object({
     kind: Type.Literal('available'),
     count: Type.Integer({ minimum: 0 }),
-    /** The first files (sorted) the discard sets back: the agent's declared work, never SpecFlow's documents. */
+    /** The first files (sorted) it secures and sets back: the agent's declared work, never SpecFlow's documents. */
     paths: Type.Array(Type.String(), { maxItems: AGENT_INTERRUPT_PATHS_MAX }),
   }),
   Type.Object({
@@ -1044,18 +1046,19 @@ export const WorkDiscardOptionSchema = Type.Union([
     paths: Type.Optional(Type.Array(Type.String(), { maxItems: AGENT_INTERRUPT_PATHS_MAX })),
   }),
 ]);
-export type WorkDiscardOption = Static<typeof WorkDiscardOptionSchema>;
+export type WorkSecureOption = Static<typeof WorkSecureOptionSchema>;
 
 /**
- * Work an agent left that the owner discarded (ADR 0037), kept on a private ref of the repository
- * until it is dropped or the Specification closes: whose it was (`attemptId`, `step#attempt`, how the
- * attempt `ended`), when it was discarded (`at`), the snapshot commit (`sha`, on `base`), its first
+ * Work an agent left that the owner set aside or discarded (`disposition`, ADR 0037), kept on a
+ * private ref of the repository until it is dropped or the Specification closes: whose it was
+ * (`attemptId`, `step#attempt`, how the attempt `ended`), when it was secured (`at`), the snapshot commit (`sha`, on `base`), its first
  * `paths` of `count`, and whether **Restore** can apply now (`restore`: `available` with how the
  * files would come back (both with their staged state): `A` onto the same commit, `B` onto a later
  * commit that changed none of them; `requested`: they come back at the
  * next start of the step; `unavailable` with why, naming the paths).
  */
-const discardedWorkFields = {
+const securedWorkFields = {
+  disposition: literals(['set-aside', 'discard'] as const),
   attemptId: Type.String(),
   subject: WorkflowSubjectSchema,
   step: StepId,
@@ -1069,9 +1072,9 @@ const discardedWorkFields = {
   count: Type.Integer({ minimum: 0 }),
 };
 
-export const DiscardedWorkSchema = Type.Object(
+export const SecuredWorkSchema = Type.Object(
   {
-    ...discardedWorkFields,
+    ...securedWorkFields,
     restore: Type.Union([
       Type.Object({ kind: Type.Literal('available'), tier: literals(['A', 'B'] as const) }),
       Type.Object({ kind: Type.Literal('requested') }),
@@ -1086,38 +1089,55 @@ export const DiscardedWorkSchema = Type.Object(
   },
   { additionalProperties: false },
 );
-export type DiscardedWork = Static<typeof DiscardedWorkSchema>;
+export type SecuredWork = Static<typeof SecuredWorkSchema>;
 
 /**
- * Discarded work as a Specification's Close preview names it (ADR 0037): {@link DiscardedWorkSchema}
- * without `restore` (Close deletes it either way), with its `ref`. The Close confirms `ref` and `sha`.
+ * Secured work as a Specification's Close preview names it (ADR 0037): {@link SecuredWorkSchema}
+ * without `restore`, with its `ref`. The Close confirms `ref` and `sha` of the discarded work it
+ * deletes; set-aside work blocks the Close instead.
  */
-export const DiscardedWorkSummarySchema = Type.Object(
-  { ref: Type.String(), ...discardedWorkFields },
+export const SecuredWorkSummarySchema = Type.Object(
+  { ref: Type.String(), ...securedWorkFields },
   { additionalProperties: false },
 );
-export type DiscardedWorkSummary = Static<typeof DiscardedWorkSummarySchema>;
-
-/** `GET .../agent-execution/discarded-work`: the subject's discarded work, newest first. */
-export const DiscardedWorkListSchema = Type.Object(
-  { items: Type.Array(DiscardedWorkSchema) },
-  { additionalProperties: false },
-);
-export type DiscardedWorkList = Static<typeof DiscardedWorkListSchema>;
+export type SecuredWorkSummary = Static<typeof SecuredWorkSummarySchema>;
 
 /**
- * `POST .../agent-execution/discarded-work/restore`: **Restore**: the work comes back at the next
+ * Set-aside work that blocks a Specification's Close (ADR 0037): finished set-aside work, a restore
+ * requested included, or a `set-aside` ref no attempt record names (`unreadable`: only its ref).
+ */
+export const SetAsideBlockerSchema = Type.Union([
+  Type.Object(
+    { kind: Type.Literal('set-aside'), work: SecuredWorkSummarySchema },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { kind: Type.Literal('unreadable'), ref: Type.String() },
+    { additionalProperties: false },
+  ),
+]);
+export type SetAsideBlocker = Static<typeof SetAsideBlockerSchema>;
+
+/** `GET .../agent-execution/secured-work`: the subject's set-aside and discarded work, newest first. */
+export const SecuredWorkListSchema = Type.Object(
+  { items: Type.Array(SecuredWorkSchema) },
+  { additionalProperties: false },
+);
+export type SecuredWorkList = Static<typeof SecuredWorkListSchema>;
+
+/**
+ * `POST .../agent-execution/secured-work/restore`: **Restore**: the work comes back at the next
  * start of its step, before the agent runs (refused `WORKFLOW_WORK_RESTORE_REFUSED` when it cannot
  * apply without a merge, naming the paths; nothing changes in the checkout now). `.../drop`:
  * **Drop**: it is deleted and cannot be restored any more (`confirmDestructive` required).
  */
-export const RestoreDiscardedWorkRequestSchema = Type.Object(
+export const RestoreSecuredWorkRequestSchema = Type.Object(
   { attemptId: Type.String({ minLength: 1 }) },
   { additionalProperties: false },
 );
-export type RestoreDiscardedWorkRequest = Static<typeof RestoreDiscardedWorkRequestSchema>;
+export type RestoreSecuredWorkRequest = Static<typeof RestoreSecuredWorkRequestSchema>;
 
-export const RestoreDiscardedWorkResultSchema = Type.Object(
+export const RestoreSecuredWorkResultSchema = Type.Object(
   {
     attemptId: Type.String(),
     step: StepId,
@@ -1126,19 +1146,19 @@ export const RestoreDiscardedWorkResultSchema = Type.Object(
   },
   { additionalProperties: false },
 );
-export type RestoreDiscardedWorkResult = Static<typeof RestoreDiscardedWorkResultSchema>;
+export type RestoreSecuredWorkResult = Static<typeof RestoreSecuredWorkResultSchema>;
 
-export const DropDiscardedWorkRequestSchema = Type.Object(
+export const DropSecuredWorkRequestSchema = Type.Object(
   { attemptId: Type.String({ minLength: 1 }), confirmDestructive: Type.Literal(true) },
   { additionalProperties: false },
 );
-export type DropDiscardedWorkRequest = Static<typeof DropDiscardedWorkRequestSchema>;
+export type DropSecuredWorkRequest = Static<typeof DropSecuredWorkRequestSchema>;
 
-export const DropDiscardedWorkResultSchema = Type.Object(
+export const DropSecuredWorkResultSchema = Type.Object(
   { attemptId: Type.String(), sha: Type.String() },
   { additionalProperties: false },
 );
-export type DropDiscardedWorkResult = Static<typeof DropDiscardedWorkResultSchema>;
+export type DropSecuredWorkResult = Static<typeof DropSecuredWorkResultSchema>;
 
 /**
  * `GET .../workflow/agent-execution/interrupt/check?step&attempt`: whether the interrupt of that
@@ -1162,12 +1182,13 @@ export const AgentInterruptCheckSchema = Type.Object(
         count: Type.Integer({ minimum: 0 }),
         digest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
         /**
-         * Whether the work can be discarded instead of committed (ADR 0037): `available` with the
-         * agent's files it would secure and clean (`count`; SpecFlow's documents are committed
-         * anyway), or `unavailable` with the refusal (Git off, no file of the agent's, a file Git
-         * cannot secure exactly: `paths`). Absent when the attempt left no work.
+         * Whether the work can be set aside or discarded instead of committed (ADR 0037):
+         * `available` with the agent's files it would secure and clean (`count`; SpecFlow's
+         * documents are committed anyway), or `unavailable` with the refusal (Git off, no file of
+         * the agent's, a file Git cannot secure exactly: `paths`). Absent when the attempt left no
+         * work.
          */
-        discard: Type.Optional(WorkDiscardOptionSchema),
+        secure: Type.Optional(WorkSecureOptionSchema),
       }),
       Type.Object({
         kind: Type.Literal('unavailable'),
@@ -1278,7 +1299,7 @@ export const AgentAttemptHistorySchema = Type.Object({
     Type.Object({
       state: literals(['interrupting', 'interrupted'] as const),
       at: Type.String(),
-      work: literals(['none', 'commit', 'discard'] as const),
+      work: literals(['none', 'commit', 'set-aside', 'discard'] as const),
       undelivered: Type.Array(Type.String(), { maxItems: 40 }),
     }),
   ),

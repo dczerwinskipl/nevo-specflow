@@ -95,7 +95,7 @@ export interface AgentAttemptDependencies {
    */
   ownerCommitOutcome?(operationId: string): Promise<OwnerCommitOutcome | undefined>;
   /**
-   * The work operations' access to a checkout (ADR 0037): discard, Restore and Drop of an agent's
+   * The work operations' access to a checkout (ADR 0037): set-aside, discard, Restore and Drop of an agent's
    * work. Absent (tests without Git): none of them is available.
    */
   readonly work?: AgentWorkDependencies;

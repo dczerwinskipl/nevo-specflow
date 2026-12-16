@@ -5,7 +5,7 @@ import { previewWithDocumentFlush, previewWithDocumentHold, type CloseRequest } 
 import { inspectCloseOperation } from '../lifecycle';
 import { reconcileArchivedConflictScratch } from '../lifecycle';
 import { CloseOperationError, readCloseMergeFacts } from '../lifecycle';
-import { closingWorkOf } from '../../workflow/agent/work-snapshot/close';
+import { closingWorkOf, readClosingWorkWithoutGit } from '../../workflow/agent/work-snapshot/close';
 import {
   projectCloseOperation,
   projectClosePlan,
@@ -51,14 +51,25 @@ export async function previewPublicCloseOperation(
   // A dirty tree held by document commits is answered as the Close would: DOCUMENT_COMMITS_PENDING.
   const plan = await previewWithDocumentHold(engine, request);
   const preview = projectClosePreview(plan, await readCloseMergeFacts(plan));
-  if (plan.kind !== 'specification-close' || plan.gitOff === true) {
+  if (plan.kind !== 'specification-close') {
     return preview;
   }
 
-  // The discarded work Close deletes, named before it: a listing that fails refuses the preview.
+  if (plan.gitOff === true) {
+    // Git integration off: nothing is deleted, but secured-work refs left from when it was on block.
+    const { setAside } = await readClosingWorkWithoutGit(plan.source.root, plan.specId);
+
+    return setAside.length > 0 ? { ...preview, setAsideWork: setAside } : preview;
+  }
+
+  // The discarded work Close deletes, and the set-aside work that blocks it, named before it: a
+  // listing that fails refuses the preview.
+  const closing = await closingWorkOf(engine, plan.source.workspaceId, plan.specId);
+
   return {
     ...preview,
-    discardedWork: await closingWorkOf(engine, plan.source.workspaceId, plan.specId),
+    securedWork: closing.deleted,
+    ...(closing.setAside.length > 0 ? { setAsideWork: closing.setAside } : {}),
   };
 }
 
@@ -133,8 +144,8 @@ export async function closeSpecificationOperation(
     readonly specId: string;
     readonly integrateToTargetBranch?: boolean;
     readonly finishAfterExternalMerge?: boolean;
-    /** The discarded work the owner confirmed from the preview, ref and sha (`closeSpecification`). */
-    readonly discardedWork?: readonly { readonly ref: string; readonly sha: string }[];
+    /** The secured work the owner confirmed from the preview, ref and sha (`closeSpecification`). */
+    readonly securedWork?: readonly { readonly ref: string; readonly sha: string }[];
   },
 ): Promise<PublicCloseOperation> {
   return projectCloseOperation((await closeSpecification(engine, request)).journal);

@@ -9,7 +9,7 @@ import { readOwnSnapshot } from './runner';
 import { parseWorkRef, WORK_REF_ROOT } from './refs';
 
 /**
- * Restore of discarded work at the next start of its step (ADR 0037). The owner's Restore marks the
+ * Restore of set-aside or discarded work at the next start of its step (ADR 0037). The owner's Restore marks the
  * work (`restore-requested`); the next new agent attempt of that step brings its files back before
  * the agent runs, inside the start's section and with the checkout free of any commit:
  *
@@ -84,6 +84,7 @@ export async function applyPendingRestore(
 
     return {
       fromAttemptId: pending.manifest.attemptId,
+      disposition: pending.manifest.disposition,
       snapshot: pending.sha,
       tier: plan.tier,
       paths: pending.manifest.paths.map((entry) => ({ path: entry.path, sha256: entry.sha256 })),
@@ -103,7 +104,7 @@ export async function settleRestore(
 }
 
 /**
- * What the brief of an attempt that inherited discarded work says about it (ADR 0037): the attempt
+ * What the brief of an attempt that inherited set-aside or discarded work says about it (ADR 0037): the attempt
  * that left it (its step, number, ending and agent from its journal, which a restore requires), the
  * tier and the files.
  */
@@ -120,6 +121,7 @@ export async function restoredWorkOf(
 
   return {
     fromAttemptId: inherited.fromAttemptId,
+    disposition: inherited.disposition,
     ...(source ? { step: source.step, attempt: source.attempt } : {}),
     ended: source?.interruption !== undefined ? 'interrupted' : 'suspended',
     ...(agent ? { agent } : {}),

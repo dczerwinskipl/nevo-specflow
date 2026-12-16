@@ -20,6 +20,7 @@ import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { workflowRefusalOf } from '../refusal';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { focusInitial } from '../focusInitial';
+import { AbandonKeepsSecuredWork } from '../secured-work/AbandonKeepsSecuredWork';
 import { BlockerGroups, type BlockerTask } from './BlockerGroups';
 
 export interface AbandonSpecificationDialogProps {
@@ -174,6 +175,7 @@ function AbandonBody({
                   })}
                 </li>
               ) : null}
+              <AbandonKeepsSecuredWork specId={specId} />
               <li>{t('workflowExecution.abandon.nothingDelivered')}</li>
             </ul>
           </div>

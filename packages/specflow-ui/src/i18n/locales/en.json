@@ -3459,7 +3459,20 @@
       "reason": "Reason (required)",
       "reasonHint": "Shown on the specification and in its history.",
       "submit": "Abandon specification",
-      "endsWorkflowAt": "The {{workflow}} workflow ends as abandoned at {{step}}."
+      "endsWorkflowAt": "The {{workflow}} workflow ends as abandoned at {{step}}.",
+      "specification": "the specification",
+      "kept": "Kept: {{list}}.",
+      "keptSetAside_one": "stashed changes of {{task}} ({{count}} file)",
+      "keptSetAside_few": "stashed changes of {{task}} ({{count}} files)",
+      "keptSetAside_many": "stashed changes of {{task}} ({{count}} files)",
+      "keptSetAside_other": "stashed changes of {{task}} ({{count}} files)",
+      "keptDiscarded_one": "discarded work of {{task}} ({{count}} file)",
+      "keptDiscarded_few": "discarded work of {{task}} ({{count}} files)",
+      "keptDiscarded_many": "discarded work of {{task}} ({{count}} files)",
+      "keptDiscarded_other": "discarded work of {{task}} ({{count}} files)",
+      "keptSetAsideBlocks": "Stashed changes block closing until restored or dropped.",
+      "keptDiscardedDeleted": "Discarded work is deleted when the specification closes.",
+      "keptBoth": "Stashed changes block closing until restored or dropped; discarded work is deleted on close."
     },
     "refusal": {
       "generic": "The workflow did not change. Try again.",
@@ -4047,7 +4060,17 @@
       "rejectDescription": "The agent proposed to suspend {{step}} ({{result}}). Nothing is committed: the agent continues this attempt with your reason.",
       "feedbackHint": "What the agent should do instead. It reads this first when it continues.",
       "rejectAndContinue": "Reject and continue",
-      "details": "What Confirm and Reject do"
+      "details": "What Confirm and Reject do",
+      "proposalUnavailable": "The proposal cannot be applied now: {{reason}}",
+      "commitAndSuspend": "Commit & suspend",
+      "proposedSetAside_one": "Agent proposes: Stash {{count}} file. Change it in ⋯.",
+      "proposedSetAside_few": "Agent proposes: Stash {{count}} files. Change it in ⋯.",
+      "proposedSetAside_many": "Agent proposes: Stash {{count}} files. Change it in ⋯.",
+      "proposedSetAside_other": "Agent proposes: Stash {{count}} files. Change it in ⋯.",
+      "proposedDiscard_one": "Agent proposes: Discard {{count}} file, deleted when the specification closes. Change it in ⋯.",
+      "proposedDiscard_few": "Agent proposes: Discard {{count}} files, deleted when the specification closes. Change it in ⋯.",
+      "proposedDiscard_many": "Agent proposes: Discard {{count}} files, deleted when the specification closes. Change it in ⋯.",
+      "proposedDiscard_other": "Agent proposes: Discard {{count}} files, deleted when the specification closes. Change it in ⋯."
     },
     "work": {
       "discardAndSuspend": "Discard & suspend…",

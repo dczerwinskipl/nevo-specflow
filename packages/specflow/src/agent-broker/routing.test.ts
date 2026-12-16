@@ -750,3 +750,12 @@ describe('the CLI without a capability', () => {
     expect(agentRouteOf({}).kind).toBe('none');
   });
 });
+
+describe('the agent’s work disposition (#328)', () => {
+  it('reaches the broker only as its own finish proposal; the owner’s Confirm stays refused', () => {
+    expect(placementOf('workflow finish', ['step', 'attempt', 'result', 'work'])).toBe('brokered');
+    expect(placementOf('workflow confirm', ['work'])).toBe('refused');
+    expect(placementOf('workflow interrupt', ['work'])).toBe('refused');
+    expect(placementOf('specs abandon', ['preview'])).toBe('refused');
+  });
+});

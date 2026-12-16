@@ -3459,7 +3459,20 @@
       "reason": "Powód (wymagany)",
       "reasonHint": "Widoczny w specyfikacji i w jej historii.",
       "submit": "Porzuć specyfikację",
-      "endsWorkflowAt": "Przepływ {{workflow}} kończy się jako porzucony na kroku {{step}}."
+      "endsWorkflowAt": "Przepływ {{workflow}} kończy się jako porzucony na kroku {{step}}.",
+      "specification": "specyfikacji",
+      "kept": "Zachowane: {{list}}.",
+      "keptSetAside_one": "zmiany w stashu {{task}} ({{count}} plik)",
+      "keptSetAside_few": "zmiany w stashu {{task}} ({{count}} pliki)",
+      "keptSetAside_many": "zmiany w stashu {{task}} ({{count}} plików)",
+      "keptSetAside_other": "zmiany w stashu {{task}} ({{count}} pliku)",
+      "keptDiscarded_one": "porzucona praca {{task}} ({{count}} plik)",
+      "keptDiscarded_few": "porzucona praca {{task}} ({{count}} pliki)",
+      "keptDiscarded_many": "porzucona praca {{task}} ({{count}} plików)",
+      "keptDiscarded_other": "porzucona praca {{task}} ({{count}} pliku)",
+      "keptSetAsideBlocks": "Zmiany w stashu blokują zamknięcie, dopóki ich nie przywrócisz albo nie usuniesz.",
+      "keptDiscardedDeleted": "Porzucona praca zostanie usunięta przy zamknięciu specyfikacji.",
+      "keptBoth": "Zmiany w stashu blokują zamknięcie, dopóki ich nie przywrócisz albo nie usuniesz; porzucona praca zostanie usunięta przy zamknięciu."
     },
     "refusal": {
       "generic": "Przepływ się nie zmienił. Spróbuj ponownie.",
@@ -4047,7 +4060,17 @@
       "rejectDescription": "Agent zaproponował wstrzymanie kroku {{step}} ({{result}}). Nic nie zostanie zapisane: agent kontynuuje tę próbę z Twoim powodem.",
       "feedbackHint": "Co agent ma zrobić zamiast tego. Przeczyta to najpierw, gdy będzie kontynuował.",
       "rejectAndContinue": "Odrzuć i kontynuuj",
-      "details": "Co robią Potwierdź i Odrzuć"
+      "details": "Co robią Potwierdź i Odrzuć",
+      "proposalUnavailable": "Propozycji nie można teraz zastosować: {{reason}}",
+      "commitAndSuspend": "Commit i wstrzymaj",
+      "proposedSetAside_one": "Agent proponuje: Stash ({{count}} plik). Zmień w menu ⋯.",
+      "proposedSetAside_few": "Agent proponuje: Stash ({{count}} pliki). Zmień w menu ⋯.",
+      "proposedSetAside_many": "Agent proponuje: Stash ({{count}} plików). Zmień w menu ⋯.",
+      "proposedSetAside_other": "Agent proponuje: Stash ({{count}} pliku). Zmień w menu ⋯.",
+      "proposedDiscard_one": "Agent proponuje: Porzuć ({{count}} plik), usuwane przy zamknięciu specyfikacji. Zmień w menu ⋯.",
+      "proposedDiscard_few": "Agent proponuje: Porzuć ({{count}} pliki), usuwane przy zamknięciu specyfikacji. Zmień w menu ⋯.",
+      "proposedDiscard_many": "Agent proponuje: Porzuć ({{count}} plików), usuwane przy zamknięciu specyfikacji. Zmień w menu ⋯.",
+      "proposedDiscard_other": "Agent proponuje: Porzuć ({{count}} pliku), usuwane przy zamknięciu specyfikacji. Zmień w menu ⋯."
     },
     "work": {
       "discardAndSuspend": "Porzuć i wstrzymaj…",

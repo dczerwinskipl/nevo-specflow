@@ -1463,9 +1463,13 @@ function noTasksHistory(): WorkflowHistory {
 export function SpecificationNowScreen({
   scenario,
   locale = 'en',
+  projectionPending = false,
+  projectionDelayMs,
 }: {
   readonly scenario: Scenario;
   readonly locale?: AppLocale;
+  readonly projectionPending?: boolean;
+  readonly projectionDelayMs?: number;
 }) {
   const source = useMemo<ControlCenterSource>(() => {
     const counts = facts(scenario);
@@ -1480,8 +1484,12 @@ export function SpecificationNowScreen({
           ? Promise.reject(new Error('The Runtime did not answer'))
           : workspaceOf(scenario);
       },
-      projection: () =>
-        counts.noTasks
+      projection: () => {
+        if (projectionPending) {
+          return new Promise(() => undefined);
+        }
+
+        const resolved = counts.noTasks
           ? noTasksProjection()
           : {
               ...waitingProjection(list),
@@ -1498,7 +1506,12 @@ export function SpecificationNowScreen({
                     },
                   }
                 : {}),
-            },
+            };
+
+        return projectionDelayMs !== undefined
+          ? new Promise((resolve) => setTimeout(() => resolve(resolved), projectionDelayMs))
+          : resolved;
+      },
       taskList: (query) =>
         counts.sections?.tasks
           ? failedTaskListRead(counts.sections.tasks)
@@ -1523,7 +1536,7 @@ export function SpecificationNowScreen({
         ? { providerLimits: () => Promise.resolve(providerLimitsScenario('claudeAtLimit')) }
         : {}),
     };
-  }, [scenario]);
+  }, [scenario, projectionPending, projectionDelayMs]);
 
   return <RoutedSpecificationApp source={source} page="overview" locale={locale} />;
 }

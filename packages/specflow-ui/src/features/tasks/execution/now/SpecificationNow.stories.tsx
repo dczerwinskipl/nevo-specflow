@@ -450,3 +450,29 @@ export const ReportedZeroDone: Story = {
     await expect(canvasElement.querySelectorAll('.animate-spin')).toHaveLength(0);
   },
 };
+
+/** NOW loading state: reserves the typical NOW footprint while the projection is being read. */
+export const NowLoading: Story = {
+  tags: ['!autodocs'],
+  args: { scenario: 'ordinaryDay', projectionPending: true },
+};
+
+/** NOW transitions from the loading skeleton to the real content without popping in from zero height. */
+export const LoadingTransition: Story = {
+  tags: ['contract'],
+  args: { scenario: 'ordinaryDay', projectionDelayMs: 120 },
+  beforeEach: pinStoryClock,
+  play: async ({ canvasElement }) => {
+    const skeleton = await waitFor(() => {
+      const node = canvasElement.querySelector<HTMLElement>('[data-now-loading]');
+      void expect(node).not.toBeNull();
+
+      return node!;
+    }, wait);
+    await expect(skeleton.getBoundingClientRect().height).toBeGreaterThanOrEqual(180);
+
+    await findGroup(canvasElement, 'Needs you');
+    await expect(canvasElement.querySelector('[data-now-loading]')).toBeNull();
+    await expect(within(canvasElement).getByText('Waiting for tasks')).toBeVisible();
+  },
+};

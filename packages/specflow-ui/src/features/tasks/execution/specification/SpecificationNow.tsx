@@ -407,16 +407,44 @@ function NowSkeleton({ label }: { readonly label: string }) {
         aria-label={label}
         aria-busy="true"
         data-now-loading=""
-        className="grid gap-4"
+        className="grid gap-3"
       >
+        {/* Phase header + track */}
         <div className="flex items-center justify-between gap-3" aria-hidden="true">
-          <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-6 w-40" />
+          <Skeleton className="h-4 w-20" />
         </div>
-        <Skeleton className="h-2 w-full rounded-full" aria-hidden="true" />
-        <div className="grid gap-3 border-t border-divider pt-3" aria-hidden="true">
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-4 w-3/4" />
+        <div className="grid gap-1.5" aria-hidden="true">
+          <Skeleton className="h-2 w-full rounded-full" />
+          <div className="flex justify-between">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-3 w-12" />
+          </div>
+        </div>
+        {/* Task progress */}
+        <div className="grid gap-2 border-t border-divider pt-3" aria-hidden="true">
+          <div className="flex items-baseline justify-between gap-3">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-3.5 w-28" />
+          </div>
+          <Skeleton className="h-2 w-full rounded-full" />
+        </div>
+        {/* Representative work group + 2 rows */}
+        <div className="grid gap-2.5 pt-1" aria-hidden="true">
+          <Skeleton className="h-3.5 w-24" />
+          {[0, 1].map((row) => (
+            <div key={row} className="flex items-center justify-between gap-4 py-1">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <Skeleton className="mt-0.5 size-4 shrink-0 rounded-full" />
+                <div className="grid min-w-0 flex-1 gap-1.5">
+                  <Skeleton className="h-4 w-3/5" />
+                  <Skeleton className="h-3.5 w-2/5" />
+                </div>
+              </div>
+              <Skeleton className="h-8 w-28 shrink-0 rounded-control" />
+            </div>
+          ))}
         </div>
       </div>
     </WorkspaceSection>

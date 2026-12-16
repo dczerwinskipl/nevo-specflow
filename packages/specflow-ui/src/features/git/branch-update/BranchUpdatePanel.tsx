@@ -139,12 +139,12 @@ export function BranchUpdatePanel({
   const [ended, setEnded] = useState<BranchUpdateEnded | undefined>(undefined);
   // One id per update the owner confirms: a retry of the same confirmation replays it.
   const updateId = useRef<string | undefined>(undefined);
-  // The counts of the last preview: an open update has no preview of its own.
-  const lastRelation = useRef<{ ahead: number; behind: number; integration: string }>({
-    ahead: 0,
-    behind: 0,
-    integration: '',
-  });
+  // The counts of the last preview read here: an open update has no preview of its own, and a
+  // screen opened during one shows none rather than invented zeros.
+  const lastRelation = useRef<{
+    counts?: { readonly ahead: number; readonly behind: number };
+    integration: string;
+  }>({ integration: '' });
 
   const data = status.data;
   const operation = data?.kind === 'operation' ? data.operation : undefined;
@@ -167,8 +167,7 @@ export function BranchUpdatePanel({
 
   if (preview?.relation) {
     lastRelation.current = {
-      ahead: preview.relation.ahead,
-      behind: preview.relation.behind,
+      counts: { ahead: preview.relation.ahead, behind: preview.relation.behind },
       integration: preview.integration?.branch ?? '',
     };
   } else if (preview?.integration) {
@@ -474,8 +473,7 @@ export function BranchUpdatePanel({
       ) : null}
       <BranchStatus
         view={view}
-        ahead={lastRelation.current.ahead}
-        behind={lastRelation.current.behind}
+        counts={lastRelation.current.counts}
         integration={integration}
         actions={actions}
       />

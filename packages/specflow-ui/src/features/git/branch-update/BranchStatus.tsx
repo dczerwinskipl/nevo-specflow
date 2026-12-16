@@ -904,14 +904,13 @@ export function EndedNote({
  */
 export function BranchStatus({
   view,
-  ahead,
-  behind,
+  counts,
   integration,
   actions,
 }: {
   readonly view: BranchStatusView;
-  readonly ahead: number;
-  readonly behind: number;
+  /** Ahead and behind, when a preview read them; absent while an update opened elsewhere runs. */
+  readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
   readonly actions: BranchStatusActions;
 }) {
@@ -944,7 +943,7 @@ export function BranchStatus({
     <div className="grid gap-3" data-branch-status={view.kind}>
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <Counts ahead={ahead} behind={behind} />
+          {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : <span />}
           {view.kind === 'behind' ? (
             <Button
               variant={blocked ? 'secondary' : 'primary'}

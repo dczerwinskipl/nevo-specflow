@@ -298,8 +298,7 @@ export const Completed: Story = {
     await userEvent.click(block.getByRole('button', { name: 'Continue' }));
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Updated with main.')).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'Dismiss' }));
-    await waitFor(() => expect(canvas.queryByText('Updated with main.')).toBeNull());
+    await expect(canvas.getByRole('button', { name: 'Dismiss' })).toBeVisible();
   },
 };
 

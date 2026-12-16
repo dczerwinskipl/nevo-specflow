@@ -140,6 +140,8 @@ export function BranchUpdatePanel({
   const [stop, setStop] = useState<'stopping' | 'failed' | undefined>(undefined);
   const [stoppedFor, setStoppedFor] = useState<string | undefined>(undefined);
   const [checking, setChecking] = useState(false);
+  // The record a Check again left in recovery: its answer is said until the record moves.
+  const [stillFor, setStillFor] = useState<string | undefined>(undefined);
   const [abortDetails, setAbortDetails] = useState<
     { readonly resolved: readonly string[]; readonly outside: readonly OutsideChange[] } | undefined
   >(undefined);
@@ -341,7 +343,15 @@ export function BranchUpdatePanel({
       busy: commands.abort.isPending || commands.continue.isPending,
     };
   } else if (operation) {
-    view = { kind: 'recovery', operationId: operation.operationId, checking };
+    const observed = data?.kind === 'operation' ? data.observed : undefined;
+    view = {
+      kind: 'recovery',
+      operationId: operation.operationId,
+      checking,
+      observed:
+        observed === 'concluded-outside' || observed === 'aborted-outside' ? observed : undefined,
+      stillUnresolved: stillFor === operation.updatedAt,
+    };
   } else {
     view = { kind: 'loading' };
   }
@@ -472,7 +482,12 @@ export function BranchUpdatePanel({
       setRefusal(undefined);
       commands.recover.mutate(
         { operationId },
-        { onError: fail, onSettled: () => setChecking(false) },
+        {
+          onSuccess: (result) =>
+            setStillFor(result.stage === 'recovery-required' ? result.updatedAt : undefined),
+          onError: fail,
+          onSettled: () => setChecking(false),
+        },
       );
     },
     onOpenSession,
@@ -568,6 +583,7 @@ export function BranchUpdatePanel({
         counts={lastRelation.current.counts}
         integration={integration}
         actions={actions}
+        readOnly={data?.canUpdate === false}
       />
       {preview ? (
         <BranchUpdatePreviewDialog

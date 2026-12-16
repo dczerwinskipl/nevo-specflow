@@ -286,6 +286,26 @@ export const Recovery: Story = {
   },
 };
 
+export const ConcludedOutside: Story = {
+  tags: ['contract'],
+  args: { scenario: 'concluded-outside' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('The merge was committed outside SpecFlow.')).toBeVisible();
+    await expect(block.queryByRole('button', { name: 'Abort…' })).toBeNull();
+  },
+};
+
+export const ReadOnly: Story = {
+  tags: ['contract'],
+  args: { scenario: 'read-only' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.queryByRole('button', { name: 'Update branch' })).toBeNull();
+    await expect(block.getByText(/updating it needs the permission/u)).toBeVisible();
+  },
+};
+
 export const Aborted: Story = {
   tags: ['contract'],
   args: { scenario: 'conflicts' },

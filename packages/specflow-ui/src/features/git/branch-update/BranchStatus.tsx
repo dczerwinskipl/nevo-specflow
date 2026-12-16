@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import {
   Badge,
   Button,
@@ -95,7 +95,15 @@ export type BranchStatusView =
     }
   | { readonly kind: 'working' }
   | ({ readonly kind: 'merge' } & MergeView)
-  | { readonly kind: 'recovery'; readonly operationId: string; readonly checking: boolean };
+  | {
+      readonly kind: 'recovery';
+      readonly operationId: string;
+      readonly checking: boolean;
+      /** Git shows the merge concluded or aborted with plain Git: Check again records it. */
+      readonly observed?: 'concluded-outside' | 'aborted-outside' | undefined;
+      /** The last Check again found the same: what to do is said, not only the button again. */
+      readonly stillUnresolved?: boolean;
+    };
 
 /** How the last update ended in this screen: merged, or the facts Abort verified. */
 export type BranchUpdateEnded =
@@ -280,6 +288,9 @@ function ResolverLine({
 }
 
 /** The actions, with the one reason a disabled Continue gives right above them. */
+/** The caller may not change the branch (no `spec.update-branch`): actions say so instead. */
+const ReadOnly = createContext(false);
+
 function Actions({
   children,
   reason,
@@ -287,6 +298,15 @@ function Actions({
   readonly children: ReactNode;
   readonly reason?: string | undefined;
 }) {
+  const { t } = useTranslation();
+  if (useContext(ReadOnly)) {
+    return (
+      <p className="text-body-sm text-content-secondary" data-branch-update-read-only="">
+        {t('git.branchUpdate.noPermission')}
+      </p>
+    );
+  }
+
   return (
     <div className="grid gap-2" data-branch-update-actions="">
       {reason ? (
@@ -610,6 +630,7 @@ function MergeInProgress({
     <Button
       variant={lead ? 'primary' : 'secondary'}
       leadingIcon={productIcons.agent}
+      disabled={merge.busy === true}
       onClick={actions.onResolveWithAgent}
     >
       {t('git.branchUpdate.resolveWithAgent')}
@@ -804,6 +825,7 @@ function BehindDetails({
   readonly integration: string;
   readonly actions: BranchStatusActions;
 }) {
+  const readOnly = useContext(ReadOnly);
   const { t } = useTranslation();
   const [incoming, setIncoming] = useState(false);
   const [advanced, setAdvanced] = useState(false);
@@ -845,7 +867,7 @@ function BehindDetails({
           )
         ) : null}
       </div>
-      {view.startPoint ? (
+      {view.startPoint && !readOnly ? (
         <div className="grid gap-1.5" data-branch-update-advanced="">
           <div>
             <DisclosureToggle expanded={advanced} onClick={() => setAdvanced((open) => !open)}>
@@ -957,14 +979,36 @@ export function BranchStatus({
   counts,
   integration,
   actions,
+  readOnly = false,
 }: {
   readonly view: BranchStatusView;
   /** Ahead and behind, when a preview read them; absent while an update opened elsewhere runs. */
   readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
   readonly actions: BranchStatusActions;
+  /** Without `spec.update-branch`: the status is shown, every action is replaced by why. */
+  readonly readOnly?: boolean;
+}) {
+  return (
+    <ReadOnly.Provider value={readOnly}>
+      <BranchStatusBody view={view} counts={counts} integration={integration} actions={actions} />
+    </ReadOnly.Provider>
+  );
+}
+
+function BranchStatusBody({
+  view,
+  counts,
+  integration,
+  actions,
+}: {
+  readonly view: BranchStatusView;
+  readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
+  readonly integration: string;
+  readonly actions: BranchStatusActions;
 }) {
   const { t } = useTranslation();
+  const readOnly = useContext(ReadOnly);
   if (view.kind === 'loading') {
     return (
       <div className="flex items-center gap-2 text-body-sm text-content-secondary">
@@ -994,7 +1038,7 @@ export function BranchStatus({
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : <span />}
-          {view.kind === 'behind' ? (
+          {view.kind === 'behind' && !readOnly ? (
             <Button
               variant={blocked ? 'secondary' : 'primary'}
               disabled={blocked}
@@ -1006,6 +1050,11 @@ export function BranchStatus({
         </div>
         <p className="text-body-sm text-content-secondary">{line}</p>
       </div>
+      {readOnly && view.kind === 'behind' ? (
+        <p className="text-body-sm text-content-secondary" data-branch-update-read-only="">
+          {t('git.branchUpdate.noPermission')}
+        </p>
+      ) : null}
       {view.kind === 'behind' ? (
         <BehindDetails view={view} integration={integration} actions={actions} />
       ) : null}
@@ -1016,20 +1065,47 @@ export function BranchStatus({
         </p>
       ) : null}
       {view.kind === 'recovery' ? (
-        <>
-          <Note tone="attention" title={t('git.branchUpdate.recoveryTitle')}>
-            {t('git.branchUpdate.recoveryBody')}
-          </Note>
-          <Actions reason={t('git.branchUpdate.recoveryAbortReason')}>
-            <Button onClick={actions.onCheckAgain} disabled={view.checking}>
-              {t('git.branchUpdate.checkAgain')}
-            </Button>
-            {/* Enabled only once Check again confirms the merge is this update's own (8.2). */}
-            <Button variant="secondary" disabled>
-              {t('git.branchUpdate.abort')}
-            </Button>
-          </Actions>
-        </>
+        view.observed ? (
+          <>
+            <Note
+              tone="info"
+              title={
+                view.observed === 'concluded-outside'
+                  ? t('git.branchUpdate.concludedOutsideTitle')
+                  : t('git.branchUpdate.abortedOutsideTitle')
+              }
+            >
+              {view.observed === 'concluded-outside'
+                ? t('git.branchUpdate.concludedOutsideBody')
+                : t('git.branchUpdate.abortedOutsideBody')}
+            </Note>
+            <Actions>
+              <Button onClick={actions.onCheckAgain} disabled={view.checking}>
+                {t('git.branchUpdate.checkAgain')}
+              </Button>
+            </Actions>
+          </>
+        ) : (
+          <>
+            <Note tone="attention" title={t('git.branchUpdate.recoveryTitle')}>
+              {t('git.branchUpdate.recoveryBody')}
+            </Note>
+            {view.stillUnresolved && !view.checking ? (
+              <p className="text-body-sm text-content-primary" role="status">
+                {t('git.branchUpdate.recoveryStill')}
+              </p>
+            ) : null}
+            <Actions reason={t('git.branchUpdate.recoveryAbortReason')}>
+              <Button onClick={actions.onCheckAgain} disabled={view.checking}>
+                {t('git.branchUpdate.checkAgain')}
+              </Button>
+              {/* Enabled only once Check again confirms the merge is this update's own (8.2). */}
+              <Button variant="secondary" disabled>
+                {t('git.branchUpdate.abort')}
+              </Button>
+            </Actions>
+          </>
+        )
       ) : null}
       {view.kind === 'merge' ? <MergeInProgress merge={view} actions={actions} /> : null}
     </div>

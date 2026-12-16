@@ -4808,7 +4808,13 @@
       "continueNeedsChoice_few": "Choose a version of the {{count}} remaining files to continue.",
       "continueNeedsChoice_many": "Choose a version of the {{count}} remaining files to continue.",
       "continueNeedsChoice_other": "Choose a version of the {{count}} remaining files to continue.",
-      "checkOnContinue": "Done on Continue"
+      "checkOnContinue": "Done on Continue",
+      "concludedOutsideTitle": "The merge was committed outside SpecFlow.",
+      "concludedOutsideBody": "Someone concluded this update with Git. Check again to record it; nothing in the checkout changes.",
+      "abortedOutsideTitle": "The merge was aborted outside SpecFlow.",
+      "abortedOutsideBody": "Someone aborted this update with Git and the branch is back where it was. Check again to record it; nothing in the checkout changes.",
+      "recoveryStill": "Checked again: Git still doesn't show this update's merge. Finish or abort the other Git operation in the checkout, then check again.",
+      "noPermission": "You can see this branch's status, but updating it needs the permission to update this Specification's branch. Ask the project owner for it."
     },
     "panel": {
       "dedicatedWorktree": "Dedicated worktree",

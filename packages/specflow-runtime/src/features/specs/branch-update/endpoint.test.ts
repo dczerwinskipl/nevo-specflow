@@ -81,6 +81,7 @@ const coordinator = {
 function appWithEngine(
   require: RequestAuthorization['require'],
   resolver: BranchUpdateResolver = resolverMock().resolver,
+  can: RequestAuthorization['can'] = () => true,
 ) {
   const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
   registerSharedContracts(app);
@@ -91,6 +92,7 @@ function appWithEngine(
         requireAccess: () => undefined,
         requireCapabilityInAnyScope: () => undefined,
         require,
+        can,
         readContext: () => ({ subject: 'owner' }),
       }) as unknown as RequestAuthorization,
   });
@@ -134,6 +136,46 @@ describe('branch update routes', () => {
       });
       expect(change.statusCode).toBe(404);
       expect(checks.map((check) => check.capability)).toEqual(['spec.update-branch']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('tell a reader whether they may change the branch', async () => {
+    const { require } = authz();
+    vi.mocked(readBranchUpdateStatus).mockResolvedValue({
+      kind: 'preview',
+      preview: {
+        specId: SPEC,
+        workspaceId: 'workspace-1',
+        checkout: 'linked',
+        branch: 'feature/x',
+        head: 'a'.repeat(40),
+        integration: { branch: 'main', source: 'configured', commit: 'b'.repeat(40) },
+        relation: {
+          ahead: 1,
+          behind: 1,
+          upToDate: false,
+          bothSides: { count: 0, paths: [] },
+        },
+        startPoint: { status: 'unavailable', reason: 'not-created-checkout' },
+        blockers: [],
+        consequences: [],
+        fingerprint: 'f'.repeat(64),
+      },
+    } as unknown as Awaited<ReturnType<typeof readBranchUpdateStatus>>);
+    const asked: unknown[] = [];
+    const app = appWithEngine(require, undefined, (check) => {
+      asked.push(check);
+
+      return false;
+    });
+    try {
+      const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/branch-update` });
+      expect(read.json()).toMatchObject({ canUpdate: false });
+      expect(asked).toMatchObject([
+        { capability: 'spec.update-branch', scope: { projectId: PROJECT, specId: SPEC } },
+      ]);
     } finally {
       await app.close();
     }

@@ -217,14 +217,21 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Read the branch update status of a Specification',
         description:
-          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back. A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here." +
+          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here." +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         response: { 200: BranchUpdateStatusSchema, ...errors },
       },
     },
     (request, reply) =>
-      answer(reply, (current) => readBranchUpdateStatus(current, request.params.specId)),
+      answer(reply, async (current) => ({
+        ...(await readBranchUpdateStatus(current, request.params.specId)),
+        canUpdate: request.authz.can({
+          resource: SpecCapabilities,
+          capability: SpecCapabilities.capabilities.UpdateBranch,
+          scope: specScope(projectId(), request.params.specId),
+        }),
+      })),
   );
 
   typed.post(

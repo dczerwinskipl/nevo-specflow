@@ -222,6 +222,7 @@ describe('BranchUpdatePanel', () => {
   it('starts the resolver in an existing Session of the Specification', async () => {
     const calls = renderPanel({
       kind: 'operation',
+      canUpdate: true,
       operation: operationOf(),
       readiness: readinessOf(operationOf().conflicts, []),
     });
@@ -249,6 +250,7 @@ describe('BranchUpdatePanel', () => {
     renderPanel(
       {
         kind: 'operation',
+        canUpdate: true,
         operation: operationOf(),
         readiness: readinessOf(operationOf().conflicts, []),
       },
@@ -385,6 +387,14 @@ describe('BranchUpdatePanel', () => {
         input: { requestId: expect.any(String) as unknown, confirmDestructive: true },
       },
     ]);
+  });
+
+  it('shows the status without actions to a reader who may not change the branch', async () => {
+    renderPanel(branchUpdateScenarios['read-only']());
+
+    expect(await screen.findByText(/updating it needs the permission/u)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Advanced' })).toBeNull();
   });
 
   it('says the status could not be read instead of checking forever', async () => {

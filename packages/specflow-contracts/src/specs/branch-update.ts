@@ -432,11 +432,22 @@ export const BranchUpdatePreviewSchema = Type.Object(
 export type BranchUpdatePreview = Static<typeof BranchUpdatePreviewSchema>;
 
 /** The branch's status: the preview, or the open update with what Git shows against it. */
+/**
+ * Whether the caller may change the branch (`spec.update-branch` on this Specification): without it
+ * the screen shows the status and says why it offers no action. A shared checkout's other
+ * Specifications are checked when a command runs.
+ */
+const CanUpdate = Type.Boolean();
+
 export const BranchUpdateStatusSchema = Type.Union([
-  Type.Object({ kind: Type.Literal('preview'), preview: BranchUpdatePreviewSchema }, closed),
+  Type.Object(
+    { kind: Type.Literal('preview'), preview: BranchUpdatePreviewSchema, canUpdate: CanUpdate },
+    closed,
+  ),
   Type.Object(
     {
       kind: Type.Literal('operation'),
+      canUpdate: CanUpdate,
       operation: BranchUpdateOperationSchema,
       /** Git shows something else than the stage: Recover applies it. */
       observed: Type.Optional(

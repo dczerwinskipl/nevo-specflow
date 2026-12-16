@@ -228,6 +228,7 @@ const INCOMING: readonly BranchCommit[] = [
 const statusOf = (preview: BranchUpdatePreview): BranchUpdateStatusView => ({
   kind: 'preview',
   preview,
+  canUpdate: true,
 });
 const openOf = (
   operation: BranchUpdateOperation,
@@ -235,6 +236,7 @@ const openOf = (
   observed?: Extract<BranchUpdateStatusView, { kind: 'operation' }>['observed'],
 ): BranchUpdateStatusView => ({
   kind: 'operation',
+  canUpdate: true,
   operation,
   ...(readiness ? { readiness } : {}),
   ...(observed ? { observed } : {}),
@@ -258,6 +260,8 @@ export const branchUpdateScenarios = {
       }),
     ),
   behind: () => statusOf(previewOf()),
+  /** The caller may read the branch but not change it (no `spec.update-branch`). */
+  'read-only': () => ({ ...statusOf(previewOf()), canUpdate: false }),
   'behind-advanced': () =>
     statusOf(
       previewOf({
@@ -415,6 +419,8 @@ export const branchUpdateScenarios = {
     ),
   recovery: () =>
     openOf(operationOf({ stage: 'recovery-required', reason: 'process-gone' }), undefined),
+  /** Someone committed the merge with plain Git: Check again records it. */
+  'concluded-outside': () => openOf(operationOf(), undefined, 'concluded-outside'),
 } satisfies Record<string, () => BranchUpdateStatusView>;
 
 export type BranchUpdateScenario = keyof typeof branchUpdateScenarios;

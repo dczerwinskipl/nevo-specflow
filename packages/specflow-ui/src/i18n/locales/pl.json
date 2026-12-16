@@ -4808,7 +4808,13 @@
       "continueNeedsChoice_few": "Wybierz wersję {{count}} pozostałych plików, aby kontynuować.",
       "continueNeedsChoice_many": "Wybierz wersję {{count}} pozostałych plików, aby kontynuować.",
       "continueNeedsChoice_other": "Wybierz wersję {{count}} pozostałego pliku, aby kontynuować.",
-      "checkOnContinue": "Przy Kontynuuj"
+      "checkOnContinue": "Przy Kontynuuj",
+      "concludedOutsideTitle": "Scalanie zostało zacommitowane poza SpecFlow.",
+      "concludedOutsideBody": "Ktoś zakończył tę aktualizację Gitem. Sprawdź ponownie, aby to zapisać; w katalogu roboczym nic się nie zmieni.",
+      "abortedOutsideTitle": "Scalanie zostało przerwane poza SpecFlow.",
+      "abortedOutsideBody": "Ktoś przerwał tę aktualizację Gitem i gałąź wróciła tam, gdzie była. Sprawdź ponownie, aby to zapisać; w katalogu roboczym nic się nie zmieni.",
+      "recoveryStill": "Sprawdzono ponownie: Git nadal nie pokazuje scalania tej aktualizacji. Dokończ albo przerwij inną operację Gita w katalogu roboczym, potem sprawdź ponownie.",
+      "noPermission": "Widzisz stan tej gałęzi, ale jej aktualizacja wymaga uprawnienia do aktualizacji gałęzi tej Specyfikacji. Poproś o nie właściciela projektu."
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",

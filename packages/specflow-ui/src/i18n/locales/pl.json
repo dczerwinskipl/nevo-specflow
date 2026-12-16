@@ -3669,7 +3669,7 @@
       "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
       "composerWaiting": {
         "sending": "Trwa wysyłanie wiadomości w kompozytorze…",
-        "pendingMessage": "Ponów lub odrzuć oczekującą wiadomość poniżej, aby wznowić bez niej.",
+        "pendingMessage": "Ponów wysyłanie lub sprawdź sesję poniżej, zanim wznowisz bez tej wiadomości.",
         "pendingUnreadable": "Odrzuć nieczytelną oczekującą wiadomość poniżej przed wznowieniem.",
         "unknownTurn": "Rozstrzygnij nieznany wynik ostatniej tury powyżej przed wznowieniem."
       },

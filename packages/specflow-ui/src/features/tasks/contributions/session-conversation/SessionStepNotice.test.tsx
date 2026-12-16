@@ -366,7 +366,9 @@ describe('the Session of a step whose agent stopped', () => {
     expect(button).toHaveProperty('disabled', true);
     expect(button.className.split(' ')).not.toContain('bg-action-primary');
     expect(
-      screen.getByText('Retry or discard the pending message below to resume without it.'),
+      screen.getByText(
+        'Retry sending or check the Session below before resuming without that message.',
+      ),
     ).toBeTruthy();
   });
 

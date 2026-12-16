@@ -776,6 +776,94 @@ describe('Session feed operation lifetime', () => {
     feed.disconnect();
     expect(signals.every((s) => s.aborted)).toBe(true);
   });
+
+  it('reconciles a retained unconfirmed send back to draft when another surface starts a new Turn', async () => {
+    let pushEvent: ((event: SessionChange) => void) | undefined;
+    const { storage, api } = setup();
+    api.watch = async function* (_id, _after, signal) {
+      yield await new Promise<SessionChange>((resolve) => {
+        pushEvent = resolve;
+      });
+      await new Promise<void>((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true }),
+      );
+      yield undefined;
+    };
+
+    api.start = vi.fn().mockRejectedValueOnce(new Error('network lost'));
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.connect();
+    await vi.waitFor(() => expect(pushEvent).toBeDefined());
+
+    feed.setDraft('Continue checking AppHost');
+    await feed.send();
+    expect(feed.getSnapshot().pending?.message).toBe('Continue checking AppHost');
+    expect(feed.getSnapshot().sendFailure).toBe('unconfirmed');
+    expect(feed.getSnapshot().draft).toBe('Continue checking AppHost');
+
+    // Another surface (e.g. Task NOW) resumes the attempt, starting a new Turn without this request.
+    pushEvent?.({
+      kind: 'turn',
+      sessionId: 'session',
+      eventSeq: 1,
+      revision: 1,
+      changes: {
+        turn: {
+          turnId: 'turn-from-task-now',
+          state: 'running',
+          revision: 1,
+          startedAt: '2026-11-08T10:05:00Z',
+        },
+        projection: {
+          session: snapshot.session,
+          activeTurn: {
+            turnId: 'turn-from-task-now',
+            state: 'running',
+            revision: 1,
+            startedAt: '2026-11-08T10:05:00Z',
+          },
+        },
+      },
+    } as unknown as SessionChange);
+
+    await vi.waitFor(() => expect(feed.getSnapshot().pending).toBeUndefined());
+    expect(feed.getSnapshot()).toMatchObject({
+      draft: 'Continue checking AppHost',
+      commandError: false,
+    });
+    expect(storage.getItem('session:actor:session:pending')).toBeNull();
+  });
+
+  it('does not replay a retained send in checkUnconfirmed when Task NOW started a Turn without it', async () => {
+    const { storage, api } = setup();
+    const start = vi.fn().mockRejectedValueOnce(new Error('network lost'));
+    api.start = start;
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().connection).toBe('connected'));
+
+    feed.setDraft('Continue checking AppHost');
+    await feed.send();
+    expect(feed.getSnapshot().sendFailure).toBe('unconfirmed');
+
+    api.snapshot = vi.fn().mockResolvedValue({
+      ...snapshot,
+      activeTurn: {
+        turnId: 'turn-from-task-now',
+        state: 'running',
+        revision: 1,
+        startedAt: '2026-11-08T10:05:00Z',
+      },
+    });
+    await feed.checkUnconfirmed();
+
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(feed.getSnapshot().pending).toBeUndefined();
+    expect(feed.getSnapshot()).toMatchObject({
+      draft: 'Continue checking AppHost',
+      commandError: false,
+    });
+  });
 });
 
 const unknownTurnId = '00000000-0000-4000-8000-0000000000aa';

@@ -3669,7 +3669,7 @@
       "composerBlocked": "Resume is blocked — see above.",
       "composerWaiting": {
         "sending": "Sending message in the composer…",
-        "pendingMessage": "Retry or discard the pending message below to resume without it.",
+        "pendingMessage": "Retry sending or check the Session below before resuming without that message.",
         "pendingUnreadable": "Discard the unreadable pending message below before resuming.",
         "unknownTurn": "Reconcile the last turn’s unknown outcome above before resuming."
       },

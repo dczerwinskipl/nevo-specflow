@@ -2595,6 +2595,48 @@
       ]
     },
     {
+      "id": "ideas.specflow-runtime.session-recovery-continuation",
+      "type": "architecture",
+      "title": "Session recovery and work continuation",
+      "status": "draft",
+      "file": "docs/ideas/specflow-runtime/session-recovery-and-continuation.md",
+      "read_when": [
+        "designing how work continues after a provider limit, a lost native conversation, a Runtime restart or an owner stop",
+        "changing how an agent attempt ends without a result, or how its successor is briefed",
+        "planning continuation of standalone Sessions or a native-resume eligibility probe"
+      ],
+      "summary": "How SpecFlow keeps work going when a provider stops, a native conversation cannot be resumed or a Runtime restarts. Maps data durability, execution reconciliation and semantic continuation onto what exists (ADR 0026 to 0035) and onto the decided workflow model for continuing with another agent: an interrupted attempt outcome, work in progress committed under the interrupted attempt's attribution, and a new same-step attempt with a deterministic continuation brief. Standalone Session successors and a native-resume probe stay open.",
+      "related": [
+        "ideas.readme",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.runtime.agent-step-execution",
+        "architecture.runtime.workspace-execution-claims",
+        "architecture.ai.canonical-session-turn-work",
+        "engineering.shared.session-recovery",
+        "adr.0026-agent-step-execution",
+        "adr.0027-locks-released-only-on-positive-evidence",
+        "adr.0030-session-policy-and-session-groups",
+        "adr.0035-held-suspension-of-an-agent-attempt"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "workflow",
+        "security",
+        "testing",
+        "ui"
+      ],
+      "tags": [
+        "sessions",
+        "crash-recovery",
+        "continuation",
+        "handover",
+        "provider-neutral",
+        "durability"
+      ]
+    },
+    {
       "id": "product.specflow.ui.authentication-recovery",
       "type": "architecture",
       "title": "SpecFlow UI authentication recovery",

@@ -44,7 +44,12 @@ export const ConflictKindSchema = Type.Union([
   Type.Literal('rename'),
 ]);
 export const BranchUpdateConflictSchema = Type.Object(
-  { path: Path, kind: ConflictKindSchema },
+  {
+    path: Path,
+    kind: ConflictKindSchema,
+    /** The path one side renamed it from, where Git's rename detection names a single source. */
+    from: Type.Optional(Path),
+  },
   closed,
 );
 

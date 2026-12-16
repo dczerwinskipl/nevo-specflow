@@ -141,6 +141,8 @@ export type ConflictKind = (typeof CONFLICT_KINDS)[number];
 export interface ConflictEntry {
   readonly path: string;
   readonly kind: ConflictKind;
+  /** The path it was renamed from on one side, where Git's rename detection names one source. */
+  readonly from?: string;
 }
 
 /**

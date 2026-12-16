@@ -317,6 +317,7 @@ export async function readConflicts(root: string): Promise<ConflictEntry[]> {
     stages.set(path, (stages.get(path) ?? new Set()).add(stage));
   }
 
+  const sources = stages.size > 0 ? await renameSources(root) : new Map<string, string>();
   const entries: ConflictEntry[] = [];
   for (const [path, set] of [...stages].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     let kind: ConflictKind;
@@ -328,10 +329,67 @@ export async function readConflicts(root: string): Promise<ConflictEntry[]> {
       kind = 'rename';
     }
 
-    entries.push({ path, kind });
+    const from = sources.get(path);
+    entries.push({ path, kind, ...(from !== undefined ? { from } : {}) });
   }
 
   return entries;
+}
+
+/**
+ * Where a conflicted path was renamed from: Git's rename detection between the merge base and each
+ * side of the merge in progress (`HEAD`, `MERGE_HEAD`). A path two sides name different sources
+ * for has none; so has every path when Git cannot say (no merge base, no `MERGE_HEAD`).
+ */
+async function renameSources(root: string): Promise<Map<string, string>> {
+  const base = await executeGit(root, ['merge-base', 'HEAD', 'MERGE_HEAD']);
+  const mergeBase = base.exitCode === 0 ? base.stdout.trim() : '';
+  const sources = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  if (!OBJECT_ID.test(mergeBase)) {
+    return sources;
+  }
+
+  for (const side of ['HEAD', 'MERGE_HEAD']) {
+    const diff = await executeGit(root, [
+      'diff',
+      '--name-status',
+      '-z',
+      '--find-renames',
+      '--no-ext-diff',
+      mergeBase,
+      side,
+    ]);
+    if (diff.exitCode !== 0) {
+      return new Map();
+    }
+
+    const fields = nul(diff.stdout);
+    for (let index = 0; index < fields.length;) {
+      const status = fields[index]!;
+      if (status.startsWith('R') || status.startsWith('C')) {
+        const [from, to] = [fields[index + 1], fields[index + 2]];
+        if (status.startsWith('R') && from !== undefined && to !== undefined) {
+          const known = sources.get(to);
+          if (known !== undefined && known !== from) {
+            ambiguous.add(to);
+          }
+
+          sources.set(to, from);
+        }
+
+        index += 3;
+      } else {
+        index += 2;
+      }
+    }
+  }
+
+  for (const path of ambiguous) {
+    sources.delete(path);
+  }
+
+  return sources;
 }
 
 async function workingFileIsBinary(root: string, path: string): Promise<boolean> {

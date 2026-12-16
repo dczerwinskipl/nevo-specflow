@@ -210,7 +210,11 @@ export function encodeBranchUpdatePayload(payload: BranchUpdatePayload): {
   };
 
   const conflicts = encode(
-    payload.conflicts.map((entry) => [entry.path, entry.kind, entry.pinned]),
+    payload.conflicts.map((entry) =>
+      entry.from !== undefined
+        ? [entry.path, entry.kind, entry.pinned, entry.from]
+        : [entry.path, entry.kind, entry.pinned],
+    ),
     payload.conflicts.length,
   );
   const included =
@@ -341,7 +345,7 @@ export async function readConflictSet(
     !value.every(
       (entry) =>
         Array.isArray(entry) &&
-        entry.length === 3 &&
+        (entry.length === 3 || (entry.length === 4 && typeof entry[3] === 'string')) &&
         typeof entry[0] === 'string' &&
         (CONFLICT_KINDS as readonly unknown[]).includes(entry[1]) &&
         (entry[2] === null || (typeof entry[2] === 'string' && /^[0-9a-f]{64}$/u.test(entry[2]))),
@@ -350,8 +354,13 @@ export async function readConflictSet(
     throw invalidBranchUpdateJournal();
   }
 
-  return (value as [string, ConflictEntry['kind'], string | null][]).map(
-    ([path, kind, pinned]) => ({ path, kind, pinned }),
+  return (value as [string, ConflictEntry['kind'], string | null, string?][]).map(
+    ([path, kind, pinned, from]) => ({
+      path,
+      kind,
+      pinned,
+      ...(from !== undefined ? { from } : {}),
+    }),
   );
 }
 

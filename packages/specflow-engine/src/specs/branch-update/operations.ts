@@ -120,9 +120,10 @@ export async function viewOf(
     integration: plan.integration,
     base: plan.base,
     ...(plan.bridge !== undefined ? { bridge: plan.bridge } : {}),
-    conflicts: (await readConflictSet(engine.context, journal)).map(({ path, kind }) => ({
+    conflicts: (await readConflictSet(engine.context, journal)).map(({ path, kind, from }) => ({
       path,
       kind,
+      ...(from !== undefined ? { from } : {}),
     })),
     resolvers: journal.resolvers,
     ...(journal.outcome !== undefined ? { outcome: journal.outcome } : {}),

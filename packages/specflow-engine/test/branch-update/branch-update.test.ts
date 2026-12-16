@@ -226,8 +226,9 @@ describe('branch update against real Git', () => {
           { path: 'bin.dat', kind: 'binary' },
           { path: 'c.txt', kind: 'content' },
           { path: 'dm.txt', kind: 'delete-modify' },
-          { path: 'r-branch.txt', kind: 'rename' },
-          { path: 'r-main.txt', kind: 'rename' },
+          // Each side's rename names its source; the original has none.
+          { path: 'r-branch.txt', kind: 'rename', from: 'r.txt' },
+          { path: 'r-main.txt', kind: 'rename', from: 'r.txt' },
           { path: 'r.txt', kind: 'rename' },
         ],
       },

@@ -290,3 +290,20 @@ One PR: Engine operation, journal, claim source, commit-port method, Runtime end
 Reasons: the parts are not useful alone. An update without conflict handling leaves the checkout mid-merge with no way out in SpecFlow, and the UI without the operation shows nothing.
 The mock comes first (owner acceptance of visual surfaces) and goes in the same PR. The start-point mode (1.1) is the one part that could be left out if the owner decides so (Q1), without changing the rest.
 The ADR records: merge-only, the journal and claim rules, the D11b Turn for resolution, the bridge commit, and Rebase rejected.
+
+## 8. Owner decisions (2026-12-16)
+
+The answers to Q0–Q6 are: Q0 A with a correction, Q1 A with conditions, and Q2–Q5 A. Q6 is B, so remote status is a separate topic. These decisions override the earlier sections wherever they disagree. The next step is the UX mock; implementation starts only after the mock is accepted.
+
+1. **Q0: a Turn bound to the operation.** It is still an ordinary Session, with no workflow and no attempt, but the resolver Turn carries `branchUpdateOperationId`. A `sessionId` alone never grants access to the checkout.
+   - The claim admits a Turn only when its `branchUpdateOperationId` matches the open operation and its Session is the recorded resolver.
+   - The provider and model are recorded when the Turn runs, on the operation's resolver record. They are never read from the Session's current configuration at Continue, because the model may change in the meantime.
+2. **Q1: Update from start point is an advanced mode with explicit consent.**
+   - **Two modes.** The standard update and the advanced "Update from start point" are separate modes. The advanced one is never preselected and never presented as a detected squash; SpecFlow does not detect squashes.
+   - **Preview.** The preview shows what may be skipped: the files and changes of the start commit F whose integration-branch version will win.
+   - **Consent.** The owner confirms the assumption explicitly ("I confirm F's work is already in `<integration>`").
+   - **Partial-squash test.** A real-Git test covers an upstream that contains only part of F's work. The preview must make the skipped part visible, and the test documents what is lost if the owner confirms anyway.
+3. **Continue: technical readiness vs a correct resolution.** No conflict markers and no unmerged index entries mean only that the merge _can_ be concluded, not that it was resolved correctly. This matters especially for binary files, delete/modify and renames.
+   - The UI shows two separate things: the technical readiness that the Engine checks, and the owner's judgement of correctness, which the owner confirms on Continue.
+   - Binary, delete/modify and rename conflicts are listed with their kind, so the owner can review them.
+4. **Agent Git safety.** The broker does not block raw `git` run by an agent. Reconciliation detects an unauthorised state change; it does not prevent one, and the design must not describe that as harmless. The existing trust model is accepted for #264. Sandboxing is out of scope.

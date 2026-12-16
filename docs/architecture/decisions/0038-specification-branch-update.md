@@ -104,7 +104,9 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    tree, writes `commit-initiated` and commits. A refusal while staging, or a crash in `staging`,
    hands the update back to `conflicts` for another review; the owner's acceptances are kept
    across it, each with the working file's hash at acceptance, so an accepted file edited later is
-   no longer accepted.
+   no longer accepted. A conflict without markers is settled either way: kept as Git left it (the
+   Repository page's Keep this version or Keep deletion, the CLI's `--accept <path>`), or by staging
+   the version to keep with Git.
 7. **The merge commit** is `spec(update): merge <integration> into <branch>`, with a body that
    names the conflicts, who resolved them and each accepted conflict with its kind, and trailers
    `Nevo-Action: branch-update`, `Nevo-Spec` (each occupant), `Nevo-Integration`,
@@ -195,5 +197,3 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
   while a completed Create journal (kept 7 days) proves which Specification made it.
 - The branch history names the Task and step id recorded for a commit, not the step's title, which
   the commit trailers do not carry.
-- Accepting a binary, delete/modify or rename conflict as Git left it is a UI choice. The CLI has
-  no flag for it: stage the version to keep with Git, then `specs branch continue`.

@@ -94,6 +94,7 @@ describe('specs branch', () => {
       specId: SPEC,
       operationId: OPERATION,
       include: ['a.txt', 'b.txt'],
+      acceptedAsIs: [],
       reviewFingerprint: 'r'.repeat(64),
     });
     expect(stderr).toEqual([
@@ -103,6 +104,54 @@ describe('specs branch', () => {
     expect(JSON.parse(stdout[0]!)).toMatchObject({
       error: { code: 'BRANCH_UPDATE_CONTINUE_BLOCKED', details: { reason: 'markers-remaining' } },
     });
+  });
+
+  it('continues with the repeated --accept conflicts and prints a choice refusal', async () => {
+    vi.mocked(readContinueReadiness).mockResolvedValue({
+      reviewFingerprint: 'r'.repeat(64),
+    } as Awaited<ReturnType<typeof readContinueReadiness>>);
+    vi.mocked(continueBranchUpdate).mockRejectedValue(
+      new BranchUpdateError(
+        'BRANCH_UPDATE_CONTINUE_BLOCKED',
+        '1 conflicts have no markers to show them resolved.',
+        { reason: 'choice-required', paths: ['r.txt'] },
+      ),
+    );
+    const { branch, stderr } = command();
+    const failure = await branch
+      .parseAsync(
+        [
+          'continue',
+          SPEC,
+          '--operation-id',
+          OPERATION,
+          '--accept',
+          'bin.dat',
+          '--accept',
+          'dm.txt',
+          '--confirm',
+        ],
+        { from: 'user' },
+      )
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ReportedFailure);
+    const id = { specId: SPEC, operationId: OPERATION };
+    expect(vi.mocked(readContinueReadiness).mock.lastCall![1]).toEqual({
+      ...id,
+      include: [],
+      acceptedAsIs: ['bin.dat', 'dm.txt'],
+    });
+    expect(vi.mocked(continueBranchUpdate).mock.lastCall![1]).toEqual({
+      ...id,
+      include: [],
+      acceptedAsIs: ['bin.dat', 'dm.txt'],
+      reviewFingerprint: 'r'.repeat(64),
+    });
+    expect(stderr).toEqual([
+      'BRANCH_UPDATE_CONTINUE_BLOCKED: 1 conflicts have no markers to show them resolved. (choice-required)',
+      '  r.txt',
+    ]);
   });
 
   it('refuses continue without a fingerprint or --confirm before opening the Engine', async () => {

@@ -45,7 +45,7 @@ nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopp
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
 nevo-specflow specs branch status <spec-id> [--json]
 nevo-specflow specs branch update <spec-id> [--fingerprint <hash>] [--confirm] [--start-point --confirm-integrated <sha>] [--operation-id <uuid>]
-nevo-specflow specs branch continue <spec-id> [--include <path>]... (--fingerprint <hash> | --confirm) [--operation-id <uuid>]
+nevo-specflow specs branch continue <spec-id> [--include <path>]... [--accept <path>]... (--fingerprint <hash> | --confirm) [--operation-id <uuid>]
 nevo-specflow specs branch abort <spec-id> [--confirm] [--operation-id <uuid>]
 nevo-specflow specs branch recover <spec-id> [--release] [--confirmed-stopped] [--operation-id <uuid>]
 ```
@@ -61,8 +61,8 @@ start point, confirming that the integration branch already contains that start 
 with conflicts stops: resolve them, then `continue` (`--include` adds a changed path outside the
 conflicts; `--confirm` takes the checkout as it is now, `--fingerprint` the reviewed state) or
 `abort` (`--confirm` discards resolution edits). A binary, delete/modify or rename conflict has no
-markers to show it resolved: stage the version to keep with Git before `continue` (keeping it as Git
-left it is a choice of the Repository page only). `recover` checks the open update again from Git
+markers to show it resolved: keep it as Git left it in the working tree with `--accept <path>`
+(repeatable; recorded in the merge commit), or stage the version to keep with Git. `recover` checks the open update again from Git
 evidence; `--release` ends a `recovery-required` update without any Git effect, and
 `--confirmed-stopped` confirms that the process that ran it has stopped where that cannot be proven. Without `--operation-id` the commands act on the
 Specification's open update. An agent never runs `specs branch`: the broker refuses every one.

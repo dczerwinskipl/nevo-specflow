@@ -95,7 +95,10 @@ function readinessLines(readiness: ContinueReadiness): string[] {
   return [
     ...readiness.conflicts.map(
       (entry) =>
-        `  ${entry.markers ? 'markers' : entry.unmerged ? 'unmerged' : 'resolved'}  ${entry.kind.padEnd(13)} ${entry.path}`,
+        `  ${entry.markers ? 'markers' : entry.unmerged ? 'unmerged' : 'resolved'}  ${entry.kind.padEnd(13)} ${entry.path}` +
+        (entry.resolution === 'choice-required'
+          ? ' (keep it as Git left it with --accept, or stage the version to keep)'
+          : ''),
     ),
     ...readiness.outsideChanges.map(
       (entry) => `  outside ${entry.change}: ${entry.path} (include it with --include)`,
@@ -315,7 +318,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
   branch
     .command('continue')
     .description(
-      'Conclude the update after its conflicts are resolved: stages exactly the conflicts and the included paths, and commits',
+      'Conclude the update after its conflicts are resolved: stages exactly the conflicts, the included paths and the accepted conflicts, and commits',
     )
     .argument('<spec-id>', 'Canonical Specification UUID')
     .option(
@@ -325,6 +328,12 @@ export function createBranchCommand(context: BranchCommandContext): Command {
     .option(
       '--include <path>',
       'A changed path outside the conflicts to include in the merge commit (repeat for each)',
+      collect,
+      [],
+    )
+    .option(
+      '--accept <path>',
+      'A binary, delete/modify or rename conflict to keep as Git left it in the working tree (repeat for each)',
       collect,
       [],
     )
@@ -341,6 +350,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
         options: CommonOptions & {
           operationId?: string;
           include: string[];
+          accept: string[];
           fingerprint?: string;
           confirm?: boolean;
         },
@@ -358,11 +368,17 @@ export function createBranchCommand(context: BranchCommandContext): Command {
           const id = { specId, operationId };
           const reviewFingerprint =
             options.fingerprint ??
-            (await readContinueReadiness(engine, { ...id, include: options.include }))
-              .reviewFingerprint;
+            (
+              await readContinueReadiness(engine, {
+                ...id,
+                include: options.include,
+                acceptedAsIs: options.accept,
+              })
+            ).reviewFingerprint;
           const done = await continueBranchUpdate(engine, {
             ...id,
             include: options.include,
+            acceptedAsIs: options.accept,
             reviewFingerprint,
           });
           print(options.json, done, () => operationLines(done));

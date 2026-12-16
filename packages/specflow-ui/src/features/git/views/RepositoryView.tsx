@@ -219,7 +219,8 @@ export function RepositoryView({
                     <li key={pr.number} className="flex min-w-0 items-center gap-3">
                       <GitPullRequest
                         aria-hidden="true"
-                        className="block size-icon-md shrink-0 text-status-success"
+                        // Neutral: no read model carries a pull request's state.
+                        className="block size-icon-md shrink-0 text-content-secondary"
                       />
                       <div className="grid min-w-0 gap-0.5">
                         <span className="text-content-primary [overflow-wrap:anywhere]">

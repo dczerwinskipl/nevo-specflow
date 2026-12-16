@@ -4815,7 +4815,9 @@
       "abortedOutsideBody": "Ktoś przerwał tę aktualizację Gitem i gałąź wróciła tam, gdzie była. Sprawdź ponownie, aby to zapisać; w katalogu roboczym nic się nie zmieni.",
       "recoveryStill": "Sprawdzono ponownie: Git nadal nie pokazuje scalania tej aktualizacji. Dokończ albo przerwij inną operację Gita w katalogu roboczym, potem sprawdź ponownie.",
       "noPermission": "Widzisz stan tej gałęzi, ale jej aktualizacja wymaga uprawnienia do aktualizacji gałęzi tej Specyfikacji. Poproś o nie właściciela projektu.",
-      "continueChoiceStale": "Część Twoich wyborów już nie obowiązuje. Sprawdź pliki ponownie."
+      "continueChoiceStale": "Część Twoich wyborów już nie obowiązuje. Sprawdź pliki ponownie.",
+      "diffLocally": "Aby zobaczyć różnice w pliku lokalnie, uruchom to polecenie z jego ścieżką:",
+      "copyDiff": "Kopiuj polecenie git diff"
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",

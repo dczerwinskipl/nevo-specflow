@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { Note } from './BranchStatus';
+import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { FullPath, PathList } from './paths';
 
 type StartPoint = Extract<NonNullable<BranchUpdatePreview['startPoint']>, { status: 'available' }>;
@@ -407,6 +408,18 @@ export function StartPointDialog({
                     </li>
                   ))}
                 </ul>
+                {preview.integration?.commit ? (
+                  // How to see a file's differences locally (diffs in the app come with Changes).
+                  <div className="grid gap-0.5">
+                    <p>{t('git.branchUpdate.diffLocally')}</p>
+                    <CopyableIdentifier
+                      value={`git diff ${startPoint.startCommit} ${preview.integration.commit} -- <path>`}
+                      copyLabel={t('git.branchUpdate.copyDiff')}
+                      copiedLabel={t('workflowExecution.close.repository.copied')}
+                      failedLabel={t('workflowExecution.close.repository.copyFailed')}
+                    />
+                  </div>
+                ) : null}
                 {startPoint.startedFrom ? (
                   <p>
                     {t('git.branchUpdate.startedFrom', {

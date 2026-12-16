@@ -4642,7 +4642,7 @@
       "abort": "Przerwij…",
       "continue": "Kontynuuj",
       "resolverWorking": "Pracuje…",
-      "resolverFinished": "Skończył",
+      "resolverFinished": "Zakończona",
       "resolverStopped": "Zatrzymany",
       "resolverSession": "Sesja {{title}}",
       "onlyYou": "Tylko Ty możesz kontynuować lub przerwać.",
@@ -4782,7 +4782,7 @@
       "skippedDropped": "bez zmian w {{integration}}: twoja zmiana przepada",
       "skippedReplaced": "zmieniony też w {{integration}}: jego wersja zastępuje twoją",
       "statusFailed": "Nie udało się odczytać stanu gałęzi.",
-      "renamedFrom": "Poprzednio {{path}}",
+      "renamedFrom": "Zmieniono nazwę z {{path}}",
       "dismiss": "Zamknij",
       "agentStopped": "Agent się zatrzymał.",
       "abortStaged_one": "{{count}} zmiana w indeksie poza konfliktami przepada:",
@@ -4814,7 +4814,8 @@
       "abortedOutsideTitle": "Scalanie zostało przerwane poza SpecFlow.",
       "abortedOutsideBody": "Ktoś przerwał tę aktualizację Gitem i gałąź wróciła tam, gdzie była. Sprawdź ponownie, aby to zapisać; w katalogu roboczym nic się nie zmieni.",
       "recoveryStill": "Sprawdzono ponownie: Git nadal nie pokazuje scalania tej aktualizacji. Dokończ albo przerwij inną operację Gita w katalogu roboczym, potem sprawdź ponownie.",
-      "noPermission": "Widzisz stan tej gałęzi, ale jej aktualizacja wymaga uprawnienia do aktualizacji gałęzi tej Specyfikacji. Poproś o nie właściciela projektu."
+      "noPermission": "Widzisz stan tej gałęzi, ale jej aktualizacja wymaga uprawnienia do aktualizacji gałęzi tej Specyfikacji. Poproś o nie właściciela projektu.",
+      "continueChoiceStale": "Część Twoich wyborów już nie obowiązuje. Sprawdź pliki ponownie."
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",

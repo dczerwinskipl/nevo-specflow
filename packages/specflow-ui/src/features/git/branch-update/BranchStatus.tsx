@@ -181,7 +181,8 @@ function ConflictFiles({ conflicts }: { readonly conflicts: readonly ConflictFil
               <div className="grid min-w-0 flex-1">
                 <FullPath path={file.path} />
                 {file.from ? (
-                  <span className="truncate text-content-muted" title={file.from}>
+                  // Wrapped, never cut: on touch there is no tooltip to read the rest.
+                  <span className="text-content-muted [overflow-wrap:anywhere]">
                     {t('git.branchUpdate.renamedFrom', { path: file.from })}
                   </span>
                 ) : null}
@@ -272,9 +273,10 @@ function ResolverLine({
         ) : null}
         <TextAction onClick={() => onOpenSession(resolver.sessionId)}>
           {t('git.branchUpdate.resolverSession', { title: resolver.sessionTitle })}
-        </TextAction>
-        <span className="text-content-muted"> · </span>
+        </TextAction>{' '}
+        {/* The separator and the status move to the next line together, never the dot alone. */}
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-bottom text-content-secondary">
+          <span className="text-content-muted">·</span>
           {busy ? <Spinner size="sm" /> : null}
           {status === 'working'
             ? t('git.branchUpdate.resolverWorking')
@@ -474,11 +476,13 @@ export function continueReason(t: TFunction, merge: MergeView): string | undefin
           ? t('git.branchUpdate.continueNeedsIndex')
           : outside.length > 0
             ? t('git.branchUpdate.continueNeedsOutside')
-            : !merge.reviewed
-              ? t('git.branchUpdate.continueNeedsReview')
-              : !readiness.ready
-                ? t('git.branchUpdate.checking')
-                : undefined;
+            : readiness.invalidAccept.length > 0 || readiness.invalidInclude.length > 0
+              ? t('git.branchUpdate.continueChoiceStale')
+              : !merge.reviewed
+                ? t('git.branchUpdate.continueNeedsReview')
+                : !readiness.ready
+                  ? t('git.branchUpdate.checking')
+                  : undefined;
 }
 
 /**
@@ -550,7 +554,10 @@ function ReviewChecks({
                           : t('git.branchUpdate.keepDeletion')
                       }
                       aria-label={t('git.branchUpdate.keepAria', { path: file.path })}
-                      checked={merge.accepted.has(file.path)}
+                      // Accepted at an earlier Continue that was refused after staging: it stays
+                      // accepted while the file is unchanged, so it is not the owner's to untick.
+                      checked={merge.accepted.has(file.path) || file.state === 'accepted'}
+                      disabled={file.state === 'accepted' && !merge.accepted.has(file.path)}
                       onCheckedChange={(next) => actions.onAccept(file.path, next === true)}
                     />
                   </li>

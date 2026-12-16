@@ -163,12 +163,28 @@ export function BranchUpdatePanel({
     data?.kind === 'operation' &&
     operation.stage === 'conflicts' &&
     data.observed === undefined;
-  const choice = useMemo(
-    () => ({ include: [...included].sort(), accept: [...accepted].sort() }),
-    [included, accepted],
-  );
-  const chosen = choice.include.length > 0 || choice.accept.length > 0;
   const statusReadiness = data?.kind === 'operation' ? data.readiness : undefined;
+  // Only what the Engine can still take: a file staged since (in the editor, by the agent, by a
+  // refused Continue) needs no acceptance, and an outside change undone needs no inclusion. A
+  // choice naming one would refuse Continue for good.
+  const acceptableKey = JSON.stringify(
+    (statusReadiness?.conflicts ?? [])
+      .filter((entry) => entry.resolution === 'choice-required' || entry.resolution === 'accepted')
+      .map((entry) => entry.path),
+  );
+  const includableKey = JSON.stringify(
+    (statusReadiness?.outsideChanges ?? []).map((entry) => entry.path),
+  );
+  const choice = useMemo(() => {
+    const acceptable = new Set(JSON.parse(acceptableKey) as string[]);
+    const includable = new Set(JSON.parse(includableKey) as string[]);
+
+    return {
+      include: [...included].filter((path) => includable.has(path)).sort(),
+      accept: [...accepted].filter((path) => acceptable.has(path)).sort(),
+    };
+  }, [included, accepted, acceptableKey, includableKey]);
+  const chosen = choice.include.length > 0 || choice.accept.length > 0;
   const readinessQuery = useContinueReadiness(
     specId,
     merging ? operation.operationId : undefined,
@@ -340,8 +356,8 @@ export function BranchUpdatePanel({
       stoppedByOwner: stoppedFor === operation.operationId,
       agentStopped,
       local: ownLocal,
-      included,
-      accepted,
+      included: new Set(choice.include),
+      accepted: new Set(choice.accept),
       rechecking,
       reviewed: readiness !== undefined && reviewedFor === readiness.reviewFingerprint,
       busy: commands.abort.isPending || commands.continue.isPending,

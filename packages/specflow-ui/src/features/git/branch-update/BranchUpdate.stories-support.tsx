@@ -505,14 +505,18 @@ export function fakeBranchUpdateApi(
   options: {
     readonly refuse?: Partial<Record<string, BranchUpdateErrorBody>>;
     readonly calls?: BranchUpdateCall[];
-    /** Receives `endTurn`: the resolver's Turn ends (as after Stop agent). */
-    readonly control?: { endTurn?: () => void };
+    /**
+     * Receives `endTurn` (the resolver's Turn ends, as after Stop agent) and `stage` (a file is
+     * staged outside SpecFlow: in the editor, by the agent).
+     */
+    readonly control?: { endTurn?: () => void; stage?: (path: string) => void };
     /** The branch's own commits (`main..HEAD`), when not the default fixture. */
     readonly commits?: readonly BranchCommit[];
   } = {},
 ): BranchUpdateApi {
   let status = initial;
   let readiness = initial.kind === 'operation' ? initial.readiness : undefined;
+  let branchCommits = options.commits ?? BRANCH_COMMITS;
   const refuse = { ...options.refuse };
   const calls = options.calls ?? [];
   const record = (name: string, input?: unknown) => {
@@ -536,6 +540,22 @@ export function fakeBranchUpdateApi(
   if (options.control) {
     options.control.endTurn = () => {
       readiness = { ...(readiness ?? readinessOf(CONFLICTS, [])), turnRunning: false };
+      status = openOf(open(), readiness);
+    };
+
+    options.control.stage = (path) => {
+      const read = readiness ?? readinessOf(CONFLICTS, []);
+      const conflicts = read.conflicts.map((state) =>
+        state.path === path
+          ? { ...state, resolution: 'resolved' as const, unmerged: false }
+          : state,
+      );
+      readiness = {
+        ...read,
+        conflicts,
+        choiceRequired: read.choiceRequired.filter((entry) => entry !== path),
+        reviewFingerprint: fingerprint('9'),
+      };
       status = openOf(open(), readiness);
     };
   }
@@ -593,16 +613,20 @@ export function fakeBranchUpdateApi(
       ];
 
       const choices = included.length - read.included.length + base.acceptedAsIs.length;
+      // As the Engine: a choice naming what it cannot take is never ready.
+      const invalidAccept = accept.filter((path) => !base.acceptedAsIs.includes(path));
 
       return Promise.resolve({
         ...base,
         outsideChanges: outside,
         included,
+        invalidAccept,
         ready:
           !base.turnRunning &&
           base.markersRemaining.length === 0 &&
           base.choiceRequired.length === 0 &&
-          outside.length === 0,
+          outside.length === 0 &&
+          invalidAccept.length === 0,
         // What the owner reviews changes with what is included and kept.
         reviewFingerprint:
           choices === 0 ? base.reviewFingerprint : fingerprint(String(choices + 4)),
@@ -612,6 +636,22 @@ export function fakeBranchUpdateApi(
       record('continue', input);
 
       const operation = { ...open(), stage: 'completed' as const, outcome: 'merged' as const };
+      // The merge commit Continue made tops the branch's history.
+      branchCommits = [
+        {
+          ...commit(0, `Merge branch '${INTEGRATION}' into ${operation.branch}`, {
+            action: 'branch-update',
+            integration: { branch: INTEGRATION },
+            conflicts: operation.conflicts.length,
+            resolvers: operation.resolvers.map((record) => ({
+              sessionId: record.sessionId,
+              agents: record.agents,
+            })),
+          }),
+          merge: true,
+        },
+        ...branchCommits,
+      ];
       status = statusOf(
         previewOf({
           relation: { ahead: 13, behind: 0, upToDate: true, bothSides: { count: 0, paths: [] } },
@@ -653,7 +693,7 @@ export function fakeBranchUpdateApi(
       return Promise.resolve(abortReport());
     },
     commits: (_specId, input) => {
-      const all = input.range === 'incoming' ? INCOMING : (options.commits ?? BRANCH_COMMITS);
+      const all = input.range === 'incoming' ? INCOMING : branchCommits;
       const start = input.cursor ? Number(input.cursor) : 0;
       const limit = input.limit ?? 50;
       const page = all.slice(start, start + limit);

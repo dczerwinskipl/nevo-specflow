@@ -29,10 +29,10 @@ function renderPanel(
   unreadable = false,
   resolverSession?: SessionSnapshot | 'pending',
   cancel?: (control: { endTurn?: () => void }) => void,
+  control: { endTurn?: () => void; stage?: (path: string) => void } = {},
 ) {
   stubLayoutApis();
   const calls: BranchUpdateCall[] = [];
-  const control: { endTurn?: () => void } = {};
   const api = fakeBranchUpdateApi(status, { refuse, calls, control });
   const services = branchUpdateServices(
     unreadable ? { ...api, status: () => Promise.reject(new Error('offline')) } : api,
@@ -150,6 +150,54 @@ describe('BranchUpdatePanel', () => {
         },
       },
     ]);
+  });
+
+  it('drops an acceptance of a file staged since, so a refused Continue never blocks for good', async () => {
+    const control: { stage?: (path: string) => void } = {};
+    const calls = renderPanel(
+      branchUpdateScenarios['choose-version'](),
+      {
+        continue: {
+          error: 'The index changed while the merge commit was prepared.',
+          code: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
+          reason: 'review-stale',
+        },
+      },
+      false,
+      undefined,
+      undefined,
+      control,
+    );
+    const continueButton = async () => (await button('Continue')) as HTMLButtonElement;
+    const paths = [
+      'docs/assets/sign-in-flow.png',
+      'src/Identity/LegacyTokenStore.cs',
+      'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+    ];
+    for (const path of paths) {
+      fireEvent.click(await screen.findByRole('checkbox', { name: `Keep ${path} as Git left it` }));
+    }
+
+    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
+    // Meanwhile the image is staged in the editor; the Continue is refused and the status read again.
+    control.stage?.(paths[0]!);
+    fireEvent.click(await continueButton());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('checkbox', { name: `Keep ${paths[0]!} as Git left it` }),
+      ).toBeNull(),
+    );
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
+    fireEvent.click(await continueButton());
+    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(calls.at(-1)).toMatchObject({
+      name: 'continue',
+      input: { acceptedAsIs: paths.slice(1) },
+    });
   });
 
   it('continues past a binary, delete/modify or rename conflict only once its version is kept', async () => {

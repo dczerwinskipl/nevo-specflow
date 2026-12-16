@@ -4814,7 +4814,8 @@
       "abortedOutsideTitle": "The merge was aborted outside SpecFlow.",
       "abortedOutsideBody": "Someone aborted this update with Git and the branch is back where it was. Check again to record it; nothing in the checkout changes.",
       "recoveryStill": "Checked again: Git still doesn't show this update's merge. Finish or abort the other Git operation in the checkout, then check again.",
-      "noPermission": "You can see this branch's status, but updating it needs the permission to update this Specification's branch. Ask the project owner for it."
+      "noPermission": "You can see this branch's status, but updating it needs the permission to update this Specification's branch. Ask the project owner for it.",
+      "continueChoiceStale": "Some of your choices no longer apply. Check the files again."
     },
     "panel": {
       "dedicatedWorktree": "Dedicated worktree",

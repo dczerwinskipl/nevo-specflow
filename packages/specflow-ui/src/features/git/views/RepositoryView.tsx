@@ -148,7 +148,8 @@ export function RepositoryView({
                   </span>
                 </div>
               </div>
-              <dl className="m-0 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              {/* Each value starts at its label: a wrapped branch name never moves its neighbour. */}
+              <dl className="m-0 grid items-start gap-x-6 gap-y-3 sm:grid-cols-2">
                 <Fact
                   label={t('git.panel.currentBranch')}
                   value={repoContext?.branch ?? t('common.unknown')}

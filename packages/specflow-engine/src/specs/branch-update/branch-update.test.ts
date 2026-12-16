@@ -73,7 +73,7 @@ const concluded = (ours: boolean, tree = TREE): MergeEvidence => ({
 });
 
 describe('decideStartPoint', () => {
-  const own = { createdCheckout: true, firstCreate: true } as const;
+  const own = { createdCheckout: true } as const;
 
   it('is available only when the branch still starts from F', () => {
     expect(decideStartPoint({ createdCheckout: true })).toEqual({
@@ -99,14 +99,9 @@ describe('decideStartPoint', () => {
   it('is never offered where F is not where this branch started', () => {
     const facts = { startCommit: H, mergeBaseOfHead: M, mergeBaseOfStart: M };
     // A Create into an existing checkout, or a checkout moved to another branch.
-    expect(decideStartPoint({ ...facts, createdCheckout: false, firstCreate: true })).toEqual({
+    expect(decideStartPoint({ ...facts, createdCheckout: false })).toEqual({
       status: 'unavailable',
       reason: 'not-created-checkout',
-    });
-    // Another Specification's Create came first on this branch.
-    expect(decideStartPoint({ ...facts, createdCheckout: true, firstCreate: false })).toEqual({
-      status: 'unavailable',
-      reason: 'not-first-create',
     });
   });
 });

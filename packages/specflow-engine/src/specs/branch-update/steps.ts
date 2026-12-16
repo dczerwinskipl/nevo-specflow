@@ -82,7 +82,7 @@ export async function turnHolder(
 export async function assertNoTurn(
   engine: SpecFlowEngine,
   workspaceId: string,
-  code: 'BRANCH_UPDATE_CONTINUE_BLOCKED' | 'BRANCH_UPDATE_ABORT_BLOCKED',
+  code: 'BRANCH_UPDATE_CONTINUE_BLOCKED' | 'BRANCH_UPDATE_ABORT_BLOCKED' | 'BRANCH_UPDATE_BUSY',
 ): Promise<void> {
   const holder = await turnHolder(engine, workspaceId);
   if (holder !== undefined) {
@@ -286,15 +286,27 @@ export async function runAbortStep(
   journal: BranchUpdateJournal,
   hooks: BranchUpdateHooks = {},
 ): Promise<BranchUpdateJournal> {
+  // No agent Turn may hold the checkout when the abort is published: checked under the lock that
+  // admits a Turn, as Continue does.
   const started =
     journal.stage === 'abort-initiated'
       ? journal
-      : await move(engine, journal, 'abort-initiated', { executor: await ownExecutorIdentity() });
+      : await move(
+          engine,
+          journal,
+          'abort-initiated',
+          { executor: await ownExecutorIdentity() },
+          {
+            guard: (current) => current.updatedAt === journal.updatedAt,
+            beforePublish: () =>
+              assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_ABORT_BLOCKED'),
+          },
+        );
   await hooks.afterAbortInitiated?.();
   const root = started.plan.root;
   const outcome = await runMergeAbort(root, await disabledIntegrationHooksDirectory(engine));
   if (typeof outcome.exitCode === 'number' && outcome.exitCode !== 0) {
-    // Git refused and the merge is still this update's own: nothing changed, the owner decides.
+    // Git refused and HEAD and MERGE_HEAD are still this update's own: the owner decides.
     const state = await gitOperationState(root);
     if (
       (await resolveCommit(root, 'HEAD')) === started.plan.head &&
@@ -305,7 +317,7 @@ export async function runAbortStep(
 
       throw branchUpdateError(
         'BRANCH_UPDATE_ABORT_BLOCKED',
-        `Git refused to abort the merge and changed nothing: ${stderr || 'no message'}`,
+        `Git refused to abort the merge; HEAD and the merge in progress are as before: ${stderr || 'no message'}`,
         {
           reason: 'abort-refused',
           stderr,

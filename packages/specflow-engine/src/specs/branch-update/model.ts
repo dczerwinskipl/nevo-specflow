@@ -73,7 +73,7 @@ export const BRANCH_UPDATE_TRANSITIONS = {
     'recovery-required',
   ],
   'commit-initiated': ['completed', 'conflicts', 'recovery-required'],
-  // `abort-initiated` back to `conflicts`: Git refused the abort and changed nothing.
+  // `abort-initiated` back to `conflicts`: Git refused the abort; HEAD and MERGE_HEAD are as before.
   'abort-initiated': ['aborted', 'conflicts', 'recovery-required'],
   completed: [],
   aborted: [],

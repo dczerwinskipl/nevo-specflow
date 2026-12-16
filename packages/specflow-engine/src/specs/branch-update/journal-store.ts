@@ -5,6 +5,7 @@ import { sha256Hex } from '../../hash';
 import {
   OPERATION_ID_PATTERN,
   listJournals,
+  listJournalsDetailed,
   publishJournal,
   readJournal,
   readPayload,
@@ -24,6 +25,7 @@ import {
   BRANCH_UPDATE_SETTLED_RETENTION_MS,
   BRANCH_UPDATE_STAGE_FACTS,
   CONFLICT_KINDS,
+  BranchUpdateError,
   branchUpdateError,
   canTransitionBranchUpdate,
   type BranchUpdateJournal,
@@ -70,6 +72,19 @@ export function listBranchUpdateJournals(
   context: ResolvedProjectHome,
 ): Promise<readonly BranchUpdateJournal[]> {
   return listJournals(context, BRANCH_UPDATE_JOURNAL_KIND);
+}
+
+/** The journals, and apart the operation ids of journal files this Engine cannot interpret. */
+export async function listBranchUpdateJournalsDetailed(context: ResolvedProjectHome): Promise<{
+  readonly journals: readonly BranchUpdateJournal[];
+  readonly unsupported: readonly string[];
+}> {
+  const listing = await listJournalsDetailed(context, BRANCH_UPDATE_JOURNAL_KIND);
+
+  return {
+    journals: listing.journals,
+    unsupported: listing.unsupported.map((entry) => entry.operationId),
+  };
 }
 
 /** The journal of an operation, settled or not; `undefined` when there is none (or it was swept). */
@@ -155,11 +170,19 @@ export function nextBranchUpdate(
 }
 
 /** Another process moved the journal first: what the transition expected is no longer true. */
-export class BranchUpdateMovedError extends Error {
+/**
+ * A transition found the journal moved on. It is a `BRANCH_UPDATE_STATE_INVALID` refusal wherever a
+ * caller does not translate it into a more specific one (Continue's `review-stale`).
+ */
+export class BranchUpdateMovedError extends BranchUpdateError {
   readonly current: BranchUpdateJournal;
 
   constructor(current: BranchUpdateJournal) {
-    super('The branch update moved to ' + current.stage + '.');
+    super(
+      'BRANCH_UPDATE_STATE_INVALID',
+      `The branch update changed meanwhile and is ${current.stage} now: check its status again.`,
+      { stage: current.stage },
+    );
     this.name = 'BranchUpdateMovedError';
     this.current = current;
   }

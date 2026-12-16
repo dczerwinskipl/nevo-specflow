@@ -5,6 +5,11 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { listDocumentChangeJournals } from '../../src/specs/documents/write/journal-store';
+import {
+  abandonWorkspaceExecutionAdmission,
+  admitWorkspaceExecution,
+  type WorkspaceExecutionIntent,
+} from '../../src/execution';
 
 import {
   abortBranchUpdate,
@@ -13,7 +18,7 @@ import {
   readBranchCommits,
   readContinueReadiness,
   recordBranchUpdateResolver,
-  recordBranchUpdateResolverAgent,
+  recordBranchUpdateResolverAgentInLock,
   recoverBranchUpdate,
   updateBranch,
   type BranchUpdateHooks,
@@ -212,7 +217,7 @@ describe('branch update against real Git', () => {
     git(f.root, 'mv', 'r.txt', 'r-main.txt');
     commitStaged(f.root, 'rename on main');
 
-    const { operationId, result } = await start(f);
+    const { operationId, preview, result } = await start(f);
     expect(result).toMatchObject({
       kind: 'operation',
       operation: {
@@ -229,14 +234,38 @@ describe('branch update against real Git', () => {
     });
     const id = { specId: f.specId, operationId };
 
-    // A Session id alone grants nothing; the resolver's agent is recorded at Turn time.
+    // A Session id alone grants nothing; the resolver's agent is recorded at Turn time, by the
+    // admission of a Turn bound to the update (as the Runtime's Session effects admit it).
     await recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-1' });
-    await recordBranchUpdateResolverAgent(f.engine, {
-      operationId,
-      sessionId: 'session-1',
-      provider: 'claude-code',
-      model: 'opus',
+    const target = { specId: f.specId, workspaceId: preview.workspaceId };
+    const turn = (ownerId: string): WorkspaceExecutionIntent => ({
+      operationId: randomUUID(),
+      ownerId,
+      binding: 'b'.repeat(64),
+      branchUpdateOperationId: operationId,
     });
+    const recordAgent = (sessionId: string) => () =>
+      recordBranchUpdateResolverAgentInLock(f.engine, {
+        operationId,
+        sessionId,
+        provider: 'claude-code',
+        model: 'opus',
+      });
+    // Only the recorded resolver Session's Turn is admitted while the update is open.
+    await expect(
+      admitWorkspaceExecution(f.engine, turn('session-2'), target, {
+        beforePublish: recordAgent('session-2'),
+      }),
+    ).rejects.toThrow();
+    const resolverTurn = turn('session-1');
+    await admitWorkspaceExecution(f.engine, resolverTurn, target, {
+      beforePublish: recordAgent('session-1'),
+    });
+    expect((await readContinueReadiness(f.engine, id)).turnRunning).toBe(true);
+    await expect(
+      recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-3' }),
+    ).rejects.toMatchObject({ code: 'BRANCH_UPDATE_BUSY', details: { reason: 'turn-running' } });
+    await abandonWorkspaceExecutionAdmission(f.engine, resolverTurn, target);
 
     let readiness = await readContinueReadiness(f.engine, id);
     expect(readiness).toMatchObject({ ready: false, markersRemaining: ['c.txt'] });
@@ -401,9 +430,22 @@ describe('branch update against real Git', () => {
   }, 150000);
 
   it('updates a partially squash-merged branch from its start point', async () => {
-    // The Specification started on top of feature/a; main squash-merged only part of feature/a.
+    // The Specification started on top of feature/a, a parent Specification's branch (its Create
+    // commit is on the history); main squash-merged only part of feature/a.
     const f = await fixture({ 'base.txt': 'base\n' }, async (root) => {
       git(root, 'checkout', '-q', '-b', 'feature/a');
+      git(
+        root,
+        '-c',
+        'user.name=Nevo SpecFlow Engine',
+        '-c',
+        'user.email=engine@nevo.invalid',
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        `Create the parent Specification\n\nNevo-Kind: specification-create\nNevo-Spec: ${randomUUID()}`,
+      );
       await put(root, { 'a.txt': 'a work\n', 'a2.txt': 'a extra\n' });
     });
     const startCommit = git(f.root, 'rev-parse', 'feature/a');
@@ -417,8 +459,9 @@ describe('branch update against real Git', () => {
       status: 'available',
       startCommit,
       skipped: [
-        { path: 'a.txt', change: 'M', alsoChangedOnBranch: false },
-        { path: 'a2.txt', change: 'D', alsoChangedOnBranch: false },
+        // main changed a.txt since the merge base; a2.txt it never had.
+        { path: 'a.txt', change: 'M', alsoChangedOnBranch: false, integrationUnchanged: false },
+        { path: 'a2.txt', change: 'D', alsoChangedOnBranch: false, integrationUnchanged: true },
       ],
       specRecordsChanged: [],
     });

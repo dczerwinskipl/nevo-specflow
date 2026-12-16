@@ -40,6 +40,17 @@ export interface BranchUpdateTarget {
 }
 
 /**
+ * Every active Specification of the checkout `specId` is in (sorted, `specId` included): an update
+ * of a shared checkout changes the branch of each of them.
+ */
+export async function readBranchUpdateOccupants(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<readonly BranchUpdateOccupant[]> {
+  return (await resolveBranchUpdateTarget(engine, specId)).occupants;
+}
+
+/**
  * Resolves the checkout, its Specifications and the integration branch of `specId`:
  *
  * 1. a linked workspace with a pinned `integrationDestination` → its branch;

@@ -34,14 +34,15 @@ export {
   type ResolverAgent,
   type ResolverRecord,
 } from './model';
+export { readBranchUpdateOccupants, type BranchUpdateOccupant } from './target';
 export {
   abortBranchUpdate,
+  checkBranchUpdateResolver,
   continueBranchUpdate,
   readBranchUpdateStatus,
   readContinueReadiness,
   recordBranchUpdateResolver,
   readBranchUpdateTurn,
-  recordBranchUpdateResolverAgent,
   recordBranchUpdateResolverAgentInLock,
   recoverBranchUpdate,
   resumeBranchUpdates,

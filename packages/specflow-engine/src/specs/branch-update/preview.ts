@@ -526,6 +526,7 @@ async function startPointOf(
   const start = create.start;
   const createdCheckout =
     target.workspace.kind === 'linked' &&
+    target.workspace.createdFor === target.specId &&
     target.workspace.branch !== undefined &&
     target.workspace.branch === branch;
   const verdict = decideStartPoint(
@@ -533,7 +534,6 @@ async function startPointOf(
       ? { createdCheckout, createIsRoot: create.create !== undefined }
       : {
           createdCheckout,
-          ...(create.first !== undefined ? { firstCreate: create.first } : {}),
           startCommit: start,
           startInIntegration: await isAncestor(root, start, integrationCommit),
           ...(mergeBaseOfHead !== undefined ? { mergeBaseOfHead } : {}),

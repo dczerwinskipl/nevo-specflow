@@ -258,7 +258,9 @@ function sameRegistration(
     (before.kind === 'linked' ? before.startedFrom : undefined) ===
       (after.kind === 'linked' ? after.startedFrom : undefined) &&
     (before.kind === 'linked' ? before.branch : undefined) ===
-      (after.kind === 'linked' ? after.branch : undefined)
+      (after.kind === 'linked' ? after.branch : undefined) &&
+    (before.kind === 'linked' ? before.createdFor : undefined) ===
+      (after.kind === 'linked' ? after.createdFor : undefined)
   );
 }
 

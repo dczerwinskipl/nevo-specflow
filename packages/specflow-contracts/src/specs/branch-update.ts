@@ -188,6 +188,11 @@ export const ContinueReadinessSchema = Type.Object(
     included: Type.Array(OutsideChangeSchema),
     invalidInclude: Paths,
     turnRunning: Type.Boolean(),
+    /**
+     * Git reported conflicts but left none unmerged (rerere staged recorded resolutions): the files
+     * rerere resolved, to review before Continue. Present only then; may be empty.
+     */
+    rerereResolved: Type.Optional(Paths),
     ready: Type.Boolean(),
     reviewFingerprint: Hash,
   },
@@ -350,7 +355,6 @@ export const BranchUpdateStartPointSchema = Type.Union([
       status: Type.Literal('unavailable'),
       reason: Type.Union([
         Type.Literal('not-created-checkout'),
-        Type.Literal('not-first-create'),
         Type.Literal('no-create-commit'),
         Type.Literal('no-start-commit'),
         Type.Literal('merged-since-start'),
@@ -447,6 +451,7 @@ export const BranchUpdateReadinessQuerySchema = Type.Object(
   },
   closed,
 );
+export type BranchUpdateResultView = Static<typeof BranchUpdateResultSchema>;
 export const BranchUpdateContinueRequestSchema = Type.Object(
   {
     include: Type.Optional(Paths),
@@ -472,6 +477,7 @@ export const BranchUpdateAbortReportSchema = Type.Object(
   },
   closed,
 );
+export type BranchUpdateAbortReport = Static<typeof BranchUpdateAbortReportSchema>;
 export const BranchUpdateRecoverRequestSchema = Type.Object(
   {
     /** End a `recovery-required` update without any Git effect: SpecFlow stops tracking it. */
@@ -509,6 +515,7 @@ export const BranchUpdateResolverResultSchema = Type.Object(
   },
   closed,
 );
+export type BranchUpdateResolverResult = Static<typeof BranchUpdateResolverResultSchema>;
 
 /** Stop the resolver's Turn, confirm it ended and released the checkout, then Abort. */
 export const BranchUpdateStopAndAbortRequestSchema = Type.Object(
@@ -591,6 +598,7 @@ export const BranchCommitPageSchema = Type.Object(
   },
   closed,
 );
+export type BranchCommitPage = Static<typeof BranchCommitPageSchema>;
 
 /**
  * A refusal: `code` (`BRANCH_UPDATE_*`), the Engine's `message` (what and what to do), `reason` where

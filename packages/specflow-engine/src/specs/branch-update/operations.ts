@@ -21,6 +21,7 @@ import {
   indexChangesAgainst,
   isAncestor,
   readMergeEvidence,
+  rerereResolvedPaths,
   resolveCommit,
   stageExactly,
   statusEntries,
@@ -37,7 +38,7 @@ import {
 import {
   BranchUpdateMovedError,
   findBranchUpdateJournal,
-  listBranchUpdateJournals,
+  listBranchUpdateJournalsDetailed,
   openBranchUpdateOf,
   publishReservedBranchUpdate,
   readConflictSet,
@@ -531,15 +532,8 @@ export async function recordBranchUpdateResolver(
     ['conflicts'],
     'conflicts',
     (current) => {
-      if (currentResolver(current)?.sessionId === input.sessionId) {
+      if (!addsResolver(current, input.sessionId)) {
         return {};
-      }
-
-      if (current.resolvers.length >= BRANCH_UPDATE_MAX_RESOLVERS) {
-        throw branchUpdateError(
-          'BRANCH_UPDATE_INVALID',
-          'This update has recorded the most resolver Sessions it can.',
-        );
       }
 
       return {
@@ -550,13 +544,49 @@ export async function recordBranchUpdateResolver(
       };
     },
     nowIso(),
-    {
-      beforePublish: () =>
-        assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED'),
-    },
+    { beforePublish: () => assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_BUSY') },
   ).catch(movedToRefusal);
 
   return viewOf(engine, next);
+}
+
+/**
+ * The checks {@link recordBranchUpdateResolver} makes, without recording: the update waits in
+ * `conflicts`, it can record the Session and no Turn holds the checkout. Resolve with agent runs it
+ * before it creates a Session, so a refusal never leaves one behind.
+ */
+export async function checkBranchUpdateResolver(
+  engine: SpecFlowEngine,
+  input: { readonly specId: string; readonly operationId: string; readonly sessionId: string },
+): Promise<void> {
+  const journal = await openJournal(engine, input.specId, input.operationId);
+  if (journal.stage !== 'conflicts') {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_STATE_INVALID',
+      `The branch update is ${journal.stage}, not waiting for its conflicts.`,
+      { stage: journal.stage },
+    );
+  }
+
+  addsResolver(journal, input.sessionId);
+  await assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_BUSY');
+}
+
+/** Whether recording `sessionId` adds a resolver; refuses when the update holds the most it can. */
+function addsResolver(journal: BranchUpdateJournal, sessionId: string): boolean {
+  if (currentResolver(journal)?.sessionId === sessionId) {
+    return false;
+  }
+
+  if (journal.resolvers.length >= BRANCH_UPDATE_MAX_RESOLVERS) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_INVALID',
+      'This update has recorded the most resolver Sessions it can.',
+      { reason: 'resolver-limit' },
+    );
+  }
+
+  return true;
 }
 
 export interface ResolverAgentInput {
@@ -568,21 +598,10 @@ export interface ResolverAgentInput {
 
 /**
  * Records the agent (provider and model) a Turn of the current resolver Session runs with, when the
- * Turn runs (owner decision §8 Q0): never read back from the Session's configuration later.
- */
-export async function recordBranchUpdateResolverAgent(
-  engine: SpecFlowEngine,
-  input: ResolverAgentInput,
-): Promise<void> {
-  await withBranchUpdateLock(engine.context, () =>
-    recordBranchUpdateResolverAgentInLock(engine, input),
-  );
-}
-
-/**
- * {@link recordBranchUpdateResolverAgent} inside the caller's control-lock section: the execution
- * admission of the resolver's Turn records its agent in the same section that publishes the claim
- * (`admitWorkspaceExecution` `beforePublish`), so an admitted Turn's agent is never lost.
+ * Turn runs (owner decision §8 Q0): never read back from the Session's configuration later. Runs
+ * inside the caller's control-lock section: the execution admission of the resolver's Turn records
+ * its agent in the same section that publishes the claim (`admitWorkspaceExecution`
+ * `beforePublish`), so an admitted Turn's agent is never lost.
  */
 export async function recordBranchUpdateResolverAgentInLock(
   engine: SpecFlowEngine,
@@ -710,6 +729,12 @@ export interface ContinueReadiness {
   readonly invalidInclude: readonly string[];
   /** An agent Turn holds the checkout. */
   readonly turnRunning: boolean;
+  /**
+   * Git reported conflicts but left no unmerged entry (rerere staged recorded resolutions): the
+   * files rerere resolved, for the owner to review. Present only then; may be empty when Git
+   * cannot name them.
+   */
+  readonly rerereResolved?: readonly string[];
   /** No marker, no outside change that is not included, no Turn: the Engine can conclude the merge. */
   readonly ready: boolean;
   readonly reviewFingerprint: string;
@@ -793,6 +818,7 @@ async function assess(
 
   const markersRemaining = states.filter((state) => state.markers).map((state) => state.path);
   const turnRunning = (await turnHolder(engine, journal.plan.workspaceId)) !== undefined;
+  const rerereResolved = conflicts.length === 0 ? await rerereResolvedPaths(root) : undefined;
 
   return {
     readiness: {
@@ -802,6 +828,7 @@ async function assess(
       included,
       invalidInclude,
       turnRunning,
+      ...(rerereResolved !== undefined ? { rerereResolved } : {}),
       ready: !turnRunning && markersRemaining.length === 0 && outsideChanges.length === 0,
       reviewFingerprint: sha256Hex(
         canonicalJson({
@@ -1061,6 +1088,11 @@ export async function abortBranchUpdate(
   }
 
   return inProcess(journal.operationId, async () => {
+    // Git holding the index lock is its own refusal, whatever stage the evidence would decide.
+    if ((await gitOperationState(journal.plan.root)).indexLocked) {
+      throw indexLockedAbort();
+    }
+
     journal = await settleFromEvidence(engine, journal);
     if (journal.stage === 'recovery-required') {
       throw branchUpdateError(
@@ -1075,13 +1107,10 @@ export async function abortBranchUpdate(
       return reportOf(engine, journal);
     }
 
+    // Read early for a clear refusal; the abort's publication checks it again under the lock.
     await assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_ABORT_BLOCKED');
     if ((await gitOperationState(journal.plan.root)).indexLocked) {
-      throw branchUpdateError(
-        'BRANCH_UPDATE_ABORT_BLOCKED',
-        'Git holds the index lock of this checkout: retry when it is released.',
-        { reason: 'index-locked' },
-      );
+      throw indexLockedAbort();
     }
 
     const readiness = await readinessOf(engine, journal, []);
@@ -1100,10 +1129,18 @@ export async function abortBranchUpdate(
       );
     }
 
-    const settled = await runAbortStep(engine, journal, hooks);
+    const settled = await runAbortStep(engine, journal, hooks).catch(movedToRefusal);
 
     return reportOf(engine, settled);
   });
+}
+
+function indexLockedAbort() {
+  return branchUpdateError(
+    'BRANCH_UPDATE_ABORT_BLOCKED',
+    'Git holds the index lock of this checkout: retry when it is released.',
+    { reason: 'index-locked' },
+  );
 }
 
 async function reportOf(
@@ -1217,13 +1254,15 @@ export async function resumeBranchUpdates(
   engine: SpecFlowEngine,
 ): Promise<readonly BranchUpdateOperationView[]> {
   const resumed: BranchUpdateOperationView[] = [];
-  const journals = await listBranchUpdateJournals(engine.context);
-  // A bridge ref whose update is not open any more (a crash between settling and its release).
-  const open = new Set(
-    journals
+  const { journals, unsupported } = await listBranchUpdateJournalsDetailed(engine.context);
+  // A bridge ref whose update is not open any more (a crash between settling and its release). A
+  // journal this Engine cannot read may still be an open update's: its ref is kept.
+  const open = new Set([
+    ...journals
       .filter((journal) => !BRANCH_UPDATE_STAGE_FACTS[journal.stage].settled)
       .map((journal) => journal.operationId),
-  );
+    ...unsupported,
+  ]);
   for (const operationId of await listBridgeRefs(engine.workspace.root).catch(() => [])) {
     if (!open.has(operationId)) {
       await releaseBridge(engine.workspace.root, operationId).catch(() => undefined);

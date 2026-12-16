@@ -47,6 +47,29 @@ export async function gitRead(root: string, args: readonly string[]): Promise<st
 
 const nul = (text: string): string[] => text.split('\0').filter((entry) => entry !== '');
 
+/**
+ * The paths Git's rerere handled in the merge in progress (`git rerere status`): with
+ * `rerere.autoupdate` a recorded resolution was staged for them, so Git reported conflicts and left
+ * no unmerged entry. Empty when rerere is off or Git cannot say.
+ */
+export async function rerereResolvedPaths(root: string): Promise<string[]> {
+  const result = await executeGit(root, ['rerere', 'status']);
+  if (result.exitCode !== 0) {
+    return [];
+  }
+
+  return [
+    ...new Set(
+      result.stdout
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
+  ]
+    .sort()
+    .slice(0, 200);
+}
+
 /** The commit `ref` names, or `undefined`. */
 export async function resolveCommit(root: string, ref: string): Promise<string | undefined> {
   const result = await executeGit(root, ['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
@@ -598,13 +621,12 @@ export async function releaseBridge(root: string, operationId: string): Promise<
 
 /**
  * The Create commit of `specId` on HEAD's first-parent history (committed by the Engine with
- * `Nevo-Kind: specification-create` and `Nevo-Spec: <specId>`), its first parent F, and whether it
- * is the oldest Create commit of any Specification on that history (`first`).
+ * `Nevo-Kind: specification-create` and `Nevo-Spec: <specId>`) and its first parent F.
  */
 export async function findCreateCommit(
   root: string,
   specId: string,
-): Promise<{ readonly create?: string; readonly start?: string; readonly first?: boolean }> {
+): Promise<{ readonly create?: string; readonly start?: string }> {
   const out = await gitRead(root, [
     'log',
     '--first-parent',
@@ -613,7 +635,8 @@ export async function findCreateCommit(
     '--format=%H%x1f%P%x1f%ce%x1f%(trailers:only,unfold)%x1e',
     'HEAD',
   ]);
-  // Newest first: the Create commits of every Specification on the first-parent history.
+  // Newest first: the Create commits of every Specification on the first-parent history (a parent
+  // Specification's Create on the branch this one started from is one of them).
   const creates: { sha: string; parents: string; specs: string[] }[] = [];
   for (const record of out.split('\x1e')) {
     const [sha, parents, committer, trailers] = record.trim().split('\x1f');
@@ -633,19 +656,14 @@ export async function findCreateCommit(
     }
   }
 
-  const index = creates.findIndex((entry) => entry.specs.includes(specId));
-  if (index < 0) {
+  const own = creates.find((entry) => entry.specs.includes(specId));
+  if (own === undefined) {
     return {};
   }
 
-  const own = creates[index]!;
   const start = own.parents.split(' ').find(Boolean);
 
-  return {
-    create: own.sha,
-    ...(start !== undefined ? { start } : {}),
-    first: index === creates.length - 1,
-  };
+  return { create: own.sha, ...(start !== undefined ? { start } : {}) };
 }
 
 /** The operation ids that hold a bridge ref in the repository of `root`. */

@@ -2,11 +2,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoryLocalization } from '../../../../i18n/StoryLocalization';
-import { startCatalogueFromProviders } from '../../../sessions';
+import { startCatalogueFromProviders } from '../catalogue/fromProviderDescriptors';
 import {
   managedProviders,
   claudeDescriptor,
-} from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
+} from '../catalogue/providerDescriptors.stories-support';
 import { AgentSession, type FreshChoice } from './AgentSession';
 
 afterEach(cleanup);

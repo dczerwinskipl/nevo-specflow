@@ -15,6 +15,17 @@ export interface SessionEffectIdentity {
    * recovery identity may lack it: the recorded intent is read then.
    */
   attemptId?: string;
+  /**
+   * The branch update whose conflicts the Turn resolves (Resolve with agent, #264), with the agent
+   * the Turn runs with: recorded in the claim's intent; the admission records the agent on the
+   * update in the same section that publishes the claim.
+   */
+  branchUpdate?: {
+    readonly operationId: string;
+    /** The Turn being admitted. */
+    readonly turnId: string;
+    readonly agent: { readonly provider: string; readonly model?: string };
+  };
 }
 export interface SessionEffectClaim {
   /** The workspace root the Engine claimed. */

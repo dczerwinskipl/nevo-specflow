@@ -4,14 +4,14 @@ import { InlineNote, Typography, cn } from '@nevo/ui';
 import type { ArchetypeFirstStep } from '@nevo/specflow-contracts/documents';
 import { TextAction } from '../../../../shared/actions/TextAction';
 import { workModeFor } from '@nevo/specflow-contracts/sessions';
-import { AgentAvailabilityNote, agentCanStart } from '../../../sessions';
 import {
-  AgentBlocker,
+  AgentAvailabilityNote,
   AgentSession,
+  agentCanStart,
   type AgentCatalogue,
   type FreshChoice,
-  type UnavailableAgent,
-} from '../../../tasks';
+} from '../../../sessions';
+import { AgentBlocker, type UnavailableAgent } from '../../../tasks';
 import { createControlWidth } from '../createFormLayout';
 
 /** Independent agent configuration; the archetype owns first-step consequences. */

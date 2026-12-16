@@ -19,7 +19,7 @@ import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { workflowRefusalOf } from '../refusal';
 import { TextAction } from '../../../../shared/actions';
 import { KeptDocuments } from './KeptDocuments';
-import { SessionLink } from './AgentSession';
+import { SessionLink } from '../../../sessions';
 import { useCheckContinueAgain } from './useCheckContinueAgain';
 import {
   agentStageOf,

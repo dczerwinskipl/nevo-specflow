@@ -7,7 +7,7 @@ import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
-import { AgentSession, type FreshChoice } from '../../../tasks';
+import { AgentSession, type FreshChoice } from '../../../sessions';
 import { restoreProviderDraft, useProviderDrafts } from '../../../sessions';
 import { demoAgentCatalogue, demoWorkMode, initialDemoAgent } from '../start/demoAgents';
 import { demoEntryPoints, type CreateEntryPointId } from '../start/entryPoints';

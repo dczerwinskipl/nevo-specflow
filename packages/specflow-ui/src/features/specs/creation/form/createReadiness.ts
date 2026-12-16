@@ -1,7 +1,7 @@
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
 import type { ArchetypeInfo } from '@nevo/specflow-contracts/documents';
 import { message, type Message } from '../../../../i18n/message';
-import type { FreshChoice } from '../../../tasks';
+import type { FreshChoice } from '../../../sessions';
 import { agentCanStart, startCatalogueFromDemo } from '../../../sessions';
 import { demoWorkMode } from '../start/demoAgents';
 import type { WorkspaceOptionsState } from '../workspace/model/workspaceChoice';

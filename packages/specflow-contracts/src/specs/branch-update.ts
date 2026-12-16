@@ -1,0 +1,695 @@
+import { Type, type Static } from 'typebox';
+
+import { SessionSelectionSchema } from '../workflow/projection';
+import { CloseUuidSchema, RepositoryBlockerSchema } from './close';
+
+/**
+ * Update a Specification branch from its integration branch (#264): the status (preview or open
+ * update), the owner's commands and the commit list. Every refusal is machine-readable: a `code`,
+ * a `reason` where one applies, and for preconditions the blockers with what, why and what to do.
+ */
+
+const closed = { additionalProperties: false } as const;
+const Sha = Type.String({ pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$' });
+const Text = Type.String({ maxLength: 4096 });
+const Path = Type.String({ minLength: 1, maxLength: 4096 });
+const Paths = Type.Array(Path, { maxItems: 1000 });
+const Hash = Type.String({ pattern: '^[0-9a-f]{64}$' });
+
+export const BranchUpdateSpecParamsSchema = Type.Object({ specId: CloseUuidSchema }, closed);
+export const BranchUpdateOperationParamsSchema = Type.Object(
+  { specId: CloseUuidSchema, operationId: CloseUuidSchema },
+  closed,
+);
+
+export const BranchUpdateStageSchema = Type.Union([
+  Type.Literal('reserved'),
+  Type.Literal('merge-initiated'),
+  Type.Literal('merged-clean'),
+  Type.Literal('conflicts'),
+  Type.Literal('staging'),
+  Type.Literal('commit-initiated'),
+  Type.Literal('abort-initiated'),
+  Type.Literal('recovery-required'),
+  Type.Literal('completed'),
+  Type.Literal('aborted'),
+]);
+export const BranchUpdateBaseSchema = Type.Union([
+  Type.Literal('git'),
+  Type.Literal('start-point'),
+]);
+export const ConflictKindSchema = Type.Union([
+  Type.Literal('content'),
+  Type.Literal('binary'),
+  Type.Literal('delete-modify'),
+  Type.Literal('rename'),
+]);
+export const BranchUpdateConflictSchema = Type.Object(
+  {
+    path: Path,
+    kind: ConflictKindSchema,
+    /** The path one side renamed it from, where Git's rename detection names a single source. */
+    from: Type.Optional(Path),
+  },
+  closed,
+);
+
+const IntegrationSchema = Type.Object(
+  {
+    branch: Type.String(),
+    source: Type.Union([Type.Literal('pinned'), Type.Literal('configured')]),
+    commit: Sha,
+  },
+  closed,
+);
+
+/** The agent a resolver Session's Turn ran with, recorded when the Turn was admitted. */
+export const ResolverAgentSchema = Type.Object(
+  { provider: Type.String(), model: Type.Optional(Type.String()) },
+  closed,
+);
+export const ResolverRecordSchema = Type.Object(
+  {
+    sessionId: Type.String(),
+    recordedAt: Type.String(),
+    agents: Type.Array(ResolverAgentSchema, { maxItems: 16 }),
+    /** The Session's latest Turn admitted on this update: its outcome says why the agent stopped. */
+    turnId: Type.Optional(Type.String()),
+  },
+  closed,
+);
+
+/** What holds the checkout: an agent Turn (`external`) or another SpecFlow operation. */
+export const BranchUpdateHolderSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Union([
+        Type.Literal('create'),
+        Type.Literal('close'),
+        Type.Literal('document-change'),
+        Type.Literal('manual-commit'),
+        Type.Literal('branch-update'),
+      ]),
+      operationId: Type.String(),
+    },
+    closed,
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('external'),
+      operationId: Type.String(),
+      /** The Session the Turn runs in. */
+      ownerId: Type.String(),
+      phase: Type.Union([
+        Type.Literal('admitted'),
+        Type.Literal('dispatched'),
+        Type.Literal('unknown'),
+      ]),
+    },
+    closed,
+  ),
+]);
+
+/** An update as the owner sees it. */
+export const BranchUpdateOperationSchema = Type.Object(
+  {
+    operationId: Type.String(),
+    specId: Type.String(),
+    /** Every Specification of the checkout (their branch is updated together). */
+    occupants: Type.Array(Type.String()),
+    stage: BranchUpdateStageSchema,
+    branch: Type.String(),
+    head: Sha,
+    integration: IntegrationSchema,
+    base: BranchUpdateBaseSchema,
+    bridge: Type.Optional(Type.Object({ commit: Sha, startCommit: Sha }, closed)),
+    conflicts: Type.Array(BranchUpdateConflictSchema),
+    resolvers: Type.Array(ResolverRecordSchema),
+    outcome: Type.Optional(
+      Type.Union([
+        Type.Literal('merged'),
+        Type.Literal('concluded-outside'),
+        Type.Literal('aborted'),
+        Type.Literal('aborted-outside'),
+        Type.Literal('not-started'),
+        Type.Literal('released'),
+      ]),
+    ),
+    sha: Type.Optional(Sha),
+    /** Open kebab-case: why recovery is required, or why a stage was left. */
+    reason: Type.Optional(Type.String()),
+    /** `recovery-required`: what Git showed. */
+    facts: Type.Optional(
+      Type.Object(
+        {
+          head: Type.Optional(Type.String()),
+          branch: Type.Optional(Type.String()),
+          mergeHead: Type.Optional(Type.String()),
+          unmerged: Type.Integer({ minimum: 0 }),
+          indexLocked: Type.Boolean(),
+          otherOperation: Type.Optional(Type.String()),
+        },
+        closed,
+      ),
+    ),
+    createdAt: Type.String(),
+    updatedAt: Type.String(),
+  },
+  closed,
+);
+export type BranchUpdateOperation = Static<typeof BranchUpdateOperationSchema>;
+
+const OutsideChangeSchema = Type.Object(
+  {
+    path: Path,
+    change: Type.Union([
+      Type.Literal('staged'),
+      Type.Literal('modified'),
+      Type.Literal('untracked'),
+    ]),
+  },
+  closed,
+);
+
+/**
+ * What the Engine checks before Continue: that the merge CAN be concluded, never that it was
+ * resolved correctly; the owner confirms that by sending `reviewFingerprint`.
+ */
+export const ContinueReadinessSchema = Type.Object(
+  {
+    conflicts: Type.Array(
+      Type.Object(
+        {
+          path: Path,
+          kind: ConflictKindSchema,
+          /**
+           * Where it stands for Continue, the one rule every client renders: `open` (a text file
+           * with markers), `resolved` (a text file without markers, or a resolution staged in the
+           * index), `choice-required` (a binary, delete/modify or rename conflict as Git left it:
+           * stage the version to keep or accept it as it is), `accepted` (accepted as it is).
+           */
+          resolution: Type.Union([
+            Type.Literal('open'),
+            Type.Literal('resolved'),
+            Type.Literal('choice-required'),
+            Type.Literal('accepted'),
+          ]),
+          markers: Type.Boolean(),
+          unmerged: Type.Boolean(),
+          present: Type.Boolean(),
+          /** Changed since the conflicts were pinned: Abort discards it (needs a confirmation). */
+          edited: Type.Boolean(),
+        },
+        closed,
+      ),
+    ),
+    markersRemaining: Paths,
+    /** Conflicts waiting for a choice (`choice-required`): Continue refuses them. */
+    choiceRequired: Paths,
+    /** The conflicts accepted as Git left them (`acceptedAsIs`). */
+    acceptedAsIs: Paths,
+    /** Accepted paths that are no conflict waiting for a choice: the request is invalid. */
+    invalidAccept: Paths,
+    outsideChanges: Type.Array(OutsideChangeSchema),
+    included: Type.Array(OutsideChangeSchema),
+    invalidInclude: Paths,
+    turnRunning: Type.Boolean(),
+    /**
+     * Git reported conflicts but left none unmerged (rerere staged recorded resolutions): the files
+     * rerere resolved, to review before Continue. Present only then; may be empty.
+     */
+    rerereResolved: Type.Optional(Paths),
+    ready: Type.Boolean(),
+    reviewFingerprint: Hash,
+  },
+  closed,
+);
+export type ContinueReadiness = Static<typeof ContinueReadinessSchema>;
+
+const BothSidesSchema = Type.Object(
+  { count: Type.Integer({ minimum: 0 }), paths: Type.Array(Path, { maxItems: 200 }) },
+  closed,
+);
+
+const WaitingAttemptSchema = Type.Object(
+  {
+    attemptId: Type.String(),
+    specId: Type.String(),
+    taskId: Type.Optional(Type.String()),
+    step: Type.String(),
+    attempt: Type.Integer({ minimum: 0 }),
+    stepTitle: Type.String(),
+    code: Type.String(),
+    paths: Paths,
+  },
+  closed,
+);
+
+/** A precondition that does not hold: what it is (`summary`), why (`reason`), what to do (`remedy`). */
+export const BranchUpdateBlockerSchema = Type.Object(
+  {
+    kind: Type.Union([
+      Type.Literal('integration-target-missing'),
+      Type.Literal('integration-branch-not-found'),
+      Type.Literal('on-integration-branch'),
+      Type.Literal('branch-detached'),
+      Type.Literal('git-operation-in-progress'),
+      Type.Literal('uncommitted-changes'),
+      Type.Literal('agent-turn'),
+      Type.Literal('operation-in-progress'),
+      Type.Literal('attempt-waiting'),
+      Type.Literal('attempt-records-unreadable'),
+      Type.Literal('branch-protected'),
+      Type.Literal('spec-records-changed'),
+      Type.Literal('document-commits-failed'),
+    ]),
+    summary: Text,
+    reason: Text,
+    remedy: Text,
+    repository: Type.Optional(RepositoryBlockerSchema),
+    branch: Type.Optional(Type.String()),
+    holder: Type.Optional(BranchUpdateHolderSchema),
+    attempts: Type.Optional(Type.Array(WaitingAttemptSchema)),
+    paths: Type.Optional(Paths),
+    /** `document-commits-failed`: how many document commits failed or need recovery. */
+    count: Type.Optional(Type.Integer({ minimum: 0 })),
+  },
+  closed,
+);
+export type BranchUpdateBlocker = Static<typeof BranchUpdateBlockerSchema>;
+
+/** A consequence the preview names before the update; `requiresConfirmation` ones are confirmed. */
+export const BranchUpdateConsequenceSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Literal('shared-checkout'),
+      requiresConfirmation: Type.Literal(false),
+      summary: Text,
+      specIds: Type.Array(Type.String()),
+    },
+    closed,
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('secured-work-restore'),
+      requiresConfirmation: Type.Literal(true),
+      summary: Text,
+      work: Type.Array(
+        Type.Object(
+          {
+            specId: Type.String(),
+            ref: Type.String(),
+            attemptId: Type.String(),
+            disposition: Type.Union([Type.Literal('set-aside'), Type.Literal('discard')]),
+            step: Type.String(),
+            stepTitle: Type.String(),
+            paths: Paths,
+          },
+          closed,
+        ),
+      ),
+    },
+    closed,
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('project-home'),
+      requiresConfirmation: Type.Literal(true),
+      summary: Text,
+      paths: Paths,
+      count: Type.Integer({ minimum: 0 }),
+      definitionsChanged: Type.Boolean(),
+      /** Open workflow runs pinned to a workflow whose definition the update changes: they stop. */
+      pinnedRuns: Type.Optional(
+        Type.Array(
+          Type.Object(
+            {
+              specId: Type.String(),
+              taskId: Type.Optional(Type.String()),
+              workflowId: Type.String(),
+              state: Type.String(),
+              step: Type.Optional(Type.String()),
+            },
+            closed,
+          ),
+        ),
+      ),
+    },
+    closed,
+  ),
+  Type.Object(
+    {
+      /** Saved document changes wait for their commit: the update commits them first. */
+      kind: Type.Literal('documents-pending'),
+      requiresConfirmation: Type.Literal(false),
+      summary: Text,
+      count: Type.Integer({ minimum: 1 }),
+    },
+    closed,
+  ),
+]);
+
+export type BranchUpdateConsequence = Static<typeof BranchUpdateConsequenceSchema>;
+
+export const BranchUpdateStartPointSchema = Type.Union([
+  Type.Object(
+    {
+      status: Type.Literal('available'),
+      startCommit: Sha,
+      startedFrom: Type.Optional(Type.String()),
+      bothSides: BothSidesSchema,
+      /** Every file whose integration-branch version wins (the full set). */
+      skipped: Type.Array(
+        Type.Object(
+          {
+            path: Path,
+            change: Type.String(),
+            alsoChangedOnBranch: Type.Boolean(),
+            integrationUnchanged: Type.Boolean(),
+          },
+          closed,
+        ),
+      ),
+      specRecordsChanged: Paths,
+      consequences: Type.Array(BranchUpdateConsequenceSchema),
+    },
+    closed,
+  ),
+  Type.Object(
+    { status: Type.Literal('not-applicable'), reason: Type.Literal('start-in-integration') },
+    closed,
+  ),
+  Type.Object(
+    {
+      status: Type.Literal('unavailable'),
+      reason: Type.Union([
+        Type.Literal('not-created-checkout'),
+        Type.Literal('creation-not-recorded'),
+        Type.Literal('no-create-commit'),
+        Type.Literal('no-start-commit'),
+        Type.Literal('merged-since-start'),
+        Type.Literal('no-merge-base'),
+      ]),
+    },
+    closed,
+  ),
+]);
+
+export const BranchUpdatePreviewSchema = Type.Object(
+  {
+    specId: Type.String(),
+    workspaceId: Type.String(),
+    checkout: Type.Union([Type.Literal('primary'), Type.Literal('linked')]),
+    branch: Type.Optional(Type.String()),
+    head: Type.Optional(Sha),
+    integration: Type.Optional(
+      Type.Object(
+        {
+          branch: Type.String(),
+          source: Type.Union([Type.Literal('pinned'), Type.Literal('configured')]),
+          commit: Type.Optional(Sha),
+        },
+        closed,
+      ),
+    ),
+    relation: Type.Optional(
+      Type.Object(
+        {
+          ahead: Type.Integer({ minimum: 0 }),
+          behind: Type.Integer({ minimum: 0 }),
+          upToDate: Type.Boolean(),
+          mergeBase: Type.Optional(Sha),
+          bothSides: BothSidesSchema,
+        },
+        closed,
+      ),
+    ),
+    startPoint: Type.Optional(BranchUpdateStartPointSchema),
+    blockers: Type.Array(BranchUpdateBlockerSchema),
+    consequences: Type.Array(BranchUpdateConsequenceSchema),
+    /** Send it back with the update: a change since makes the update refuse `BRANCH_UPDATE_STALE`. */
+    fingerprint: Hash,
+  },
+  closed,
+);
+export type BranchUpdatePreview = Static<typeof BranchUpdatePreviewSchema>;
+
+/** The branch's status: the preview, or the open update with what Git shows against it. */
+/**
+ * Whether the caller may change the branch (`spec.update-branch` on this Specification): without it
+ * the screen shows the status and says why it offers no action. A shared checkout's other
+ * Specifications are checked when a command runs.
+ */
+const CanUpdate = Type.Boolean();
+
+export const BranchUpdateStatusSchema = Type.Union([
+  Type.Object(
+    { kind: Type.Literal('preview'), preview: BranchUpdatePreviewSchema, canUpdate: CanUpdate },
+    closed,
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('operation'),
+      canUpdate: CanUpdate,
+      operation: BranchUpdateOperationSchema,
+      /** Git shows something else than the stage: Recover applies it. */
+      observed: Type.Optional(
+        Type.Union([
+          Type.Literal('concluded-outside'),
+          Type.Literal('aborted-outside'),
+          Type.Literal('recovery-required'),
+          Type.Literal('changed'),
+        ]),
+      ),
+      readiness: Type.Optional(ContinueReadinessSchema),
+    },
+    closed,
+  ),
+]);
+export type BranchUpdateStatusView = Static<typeof BranchUpdateStatusSchema>;
+
+export const BranchUpdateRequestSchema = Type.Object(
+  {
+    /** Chosen by the caller: the same id replays the same update. */
+    operationId: CloseUuidSchema,
+    base: Type.Optional(BranchUpdateBaseSchema),
+    previewFingerprint: Hash,
+    confirmConsequences: Type.Optional(Type.Boolean()),
+    /** `start-point`: the start commit the owner confirms the integration branch contains. */
+    confirmStartPointIntegrated: Type.Optional(Sha),
+  },
+  closed,
+);
+export const BranchUpdateResultSchema = Type.Union([
+  Type.Object({ kind: Type.Literal('up-to-date') }, closed),
+  Type.Object({ kind: Type.Literal('operation'), operation: BranchUpdateOperationSchema }, closed),
+]);
+
+export const BranchUpdateReadinessQuerySchema = Type.Object(
+  {
+    /** Changed paths outside the conflicts to include: repeat the parameter for each. */
+    include: Type.Optional(Type.Union([Path, Paths])),
+    /** Conflicts kept as Git left them (binary, delete/modify, rename): repeat for each. */
+    accept: Type.Optional(Type.Union([Path, Paths])),
+  },
+  closed,
+);
+export type BranchUpdateResultView = Static<typeof BranchUpdateResultSchema>;
+export const BranchUpdateContinueRequestSchema = Type.Object(
+  {
+    include: Type.Optional(Paths),
+    /**
+     * Binary, delete/modify or rename conflicts the owner keeps as Git left them in the working
+     * tree; recorded in the merge commit.
+     */
+    acceptedAsIs: Type.Optional(Paths),
+    /** The readiness the owner reviewed: any change since refuses `review-stale`. */
+    reviewFingerprint: Hash,
+  },
+  closed,
+);
+export const BranchUpdateAbortRequestSchema = Type.Object(
+  {
+    /** The owner confirmed that Abort discards the resolution edits the readiness names. */
+    confirmDestructive: Type.Optional(Type.Boolean()),
+  },
+  closed,
+);
+export const BranchUpdateAbortReportSchema = Type.Object(
+  {
+    operation: BranchUpdateOperationSchema,
+    headRestored: Type.Boolean(),
+    mergeStateCleared: Type.Boolean(),
+    untrackedLeft: Paths,
+    modifiedLeft: Paths,
+  },
+  closed,
+);
+export type BranchUpdateAbortReport = Static<typeof BranchUpdateAbortReportSchema>;
+export const BranchUpdateRecoverRequestSchema = Type.Object(
+  {
+    /** End a `recovery-required` update without any Git effect: SpecFlow stops tracking it. */
+    release: Type.Optional(Type.Boolean()),
+    /** The owner asserts the process that ran the stage is gone, where that cannot be proven. */
+    confirmStopped: Type.Optional(Type.Boolean()),
+  },
+  closed,
+);
+
+/**
+ * Resolve with agent: an ordinary Session of this Specification (a new one, or an existing one)
+ * runs a Turn bound to the update, briefed by SpecFlow. Provider, model and effort as for an agent
+ * step: a new Session needs a provider; an existing one keeps its own unless they are given.
+ */
+export const BranchUpdateResolverRequestSchema = Type.Object(
+  {
+    requestId: CloseUuidSchema,
+    session: SessionSelectionSchema,
+    provider: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+    model: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+    effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+    /** The owner's note, sent after SpecFlow's brief in the same Turn. */
+    message: Type.Optional(Type.String({ minLength: 1, maxLength: 8000 })),
+  },
+  closed,
+);
+export type BranchUpdateResolverRequest = Static<typeof BranchUpdateResolverRequestSchema>;
+export const BranchUpdateResolverResultSchema = Type.Object(
+  {
+    operation: BranchUpdateOperationSchema,
+    sessionId: Type.String(),
+    turnId: Type.String(),
+    session: Type.Union([Type.Literal('fresh'), Type.Literal('reuse')]),
+  },
+  closed,
+);
+export type BranchUpdateResolverResult = Static<typeof BranchUpdateResolverResultSchema>;
+
+/** Stop the resolver's Turn, confirm it ended and released the checkout, then Abort. */
+export const BranchUpdateStopAndAbortRequestSchema = Type.Object(
+  {
+    requestId: CloseUuidSchema,
+    confirmDestructive: Type.Optional(Type.Boolean()),
+  },
+  closed,
+);
+
+export const BranchCommitsQuerySchema = Type.Object(
+  {
+    range: Type.Union([Type.Literal('branch'), Type.Literal('incoming')]),
+    cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
+    /** 1 to 200 (default 50). */
+    limit: Type.Optional(Type.String({ pattern: '^(?:[1-9][0-9]?|1[0-9]{2}|200)$' })),
+  },
+  closed,
+);
+
+const TrailerAgentSchema = Type.Object(
+  { provider: Type.Optional(Type.String()), model: Type.Optional(Type.String()) },
+  closed,
+);
+
+export const BranchCommitSchema = Type.Object(
+  {
+    sha: Sha,
+    shortSha: Type.String(),
+    subject: Type.String(),
+    author: Type.Object({ name: Type.String(), email: Type.String() }, closed),
+    authoredAt: Type.String(),
+    parents: Type.Array(Sha),
+    merge: Type.Boolean(),
+    /** The SpecFlow record of a commit the Engine made; absent for any other commit. */
+    specflow: Type.Optional(
+      Type.Object(
+        {
+          kind: Type.Optional(Type.String()),
+          action: Type.Optional(Type.String()),
+          attempt: Type.Optional(
+            Type.Object(
+              {
+                attemptId: Type.String(),
+                step: Type.Optional(Type.String()),
+                number: Type.Optional(Type.Integer({ minimum: 0 })),
+              },
+              closed,
+            ),
+          ),
+          task: Type.Optional(
+            Type.Object({ taskId: Type.String(), specId: Type.Optional(Type.String()) }, closed),
+          ),
+          agent: Type.Optional(TrailerAgentSchema),
+          resolvers: Type.Array(
+            Type.Object(
+              { sessionId: Type.String(), agents: Type.Array(TrailerAgentSchema) },
+              closed,
+            ),
+          ),
+          integration: Type.Optional(
+            Type.Object({ branch: Type.String(), commit: Type.Optional(Type.String()) }, closed),
+          ),
+          conflicts: Type.Optional(Type.Integer({ minimum: 0 })),
+        },
+        closed,
+      ),
+    ),
+  },
+  closed,
+);
+export const BranchCommitPageSchema = Type.Object(
+  {
+    range: Type.Union([Type.Literal('branch'), Type.Literal('incoming')]),
+    integration: Type.Object({ branch: Type.String(), commit: Sha }, closed),
+    head: Sha,
+    total: Type.Integer({ minimum: 0 }),
+    commits: Type.Array(BranchCommitSchema),
+    nextCursor: Type.Optional(Type.String()),
+  },
+  closed,
+);
+export type BranchCommitPage = Static<typeof BranchCommitPageSchema>;
+
+/**
+ * A refusal: `code` (`BRANCH_UPDATE_*`), the Engine's `message` (what and what to do), `reason` where
+ * a refusal has several (`turn-running`, `markers-remaining`, `review-stale`, ...), and the details
+ * that name it: `blockers`, `paths`, `holder`, `stage`, `preview`, `startPoint`, `resolved`.
+ */
+export const BranchUpdateErrorSchema = Type.Object(
+  {
+    error: Type.String(),
+    code: Type.String(),
+    message: Type.Optional(Type.String()),
+    reason: Type.Optional(Type.String()),
+    blockers: Type.Optional(Type.Array(BranchUpdateBlockerSchema)),
+    paths: Type.Optional(Paths),
+    resolved: Type.Optional(Paths),
+    holder: Type.Optional(BranchUpdateHolderSchema),
+    stage: Type.Optional(BranchUpdateStageSchema),
+    stderr: Type.Optional(Type.String()),
+    /** `outside-changes`: the changed paths outside the conflicts that are not included. */
+    outside: Type.Optional(Type.Array(OutsideChangeSchema)),
+    /** `commit-refused`: why the Engine's commit was refused. */
+    blockedBy: Type.Optional(Type.String()),
+    /** `BRANCH_UPDATE_BUSY`: what is known of the process that may still run the update. */
+    executor: Type.Optional(Type.String()),
+    /** `BRANCH_UPDATE_UNAVAILABLE`: the missing integration branch, with its candidates. */
+    blocker: Type.Optional(RepositoryBlockerSchema),
+    consequences: Type.Optional(Type.Array(BranchUpdateConsequenceSchema)),
+    facts: Type.Optional(
+      Type.Object(
+        {
+          head: Type.Optional(Type.String()),
+          branch: Type.Optional(Type.String()),
+          mergeHead: Type.Optional(Type.String()),
+          unmerged: Type.Optional(Type.Integer({ minimum: 0 })),
+          indexLocked: Type.Optional(Type.Boolean()),
+          otherOperation: Type.Optional(Type.String()),
+        },
+        closed,
+      ),
+    ),
+    preview: Type.Optional(BranchUpdatePreviewSchema),
+    startPoint: Type.Optional(BranchUpdateStartPointSchema),
+  },
+  { $id: 'BranchUpdateError', additionalProperties: false },
+);
+export type BranchUpdateErrorBody = Static<typeof BranchUpdateErrorSchema>;

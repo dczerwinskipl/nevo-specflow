@@ -8,8 +8,8 @@ import { DocumentActivityItem } from './DocumentActivityItem';
 import { InformationalActivityItem } from './InformationalActivityItem';
 import { presentActivityEvent } from './presentActivity';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { historyDay } from '../../../../shared/operations/panel/historyDay';
 import {
-  historyDay,
   WorkflowHistoryEntry,
   type FeedbackRef,
   type useSpecificationWorkflowTimeline,

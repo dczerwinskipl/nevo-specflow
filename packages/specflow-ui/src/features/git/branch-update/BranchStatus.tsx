@@ -1,0 +1,309 @@
+import { useContext, useState } from 'react';
+import { Button, InlineNote, Spinner } from '@nevo/ui';
+import type { BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { DisclosureToggle, TextAction } from '../../../shared/actions';
+import { MergeInProgress } from './MergeInProgress';
+import { Actions, Note, ReadOnly } from './StatusParts';
+import { Refused } from './StatusResults';
+import type { BranchStatusActions, BranchStatusView } from './statusView';
+
+/** A precondition that does not hold: the screen's own words where it has them, else the Engine's. */
+function BlockerLines({
+  blockers,
+  actions,
+}: {
+  readonly blockers: readonly BranchUpdateBlocker[];
+  readonly actions: BranchStatusActions;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="grid gap-1.5" data-branch-update-blockers="">
+      {blockers.map((blocker, index) => (
+        <InlineNote key={`${blocker.kind}-${String(index)}`} tone="attention">
+          {blocker.kind === 'uncommitted-changes' ? (
+            <>
+              {t('git.branchUpdate.blockerUncommitted', { count: blocker.paths?.length ?? 1 })}{' '}
+              <TextAction onClick={actions.onViewChanges}>
+                {t('git.branchUpdate.openChanges')}
+              </TextAction>
+            </>
+          ) : blocker.kind === 'agent-turn' ? (
+            <>
+              {t('git.branchUpdate.blockerAgent')}{' '}
+              {blocker.holder?.kind === 'external' ? (
+                <TextAction
+                  onClick={() =>
+                    blocker.holder?.kind === 'external'
+                      ? actions.onOpenSession(blocker.holder.ownerId)
+                      : undefined
+                  }
+                >
+                  {t('git.branchUpdate.openSession')}
+                </TextAction>
+              ) : null}
+            </>
+          ) : blocker.kind === 'document-commits-failed' ? (
+            <>
+              {t('git.branchUpdate.blockerDocumentsFailed', { count: blocker.count ?? 1 })}{' '}
+              <TextAction onClick={actions.onOpenDocuments}>
+                {t('git.branchUpdate.openDocuments')}
+              </TextAction>
+            </>
+          ) : blocker.kind === 'git-operation-in-progress' ? (
+            t('git.branchUpdate.blockerGitOperation')
+          ) : (
+            <span className="grid gap-0.5">
+              <span className="font-medium text-content-primary">{blocker.summary}</span>
+              <span>{blocker.remedy}</span>
+            </span>
+          )}
+        </InlineNote>
+      ))}
+    </div>
+  );
+}
+
+function Counts({ ahead, behind }: { readonly ahead: number; readonly behind: number }) {
+  const { t } = useTranslation();
+
+  return (
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-content-secondary">
+      <span className="flex items-center gap-1.5">
+        <ArrowUp aria-hidden="true" className="size-4 text-content-muted" />
+        <span className="text-title-sm font-medium text-content-primary">{ahead}</span>
+        {t('git.branchUpdate.aheadWord')}
+      </span>
+      <span className="flex items-center gap-1.5">
+        <ArrowDown aria-hidden="true" className="size-4 text-content-muted" />
+        <span className="text-title-sm font-medium text-content-primary">{behind}</span>
+        {t('git.branchUpdate.behindWord')}
+      </span>
+    </p>
+  );
+}
+
+/** Behind: what is incoming and Advanced, each its own disclosure. */
+function BehindDetails({
+  view,
+  integration,
+  actions,
+}: {
+  readonly view: Extract<BranchStatusView, { kind: 'behind' }>;
+  readonly integration: string;
+  readonly actions: BranchStatusActions;
+}) {
+  const readOnly = useContext(ReadOnly);
+  const { t } = useTranslation();
+  const [incoming, setIncoming] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const blocked = view.blockers.length > 0;
+
+  return (
+    <>
+      {blocked ? <BlockerLines blockers={view.blockers} actions={actions} /> : null}
+      <div className="grid gap-1.5">
+        <div>
+          <DisclosureToggle
+            expanded={incoming}
+            onClick={() => {
+              if (!incoming) {
+                actions.onLoadIncoming();
+              }
+
+              setIncoming((open) => !open);
+            }}
+          >
+            {t('git.branchUpdate.viewIncoming')}
+          </DisclosureToggle>
+        </div>
+        {incoming ? (
+          actions.incoming === undefined ? (
+            <Spinner size="sm" />
+          ) : (
+            <ul
+              className="grid gap-0.5 text-body-sm text-content-secondary"
+              data-branch-update-incoming=""
+            >
+              {actions.incoming.map((commit) => (
+                <li key={commit.sha} className="flex min-w-0 gap-2">
+                  <span className="shrink-0 font-mono text-content-muted">{commit.shortSha}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{commit.subject}</span>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : null}
+      </div>
+      {view.startPoint && !readOnly ? (
+        <div className="grid gap-1.5" data-branch-update-advanced="">
+          <div>
+            <DisclosureToggle expanded={advanced} onClick={() => setAdvanced((open) => !open)}>
+              {t('git.branchUpdate.advanced')}
+            </DisclosureToggle>
+          </div>
+          {advanced ? (
+            <div className="grid gap-2 text-body-sm text-content-secondary">
+              <p>{t('git.branchUpdate.startPointHint', { integration })}</p>
+              <div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={blocked}
+                  onClick={actions.onStartPoint}
+                >
+                  {t('git.branchUpdate.startPointAction')}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The Branch status section's body (owner concept 2026-12-16, accepted): ahead and behind with
+ * Update branch beside them and what they are compared with; while an update is open or has just
+ * ended, the update itself follows in the same section, never as a second one.
+ */
+export function BranchStatus({
+  view,
+  counts,
+  integration,
+  actions,
+  readOnly = false,
+}: {
+  readonly view: BranchStatusView;
+  /** Ahead and behind, when a preview read them; absent while an update opened elsewhere runs. */
+  readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
+  readonly integration: string;
+  readonly actions: BranchStatusActions;
+  /** Without `spec.update-branch`: the status is shown, every action is replaced by why. */
+  readonly readOnly?: boolean;
+}) {
+  return (
+    <ReadOnly.Provider value={readOnly}>
+      <BranchStatusBody view={view} counts={counts} integration={integration} actions={actions} />
+    </ReadOnly.Provider>
+  );
+}
+
+function BranchStatusBody({
+  view,
+  counts,
+  integration,
+  actions,
+}: {
+  readonly view: BranchStatusView;
+  readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
+  readonly integration: string;
+  readonly actions: BranchStatusActions;
+}) {
+  const { t } = useTranslation();
+  const readOnly = useContext(ReadOnly);
+  if (view.kind === 'loading') {
+    return (
+      <div className="flex items-center gap-2 text-body-sm text-content-secondary">
+        <Spinner size="sm" />
+        {t('git.branchUpdate.checking')}
+      </div>
+    );
+  }
+
+  if (view.kind === 'refused') {
+    return <Refused view={view} integration={integration} />;
+  }
+
+  const blocked = view.kind === 'behind' && view.blockers.length > 0;
+  const merging = view.kind === 'merge' || view.kind === 'recovery' || view.kind === 'working';
+  const line =
+    view.kind === 'behind'
+      ? `${t('git.branchUpdate.comparedLocalShort', { integration })} · ${t('git.branchUpdate.bothSides', { count: view.bothSides })}`
+      : merging
+        ? t('git.branchUpdate.merging', { integration })
+        : view.kind === 'up-to-date'
+          ? `${t('git.branchUpdate.upToDate', { integration })} · ${t('git.branchUpdate.comparedLocalShort', { integration })}`
+          : t('git.branchUpdate.comparedLocalShort', { integration });
+
+  return (
+    <div className="grid gap-3" data-branch-status={view.kind}>
+      <div className="grid gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : <span />}
+          {view.kind === 'behind' && !readOnly ? (
+            <Button
+              variant={blocked ? 'secondary' : 'primary'}
+              disabled={blocked}
+              onClick={actions.onUpdate}
+            >
+              {t('git.branchUpdate.update')}
+            </Button>
+          ) : null}
+        </div>
+        <p className="text-body-sm text-content-secondary">{line}</p>
+      </div>
+      {readOnly && view.kind === 'behind' ? (
+        <p className="text-body-sm text-content-secondary" data-branch-update-read-only="">
+          {t('git.branchUpdate.noPermission')}
+        </p>
+      ) : null}
+      {view.kind === 'behind' ? (
+        <BehindDetails view={view} integration={integration} actions={actions} />
+      ) : null}
+      {view.kind === 'working' ? (
+        <p className="flex items-center gap-2 text-body-sm text-content-secondary">
+          <Spinner size="sm" />
+          {t('git.branchUpdate.updating')}
+        </p>
+      ) : null}
+      {view.kind === 'recovery' ? (
+        view.observed ? (
+          <>
+            <Note
+              tone="info"
+              title={
+                view.observed === 'concluded-outside'
+                  ? t('git.branchUpdate.concludedOutsideTitle')
+                  : t('git.branchUpdate.abortedOutsideTitle')
+              }
+            >
+              {view.observed === 'concluded-outside'
+                ? t('git.branchUpdate.concludedOutsideBody')
+                : t('git.branchUpdate.abortedOutsideBody')}
+            </Note>
+            <Actions>
+              <Button onClick={actions.onCheckAgain} disabled={view.checking}>
+                {t('git.branchUpdate.checkAgain')}
+              </Button>
+            </Actions>
+          </>
+        ) : (
+          <>
+            <Note tone="attention" title={t('git.branchUpdate.recoveryTitle')}>
+              {t('git.branchUpdate.recoveryBody')}
+            </Note>
+            {view.stillUnresolved && !view.checking ? (
+              <p className="text-body-sm text-content-primary" role="status">
+                {t('git.branchUpdate.recoveryStill')}
+              </p>
+            ) : null}
+            <Actions reason={t('git.branchUpdate.recoveryAbortReason')}>
+              <Button onClick={actions.onCheckAgain} disabled={view.checking}>
+                {t('git.branchUpdate.checkAgain')}
+              </Button>
+              {/* Enabled only once Check again confirms the merge is this update's own (8.2). */}
+              <Button variant="secondary" disabled>
+                {t('git.branchUpdate.abort')}
+              </Button>
+            </Actions>
+          </>
+        )
+      ) : null}
+      {view.kind === 'merge' ? <MergeInProgress merge={view} actions={actions} /> : null}
+    </div>
+  );
+}

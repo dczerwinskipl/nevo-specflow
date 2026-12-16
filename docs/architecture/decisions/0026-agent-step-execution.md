@@ -228,7 +228,7 @@ one), spelled in the letter case of the file on disk (a path a case-insensitive 
 would fail on Linux), with its size and sha256 (`AgentStepContext.profile`). A profile that does not
 resolve refuses the start or the Continue (`WORKFLOW_NOT_CONFIGURED`, naming the archetype, the path
 and the fix, first the usual cause: a Specification branch older than the project's definitions,
-which the owner fixes with Git, since SpecFlow has no action that updates a branch), never silently. The explicit check before Run with agent
+which the owner fixes with Update branch, [ADR 0038](0038-specification-branch-update.md), or with Git), never silently. The explicit check before Run with agent
 and Continue (`agent-execution/check`, which reads the checkout) explains it first, as the agent
 option's `profile-missing` reason with the Engine's sentence (`agentProfileProblem`); Create with an
 agent says it after Create, as its first step's refusal. The brief renders it as a plain section in

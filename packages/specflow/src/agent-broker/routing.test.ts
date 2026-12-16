@@ -561,6 +561,27 @@ describe('the placement of every command', () => {
   });
 });
 
+describe("specs branch, the owner's branch update", () => {
+  it.each([
+    ['status', ['specs', 'branch', 'status', SPEC]],
+    ['update', ['specs', 'branch', 'update', SPEC, '--confirm']],
+    ['continue', ['specs', 'branch', 'continue', SPEC, '--confirm']],
+    ['abort', ['specs', 'branch', 'abort', SPEC, '--confirm']],
+    ['recover', ['specs', 'branch', 'recover', SPEC]],
+  ])(
+    'refuses specs branch %s inside an agent Turn without opening the Engine',
+    async (name, args) => {
+      expect(placementOf(`specs branch ${name}`)).toBe('refused');
+      const h = harness(AGENT);
+      const failure = await run(h, ...args).catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(ReportedFailure);
+      expect(h.err.join('\n')).toContain('not available to an agent in this Turn');
+      expect(h.engineCalls).toEqual([]);
+    },
+  );
+});
+
 describe('agent route and catch-up', () => {
   it('treats a broker endpoint without a capability as broken, not as no Turn', () => {
     expect(agentRouteOf({ NEVO_AGENT_BROKER: 'endpoint' }).kind).toBe('broken');

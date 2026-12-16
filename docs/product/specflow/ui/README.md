@@ -30,6 +30,7 @@ these files.
 | [Specification Tasks](specification-tasks.md)                                  | Task inventory, URL filters, paging, status and attention presentation.                                                       |
 | [Manual workflow execution](workflow-execution.md)                             | Now block and its dialogs, exit gates, Task authoring on the Full Task page, lifecycle actions, Close and Abandon.            |
 | [Specification Sessions list](specification-sessions.md)                       | A Specification's Sessions: the shared Session row, Current/Archive, Show more paging, states, freshness.                     |
+| [Specification Repository](specification-repository.md)                        | Repository sections, branch update (preview, conflicts, resolvers, Continue, Abort, recovery, start point), commit history.   |
 | [Authentication recovery](authentication-recovery.md)                          | How the UI recovers when the Runtime session expires or authentication fails.                                                 |
 | [Document tree](documents-tree.md)                                             | Registered, missing and unclassified document rows, requirements and errors.                                                  |
 | [Create archetypes](create-archetypes.md)                                      | Archetype selection, defaults, catalogue and creation flow.                                                                   |

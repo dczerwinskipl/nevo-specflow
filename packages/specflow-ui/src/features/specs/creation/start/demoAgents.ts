@@ -1,7 +1,7 @@
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { startCatalogueFromDemo } from '../../../sessions';
-import type { AgentCatalogue, FreshChoice } from '../../../tasks';
+import type { AgentCatalogue, FreshChoice } from '../../../sessions';
 
 type DemoProvider = DemoCatalogue['providers'][number];
 

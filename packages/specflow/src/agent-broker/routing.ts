@@ -52,6 +52,13 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'notes decide',
   'project bootstrap',
   'specs abandon',
+  // The owner's branch update (#264): the owner concludes it, never an agent (a resolver Turn
+  // edits, builds and tests; it never updates, continues, aborts or recovers).
+  'specs branch abort',
+  'specs branch continue',
+  'specs branch recover',
+  'specs branch status',
+  'specs branch update',
   'specs close',
   'specs close-inspect',
   'specs close-reconcile-scratch',

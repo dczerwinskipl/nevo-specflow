@@ -131,7 +131,8 @@ The screens differ only in what they add around the list (the switcher's search,
 `DialogContent stabilizeSize` retains the actual measured height of its first usable content.
 Later asynchronous detail scrolls inside `DialogBody` instead of resizing and recentering the
 interactive frame. No quota count, skeleton height or maximum empty frame is assumed.
-The consumer enables it when its primary controls are usable and supplies `sizeRevision` for an
+The consumer enables it only during the interaction that needs a stable frame; disabling it
+immediately restores intrinsic height, including after content shrinks. It supplies `sizeRevision` for an
 explicitly changed interaction context, such as a different choice or session mode. Background
 refresh is not a size revision. Real viewport/keyboard size or panel width changes establish a new
 natural frame; existing viewport caps and keyboard avoidance still apply. The default remains

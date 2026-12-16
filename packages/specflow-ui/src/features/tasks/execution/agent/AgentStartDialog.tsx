@@ -211,6 +211,7 @@ export function AgentStartDialog({
   viewedSessionId,
   switchFrom,
 }: AgentStartDialogProps) {
+  const [pickerInteractionActive, setPickerInteractionActive] = useState(false);
   const { t } = useTranslation();
   const { managedSessionsApi, specificationApi, operationsApi, workflowExecutionApi } =
     useAppServices();
@@ -766,7 +767,10 @@ export function AgentStartDialog({
         closeLabel={t('common.close')}
         onOpenAutoFocus={focusInitial}
         stabilizeSize={
-          Boolean(option) && !check.isPending && (!fresh || catalogue.status === 'ready')
+          pickerInteractionActive &&
+          Boolean(option) &&
+          !check.isPending &&
+          (!fresh || catalogue.status === 'ready')
         }
         sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}`}
       >
@@ -970,6 +974,7 @@ export function AgentStartDialog({
                     />
                   ) : (
                     <AgentSession
+                      onInteractionActiveChange={setPickerInteractionActive}
                       mode={mode}
                       {...(switchFrom
                         ? {

@@ -65,8 +65,14 @@ it('holds the real frame through content growth and rebases only for explicit co
     callbacks.at(-1)!([], {} as ResizeObserver);
   });
   expect(frame.style.height).toBe('450px');
+  natural = 225;
+  act(() => callbacks.at(-1)!([], {} as ResizeObserver));
+  expect(frame.style.height).toBe('450px');
   view.rerender(<Frame enabled={false} />);
   expect(frame.style.height).toBe('');
+  expect(frame.getBoundingClientRect().height).toBe(225);
+  view.rerender(<Frame />);
+  expect(frame.style.height).toBe('225px');
 });
 
 describe('unmount', () => {

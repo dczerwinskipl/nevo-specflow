@@ -459,7 +459,10 @@ not add a nested scroller. Natural measurement preserves the reader's current sc
 Model/Effort transfers, menu choices and Escape back to the trigger keep this ownership. Leaving the
 configuration, changing provider, real component/viewport/keyboard resizing, window blur or unmount
 restores the prior inline geometry. Manual outer scrolling establishes the reader's new position;
-scrolling the owned menu does not end protection. This bounded behavior concerns provider readings
+scrolling the owned menu does not end protection.
+Run's dialog holds its measured frame only during this same active interaction. Leaving the
+configuration also restores the dialog's natural height, so removed readings do not leave an empty frame.
+This bounded behavior concerns provider readings
 in these launch surfaces, not a global skeleton or general asynchronous-layout system.
 
 Each start retains its own policy:

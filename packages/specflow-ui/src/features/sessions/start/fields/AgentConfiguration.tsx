@@ -10,6 +10,7 @@ type ConfigurationFieldsProps = Omit<ComponentProps<typeof AgentPicker>, 'readin
   settings?: ModelEffortControlsProps;
   /** A real editable mode in New Session, otherwise the Runtime's informational mode. */
   workMode?: ReactNode;
+  onInteractionActiveChange?: (active: boolean) => void;
 };
 
 /** One shared composition and quota lifecycle; callers retain launch/choice policy. */
@@ -26,10 +27,11 @@ export function AgentConfiguration({
 
 function ConfigurationWithLimits({
   limits,
+  onInteractionActiveChange,
   ...fields
 }: ConfigurationFieldsProps & { limits: ProviderLimitsSource }) {
   const state = useProviderLimitsState(limits);
-  const root = usePickerLayoutAnchor(fields.providerId);
+  const root = usePickerLayoutAnchor(fields.providerId, onInteractionActiveChange);
 
   return (
     <ConfigurationFields
@@ -42,6 +44,7 @@ function ConfigurationWithLimits({
 }
 
 function ConfigurationFields({
+  onInteractionActiveChange: _onInteractionActiveChange,
   settings,
   workMode,
   rootRef,

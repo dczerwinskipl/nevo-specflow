@@ -10,7 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function prepare(readonly = false, capacity = false) {
+function prepare(readonly = false, capacity = false, onActive?: (active: boolean) => void) {
   let top = 100;
   const observers = new Set<ResizeObserverCallback>();
   vi.stubGlobal(
@@ -28,7 +28,7 @@ function prepare(readonly = false, capacity = false) {
     },
   );
   function Fixture() {
-    const root = usePickerLayoutAnchor('a');
+    const root = usePickerLayoutAnchor('a', onActive);
 
     return (
       <div data-testid="viewport" style={{ overflowY: 'auto' }}>
@@ -271,4 +271,19 @@ it('retains the requested position through a synchronous host-height clamp', () 
   fixture.change(0);
   expect(position).toBe(32);
   expect(fixture.owner.getBoundingClientRect().top).toBe(100);
+});
+
+it('reports real interaction ownership and releases it after geometry cleanup', () => {
+  const active = vi.fn();
+  const fixture = prepare(false, false, active);
+  expect(active).toHaveBeenLastCalledWith(true);
+  fixture.change(40);
+  expect(active).toHaveBeenLastCalledWith(true);
+  const outside = document.createElement('button');
+  outside.dataset.testPortal = '';
+  document.body.append(outside);
+  act(() => outside.focus());
+  expect(active).toHaveBeenLastCalledWith(false);
+  expect(fixture.viewport.style.overflowAnchor).toBe('');
+  expect(screen.getByText('A', { selector: 'span' }).closest('label')!.style.minHeight).toBe('');
 });

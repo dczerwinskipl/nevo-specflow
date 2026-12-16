@@ -14,6 +14,7 @@ interface ActiveAnchor {
   returningFromMenu: boolean;
   prefix?: ReturnType<typeof retainPickerPrefix>;
   capacity?: ReturnType<typeof retainStartScrollCapacity>;
+  releaseFrame?: () => void;
 }
 
 function scrollViewport(element: HTMLElement): HTMLElement | undefined {
@@ -25,7 +26,10 @@ function scrollViewport(element: HTMLElement): HTMLElement | undefined {
 }
 
 /** Preserve an active decision through observed async geometry, never through a guessed time window. */
-export function usePickerLayoutAnchor(providerId: string) {
+export function usePickerLayoutAnchor(
+  providerId: string,
+  onInteractionActiveChange?: (active: boolean) => void,
+) {
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element =
@@ -43,6 +47,7 @@ export function usePickerLayoutAnchor(providerId: string) {
         anchor.viewport.style.overflowAnchor = anchor.previousAnchoring;
         anchor.prefix?.release();
         anchor.capacity?.release();
+        anchor.releaseFrame?.();
       }
 
       anchor = undefined;
@@ -193,6 +198,11 @@ export function usePickerLayoutAnchor(providerId: string) {
       const sameInteraction = anchor?.viewport === viewport;
       const prefix = sameInteraction ? anchor?.prefix : undefined;
       const capacity = sameInteraction ? anchor?.capacity : undefined;
+      const releaseFrame = sameInteraction ? anchor?.releaseFrame : undefined;
+      if (releaseFrame && anchor) {
+        anchor.releaseFrame = undefined;
+      }
+
       if (prefix && anchor) {
         prefix.retarget(visual);
         anchor.prefix = undefined;
@@ -204,6 +214,7 @@ export function usePickerLayoutAnchor(providerId: string) {
 
       clear();
       anchor = {
+        releaseFrame: releaseFrame ?? (() => onInteractionActiveChange?.(false)),
         prefix: prefix ?? retainPickerPrefix(element, visual, viewport),
         capacity: capacity ?? retainStartScrollCapacity(viewport),
         owner,
@@ -216,6 +227,7 @@ export function usePickerLayoutAnchor(providerId: string) {
         viewportWidth: bounds.width,
         returningFromMenu: false,
       };
+      onInteractionActiveChange?.(true);
       // Exactly one owner adjusts this viewport while the active control is being preserved.
       viewport.style.overflowAnchor = 'none';
       viewport.addEventListener('scroll', onScroll, { passive: true });
@@ -311,7 +323,7 @@ export function usePickerLayoutAnchor(providerId: string) {
       window.removeEventListener('blur', clear);
       window.visualViewport?.removeEventListener('resize', clear);
     };
-  }, [providerId]);
+  }, [providerId, onInteractionActiveChange]);
 
   return root;
 }

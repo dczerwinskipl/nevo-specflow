@@ -823,10 +823,28 @@ function useAgentAttemptNowParts({
             <span className={STRONG}>
               {t('workflowExecution.suspension.title', { result: suspension.result })}
             </span>{' '}
-            {t('workflowExecution.suspension.body', { count: held.count })}
+            {suspension.proposed === 'commit'
+              ? t('workflowExecution.suspension.body', { count: held.count })
+              : t('workflowExecution.suspension.bodyProposed', { count: held.count })}
             {held.feedback?.trim() ? (
               <span className="mt-1 block">
                 {t('workflowExecution.suspension.reason', { reason: held.feedback.trim() })}
+              </span>
+            ) : null}
+            {held.proposedWork !== undefined ? (
+              <span className="mt-1 block" data-proposed-work={held.proposedWork}>
+                {held.proposedWork === 'set-aside'
+                  ? t('workflowExecution.suspension.proposedSetAside')
+                  : held.proposedWork === 'discard'
+                    ? t('workflowExecution.suspension.proposedDiscard')
+                    : t('workflowExecution.suspension.proposedCommit')}
+              </span>
+            ) : null}
+            {suspension.proposalUnavailable !== undefined ? (
+              <span className="mt-1 block">
+                {t('workflowExecution.suspension.proposalUnavailable', {
+                  reason: suspension.proposalUnavailable,
+                })}
               </span>
             ) : null}
           </InlineNote>

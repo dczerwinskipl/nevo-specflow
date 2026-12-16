@@ -24,7 +24,11 @@ import {
   EscalateAgentNoteInputSchema,
 } from '../documents/agent-note-files';
 import { AddAgentNoteResultSchema, ChangeAgentNoteResultSchema } from '../notes/agent-note';
-import { AGENT_CHANGED_PATHS_MAX, AgentFinishProposalRequestSchema } from '../workflow/commands';
+import {
+  AGENT_CHANGED_PATHS_MAX,
+  AgentFinishProposalRequestSchema,
+  AgentFinishWorkSchema,
+} from '../workflow/commands';
 
 /**
  * The agent broker (D11): the Runtime's per-user local endpoint through which the product CLI of a
@@ -224,6 +228,7 @@ export const AgentBrokerOperationSchema = Type.Union([
       tasks: AgentFinishProposalRequestSchema.properties.tasks,
       taskDecisions: AgentFinishProposalRequestSchema.properties.taskDecisions,
       changes: AgentFinishProposalRequestSchema.properties.changes,
+      work: AgentFinishProposalRequestSchema.properties.work,
     },
     { additionalProperties: false },
   ),
@@ -547,6 +552,20 @@ export const AgentBrokerResultSchema = Type.Union([
           transition: Type.String(),
           /** The transition escalates: the Task is suspended instead of moving on (see the brief). */
           escalates: Type.Optional(Type.Literal(true)),
+          /**
+           * An escalating result: what the agent proposed for its work (`--work`), and the
+           * disposition the workflow applies without the owner when the Turn ends with work
+           * (`work.delegated`); absent `applies`: the owner decides, starting from the proposal.
+           */
+          work: Type.Optional(
+            Type.Object(
+              {
+                proposed: Type.Optional(AgentFinishWorkSchema),
+                applies: Type.Optional(AgentFinishWorkSchema),
+              },
+              { additionalProperties: false },
+            ),
+          ),
           changes: Type.Object(
             {
               source: Type.Union([Type.Literal('declared'), Type.Literal('detected')]),

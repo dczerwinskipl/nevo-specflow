@@ -59,6 +59,11 @@ export interface TransitionDescription {
    * Specification instead of moving on; it is taken only when its result is named.
    */
   readonly escalates?: true;
+  /**
+   * An escalating transition: the dispositions of the agent's work SpecFlow applies without the
+   * owner (`work.delegated`); the others wait for the owner. `discard` only when named explicitly.
+   */
+  readonly delegatedWork?: readonly ('commit' | 'set-aside' | 'discard')[];
 }
 
 export function describeStep(step: WorkflowStep): StepDescription {
@@ -100,6 +105,9 @@ export function describeTransitions(
       feedback: transition.feedback,
       ...(transition === implicit ? { withoutResult: true as const } : {}),
       ...(transition.annotations.escalate ? { escalates: true as const } : {}),
+      ...(transition.annotations.escalate && transition.annotations.work !== undefined
+        ? { delegatedWork: [...transition.annotations.work.delegated] }
+        : {}),
     };
   });
 }

@@ -281,8 +281,13 @@ work is held for the owner inside the open attempt ([ADR 0035](../decisions/0035
 
 - **When.** A Task subject, Git on, and the attempt has work: declared files, or ledger entries of
   its Turns other than SpecFlow's own records. Without work (or with Git off) the escalation is
-  published at the finish; a transition with `work: { delegated: [commit] }` is published and its
-  work committed at once (`Nevo-Delegated: definition`).
+  published at the finish. A transition that delegates the disposition (`work.delegated`, see
+  [workflow definitions](workflow-definitions-and-gates.md#delegated-work-of-a-suspension)) is
+  published at once with the delegated disposition applied (`Nevo-Delegated: definition`): the
+  agent's explicit `--work` if delegated, else the set's only one of commit and set-aside; discard
+  only when named. A delegated set-aside or discard whose check fails is held instead.
+- **Proposal.** The agent's `--work` is recorded with its proposal (`proposal.work`) and shown as
+  `heldSuspension.proposedWork`; the owner's Confirm without `work` applies it.
 - **Held.** The finalize judges the finish, records the judged work, then sets the proposal `held`
   and the journal's `suspension` (`held`, `stepTitle`, `heldAt`); nothing is published, the Turn's
   claim settles. `attemptCommitHolds` holds the attempt's paths with reason `held-suspension`

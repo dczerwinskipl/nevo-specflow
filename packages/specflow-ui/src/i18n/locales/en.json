@@ -3460,7 +3460,20 @@
       "reason": "Reason (required)",
       "reasonHint": "Shown on the specification and in its history.",
       "submit": "Abandon specification",
-      "endsWorkflowAt": "The {{workflow}} workflow ends as abandoned at {{step}}."
+      "endsWorkflowAt": "The {{workflow}} workflow ends as abandoned at {{step}}.",
+      "keepsWork_one": "The agent work secured in this specification is kept ({{count}} attempt):",
+      "keepsWork_few": "The agent work secured in this specification is kept ({{count}} attempts):",
+      "keepsWork_many": "The agent work secured in this specification is kept ({{count}} attempts):",
+      "keepsWork_other": "The agent work secured in this specification is kept ({{count}} attempts):",
+      "keptItem_one": "{{task}}: {{step}} attempt {{attempt}} ({{count}} file), {{disposition}}",
+      "keptItem_few": "{{task}}: {{step}} attempt {{attempt}} ({{count}} files), {{disposition}}",
+      "keptItem_many": "{{task}}: {{step}} attempt {{attempt}} ({{count}} files), {{disposition}}",
+      "keptItem_other": "{{task}}: {{step}} attempt {{attempt}} ({{count}} files), {{disposition}}",
+      "setAside": "set aside",
+      "discarded": "discarded",
+      "specification": "Specification",
+      "keepsSetAside": "Set-aside work keeps the specification from closing until you restore or drop it.",
+      "keepsDiscarded": "Discarded work is deleted for good when the specification closes."
     },
     "refusal": {
       "generic": "The workflow did not change. Try again.",
@@ -4048,7 +4061,16 @@
       "rejectDescription": "The agent proposed to suspend {{step}} ({{result}}). Nothing is committed: the agent continues this attempt with your reason.",
       "feedbackHint": "What the agent should do instead. It reads this first when it continues.",
       "rejectAndContinue": "Reject and continue",
-      "details": "What Confirm and Reject do"
+      "details": "What Confirm and Reject do",
+      "bodyProposed_one": "{{count}} file of unfinished work. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "bodyProposed_few": "{{count}} files of unfinished work. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "bodyProposed_many": "{{count}} files of unfinished work. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "bodyProposed_other": "{{count}} files of unfinished work. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
+      "proposedSetAside": "The agent proposes to set its work aside: its files are kept on a private ref and the checkout goes back to the last commit. That is preselected; commit or discard it instead from ⋯.",
+      "proposedDiscard": "The agent proposes to discard its work: its files are kept on a private ref until the specification closes, then deleted. That is preselected; commit or set it aside instead from ⋯.",
+      "proposedCommit": "The agent proposes to commit its work as work in progress.",
+      "proposalUnavailable": "The agent’s proposal cannot be applied now: {{reason}}",
+      "commitAndSuspend": "Commit work and suspend"
     },
     "work": {
       "discardAndSuspend": "Discard & suspend…",

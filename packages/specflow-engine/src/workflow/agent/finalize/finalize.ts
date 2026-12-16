@@ -25,12 +25,15 @@ import {
   type AgentRefusal,
   type AgentSuspendedCommit,
   type AgentTurnBinding,
+  type SecuredWorkDisposition,
 } from '../journal/model';
 import { attemptInvocations, selectAttemptLedgerEntries } from './attempt-commit/selection';
 import { agentRefusalOf } from './refusal';
 
 export { agentRefusalOf } from './refusal';
 import { runAgentPostActions } from './post-actions';
+import { delegatedWorkOf } from '../suspension/held';
+import { assertWorkSecurable, securePostActions } from '../work-snapshot/decide';
 
 export interface FinalizeAgentAttemptInput {
   /** The attempt's `attemptId` (its binding on the attempt record). */
@@ -427,16 +430,27 @@ async function publishStep(
         ...judged,
         proposal: { ...finalized, state: 'finalized' },
         ...(awaiting ? { confirmation: { state: 'pending' as const } } : {}),
-        postActions: [
-          {
-            kind: 'attempt-commit',
-            operationId: agentPostActionId(journal.operationId, 'attempt-commit'),
-            stepTitle: plan.stepTitle,
-            state: 'pending',
-            declared,
-            ...(suspension?.kind === 'publish' ? { suspended: suspension.commit } : {}),
-          },
-        ],
+        postActions:
+          suspension?.kind === 'publish' && suspension.secure !== undefined
+            ? // A delegated set-aside or discard: secured and cleaned, then SpecFlow's records committed.
+              securePostActions(
+                judged,
+                plan.stepTitle,
+                declared,
+                { suspended: suspension.commit },
+                isoNow(dependencies.workflow),
+                suspension.secure,
+              )
+            : [
+                {
+                  kind: 'attempt-commit',
+                  operationId: agentPostActionId(journal.operationId, 'attempt-commit'),
+                  stepTitle: plan.stepTitle,
+                  state: 'pending',
+                  declared,
+                  ...(suspension?.kind === 'publish' ? { suspended: suspension.commit } : {}),
+                },
+              ],
       },
       outcome: {
         kind: awaiting ? ('awaiting-confirmation' as const) : ('finished' as const),
@@ -462,11 +476,13 @@ async function publishStep(
  * `undefined` for any other proposal:
  *
  * - `held`: the attempt has uncommitted work (declared files, or documents SpecFlow wrote for its
- *   Turns) and the transition does not delegate committing it (`work.delegated: [commit]`): the
- *   owner decides (Confirm commits it as work in progress, Reject continues the attempt);
+ *   Turns) and the transition does not delegate a disposition of it (`delegatedWorkOf`: the agent's
+ *   `--work` if delegated, else the set's only one of commit and set-aside; discard never
+ *   implicitly), or a delegated set-aside or discard fails its check: the owner decides (Confirm,
+ *   starting from the agent's proposal, or Reject, which continues the attempt);
  * - `publish`: no work to decide on (only SpecFlow's own records, or Git off: nothing is
- *   committed), or the definition delegated the commit: published now, its commit labelled
- *   suspended (`commit`).
+ *   committed), or the definition delegated the disposition: published now, its commit labelled
+ *   suspended (`commit`), after the work is secured for a delegated set-aside or discard (`secure`).
  */
 async function suspensionOf(
   dependencies: AgentAttemptDependencies,
@@ -476,7 +492,11 @@ async function suspensionOf(
   declared: readonly AgentDeclaredPath[],
 ): Promise<
   | { readonly kind: 'held' }
-  | { readonly kind: 'publish'; readonly commit: AgentSuspendedCommit }
+  | {
+      readonly kind: 'publish';
+      readonly commit: AgentSuspendedCommit;
+      readonly secure?: SecuredWorkDisposition;
+    }
   | undefined
 > {
   if (journal.subject.kind !== 'task') {
@@ -502,9 +522,28 @@ async function suspensionOf(
     return { kind: 'publish', commit: {} };
   }
 
-  return transition.annotations.work?.delegated.includes('commit')
-    ? { kind: 'publish', commit: { work: 'commit', by: 'definition' } }
-    : { kind: 'held' };
+  const applies = delegatedWorkOf(transition.annotations.work?.delegated, journal.proposal?.work);
+  if (applies === undefined) {
+    return { kind: 'held' };
+  }
+
+  if (applies === 'commit') {
+    return { kind: 'publish', commit: { work: 'commit', by: 'definition' } };
+  }
+
+  // Checked as the owner's set-aside or discard is: a check that fails never refuses the agent's
+  // finish, the suspension is held and the owner's Confirm shows why it cannot be applied now.
+  try {
+    await assertWorkSecurable(dependencies, journal.workspaceId, declared);
+  } catch (error) {
+    if (error instanceof WorkflowError) {
+      return { kind: 'held' };
+    }
+
+    throw error;
+  }
+
+  return { kind: 'publish', commit: { work: applies, by: 'definition' }, secure: applies };
 }
 
 /**

@@ -1096,3 +1096,257 @@ it('closes once set-aside work was restored by the next attempt of its step', as
     closeSpecification(closable(), { operationId: randomUUID(), specId: spec.specId }),
   ).resolves.toMatchObject({ status: 'completed' });
 });
+
+// --- The agent's proposal for its work at a suspension, and the definition's delegation (#328) ---
+
+const SUSPEND = { result: 'needs-spec-change', feedback: 'The API contract is undecided.' };
+
+/** The case's Task workflow delegates `work` on `implement`'s escalation (`work.delegated`). */
+async function delegate(work: readonly string[]) {
+  const file = join(root, '.nevo', 'definitions', 'workflow', 'task-standard.yaml');
+  const text = (await readFile(file, 'utf8')).replace(/\r\n/gu, '\n');
+  const escalation = '        feedback: required\n        escalate: true\n';
+  expect(text).toContain(escalation);
+  await writeFile(
+    file,
+    text.replace(escalation, `${escalation}        work: { delegated: [${work.join(', ')}] }\n`),
+  );
+}
+
+/**
+ * Task `a`'s agent attempt suspends `implement` with `src/app.ts` changed, proposing `disposition`
+ * (`partial`: the file is partially staged, which Git cannot secure exactly). Returns the held
+ * suspension, if the finalize held it.
+ */
+async function suspendingAttempt(
+  title: string,
+  options: {
+    readonly delegated?: readonly string[];
+    readonly disposition?: 'commit' | 'set-aside' | 'discard';
+    readonly partial?: true;
+  } = {},
+) {
+  await autoCommitDocuments(false);
+  if (options.delegated !== undefined) {
+    await delegate(options.delegated);
+  }
+
+  const spec = await newSpecification(title);
+  const subject = await approvedTask(spec);
+  git(root, 'add', '-A');
+  commitStaged(root, 'Specification and Tasks');
+  const attempt = await agentAttempt(spec, {
+    subject,
+    step: 'implement',
+    archetype: 'implementer',
+    declared: ['src/app.ts'],
+    input: SUSPEND,
+    ...(options.disposition !== undefined ? { disposition: options.disposition } : {}),
+    work: async () => {
+      await writeFile(join(root, 'src', 'app.ts'), HALF);
+      if (options.partial) {
+        git(root, 'add', 'src/app.ts');
+        await writeFile(join(root, 'src', 'app.ts'), `${HALF}export const more = 1;\r\n`);
+      }
+    },
+  });
+  await attempt.finalize(attempt.agent);
+  const held = (await inspectActions(await openWorkflow(engine), subject)).heldSuspension;
+
+  return { spec, subject, attempt, held, agent: await openAgentAttempts(engine) };
+}
+
+const confirmHeld = (
+  agent: AgentAttemptDependencies,
+  subject: { kind: 'task'; specId: string; taskId: string },
+  digest: string,
+  extra: { work?: 'commit' | 'set-aside' | 'discard'; confirmDestructive?: true } = {},
+) =>
+  confirmAgentResult(agent, {
+    subject,
+    step: 'implement',
+    attempt: 1,
+    actor: owner,
+    requestId: randomUUID(),
+    confirmsDigest: digest,
+    ...extra,
+  });
+
+it('applies a delegated set-aside without the owner, labelled by the definition', async () => {
+  const { spec, attempt, held } = await suspendingAttempt('Delegated set-aside', {
+    delegated: ['set-aside', 'discard'],
+  });
+  // Without --work the set's only one of commit and set-aside applies; discard never does.
+  expect(held).toBeUndefined();
+  const ref = refOf(spec, attempt.attemptId, 'set-aside');
+  expect(refExists(ref)).toBe(true);
+  expect(git(root, 'status', '--porcelain', '--', 'src')).toBe('');
+  const [commit] = attemptCommits(attempt.attemptId);
+  const message = git(root, 'log', '-1', '--format=%B', commit!);
+  expect(message).toContain('Nevo-Delegated: definition');
+  expect(message).toContain(`Nevo-Snapshot: ${git(root, 'rev-parse', ref).trim()}`);
+});
+
+it('holds a delegated discard the agent did not name: discard is never implicit', async () => {
+  const { spec, attempt, held } = await suspendingAttempt('Discard not named', {
+    delegated: ['discard'],
+  });
+  expect(held).toMatchObject({ step: 'implement', attempt: 1 });
+  expect(held!.paths).toContain('src/app.ts');
+  expect(held!.proposedWork).toBeUndefined();
+  expect(refExists(refOf(spec, attempt.attemptId))).toBe(false);
+  expect(git(root, 'status', '--porcelain', '--', 'src')).not.toBe('');
+});
+
+it('applies a delegated discard the agent names explicitly', async () => {
+  const { spec, attempt, held } = await suspendingAttempt('Discard named', {
+    delegated: ['discard'],
+    disposition: 'discard',
+  });
+  expect(held).toBeUndefined();
+  expect(refExists(refOf(spec, attempt.attemptId))).toBe(true);
+  expect(git(root, 'status', '--porcelain', '--', 'src')).toBe('');
+  const [commit] = attemptCommits(attempt.attemptId);
+  expect(git(root, 'log', '-1', '--format=%B', commit!)).toContain('Nevo-Delegated: definition');
+});
+
+it('holds an undelegated choice; the owner Confirm starts from the proposal', async () => {
+  const { spec, subject, attempt, held, agent } = await suspendingAttempt('Not delegated', {
+    delegated: ['commit'],
+    disposition: 'set-aside',
+  });
+  expect(held).toMatchObject({ proposedWork: 'set-aside' });
+  expect(attemptCommits(attempt.attemptId)).toEqual([]);
+  // The owner names no --work: the agent's proposal is what Confirm does.
+  const confirmed = await confirmHeld(agent, subject, held!.confirmsDigest);
+  expect(confirmed.postActions.map((post) => post.action)).toEqual([
+    'work-snapshot',
+    'attempt-commit',
+  ]);
+  expect(refExists(refOf(spec, attempt.attemptId, 'set-aside'))).toBe(true);
+  const [commit] = attemptCommits(attempt.attemptId);
+  expect(git(root, 'log', '-1', '--format=%B', commit!)).not.toContain('Nevo-Delegated');
+});
+
+it('lets the owner override the proposal: a proposed discard is committed instead', async () => {
+  const { spec, subject, attempt, held, agent } = await suspendingAttempt('Override', {
+    disposition: 'discard',
+  });
+  expect(held).toMatchObject({ proposedWork: 'discard' });
+  // Defaulting to the proposed discard still needs the owner's destructive confirmation.
+  await expect(confirmHeld(agent, subject, held!.confirmsDigest)).rejects.toMatchObject({
+    code: 'WORKFLOW_INPUT_INVALID',
+  });
+  await confirmHeld(agent, subject, held!.confirmsDigest, { work: 'commit' });
+  expect(refExists(refOf(spec, attempt.attemptId))).toBe(false);
+  const [commit] = attemptCommits(attempt.attemptId);
+  expect(filesOf(commit!)).toContain('src/app.ts');
+  expect(git(root, 'status', '--porcelain', '--', 'src')).toBe('');
+});
+
+it('holds a delegated set-aside whose check fails, with the reason the Confirm shows', async () => {
+  const { spec, subject, attempt, held, agent } = await suspendingAttempt('Check fails', {
+    delegated: ['set-aside'],
+    partial: true,
+  });
+  expect(held).toBeDefined();
+  expect(refExists(refOf(spec, attempt.attemptId, 'set-aside'))).toBe(false);
+  await expect(
+    checkHeldSuspensionSecure(agent, { subject, step: 'implement', attempt: 1 }),
+  ).resolves.toMatchObject({ kind: 'unavailable', code: 'WORKFLOW_WORK_UNSUPPORTED' });
+});
+
+it('refuses --work on a result that does not escalate', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Work on an ordinary result');
+  const subject = await approvedTask(spec);
+  await expect(
+    agentAttempt(spec, {
+      subject,
+      step: 'implement',
+      archetype: 'implementer',
+      input: { result: 'done' },
+      disposition: 'commit',
+      work: () => writeFile(join(root, 'src', 'app.ts'), HALF),
+    }),
+  ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+});
+
+it('keeps several set-aside attempts of one Task apart: each restores on its own, a conflict refuses and keeps it', async () => {
+  await pinIntegrationTarget();
+  const { spec, subject, attempt } = await stoppedAttempt('Two set-asides');
+  const agent = await openAgentAttempts(engine);
+  await setAside(agent, subject);
+  const first = refOf(spec, attempt.attemptId, 'set-aside');
+
+  // Attempt 2 changes the same file (and another), stops, and is set aside too.
+  const second = await agentAttempt(spec, {
+    subject,
+    step: 'implement',
+    archetype: 'implementer',
+    attempt: 2,
+    propose: false,
+    work: async () => {
+      await writeFile(join(root, 'src', 'app.ts'), 'export const app = "second";\n');
+      await writeFile(join(root, 'src', 'other.ts'), 'export const other = 2;\n');
+    },
+  });
+  await second.finalize(second.agent);
+  const check = await checkAgentInterrupt(agent, { subject, step: 'implement', attempt: 2 });
+  await interruptAgentAttempt(agent, {
+    subject,
+    step: 'implement',
+    attempt: 2,
+    actor: owner,
+    requestId: randomUUID(),
+    work: 'set-aside',
+    interruptsDigest: check.interrupt.kind === 'available' ? check.interrupt.digest : '',
+  });
+  const secondRef = refOf(spec, second.attemptId, 'set-aside');
+  const secondSha = git(root, 'rev-parse', secondRef).trim();
+  expect(git(root, 'rev-parse', first).trim()).not.toBe(secondSha);
+  expect(
+    (await listSecuredWork(agent, spec.specId)).map((item) => [item.attempt, item.disposition]),
+  ).toEqual([
+    [2, 'set-aside'],
+    [1, 'set-aside'],
+  ]);
+
+  // One restore at a time: the first is requested, the second waits for it.
+  await expect(
+    restoreSecuredWork(agent, { specId: spec.specId, attemptId: attempt.attemptId, actor: owner }),
+  ).resolves.toMatchObject({ tier: expect.stringMatching(/^[AB]$/u) as unknown });
+  await expect(
+    restoreSecuredWork(agent, { specId: spec.specId, attemptId: second.attemptId, actor: owner }),
+  ).rejects.toMatchObject({ code: 'WORKFLOW_WORK_RESTORE_REFUSED' });
+
+  // Attempt 3 brings the first back and its work is committed.
+  const next = await agentAttempt(spec, {
+    subject,
+    step: 'implement',
+    archetype: 'implementer',
+    attempt: 3,
+    propose: false,
+    work: () => Promise.resolve(),
+  });
+  expect(await readFile(join(root, 'src', 'app.ts'), 'utf8')).toBe(HALF);
+  await next.finalize(next.agent);
+  const third = await checkAgentInterrupt(agent, { subject, step: 'implement', attempt: 3 });
+  await interruptAgentAttempt(agent, {
+    subject,
+    step: 'implement',
+    attempt: 3,
+    actor: owner,
+    requestId: randomUUID(),
+    work: 'commit',
+    interruptsDigest: third.interrupt.kind === 'available' ? third.interrupt.digest : '',
+  });
+  expect(refExists(first)).toBe(false);
+
+  // The second changed src/app.ts too, which the committed first changed since: refused, kept.
+  await expect(
+    restoreSecuredWork(agent, { specId: spec.specId, attemptId: second.attemptId, actor: owner }),
+  ).rejects.toMatchObject({ code: 'WORKFLOW_WORK_RESTORE_REFUSED' });
+  expect(git(root, 'rev-parse', secondRef).trim()).toBe(secondSha);
+  expect(await readFile(join(root, 'src', 'app.ts'), 'utf8')).toBe(HALF);
+});

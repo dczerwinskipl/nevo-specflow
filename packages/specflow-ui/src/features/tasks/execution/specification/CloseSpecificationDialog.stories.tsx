@@ -528,3 +528,54 @@ export const Closing: Story = {
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   },
 };
+
+const keptWork = [
+  { ...securedWork('t-04', 2, 3, { kind: 'available', tier: 'A' }), disposition: 'set-aside' },
+  securedWork('t-02', 1, 1, { kind: 'available', tier: 'A' }),
+] as const satisfies readonly SecuredWork[];
+
+/** Opens Abandon from the blocked Close (Abandon instead) and returns its dialog. */
+async function openAbandon(canvasElement: HTMLElement, name: string, abandonLabel: string) {
+  const canvas = within(canvasElement);
+  await canvas.findByRole('region', { name }, { timeout: 10000 });
+  const [more] = canvas.getAllByRole('button', { name: /More actions|Więcej akcji/ });
+  await userEvent.click(more!);
+  await userEvent.click(await within(document.body).findByRole('menuitem', { name: abandonLabel }));
+
+  return within(await within(document.body).findByRole('dialog'));
+}
+
+/**
+ * Abandon keeps the agents' secured work (ADR 0037, O1): the confirmation names each attempt's
+ * work with its Task, step, attempt and files, and what it means for the Close.
+ */
+export const AbandonKeepsSecuredWork: Story = {
+  args: { scenario: 'close-blocked', work: { discarded: keptWork } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openAbandon(canvasElement, 'Now', 'Abandon specification');
+    await expect(
+      await dialog.findByText(
+        /The agent work secured in this specification is kept/,
+        {},
+        {
+          timeout: 10000,
+        },
+      ),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText(/t-04: Implementation attempt 2 \(3 files\), set aside/),
+    ).toBeVisible();
+    await expect(dialog.getByText(/keeps the specification from closing/)).toBeVisible();
+  },
+};
+
+/** The same in Polish. */
+export const AbandonKeepsSecuredWorkPolish: Story = {
+  args: { scenario: 'close-blocked', locale: 'pl', work: { discarded: keptWork } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openAbandon(canvasElement, 'Teraz', 'Porzuć specyfikację');
+    await expect(
+      await dialog.findByText(/Zabezpieczona praca agentów/, {}, { timeout: 10000 }),
+    ).toBeVisible();
+  },
+};

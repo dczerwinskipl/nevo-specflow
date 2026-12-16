@@ -558,3 +558,85 @@ export const CancelDeleteStashedChanges: Story = {
     await expect(within(dialog).getByRole('button', { name: 'Cancel task' })).toBeEnabled();
   },
 };
+
+/**
+ * The agent proposed to set its work aside (`workflow finish --work set-aside`): Confirm starts from
+ * it (the primary sets the work aside), the note says so; the owner may choose another from `⋯`.
+ */
+export const HeldProposedSetAside: Story = {
+  args: { work: { proposedWork: 'set-aside' } },
+  play: async ({ canvasElement }) => {
+    const now = await findNowBlock(canvasElement);
+    await expect(
+      await within(now).findByText(/The agent proposes to set its work aside/, {}, wait),
+    ).toBeVisible();
+    const primary = await within(now).findByRole(
+      'button',
+      { name: 'Set aside work and suspend…' },
+      wait,
+    );
+    await waitFor(() => expect(primary).toBeEnabled(), wait);
+    await expect(within(now).queryByRole('button', { name: 'Confirm and suspend' })).toBeNull();
+  },
+};
+
+/** The proposed set-aside, its confirmation opened from the primary. */
+export const HeldProposedSetAsideDialog: Story = {
+  args: { work: { proposedWork: 'set-aside' } },
+  play: async ({ canvasElement }) => {
+    const now = await findNowBlock(canvasElement);
+    const primary = await within(now).findByRole(
+      'button',
+      { name: 'Set aside work and suspend…' },
+      wait,
+    );
+    await waitFor(() => expect(primary).toBeEnabled(), wait);
+    await userEvent.click(primary);
+    const dialog = await within(document.body).findByRole('alertdialog', {}, wait);
+    await expect(
+      within(dialog).getByRole('button', { name: 'Set aside and suspend' }),
+    ).toBeVisible();
+  },
+};
+
+/** The owner overrides the proposal: `⋯` offers Commit work and suspend and Discard, not the proposal. */
+export const HeldProposalOverride: Story = {
+  args: { work: { proposedWork: 'set-aside' } },
+  play: async ({ canvasElement }) => {
+    const menu = await openRowMenu(canvasElement);
+    await expect(
+      await within(menu).findByRole('menuitem', { name: 'Commit work and suspend' }),
+    ).toBeVisible();
+    await expect(
+      within(menu).getByRole('menuitem', { name: 'Discard work and suspend…' }),
+    ).toBeVisible();
+    await expect(
+      within(menu).queryByRole('menuitem', { name: 'Set aside work and suspend…' }),
+    ).toBeNull();
+  },
+};
+
+/** The agent proposed to discard its work: preselected, still its destructive confirmation. */
+export const HeldProposedDiscard: Story = {
+  args: { work: { proposedWork: 'discard' } },
+  play: async ({ canvasElement }) => {
+    const now = await findNowBlock(canvasElement);
+    await expect(
+      await within(now).findByText(/The agent proposes to discard its work/, {}, wait),
+    ).toBeVisible();
+    await expect(
+      await within(now).findByRole('button', { name: 'Discard work and suspend…' }, wait),
+    ).toBeVisible();
+  },
+};
+
+/** The proposed set-aside in Polish. */
+export const HeldProposedSetAsidePolish: Story = {
+  args: { locale: 'pl', work: { proposedWork: 'set-aside' } },
+  play: async ({ canvasElement }) => {
+    const now = await findNowBlock(canvasElement);
+    await expect(
+      await within(now).findByText(/Agent proponuje odłożyć swoją pracę/, {}, wait),
+    ).toBeVisible();
+  },
+};

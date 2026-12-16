@@ -820,7 +820,7 @@ function services(
               : undefined,
         )
       : attemptOf()
-        ? agentAttemptProjection(attemptOf()!)
+        ? withProposedWork(agentAttemptProjection(attemptOf()!), work.proposedWork)
         : scenario === 'interrupted-committed' || scenario === 'interrupted-commit-failed'
           ? interruptedProjection(
               taskWorkflowProjection('ready-agent', {
@@ -1529,6 +1529,18 @@ export interface StoryWork {
   readonly interruptedSecure?: 'set-aside' | 'discard';
   /** The finished attempt's waiting post action is a set-aside's or discard's snapshot (Retry). */
   readonly finishedSecure?: 'set-aside' | 'discard';
+  /** What the agent proposed for the held suspension's work (`workflow finish --work`). */
+  readonly proposedWork?: 'commit' | 'set-aside' | 'discard';
+}
+
+/** The held suspension with the agent's proposed disposition, preselected by its Confirm. */
+function withProposedWork(
+  projection: WorkflowActionProjection,
+  proposedWork: StoryWork['proposedWork'],
+): WorkflowActionProjection {
+  return projection.heldSuspension && proposedWork
+    ? { ...projection, heldSuspension: { ...projection.heldSuspension, proposedWork } }
+    : projection;
 }
 
 export function WorkflowExecutionFixture({

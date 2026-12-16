@@ -540,6 +540,51 @@ describe('manual workflow execution', () => {
     fireEvent.click(submit);
     await waitFor(() => expect(abandon).toHaveBeenCalledWith(SPEC, 'Contract cancelled.'));
   });
+
+  it('names the secured agent work an abandon keeps, and what it means for the Close', async () => {
+    const work = (disposition: 'set-aside' | 'discard', attempt: number, count: number) => ({
+      disposition,
+      attemptId: `00000000-0000-4000-8000-00000000000${String(attempt)}`,
+      subject: { kind: 'task' as const, specId: SPEC, taskId: 't-04' },
+      step: 'implement',
+      stepTitle: 'Implementation',
+      attempt,
+      ended: 'interrupted' as const,
+      at: '2026-12-16T10:00:00Z',
+      sha: 'a'.repeat(40),
+      base: 'b'.repeat(40),
+      paths: ['src/a.ts'],
+      count,
+      restore: { kind: 'available' as const, tier: 'A' as const },
+    });
+    const listSecuredWork = vi.fn(() =>
+      Promise.resolve({ items: [work('set-aside', 2, 3), work('discard', 1, 1)] }),
+    );
+    renderWith(
+      <AbandonSpecificationDialog
+        open
+        onOpenChange={vi.fn()}
+        specId={SPEC}
+        specTitle="Single sign-on"
+        projection={specificationWorkflowProjection('waiting')}
+        tasks={new Map()}
+        unfinishedTasks={[]}
+        activeTasks={[]}
+        onOpenTask={vi.fn()}
+      />,
+      { execution: fakeExecutionApi({ listSecuredWork }) },
+    );
+
+    const kept = await screen.findByText(/The agent work secured in this specification is kept/);
+    expect(listSecuredWork).toHaveBeenCalledWith({ specId: SPEC }, expect.anything(), {
+      all: true,
+    });
+    const item = kept.closest('li')!;
+    expect(item.textContent).toContain('t-04: Implementation attempt 2 (3 files), set aside');
+    expect(item.textContent).toContain('t-04: Implementation attempt 1 (1 file), discarded');
+    expect(item.textContent).toContain('keeps the specification from closing');
+    expect(item.textContent).toContain('deleted for good when the specification closes');
+  });
   it('closes the Finish dialog when a lost finish turns out recorded, instead of offering a retry', async () => {
     let finished = false;
     const finish = vi.fn(() => {

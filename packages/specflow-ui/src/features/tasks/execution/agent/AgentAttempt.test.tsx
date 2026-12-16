@@ -784,6 +784,73 @@ describe('a suspension that waits for the owner', () => {
     );
   });
 
+  it('preselects the agent’s proposed set-aside as Confirm; the owner may commit instead from ⋯', async () => {
+    const confirmResult = vi.fn(() => Promise.resolve(settled as never));
+    const shown = agentAttemptProjection('suspension-held');
+    const held = { ...shown.heldSuspension!, proposedWork: 'set-aside' as const };
+    renderNow(
+      'suspension-held',
+      {
+        confirmResult,
+        checkHeldSuspensionSecure: vi.fn(() =>
+          Promise.resolve({ kind: 'available' as const, count: 2, paths: ['src/auth/state.ts'] }),
+        ),
+      },
+      { projection: { ...shown, heldSuspension: held } },
+    );
+
+    expect(await screen.findByText(/The agent proposes to set its work aside/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm and suspend' })).toBeNull();
+    const primary = await screen.findByRole('button', { name: 'Set aside work and suspend…' });
+    await waitFor(() => expect(primary.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(primary);
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Set aside and suspend' }));
+    await waitFor(() =>
+      expect(confirmResult).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        {
+          requestId: expect.any(String) as string,
+          step: held.step,
+          attempt: held.attempt,
+          confirmsDigest: held.confirmsDigest,
+          work: 'set-aside',
+        },
+      ),
+    );
+  });
+
+  it('lets the owner override the proposal: Commit work and suspend from ⋯', async () => {
+    const confirmResult = vi.fn(() => Promise.resolve(settled as never));
+    const shown = agentAttemptProjection('suspension-held');
+    const held = { ...shown.heldSuspension!, proposedWork: 'set-aside' as const };
+    renderNow(
+      'suspension-held',
+      {
+        confirmResult,
+        checkHeldSuspensionSecure: vi.fn(() =>
+          Promise.resolve({ kind: 'available' as const, count: 2, paths: ['src/auth/state.ts'] }),
+        ),
+      },
+      { projection: { ...shown, heldSuspension: held } },
+    );
+
+    await screen.findByRole('button', { name: 'Set aside work and suspend…' });
+    // The proposal is the primary; the others are in the row's ⋯.
+    fireEvent.pointerDown(
+      document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
+      { button: 0, pointerType: 'mouse' },
+    );
+    expect(screen.queryByRole('menuitem', { name: 'Set aside work and suspend…' })).toBeNull();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Commit work and suspend' }));
+    await waitFor(() =>
+      expect(confirmResult).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ work: 'commit', confirmsDigest: held.confirmsDigest }),
+      ),
+    );
+  });
+
   it('keeps Discard & suspend… disabled with why when the files cannot be secured', async () => {
     renderNow('suspension-held', {
       checkHeldSuspensionSecure: vi.fn(() =>

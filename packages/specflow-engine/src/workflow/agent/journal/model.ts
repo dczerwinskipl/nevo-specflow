@@ -434,6 +434,12 @@ export interface AgentFinishProposal {
   readonly changes?: { readonly paths: readonly string[] };
   /** The transition the input takes, as validated at submission. */
   readonly transition: string;
+  /**
+   * An escalating proposal only: what the agent proposed for its uncommitted work (`workflow finish
+   * --work`). Applied at the finalize only when the transition delegates it; otherwise the owner's
+   * Confirm starts from it. Part of what makes two proposals the same.
+   */
+  readonly work?: 'commit' | SecuredWorkDisposition;
   readonly submittedAt: string;
   /**
    * What the finalize judged the proposal on, recorded durably before it publishes the step state:
@@ -717,6 +723,7 @@ const JournalSchema = Type.Object(
           invocationId: uuid,
           actor: ActorSchema,
           input: Type.Unknown(),
+          work: Type.Optional(Type.Union([Type.Literal('commit'), securedWork])),
           changes: Type.Optional(
             Type.Object(
               {

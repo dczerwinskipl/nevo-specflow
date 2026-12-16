@@ -13,8 +13,9 @@ summary: >
   work in progress (`Nevo-Outcome: suspended`, `Nevo-Work: commit`); Reject refuses the proposal and
   the same attempt continues with the owner's reason. Without work the suspension takes effect at
   once. While it is held no attempt starts in its checkout and its attempt cannot be returned,
-  continued or its Specification abandoned. A definition may delegate the commit
-  (`work.delegated: [commit]`).
+  continued or its Specification abandoned. A definition may delegate the disposition
+  (`work.delegated`: `commit`, `set-aside`, `discard`); the agent proposes one with
+  `workflow finish --work`, and the owner's Confirm starts from it.
 related:
   - adr.0026-agent-step-execution
   - adr.0029-owner-commit-of-checkout-files
@@ -29,7 +30,8 @@ related:
 
 Current. Owner decisions of issue 328, rounds 2 to 4 (2026-12-13 to 2026-12-15), slice S3a, option H.
 Amended by [ADR 0037](0037-discarded-work-snapshot.md): Confirm takes the work's disposition,
-`commit` (default) or `discard`.
+`commit`, `set-aside` or `discard`. Amended by the agent's proposal and delegated dispositions
+(issue 328, 2026-12-16; see "Agent proposal and delegated dispositions").
 It amends [ADR 0026](0026-agent-step-execution.md) D15 for escalating finishes only. The ordinary
 finish and D17 are unchanged. Private refs, stash, discard and restore of suspended work (S3b, S3c)
 are not part of it.
@@ -133,6 +135,33 @@ attempt changes nothing, and the hold is read from the journal, not from the Tur
   made after it shows on the next read, as in the other views. If that reading fails (an attempt
   journal that cannot be read), the list logs it and keeps that row with its workflow's facts; the
   other rows are unaffected.
+
+## Amendment: agent proposal and delegated dispositions (2026-12-16)
+
+Owner decisions of issue 328 (CLI and managed-agent parity). Nothing here adds a state, a
+permission or an approval mechanism: the agent's proposal is a field of its finish proposal and the
+delegation extends the existing `work.delegated`.
+
+- **Proposal.** An agent's escalating `workflow finish` may name `--work commit|set-aside|discard`
+  (through the broker, as any finish proposal). It is recorded with the proposal in the attempt
+  journal and makes two proposals different. It is refused (`WORKFLOW_INPUT_INVALID`) on a result
+  that does not escalate, with Git off, and for `set-aside` or `discard` without a changed file of
+  the agent's. The broker's answer says what was proposed and what the workflow applies without the
+  owner.
+- **Delegation.** `work.delegated` holds any of `commit`, `set-aside`, `discard`. The finalize
+  applies the agent's explicit choice if delegated; without one, the set's only one of `commit` and
+  `set-aside`. `discard` is never implicit: only a delegated, explicitly named `--work discard`
+  applies it. A delegated set-aside or discard is checked as the owner's is
+  (`assertWorkSecurable`); a check that fails holds the suspension for the owner instead of refusing
+  the finish, and the Confirm's own check shows why. Applied by delegation, the attempt's post
+  actions are the owner's (`work-snapshot`, then the records commit), labelled
+  `Nevo-Delegated: definition`. The shipped workflows delegate nothing.
+- **Owner's Confirm.** A held suspension shows the proposal (`heldSuspension.proposedWork`).
+  `workflow confirm` without `--work` applies it (a proposed discard still needs `--yes`); the UI
+  makes it the primary action and offers the others in the row's `⋯`. The owner's choice is final.
+- **Several set-asides of a Task.** Each attempt's set-aside work has its own ref, snapshot and
+  attribution; Restore takes one at a time per subject and refuses, keeping the work, when a file
+  of it changed since. A new set-aside of a Task that already has set-aside work is allowed.
 
 ## Rejected
 

@@ -532,9 +532,29 @@ describe('agent brief', () => {
       '- --result needs-spec-change "The Specification needs a change" (transition blocked-by-specification): suspends this Task and escalates to the Specification; feedback required.',
     );
     expect(brief).toContain('An escalating result is taken only when you name it with `--result`.');
-    expect(brief).toContain('nothing is committed yet');
     expect(brief).toContain('after a Reject this same attempt continues');
-    expect(brief).toContain('An escalating result is committed only if the owner confirms');
+    // The choices of `--work`, what this transition delegates, and discard never implicit.
+    expect(brief).toContain('you may propose what happens to your uncommitted work with `--work`');
+    expect(brief).toContain(
+      '`--result needs-spec-change`: the workflow delegates nothing; with changed files the owner decides every time.',
+    );
+    expect(brief).toContain('`discard` is never implicit');
+    expect(brief).toContain('only as the suspension decides');
+
+    const delegating = {
+      ...context,
+      finish: {
+        ...context.finish,
+        transitions: context.finish.transitions.map((transition) =>
+          transition.escalates
+            ? { ...transition, delegatedWork: ['set-aside', 'discard'] }
+            : transition,
+        ),
+      },
+    } as unknown as StepContext;
+    expect(renderAgentBrief({ context: delegating, scope: attemptScope })).toContain(
+      '`--result needs-spec-change`: the workflow lets SpecFlow apply `set-aside`, `discard` without the owner when you name it with `--work`; without `--work`, `set-aside` is applied. Any other choice waits for the owner.',
+    );
   });
 });
 

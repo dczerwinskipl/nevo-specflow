@@ -117,6 +117,15 @@ export const WorkflowTransitionSchema = Type.Object({
    * instead of moving on. It is taken only when its result is named.
    */
   escalates: Type.Optional(Type.Literal(true)),
+  /**
+   * An escalating result only: the dispositions of the agent's work SpecFlow applies without the
+   * owner (`work.delegated`); the others wait for the owner. `discard` only when named explicitly.
+   */
+  delegatedWork: Type.Optional(
+    Type.Array(
+      Type.Union([Type.Literal('commit'), Type.Literal('set-aside'), Type.Literal('discard')]),
+    ),
+  ),
 });
 
 const WorkflowPinSchema = Type.Object({
@@ -1369,6 +1378,13 @@ export const HeldSuspensionSchema = Type.Object(
     paths: Type.Array(Type.String({ minLength: 1 }), { maxItems: HELD_SUSPENSION_PATHS_MAX }),
     count: Type.Integer({ minimum: 0 }),
     confirmsDigest: Type.String({ minLength: 1 }),
+    /**
+     * What the agent proposed for its work (`workflow finish --work`): the owner's Confirm starts
+     * from it and the owner may choose another. Absent: the agent proposed none (commit).
+     */
+    proposedWork: Type.Optional(
+      Type.Union([Type.Literal('commit'), Type.Literal('set-aside'), Type.Literal('discard')]),
+    ),
   },
   { additionalProperties: false },
 );

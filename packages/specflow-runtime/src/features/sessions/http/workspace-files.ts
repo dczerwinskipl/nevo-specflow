@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import type {
   FastifyInstance,
   FastifyReply,
@@ -186,6 +187,7 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
       onRequest: noStore,
       preHandler: (request) =>
         authorizeSession(request, coordinator, (request.params as { sessionId: string }).sessionId),
+      config: { openApiBinaryResponse: true },
       schema: {
         tags: ['Sessions'],
         summary: 'Download or preview raw bytes of a workspace file in a Session',
@@ -194,7 +196,7 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
         params: SessionParamsSchema,
         querystring: WorkspaceFileRawQuerySchema,
         response: {
-          200: Type.Unknown(),
+          200: Type.Any(),
           ...workspaceFileErrorResponses,
         },
       },
@@ -229,7 +231,7 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
       );
       reply.header('Content-Type', asAttachment ? 'application/octet-stream' : result.mediaType);
 
-      return reply.code(200).send(result.data);
+      return reply.code(200).send(Readable.from(result.data));
     },
   );
 }

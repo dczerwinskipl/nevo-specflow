@@ -46,6 +46,10 @@ async function setup() {
   await writeFile(join(wt2Dir, 'src', 'OrderService.cs'), '// worktree 2\n');
   await writeFile(join(wt1Dir, '.env'), 'SECRET=wt1\n');
   await writeFile(join(wt1Dir, 'page.html'), '<script>alert(1)</script>');
+  await writeFile(
+    join(wt1Dir, 'shot.png'),
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]),
+  );
 
   store = await openSessionStore({ directory: storageDir, projectId: 'project' });
   const createSession = async (specId?: string) =>
@@ -206,6 +210,18 @@ describe('session workspace file routes', () => {
     expect(htmlRaw.headers['x-content-type-options']).toBe('nosniff');
     expect(htmlRaw.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
     expect(htmlRaw.headers['content-disposition']).toContain('attachment');
+
+    // Validated PNG image is served inline with exact binary bytes (no JSON serialization)
+    const pngRaw = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file/raw?path=shot.png`,
+    });
+    expect(pngRaw.statusCode).toBe(200);
+    expect(pngRaw.headers['content-type']).toBe('image/png');
+    expect(pngRaw.headers['content-disposition']).toContain('inline');
+    expect(pngRaw.rawPayload.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
 
     // Outsider with grant only on S2 cannot read S1's workspace
     ctx.setActor(outsider);

@@ -10,7 +10,14 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, MarkdownDocument, Spinner, type MarkdownDocumentLinkProps } from '@nevo/ui';
+import {
+  Button,
+  Icon,
+  MarkdownDocument,
+  Spinner,
+  type MarkdownDocumentImageProps,
+  type MarkdownDocumentLinkProps,
+} from '@nevo/ui';
 import { utf8Bytes, type ContentRef, type TextPreview } from '@nevo/specflow-contracts/sessions';
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import type { ManagedSessionsApi } from './api';
@@ -252,6 +259,39 @@ const RevisionText = forwardRef<
     [onOpenWorkspaceFile],
   );
 
+  const renderWorkspaceFileImage = useCallback(
+    ({ alt, src, title }: MarkdownDocumentImageProps) => {
+      if (!onOpenWorkspaceFile || !src) {
+        return alt ? <span>{alt}</span> : null;
+      }
+
+      const classified = classifyMarkdownHref(src);
+      if (classified.kind !== 'file') {
+        return alt ? <span>{alt}</span> : null;
+      }
+
+      const { reference } = classified;
+
+      return (
+        <button
+          type="button"
+          data-workspace-file-ref={reference.path}
+          title={title ?? reference.path}
+          onClick={() => onOpenWorkspaceFile(reference)}
+          className="inline-flex cursor-pointer items-baseline gap-1 rounded-control-inline text-left text-content-link underline decoration-border-strong underline-offset-2 hover:text-content-link-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+        >
+          <Icon
+            name={productIcons.document.item}
+            size="sm"
+            className="shrink-0 self-center opacity-80"
+          />
+          <span>{alt && alt.length > 0 ? alt : reference.path}</span>
+        </button>
+      );
+    },
+    [onOpenWorkspaceFile],
+  );
+
   return (
     <div className="grid min-w-0 gap-2">
       {render ? (
@@ -261,7 +301,9 @@ const RevisionText = forwardRef<
           source={markdownSource}
           labels={markdownLabels}
           headingOffset={1}
-          {...(onOpenWorkspaceFile ? { renderLink: renderWorkspaceFileLink } : {})}
+          {...(onOpenWorkspaceFile
+            ? { renderLink: renderWorkspaceFileLink, renderImage: renderWorkspaceFileImage }
+            : {})}
         />
       ) : (
         // `wrap-anywhere`, not `break-words`: a long unbroken token (a JSON blob or a path in an

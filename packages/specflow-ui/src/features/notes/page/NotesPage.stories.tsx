@@ -191,6 +191,15 @@ const openDialog = async (canvasElement: HTMLElement, action: string) => {
   return within(document.body).findByRole('dialog', {}, wait);
 };
 
+const openOverflowDialog = async (canvasElement: HTMLElement, action: string) => {
+  await userEvent.click(
+    await within(canvasElement).findByRole('button', { name: 'More actions' }, wait),
+  );
+  await userEvent.click(await within(document.body).findByRole('menuitem', { name: action }, wait));
+
+  return within(document.body).findByRole('dialog', {}, wait);
+};
+
 /** Open filter with a note selected (desktop: the list and the note side by side). */
 export const Default: Story = {};
 
@@ -417,7 +426,7 @@ export const RejectDialog: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openDialog(canvasElement, 'Reject');
+    const dialog = await openOverflowDialog(canvasElement, 'Reject');
     await within(dialog).findByText(/closed without action/);
   },
 };
@@ -514,7 +523,7 @@ export const RetargetDialog: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openDialog(canvasElement, 'Change target');
+    const dialog = await openOverflowDialog(canvasElement, 'Change target');
     await within(dialog).findByText(/It stays open/);
   },
 };

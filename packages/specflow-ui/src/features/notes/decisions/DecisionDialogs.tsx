@@ -216,6 +216,10 @@ function DecideBody({
             {t('agentNotes.dialog.note', { title: entry.note.title })}
           </Typography>
 
+          {entry.state.target.taskId !== undefined && !decision ? (
+            <InlineNote tone="info">{t('agentNotes.decision.dialog.scopePromotion')}</InlineNote>
+          ) : null}
+
           {error ? <ChangeFailure error={error} /> : null}
 
           <Field invalid={Boolean(shown(errors.instruction))}>

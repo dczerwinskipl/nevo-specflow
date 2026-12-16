@@ -187,12 +187,14 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
       // A decision request is about the whole Specification; its status stays.
       return { ...base, target: {} };
     case 'decide':
+      // Direct decision promotes a Task-scoped note to whole-Specification scope and clears any
+      // prior closed status (e.g. a derived reopen after a created Task was cancelled).
       return {
         ...base,
-        outcome: withDecision(
-          base.decision === undefined ? base.outcome : base.outcome.split('|decision:')[0]!,
-          event.id,
-        ),
+        status: 'open',
+        statusEventId: event.id,
+        target: {},
+        outcome: withDecision('open', event.id),
         decision: event.id,
       };
   }

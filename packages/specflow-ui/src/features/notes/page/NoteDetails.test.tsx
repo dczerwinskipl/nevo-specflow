@@ -120,21 +120,27 @@ describe('NoteDetails', () => {
     it('leads with Decide while it waits, says what is to be decided and never changes target', () => {
       const shown = details(awaitingDecisionNote, listed, { decisions: toReview });
 
-      expect(shown).toContain('Waits for your decision');
+      expect(shown).toContain('Awaiting decision');
+      expect(shown).toContain('Requires a decision before the specification can complete.');
       expect(shown).toContain('>Decision request<');
       expect(shown).toContain('>Decide<');
       expect(shown).toContain('Keep SAML with unsigned assertions');
       expect(shown).toContain('Return to Solution');
       expect(shown).toContain('Decision requested');
       expect(shown).not.toContain('Change target');
-      expect(shown).not.toContain('Ask for my decision');
+      expect(shown).not.toContain('Requires decision');
     });
 
-    it('names who carries out a decision, and offers the repair when no step will', () => {
+    it('names who executes a decision, distinguishes brief delivery, and offers session carry-out when no step will', () => {
       const decided = details(decidedDecisionNote, listed, { decisions: toReview });
-      expect(decided).toContain('Not carried out yet');
-      expect(decided).toContain('The agent of Review, or a specification session you start');
-      expect(decided).toContain('Change decision');
+      expect(decided).toContain('Awaiting execution');
+      expect(decided).toContain(
+        'Delivered to the agent of Review in its next brief (not carried out yet).',
+      );
+      expect(decided).toContain(
+        'Specification completion until the decision is carried out and the note is closed.',
+      );
+      expect(decided).toContain('More actions');
 
       const none = details(decidedDecisionNote, listed, {
         decisions: {
@@ -142,8 +148,7 @@ describe('NoteDetails', () => {
           executor: { kind: 'none', until: { step: 'accept', title: 'Acceptance' } },
         },
       });
-      expect(none).toContain('No step carries out your decision');
-      expect(none).toContain('No specification step runs before Acceptance');
+      expect(none).toContain('Agent session required — no step runs before Acceptance.');
       expect(none).toContain('Carry out in a session');
     });
 
@@ -191,11 +196,14 @@ describe('NoteDetails', () => {
         'an agent turn is running in this specification’s checkout (Implement)',
       );
       expect(shown).toContain('href="/sessions/session-impl');
-      expect(shown.match(/<button[^>]*disabled=""/g)?.length).toBe(3);
+      expect(shown.match(/<button[^>]*disabled=""/g)?.length).toBe(2);
     });
 
-    it('offers Ask for my decision on an open ordinary note', () => {
-      expect(details(outboxNote)).toContain('Ask for my decision');
+    it('offers direct Decide and More actions on an open ordinary note', () => {
+      const shown = details(outboxNote);
+      expect(shown).toContain('>Resolve<');
+      expect(shown).toContain('>Decide<');
+      expect(shown).toContain('aria-label="More actions"');
     });
   });
 });

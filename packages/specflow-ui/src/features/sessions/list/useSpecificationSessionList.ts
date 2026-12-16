@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useAppServices } from '../../../app/useAppServices';
 import { asApiError } from '../../../api';
@@ -52,7 +52,7 @@ export function useSpecificationSessionList(
   /** Only the Sessions of this Task (the Sessions page's Task filter). */
   taskId?: string,
 ): SpecificationSessionListState {
-  const { sessionAssociationsApi } = useAppServices();
+  const { sessionAssociationsApi, managedSessionsApi } = useAppServices();
   const query = useInfiniteQuery({
     enabled: !disabled,
     queryKey: sessionAssociationKeys.list(specId, collection, taskId),
@@ -63,6 +63,38 @@ export function useSpecificationSessionList(
   });
   const { data, fetchNextPage, refetch } = query;
   const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
+  const hasUnknownReadiness = useMemo(
+    () => rows.some((row) => row.readiness === 'unknown'),
+    [rows],
+  );
+  // One catalogue read settles all unverified rows together once provider discovery finishes;
+  // never probe per row.
+  const recheckedKeyRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const scopeKey = `${specId}:${collection}:${taskId ?? ''}`;
+    if (!hasUnknownReadiness) {
+      recheckedKeyRef.current = undefined;
+
+      return;
+    }
+
+    if (recheckedKeyRef.current === scopeKey) {
+      return;
+    }
+
+    recheckedKeyRef.current = scopeKey;
+    const controller = new AbortController();
+    void managedSessionsApi
+      .providers({ specId }, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted && result.items.some((p) => p.readiness !== 'unknown')) {
+          void refetch();
+        }
+      })
+      .catch(() => undefined);
+
+    return () => controller.abort();
+  }, [hasUnknownReadiness, managedSessionsApi, refetch, specId, collection, taskId]);
   const loadMore = useCallback(async (): Promise<SessionListLoadOutcome> => {
     const before = data?.pages.length ?? 0;
     const result = await fetchNextPage({ cancelRefetch: false });

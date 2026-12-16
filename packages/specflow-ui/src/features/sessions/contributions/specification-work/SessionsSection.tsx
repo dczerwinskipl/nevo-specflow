@@ -33,7 +33,7 @@ const readinessOf: Record<NonNullable<SessionSummary['navigationStatus']>, Sessi
   attention: 'requiresAttention',
   quiet: 'ready',
   authenticationRequired: 'authenticationRequired',
-  unknown: 'unavailable',
+  unknown: 'unknown',
 };
 
 /** The agent of a workspace row; a summary without a provider names none. */

@@ -294,7 +294,7 @@ describe('durable document retype (real I/O)', () => {
     expect(specRef).toMatchObject({
       kind: 'specification-document',
       ref: 'notes-1',
-      path: 'notes-1.md',
+      path: 'specs/active/hand/notes-1.md',
     });
     // Type-based selection reflects the new type, not the old one.
     expect(

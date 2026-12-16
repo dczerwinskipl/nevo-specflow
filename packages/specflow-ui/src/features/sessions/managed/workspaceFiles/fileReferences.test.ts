@@ -56,6 +56,14 @@ describe('parseFileReferenceToken', () => {
       kind: 'file',
       reference: { path: 'src/My File.cs', line: 10 },
     });
+    expect(classifyMarkdownHref('Program.cs:42')).toEqual({
+      kind: 'file',
+      reference: { path: 'Program.cs', line: 42 },
+    });
+    expect(classifyMarkdownHref('README.md:15')).toEqual({
+      kind: 'file',
+      reference: { path: 'README.md', line: 15 },
+    });
   });
 
   it('ignores external URLs, timestamps, and version numbers', () => {

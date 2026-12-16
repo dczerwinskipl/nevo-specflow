@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,6 +66,20 @@ async function setup() {
   const sessionWt1 = await createSession('S1');
   const sessionWt2 = await createSession('S2');
   const sessionStandalone = await createSession();
+  const sessionLegacyPrimarySpec = await createSession('S-primary');
+
+  // Persist nativeWorkspaceIdentity on sessionWt1 in the actual SQLite store
+  const db = new DatabaseSync(join(storageDir, 'sessions.sqlite'));
+  try {
+    const row = db.prepare('SELECT data FROM sessions WHERE id=?').get(sessionWt1) as {
+      data: string;
+    };
+    const parsed = JSON.parse(row.data) as Record<string, unknown>;
+    parsed.nativeWorkspaceIdentity = 'id-wt-1';
+    db.prepare('UPDATE sessions SET data=? WHERE id=?').run(JSON.stringify(parsed), sessionWt1);
+  } finally {
+    db.close();
+  }
 
   let wt1Available = true;
   let specBindings = [
@@ -111,6 +126,7 @@ async function setup() {
     coordinator: { store } as unknown as SessionCoordinator,
     engine: mockEngine,
     fallbackWorkspace: primaryDir,
+    resolveRecordedIdentity: (_engine, ws) => `id-${ws.workspaceId}`,
     inspectWorkspace: async (engine, workspaceId) => {
       const registry = await engine.readRegistry();
       const ws = registry.workspaces.find((w) => w.workspaceId === workspaceId);
@@ -131,6 +147,7 @@ async function setup() {
     sessionWt1,
     sessionWt2,
     sessionStandalone,
+    sessionLegacyPrimarySpec,
     wt1Dir,
     primaryDir,
     setActor: (actor: typeof developer) => {
@@ -176,25 +193,29 @@ describe('session workspace file routes', () => {
     expect(r3.json<{ text: string }>().text).toBe('// primary\n');
   });
 
-  it('returns 409 WORKSPACE_UNAVAILABLE without falling back when worktree or binding is removed', async () => {
+  it('uses persisted nativeWorkspaceIdentity over HTTP even when spec binding changes or disappears, and supports legacy primary specs', async () => {
     const ctx = await setup();
 
-    // Removing the spec binding must never fall back to the primary checkout
+    // Legacy spec session without explicit binding or recorded identity resolves to primary
+    const legacyRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionLegacyPrimarySpec}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
+    });
+    expect(legacyRes.statusCode).toBe(200);
+    expect(legacyRes.json<{ text: string }>().text).toBe('// primary\n');
+
+    // Rebinding or removing S1's binding must NOT redirect sessionWt1 away from its persisted
+    // nativeWorkspaceIdentity (wt-1)
     ctx.setSpecBindings([{ specId: 'S2', workspaceId: 'wt-2' }]);
-    const unbound = await ctx.app.inject({
+    const boundFromPersisted = await ctx.app.inject({
       method: 'GET',
       url: `/api/sessions/${ctx.sessionWt1}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
     });
-    expect(unbound.statusCode).toBe(409);
-    expect(unbound.json<{ code: string }>().code).toBe('WORKSPACE_UNAVAILABLE');
+    expect(boundFromPersisted.statusCode).toBe(200);
+    expect(boundFromPersisted.json<{ text: string }>().text).toBe('// worktree 1\n');
 
-    // Rebind S1 back, then delete wt1 directory
-    ctx.setSpecBindings([
-      { specId: 'S1', workspaceId: 'wt-1' },
-      { specId: 'S2', workspaceId: 'wt-2' },
-    ]);
+    // Deleting wt1 causes 409 WORKSPACE_UNAVAILABLE without falling back
     await ctx.setWt1Unavailable();
-
     const res = await ctx.app.inject({
       method: 'GET',
       url: `/api/sessions/${ctx.sessionWt1}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,

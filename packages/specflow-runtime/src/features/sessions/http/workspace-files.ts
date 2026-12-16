@@ -98,18 +98,12 @@ export async function resolveSessionWorkspaceRoot(
 
         workspaceId = matched.workspaceId;
       } else if (identity.specId) {
-        // Associated session before its first recorded Turn: require its Specification's binding,
-        // never silently falling back to the primary checkout when the binding is absent.
-        const binding = registry.specBindings.find((b) => b.specId === identity.specId);
-        if (!binding) {
-          return {
-            ok: false,
-            code: 'WORKSPACE_UNAVAILABLE',
-            message: 'The session workspace is unavailable.',
-          };
-        }
-
-        workspaceId = binding.workspaceId;
+        // Legacy session or pre-Turn session without a recorded execution identity: use the
+        // Specification's binding when present, or the primary checkout when the Specification
+        // legitimately runs there without an explicit binding (matching specification-workspace.ts).
+        workspaceId =
+          registry.specBindings.find((b) => b.specId === identity.specId)?.workspaceId ??
+          registry.primaryWorkspaceId;
       } else {
         workspaceId = registry.primaryWorkspaceId;
       }

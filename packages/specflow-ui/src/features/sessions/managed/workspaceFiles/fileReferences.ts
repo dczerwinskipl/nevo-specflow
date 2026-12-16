@@ -256,7 +256,7 @@ export function classifyMarkdownHref(
   }
 
   const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*:)/.exec(href);
-  if (schemeMatch && !/^[a-zA-Z]:[\\/]/.test(href)) {
+  if (schemeMatch && !/^[a-zA-Z]:[\\/]/.test(href) && !/^[^:/\\]+:\d+(?::\d+|-\d+)?$/.test(href)) {
     const scheme = schemeMatch[1]!.toLowerCase();
     if (scheme === 'file:') {
       const fileRef = parseFileReferenceToken(href);

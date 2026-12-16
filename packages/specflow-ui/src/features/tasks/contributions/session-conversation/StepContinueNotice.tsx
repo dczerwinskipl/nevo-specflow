@@ -6,7 +6,7 @@ import type {
   AgentStepExecutionResult,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
-import type { SessionWorkflowNoticeContext } from '../../../sessions';
+import type { ComposerBusyReason, SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { workflowRefusalOf } from '../../execution/refusal';
@@ -50,6 +50,13 @@ import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionSt
  * Its state line names why the agent stopped in a few words (`turn.end`), with when a limit resets;
  * the Turn's outcome event in the conversation says it in full.
  */
+const COMPOSER_WAITING_KEY = {
+  sending: 'workflowExecution.sessionNotice.composerWaiting.sending',
+  'pending-message': 'workflowExecution.sessionNotice.composerWaiting.pendingMessage',
+  'pending-unreadable': 'workflowExecution.sessionNotice.composerWaiting.pendingUnreadable',
+  'unknown-turn': 'workflowExecution.sessionNotice.composerWaiting.unknownTurn',
+} as const satisfies Record<ComposerBusyReason, string>;
+
 export function StepContinueNotice({
   openSwitch,
   sessionId,
@@ -59,6 +66,7 @@ export function StepContinueNotice({
   runningTurnId,
   messageContinuesAttempt,
   composerBusy,
+  composerBusyReason,
   canManage,
   holdComposer,
   blockComposer,
@@ -324,6 +332,11 @@ export function StepContinueNotice({
         { attempt },
       );
 
+  const composerWaiting =
+    canManage && composerBusy && !continuing
+      ? t(COMPOSER_WAITING_KEY[composerBusyReason ?? 'sending'])
+      : undefined;
+
   return (
     <SessionNoticeLayout
       label={stepTitle}
@@ -331,7 +344,8 @@ export function StepContinueNotice({
       meta={[
         state,
         ...(stopped?.reset ? [stopped.reset] : []),
-        ...(canManage && !missing && messageContinuesAttempt
+        ...(composerWaiting ? [composerWaiting] : []),
+        ...(canManage && !missing && messageContinuesAttempt && !composerWaiting
           ? [t('workflowExecution.sessionNotice.withMessage')]
           : []),
       ]}
@@ -370,10 +384,8 @@ export function StepContinueNotice({
                     : switchFirst
                       ? {
                           // Why it waits behind Switch agent…; while it is held for another
-                          // continue, no reason of the provider's.
-                          ...(continuing || composerBusy
-                            ? {}
-                            : { hint: t('switchAgent.resumeRefusedHint') }),
+                          // continue, explain the composer hold rather than hiding the reason.
+                          hint: composerWaiting ?? t('switchAgent.resumeRefusedHint'),
                           inMenu: true,
                         }
                       : {}),

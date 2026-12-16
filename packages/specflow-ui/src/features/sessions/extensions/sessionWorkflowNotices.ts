@@ -2,6 +2,10 @@ import type { ComponentType } from 'react';
 import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
 import { defineUiExtensionPoint, type UiContribution } from '../../../app/ui-modules/contracts';
 
+/** Why the Composer currently holds another attempt command (`composerBusy`). */
+export type ComposerBusyReason =
+  'sending' | 'pending-message' | 'pending-unreadable' | 'unknown-turn';
+
 /**
  * What the Session screen knows about a Session made for a workflow step: its Specification (from
  * the association), the step attempt it was made for (`session.agentStep`) and its own live state.
@@ -41,6 +45,8 @@ export interface SessionWorkflowNoticeContext {
    * another command on the attempt waits until it is settled.
    */
   readonly composerBusy: boolean;
+  /** Why `composerBusy` is true, so the workflow notice can explain why Resume waits. */
+  readonly composerBusyReason?: ComposerBusyReason;
   /** The caller may manage the Session (start its Turns); without it the Session is view-only. */
   readonly canManage: boolean;
   /**

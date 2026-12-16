@@ -3049,7 +3049,7 @@
           "working": "Agent pracuje",
           "waiting-for-owner": "Czeka na Twoją odpowiedź",
           "awaiting-confirmation": "Gotowe do Twojego potwierdzenia",
-          "stopped": "Zatrzymane, wymaga Twojej decyzji",
+          "stopped": "Agent zatrzymany",
           "stopping": "Zatrzymywanie agenta",
           "outcome-unknown": "Wynik pracy agenta jest nieznany",
           "owner-working": "Pracujesz nad tym"
@@ -3554,8 +3554,7 @@
         "body": "Nie udało się utworzyć jego sesji, więc nic jeszcze nie zrobił. „Spróbuj uruchomić ponownie” pyta jeszcze raz."
       },
       "noResult": {
-        "title": "Agent zatrzymał się bez zaproponowania wyniku.",
-        "body": "„Wznów agenta” pozwala mu pracować dalej w tej samej sesji. „Przejmij”, aby dokończyć krok samodzielnie."
+        "title": "Agent zatrzymał się bez zaproponowania wyniku."
       },
       "applying": "Agent zaproponował wynik: {{result}}. SpecFlow go stosuje.",
       "refused": {
@@ -3566,8 +3565,7 @@
         "nested": "<code>{{path}}</code> to repozytorium Git wewnątrz tego katalogu roboczego.",
         "gate": "Warunek tego wyniku nie jest spełniony.",
         "tasksOpen": "Zadania są nadal otwarte.",
-        "other": "SpecFlow go nie przyjął",
-        "next": "„Wznów agenta” pozwala agentowi to poprawić w tej samej sesji. „Przejmij”, aby poprawić to samodzielnie."
+        "other": "SpecFlow go nie przyjął"
       },
       "changed": {
         "title_one": "Nie można wznowić agenta: od jego zatrzymania zmienił się {{count}} plik.",
@@ -3669,6 +3667,12 @@
         "details": "Szczegóły blokady"
       },
       "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
+      "composerWaiting": {
+        "sending": "Trwa wysyłanie wiadomości w kompozytorze…",
+        "pendingMessage": "Ponów lub odrzuć oczekującą wiadomość poniżej, aby wznowić bez niej.",
+        "pendingUnreadable": "Odrzuć nieczytelną oczekującą wiadomość poniżej przed wznowieniem.",
+        "unknownTurn": "Rozstrzygnij nieznany wynik ostatniej tury powyżej przed wznowieniem."
+      },
       "next": {
         "agentFinished": "Agent zakończył pracę",
         "alsoApproves_one": "Zatwierdzi również {{count}} zadanie.",

@@ -99,7 +99,10 @@ import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
 import { agentNameParts } from '../../../shared/agents/agentDisplayName';
 import { sessionTitleOf } from '../shared/agentStepTitle';
-import type { SessionWorkflowNoticeContext } from '../extensions/sessionWorkflowNotices';
+import type {
+  ComposerBusyReason,
+  SessionWorkflowNoticeContext,
+} from '../extensions/sessionWorkflowNotices';
 import {
   useWorkspaceChangesAfterTurn,
   type WorkspaceChangesSource,
@@ -588,6 +591,15 @@ function ManagedSessionConversation({
   // The workflow step the Session was made for: what its workflow says above the Composer and at
   // the end of the Turns that finished its attempts, contributed by the workflow's owner.
   const agentStep = snapshot?.session.agentStep;
+  const composerBusyReason: ComposerBusyReason | undefined = state.commandBusy
+    ? 'sending'
+    : state.pending
+      ? 'pending-message'
+      : state.pendingUnreadable
+        ? 'pending-unreadable'
+        : unknownTurn
+          ? 'unknown-turn'
+          : undefined;
   const workflowNotice: SessionWorkflowNoticeContext | undefined =
     snapshot && workflowSpecification && agentStep && !archived
       ? {
@@ -608,8 +620,8 @@ function ManagedSessionConversation({
             !snapshot.activeTurn &&
             !state.pending &&
             !!snapshot.session.capabilities.message,
-          composerBusy:
-            state.commandBusy || !!state.pending || state.pendingUnreadable || unknownTurn,
+          composerBusy: composerBusyReason !== undefined,
+          ...(composerBusyReason ? { composerBusyReason } : {}),
           canManage: snapshot.session.capabilities.manage,
           holdComposer: () => feed.holdAttempt(),
           blockComposer: feed.blockAttempt,

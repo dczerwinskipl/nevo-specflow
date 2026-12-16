@@ -30,6 +30,10 @@ import {
   type ArchiveSession,
   type SessionCommandResult,
 } from '@nevo/specflow-contracts/sessions';
+import type {
+  WorkspaceFileContent,
+  WorkspaceFileErrorCode,
+} from '@nevo/specflow-contracts/workspaces';
 import { createApiTransport, isApiError, readServerCode, type ErrorCodeTable } from '../../../api';
 
 /**
@@ -79,6 +83,12 @@ export interface ManagedSessionsApi {
     offset: number,
     signal?: AbortSignal,
   ): Promise<ContentPage>;
+  workspaceFile?(
+    sessionId: string,
+    filePath: string,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceFileContent>;
+  workspaceFileRawUrl?(sessionId: string, filePath: string, download?: boolean): string;
   /** An acknowledgement of the wrong shape is an outcome-unknown error, not a success. */
   /** `GET .../telemetry`, revalidating `etag` when given (304 keeps the caller's snapshot). */
   telemetry(sessionId: string, etag?: string, signal?: AbortSignal): Promise<TelemetryRead>;
@@ -138,6 +148,8 @@ export function sessionErrorCode(error: unknown): SessionErrorCode | undefined {
     : undefined;
 }
 
+export type { WorkspaceFileContent, WorkspaceFileErrorCode };
+
 export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessionsApi {
   const read = createApiTransport(http, { operation: 'sessions', codes: sessionErrorCodes });
   const path = (id: string) => '/api/sessions/' + encodeURIComponent(id);
@@ -183,6 +195,13 @@ export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessio
         params: { revision: ref.revision, offset },
         isValid: sessionValidators.content,
       }),
+    workspaceFile: (id, filePath, signal) =>
+      read.get(path(id) + '/workspace/file', {
+        signal,
+        params: { path: filePath },
+      }),
+    workspaceFileRawUrl: (id, filePath, download = false) =>
+      `${path(id)}/workspace/file/raw?path=${encodeURIComponent(filePath)}${download ? '&download=true' : ''}`,
     async telemetry(id, etag, signal) {
       const response = await read.getResponse<TelemetrySnapshot>(path(id) + '/telemetry', {
         signal,

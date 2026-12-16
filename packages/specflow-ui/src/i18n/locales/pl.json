@@ -4926,5 +4926,38 @@
       "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
     },
     "discardAction": "Zmień agenta, porzuć pracę…"
+  },
+  "workspaceFileViewer": {
+    "title": "Plik obszaru roboczego",
+    "sizeItem": "Rozmiar: {{size}}",
+    "copyPath": "Kopiuj ścieżkę",
+    "copyContent": "Kopiuj zawartość",
+    "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować do schowka.",
+    "sourceView": "Źródło",
+    "renderedView": "Podgląd",
+    "wrapLines": "Zawijaj",
+    "actualSize": "Rozmiar oryginalny",
+    "fitToScreen": "Dopasuj",
+    "zoomIn": "Powiększ",
+    "zoomOut": "Pomniejsz",
+    "download": "Pobierz",
+    "tooLargePreview": "Ten plik przekracza limit rozmiaru podglądu w aplikacji. Możesz go pobrać, aby otworzyć lokalnie.",
+    "binaryNoPreview": "Podgląd w aplikacji nie jest dostępny dla tego formatu binarnego.",
+    "pathLabel": "Ścieżka",
+    "sizeLabel": "Rozmiar",
+    "typeLabel": "Typ zawartości",
+    "error": {
+      "notFoundTitle": "Nie znaleziono pliku",
+      "notFoundBody": "Ten plik nie istnieje już w obszarze roboczym tej sesji.",
+      "workspaceUnavailableTitle": "Obszar roboczy niedostępny",
+      "workspaceUnavailableBody": "Oryginalny obszar roboczy tej sesji nie jest już dostępny.",
+      "accessDeniedTitle": "Odmowa dostępu",
+      "accessDeniedBody": "Dostęp do tego pliku jest zablokowany przez zasady bezpieczeństwa obszaru roboczego.",
+      "tooLargeTitle": "Plik jest za duży",
+      "imageLoadFailedTitle": "Nie można wczytać obrazu",
+      "imageLoadFailedBody": "Podgląd obrazu nie mógł zostać załadowany. Plik mógł zostać usunięty lub nie jest już dostępny.",
+      "genericTitle": "Nie można otworzyć pliku"
+    }
   }
 }

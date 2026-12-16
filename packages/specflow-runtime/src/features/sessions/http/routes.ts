@@ -61,6 +61,8 @@ import {
   registerDemoManagedSessionReads,
   type DemoManagedSessionReads,
 } from '../demo/managed-reads';
+import { registerSessionWorkspaceFileRoutes } from './workspace-files';
+import type { SpecFlowEngine } from '@nevo/specflow-engine';
 
 const closed = { additionalProperties: false } as const;
 const params = (extra: Record<string, typeof SessionIdSchema> = {}) =>
@@ -120,6 +122,10 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
     attemptMessaging?: AgentTurnAdmission['attemptMessaging'];
     /** An owner message to the Session's open agent attempt (`AgentTurnAdmission.ownerMessage`). */
     ownerMessage?: AgentTurnAdmission['ownerMessage'];
+    /** Engine for resolving Session workspaces (worktrees and primary checkout). */
+    engine?: SpecFlowEngine;
+    /** Fallback workspace root when managed Sessions run without an Engine. */
+    fallbackWorkspace?: string;
   },
 ): void {
   const agentStepOf = agentStepReader(options.agentStepOrigins);
@@ -588,6 +594,14 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             ),
           ),
     );
+
+    if (options.coordinator) {
+      registerSessionWorkspaceFileRoutes(feature, {
+        coordinator: options.coordinator,
+        ...(options.engine ? { engine: options.engine } : {}),
+        ...(options.fallbackWorkspace ? { fallbackWorkspace: options.fallbackWorkspace } : {}),
+      });
+    }
 
     registered();
   });

@@ -301,3 +301,29 @@ it('copy reports failure after the load failed', async () => {
   expect(await handle.current!.copy()).toBe(false);
   expect(writeText).not.toHaveBeenCalled();
 });
+
+it('preserves external Markdown images while converting local workspace image paths to clickable file references', () => {
+  const onOpenWorkspaceFile = vi.fn();
+  const api = { content: vi.fn() } as unknown as ManagedSessionsApi;
+  const { container } = render(
+    <ReadableText
+      api={api}
+      sessionId="session"
+      markdown
+      onOpenWorkspaceFile={onOpenWorkspaceFile}
+      value={{
+        text: '![External](https://example.com/a.png)\n\n![Local](screenshots/home.png)',
+        complete: true,
+      }}
+    />,
+  );
+
+  const img = container.querySelector('img[alt="External"]');
+  expect(img).not.toBeNull();
+  expect(img?.getAttribute('src')).toBe('https://example.com/a.png');
+
+  const localRef = container.querySelector('[data-workspace-file-ref="screenshots/home.png"]');
+  expect(localRef).not.toBeNull();
+  fireEvent.click(localRef!);
+  expect(onOpenWorkspaceFile).toHaveBeenCalledWith({ path: 'screenshots/home.png' });
+});

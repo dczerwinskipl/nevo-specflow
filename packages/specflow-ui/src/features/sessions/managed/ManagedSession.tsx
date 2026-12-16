@@ -57,6 +57,8 @@ import {
 } from './workModes';
 import { createWorkInspector } from './WorkInspector';
 import { StepBriefMessage, createStepBriefStack } from './brief/StepBrief';
+import { createWorkspaceFileStack } from './workspaceFiles/WorkspaceFileStack';
+import type { WorkspaceFileReference } from './workspaceFiles/fileReferences';
 import { SessionContext, sessionContextStack } from './context/SessionContext';
 import { SessionContextSourceProvider } from './context/sessionContextValue';
 import { useDropNarrowContextOnSplit, useSessionSidePanel } from './context/useSessionSidePanel';
@@ -127,6 +129,7 @@ function EntryRow({
   api,
   sessionId,
   onGrow,
+  onOpenWorkspaceFile,
 }: {
   /**
    * A request, an answer, a Commentary or a SpecFlow notice: `transcriptItems` turns briefs, tool
@@ -137,6 +140,7 @@ function EntryRow({
   sessionId: string;
   /** Forwarded to every `ReadableText` below — see its own doc comment in `MessageText.tsx`. */
   onGrow: () => void;
+  onOpenWorkspaceFile?: (reference: WorkspaceFileReference) => void;
 }) {
   const { t } = useTranslation();
   const kindLabel = t(`managedSession.entry.${entry.kind}`);
@@ -193,6 +197,7 @@ function EntryRow({
           value={entry.text}
           markdown
           onGrow={onGrow}
+          onOpenWorkspaceFile={onOpenWorkspaceFile}
         />
         {/* Always visible, in flow: the answer is the one message followed by its actions. */}
         <AnswerMessageActions onCopy={handleCopy} />
@@ -254,6 +259,7 @@ function ManagedSessionConversation({
   navigation,
   workStack,
   briefStack,
+  fileStack,
   provider,
   selectedModelId,
   selectedEffort,
@@ -284,6 +290,7 @@ function ManagedSessionConversation({
   navigation: ReturnType<typeof useSecondaryNavigation>;
   workStack: ReturnType<typeof createWorkInspector>;
   briefStack: ReturnType<typeof createStepBriefStack>;
+  fileStack: ReturnType<typeof createWorkspaceFileStack>;
   provider: ProviderDescriptor | undefined;
   selectedModelId: string | undefined;
   selectedEffort: string | undefined;
@@ -667,6 +674,14 @@ function ManagedSessionConversation({
       : navigation.open(briefStack, params));
   };
 
+  const openWorkspaceFile = (reference: WorkspaceFileReference) => {
+    const params = { sessionId, ...reference };
+    fileStack.selectLine(params);
+    void (supportsSplit
+      ? navigation.openTab(fileStack, params)
+      : navigation.open(fileStack, params));
+  };
+
   // Composer toolbar's "+" entry (full-session.md "Composer"). Attachments are local-only React
   // state: session-composer-design.md §1 documents the upload contract as a known gap, so nothing
   // here is actually sent anywhere — they stay in the composer after Send and the chips carry the
@@ -832,6 +847,7 @@ function ManagedSessionConversation({
                                 api={api}
                                 sessionId={sessionId}
                                 onGrow={layoutChanged}
+                                onOpenWorkspaceFile={openWorkspaceFile}
                               />
                             ))}
                             {item.block && (
@@ -865,6 +881,7 @@ function ManagedSessionConversation({
                             api={api}
                             sessionId={sessionId}
                             onGrow={layoutChanged}
+                            onOpenWorkspaceFile={openWorkspaceFile}
                           />
                         );
                     }
@@ -1572,6 +1589,7 @@ export function ManagedSession({
 
   const workStack = useMemo(() => createWorkInspector(api, feed, owner), [api, feed, owner]);
   const briefStack = useMemo(() => createStepBriefStack(api), [api]);
+  const fileStack = useMemo(() => createWorkspaceFileStack(api), [api]);
   const snapshot = state.snapshot;
   const workspaceNow = useWorkspaceChangesAfterTurn(snapshot, workspaceChanges);
   // Started here and not loaded yet: the start values stand in for the snapshot's.
@@ -1860,6 +1878,7 @@ export function ManagedSession({
             navigation={navigation}
             workStack={workStack}
             briefStack={briefStack}
+            fileStack={fileStack}
             provider={provider}
             selectedModelId={selectedModelId}
             selectedEffort={selectedEffort}

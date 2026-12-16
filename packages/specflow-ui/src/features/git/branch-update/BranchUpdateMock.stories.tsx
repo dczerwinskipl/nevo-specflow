@@ -26,8 +26,11 @@ type Story = StoryObj<typeof meta>;
 
 const phone = { viewport: { value: 'mobile1', isRotated: false } };
 
+/** The Repository panel: its sections, the branch update's included. */
 async function card(canvasElement: HTMLElement) {
-  return within(await within(canvasElement).findByRole('region', { name: /branch|gałąź/i }));
+  await within(canvasElement).findByRole('heading', { name: /Branch status|Stan gałęzi/ });
+
+  return within(canvasElement.querySelector<HTMLElement>('[data-repository-panel]')!);
 }
 
 const dialog = () => within(document.body).findByRole('alertdialog');
@@ -46,8 +49,13 @@ export const UpToDate = state('up-to-date', async ({ canvasElement }) => {
 
 export const Behind = state('behind', async ({ canvasElement }) => {
   const block = await card(canvasElement);
-  await expect(block.getByText('Branch update available')).toBeVisible();
   await expect(block.getByRole('button', { name: 'Update branch' })).toBeEnabled();
+  await expect(block.getByText('Clean')).toBeVisible();
+});
+
+export const BehindAdvanced = state('behind-advanced', async ({ canvasElement }) => {
+  const block = await card(canvasElement);
+  await expect(block.getByRole('button', { name: 'Update from start point…' })).toBeVisible();
 });
 
 export const BehindPhonePolish: Story = {
@@ -101,10 +109,38 @@ export const ConflictsPhonePolish: Story = {
   },
 };
 
+export const ResolvingLocally = state('resolving-locally', async ({ canvasElement }) => {
+  const block = await card(canvasElement);
+  await expect(block.getByText('Edit the files in your IDE, then Continue.')).toBeVisible();
+  await expect(block.getByRole('button', { name: 'Continue' })).toBeDisabled();
+});
+
 export const ResolvingWithAgent = state('resolving', async ({ canvasElement }) => {
   const block = await card(canvasElement);
-  await expect(block.getByRole('button', { name: 'Continue' })).toBeDisabled();
-  await expect(block.getByRole('button', { name: 'Abort' })).toBeEnabled();
+  await expect(block.getByRole('button', { name: 'Stop agent' })).toBeEnabled();
+  await expect(block.getByRole('button', { name: 'Stop agent & abort…' })).toBeEnabled();
+  await expect(block.getByText('Merge in progress')).toBeVisible();
+});
+
+export const ResolvingWithAgentPhonePolish: Story = {
+  tags: ['contract'],
+  args: { scenario: 'resolving', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await card(canvasElement);
+    await expect(block.getByRole('button', { name: 'Zatrzymaj agenta' })).toBeVisible();
+  },
+};
+
+export const ResolvingWithAgentPhone: Story = { ...ResolvingWithAgent, globals: phone };
+
+export const BehindPhone: Story = { ...state('behind', undefined), globals: phone };
+
+export const StopAndAbort = state('stop-and-abort', async () => {
+  const confirm = within(await dialog());
+  await expect(
+    confirm.getByText('Stops the agent and discards the merge and its edits.'),
+  ).toBeVisible();
 });
 
 export const ReadyToContinue = state('ready', async ({ canvasElement }) => {
@@ -127,19 +163,18 @@ export const ReadyConfirmedPhonePolish: Story = {
 
 export const ContinueBlockedMarkers = state('blocked-markers', async ({ canvasElement }) => {
   const block = await card(canvasElement);
-  await expect(block.getByText('2 files still have conflict markers')).toBeVisible();
+  await expect(block.getByText('1 file still has conflict markers')).toBeVisible();
+  await expect(block.getByText('1 file still unresolved')).toBeVisible();
 });
 
 export const ContinueBlockedTurn = state('blocked-turn', async ({ canvasElement }) => {
   const block = await card(canvasElement);
-  await expect(block.getByText("An agent's Turn is running")).toBeVisible();
+  await expect(block.getByRole('button', { name: 'Stop agent' })).toBeVisible();
 });
 
 export const ContinueBlockedIndex = state('blocked-index', async ({ canvasElement }) => {
   const block = await card(canvasElement);
-  await expect(
-    block.getByText('Files outside the conflicts were staged or unstaged'),
-  ).toBeVisible();
+  await expect(block.getByText('Changes outside the conflicts')).toBeVisible();
 });
 
 export const AgentCrashed = state('agent-crashed', async ({ canvasElement }) => {
@@ -156,6 +191,11 @@ export const AgentLimit = state('agent-limit', async ({ canvasElement }) => {
 export const StartPoint = state('start-point', async () => {
   const confirm = within(await dialog());
   await expect(confirm.getByRole('button', { name: 'Update from start point' })).toBeDisabled();
+});
+
+export const StartPointPartial = state('start-point-partial', async () => {
+  const confirm = within(await dialog());
+  await expect(confirm.getByText('Work lost: 3 files')).toBeVisible();
 });
 
 export const StartPointPhonePolish: Story = {
@@ -182,7 +222,7 @@ export const RefusedMissingBranch = state('refused-missing', async ({ canvasElem
 
 export const RefusedStartPoint = state('refused-start-point', async ({ canvasElement }) => {
   const block = await card(canvasElement);
-  await expect(block.getByText("Update from start point isn't available.")).toBeVisible();
+  await expect(block.getByText(/Update from start point isn’t available/)).toBeVisible();
 });
 
 export const Completed = state('completed', async ({ canvasElement }) => {

@@ -17,6 +17,7 @@ import {
   Spinner,
   Typography,
 } from '@nevo/ui';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
@@ -138,7 +139,7 @@ function KindBadge({ kind }: { readonly kind: ConflictKind }) {
           : t('git.branchUpdate.kindContent');
 
   return (
-    <Badge size="compact" tone={kind === 'content' ? 'neutral' : 'attention'}>
+    <Badge size="compact" tone="neutral">
       {label}
     </Badge>
   );
@@ -198,7 +199,7 @@ function ConflictHeadline({ conflicts }: { readonly conflicts: readonly Conflict
   );
 }
 
-/** Who resolves: the agent, its Session (a link), its live state and, while it works, Stop agent. */
+/** Who resolves: the agent, its Session (a link) and its live state. */
 function ResolverLine({
   resolver,
   stopped = false,
@@ -219,14 +220,10 @@ function ResolverLine({
       <TextAction>{t('git.branchUpdate.resolverSession', { title: resolver.session })}</TextAction>
       <span className="text-content-muted">·</span>
       {resolver.running ? (
-        <>
-          <span className="flex items-center gap-1.5 text-content-secondary">
-            <Spinner size="sm" />
-            {t('git.branchUpdate.resolverWorking')}
-          </span>
-          <span className="text-content-muted">·</span>
-          <TextAction>{t('git.branchUpdate.stopAgent')}</TextAction>
-        </>
+        <span className="flex items-center gap-1.5 text-content-secondary">
+          <Spinner size="sm" />
+          {t('git.branchUpdate.resolverWorking')}
+        </span>
       ) : (
         <span className="text-content-secondary">
           {stopped ? t('git.branchUpdate.resolverStopped') : t('git.branchUpdate.resolverFinished')}
@@ -467,7 +464,10 @@ function Conflicts({
   );
 }
 
-/** The agent works: one layout whatever is left to resolve. Only the owner continues or aborts. */
+/**
+ * The agent works: one layout whatever is left to resolve (owner decision C): Stop agent, or Stop
+ * agent & abort… with its confirmation. Only the owner continues or aborts.
+ */
 function Resolving({
   state,
 }: {
@@ -480,9 +480,10 @@ function Resolving({
       <ConflictHeadline conflicts={state.conflicts} />
       <ConflictList conflicts={state.conflicts} />
       <ResolverLine resolver={state.resolver} />
-      <p className="text-body-sm text-content-secondary">{t('git.branchUpdate.onlyYou')}</p>
-      <Footer reason={t('git.branchUpdate.continueNeedsAgent')}>
-        <Lead enabled={false}>{t('git.branchUpdate.continue')}</Lead>
+      <Footer
+        reason={`${t('git.branchUpdate.continueNeedsAgent')} ${t('git.branchUpdate.onlyYou')}`}
+      >
+        <Button variant="secondary">{t('git.branchUpdate.stopAgent')}</Button>
         <Button variant="destructive">{t('git.branchUpdate.stopAndAbort')}</Button>
       </Footer>
     </>
@@ -687,30 +688,49 @@ export function BranchUpdateCard({
   integration,
   onUpdate,
   onStartPoint,
+  flat = false,
 }: {
   readonly state: BranchUpdateMockState;
   readonly integration: string;
   readonly onUpdate?: () => void;
   readonly onStartPoint?: () => void;
+  /** The flat section of the Repository panel (owner concept 2026-12-16) instead of a card. */
+  readonly flat?: boolean;
 }) {
   const { t } = useTranslation();
   const idle = state.kind === 'up-to-date' || state.kind === 'behind' || state.kind === 'refused';
+  const Wrapper = flat ? 'section' : Card;
 
   return (
-    <Card aria-labelledby="branch-update-heading" role="region" data-branch-update={state.kind}>
-      <WorkspaceSection.Header
-        id="branch-update-heading"
-        headingTag="h2"
-        icon={productIcons.repository}
-        title={
-          idle ? t('git.branchUpdate.integrationHeading') : t('git.branchUpdate.updateHeading')
-        }
-        actions={
-          state.kind === 'refused' && state.reason === 'not-configured' ? undefined : (
-            <span className="font-mono text-body-sm text-content-muted">{integration}</span>
-          )
-        }
-      />
+    <Wrapper
+      aria-labelledby="branch-update-heading"
+      {...(flat ? { className: 'grid gap-3' } : { role: 'region' })}
+      data-branch-update={state.kind}
+    >
+      {flat ? (
+        <Typography
+          as="h2"
+          variant="section-title"
+          id="branch-update-heading"
+          className="text-content-primary"
+        >
+          {t('git.branchUpdate.updateHeading')}
+        </Typography>
+      ) : (
+        <WorkspaceSection.Header
+          id="branch-update-heading"
+          headingTag="h2"
+          icon={productIcons.repository}
+          title={
+            idle ? t('git.branchUpdate.integrationHeading') : t('git.branchUpdate.updateHeading')
+          }
+          actions={
+            state.kind === 'refused' && state.reason === 'not-configured' ? undefined : (
+              <span className="font-mono text-body-sm text-content-muted">{integration}</span>
+            )
+          }
+        />
+      )}
       {state.kind === 'up-to-date' ? (
         <>
           <Counts ahead={state.ahead} behind={0} />
@@ -783,7 +803,111 @@ export function BranchUpdateCard({
           </section>
         </>
       )}
-    </Card>
+    </Wrapper>
+  );
+}
+
+/**
+ * The Branch status section's body (owner concept 2026-12-16): ahead and behind with Update branch
+ * beside them, what they are compared with, then incoming commits and Advanced on demand. While an
+ * update is open, Update branch gives way to what is happening.
+ */
+export function BranchStatus({
+  ahead,
+  behind,
+  bothSides,
+  integration,
+  commits,
+  startPoint,
+  merging = false,
+  blockers = [],
+  advancedOpen = false,
+}: {
+  readonly ahead: number;
+  readonly behind: number;
+  readonly bothSides: number;
+  readonly integration: string;
+  readonly commits: readonly { readonly sha: string; readonly subject: string }[];
+  readonly startPoint?: 'available' | 'unavailable';
+  readonly merging?: boolean;
+  /** What keeps Update branch from running, each with what to do. */
+  readonly blockers?: readonly Blocker[];
+  /** Story only: Advanced open. */
+  readonly advancedOpen?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [incoming, setIncoming] = useState(false);
+  const [advanced, setAdvanced] = useState(advancedOpen);
+  const blocked = blockers.length > 0;
+
+  return (
+    <div className="grid gap-2" data-branch-status="">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-content-secondary">
+          <span className="flex items-center gap-1.5">
+            <ArrowUp aria-hidden="true" className="size-4 text-content-muted" />
+            <span className="text-title-sm font-medium text-content-primary">{ahead}</span>
+            {t('git.branchUpdate.aheadWord')}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <ArrowDown aria-hidden="true" className="size-4 text-content-muted" />
+            <span className="text-title-sm font-medium text-content-primary">{behind}</span>
+            {t('git.branchUpdate.behindWord')}
+          </span>
+        </p>
+        {merging ? null : (
+          <Button variant={blocked ? 'secondary' : 'primary'} disabled={blocked}>
+            {t('git.branchUpdate.update')}
+          </Button>
+        )}
+      </div>
+      <p className="text-body-sm text-content-secondary">
+        {merging
+          ? t('git.branchUpdate.merging', { integration })
+          : `${t('git.branchUpdate.comparedLocalShort', { integration })} · ${t('git.branchUpdate.bothSides', { count: bothSides })}`}
+      </p>
+      {blocked ? <BlockerLines blockers={blockers} /> : null}
+      {merging ? null : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <DisclosureToggle expanded={incoming} onClick={() => setIncoming((open) => !open)}>
+              {t('git.branchUpdate.viewIncoming')}
+            </DisclosureToggle>
+            {startPoint ? (
+              <DisclosureToggle expanded={advanced} onClick={() => setAdvanced((open) => !open)}>
+                {t('git.branchUpdate.advanced')}
+              </DisclosureToggle>
+            ) : null}
+          </div>
+          {incoming ? (
+            <ul className="grid gap-0.5 text-body-sm text-content-secondary">
+              {commits.map((commit) => (
+                <li key={commit.sha} className="flex min-w-0 gap-2">
+                  <span className="shrink-0 font-mono text-content-muted">{commit.sha}</span>
+                  <span className="min-w-0 truncate">{commit.subject}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {advanced && startPoint ? (
+            <div className="text-body-sm text-content-secondary">
+              {startPoint === 'unavailable' ? (
+                <StartPointUnavailable integration={integration} />
+              ) : (
+                <div className="grid gap-2">
+                  <p>{t('git.branchUpdate.startPointHint', { integration })}</p>
+                  <div>
+                    <Button size="sm" variant="secondary">
+                      {t('git.branchUpdate.startPointAction')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }
 

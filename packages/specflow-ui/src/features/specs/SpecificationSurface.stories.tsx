@@ -266,7 +266,7 @@ export const RepositoryNavigation: Story = {
   args: { path: '/specs/admission/repository' },
   play: async ({ canvas, userEvent }) => {
     const toChanges = await canvas.findByRole('button', {
-      name: /Go to changes|Przejdź do zmian/i,
+      name: /View changes|Zobacz zmiany/i,
     });
     await userEvent.click(toChanges);
     await canvas.findByRole('heading', { name: /Changes|Zmiany/i, level: 1 }, { timeout: 10000 });

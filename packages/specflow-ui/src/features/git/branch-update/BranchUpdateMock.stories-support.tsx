@@ -2,20 +2,24 @@ import { Typography } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import type { RepoContext } from '../../specs/read-model';
-import { RepositoryView } from '../views/RepositoryView';
+import { RepositoryView, type RepositoryWorkingTree } from '../views/RepositoryView';
 import {
+  BranchStatus,
   BranchUpdateCard,
   BranchUpdatePreviewDialog,
   StartPointDialog,
+  StopAndAbortDialog,
   type BranchUpdateMockState,
   type ConflictFile,
   type PreviewConsequences,
   type Resolver,
+  type SkippedFile,
 } from './BranchUpdateMock';
 
 /*
  * TEMPORARY MOCK (#264): static fixtures of the branch update in the Repository screen. The
- * Repository page itself is the real `RepositoryView`; only the branch update block is mocked.
+ * Repository panel is the real `RepositoryView`; the branch status and the open update are mocked.
+ * Every fact of the screen follows the scenario (a merge in progress is never Clean).
  */
 
 export const INTEGRATION = 'main';
@@ -76,15 +80,44 @@ const behind = (extra: Partial<Extract<BranchUpdateMockState, { kind: 'behind' }
 
 const PREVIEW: PreviewConsequences = { behind: 5, bothSides: 3 };
 
+const SKIPPED: readonly SkippedFile[] = [
+  'src/Agents/AskAgent.cs',
+  'src/Agents/AskAgentBroker.cs',
+  'src/Agents/Routing.cs',
+  'src/Sessions/TurnAdmission.cs',
+  'src/Sessions/TurnClaims.cs',
+  'src/Ui/AskAgentPanel.tsx',
+  'tests/Agents.Tests/AskAgentTests.cs',
+  'tests/Agents.Tests/RoutingTests.cs',
+  'tests/Sessions.Tests/TurnAdmissionTests.cs',
+  'docs/agents/ask-agent.md',
+  'docs/agents/routing.md',
+  'Directory.Packages.props',
+].map((path) => ({ path, dropped: 0 }));
+
+/** An upstream that holds only part of F's work: 3 of its 12 files differ from main. */
+const PARTIAL: readonly SkippedFile[] = SKIPPED.map((file) =>
+  file.path === 'src/Agents/Routing.cs'
+    ? { ...file, dropped: 14 }
+    : file.path === 'src/Sessions/TurnClaims.cs'
+      ? { ...file, dropped: 3 }
+      : file.path === 'tests/Agents.Tests/RoutingTests.cs'
+        ? { ...file, dropped: 27 }
+        : file,
+);
+
 export type BranchUpdateScenario =
   | 'up-to-date'
   | 'behind'
+  | 'behind-advanced'
   | 'behind-blocked'
   | 'preview'
   | 'preview-warnings'
   | 'updating'
   | 'conflicts'
+  | 'resolving-locally'
   | 'resolving'
+  | 'stop-and-abort'
   | 'ready'
   | 'ready-confirmed'
   | 'blocked-markers'
@@ -93,6 +126,7 @@ export type BranchUpdateScenario =
   | 'agent-crashed'
   | 'agent-limit'
   | 'start-point'
+  | 'start-point-partial'
   | 'start-point-confirmed'
   | 'refused-not-configured'
   | 'refused-missing'
@@ -102,12 +136,15 @@ export type BranchUpdateScenario =
 export const branchUpdateScenarios: readonly BranchUpdateScenario[] = [
   'up-to-date',
   'behind',
+  'behind-advanced',
   'behind-blocked',
   'preview',
   'preview-warnings',
   'updating',
   'conflicts',
+  'resolving-locally',
   'resolving',
+  'stop-and-abort',
   'ready',
   'ready-confirmed',
   'blocked-markers',
@@ -116,6 +153,7 @@ export const branchUpdateScenarios: readonly BranchUpdateScenario[] = [
   'agent-crashed',
   'agent-limit',
   'start-point',
+  'start-point-partial',
   'start-point-confirmed',
   'refused-not-configured',
   'refused-missing',
@@ -132,7 +170,10 @@ function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
     case 'preview-warnings':
     case 'updating':
       return behind();
+    case 'behind-advanced':
+      return behind({ bothSides: 553, startPoint: 'available', advancedOpen: true });
     case 'start-point':
+    case 'start-point-partial':
     case 'start-point-confirmed':
       return behind({ bothSides: 553, startPoint: 'available' });
     case 'behind-blocked':
@@ -146,7 +187,10 @@ function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
       });
     case 'conflicts':
       return { kind: 'conflicts', conflicts: CONFLICTS };
+    case 'resolving-locally':
+      return { kind: 'conflicts', conflicts: CONFLICTS, local: true };
     case 'resolving':
+    case 'stop-and-abort':
       return {
         kind: 'resolving',
         conflicts: resolved(
@@ -155,6 +199,8 @@ function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
         ),
         resolver: AGENT,
       };
+    case 'blocked-turn':
+      return { kind: 'resolving', conflicts: resolved(CONFLICTS), resolver: AGENT };
     case 'ready':
       return {
         kind: 'review',
@@ -174,24 +220,17 @@ function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
     case 'blocked-markers':
       return {
         kind: 'review',
-        conflicts: resolved(CONFLICTS, ['src/Persistence/Outbox.cs', 'Directory.Packages.props']),
+        conflicts: resolved(CONFLICTS, [
+          'src/Persistence/Outbox.cs',
+          'docs/assets/sign-in-flow.png',
+        ]),
         outside: [],
-        block: 'markers',
-      };
-    case 'blocked-turn':
-      return {
-        kind: 'review',
-        conflicts: resolved(CONFLICTS),
-        resolver: AGENT,
-        outside: [],
-        block: 'turn-running',
       };
     case 'blocked-index':
       return {
         kind: 'review',
         conflicts: resolved(CONFLICTS),
         outside: [],
-        block: 'index-changed',
         indexChanged: ['src/Billing/SeatProration.cs'],
       };
     case 'agent-crashed':
@@ -220,7 +259,7 @@ function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
     case 'refused-missing':
       return { kind: 'refused', reason: 'missing-ref' };
     case 'refused-start-point':
-      return behind({ bothSides: 553, startPoint: 'unavailable' });
+      return behind({ bothSides: 553, startPoint: 'unavailable', advancedOpen: true });
     case 'completed':
       return {
         kind: 'completed',
@@ -232,8 +271,58 @@ function cardState(scenario: BranchUpdateScenario): BranchUpdateMockState {
   }
 }
 
+/** The screen's facts for the scenario: one source, so the panel never contradicts the update. */
+function screenOf(scenario: BranchUpdateScenario, state: BranchUpdateMockState) {
+  const merge =
+    state.kind === 'conflicts' ||
+    state.kind === 'resolving' ||
+    state.kind === 'review' ||
+    state.kind === 'agent-stopped';
+  const outside = state.kind === 'review' ? state.outside.length : 0;
+  const repo: RepoContext =
+    scenario === 'refused-not-configured'
+      ? (({ baseBranch: _base, ...rest }) => rest)(REPO)
+      : scenario === 'behind-blocked'
+        ? { ...REPO, uncommittedCount: 3 }
+        : REPO;
+  const workingTree: RepositoryWorkingTree | undefined = merge
+    ? { state: 'merge', count: CONFLICTS.length + outside }
+    : undefined;
+
+  return { merge, repo, workingTree };
+}
+
 function Screen({ scenario }: { readonly scenario: BranchUpdateScenario }) {
   const { t } = useTranslation();
+  const state = cardState(scenario);
+  const { merge, repo, workingTree } = screenOf(scenario, state);
+  const status =
+    state.kind === 'behind' ? (
+      <BranchStatus
+        ahead={state.ahead}
+        behind={state.behind}
+        bothSides={state.bothSides}
+        integration={INTEGRATION}
+        commits={state.commits}
+        {...(state.startPoint ? { startPoint: state.startPoint } : {})}
+        blockers={state.blockers}
+        advancedOpen={state.advancedOpen ?? false}
+      />
+    ) : merge ? (
+      <BranchStatus
+        ahead={12}
+        behind={5}
+        bothSides={3}
+        integration={INTEGRATION}
+        commits={COMMITS}
+        merging
+      />
+    ) : undefined;
+  // Behind keeps everything in Branch status; any other state is the update's own section.
+  const operation =
+    state.kind === 'behind' ? undefined : (
+      <BranchUpdateCard state={state} integration={INTEGRATION} flat />
+    );
 
   return (
     <div className="grid gap-4 px-4 py-6 sm:px-8">
@@ -242,10 +331,13 @@ function Screen({ scenario }: { readonly scenario: BranchUpdateScenario }) {
       </Typography>
       <RepositoryView
         showHeading={false}
-        repoContext={REPO}
+        repoContext={repo}
         onGoToChanges={() => undefined}
-        branchUpdate={<BranchUpdateCard state={cardState(scenario)} integration={INTEGRATION} />}
+        {...(status ? { branchStatus: status } : {})}
+        {...(operation ? { operation } : {})}
+        {...(workingTree ? { workingTree } : {})}
       />
+      {scenario === 'stop-and-abort' ? <StopAndAbortDialog /> : null}
       {scenario === 'preview' || scenario === 'updating' ? (
         <BranchUpdatePreviewDialog
           integration={INTEGRATION}
@@ -278,7 +370,9 @@ function Screen({ scenario }: { readonly scenario: BranchUpdateScenario }) {
           }}
         />
       ) : null}
-      {scenario === 'start-point' || scenario === 'start-point-confirmed' ? (
+      {scenario === 'start-point' ||
+      scenario === 'start-point-partial' ||
+      scenario === 'start-point-confirmed' ? (
         <StartPointDialog
           integration={INTEGRATION}
           branch={BRANCH}
@@ -286,27 +380,15 @@ function Screen({ scenario }: { readonly scenario: BranchUpdateScenario }) {
           startedFrom="feature/nevo-2-ask-agent"
           bothSides={{ normal: 553, startPoint: 4 }}
           consented={scenario === 'start-point-confirmed'}
-          files={[
-            'src/Agents/AskAgent.cs',
-            'src/Agents/AskAgentBroker.cs',
-            'src/Agents/Routing.cs',
-            'src/Sessions/TurnAdmission.cs',
-            'src/Sessions/TurnClaims.cs',
-            'src/Ui/AskAgentPanel.tsx',
-            'tests/Agents.Tests/AskAgentTests.cs',
-            'tests/Agents.Tests/RoutingTests.cs',
-            'tests/Sessions.Tests/TurnAdmissionTests.cs',
-            'docs/agents/ask-agent.md',
-            'docs/agents/routing.md',
-            'Directory.Packages.props',
-          ]}
+          detailsOpen={scenario === 'start-point-partial'}
+          files={scenario === 'start-point-partial' ? PARTIAL : SKIPPED}
         />
       ) : null}
     </div>
   );
 }
 
-/** The Repository screen with the mocked branch update block, in English or Polish. */
+/** The Repository screen with the mocked branch update, in English or Polish. */
 export function BranchUpdateMockFixture({
   scenario,
   locale = 'en',

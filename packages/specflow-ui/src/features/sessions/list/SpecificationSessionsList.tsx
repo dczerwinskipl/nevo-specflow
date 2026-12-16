@@ -36,6 +36,7 @@ export function SpecificationSessionsList({
   collection,
   onCollectionChange,
   onNewSession,
+  hideToolbarNewSession = false,
   onOpenSession,
   filter,
 }: {
@@ -43,6 +44,8 @@ export function SpecificationSessionsList({
   collection: SessionCollection;
   onCollectionChange: (collection: SessionCollection) => void;
   onNewSession?: () => void;
+  /** When the page header owns the primary New session action, omit the duplicate toolbar button. */
+  hideToolbarNewSession?: boolean;
   onOpenSession: (sessionId: string) => void;
   /** The active Task filter, removable. */
   filter?: Omit<FilterChipProps, 'dataAttributes'>;
@@ -135,7 +138,10 @@ export function SpecificationSessionsList({
   }
 
   return (
-    <div ref={root} className="grid max-w-content-standard gap-6 py-2">
+    <div
+      ref={root}
+      className="grid max-w-content-standard gap-6 py-2 @min-[62rem]/app-content:max-w-none"
+    >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           aria-label={t('sessions.list.collection')}
@@ -149,7 +155,7 @@ export function SpecificationSessionsList({
             {t('sessions.list.archive')}
           </SegmentedControl.Item>
         </SegmentedControl>
-        {newSession}
+        {hideToolbarNewSession ? null : newSession}
       </div>
       {filter ? <FilterChip {...filter} dataAttributes={{ 'data-task-filter': '' }} /> : null}
 

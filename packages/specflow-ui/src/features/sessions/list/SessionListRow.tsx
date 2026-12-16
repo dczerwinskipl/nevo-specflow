@@ -60,7 +60,7 @@ export function SessionListRow({
         </span>
       }
       onPrimaryClick={() => onOpen(item.sessionId)}
-      factsLayout="inline"
+      factsLayout={own ? 'inline' : 'columns'}
       compactFacts={sessionRowFacts(
         {
           lastActivityAt: item.lastActivityAt,

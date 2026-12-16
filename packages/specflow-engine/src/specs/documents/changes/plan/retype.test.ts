@@ -230,6 +230,10 @@ describe('planRetype', () => {
       catalogueRevision: 'cat-v1',
     });
 
+    if (normalized.action !== 'retype') {
+      throw new Error(`Expected retype request, got ${normalized.action}`);
+    }
+
     expect(fingerprintDocumentChange(normalized)).toBe(
       fingerprintDocumentChange({ ...normalized, catalogueRevision: 'cat-v2' }),
     );

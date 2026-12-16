@@ -85,7 +85,6 @@ describe('durable document retype (real I/O)', () => {
     const afterTree = await readSpecificationDocumentTree(project.engine, project.specId);
     const noopResult = await applyDocumentChange(project.engine, project.specId, randomUUID(), {
       action: 'retype',
-      kind: 'document',
       documentId: beforeDoc.id,
       type: replacementType,
       expectedRegistryRevision: afterTree.registryRevision!,
@@ -114,7 +113,6 @@ describe('durable document retype (real I/O)', () => {
         randomUUID(),
         {
           action: 'retype',
-          kind: 'document',
           documentId: target.id,
           type: replacementType,
           expectedRegistryRevision: tree.registryRevision!,
@@ -202,7 +200,6 @@ describe('durable document retype (real I/O)', () => {
         operationId,
         {
           action: 'retype',
-          kind: 'document',
           documentId: 'notes-1',
           type: replacementType,
           expectedRegistryRevision: tree.registryRevision!,
@@ -219,7 +216,6 @@ describe('durable document retype (real I/O)', () => {
 
     const recoveredResult = await applyDocumentChange(project.engine, project.specId, operationId, {
       action: 'retype',
-      kind: 'document',
       documentId: 'notes-1',
       type: replacementType,
       expectedRegistryRevision: tree.registryRevision!,
@@ -242,7 +238,6 @@ describe('durable document retype (real I/O)', () => {
 
     await applyDocumentChange(project.engine, project.specId, randomUUID(), {
       action: 'retype',
-      kind: 'document',
       documentId: 'notes-1',
       type: replacementType,
       expectedRegistryRevision: tree.registryRevision!,

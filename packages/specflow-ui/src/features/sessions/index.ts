@@ -86,6 +86,7 @@ export { agentStatusText } from './start/diagnostics/agentStatus';
 // (full-session.md "Composer"): the workflow's owner contributes them.
 export {
   sessionWorkflowNotices,
+  type ComposerBusyReason,
   type SessionWorkflowHistoryContext,
   type SessionWorkflowNoticeContext,
   type SessionWorkflowNoticeContribution,

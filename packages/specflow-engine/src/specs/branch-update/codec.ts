@@ -180,6 +180,7 @@ export function parseBranchUpdateJournal(
         'executor',
         'conflicts',
         'mergedIndexTree',
+        'kept',
         'commit',
         'outcome',
         'sha',
@@ -188,6 +189,7 @@ export function parseBranchUpdateJournal(
         'settledAt',
       ],
       [
+        'kept',
         'executor',
         'conflicts',
         'mergedIndexTree',
@@ -211,6 +213,7 @@ export function parseBranchUpdateJournal(
     (value.executor !== undefined && !isExecutorIdentity(value.executor)) ||
     (value.conflicts !== undefined && !isEvidence(value.conflicts, BRANCH_UPDATE_MAX_CONFLICTS)) ||
     (value.mergedIndexTree !== undefined && !isObjectId(value.mergedIndexTree)) ||
+    (value.kept !== undefined && !isEvidence(value.kept, BRANCH_UPDATE_MAX_CONFLICTS)) ||
     (value.commit !== undefined &&
       !(
         isRecord(value.commit) &&

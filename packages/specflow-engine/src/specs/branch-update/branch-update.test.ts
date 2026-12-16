@@ -394,6 +394,40 @@ describe('journal transitions', () => {
     expect(parseBranchUpdateJournal(PROJECT, done, ID)).toEqual(done);
   });
 
+  it('keeps what the owner accepted when a Continue goes back to the conflicts', () => {
+    const kept = { sha256: 'e'.repeat(64), bytes: 40, count: 2 };
+    const staging = nextBranchUpdate(conflicts, 'staging', { kept }, LATER);
+    const committing = nextBranchUpdate(
+      staging,
+      'commit-initiated',
+      { commit: { tree: TREE } },
+      LATER,
+    );
+    // A refused commit (or an interrupted staging) hands the update back with the acceptance.
+    const back = nextBranchUpdate(committing, 'conflicts', { reason: 'commit-refused' }, LATER);
+    expect(back.kept).toEqual(kept);
+    expect(parseBranchUpdateJournal(PROJECT, back, ID)).toEqual(back);
+    // A payload written without it (a new conflict pin) drops it.
+    expect(nextBranchUpdate(staging, 'conflicts', { kept: null }, LATER).kept).toBeUndefined();
+  });
+
+  it('names each accepted conflict with its kind, never a deletion as a kept version', () => {
+    const message = branchUpdateMessage({
+      plan,
+      conflicts: 2,
+      included: 0,
+      resolvers: [],
+      accepted: [
+        { path: 'logo.png', kind: 'binary' },
+        { path: 'old.txt', kind: 'delete-modify' },
+      ],
+    });
+    expect(message.body).toContain(
+      'Accepted by the owner as resolved: logo.png (binary), old.txt (delete-modify).',
+    );
+    expect(message.trailers).toContain('Nevo-Accepted-As-Is: 2');
+  });
+
   it('refuses an illegal move and an incoherent record', () => {
     expect(() => nextBranchUpdate(conflicts, 'merge-initiated', {}, LATER)).toThrow(
       expect.objectContaining({ code: 'BRANCH_UPDATE_STATE_INVALID' }),

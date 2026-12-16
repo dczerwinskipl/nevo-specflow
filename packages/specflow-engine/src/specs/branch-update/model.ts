@@ -247,6 +247,13 @@ export interface BranchUpdateJournal {
    */
   readonly mergedIndexTree?: string;
   /**
+   * From the owner's Continue on: the conflicts they accepted as Git left them, with the working
+   * file's hash then (`null`: deleted). Kept when the update goes back to `conflicts` (a refused or
+   * interrupted Continue already staged them), so the merge commit still records the acceptance
+   * while the file is unchanged.
+   */
+  readonly kept?: PayloadEvidence & { readonly count: number };
+  /**
    * `commit-initiated`: the tree the merge commit takes, the paths the owner included, and the
    * conflicts the owner accepted as Git left them (no marker can show a binary, delete/modify or
    * rename conflict resolved).

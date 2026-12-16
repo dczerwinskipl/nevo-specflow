@@ -356,9 +356,37 @@ describe('branch update against real Git', () => {
     readiness = await readContinueReadiness(f.engine, { ...id, ...choice });
     expect(readiness).toMatchObject({ ready: true, acceptedAsIs: ['bin.dat', 'dm.txt'] });
 
+    // An accepted file edited after the review: the acceptance was of other bytes.
+    await writeFile(join(f.work, 'bin.dat'), Buffer.from([0, 9, 9, 9]));
+    await expect(
+      continueBranchUpdate(f.engine, {
+        ...id,
+        ...choice,
+        reviewFingerprint: readiness.reviewFingerprint,
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
+    readiness = await readContinueReadiness(f.engine, { ...id, ...choice });
+
+    // A Continue interrupted after staging: the staged acceptances are no longer unmerged, yet they
+    // stay accepted (and recorded in the commit) while the files are the ones the owner accepted.
+    await expect(
+      continueBranchUpdate(
+        f.engine,
+        { ...id, ...choice, reviewFingerprint: readiness.reviewFingerprint },
+        { afterStaged: () => Promise.reject(new Error('simulated crash')) },
+      ),
+    ).rejects.toThrow('simulated crash');
+    await recoverBranchUpdate(f.engine, id);
+    readiness = await readContinueReadiness(f.engine, { ...id, include: ['extra.txt'] });
+    expect(readiness).toMatchObject({ ready: true, acceptedAsIs: ['bin.dat', 'dm.txt'] });
+    // A stale acceptance (a path no longer waiting for a choice) is never ready.
+    await expect(
+      readContinueReadiness(f.engine, { ...id, include: ['extra.txt'], acceptedAsIs: ['c.txt'] }),
+    ).resolves.toMatchObject({ ready: false, invalidAccept: ['c.txt'] });
+
     const done = await continueBranchUpdate(f.engine, {
       ...id,
-      ...choice,
+      include: ['extra.txt'],
       reviewFingerprint: readiness.reviewFingerprint,
     });
     expect(done).toMatchObject({ stage: 'completed', outcome: 'merged' });
@@ -372,7 +400,7 @@ describe('branch update against real Git', () => {
     expect(trailers).toContain('Nevo-Included: 1');
     expect(trailers).toContain('Nevo-Accepted-As-Is: 2');
     expect(git(f.work, 'log', '-1', '--format=%b')).toContain(
-      'Kept as Git left them, confirmed by the owner: bin.dat, dm.txt.',
+      'Accepted by the owner as resolved: bin.dat (binary), dm.txt (delete-modify).',
     );
 
     const page = await readBranchCommits(f.engine, { specId: f.specId, range: 'branch', limit: 1 });

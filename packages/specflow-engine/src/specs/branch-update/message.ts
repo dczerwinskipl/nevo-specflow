@@ -8,7 +8,7 @@
  * its Turns ran, `Nevo-Resolver-Session: <session id>`, then `Nevo-Provider: <provider id>` and
  * `Nevo-Model: <model id>` of each agent, in that order. {@link parseSpecFlowTrailers} reads both.
  */
-import type { BranchUpdatePlan, ResolverRecord } from './model';
+import type { BranchUpdatePlan, ConflictKind, ResolverRecord } from './model';
 
 const short = (sha: string): string => sha.slice(0, 12);
 
@@ -21,7 +21,7 @@ export interface BranchUpdateMessageInput {
   /** How many paths outside C the owner included. */
   readonly included: number;
   /** The conflicts of C the owner accepted as Git left them (binary, delete/modify, rename). */
-  readonly accepted?: readonly string[];
+  readonly accepted?: readonly { readonly path: string; readonly kind: ConflictKind }[];
 }
 
 /** Most accepted paths the body names one by one; the trailer counts them all. */
@@ -81,7 +81,11 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
           ]),
     ...(accepted.length > 0
       ? [
-          `Kept as Git left them, confirmed by the owner: ${accepted.slice(0, ACCEPTED_NAMED).join(', ')}` +
+          // Each with its kind: an accepted deletion is not a version kept.
+          `Accepted by the owner as resolved: ${accepted
+            .slice(0, ACCEPTED_NAMED)
+            .map((entry) => `${entry.path} (${entry.kind})`)
+            .join(', ')}` +
             (accepted.length > ACCEPTED_NAMED
               ? ` and ${String(accepted.length - ACCEPTED_NAMED)} more.`
               : '.'),

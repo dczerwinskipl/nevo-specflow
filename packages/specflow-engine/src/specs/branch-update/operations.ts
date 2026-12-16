@@ -42,9 +42,11 @@ import {
   openBranchUpdateOf,
   publishReservedBranchUpdate,
   readConflictSet,
+  readKeptConflicts,
   transitionBranchUpdateJournal,
   transitionBranchUpdateJournalInLock,
   withBranchUpdateLock,
+  type KeptConflict,
 } from './journal-store';
 import { hasConflictMarkers } from './markers';
 import { bridgeMessage } from './message';
@@ -793,6 +795,8 @@ async function assess(
   choice: ContinueChoice,
 ): Promise<{
   readonly readiness: ContinueReadiness;
+  /** The accepted conflicts with their working file's hash (recorded at Continue). */
+  readonly kept: readonly KeptConflict[];
   readonly reviewed: ReadonlyMap<string, string | null>;
 }> {
   const root = journal.plan.root;
@@ -800,6 +804,9 @@ async function assess(
   const inC = new Set(conflicts.map((entry) => entry.path));
   const unmergedNow = new Set(await unmergedPaths(root));
   const acceptSet = new Set(choice.acceptedAsIs ?? []);
+  // Accepted at an earlier Continue that was refused or interrupted after staging: still accepted
+  // while the working file is the one the owner accepted.
+  const kept = new Map(await readKeptConflicts(engine.context, journal));
   const states: ConflictPathState[] = [];
   const hashes: [string, string | null][] = [];
   for (const entry of conflicts) {
@@ -822,7 +829,9 @@ async function assess(
             ? 'open'
             : 'resolved'
           : !unmerged
-            ? 'resolved'
+            ? kept.has(entry.path) && kept.get(entry.path) === hash
+              ? 'accepted'
+              : 'resolved'
             : acceptSet.has(entry.path)
               ? 'accepted'
               : 'choice-required',
@@ -877,6 +886,7 @@ async function assess(
     .map((state) => state.path);
   const acceptable = new Set(acceptedAsIs);
   const invalidAccept = [...acceptSet].filter((path) => !acceptable.has(path)).sort();
+  const hashOf = new Map(hashes);
   const turnRunning = (await turnHolder(engine, journal.plan.workspaceId)) !== undefined;
   const rerereResolved = conflicts.length === 0 ? await rerereResolvedPaths(root) : undefined;
 
@@ -892,11 +902,15 @@ async function assess(
       invalidInclude,
       turnRunning,
       ...(rerereResolved !== undefined ? { rerereResolved } : {}),
+      // A choice naming what it cannot name (a path resolved meanwhile, an unchanged path) is never
+      // ready: the lists say which paths to drop from it.
       ready:
         !turnRunning &&
         markersRemaining.length === 0 &&
         choiceRequired.length === 0 &&
-        outsideChanges.length === 0,
+        outsideChanges.length === 0 &&
+        invalidAccept.length === 0 &&
+        invalidInclude.length === 0,
       reviewFingerprint: sha256Hex(
         canonicalJson({
           operationId: journal.operationId,
@@ -911,6 +925,7 @@ async function assess(
         }),
       ),
     },
+    kept: acceptedAsIs.map((path): KeptConflict => [path, hashOf.get(path) ?? null]),
     reviewed: new Map([
       ...hashes,
       ...outsideHashes.map(([path, , hash]): [string, string | null] => [path, hash]),
@@ -1030,7 +1045,7 @@ export async function continueBranchUpdate(
       );
     }
 
-    const { readiness, reviewed } = await assess(engine, journal, { include, acceptedAsIs });
+    const { readiness, reviewed, kept } = await assess(engine, journal, { include, acceptedAsIs });
     if (readiness.invalidInclude.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
@@ -1101,6 +1116,8 @@ export async function continueBranchUpdate(
       nowIso(),
       {
         guard: (current) => current.updatedAt === journal.updatedAt,
+        // Recorded before anything is staged: a staged acceptance no longer looks like one.
+        payload: { conflicts, kept },
         beforePublish: () =>
           assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED'),
       },
@@ -1160,6 +1177,7 @@ export async function continueBranchUpdate(
           conflicts,
           included: readiness.included.map((entry) => entry.path),
           accepted: readiness.acceptedAsIs,
+          kept,
         },
         beforePublish: () => assertStagedAsReviewed(journal.plan.root, tree, staging, reviewed),
       },

@@ -115,6 +115,8 @@ export interface BranchUpdatePatch {
   readonly executor?: ExecutorIdentity;
   readonly conflicts?: PayloadEvidence & { readonly count: number };
   readonly mergedIndexTree?: string;
+  /** Set by every transition that writes the payload (`null`: none kept); otherwise carried. */
+  readonly kept?: (PayloadEvidence & { readonly count: number }) | null;
   readonly commit?: BranchUpdateJournal['commit'];
   readonly resolvers?: readonly ResolverRecord[];
   readonly outcome?: BranchUpdateOutcome;
@@ -145,6 +147,7 @@ export function nextBranchUpdate(
   const facts = BRANCH_UPDATE_STAGE_FACTS[to];
   const conflicts = patch.conflicts ?? journal.conflicts;
   const mergedIndexTree = patch.mergedIndexTree ?? journal.mergedIndexTree;
+  const kept = patch.kept === null ? undefined : (patch.kept ?? journal.kept);
   const commit = to === 'commit-initiated' ? (patch.commit ?? journal.commit) : undefined;
   const executor = facts.mutating ? (patch.executor ?? journal.executor) : undefined;
 
@@ -160,6 +163,7 @@ export function nextBranchUpdate(
     ...(executor !== undefined ? { executor } : {}),
     ...(conflicts !== undefined ? { conflicts } : {}),
     ...(mergedIndexTree !== undefined ? { mergedIndexTree } : {}),
+    ...(kept !== undefined ? { kept } : {}),
     ...(commit !== undefined ? { commit } : {}),
     ...(facts.settled && patch.outcome !== undefined ? { outcome: patch.outcome } : {}),
     ...(facts.settled && patch.sha !== undefined ? { sha: patch.sha } : {}),
@@ -194,7 +198,12 @@ export interface BranchUpdatePayload {
   readonly included?: readonly string[];
   /** The conflicts the owner accepted as Git left them (`commit-initiated`). */
   readonly accepted?: readonly string[];
+  /** The accepted conflicts with the working file's hash then (see `BranchUpdateJournal.kept`). */
+  readonly kept?: readonly KeptConflict[];
 }
+
+/** A conflict the owner accepted as Git left it, and its working file's hash then. */
+export type KeptConflict = readonly [path: string, hash: string | null];
 
 /** The evidence of the payload files, and their content. */
 export function encodeBranchUpdatePayload(payload: BranchUpdatePayload): {
@@ -202,6 +211,7 @@ export function encodeBranchUpdatePayload(payload: BranchUpdatePayload): {
   readonly conflicts: PayloadEvidence & { readonly count: number };
   readonly included?: PayloadEvidence & { readonly count: number };
   readonly accepted?: PayloadEvidence & { readonly count: number };
+  readonly kept?: PayloadEvidence & { readonly count: number };
 } {
   const encode = (value: unknown, count: number) => {
     const content = JSON.stringify(value);
@@ -230,15 +240,23 @@ export function encodeBranchUpdatePayload(payload: BranchUpdatePayload): {
       ? encode(payload.accepted, payload.accepted.length)
       : undefined;
 
+  const kept =
+    payload.kept !== undefined && payload.kept.length > 0
+      ? encode(payload.kept, payload.kept.length)
+      : undefined;
+
+  // Files with the same content are one file (the store writes each hash once).
   return {
     files: [
       conflicts.file,
       ...(included ? [included.file] : []),
-      ...(accepted && accepted.file.sha256 !== included?.file.sha256 ? [accepted.file] : []),
+      ...(accepted ? [accepted.file] : []),
+      ...(kept ? [kept.file] : []),
     ],
     conflicts: conflicts.evidence,
     ...(included ? { included: included.evidence } : {}),
     ...(accepted ? { accepted: accepted.evidence } : {}),
+    ...(kept ? { kept: kept.evidence } : {}),
   };
 }
 
@@ -302,6 +320,7 @@ export async function transitionBranchUpdateJournalInLock(
       resolved = {
         ...resolved,
         conflicts: encoded.conflicts,
+        kept: encoded.kept ?? null,
         ...(to === 'commit-initiated'
           ? {
               commit: {
@@ -392,6 +411,35 @@ export function readAcceptedPaths(
   journal: BranchUpdateJournal,
 ): Promise<readonly string[]> {
   return readPathList(context, journal, journal.commit?.accepted);
+}
+
+/** The conflicts the owner accepted at an earlier Continue, with the working file's hash then. */
+export async function readKeptConflicts(
+  context: ResolvedProjectHome,
+  journal: BranchUpdateJournal,
+): Promise<readonly KeptConflict[]> {
+  if (journal.kept === undefined) {
+    return [];
+  }
+
+  const value: unknown = JSON.parse(
+    await readPayload(context, BRANCH_UPDATE_JOURNAL_KIND, journal.operationId, journal.kept),
+  );
+  if (
+    !Array.isArray(value) ||
+    value.length !== journal.kept.count ||
+    !value.every(
+      (entry) =>
+        Array.isArray(entry) &&
+        entry.length === 2 &&
+        typeof entry[0] === 'string' &&
+        (entry[1] === null || (typeof entry[1] === 'string' && /^[0-9a-f]{64}$/u.test(entry[1]))),
+    )
+  ) {
+    throw invalidBranchUpdateJournal();
+  }
+
+  return value as KeptConflict[];
 }
 
 async function readPathList(

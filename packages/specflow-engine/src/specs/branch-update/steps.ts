@@ -27,6 +27,7 @@ import {
   readAcceptedPaths,
   readConflictSet,
   readIncludedPaths,
+  readKeptConflicts,
   transitionBranchUpdateJournal,
   type BranchUpdatePayload,
 } from './journal-store';
@@ -216,7 +217,8 @@ async function pinConflicts(
     journal,
     'conflicts',
     { mergedIndexTree, ...(reason !== undefined ? { reason } : {}) },
-    { payload: { conflicts } },
+    // What the owner accepted at an interrupted Continue stays recorded (see `journal.kept`).
+    { payload: { conflicts, kept: await readKeptConflicts(engine.context, journal) } },
   );
 }
 
@@ -234,7 +236,11 @@ export async function runConcludeStep(
     conflicts: conflicts.length,
     resolvers: journal.resolvers,
     included: included.length,
-    accepted,
+    // Each with its kind: an accepted deletion is not a version kept.
+    accepted: accepted.map((path) => ({
+      path,
+      kind: conflicts.find((entry) => entry.path === path)?.kind ?? 'content',
+    })),
   });
   await hooks.afterCommitInitiated?.();
   try {
@@ -265,7 +271,12 @@ export async function runConcludeStep(
         journal,
         'conflicts',
         { reason: kebab(error.reason ?? 'commit-refused') },
-        { payload: { conflicts } satisfies BranchUpdatePayload },
+        {
+          payload: {
+            conflicts,
+            kept: await readKeptConflicts(engine.context, journal),
+          } satisfies BranchUpdatePayload,
+        },
       );
 
       throw branchUpdateError(

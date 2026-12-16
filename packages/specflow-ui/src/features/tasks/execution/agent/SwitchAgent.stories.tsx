@@ -96,24 +96,18 @@ export const MenuOpen: Story = {
 };
 
 /**
- * The dialog: the attempt and why it stopped, what happens to its five files, the next agent
- * (another one preselected while Claude Code's limit is exhausted, with why), the details collapsed,
- * and Commit without starting beside the primary.
+ * The dialog: the attempt and why it stopped, what happens to its five files (View files collapsed
+ * under it), the next agent (another one preselected while Claude Code's limit is exhausted), and
+ * Commit only beside Commit & switch.
  */
 export const Dialog: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    await expect(
-      await within(dialog).findByText('Commit 5 changed files.', {}, wait),
-    ).toBeVisible();
-    await expect(within(dialog).getByText(/Attempt 2 → Attempt 3/)).toBeVisible();
-    await expect(
-      await within(dialog).findByText(/is preselected: .*usage limit/, {}, wait),
-    ).toBeVisible();
-    await expect(
-      within(dialog).getByRole('button', { name: 'Commit without starting' }),
-    ).toBeEnabled();
-    await expect(within(dialog).getByText(/Details: 5 files/)).toBeVisible();
+    await expect(await within(dialog).findByText('Commit 5 files', {}, wait)).toBeVisible();
+    await expect(within(dialog).getByText(/Attempt 2 → 3/)).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Commit only' })).toBeEnabled();
+    await expect(within(dialog).getByRole('button', { name: 'Commit & switch' })).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'View 5 files' })).toBeVisible();
   },
 };
 
@@ -123,9 +117,7 @@ export const DialogPhone: Story = {
     try {
       await settleViewport(375, 812);
       const dialog = await openDialog(canvasElement);
-      await expect(
-        await within(dialog).findByText('Commit 5 changed files.', {}, wait),
-      ).toBeVisible();
+      await expect(await within(dialog).findByText('Commit 5 files', {}, wait)).toBeVisible();
     } finally {
       await settleViewport();
     }

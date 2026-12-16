@@ -24,11 +24,19 @@ export function useSecuredWork(subject: WorkflowSubjectRef) {
       workflowExecutionApi.restoreSecuredWork(subject, { attemptId }),
     onSettled: refresh,
   });
-  const drop = useMutation({
-    mutationFn: (attemptId: string) =>
-      workflowExecutionApi.dropSecuredWork(subject, { attemptId, confirmDestructive: true }),
-    onSettled: refresh,
-  });
+  const drop = useDropSecuredWork(subject);
 
   return { list, restore, drop };
+}
+
+/** Drop of one of the subject's set-aside or discarded attempts (destructive), without its list. */
+export function useDropSecuredWork(subject: WorkflowSubjectRef) {
+  const { workflowExecutionApi } = useAppServices();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (attemptId: string) =>
+      workflowExecutionApi.dropSecuredWork(subject, { attemptId, confirmDestructive: true }),
+    onSettled: () => invalidateAfterTaskChange(queryClient, subject.specId),
+  });
 }

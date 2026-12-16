@@ -4,6 +4,7 @@ import type { WorkspaceHeaderAction } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useTaskCommands } from '../useTaskAuthoring';
 import { LifecycleDialog, type LifecycleDecision } from './LifecycleDialog';
+import { useCancelTask } from './useCancelTask';
 
 type Lifecycle = NonNullable<WorkflowActionProjection['task']>;
 
@@ -36,7 +37,10 @@ export function useTaskLifecycle(input: UseTaskLifecycleInput): {
   /** Opens the confirmation of Cancel or Remove (the first start offers them for a disallowed type). */
   readonly request: (decision: 'cancel' | 'remove') => void;
   readonly dialogs: ReactNode;
-  /** A refusal of an action that did not open a dialog (Approve without warning, Resume). */
+  /**
+   * A refusal of an action that did not open a dialog (Approve without warning, Resume), or the
+   * refused drop of stashed work after a cancel (`StashDropFailed`; the Task stays cancelled).
+   */
   readonly directError: unknown;
 } {
   const { t } = useTranslation();
@@ -46,7 +50,8 @@ export function useTaskLifecycle(input: UseTaskLifecycleInput): {
   const lifecycle = input.lifecycle;
   const allowed = (action: keyof Omit<Lifecycle, 'revision'>) =>
     lifecycle?.[action].kind === 'allowed';
-  const busy = commands.setStatus.isPending || commands.remove.isPending;
+  const cancelTask = useCancelTask(input.specId, input.taskId, commands.setStatus);
+  const busy = cancelTask.pending || commands.remove.isPending;
 
   const setReady = () => {
     setDirectError(undefined);
@@ -112,7 +117,7 @@ export function useTaskLifecycle(input: UseTaskLifecycleInput): {
     commands.remove.reset();
   };
 
-  const confirm = (reason: string) => {
+  const confirm = (reason: string, dropAttemptIds: readonly string[]) => {
     const options = { onSuccess: close };
     switch (decision) {
       case 'approve':
@@ -122,7 +127,11 @@ export function useTaskLifecycle(input: UseTaskLifecycleInput): {
         commands.setStatus.mutate({ status: 'on-hold', ...(reason ? { reason } : {}) }, options);
         break;
       case 'cancel':
-        commands.setStatus.mutate({ status: 'cancelled', ...(reason ? { reason } : {}) }, options);
+        setDirectError(undefined);
+        cancelTask.cancel(reason, dropAttemptIds, (dropFailed) => {
+          close();
+          setDirectError(dropFailed);
+        });
         break;
       case 'remove':
         commands.remove.mutate(input.revision);

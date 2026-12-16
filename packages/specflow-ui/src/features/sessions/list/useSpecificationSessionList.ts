@@ -71,20 +71,24 @@ export function useSpecificationSessionList(
     [rows],
   );
   // One catalogue read settles all unverified rows together once provider discovery finishes;
-  // keyed on each list read (`dataUpdatedAt`) so a failed or inconclusive check never suppresses
-  // subsequent refreshes, and only refetches when at least one unknown row's own provider settled.
+  // keyed on each list read (`dataUpdatedAt`) so a failed check can retry on a later list read,
+  // while `autoRefetchedScopeRef` bounds automatic refetch to at most once per scope even if the
+  // list still reports `unknown` after discovery (preventing a refetch loop).
   const recheckedReadRef = useRef<{ scope: string; updatedAt: number } | undefined>(undefined);
+  const autoRefetchedScopeRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const scope = `${specId}:${collection}:${taskId ?? ''}`;
     if (!unknownProvidersKey) {
       recheckedReadRef.current = undefined;
+      autoRefetchedScopeRef.current = undefined;
 
       return;
     }
 
     if (
-      recheckedReadRef.current?.scope === scope &&
-      recheckedReadRef.current.updatedAt === dataUpdatedAt
+      autoRefetchedScopeRef.current === scope ||
+      (recheckedReadRef.current?.scope === scope &&
+        recheckedReadRef.current.updatedAt === dataUpdatedAt)
     ) {
       return;
     }
@@ -99,6 +103,7 @@ export function useSpecificationSessionList(
           !controller.signal.aborted &&
           result.items.some((p) => unknownIds.has(p.providerId) && p.readiness !== 'unknown')
         ) {
+          autoRefetchedScopeRef.current = scope;
           void refetch();
         }
       })

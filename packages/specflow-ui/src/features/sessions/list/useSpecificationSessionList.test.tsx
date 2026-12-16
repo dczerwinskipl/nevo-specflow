@@ -178,6 +178,29 @@ describe('useSpecificationSessionList readiness refresh', () => {
       ],
     });
   });
+
+  it('bounds automatic refetch to once when the catalogue returns unavailable but the list stays unknown', async () => {
+    list.mockResolvedValue({
+      items: [row('s-1', 'unknown', 'antigravity')],
+    });
+    providers.mockResolvedValue({
+      items: [provider('unavailable', 'antigravity')],
+    });
+    const { wrapper } = createWrapper();
+
+    const { result } = renderHook(() => useSpecificationSessionList('spec-1', 'current'), {
+      wrapper,
+    });
+
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(providers).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(result.current).toMatchObject({
+      status: 'ready',
+      rows: [expect.objectContaining({ sessionId: 's-1', readiness: 'unknown' })],
+    });
+  });
 });
 
 describe('useSpecificationSessionList error handling', () => {
@@ -188,26 +211,51 @@ describe('useSpecificationSessionList error handling', () => {
       ...(code ? { data: { error: 'session_error', code } } : {}),
     });
 
-  it('returns forbidden on 403 and failed on 404 or transient network failure', async () => {
-    list.mockRejectedValueOnce(httpError(403));
+  it('drops previously displayed rows on 403 or 404 refetch refusal and keeps them on transient failure', async () => {
+    // 1. 403 on refetch after authorized data was displayed -> forbidden
+    list
+      .mockResolvedValueOnce({ items: [row('s-1', 'ready', 'claude')] })
+      .mockRejectedValueOnce(httpError(403));
     const forbidden = createWrapper();
     const first = renderHook(() => useSpecificationSessionList('spec-1', 'current'), {
       wrapper: forbidden.wrapper,
     });
+    await waitFor(() => expect(first.result.current.status).toBe('ready'));
+    await forbidden.client.invalidateQueries({
+      queryKey: sessionAssociationKeys.list('spec-1', 'current'),
+    });
     await waitFor(() => expect(first.result.current.status).toBe('forbidden'));
 
-    list.mockRejectedValueOnce(httpError(404));
+    // 2. 404 on refetch after authorized data was displayed -> failed
+    list
+      .mockResolvedValueOnce({ items: [row('s-1', 'ready', 'claude')] })
+      .mockRejectedValueOnce(httpError(404));
     const notFound = createWrapper();
     const second = renderHook(() => useSpecificationSessionList('spec-1', 'current'), {
       wrapper: notFound.wrapper,
     });
+    await waitFor(() => expect(second.result.current.status).toBe('ready'));
+    await notFound.client.invalidateQueries({
+      queryKey: sessionAssociationKeys.list('spec-1', 'current'),
+    });
     await waitFor(() => expect(second.result.current.status).toBe('failed'));
 
-    list.mockRejectedValueOnce(new Error('network error'));
+    // 3. Transient network failure on refetch -> keeps previously displayed rows
+    list
+      .mockResolvedValueOnce({ items: [row('s-1', 'ready', 'claude')] })
+      .mockRejectedValueOnce(new Error('network error'));
     const transient = createWrapper();
     const third = renderHook(() => useSpecificationSessionList('spec-1', 'current'), {
       wrapper: transient.wrapper,
     });
-    await waitFor(() => expect(third.result.current.status).toBe('failed'));
+    await waitFor(() => expect(third.result.current.status).toBe('ready'));
+    await transient.client.invalidateQueries({
+      queryKey: sessionAssociationKeys.list('spec-1', 'current'),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(third.result.current).toMatchObject({
+      status: 'ready',
+      rows: [expect.objectContaining({ sessionId: 's-1', readiness: 'ready' })],
+    });
   });
 });

@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, InlineNote, Link, Typography } from '@nevo/ui';
+import { AccentBlock, Alert, Button, InlineNote, Link, Skeleton, Typography } from '@nevo/ui';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type {
   ActiveWork,
@@ -114,8 +114,9 @@ export function SpecificationNow(props: SpecificationNowProps) {
       ) : null
     ) : null;
   if (!projection) {
-    // Loading: the block appears once the projection is read. A failed read says so, with Retry.
-    return readFailure;
+    // Loading: reserve NOW's footprint with a skeleton so it does not pop in; a failed read says
+    // so, with Retry.
+    return readFailure ?? <NowSkeleton label={t('workflowExecution.now.loading')} />;
   }
 
   const block = (
@@ -173,8 +174,8 @@ function SpecificationNowBlock({
       : list.isError
         ? ('failed' as const)
         : undefined;
-  // Work that runs now (an agent's Turn, a person's attempt) versus Tasks started and idle.
-  const { running, started } = taskWorkStatesOf(activeWorks, inProgress);
+  // Agent work that runs now versus owner work and Tasks started and idle.
+  const { running, ownerWorking, started } = taskWorkStatesOf(activeWorks, inProgress);
   const readyCount = next !== undefined && next !== 'failed' ? next.count : (ready ?? 0);
   // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
   // command refuses every agent start (`checkout-busy`) until it is settled.
@@ -212,6 +213,7 @@ function SpecificationNowBlock({
           <NowTaskProgress
             progress={progress}
             running={running}
+            ownerWorking={ownerWorking}
             started={started}
             ready={readyCount}
           />
@@ -393,5 +395,57 @@ function SpecificationNowBlock({
           : {}),
       }}
     />
+  );
+}
+
+function NowSkeleton({ label }: { readonly label: string }) {
+  return (
+    <AccentBlock
+      role="status"
+      aria-label={label}
+      aria-busy="true"
+      bleed="narrow"
+      data-now-loading=""
+    >
+      <div className="grid gap-3" aria-hidden="true">
+        {/* Phase header + track */}
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-6 w-40" />
+          <Skeleton className="h-4 w-20" />
+        </div>
+        <div className="grid gap-1.5">
+          <Skeleton className="h-2 w-full rounded-full" />
+          <div className="flex justify-between">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-3 w-12" />
+          </div>
+        </div>
+        {/* Task progress */}
+        <div className="grid gap-2 border-t border-divider pt-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-3.5 w-28" />
+          </div>
+          <Skeleton className="h-2 w-full rounded-full" />
+        </div>
+        {/* Representative work group + 2 rows */}
+        <div className="grid gap-2.5 pt-1">
+          <Skeleton className="h-3.5 w-24" />
+          {[0, 1].map((row) => (
+            <div key={row} className="flex items-center justify-between gap-4 py-1">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <Skeleton className="mt-0.5 size-4 shrink-0 rounded-full" />
+                <div className="grid min-w-0 flex-1 gap-1.5">
+                  <Skeleton className="h-4 w-3/5" />
+                  <Skeleton className="h-3.5 w-2/5" />
+                </div>
+              </div>
+              <Skeleton className="h-8 w-28 shrink-0 rounded-control" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </AccentBlock>
   );
 }

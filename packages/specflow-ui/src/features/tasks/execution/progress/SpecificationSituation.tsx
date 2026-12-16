@@ -190,17 +190,28 @@ export function situationOf(
  * attempt, a result to confirm, a continuation) and those that can start. Without the Runtime's
  * running count (its attempts were not read) no started Task is said to run.
  */
-export function taskWorkOf(
-  workflow: CurrentSpecWorkflow | undefined,
-): { readonly running: number; readonly started: number; readonly ready: number } | undefined {
+export function taskWorkOf(workflow: CurrentSpecWorkflow | undefined):
+  | {
+      readonly running: number;
+      readonly ownerWorking: number;
+      readonly started: number;
+      readonly ready: number;
+    }
+  | undefined {
   if (workflow?.kind !== 'step' || workflow.state !== 'waiting' || !workflow.tasks) {
     return undefined;
   }
 
   const { inProgress, readyToStart } = workflow.tasks;
   const running = Math.min(workflow.tasks.running ?? 0, inProgress);
+  const ownerWorking = Math.min(workflow.tasks.ownerWorking ?? 0, inProgress - running);
 
-  return { running, started: inProgress - running, ready: readyToStart };
+  return {
+    running,
+    ownerWorking,
+    started: inProgress - running - ownerWorking,
+    ready: readyToStart,
+  };
 }
 
 const TONES = {

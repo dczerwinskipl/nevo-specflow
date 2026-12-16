@@ -4765,10 +4765,11 @@
       "marker": "Prośba o decyzję",
       "rowSupporting": "Prośba o decyzję · {{target}}",
       "phase": {
-        "awaiting-owner": "Czeka na twoją decyzję",
-        "awaiting-execution": "Jeszcze niewykonana",
+        "awaiting-owner": "Czeka na decyzję",
+        "awaiting-execution": "Czeka na wykonanie",
         "left-open": "Pozostawiona otwarta przy porzuceniu"
       },
+      "awaitingOwnerHint": "Wymaga rozstrzygnięcia przed zakończeniem specyfikacji.",
       "section": "Decyzja",
       "toDecide": "Do decyzji",
       "recommended": "Rekomendacja",
@@ -4777,6 +4778,14 @@
       "route": "Ścieżka",
       "inPlace": "Na miejscu",
       "returnedTo": "Powrót do kroku {{step}}, {{time}}",
+      "execution": "Wykonanie",
+      "executionBrief": "Otrzyma agent kroku {{step}} w kolejnym briefie (decyzja nie jest jeszcze wykonana).",
+      "executionSessionUntil": "Wymagana sesja agenta — przed krokiem {{step}} nie działa żaden krok.",
+      "executionSessionEnd": "Wymagana sesja agenta — przed końcem przepływu nie działa żaden krok.",
+      "executionSessionConfirmation": "Wymagana sesja agenta — wynik kroku {{step}} czeka na potwierdzenie.",
+      "executionSessionPerson": "Wymagana sesja agenta — nad krokiem {{step}} pracuje człowiek.",
+      "blocks": "Blokuje",
+      "blocksCompletion": "Zakończenie specyfikacji, dopóki decyzja nie zostanie wykonana i notatka zamknięta.",
       "carriedOutBy": "Wykona",
       "executorStep": "Agent kroku {{step}} albo sesja specyfikacji, którą uruchomisz",
       "noExecutor": {
@@ -4795,7 +4804,8 @@
       "carryOut": "Wykonaj w sesji",
       "decide": "Zdecyduj",
       "changeDecision": "Zmień decyzję",
-      "askDecision": "Poproś mnie o decyzję",
+      "askDecision": "Wymaga decyzji",
+      "moreActions": "Więcej akcji",
       "superseded": "Zastąpiona późniejszą decyzją",
       "history": {
         "escalated": "Prośba o twoją decyzję",
@@ -4815,16 +4825,17 @@
         "description": "Decyzja nie jest potrzebna. Twoja wcześniejsza decyzja zostaje anulowana i żaden agent jej nie wykona; zakończenie specyfikacji przestaje na nią czekać. Możesz ją później otworzyć ponownie."
       },
       "escalate": {
-        "title": "Poproś mnie o decyzję",
-        "description": "Notatka staje się prośbą o decyzję dotyczącą całej specyfikacji. Specyfikacja nie zakończy się, dopóki prośba nie zostanie domknięta.",
-        "reasonLabel": "Co jest do decyzji",
+        "title": "Wymaga decyzji",
+        "description": "Oznacza notatkę jako wymagającą decyzji na poziomie całej specyfikacji. Specyfikacja nie zakończy się, dopóki notatka nie zostanie domknięta.",
+        "reasonLabel": "Co wymaga decyzji",
         "reasonHint": "Wymagane. Agenci widzą to razem z notatką.",
-        "reasonRequired": "Napisz, co jest do decyzji.",
-        "submit": "Poproś mnie o decyzję"
+        "reasonRequired": "Napisz, co wymaga decyzji.",
+        "submit": "Wymaga decyzji"
       },
       "dialog": {
         "title": "Zdecyduj",
         "description": "Prośba pozostaje otwarta, dopóki twoja decyzja nie zostanie wykonana; do tego czasu specyfikacja nie może się zakończyć.",
+        "scopePromotion": "Podjęcie decyzji przeniesie tę notatkę z poziomu zadania na poziom całej specyfikacji. Specyfikacja nie zakończy się, dopóki decyzja nie zostanie wykonana.",
         "changeDescription": "Agent, który wykona decyzję, dostanie nowe polecenie w następnym briefie.",
         "instruction": "Twoje polecenie",
         "instructionHint": "Wymagane. Agent, który wykona decyzję, dostanie je dosłownie.",

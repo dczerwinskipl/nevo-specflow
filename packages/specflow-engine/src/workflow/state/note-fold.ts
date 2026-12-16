@@ -187,8 +187,10 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
       // A decision request is about the whole Specification; its status stays.
       return { ...base, target: {} };
     case 'decide':
+      // Direct decision promotes a Task-scoped note to whole-Specification scope, like escalate.
       return {
         ...base,
+        target: {},
         outcome: withDecision(
           base.decision === undefined ? base.outcome : base.outcome.split('|decision:')[0]!,
           event.id,

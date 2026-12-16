@@ -4765,10 +4765,11 @@
       "marker": "Decision request",
       "rowSupporting": "Decision request · {{target}}",
       "phase": {
-        "awaiting-owner": "Waits for your decision",
-        "awaiting-execution": "Not carried out yet",
+        "awaiting-owner": "Awaiting decision",
+        "awaiting-execution": "Awaiting execution",
         "left-open": "Left open when abandoned"
       },
+      "awaitingOwnerHint": "Requires a decision before the specification can complete.",
       "section": "Decision",
       "toDecide": "To decide",
       "recommended": "Recommended",
@@ -4777,6 +4778,14 @@
       "route": "Route",
       "inPlace": "In place",
       "returnedTo": "Returned to {{step}}, {{time}}",
+      "execution": "Execution",
+      "executionBrief": "Delivered to the agent of {{step}} in its next brief (not carried out yet).",
+      "executionSessionUntil": "Agent session required — no step runs before {{step}}.",
+      "executionSessionEnd": "Agent session required — no step runs before the workflow ends.",
+      "executionSessionConfirmation": "Agent session required — the result of {{step}} waits for confirmation.",
+      "executionSessionPerson": "Agent session required — a person works on {{step}}.",
+      "blocks": "Blocks",
+      "blocksCompletion": "Specification completion until the decision is carried out and the note is closed.",
       "carriedOutBy": "Carried out by",
       "executorStep": "The agent of {{step}}, or a specification session you start",
       "noExecutor": {
@@ -4795,7 +4804,8 @@
       "carryOut": "Carry out in a session",
       "decide": "Decide",
       "changeDecision": "Change decision",
-      "askDecision": "Ask for my decision",
+      "askDecision": "Requires decision",
+      "moreActions": "More actions",
       "superseded": "Replaced by a later decision",
       "history": {
         "escalated": "Asked for your decision",
@@ -4815,16 +4825,17 @@
         "description": "No decision is needed. A decision you gave is cleared and no agent carries it out; completion no longer waits for it. You can reopen it later."
       },
       "escalate": {
-        "title": "Ask for my decision",
-        "description": "The note becomes a decision request about the whole specification. The specification cannot complete until it is settled.",
-        "reasonLabel": "What to decide",
+        "title": "Requires decision",
+        "description": "Flags the note as needing a decision about the whole specification. The specification cannot complete until it is settled.",
+        "reasonLabel": "What needs a decision",
         "reasonHint": "Required. Agents see it with the note.",
-        "reasonRequired": "Say what is to be decided.",
-        "submit": "Ask for my decision"
+        "reasonRequired": "Say what needs a decision.",
+        "submit": "Requires decision"
       },
       "dialog": {
         "title": "Decide",
         "description": "The request stays open until your decision is carried out; until then the specification cannot complete.",
+        "scopePromotion": "Deciding promotes this note from Task scope to specification scope. The specification cannot complete until the decision is carried out.",
         "changeDescription": "The agent that carries out the decision gets the new instruction in its next brief.",
         "instruction": "Your instruction",
         "instructionHint": "Required. The agent that carries out the decision gets it as written.",

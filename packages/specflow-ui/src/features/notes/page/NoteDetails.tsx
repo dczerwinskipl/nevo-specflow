@@ -8,6 +8,10 @@ import {
   DescriptionList,
   Icon,
   MarkdownDocument,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
   Timeline,
   Typography,
   cn,
@@ -414,86 +418,80 @@ export function NoteDetails({
           </Alert>
         ) : null}
 
-        {lacksExecutor && decisions?.executor.kind === 'none' ? (
-          <Alert
-            role="status"
-            tone="attention"
-            title={t('agentNotes.decision.noExecutor.title')}
-            data-decision-no-executor=""
-            actions={
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={writesHeld}
-                onClick={() => onDecisionAction?.('carry-out')}
-              >
-                {t('agentNotes.decision.carryOut')}
-              </Button>
-            }
-          >
-            <Typography as="p" variant="body-sm">
-              {decisions.executor.held
-                ? t(
-                    decisions.executor.held.reason === 'awaiting-confirmation'
-                      ? 'agentNotes.decision.noExecutor.bodyAwaitingConfirmation'
-                      : 'agentNotes.decision.noExecutor.bodyPersonWorking',
-                    { step: decisions.executor.held.title },
-                  )
-                : decisions.executor.until
-                  ? t('agentNotes.decision.noExecutor.body', {
-                      step: decisions.executor.until.title,
-                    })
-                  : t('agentNotes.decision.noExecutor.bodyEnd')}
-            </Typography>
-          </Alert>
-        ) : null}
-
         {/* The checkout is held by an agent Turn: why nothing below can be used, before it is. */}
         {busy && !specEnded ? <CheckoutBusyNote busy={busy} /> : null}
+
+        {openDecision && phase === 'awaiting-owner' && !specEnded ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            {t('agentNotes.decision.awaitingOwnerHint')}
+          </Typography>
+        ) : null}
 
         {specEnded ? (
           <Typography as="p" variant="body-sm" className="text-content-secondary">
             {t('agentNotes.actions.specificationEnded')}
           </Typography>
         ) : openDecision ? (
-          // A decision request: Decide leads while it waits for the owner; once decided the owner
-          // may change the decision. Resolve (decided and done by the owner) and Reject (no decision
-          // needed) stay the owner's; a decision request is always about the Specification.
           <div
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap items-center gap-2"
             role="group"
             aria-label={t('agentNotes.actions.label')}
           >
-            <Button
-              size="sm"
-              variant={phase === 'awaiting-owner' && !writesHeld ? 'primary' : 'secondary'}
-              disabled={writesHeld}
-              onClick={() => onDecisionAction?.('decide')}
-            >
-              {phase === 'awaiting-owner'
-                ? t('agentNotes.decision.decide')
-                : t('agentNotes.decision.changeDecision')}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={writesHeld}
-              onClick={() => onAction('resolve')}
-            >
-              {t('agentNotes.actions.resolve')}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={writesHeld}
-              onClick={() => onAction('reject')}
-            >
-              {t('agentNotes.actions.reject')}
-            </Button>
+            {phase === 'awaiting-owner' ? (
+              <Button
+                size="sm"
+                variant={writesHeld ? 'secondary' : 'primary'}
+                disabled={writesHeld}
+                onClick={() => onDecisionAction?.('decide')}
+              >
+                {t('agentNotes.decision.decide')}
+              </Button>
+            ) : lacksExecutor ? (
+              <Button
+                size="sm"
+                variant={writesHeld ? 'secondary' : 'primary'}
+                disabled={writesHeld}
+                onClick={() => onDecisionAction?.('carry-out')}
+              >
+                {t('agentNotes.decision.carryOut')}
+              </Button>
+            ) : null}
+            <Menu modal={false}>
+              <MenuTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={writesHeld}
+                  aria-label={t('agentNotes.decision.moreActions')}
+                >
+                  <Icon name="ellipsis" size="sm" />
+                </Button>
+              </MenuTrigger>
+              <MenuContent align="start">
+                {phase === 'awaiting-execution' ? (
+                  <>
+                    <MenuItem onSelect={() => onDecisionAction?.('decide')}>
+                      {t('agentNotes.decision.changeDecision')}
+                    </MenuItem>
+                    {!lacksExecutor ? (
+                      <MenuItem onSelect={() => onDecisionAction?.('carry-out')}>
+                        {t('agentNotes.decision.carryOut')}
+                      </MenuItem>
+                    ) : null}
+                  </>
+                ) : null}
+                <MenuItem onSelect={() => onAction('resolve')}>
+                  {t('agentNotes.actions.resolve')}
+                </MenuItem>
+                <MenuItem onSelect={() => onAction('reject')}>
+                  {t('agentNotes.actions.reject')}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
           </div>
         ) : (
           <div
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap items-center gap-2"
             role="group"
             aria-label={t('agentNotes.actions.label')}
           >
@@ -507,44 +505,65 @@ export function NoteDetails({
                 >
                   {t('agentNotes.actions.resolve')}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={writesHeld}
-                  onClick={() => onAction('reject')}
-                >
-                  {t('agentNotes.actions.reject')}
-                </Button>
-                {decision || !onDecisionAction ? null : (
+                {onDecisionAction ? (
                   <Button
                     size="sm"
                     variant="secondary"
                     disabled={writesHeld}
-                    onClick={() => onDecisionAction('escalate')}
+                    onClick={() => onDecisionAction('decide')}
                   >
-                    {t('agentNotes.decision.askDecision')}
+                    {t('agentNotes.decision.decide')}
+                  </Button>
+                ) : null}
+                <Menu modal={false}>
+                  <MenuTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={writesHeld}
+                      aria-label={t('agentNotes.decision.moreActions')}
+                    >
+                      <Icon name="ellipsis" size="sm" />
+                    </Button>
+                  </MenuTrigger>
+                  <MenuContent align="start">
+                    {!decision && onDecisionAction ? (
+                      <MenuItem onSelect={() => onDecisionAction('escalate')}>
+                        {t('agentNotes.decision.askDecision')}
+                      </MenuItem>
+                    ) : null}
+                    <MenuItem onSelect={() => onAction('reject')}>
+                      {t('agentNotes.actions.reject')}
+                    </MenuItem>
+                    {!decision ? (
+                      <MenuItem onSelect={() => onAction('retarget')}>
+                        {t('agentNotes.actions.retarget')}
+                      </MenuItem>
+                    ) : null}
+                  </MenuContent>
+                </Menu>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={writesHeld}
+                  onClick={() => onAction('reopen')}
+                >
+                  {t('agentNotes.actions.reopen')}
+                </Button>
+                {decision ? null : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={writesHeld}
+                    onClick={() => onAction('retarget')}
+                  >
+                    {t('agentNotes.actions.retarget')}
                   </Button>
                 )}
               </>
-            ) : (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={writesHeld}
-                onClick={() => onAction('reopen')}
-              >
-                {t('agentNotes.actions.reopen')}
-              </Button>
-            )}
-            {decision ? null : (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={writesHeld}
-                onClick={() => onAction('retarget')}
-              >
-                {t('agentNotes.actions.retarget')}
-              </Button>
             )}
           </div>
         )}
@@ -770,13 +789,34 @@ function DecisionDetails({
                 : t('agentNotes.decision.inPlace')}
             </DescriptionList.Detail>
           </DescriptionList.Item>
-          {phase === 'awaiting-execution' && executor?.kind === 'step' ? (
-            <DescriptionList.Item>
-              <DescriptionList.Term>{t('agentNotes.decision.carriedOutBy')}</DescriptionList.Term>
-              <DescriptionList.Detail>
-                {t('agentNotes.decision.executorStep', { step: executor.title })}
-              </DescriptionList.Detail>
-            </DescriptionList.Item>
+          {phase === 'awaiting-execution' && executor ? (
+            <>
+              <DescriptionList.Item>
+                <DescriptionList.Term>{t('agentNotes.decision.execution')}</DescriptionList.Term>
+                <DescriptionList.Detail>
+                  {executor.kind === 'step'
+                    ? t('agentNotes.decision.executionBrief', { step: executor.title })
+                    : executor.held
+                      ? t(
+                          executor.held.reason === 'awaiting-confirmation'
+                            ? 'agentNotes.decision.executionSessionConfirmation'
+                            : 'agentNotes.decision.executionSessionPerson',
+                          { step: executor.held.title },
+                        )
+                      : executor.until
+                        ? t('agentNotes.decision.executionSessionUntil', {
+                            step: executor.until.title,
+                          })
+                        : t('agentNotes.decision.executionSessionEnd')}
+                </DescriptionList.Detail>
+              </DescriptionList.Item>
+              <DescriptionList.Item>
+                <DescriptionList.Term>{t('agentNotes.decision.blocks')}</DescriptionList.Term>
+                <DescriptionList.Detail>
+                  {t('agentNotes.decision.blocksCompletion')}
+                </DescriptionList.Detail>
+              </DescriptionList.Item>
+            </>
           ) : null}
         </>
       ) : null}

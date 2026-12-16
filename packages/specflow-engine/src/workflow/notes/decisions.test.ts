@@ -108,14 +108,20 @@ async function raised(workflow: Parameters<typeof addAgentNote>[0], recommendedR
 }
 
 describe('decision requests (#328 S2)', () => {
-  it('refuses a decision on a note that was never escalated (ADR 0034)', async () => {
-    const { workflow } = await workflowAt('breakdown');
-    await addAgentNote(workflow, { turn: bySession, noteId: NOTE, input: question });
-
-    await expect(change(workflow, id(1), decideInPlace)).rejects.toMatchObject({
-      code: 'WORKFLOW_NOTE_STATE_INVALID',
+  it('allows the owner to decide directly on an open ordinary note, promoting Task scope to Specification', async () => {
+    const { workflow } = await workflowAt('implementation');
+    await addAgentNote(workflow, {
+      turn: bySession,
+      noteId: NOTE,
+      input: { ...question, targetTaskId: 'api' },
     });
-    expect((await readAgentNote(workflow, SPEC, NOTE)).state.decision).toBeUndefined();
+
+    const result = await change(workflow, id(1), decideInPlace);
+    expect(result.entry.state.target).toEqual({});
+    expect(result.entry.state.decision).toMatchObject({
+      phase: 'awaiting-execution',
+      current: { instruction: decideInPlace.instruction.trim(), route: { kind: 'in-place' } },
+    });
     // An owner's own decision request carries its escalate, so the owner decides on it at once.
     await addAgentNote(workflow, {
       turn: byOwner,

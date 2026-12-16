@@ -410,12 +410,9 @@ function StatCell({
 }) {
   return (
     <div className="grid min-w-0 content-start gap-0.5">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-        <Typography variant="title-md" className="tabular-nums">
-          {value}
-        </Typography>
-        {stale && <StaleMark />}
-      </div>
+      <Typography variant="title-md" className="tabular-nums">
+        {value}
+      </Typography>
       <Typography variant="body-sm" className="text-content-muted">
         {caption}
       </Typography>
@@ -423,6 +420,11 @@ function StatCell({
         <Typography variant="body-sm" className="text-content-muted">
           {note}
         </Typography>
+      )}
+      {stale && (
+        <div className="pt-0.5">
+          <StaleMark />
+        </div>
       )}
     </div>
   );

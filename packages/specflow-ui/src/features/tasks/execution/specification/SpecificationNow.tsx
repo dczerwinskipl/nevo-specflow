@@ -1,7 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, InlineNote, Link, Skeleton, Typography } from '@nevo/ui';
-import { WorkspaceSection } from '../../../../shared/workspace-section';
+import { AccentBlock, Alert, Button, InlineNote, Link, Skeleton, Typography } from '@nevo/ui';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type {
   ActiveWork,
@@ -401,20 +400,20 @@ function SpecificationNowBlock({
 
 function NowSkeleton({ label }: { readonly label: string }) {
   return (
-    <WorkspaceSection>
-      <div
-        role="status"
-        aria-label={label}
-        aria-busy="true"
-        data-now-loading=""
-        className="grid gap-3"
-      >
+    <AccentBlock
+      role="status"
+      aria-label={label}
+      aria-busy="true"
+      bleed="narrow"
+      data-now-loading=""
+    >
+      <div className="grid gap-3" aria-hidden="true">
         {/* Phase header + track */}
-        <div className="flex items-center justify-between gap-3" aria-hidden="true">
+        <div className="flex items-center justify-between gap-3">
           <Skeleton className="h-6 w-40" />
           <Skeleton className="h-4 w-20" />
         </div>
-        <div className="grid gap-1.5" aria-hidden="true">
+        <div className="grid gap-1.5">
           <Skeleton className="h-2 w-full rounded-full" />
           <div className="flex justify-between">
             <Skeleton className="h-3 w-20" />
@@ -423,7 +422,7 @@ function NowSkeleton({ label }: { readonly label: string }) {
           </div>
         </div>
         {/* Task progress */}
-        <div className="grid gap-2 border-t border-divider pt-3" aria-hidden="true">
+        <div className="grid gap-2 border-t border-divider pt-3">
           <div className="flex items-baseline justify-between gap-3">
             <Skeleton className="h-4 w-36" />
             <Skeleton className="h-3.5 w-28" />
@@ -431,7 +430,7 @@ function NowSkeleton({ label }: { readonly label: string }) {
           <Skeleton className="h-2 w-full rounded-full" />
         </div>
         {/* Representative work group + 2 rows */}
-        <div className="grid gap-2.5 pt-1" aria-hidden="true">
+        <div className="grid gap-2.5 pt-1">
           <Skeleton className="h-3.5 w-24" />
           {[0, 1].map((row) => (
             <div key={row} className="flex items-center justify-between gap-4 py-1">
@@ -447,6 +446,6 @@ function NowSkeleton({ label }: { readonly label: string }) {
           ))}
         </div>
       </div>
-    </WorkspaceSection>
+    </AccentBlock>
   );
 }

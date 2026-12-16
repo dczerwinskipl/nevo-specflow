@@ -259,7 +259,12 @@ export function specWaiting(): {
       actions: {
         return: {
           targets: [
-            { step: 'breakdown', title: 'Break the solution down', feedback: 'optional' },
+            {
+              step: 'breakdown',
+              title: 'Break the solution down',
+              label: 'Add or change Tasks',
+              feedback: 'optional',
+            },
             { step: 'review-breakdown', title: 'Review the breakdown', feedback: 'optional' },
           ],
         },

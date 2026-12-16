@@ -1509,7 +1509,9 @@ export function SpecificationNowScreen({
             };
 
         return projectionDelayMs !== undefined
-          ? new Promise((resolve) => setTimeout(() => resolve(resolved), projectionDelayMs))
+          ? new Promise<WorkflowActionProjection>((resolve) =>
+              setTimeout(() => resolve(resolved), projectionDelayMs),
+            )
           : resolved;
       },
       taskList: (query) =>

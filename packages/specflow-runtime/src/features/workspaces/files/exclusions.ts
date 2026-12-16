@@ -1,40 +1,17 @@
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 
 const MAX_NEVOIGNORE_BYTES = 64 * 1024;
 
-/**
- * Built-in sensitive file and internal Runtime state exclusions.
- * These are always enforced and cannot be overridden by `.nevoignore` or agent configuration.
- * Note: `.nevo/local` is excluded (workstation-local state and auth), while legitimate project
- * files under `.nevo/` (such as `.nevo/specs/...` or `.nevo/agent-instructions.md`) remain readable.
- */
-const BUILTIN_EXCLUSION_PATTERNS: readonly string[] = [
-  '.env',
-  '**/.env',
-  '.env.*',
-  '**/.env.*',
-  '.git',
-  '.git/**',
-  '**/.git',
-  '**/.git/**',
+const BUILTIN_EXACT_FILENAMES = new Set([
   'secrets.json',
-  '**/secrets.json',
   '.npmrc',
-  '**/.npmrc',
   '.netrc',
-  '**/.netrc',
   'id_rsa',
-  '**/id_rsa',
   'id_ed25519',
-  '**/id_ed25519',
-  '**/*.pem',
-  '**/*.key',
-  '**/*.pfx',
-  '**/*.p12',
-  '.nevo/local',
-  '.nevo/local/**',
-];
+]);
+
+const BUILTIN_SUFFIXES = ['.pem', '.key', '.pfx', '.p12'] as const;
 
 function normalizeForMatch(value: string, caseInsensitive: boolean): string {
   return caseInsensitive ? value.toLowerCase() : value;
@@ -82,16 +59,38 @@ function compileIgnorePattern(rawLine: string, caseInsensitive: boolean): string
   return [normalized, `**/${normalized}`];
 }
 
+/**
+ * Checks built-in sensitive file and internal Runtime state exclusions using segment/name checks
+ * rather than globbing, so hidden parent directories (e.g. `.hidden/.env`, `.hidden/server.pem`)
+ * are never skipped.
+ */
 export function isBuiltinExcluded(
   relativePosixPath: string,
   options: { caseInsensitive?: boolean } = {},
 ): boolean {
   const caseInsensitive = options.caseInsensitive ?? process.platform === 'win32';
   const target = normalizeForMatch(relativePosixPath, caseInsensitive);
+  const segments = target.split('/').filter((s) => s.length > 0);
+  if (segments.length === 0) {
+    return false;
+  }
 
-  return BUILTIN_EXCLUSION_PATTERNS.some((pattern) =>
-    posix.matchesGlob(target, normalizeForMatch(pattern, caseInsensitive)),
-  );
+  if (target === '.nevo/local' || target.startsWith('.nevo/local/')) {
+    return true;
+  }
+
+  for (const segment of segments) {
+    if (segment === '.git' || segment === '.env' || segment.startsWith('.env.')) {
+      return true;
+    }
+  }
+
+  const base = segments.at(-1)!;
+  if (BUILTIN_EXACT_FILENAMES.has(base)) {
+    return true;
+  }
+
+  return BUILTIN_SUFFIXES.some((suffix) => base.endsWith(suffix));
 }
 
 export function parseNevoIgnore(
@@ -106,6 +105,30 @@ export function parseNevoIgnore(
   }
 
   return patterns;
+}
+
+async function readBoundedUtf8(handle: FileHandle, maxBytes: number): Promise<string | undefined> {
+  const chunk = Buffer.allocUnsafe(Math.min(16 * 1024, maxBytes + 1));
+  const chunks: Buffer[] = [];
+  let total = 0;
+
+  while (true) {
+    const remaining = maxBytes + 1 - total;
+    const toRead = Math.min(chunk.length, remaining);
+    const { bytesRead } = await handle.read(chunk, 0, toRead, total);
+    if (bytesRead === 0) {
+      break;
+    }
+
+    total += bytesRead;
+    if (total > maxBytes) {
+      return undefined;
+    }
+
+    chunks.push(Buffer.from(chunk.subarray(0, bytesRead)));
+  }
+
+  return Buffer.concat(chunks, total).toString('utf8');
 }
 
 export async function loadNevoIgnorePatterns(
@@ -131,7 +154,10 @@ export async function loadNevoIgnorePatterns(
       return [];
     }
 
-    const content = await handle.readFile({ encoding: 'utf8' });
+    const content = await readBoundedUtf8(handle, MAX_NEVOIGNORE_BYTES);
+    if (content === undefined) {
+      return [];
+    }
 
     return parseNevoIgnore(content, options);
   } finally {

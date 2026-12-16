@@ -158,9 +158,12 @@ function hasPlausibleFileName(path: string): boolean {
  * Parses a raw token (from prose, inline code, or Markdown link href) into a
  * {@link WorkspaceFileReference} if it looks like a local file reference.
  */
-export function parseFileReferenceToken(raw: string): WorkspaceFileReference | undefined {
+export function parseFileReferenceToken(
+  raw: string,
+  options: { allowSpaces?: boolean } = {},
+): WorkspaceFileReference | undefined {
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.startsWith('#') || /\s/.test(trimmed)) {
+  if (!trimmed || trimmed.startsWith('#') || (!options.allowSpaces && /\s/.test(trimmed))) {
     return undefined;
   }
 
@@ -193,7 +196,12 @@ export function parseFileReferenceToken(raw: string): WorkspaceFileReference | u
   }
 
   // Reject external URLs (http:, https:, mailto:, javascript:, etc.) while allowing Windows C:\
-  if (EXTERNAL_SCHEME_RE.test(trimmed) && !/^[a-zA-Z]:[\\/]/.test(trimmed)) {
+  // and filename:line references like Program.cs:42 or README.md:15.
+  if (
+    EXTERNAL_SCHEME_RE.test(trimmed) &&
+    !/^[a-zA-Z]:[\\/]/.test(trimmed) &&
+    !/^[^:/\\]+:\d+(?::\d+|-\d+)?$/.test(trimmed)
+  ) {
     return undefined;
   }
 
@@ -259,7 +267,7 @@ export function classifyMarkdownHref(
     return ALLOWED_EXTERNAL_SCHEMES.has(scheme) ? { kind: 'external' } : { kind: 'blocked' };
   }
 
-  const fileRef = parseFileReferenceToken(href);
+  const fileRef = parseFileReferenceToken(href, { allowSpaces: true });
   if (fileRef) {
     return { kind: 'file', reference: fileRef };
   }
@@ -268,7 +276,7 @@ export function classifyMarkdownHref(
   // docs/Makefile) must be treated as a workspace file reference rather than falling back to
   // browser navigation (which would reload the app).
   const parsed = parseLineSuffix(href.trim());
-  if (!parsed.path || /\s/.test(parsed.path)) {
+  if (!parsed.path) {
     return { kind: 'blocked' };
   }
 

@@ -4928,7 +4928,8 @@
     "discardAction": "Switch agent, discard work…"
   },
   "workspaceFileViewer": {
-    "readOnly": "Read-only",
+    "title": "Workspace file",
+    "sizeItem": "Size: {{size}}",
     "copyPath": "Copy path",
     "copyContent": "Copy content",
     "copied": "Copied",
@@ -4953,6 +4954,8 @@
       "accessDeniedTitle": "Access denied",
       "accessDeniedBody": "Access to this file is restricted by workspace security rules.",
       "tooLargeTitle": "File too large",
+      "imageLoadFailedTitle": "Unable to load image",
+      "imageLoadFailedBody": "The image preview could not be loaded. The file may have been removed or is no longer accessible.",
       "genericTitle": "Unable to open file"
     }
   }

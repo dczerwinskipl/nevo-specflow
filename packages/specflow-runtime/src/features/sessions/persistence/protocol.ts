@@ -266,6 +266,7 @@ export type StoreCommand =
       input: RespondInteraction;
     }
   | { op: 'snapshot'; sessionId: string; actor: string }
+  | { op: 'workspace-identity'; sessionId: string }
   | { op: 'rename'; actor: string; sessionId: string; input: RenameSession }
   | { op: 'archive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'unarchive'; actor: string; sessionId: string; input: ArchiveSession }

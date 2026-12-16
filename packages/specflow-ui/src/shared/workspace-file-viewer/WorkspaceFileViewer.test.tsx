@@ -45,9 +45,32 @@ describe('WorkspaceFileViewer', () => {
 
     expect(screen.getByText('OrderService.cs:2-3')).toBeTruthy();
     expect(screen.getByText('src/Services/OrderService.cs')).toBeTruthy();
-    expect(screen.getByText('C# · 64 B')).toBeTruthy();
-    expect(screen.getByText('Read-only')).toBeTruthy();
+    expect(container.querySelector('[data-workspace-file-status]')).toBeNull();
     expect(container.querySelectorAll('[data-highlighted-line="true"]').length).toBeGreaterThan(0);
+  });
+
+  it('navigates and highlights lines accurately in CRLF files', () => {
+    const { container } = renderWithI18n(
+      <WorkspaceFileViewer
+        requestedPath="src/crlf.ts"
+        line={3}
+        state={{
+          status: 'ready',
+          file: {
+            relativePath: 'src/crlf.ts',
+            name: 'crlf.ts',
+            kind: 'text',
+            mediaType: 'text/typescript',
+            size: 40,
+            tooLarge: false,
+            text: 'const a = 1;\r\nconst b = 2;\r\nconst c = 3;\r\n',
+          },
+        }}
+      />,
+    );
+
+    const highlighted = container.querySelector('[data-highlighted-line="true"]');
+    expect(highlighted?.textContent).toContain('const c = 3;');
   });
 
   it('renders Markdown with YAML front matter safely without external images and toggles to source', () => {
@@ -72,15 +95,14 @@ describe('WorkspaceFileViewer', () => {
     expect(screen.getByRole('heading', { name: 'Title' })).toBeTruthy();
     expect(container.querySelector('[data-document-properties]')).not.toBeNull();
     expect(container.querySelector('img')).toBeNull();
-    expect(screen.getByText('Markdown · 84 B')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Source' }));
     expect(screen.getByRole('button', { name: 'Rendered' })).toBeTruthy();
   });
 
-  it('renders image preview with fit/actual-size toggle and download action', () => {
+  it('renders image preview with fit/actual-size toggle, download, and error fallback', () => {
     const onDownload = vi.fn();
-    renderWithI18n(
+    const { container } = renderWithI18n(
       <WorkspaceFileViewer
         requestedPath="screenshots/home.png"
         rawUrl="/api/sessions/s1/workspace/file/raw?path=screenshots%2Fhome.png"
@@ -104,10 +126,14 @@ describe('WorkspaceFileViewer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Actual size' }));
     expect(screen.getByRole('button', { name: 'Fit' })).toBeTruthy();
-    expect(screen.getByText('PNG image · 2 kB · 100%')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     expect(onDownload).toHaveBeenCalledOnce();
+
+    fireEvent.error(screen.getByRole('img', { name: 'home.png' }));
+    expect(
+      container.querySelector('[data-workspace-file-error="IMAGE_LOAD_FAILED"]'),
+    ).not.toBeNull();
   });
 
   it('renders clear states for denied, unavailable, and missing files', () => {

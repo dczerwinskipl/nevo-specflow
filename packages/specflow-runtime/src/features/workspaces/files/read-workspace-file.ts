@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, open, realpath, type FileHandle } from 'node:fs/promises';
 import { basename, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import type {
   WorkspaceFileContent,
@@ -71,6 +71,12 @@ function isInsideRoot(root: string, candidate: string, platform: NodeJS.Platform
   return rel !== '' && !rel.startsWith('..') && !pathImpl.isAbsolute(rel);
 }
 
+function relativePosixFromRoot(root: string, candidate: string, platform: NodeJS.Platform): string {
+  const pathImpl = platform === 'win32' ? win32 : posix;
+
+  return pathImpl.relative(root, candidate).replaceAll('\\', '/');
+}
+
 function normalizeCandidateInput(rawPath: string): string | undefined {
   let trimmed = rawPath.trim();
   if (trimmed === '' || trimmed.includes('\0')) {
@@ -99,6 +105,12 @@ function normalizeCandidateInput(rawPath: string): string | undefined {
 function hasUnsafeSegment(segments: readonly string[], platform: NodeJS.Platform): boolean {
   for (const segment of segments) {
     if (segment === '' || segment === '.' || segment === '..') {
+      return true;
+    }
+
+    // Reject Windows Alternate Data Streams (e.g. file.txt:stream or file.txt:$DATA) and
+    // colon characters in relative path segments.
+    if (segment.includes(':')) {
       return true;
     }
 
@@ -158,7 +170,6 @@ function resolveRelativePosixPath(
       platform === 'win32' ? baseRoot.toLowerCase() : baseRoot,
       platform === 'win32' ? candidateResolved.toLowerCase() : candidateResolved,
     );
-    // Preserve original casing from candidateResolved for the relative segments.
     const originalRel = pathImpl.relative(baseRoot, candidateResolved);
     if (
       rawRel === '' ||
@@ -197,6 +208,51 @@ function resolveRelativePosixPath(
   return { ok: true, relativePosixPath: segments.join('/') };
 }
 
+/**
+ * Reads at most `maxBytes` from an open handle. If the file contains (or grows to) more than
+ * `maxBytes`, stops immediately and returns `{ ok: false, tooLarge: true }` without buffering
+ * unbounded data into memory.
+ */
+async function readBounded(
+  handle: FileHandle,
+  maxBytes: number,
+): Promise<
+  { readonly ok: true; readonly data: Buffer } | { readonly ok: false; readonly tooLarge: true }
+> {
+  const chunkSize = Math.min(64 * 1024, maxBytes + 1);
+  const chunk = Buffer.allocUnsafe(chunkSize);
+  const chunks: Buffer[] = [];
+  let total = 0;
+
+  while (true) {
+    const remaining = maxBytes + 1 - total;
+    const toRead = Math.min(chunkSize, remaining);
+    const { bytesRead } = await handle.read(chunk, 0, toRead, total);
+    if (bytesRead === 0) {
+      break;
+    }
+
+    total += bytesRead;
+    if (total > maxBytes) {
+      return { ok: false, tooLarge: true };
+    }
+
+    chunks.push(Buffer.from(chunk.subarray(0, bytesRead)));
+  }
+
+  return { ok: true, data: Buffer.concat(chunks, total) };
+}
+
+/**
+ * Opens a regular workspace file after validating boundary containment, exclusions, and symlinks/
+ * junctions.
+ *
+ * Security note on TOCTOU: Node.js does not expose `openat2` / `O_PATH` dirfd traversal. We
+ * mitigate path-replacement races by walking every segment with `lstat`, opening with
+ * `O_RDONLY | O_NOFOLLOW`, and verifying that the opened file descriptor's `(dev, ino)` matches
+ * `lstat(targetPath)` and `realpath(targetPath)` remains inside `physicalRoot` and passes
+ * canonical-path exclusions.
+ */
 async function openValidatedRegularFile(
   workspaceRoot: string,
   rawPath: string,
@@ -204,7 +260,7 @@ async function openValidatedRegularFile(
 ): Promise<
   | {
       ok: true;
-      handle: Awaited<ReturnType<typeof open>>;
+      handle: FileHandle;
       size: number;
       relativePath: string;
       name: string;
@@ -301,7 +357,7 @@ async function openValidatedRegularFile(
 
   const targetPath = resolve(physicalRoot, ...segments);
   const noFollow = (constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
-  let handle: Awaited<ReturnType<typeof open>>;
+  let handle: FileHandle;
   try {
     handle = await open(targetPath, constants.O_RDONLY | noFollow);
   } catch (error) {
@@ -322,19 +378,41 @@ async function openValidatedRegularFile(
   }
 
   try {
-    const fdStat = await handle.stat();
-    if (!fdStat.isFile()) {
+    const [fdStat, pathStat, actualRealPath] = await Promise.all([
+      handle.stat(),
+      lstat(targetPath),
+      realpath(targetPath),
+    ]);
+
+    if (
+      !fdStat.isFile() ||
+      pathStat.isSymbolicLink() ||
+      fdStat.dev !== pathStat.dev ||
+      fdStat.ino !== pathStat.ino
+    ) {
       await handle.close();
 
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
-        message: 'Only regular files can be opened.',
+        message: 'Access to this file is denied.',
       };
     }
 
-    const actualRealPath = await realpath(targetPath);
     if (!isInsideRoot(physicalRoot, actualRealPath, platform)) {
+      await handle.close();
+
+      return {
+        ok: false,
+        code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        message: 'Access to this file is denied.',
+      };
+    }
+
+    // Re-check exclusions against the canonical relative path (catches Windows 8.3 aliases or
+    // casing differences).
+    const canonicalRelativePath = relativePosixFromRoot(physicalRoot, actualRealPath, platform);
+    if (isWorkspacePathExcluded(canonicalRelativePath, nevoIgnorePatterns, { caseInsensitive })) {
       await handle.close();
 
       return {
@@ -348,8 +426,8 @@ async function openValidatedRegularFile(
       ok: true,
       handle,
       size: fdStat.size,
-      relativePath: relativePosixPath,
-      name: basename(relativePosixPath),
+      relativePath: canonicalRelativePath,
+      name: basename(canonicalRelativePath),
     };
   } catch {
     await handle.close().catch(() => undefined);
@@ -423,7 +501,6 @@ export async function readWorkspaceFilePreview(
       };
     }
 
-    // Check unknown extensions by sampling leading bytes if not already known binary.
     if (classified.kind === 'binary') {
       const sampleSize = Math.min(8192, size);
       const sample = Buffer.alloc(sampleSize);
@@ -446,8 +523,8 @@ export async function readWorkspaceFilePreview(
           };
         }
 
-        const full = await handle.readFile();
-        if (isLikelyUtf8Text(full)) {
+        const bounded = await readBounded(handle, MAX_TEXT_PREVIEW_BYTES);
+        if (!bounded.ok) {
           return {
             ok: true,
             file: {
@@ -455,9 +532,23 @@ export async function readWorkspaceFilePreview(
               name,
               kind: 'text',
               mediaType: 'text/plain',
-              size,
+              size: MAX_TEXT_PREVIEW_BYTES + 1,
+              tooLarge: true,
+            },
+          };
+        }
+
+        if (isLikelyUtf8Text(bounded.data)) {
+          return {
+            ok: true,
+            file: {
+              relativePath,
+              name,
+              kind: 'text',
+              mediaType: 'text/plain',
+              size: bounded.data.length,
               tooLarge: false,
-              text: full.toString('utf8'),
+              text: bounded.data.toString('utf8'),
             },
           };
         }
@@ -476,7 +567,6 @@ export async function readWorkspaceFilePreview(
       };
     }
 
-    // Known text/source/config/markdown/log/csv/html/svg
     if (size > MAX_TEXT_PREVIEW_BYTES) {
       return {
         ok: true,
@@ -491,7 +581,20 @@ export async function readWorkspaceFilePreview(
       };
     }
 
-    const content = await handle.readFile({ encoding: 'utf8' });
+    const bounded = await readBounded(handle, MAX_TEXT_PREVIEW_BYTES);
+    if (!bounded.ok) {
+      return {
+        ok: true,
+        file: {
+          relativePath,
+          name,
+          kind: 'text',
+          mediaType: classified.mediaType,
+          size: MAX_TEXT_PREVIEW_BYTES + 1,
+          tooLarge: true,
+        },
+      };
+    }
 
     return {
       ok: true,
@@ -500,9 +603,9 @@ export async function readWorkspaceFilePreview(
         name,
         kind: 'text',
         mediaType: classified.mediaType,
-        size,
+        size: bounded.data.length,
         tooLarge: false,
-        text: content,
+        text: bounded.data.toString('utf8'),
       },
     };
   } finally {
@@ -520,7 +623,7 @@ export async function readWorkspaceFileRaw(
     return opened;
   }
 
-  const { handle, size, relativePath, name } = opened;
+  const { handle, relativePath, name, size } = opened;
   try {
     if (size > MAX_DOWNLOAD_BYTES) {
       return {
@@ -530,19 +633,27 @@ export async function readWorkspaceFileRaw(
       };
     }
 
+    const bounded = await readBounded(handle, MAX_DOWNLOAD_BYTES);
+    if (!bounded.ok) {
+      return {
+        ok: false,
+        code: 'WORKSPACE_FILE_TOO_LARGE',
+        message: 'The file exceeds the maximum download size.',
+      };
+    }
+
     const classified = classifyFileByName(name);
-    const data = await handle.readFile();
     const isValidatedImage =
-      classified.kind === 'image' && validateImageMagicBytes(data, classified.extension);
+      classified.kind === 'image' && validateImageMagicBytes(bounded.data, classified.extension);
 
     return {
       ok: true,
       relativePath,
       name,
       mediaType: isValidatedImage ? classified.mediaType : 'application/octet-stream',
-      size,
+      size: bounded.data.length,
       isValidatedImage,
-      data,
+      data: bounded.data,
     };
   } finally {
     await handle.close();

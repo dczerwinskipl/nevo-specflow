@@ -32,6 +32,7 @@ import {
   readWorkspaceFileRaw,
 } from '../../workspaces/files/read-workspace-file';
 import type { SessionCoordinator } from '../lifecycle/coordinator';
+import { recordedIdentity } from '../effects/engine';
 import type { SessionIdentity } from '../persistence/protocol';
 import { authorizedIdentity, authorizeSession } from './authorization';
 
@@ -65,6 +66,11 @@ export async function resolveSessionWorkspaceRoot(
     readonly engine?: SpecFlowEngine;
     readonly fallbackWorkspace?: string;
     readonly inspectWorkspace?: typeof inspectWorkspaceForRead;
+    readonly recordedWorkspaceIdentity?: string;
+    readonly resolveRecordedIdentity?: (
+      engine: SpecFlowEngine,
+      workspace: { workspaceId: string; root: string },
+    ) => string;
   },
 ): Promise<
   | { readonly ok: true; readonly root: string }
@@ -73,11 +79,41 @@ export async function resolveSessionWorkspaceRoot(
   if (options.engine) {
     try {
       const registry = await readRegistrySnapshot(options.engine);
-      const workspaceId = identity.specId
-        ? (registry.specBindings.find((binding) => binding.specId === identity.specId)
-            ?.workspaceId ?? registry.primaryWorkspaceId)
-        : registry.primaryWorkspaceId;
       const inspect = options.inspectWorkspace ?? inspectWorkspaceForRead;
+      const identityOf = options.resolveRecordedIdentity ?? recordedIdentity;
+
+      let workspaceId: string | undefined;
+      if (options.recordedWorkspaceIdentity) {
+        // Authoritative execution workspace: never fall back to current spec binding or primary.
+        const matched = registry.workspaces.find(
+          (w) => identityOf(options.engine!, w) === options.recordedWorkspaceIdentity,
+        );
+        if (!matched) {
+          return {
+            ok: false,
+            code: 'WORKSPACE_UNAVAILABLE',
+            message: 'The session workspace is unavailable.',
+          };
+        }
+
+        workspaceId = matched.workspaceId;
+      } else if (identity.specId) {
+        // Associated session before its first recorded Turn: require its Specification's binding,
+        // never silently falling back to the primary checkout when the binding is absent.
+        const binding = registry.specBindings.find((b) => b.specId === identity.specId);
+        if (!binding) {
+          return {
+            ok: false,
+            code: 'WORKSPACE_UNAVAILABLE',
+            message: 'The session workspace is unavailable.',
+          };
+        }
+
+        workspaceId = binding.workspaceId;
+      } else {
+        workspaceId = registry.primaryWorkspaceId;
+      }
+
       const inspected = await inspect(options.engine, workspaceId);
       if (inspected.status !== 'available') {
         return {
@@ -132,10 +168,28 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
     readonly engine?: SpecFlowEngine;
     readonly fallbackWorkspace?: string;
     readonly inspectWorkspace?: typeof inspectWorkspaceForRead;
+    readonly resolveRecordedIdentity?: (
+      engine: SpecFlowEngine,
+      workspace: { workspaceId: string; root: string },
+    ) => string;
   },
 ): void {
   const { coordinator } = options;
   const server = app as unknown as FastifyInstance;
+
+  async function resolveWorkspaceForSession(identity: SessionIdentity) {
+    const recorded = await coordinator.store.call<{ nativeWorkspaceIdentity?: string }>({
+      op: 'workspace-identity',
+      sessionId: identity.sessionId,
+    });
+
+    return resolveSessionWorkspaceRoot(identity, {
+      ...options,
+      ...(recorded.nativeWorkspaceIdentity
+        ? { recordedWorkspaceIdentity: recorded.nativeWorkspaceIdentity }
+        : {}),
+    });
+  }
 
   server.get(
     '/api/sessions/:sessionId/workspace/file',
@@ -161,7 +215,7 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
       const { path } = request.query as WorkspaceFileQuery;
       const identity = authorizedIdentity(request, sessionId);
 
-      const workspace = await resolveSessionWorkspaceRoot(identity, options);
+      const workspace = await resolveWorkspaceForSession(identity);
       if (!workspace.ok) {
         return reply.code(ERROR_STATUS[workspace.code]).send({
           error: workspace.message,
@@ -206,7 +260,7 @@ export function registerSessionWorkspaceFileRoutes<RawServer extends RawServerBa
       const { path, download } = request.query as WorkspaceFileRawQuery;
       const identity = authorizedIdentity(request, sessionId);
 
-      const workspace = await resolveSessionWorkspaceRoot(identity, options);
+      const workspace = await resolveWorkspaceForSession(identity);
       if (!workspace.ok) {
         return reply.code(ERROR_STATUS[workspace.code]).send({
           error: workspace.message,

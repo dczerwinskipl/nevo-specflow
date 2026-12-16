@@ -13,7 +13,7 @@ import { createRequestAuthorization } from '../../auth/authorization/request-aut
 import type { SessionCoordinator } from '../lifecycle/coordinator';
 import { openSessionStore, type SessionStore } from '../persistence/store';
 import { registerSessionErrorHandling } from './error-handling';
-import { registerSessionWorkspaceFileRoutes } from './workspace-files';
+import { registerSessionWorkspaceFileRoutes, resolveSessionWorkspaceRoot } from './workspace-files';
 
 let store: SessionStore | undefined;
 let rootDir = '';
@@ -67,6 +67,10 @@ async function setup() {
   const sessionStandalone = await createSession();
 
   let wt1Available = true;
+  let specBindings = [
+    { specId: 'S1', workspaceId: 'wt-1' },
+    { specId: 'S2', workspaceId: 'wt-2' },
+  ];
   const mockEngine = {
     workspace: { root: primaryDir },
     context: { project: { projectId: 'project', homeRoot: primaryDir } },
@@ -78,10 +82,7 @@ async function setup() {
           { workspaceId: 'wt-1', kind: 'linked', root: wt1Dir, managed: true },
           { workspaceId: 'wt-2', kind: 'linked', root: wt2Dir, managed: true },
         ],
-        specBindings: [
-          { specId: 'S1', workspaceId: 'wt-1' },
-          { specId: 'S2', workspaceId: 'wt-2' },
-        ],
+        specBindings,
       }),
   } as unknown as SpecFlowEngine;
 
@@ -141,6 +142,9 @@ async function setup() {
         await rm(wt1Dir, { recursive: true, force: true });
       }
     },
+    setSpecBindings: (next: { specId: string; workspaceId: string }[]) => {
+      specBindings = next;
+    },
     mockEngine,
   };
 }
@@ -172,8 +176,23 @@ describe('session workspace file routes', () => {
     expect(r3.json<{ text: string }>().text).toBe('// primary\n');
   });
 
-  it('returns 409 WORKSPACE_UNAVAILABLE without falling back when worktree is deleted', async () => {
+  it('returns 409 WORKSPACE_UNAVAILABLE without falling back when worktree or binding is removed', async () => {
     const ctx = await setup();
+
+    // Removing the spec binding must never fall back to the primary checkout
+    ctx.setSpecBindings([{ specId: 'S2', workspaceId: 'wt-2' }]);
+    const unbound = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
+    });
+    expect(unbound.statusCode).toBe(409);
+    expect(unbound.json<{ code: string }>().code).toBe('WORKSPACE_UNAVAILABLE');
+
+    // Rebind S1 back, then delete wt1 directory
+    ctx.setSpecBindings([
+      { specId: 'S1', workspaceId: 'wt-1' },
+      { specId: 'S2', workspaceId: 'wt-2' },
+    ]);
     await ctx.setWt1Unavailable();
 
     const res = await ctx.app.inject({
@@ -223,12 +242,50 @@ describe('session workspace file routes', () => {
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     );
 
-    // Outsider with grant only on S2 cannot read S1's workspace
+    // Outsider with grant only on S2 cannot read or download S1's workspace
     ctx.setActor(outsider);
     const forbidden = await ctx.app.inject({
       method: 'GET',
       url: `/api/sessions/${ctx.sessionWt1}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
     });
     expect(forbidden.statusCode).toBe(403);
+
+    const forbiddenRaw = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/sessions/${ctx.sessionWt1}/workspace/file/raw?path=${encodeURIComponent('src/OrderService.cs')}&download=true`,
+    });
+    expect(forbiddenRaw.statusCode).toBe(403);
+  });
+
+  it('uses recorded nativeWorkspaceIdentity even when spec binding changes or disappears', async () => {
+    const ctx = await setup();
+    // Rebind S1 to wt-2, but the session's recorded execution identity is wt-1
+    ctx.setSpecBindings([{ specId: 'S1', workspaceId: 'wt-2' }]);
+    const resolved = await resolveSessionWorkspaceRoot(
+      { projectId: 'project', sessionId: ctx.sessionWt1, specId: 'S1' },
+      {
+        engine: ctx.mockEngine,
+        recordedWorkspaceIdentity: 'id-wt-1',
+        resolveRecordedIdentity: (_engine, ws) => `id-${ws.workspaceId}`,
+        inspectWorkspace: async (engine, workspaceId) => {
+          const registry = await engine.readRegistry();
+          const ws = registry.workspaces.find((w) => w.workspaceId === workspaceId)!;
+
+          return { status: 'available', workspace: ws, root: ws.root };
+        },
+      },
+    );
+    expect(resolved).toEqual({ ok: true, root: ctx.wt1Dir });
+
+    // If the recorded workspace identity is no longer registered, return WORKSPACE_UNAVAILABLE
+    const missing = await resolveSessionWorkspaceRoot(
+      { projectId: 'project', sessionId: ctx.sessionWt1, specId: 'S1' },
+      {
+        engine: ctx.mockEngine,
+        recordedWorkspaceIdentity: 'id-deleted-wt',
+        resolveRecordedIdentity: (_engine, ws) => `id-${ws.workspaceId}`,
+      },
+    );
+    expect(missing).toMatchObject({ ok: false, code: 'WORKSPACE_UNAVAILABLE' });
   });
 });

@@ -4928,7 +4928,8 @@
     "discardAction": "Zmień agenta, porzuć pracę…"
   },
   "workspaceFileViewer": {
-    "readOnly": "Tylko do odczytu",
+    "title": "Plik obszaru roboczego",
+    "sizeItem": "Rozmiar: {{size}}",
     "copyPath": "Kopiuj ścieżkę",
     "copyContent": "Kopiuj zawartość",
     "copied": "Skopiowano",
@@ -4953,6 +4954,8 @@
       "accessDeniedTitle": "Odmowa dostępu",
       "accessDeniedBody": "Dostęp do tego pliku jest zablokowany przez zasady bezpieczeństwa obszaru roboczego.",
       "tooLargeTitle": "Plik jest za duży",
+      "imageLoadFailedTitle": "Nie można wczytać obrazu",
+      "imageLoadFailedBody": "Podgląd obrazu nie mógł zostać załadowany. Plik mógł zostać usunięty lub nie jest już dostępny.",
       "genericTitle": "Nie można otworzyć pliku"
     }
   }

@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppContent, defineSecondaryStack } from '@nevo/ui';
+import { translateNow } from '../../../../i18n/message';
 import { readServerCode } from '../../../../api';
 import {
   WorkspaceFileViewer,
@@ -145,7 +146,7 @@ export function createWorkspaceFileStack(api: ManagedSessionsApi) {
     screens: {
       file: {
         get title() {
-          return fileNameOf('Workspace file');
+          return translateNow('workspaceFileViewer.title');
         },
         component: WorkspaceFileScreen,
       },

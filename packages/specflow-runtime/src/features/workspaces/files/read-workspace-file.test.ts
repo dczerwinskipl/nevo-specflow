@@ -18,6 +18,9 @@ describe('workspace file exclusions', () => {
     expect(isBuiltinExcluded('.env')).toBe(true);
     expect(isBuiltinExcluded('.env.local')).toBe(true);
     expect(isBuiltinExcluded('apps/web/.env.production')).toBe(true);
+    expect(isBuiltinExcluded('.hidden/.env')).toBe(true);
+    expect(isBuiltinExcluded('.hidden/server.pem')).toBe(true);
+    expect(isBuiltinExcluded('.hidden/.git/config')).toBe(true);
     expect(isBuiltinExcluded('.git/config')).toBe(true);
     expect(isBuiltinExcluded('nested/.git/HEAD')).toBe(true);
     expect(isBuiltinExcluded('config/secrets.json')).toBe(true);
@@ -161,29 +164,28 @@ describe('readWorkspaceFilePreview and readWorkspaceFileRaw', () => {
 
     const reserved = await readWorkspaceFilePreview(root, 'CON', { platform: 'win32' });
     expect(reserved).toMatchObject({ ok: false, code: 'WORKSPACE_FILE_INVALID_PATH' });
+
+    const ads = await readWorkspaceFilePreview(root, 'src/app.ts:$DATA', { platform: 'win32' });
+    expect(ads).toMatchObject({ ok: false, code: 'WORKSPACE_FILE_INVALID_PATH' });
   });
 
   it('rejects symbolic links and junctions escaping or inside the workspace', async () => {
     const linkPath = join(root, 'linked-secret.txt');
-    let created = false;
+    let linkTarget: string | undefined;
     try {
       await symlink(join(sibling, 'secret.txt'), linkPath, 'file');
-      created = true;
+      linkTarget = 'linked-secret.txt';
     } catch {
-      // On unprivileged Windows accounts, file symlinks may require Developer Mode; try junction.
       try {
         await symlink(sibling, join(root, 'linked-dir'), 'junction');
-        const junctionRes = await readWorkspaceFilePreview(root, 'linked-dir/secret.txt');
-        expect(junctionRes).toMatchObject({ ok: false, code: 'WORKSPACE_FILE_ACCESS_DENIED' });
-
-        return;
+        linkTarget = 'linked-dir/secret.txt';
       } catch {
-        // Neither symlink nor junction permitted in this environment.
+        // Neither symlink nor junction permitted in this unprivileged environment.
       }
     }
 
-    if (created) {
-      const res = await readWorkspaceFilePreview(root, 'linked-secret.txt');
+    if (linkTarget) {
+      const res = await readWorkspaceFilePreview(root, linkTarget);
       expect(res).toMatchObject({ ok: false, code: 'WORKSPACE_FILE_ACCESS_DENIED' });
     }
   });

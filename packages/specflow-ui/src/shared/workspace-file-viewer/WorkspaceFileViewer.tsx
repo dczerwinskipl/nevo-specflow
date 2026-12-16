@@ -6,7 +6,6 @@ import {
   Copy,
   Download,
   FileCode2,
-  Lock,
   Maximize2,
   Minimize2,
   WrapText,
@@ -19,15 +18,17 @@ import {
   IconButton,
   InlineNote,
   MarkdownDocument,
+  Menu,
+  MenuContent,
   MenuItem,
-  OverflowMenu,
+  MenuTrigger,
   ScrollArea,
   Spinner,
   Typography,
   cn,
   type MarkdownDocumentLinkProps,
 } from '@nevo/ui';
-import { RangeSetBuilder } from '@codemirror/state';
+import { RangeSetBuilder, Text } from '@codemirror/state';
 import { Decoration, EditorView, keymap } from '@codemirror/view';
 import { defaultKeymap } from '@codemirror/commands';
 import type {
@@ -206,14 +207,11 @@ function createCodeSetup(line?: number, endLine?: number): (doc: string) => Code
       return { extensions };
     }
 
-    const lines = doc.split('\n');
-    const clampedStart = Math.min(line, Math.max(1, lines.length));
-    const clampedEnd = Math.min(Math.max(clampedStart, endLine ?? clampedStart), lines.length);
-
-    let startOffset = 0;
-    for (let i = 0; i < clampedStart - 1; i++) {
-      startOffset += lines[i]!.length + 1;
-    }
+    // Use CodeMirror's Text model so CRLF / LF line endings map to exact document offsets.
+    const cmDoc = Text.of(doc.split(/\r\n|\r|\n/));
+    const clampedStart = Math.min(line, Math.max(1, cmDoc.lines));
+    const clampedEnd = Math.min(Math.max(clampedStart, endLine ?? clampedStart), cmDoc.lines);
+    const startOffset = cmDoc.line(clampedStart).from;
 
     const lineHighlightField = EditorView.decorations.of((view) => {
       const builder = new RangeSetBuilder<Decoration>();
@@ -275,6 +273,7 @@ export function WorkspaceFileViewer({
   );
   const [fitImage, setFitImage] = useState(true);
   const [zoomIndex, setZoomIndex] = useState(2); // 100%
+  const [imageError, setImageError] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
   const [copiedContent, setCopiedContent] = useState(false);
 
@@ -298,8 +297,9 @@ export function WorkspaceFileViewer({
     setCopiedContent(false);
     setFitImage(true);
     setZoomIndex(2);
+    setImageError(false);
     setMarkdownMode(line !== undefined ? 'source' : 'rendered');
-  }, [requestedPath, line]);
+  }, [requestedPath, line, rawUrl]);
 
   const compactPane = paneWidth > 0 && paneWidth < COMPACT_PANE_WIDTH_PX;
   const file = state.status === 'ready' ? state.file : undefined;
@@ -473,32 +473,50 @@ export function WorkspaceFileViewer({
             />
           ) : null}
 
-          <OverflowMenu label={displayName} triggerLabel={t('common.moreActions')}>
-            <MenuItem onSelect={() => void handleCopyPath()}>
-              {copiedPath ? t('workspaceFileViewer.copied') : t('workspaceFileViewer.copyPath')}
-            </MenuItem>
-            {showCodeToolbar && compactPane ? (
-              <MenuItem onSelect={() => setWrapLines((w) => !w)}>
-                {t('workspaceFileViewer.wrapLines')}
+          <Menu>
+            <MenuTrigger asChild>
+              <IconButton
+                size="sm"
+                variant="ghost"
+                icon="ellipsis"
+                aria-label={t('common.moreActions')}
+                title={t('common.moreActions')}
+              />
+            </MenuTrigger>
+            <MenuContent align="end" aria-label={t('common.moreActions')}>
+              <MenuItem onSelect={() => void handleCopyPath()}>
+                {copiedPath ? t('workspaceFileViewer.copied') : t('workspaceFileViewer.copyPath')}
               </MenuItem>
-            ) : null}
-            {showImageToolbar && !fitImage && compactPane ? (
-              <>
-                <MenuItem
-                  disabled={zoomIndex >= ZOOM_STEPS.length - 1}
-                  onSelect={() => setZoomIndex((i) => Math.min(ZOOM_STEPS.length - 1, i + 1))}
-                >
-                  {t('workspaceFileViewer.zoomIn')}
+              {showCodeToolbar && compactPane ? (
+                <MenuItem onSelect={() => setWrapLines((w) => !w)}>
+                  {t('workspaceFileViewer.wrapLines')}
                 </MenuItem>
-                <MenuItem
-                  disabled={zoomIndex <= 0}
-                  onSelect={() => setZoomIndex((i) => Math.max(0, i - 1))}
-                >
-                  {t('workspaceFileViewer.zoomOut')}
+              ) : null}
+              {showImageToolbar && !fitImage && compactPane ? (
+                <>
+                  <MenuItem
+                    disabled={zoomIndex >= ZOOM_STEPS.length - 1}
+                    onSelect={() => setZoomIndex((i) => Math.min(ZOOM_STEPS.length - 1, i + 1))}
+                  >
+                    {t('workspaceFileViewer.zoomIn')}
+                  </MenuItem>
+                  <MenuItem
+                    disabled={zoomIndex <= 0}
+                    onSelect={() => setZoomIndex((i) => Math.max(0, i - 1))}
+                  >
+                    {t('workspaceFileViewer.zoomOut')}
+                  </MenuItem>
+                </>
+              ) : null}
+              {file ? (
+                <MenuItem disabled>
+                  {t('workspaceFileViewer.sizeItem', {
+                    size: formatFileSize(file.size, i18n.resolvedLanguage),
+                  })}
                 </MenuItem>
-              </>
-            ) : null}
-          </OverflowMenu>
+              ) : null}
+            </MenuContent>
+          </Menu>
         </div>
       </div>
 
@@ -578,11 +596,27 @@ export function WorkspaceFileViewer({
           </div>
         </ScrollArea>
       ) : file!.kind === 'image' ? (
-        fitImage ? (
+        imageError ? (
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="max-w-content-narrow p-6" data-workspace-file-error="IMAGE_LOAD_FAILED">
+              <InlineNote tone="attention">
+                <span className="grid gap-1">
+                  <span className="text-label-md font-medium text-content-primary">
+                    {t('workspaceFileViewer.error.imageLoadFailedTitle')}
+                  </span>
+                  <span className="text-body-sm text-content-secondary">
+                    {t('workspaceFileViewer.error.imageLoadFailedBody')}
+                  </span>
+                </span>
+              </InlineNote>
+            </div>
+          </ScrollArea>
+        ) : fitImage ? (
           <div className="flex min-h-0 flex-1 items-start justify-start overflow-hidden p-6">
             <img
               src={rawUrl}
               alt={file!.name}
+              onError={() => setImageError(true)}
               className="max-h-full max-w-full rounded-control object-contain"
             />
           </div>
@@ -591,6 +625,7 @@ export function WorkspaceFileViewer({
             <img
               src={rawUrl}
               alt={file!.name}
+              onError={() => setImageError(true)}
               style={{
                 transform: `scale(${ZOOM_STEPS[zoomIndex] ?? 1})`,
                 transformOrigin: 'top left',
@@ -636,26 +671,6 @@ export function WorkspaceFileViewer({
           />
         </ScrollArea>
       )}
-
-      {/* Compact single-line status bar */}
-      <div
-        className="flex shrink-0 items-center justify-between gap-3 border-t border-border-subtle px-4 py-1.5 text-body-sm whitespace-nowrap text-content-muted"
-        data-workspace-file-status=""
-      >
-        <span className="truncate">
-          {file
-            ? `${humanFileType(file)} · ${formatFileSize(file.size, i18n.resolvedLanguage)}${
-                showImageToolbar && !fitImage
-                  ? ` · ${Math.round((ZOOM_STEPS[zoomIndex] ?? 1) * 100)}%`
-                  : ''
-              }`
-            : ''}
-        </span>
-        <span className="inline-flex shrink-0 items-center gap-1.5">
-          <Lock aria-hidden className="size-3.5" />
-          <span>{t('workspaceFileViewer.readOnly')}</span>
-        </span>
-      </div>
     </div>
   );
 }

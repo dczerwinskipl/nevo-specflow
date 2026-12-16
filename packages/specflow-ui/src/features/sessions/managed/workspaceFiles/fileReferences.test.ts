@@ -43,6 +43,21 @@ describe('parseFileReferenceToken', () => {
     });
   });
 
+  it('parses root filenames with line numbers and Markdown links with spaces', () => {
+    expect(parseFileReferenceToken('Program.cs:42')).toEqual({
+      path: 'Program.cs',
+      line: 42,
+    });
+    expect(parseFileReferenceToken('README.md:15')).toEqual({
+      path: 'README.md',
+      line: 15,
+    });
+    expect(classifyMarkdownHref('src/My File.cs:10')).toEqual({
+      kind: 'file',
+      reference: { path: 'src/My File.cs', line: 10 },
+    });
+  });
+
   it('ignores external URLs, timestamps, and version numbers', () => {
     expect(parseFileReferenceToken('https://example.com/foo.ts:42')).toBeUndefined();
     expect(parseFileReferenceToken('12:30')).toBeUndefined();

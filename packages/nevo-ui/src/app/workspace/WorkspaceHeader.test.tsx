@@ -361,4 +361,15 @@ describe('WorkspaceHeader labelled icon toggle', () => {
     expect(markup).not.toMatch(/[\s"]bg-action-primary[\s"]/);
     expect(markup).toContain('aria-pressed:bg-action-primary/15');
   });
+
+  it('centers the identity icon against the whole title and subtitle column (#295)', () => {
+    const markup = renderToStaticMarkup(
+      <WorkspaceHeaderIdentity icon="file" title="Implement session continuity" subtitle="Ready" />,
+    );
+
+    expect(markup).toContain('class="flex min-w-0 items-center gap-2.5"');
+    expect(markup).toContain('shrink-0 text-action-primary');
+    expect(markup).toContain('Implement session continuity');
+    expect(markup).toContain('Ready');
+  });
 });

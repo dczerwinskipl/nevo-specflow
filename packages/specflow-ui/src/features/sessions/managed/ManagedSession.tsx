@@ -16,7 +16,6 @@ import {
   AppContent,
   AppWorkspace,
   Button,
-  Icon,
   IconButton,
   Menu,
   MenuContent,
@@ -1429,16 +1428,6 @@ const explainedSendFailures = [
   'agent-outcome-unknown',
 ] as const;
 
-/** The Session's title led by the Session icon; the subtitle (its state) lines up under the icon. */
-function SessionHeaderTitle({ children }: { children: string }) {
-  return (
-    <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-bottom">
-      <Icon name={productIcons.session.item} size="md" className="text-content-secondary" />
-      <span className="min-w-0 truncate">{children}</span>
-    </span>
-  );
-}
-
 function sendFailureKey(failure: string) {
   const known = (explainedSendFailures as readonly string[]).includes(failure)
     ? (failure as (typeof explainedSendFailures)[number])
@@ -1850,12 +1839,11 @@ export function ManagedSession({
             <WorkspaceHeader
               // The Session icon says what the page is (interaction-model.md "Page identity"); the
               // agent is named once, by the transcript's speaker line.
+              icon={productIcons.session.item}
               title={
-                <SessionHeaderTitle>
-                  {namingPending
-                    ? t('sessionNaming.provisionalTitle')
-                    : (sessionTitle ?? t('managedSession.title'))}
-                </SessionHeaderTitle>
+                namingPending
+                  ? t('sessionNaming.provisionalTitle')
+                  : (sessionTitle ?? t('managedSession.title'))
               }
               subtitle={headerSubtitle}
               status={

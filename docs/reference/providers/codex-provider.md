@@ -37,7 +37,7 @@ sessions:
   enabled: true
   providers:
     codex:
-      allowed: true
+      enabled: true
 ```
 
 ```yaml

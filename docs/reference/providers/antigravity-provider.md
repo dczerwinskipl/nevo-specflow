@@ -38,7 +38,7 @@ sessions:
   enabled: true
   providers:
     antigravity:
-      allowed: true
+      enabled: true
 ```
 
 ```yaml

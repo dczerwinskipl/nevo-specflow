@@ -118,6 +118,8 @@ export function createClaudeOperation(
     onRejected?: (reason: string) => void;
     /** The Runtime log: Claude sent a frame SpecFlow does not know, ignored (once per kind and Turn). */
     onIgnored?: (kind: string) => void;
+    /** Workstation-local exact passive frame kinds explicitly ignored without warning. */
+    ignoredUnknownFrames?: ReadonlySet<string>;
   },
 ): ProviderOperation {
   const context = invocation.providerContext;
@@ -248,6 +250,7 @@ export function createClaudeOperation(
       ? undefined
       : invocation.executionContext.workspace,
     options.onIgnored,
+    options.ignoredUnknownFrames,
   );
   async function outcome(fact: Extract<DriverFact, { kind: 'outcome' }>) {
     // Safe adapter messages must survive reload through the normal bounded conversation,

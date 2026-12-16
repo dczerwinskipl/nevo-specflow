@@ -3,10 +3,7 @@ import { SessionError } from '../errors';
 
 export type ProviderUnavailableCode = Exclude<
   NonNullable<ProviderDescriptor['reasonCode']>,
-  | 'AUTHENTICATION_REQUIRED'
-  | 'SPECIFICATION_WORKTREE_UNSUPPORTED'
-  | 'NOT_ALLOWED_BY_PROJECT'
-  | 'NOT_ENABLED_ON_WORKSTATION'
+  'AUTHENTICATION_REQUIRED' | 'SPECIFICATION_WORKTREE_UNSUPPORTED' | 'NOT_ENABLED_ON_WORKSTATION'
 >;
 
 /**

@@ -12,7 +12,7 @@ import {
 } from '../search/reranking-settings';
 import { DocsConfigError } from '../errors';
 import {
-  parseLocalDocsSemantic,
+  parseLocalDocsConfig,
   parseProjectDocsConfig,
   resolveSemanticEnabled,
   type DocsSemanticSource,
@@ -89,15 +89,17 @@ export function parseDocsConfiguration(sources: DocsConfigurationSources): DocsC
     const homeProjectLabel = sources.homeProjectLabel ?? projectLabel;
     const homeLocalLabel = sources.homeLocalLabel ?? localLabel;
 
-    const homeLocalSemantic = inFile(homeLocalLabel, () =>
-      parseLocalDocsSemantic(sources.homeLocal?.docs),
+    const homeLocalDocs = inFile(homeLocalLabel, () =>
+      parseLocalDocsConfig(sources.homeLocal?.docs),
     );
-    const worktreeLocalSemantic = inFile(localLabel, () => parseLocalDocsSemantic(local?.docs));
+    const worktreeLocalDocs = inFile(localLabel, () => parseLocalDocsConfig(local?.docs));
     const resolvedSemantic = resolveSemanticEnabled(
       parsedProjectDocs.semanticDeclared,
-      homeLocalSemantic,
-      worktreeLocalSemantic,
+      homeLocalDocs.semantic,
+      worktreeLocalDocs.semantic,
     );
+    const resolvedRoot =
+      worktreeLocalDocs.root ?? homeLocalDocs.root ?? parsedProjectDocs.settings.root;
 
     const homeProjectEmbeddings = inFile(homeProjectLabel, () =>
       parseEmbeddingsLayer(embeddingsSection(sources.homeProject)),
@@ -144,7 +146,7 @@ export function parseDocsConfiguration(sources: DocsConfigurationSources): DocsC
 
     return {
       docs: {
-        root: parsedProjectDocs.settings.root,
+        root: resolvedRoot,
         search: { semantic: resolvedSemantic.enabled },
       },
       embeddings,
@@ -156,11 +158,12 @@ export function parseDocsConfiguration(sources: DocsConfigurationSources): DocsC
     };
   }
 
-  const localSemantic = inFile(localLabel, () => parseLocalDocsSemantic(local?.docs));
+  const localDocs = inFile(localLabel, () => parseLocalDocsConfig(local?.docs));
   const resolvedSemantic = resolveSemanticEnabled(
     parsedProjectDocs.semanticDeclared,
-    localSemantic,
+    localDocs.semantic,
   );
+  const resolvedRoot = localDocs.root ?? parsedProjectDocs.settings.root;
 
   const projectEmbeddings = inFile(projectLabel, () =>
     parseEmbeddingsLayer(embeddingsSection(project)),
@@ -181,7 +184,7 @@ export function parseDocsConfiguration(sources: DocsConfigurationSources): DocsC
 
   return {
     docs: {
-      root: parsedProjectDocs.settings.root,
+      root: resolvedRoot,
       search: { semantic: resolvedSemantic.enabled },
     },
     embeddings,

@@ -36,7 +36,7 @@ sessions:
   enabled: true
   providers:
     claude:
-      allowed: true
+      enabled: true
 ```
 
 ```yaml

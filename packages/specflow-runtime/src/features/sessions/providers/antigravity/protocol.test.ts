@@ -425,4 +425,55 @@ describe('Antigravity native stream protocol', () => {
     expect(facts).toContainEqual({ kind: 'work-update', key: 'step:2', state: 'failed' });
     expect(facts).toContainEqual({ kind: 'outcome', outcome: 'completed' });
   });
+
+  it('ignores only passive unknown top-level events and never ignores step_update or error/tool events', async () => {
+    const facts: DriverFact[] = [];
+    const protocol = createAntigravityProtocol(
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
+      'conv-1',
+      false,
+      new Set([
+        'custom_telemetry',
+        'future_step_type',
+        'custom_error_event',
+        'custom_tool_event',
+        'custom_approval_event',
+      ]),
+    );
+    await protocol.frame({ event: 'custom_telemetry', detail: 'ok' });
+    await protocol.frame({ event: 'custom_telemetry', detail: 'ok' });
+    expect(facts.filter((f) => f.kind === 'text' && f.notice === 'warning')).toHaveLength(1);
+    expect(facts.find((f) => f.kind === 'text' && f.notice === 'warning')).toMatchObject({
+      text: 'Antigravity sent event SpecFlow does not know (custom_telemetry). Ignored by local compatibility override.',
+    });
+
+    for (const state of ['ACTIVE', 'DONE', 'ERROR']) {
+      await expect(
+        protocol.frame({
+          event: 'step_update',
+          step_update: {
+            conversation_id: 'conv-1',
+            step_index: 1,
+            step_type: 'future_step_type',
+            state,
+          },
+        }),
+      ).rejects.toThrow();
+    }
+
+    for (const dangerous of [
+      { event: 'custom_error_event' },
+      { event: 'custom_tool_event' },
+      { event: 'custom_approval_event' },
+      { event: 'custom_telemetry', error: { message: 'boom' } },
+      { event: 'custom_telemetry', status: 'ERROR' },
+      { event: 'custom_telemetry', tool_call: { name: 'bash' } },
+    ]) {
+      await expect(protocol.frame(dangerous)).rejects.toThrow();
+    }
+  });
 });

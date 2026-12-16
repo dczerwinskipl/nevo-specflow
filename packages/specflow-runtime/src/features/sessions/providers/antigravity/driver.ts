@@ -31,6 +31,7 @@ import { createAntigravityOperation } from './operation';
 import { createAntigravityQuestionBridge } from './question-bridge';
 import { antigravityHooks } from './hook-launcher';
 import { AntigravityProtocolError, type AntigravityInit } from './protocol';
+import type { ProviderCompatibilityOverrides } from '../../configuration';
 import {
   AntigravityUsageUnsupported,
   antigravityUsageSupported,
@@ -47,6 +48,7 @@ export function createAntigravityDriver(
     temporaryRoot: string;
     homeRoot: string;
     executable?: string;
+    compatibility?: ProviderCompatibilityOverrides;
     managedWrites?: boolean;
     /** The Runtime log: why SpecFlow denied a native hook or could not settle an invocation. */
     logRejection?: (reason: string) => void;
@@ -267,6 +269,7 @@ export function createAntigravityDriver(
           compatibility: {
             classification: compatibility.classification,
             protocolProfile: 'antigravity-stream-json-v1',
+            ...(options.compatibility ? { overrides: options.compatibility } : {}),
           },
           ...(!admission.allowed
             ? { reason: 'Managed Antigravity requires Engine write admission.' }
@@ -583,6 +586,9 @@ export function createAntigravityDriver(
         signal,
         {
           ...(options.logRejection ? { onRejected: options.logRejection } : {}),
+          ...(options.compatibility?.ignoreUnknownFrames?.length
+            ? { ignoredUnknownFrames: new Set(options.compatibility.ignoreUnknownFrames) }
+            : {}),
           async beforeDispatch(operationSignal) {
             await invocation.beforeDispatch?.();
             operationSignal.throwIfAborted();

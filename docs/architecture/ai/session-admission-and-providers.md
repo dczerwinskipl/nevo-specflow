@@ -31,7 +31,7 @@ sessions:
   enabled: true
   providers:
     mock:
-      allowed: true
+      enabled: true
 ```
 
 - Both flags default to false.
@@ -116,7 +116,7 @@ Discovery returns readiness, reasons, capabilities, models and modes. An oversiz
 
 ### Provider eligibility and availability
 
-- **Disabled by config:** list withheld drivers without models, modes or capabilities. Reason: `NOT_ALLOWED_BY_PROJECT` (set `allowed: true` in project config) or `NOT_ENABLED_ON_WORKSTATION` (local `enabled: false`). A disallowed mock is not listed.
+- **Disabled by config:** list withheld drivers without models, modes or capabilities. Reason: `NOT_ENABLED_ON_WORKSTATION` (set `enabled: true` in `.nevo/config.yaml` or `.nevo/local/config.yaml`). A disabled mock is not listed unless enabled in project config and disabled locally.
 - **Admission:** starting a withheld provider returns `PROVIDER_UNAVAILABLE`. Its configuration refusal takes precedence over worktree compatibility, which applies only to enabled providers.
 - **Feature off:** return `SESSION_DISABLED` regardless of local config; demo has its own catalogue. Mock identifies itself as a test.
 - **Readiness:** enabled but unusable providers expose `reasonCode`: `EXECUTABLE_NOT_FOUND` (with `checkedLocations` and optional `unresolvedLauncher`), `EXECUTABLE_NOT_WORKING`, `INSTALLATION_UNAVAILABLE`, `AUTHENTICATION_REQUIRED` (with `signInCommand`), `PROTOCOL_UNSUPPORTED`, `KNOWN_INCOMPATIBILITY`, `RESTRICTION_UNSUPPORTED`, `PROCESS_SETTLEMENT_UNVERIFIED` or `PROBE_FAILED`. Report resolved `executable` and its discovery method ([reference](../../reference/providers/executable-discovery.md)).

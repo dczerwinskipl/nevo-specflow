@@ -27171,12 +27171,6 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "NOT_ALLOWED_BY_PROJECT"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
                                   "NOT_ENABLED_ON_WORKSTATION"
                                 ]
                               }
@@ -27384,6 +27378,30 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 128
+                              },
+                              "overrides": {
+                                "type": "object",
+                                "properties": {
+                                  "additionalBuiltinPlugins": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "maxItems": 32
+                                  },
+                                  "ignoreUnknownFrames": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "maxItems": 32
+                                  }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false

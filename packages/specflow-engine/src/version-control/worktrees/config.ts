@@ -25,18 +25,50 @@ export function effectiveWorktreesRoot(
   );
 }
 
-/** One committed Project Home authority, including exact bytes pinned by lifecycle. */
+/** Effective Project Home Git policy, pinning project config and any local Git overrides. */
 export async function readProjectGitPolicy(
   context: ResolvedProjectHome,
 ): Promise<{ readonly policy: GitWorktreePolicy; readonly revision: string }> {
   const raw = await readVerifiedConfig(context.project.projectConfigPath);
   const project = parseConfig(raw);
   const local = await readYaml(context.project.localConfigPath, true);
+  const policy = parseGitWorktreePolicy(project, local);
+
+  const hasher = createHash('sha256').update(raw, 'utf8');
+  const localGit = isRecord(local) && isRecord(local.git) ? local.git : undefined;
+  const localPolicyOverrides = localGit
+    ? {
+        ...(localGit.enabled !== undefined ? { enabled: localGit.enabled } : {}),
+        ...(localGit.integrationTargetBranch !== undefined
+          ? { integrationTargetBranch: localGit.integrationTargetBranch }
+          : {}),
+        ...(localGit.worktrees !== undefined ? { worktrees: localGit.worktrees } : {}),
+      }
+    : undefined;
+  if (localPolicyOverrides && Object.keys(localPolicyOverrides).length > 0) {
+    hasher.update('\0', 'utf8').update(canonicalJson(localPolicyOverrides), 'utf8');
+  }
 
   return {
-    policy: parseGitWorktreePolicy(project, local),
-    revision: createHash('sha256').update(raw, 'utf8').digest('hex'),
+    policy,
+    revision: hasher.digest('hex'),
   };
+}
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(',')}]`;
+  }
+
+  if (isRecord(value)) {
+    const entries = Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
+
+    return `{${entries.join(',')}}`;
+  }
+
+  return JSON.stringify(value);
 }
 
 async function readYaml(path: string, optional: boolean): Promise<unknown> {

@@ -21,10 +21,9 @@ Future provider capabilities live in the
 - [Codex](codex-provider.md)
 - [Antigravity](antigravity-provider.md)
 
-A provider runs when the project allows it (`sessions.providers.<provider>.allowed: true` in
-`.nevo/config.yaml`) and the workstation does not turn it off (`enabled: false` in
-`.nevo/local/config.yaml`, which also holds the optional `executable`); an allowed provider is
-enabled by default. The split, its refusals and the default are in
+A provider runs when `sessions.enabled` and `sessions.providers.<provider>.enabled` are effectively
+`true` (`Local > Project > false` default; `.nevo/local/config.yaml` also holds the optional
+`executable`). See
 [project configuration](../../architecture/runtime/configuration.md#session-providers-project-and-workstation).
 
 The controlled mock provider is described in the driver protocol.

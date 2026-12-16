@@ -93,17 +93,20 @@ export function parseGitWorktreePolicy(
     throw invalid('Project configuration must be an object.');
   }
 
-  const { worktreesRoot, auto: localAutoCommit } = parseLocalGit(localConfig);
+  const localGit = parseLocalGit(localConfig);
 
   const value = projectConfig.git;
   if (value === undefined) {
     return {
-      enabled: false,
-      branchPattern: DEFAULT_BRANCH_PATTERN,
-      baseRef: DEFAULT_BASE_REF,
+      enabled: localGit.enabled ?? false,
+      branchPattern: localGit.branchPattern ?? DEFAULT_BRANCH_PATTERN,
+      baseRef: localGit.baseRef ?? DEFAULT_BASE_REF,
+      ...(localGit.integrationTargetBranch !== undefined
+        ? { integrationTargetBranch: localGit.integrationTargetBranch }
+        : {}),
       commits: { protectedBranches: [] },
-      ...(worktreesRoot !== undefined ? { worktreesRoot } : {}),
-      ...(localAutoCommit !== undefined ? { localAutoCommit } : {}),
+      ...(localGit.worktreesRoot !== undefined ? { worktreesRoot: localGit.worktreesRoot } : {}),
+      ...(localGit.auto !== undefined ? { localAutoCommit: localGit.auto } : {}),
     };
   }
 
@@ -135,34 +138,37 @@ export function parseGitWorktreePolicy(
     throw invalid('Unsupported git.worktrees policy key.');
   }
 
-  const branchPattern = worktrees?.branchPattern ?? DEFAULT_BRANCH_PATTERN;
-  const baseRef = worktrees?.baseRef ?? DEFAULT_BASE_REF;
+  const branchPattern =
+    localGit.branchPattern ?? worktrees?.branchPattern ?? DEFAULT_BRANCH_PATTERN;
+  const baseRef = localGit.baseRef ?? worktrees?.baseRef ?? DEFAULT_BASE_REF;
   if (typeof branchPattern !== 'string' || typeof baseRef !== 'string') {
     throw invalid('Git worktree policy values must be strings.');
   }
 
   validateBranchPattern(branchPattern);
   validateBaseRef(baseRef);
-  const target = value.integrationTargetBranch;
-  if (target !== undefined) {
-    if (typeof target !== 'string') {
+  const projectTarget = value.integrationTargetBranch;
+  if (projectTarget !== undefined) {
+    if (typeof projectTarget !== 'string') {
       throw invalid('git.integrationTargetBranch must be a local branch.');
     }
 
-    validateBranchName(target);
-    if (target === 'HEAD') {
+    validateBranchName(projectTarget);
+    if (projectTarget === 'HEAD') {
       throw invalid('Integration target must be a named local branch.');
     }
   }
 
+  const target = localGit.integrationTargetBranch ?? projectTarget;
+
   return {
-    enabled: value.enabled,
+    enabled: localGit.enabled ?? value.enabled,
     branchPattern,
     baseRef,
     ...(target !== undefined ? { integrationTargetBranch: target } : {}),
     commits: parseCommitsPolicy(value.commits),
-    ...(worktreesRoot !== undefined ? { worktreesRoot } : {}),
-    ...(localAutoCommit !== undefined ? { localAutoCommit } : {}),
+    ...(localGit.worktreesRoot !== undefined ? { worktreesRoot: localGit.worktreesRoot } : {}),
+    ...(localGit.auto !== undefined ? { localAutoCommit: localGit.auto } : {}),
   };
 }
 
@@ -274,10 +280,14 @@ function parsePatternList(label: string, value: unknown): readonly string[] {
 }
 
 /**
- * The workstation-local Git settings: `git.worktreesRoot` and `git.commits.auto` (ADR 0018 decision 2).
- * All other Git policy, protection included, is committed only.
+ * Workstation-local Git overrides and settings. `git.commits.protectedBranches` and
+ * `git.commits.allowedBranches` remain committed project policy and are rejected here.
  */
 function parseLocalGit(localConfig: unknown): {
+  readonly enabled?: boolean;
+  readonly branchPattern?: string;
+  readonly baseRef?: string;
+  readonly integrationTargetBranch?: string;
   readonly worktreesRoot?: string;
   readonly auto?: AutoCommitSettings;
 } {
@@ -288,11 +298,69 @@ function parseLocalGit(localConfig: unknown): {
   const local = localConfig.git;
   if (
     !isRecord(local) ||
-    Object.keys(local).some((key) => key !== 'worktreesRoot' && key !== 'commits')
+    Object.keys(local).some(
+      (key) =>
+        key !== 'enabled' &&
+        key !== 'worktrees' &&
+        key !== 'integrationTargetBranch' &&
+        key !== 'worktreesRoot' &&
+        key !== 'commits',
+    )
   ) {
-    throw invalid(
-      'Only git.worktreesRoot and git.commits.auto can be set in workstation-local configuration.',
-    );
+    throw invalid('Unsupported workstation-local Git configuration key.');
+  }
+
+  let enabled: boolean | undefined;
+  if (local.enabled !== undefined) {
+    if (typeof local.enabled !== 'boolean') {
+      throw invalid('Local git.enabled must be a boolean.');
+    }
+
+    enabled = local.enabled;
+  }
+
+  let branchPattern: string | undefined;
+  let baseRef: string | undefined;
+  if (local.worktrees !== undefined) {
+    if (!isRecord(local.worktrees)) {
+      throw invalid('git.worktrees must be an object.');
+    }
+
+    if (Object.keys(local.worktrees).some((key) => key !== 'branchPattern' && key !== 'baseRef')) {
+      throw invalid('Unsupported git.worktrees policy key.');
+    }
+
+    if (local.worktrees.branchPattern !== undefined) {
+      if (typeof local.worktrees.branchPattern !== 'string') {
+        throw invalid('Git worktree policy values must be strings.');
+      }
+
+      validateBranchPattern(local.worktrees.branchPattern);
+      branchPattern = local.worktrees.branchPattern;
+    }
+
+    if (local.worktrees.baseRef !== undefined) {
+      if (typeof local.worktrees.baseRef !== 'string') {
+        throw invalid('Git worktree policy values must be strings.');
+      }
+
+      validateBaseRef(local.worktrees.baseRef);
+      baseRef = local.worktrees.baseRef;
+    }
+  }
+
+  let integrationTargetBranch: string | undefined;
+  if (local.integrationTargetBranch !== undefined) {
+    if (typeof local.integrationTargetBranch !== 'string') {
+      throw invalid('git.integrationTargetBranch must be a local branch.');
+    }
+
+    validateBranchName(local.integrationTargetBranch);
+    if (local.integrationTargetBranch === 'HEAD') {
+      throw invalid('Integration target must be a named local branch.');
+    }
+
+    integrationTargetBranch = local.integrationTargetBranch;
   }
 
   let auto: AutoCommitSettings | undefined;
@@ -305,20 +373,25 @@ function parseLocalGit(localConfig: unknown): {
   }
 
   const value = local.worktreesRoot;
-  if (value === undefined) {
-    return auto !== undefined ? { auto } : {};
+  if (value !== undefined) {
+    if (
+      typeof value !== 'string' ||
+      !value.trim() ||
+      value.length > 1000 ||
+      value.includes('\u0000')
+    ) {
+      throw invalid('git.worktreesRoot must be a non-empty path.');
+    }
   }
 
-  if (
-    typeof value !== 'string' ||
-    !value.trim() ||
-    value.length > 1000 ||
-    value.includes('\u0000')
-  ) {
-    throw invalid('git.worktreesRoot must be a non-empty path.');
-  }
-
-  return { worktreesRoot: value, ...(auto !== undefined ? { auto } : {}) };
+  return {
+    ...(enabled !== undefined ? { enabled } : {}),
+    ...(branchPattern !== undefined ? { branchPattern } : {}),
+    ...(baseRef !== undefined ? { baseRef } : {}),
+    ...(integrationTargetBranch !== undefined ? { integrationTargetBranch } : {}),
+    ...(value !== undefined ? { worktreesRoot: value } : {}),
+    ...(auto !== undefined ? { auto } : {}),
+  };
 }
 
 /**

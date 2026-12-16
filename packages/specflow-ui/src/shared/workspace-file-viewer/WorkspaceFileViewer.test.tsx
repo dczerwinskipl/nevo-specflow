@@ -165,4 +165,34 @@ describe('WorkspaceFileViewer', () => {
     );
     expect(screen.getByText('File not found')).toBeTruthy();
   });
+
+  it('toggles line wrapping without recreating the editor instance', () => {
+    const { container } = renderWithI18n(
+      <WorkspaceFileViewer
+        requestedPath="src/Services/OrderService.cs"
+        line={2}
+        state={{
+          status: 'ready',
+          file: {
+            relativePath: 'src/Services/OrderService.cs',
+            name: 'OrderService.cs',
+            kind: 'text',
+            mediaType: 'text/x-csharp',
+            size: 64,
+            tooLarge: false,
+            text: 'namespace App;\npublic class OrderService {\n  public void Run() {}\n}',
+          },
+        }}
+      />,
+    );
+
+    const initialEditor = container.querySelector('.cm-editor');
+    expect(initialEditor).not.toBeNull();
+    expect(container.querySelector('.cm-lineWrapping')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wrap' }));
+
+    expect(container.querySelector('.cm-editor')).toBe(initialEditor);
+    expect(container.querySelector('.cm-lineWrapping')).not.toBeNull();
+  });
 });

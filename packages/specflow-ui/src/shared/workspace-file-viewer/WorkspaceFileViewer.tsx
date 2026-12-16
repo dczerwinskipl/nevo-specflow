@@ -666,7 +666,7 @@ export function WorkspaceFileViewer({
             wrapLines={wrapLines}
             activeLine={false}
             lineNumbers
-            scrolling={wrapLines ? 'own' : 'container'}
+            scrolling="container"
             setup={codeSetup}
           />
         </ScrollArea>

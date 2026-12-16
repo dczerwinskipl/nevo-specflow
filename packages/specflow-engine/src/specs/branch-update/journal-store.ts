@@ -192,6 +192,8 @@ export class BranchUpdateMovedError extends BranchUpdateError {
 export interface BranchUpdatePayload {
   readonly conflicts: readonly PinnedConflict[];
   readonly included?: readonly string[];
+  /** The conflicts the owner accepted as Git left them (`commit-initiated`). */
+  readonly accepted?: readonly string[];
 }
 
 /** The evidence of the payload files, and their content. */
@@ -199,6 +201,7 @@ export function encodeBranchUpdatePayload(payload: BranchUpdatePayload): {
   readonly files: readonly { readonly sha256: string; readonly content: string }[];
   readonly conflicts: PayloadEvidence & { readonly count: number };
   readonly included?: PayloadEvidence & { readonly count: number };
+  readonly accepted?: PayloadEvidence & { readonly count: number };
 } {
   const encode = (value: unknown, count: number) => {
     const content = JSON.stringify(value);
@@ -222,10 +225,20 @@ export function encodeBranchUpdatePayload(payload: BranchUpdatePayload): {
       ? encode(payload.included, payload.included.length)
       : undefined;
 
+  const accepted =
+    payload.accepted !== undefined && payload.accepted.length > 0
+      ? encode(payload.accepted, payload.accepted.length)
+      : undefined;
+
   return {
-    files: [conflicts.file, ...(included ? [included.file] : [])],
+    files: [
+      conflicts.file,
+      ...(included ? [included.file] : []),
+      ...(accepted && accepted.file.sha256 !== included?.file.sha256 ? [accepted.file] : []),
+    ],
     conflicts: conflicts.evidence,
     ...(included ? { included: included.evidence } : {}),
+    ...(accepted ? { accepted: accepted.evidence } : {}),
   };
 }
 
@@ -294,6 +307,7 @@ export async function transitionBranchUpdateJournalInLock(
               commit: {
                 tree: resolved.commit!.tree,
                 ...(encoded.included ? { included: encoded.included } : {}),
+                ...(encoded.accepted ? { accepted: encoded.accepted } : {}),
               },
             }
           : {}),
@@ -365,11 +379,26 @@ export async function readConflictSet(
 }
 
 /** The verified paths the owner included at Continue (`commit-initiated` and after). */
-export async function readIncludedPaths(
+export function readIncludedPaths(
   context: ResolvedProjectHome,
   journal: BranchUpdateJournal,
 ): Promise<readonly string[]> {
-  const evidence = journal.commit?.included;
+  return readPathList(context, journal, journal.commit?.included);
+}
+
+/** The verified conflicts the owner accepted as Git left them at Continue (`commit-initiated`). */
+export function readAcceptedPaths(
+  context: ResolvedProjectHome,
+  journal: BranchUpdateJournal,
+): Promise<readonly string[]> {
+  return readPathList(context, journal, journal.commit?.accepted);
+}
+
+async function readPathList(
+  context: ResolvedProjectHome,
+  journal: BranchUpdateJournal,
+  evidence: (PayloadEvidence & { readonly count: number }) | undefined,
+): Promise<readonly string[]> {
   if (evidence === undefined) {
     return [];
   }

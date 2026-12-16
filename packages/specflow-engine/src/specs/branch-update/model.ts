@@ -36,9 +36,14 @@ export const BRANCH_UPDATE_PAYLOAD_MAX_BYTES = 16 * 1024 * KIB;
 /**
  *   reserved --> merge-initiated --> merged-clean --> commit-initiated --> completed
  *                      |                                ^      |
- *                      +--> conflicts ------------------+      +--> conflicts (refused before Git ran)
- *                               |
+ *                      +--> conflicts --> staging ------+      +--> conflicts (refused before Git ran)
+ *                               |            |
+ *                               |            +--> conflicts (staging refused or interrupted)
  *                               +--> abort-initiated --> aborted
+ *
+ * `staging` is Continue's exclusive claim, published before it stages anything: no resolver Turn
+ * is admitted any more (only `conflicts` admits one), and another process sees the update busy. A
+ * crash while staging goes back to `conflicts`, where the owner reviews again.
  *
  * Every stage before a settled one may also end in `recovery-required` (the Git evidence is not
  * the one the stage expects), `completed` with outcome `concluded-outside` (someone committed the
@@ -51,6 +56,7 @@ export const BRANCH_UPDATE_STAGES = [
   'merge-initiated',
   'merged-clean',
   'conflicts',
+  'staging',
   'commit-initiated',
   'abort-initiated',
   'completed',
@@ -66,12 +72,13 @@ export const BRANCH_UPDATE_TRANSITIONS = {
   // `conflicts` to itself: a resolver Session or a resolver agent is recorded.
   conflicts: [
     'conflicts',
-    'commit-initiated',
+    'staging',
     'abort-initiated',
     'completed',
     'aborted',
     'recovery-required',
   ],
+  staging: ['commit-initiated', 'conflicts', 'completed', 'aborted', 'recovery-required'],
   'commit-initiated': ['completed', 'conflicts', 'recovery-required'],
   // `abort-initiated` back to `conflicts`: Git refused the abort; HEAD and MERGE_HEAD are as before.
   'abort-initiated': ['aborted', 'conflicts', 'recovery-required'],
@@ -98,6 +105,7 @@ export const BRANCH_UPDATE_STAGE_FACTS = {
   'merge-initiated': { holdsClaim: true, mutating: true, settled: false },
   'merged-clean': { holdsClaim: true, mutating: true, settled: false },
   conflicts: { holdsClaim: true, mutating: false, settled: false },
+  staging: { holdsClaim: true, mutating: true, settled: false },
   'commit-initiated': { holdsClaim: true, mutating: true, settled: false },
   'abort-initiated': { holdsClaim: true, mutating: true, settled: false },
   completed: { holdsClaim: false, mutating: false, settled: true },
@@ -236,10 +244,15 @@ export interface BranchUpdateJournal {
    * merge (C left out). Continue refuses a change of the index outside C against it.
    */
   readonly mergedIndexTree?: string;
-  /** `commit-initiated`: the tree the merge commit takes, and the paths the owner included. */
+  /**
+   * `commit-initiated`: the tree the merge commit takes, the paths the owner included, and the
+   * conflicts the owner accepted as Git left them (no marker can show a binary, delete/modify or
+   * rename conflict resolved).
+   */
   readonly commit?: {
     readonly tree: string;
     readonly included?: PayloadEvidence & { readonly count: number };
+    readonly accepted?: PayloadEvidence & { readonly count: number };
   };
   readonly outcome?: BranchUpdateOutcome;
   /** `completed`: the merge commit. */

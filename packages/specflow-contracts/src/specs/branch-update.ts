@@ -27,6 +27,7 @@ export const BranchUpdateStageSchema = Type.Union([
   Type.Literal('merge-initiated'),
   Type.Literal('merged-clean'),
   Type.Literal('conflicts'),
+  Type.Literal('staging'),
   Type.Literal('commit-initiated'),
   Type.Literal('abort-initiated'),
   Type.Literal('recovery-required'),
@@ -179,6 +180,18 @@ export const ContinueReadinessSchema = Type.Object(
         {
           path: Path,
           kind: ConflictKindSchema,
+          /**
+           * Where it stands for Continue, the one rule every client renders: `open` (a text file
+           * with markers), `resolved` (a text file without markers, or a resolution staged in the
+           * index), `choice-required` (a binary, delete/modify or rename conflict as Git left it:
+           * stage the version to keep or accept it as it is), `accepted` (accepted as it is).
+           */
+          resolution: Type.Union([
+            Type.Literal('open'),
+            Type.Literal('resolved'),
+            Type.Literal('choice-required'),
+            Type.Literal('accepted'),
+          ]),
           markers: Type.Boolean(),
           unmerged: Type.Boolean(),
           present: Type.Boolean(),
@@ -189,6 +202,12 @@ export const ContinueReadinessSchema = Type.Object(
       ),
     ),
     markersRemaining: Paths,
+    /** Conflicts waiting for a choice (`choice-required`): Continue refuses them. */
+    choiceRequired: Paths,
+    /** The conflicts accepted as Git left them (`acceptedAsIs`). */
+    acceptedAsIs: Paths,
+    /** Accepted paths that are no conflict waiting for a choice: the request is invalid. */
+    invalidAccept: Paths,
     outsideChanges: Type.Array(OutsideChangeSchema),
     included: Type.Array(OutsideChangeSchema),
     invalidInclude: Paths,
@@ -456,6 +475,8 @@ export const BranchUpdateReadinessQuerySchema = Type.Object(
   {
     /** Changed paths outside the conflicts to include: repeat the parameter for each. */
     include: Type.Optional(Type.Union([Path, Paths])),
+    /** Conflicts kept as Git left them (binary, delete/modify, rename): repeat for each. */
+    accept: Type.Optional(Type.Union([Path, Paths])),
   },
   closed,
 );
@@ -463,6 +484,11 @@ export type BranchUpdateResultView = Static<typeof BranchUpdateResultSchema>;
 export const BranchUpdateContinueRequestSchema = Type.Object(
   {
     include: Type.Optional(Paths),
+    /**
+     * Binary, delete/modify or rename conflicts the owner keeps as Git left them in the working
+     * tree; recorded in the merge commit.
+     */
+    acceptedAsIs: Type.Optional(Paths),
     /** The readiness the owner reviewed: any change since refuses `review-stale`. */
     reviewFingerprint: Hash,
   },

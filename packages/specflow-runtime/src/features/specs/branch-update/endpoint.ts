@@ -274,7 +274,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Read the readiness of a branch update to continue',
         description:
-          'What the Engine checks before Continue with the given `include` paths: markers left, changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. It says the merge CAN be concluded, never that it was resolved correctly.' +
+          'What the Engine checks before Continue with the given `include` paths: markers left, conflicts waiting for a choice (with `accept` paths kept as Git left them), changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. It says the merge CAN be concluded, never that it was resolved correctly.' +
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         querystring: BranchUpdateReadinessQuerySchema,
@@ -283,13 +283,13 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, (current) => {
-        const { include } = request.query;
+        const { include, accept } = request.query;
+        const list = (value: string | string[]) => (typeof value === 'string' ? [value] : value);
 
         return readContinueReadiness(current, {
           ...request.params,
-          ...(include !== undefined
-            ? { include: typeof include === 'string' ? [include] : include }
-            : {}),
+          ...(include !== undefined ? { include: list(include) } : {}),
+          ...(accept !== undefined ? { acceptedAsIs: list(accept) } : {}),
         });
       }),
   );
@@ -302,7 +302,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Continue a branch update after its conflicts are resolved',
         description:
-          'The owner confirms the reviewed result with its `reviewFingerprint`; the Engine stages exactly the conflicts and the included paths and commits the merge. Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`.' +
+          'The owner confirms the reviewed result with its `reviewFingerprint`; the Engine stages exactly the conflicts and the included paths and commits the merge. Binary, delete/modify and rename conflicts Git left unresolved need their version staged, or `acceptedAsIs` (recorded in the commit). Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `choice-required`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`.' +
           REFUSALS,
         params: BranchUpdateOperationParamsSchema,
         body: BranchUpdateContinueRequestSchema,
@@ -318,6 +318,9 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
           ...request.params,
           reviewFingerprint: request.body.reviewFingerprint,
           ...(request.body.include !== undefined ? { include: request.body.include } : {}),
+          ...(request.body.acceptedAsIs !== undefined
+            ? { acceptedAsIs: request.body.acceptedAsIs }
+            : {}),
         });
       }),
   );

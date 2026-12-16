@@ -1811,6 +1811,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "staging"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "commit-initiated"
                 ]
               },
@@ -49629,6 +49635,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "staging"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "commit-initiated"
                                   ]
                                 },
@@ -49941,6 +49953,9 @@
                           "required": [
                             "conflicts",
                             "markersRemaining",
+                            "choiceRequired",
+                            "acceptedAsIs",
+                            "invalidAccept",
                             "outsideChanges",
                             "included",
                             "invalidInclude",
@@ -49956,6 +49971,7 @@
                                 "required": [
                                   "path",
                                   "kind",
+                                  "resolution",
                                   "markers",
                                   "unmerged",
                                   "present",
@@ -49995,6 +50011,34 @@
                                       }
                                     ]
                                   },
+                                  "resolution": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "open"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "resolved"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "choice-required"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "accepted"
+                                        ]
+                                      }
+                                    ]
+                                  },
                                   "markers": {
                                     "type": "boolean"
                                   },
@@ -50012,6 +50056,33 @@
                               }
                             },
                             "markersRemaining": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "maxItems": 1000
+                            },
+                            "choiceRequired": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "maxItems": 1000
+                            },
+                            "acceptedAsIs": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "maxItems": 1000
+                            },
+                            "invalidAccept": {
                               "type": "array",
                               "items": {
                                 "type": "string",
@@ -50406,6 +50477,12 @@
                                   "type": "string",
                                   "enum": [
                                     "conflicts"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "staging"
                                   ]
                                 },
                                 {
@@ -50929,6 +51006,12 @@
                             {
                               "type": "string",
                               "enum": [
+                                "staging"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
                                 "commit-initiated"
                               ]
                             },
@@ -51354,7 +51437,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The owner confirms the reviewed result with its `reviewFingerprint`; the Engine stages exactly the conflicts and the included paths and commits the merge. Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "The owner confirms the reviewed result with its `reviewFingerprint`; the Engine stages exactly the conflicts and the included paths and commits the merge. Binary, delete/modify and rename conflicts Git left unresolved need their version staged, or `acceptedAsIs` (recorded in the commit). Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `choice-required`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -51366,6 +51449,15 @@
                 ],
                 "properties": {
                   "include": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "maxItems": 1000
+                  },
+                  "acceptedAsIs": {
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -51467,6 +51559,12 @@
                           "type": "string",
                           "enum": [
                             "conflicts"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "staging"
                           ]
                         },
                         {
@@ -51870,7 +51968,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "What the Engine checks before Continue with the given `include` paths: markers left, changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. It says the merge CAN be concluded, never that it was resolved correctly. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "What the Engine checks before Continue with the given `include` paths: markers left, conflicts waiting for a choice (with `accept` paths kept as Git left them), changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. It says the merge CAN be concluded, never that it was resolved correctly. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "parameters": [
           {
             "schema": {
@@ -51893,6 +51991,29 @@
             },
             "in": "query",
             "name": "include",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "maxItems": 1000
+                }
+              ]
+            },
+            "in": "query",
+            "name": "accept",
             "required": false
           },
           {
@@ -51929,6 +52050,9 @@
                   "required": [
                     "conflicts",
                     "markersRemaining",
+                    "choiceRequired",
+                    "acceptedAsIs",
+                    "invalidAccept",
                     "outsideChanges",
                     "included",
                     "invalidInclude",
@@ -51944,6 +52068,7 @@
                         "required": [
                           "path",
                           "kind",
+                          "resolution",
                           "markers",
                           "unmerged",
                           "present",
@@ -51983,6 +52108,34 @@
                               }
                             ]
                           },
+                          "resolution": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "open"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "resolved"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "choice-required"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "accepted"
+                                ]
+                              }
+                            ]
+                          },
                           "markers": {
                             "type": "boolean"
                           },
@@ -52000,6 +52153,33 @@
                       }
                     },
                     "markersRemaining": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "maxItems": 1000
+                    },
+                    "choiceRequired": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "maxItems": 1000
+                    },
+                    "acceptedAsIs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "maxItems": 1000
+                    },
+                    "invalidAccept": {
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -52341,6 +52521,12 @@
                           "type": "string",
                           "enum": [
                             "conflicts"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "staging"
                           ]
                         },
                         {
@@ -52923,6 +53109,12 @@
                             {
                               "type": "string",
                               "enum": [
+                                "staging"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
                                 "commit-initiated"
                               ]
                             },
@@ -53463,6 +53655,12 @@
                               "type": "string",
                               "enum": [
                                 "conflicts"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "staging"
                               ]
                             },
                             {

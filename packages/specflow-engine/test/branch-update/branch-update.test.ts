@@ -269,7 +269,12 @@ describe('branch update against real Git', () => {
     await abandonWorkspaceExecutionAdmission(f.engine, resolverTurn, target);
 
     let readiness = await readContinueReadiness(f.engine, id);
-    expect(readiness).toMatchObject({ ready: false, markersRemaining: ['c.txt'] });
+    // No marker can show a binary, delete/modify or rename conflict resolved: each waits for a choice.
+    expect(readiness).toMatchObject({
+      ready: false,
+      markersRemaining: ['c.txt'],
+      choiceRequired: ['bin.dat', 'dm.txt', 'r-branch.txt', 'r-main.txt', 'r.txt'],
+    });
     await expect(
       continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
     ).rejects.toMatchObject({
@@ -278,43 +283,58 @@ describe('branch update against real Git', () => {
     });
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
-    await rm(join(f.work, 'r-main.txt'));
-    // Resolved by deletion with Git itself: the path is gone from the index and the worktree.
-    git(f.work, 'rm', '-q', '--', 'dm.txt');
+    // The renames resolved with Git itself: a staged resolution needs no acceptance.
+    git(f.work, 'rm', '-q', '--', 'r-main.txt', 'r.txt');
+    git(f.work, 'add', '--', 'r-branch.txt');
     await writeFile(join(f.work, 'extra.txt'), 'outside\n');
-    readiness = await readContinueReadiness(f.engine, id);
-    expect(readiness.outsideChanges).toEqual([{ path: 'extra.txt', change: 'untracked' }]);
-    await expect(
-      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
-    ).rejects.toMatchObject({ details: { reason: 'outside-changes' } });
-
-    // The confirmation is of the reviewed state: including a path invalidates it.
+    readiness = await readContinueReadiness(f.engine, { ...id, include: ['extra.txt'] });
+    expect(readiness).toMatchObject({ ready: false, choiceRequired: ['bin.dat', 'dm.txt'] });
+    // Untouched binary and delete/modify conflicts: Continue never picks their side silently.
     await expect(
       continueBranchUpdate(f.engine, {
         ...id,
         include: ['extra.txt'],
         reviewFingerprint: readiness.reviewFingerprint,
       }),
-    ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
+    ).rejects.toMatchObject({
+      details: { reason: 'choice-required', paths: ['bin.dat', 'dm.txt'] },
+    });
+    await expect(
+      readContinueReadiness(f.engine, { ...id, acceptedAsIs: ['c.txt'] }),
+    ).resolves.toMatchObject({ invalidAccept: ['c.txt'] });
+
+    const choice = { include: ['extra.txt'], acceptedAsIs: ['bin.dat', 'dm.txt'] };
     readiness = await readContinueReadiness(f.engine, { ...id, include: ['extra.txt'] });
-    expect(readiness.ready).toBe(true);
+    expect(readiness.outsideChanges).toEqual([]);
+    // The confirmation is of the reviewed state: accepting a conflict invalidates it.
+    await expect(
+      continueBranchUpdate(f.engine, {
+        ...id,
+        ...choice,
+        reviewFingerprint: readiness.reviewFingerprint,
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
+    readiness = await readContinueReadiness(f.engine, { ...id, ...choice });
+    expect(readiness).toMatchObject({ ready: true, acceptedAsIs: ['bin.dat', 'dm.txt'] });
 
     const done = await continueBranchUpdate(f.engine, {
       ...id,
-      include: ['extra.txt'],
+      ...choice,
       reviewFingerprint: readiness.reviewFingerprint,
     });
     expect(done).toMatchObject({ stage: 'completed', outcome: 'merged' });
     expect(git(f.work, 'status', '--porcelain')).toBe('');
     expect(git(f.work, 'ls-tree', '--name-only', 'HEAD').split('\n')).toEqual(
-      expect.arrayContaining(['bin.dat', 'c.txt', 'extra.txt', 'r-branch.txt']),
+      expect.arrayContaining(['bin.dat', 'c.txt', 'dm.txt', 'extra.txt', 'r-branch.txt']),
     );
-    expect(git(f.work, 'ls-tree', '--name-only', 'HEAD')).not.toMatch(
-      /r-main\.txt|^r\.txt$|^dm\.txt$/mu,
-    );
+    expect(git(f.work, 'ls-tree', '--name-only', 'HEAD')).not.toMatch(/r-main\.txt|^r\.txt$/mu);
     const trailers = git(f.work, 'log', '-1', '--format=%(trailers:only,unfold)');
     expect(trailers).toContain('Nevo-Conflicts: 6');
     expect(trailers).toContain('Nevo-Included: 1');
+    expect(trailers).toContain('Nevo-Accepted-As-Is: 2');
+    expect(git(f.work, 'log', '-1', '--format=%b')).toContain(
+      'Kept as Git left them, confirmed by the owner: bin.dat, dm.txt.',
+    );
 
     const page = await readBranchCommits(f.engine, { specId: f.specId, range: 'branch', limit: 1 });
     expect(page.commits[0]?.specflow).toMatchObject({
@@ -400,6 +420,25 @@ describe('branch update against real Git', () => {
       outcome: 'not-started',
     });
 
+    // rerere staged a recorded resolution and the crash came before the merge's result was
+    // recorded: no unmerged entry, but nothing proves a clean merge, so the owner reviews it.
+    git(f.work, 'config', 'rerere.enabled', 'true');
+    git(f.work, 'config', 'rerere.autoupdate', 'true');
+    expect(() => git(f.work, 'merge', '-q', '--no-commit', 'main')).toThrow();
+    await writeFile(join(f.work, 'c.txt'), 'recorded\n');
+    git(f.work, 'rerere');
+    git(f.work, 'merge', '--abort');
+    id = await cut({ afterMerge: crash });
+    expect(git(f.work, 'diff', '--name-only', '--diff-filter=U')).toBe('');
+    expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
+      stage: 'conflicts',
+      conflicts: [],
+      reason: 'merge-unconfirmed',
+    });
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+    await abortBranchUpdate(f.engine, { ...id, confirmDestructive: true });
+    git(f.work, 'config', 'rerere.enabled', 'false');
+
     // `git merge` stopped on conflicts, before the journal said so.
     id = await cut({ afterMerge: crash });
     expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
@@ -407,10 +446,36 @@ describe('branch update against real Git', () => {
       conflicts: [{ path: 'c.txt', kind: 'content' }],
     });
 
+    // Continue cut after it staged: back to the owner, who reviews again; the baseline still
+    // leaves the conflict set out, and no Turn was admitted meanwhile.
+    await writeFile(join(f.work, 'c.txt'), 'resolved\n');
+    const reviewed = await readContinueReadiness(f.engine, id);
+    await expect(
+      continueBranchUpdate(
+        f.engine,
+        { ...id, reviewFingerprint: reviewed.reviewFingerprint },
+        { afterStaged: crash },
+      ),
+    ).rejects.toThrow('simulated crash');
+    expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
+      stage: 'conflicts',
+      reason: 'staging-interrupted',
+    });
+    const again = await readContinueReadiness(f.engine, id);
+    expect(again).toMatchObject({ ready: true, outsideChanges: [] });
+    expect(again.reviewFingerprint).not.toBe(reviewed.reviewFingerprint);
+    await expect(
+      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: reviewed.reviewFingerprint }),
+    ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
+
     // Abort cut before `git merge --abort` ran: Recover aborts again.
-    await expect(abortBranchUpdate(f.engine, id, { afterAbortInitiated: crash })).rejects.toThrow(
-      'simulated crash',
-    );
+    await expect(
+      abortBranchUpdate(
+        f.engine,
+        { ...id, confirmDestructive: true },
+        { afterAbortInitiated: crash },
+      ),
+    ).rejects.toThrow('simulated crash');
     expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
       stage: 'aborted',
       outcome: 'aborted',

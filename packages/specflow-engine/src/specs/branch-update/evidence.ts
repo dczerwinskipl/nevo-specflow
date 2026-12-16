@@ -127,6 +127,9 @@ export function decideFromEvidence(
           : required('partial-merge');
       }
 
+      // No unmerged entry is not a clean merge: `rerere.autoupdate` stages recorded resolutions
+      // of a merge Git reported as conflicted. Only the merge step, which saw Git's exit status,
+      // may take `merged-clean` as a clean merge; recovery reviews it (see `settleFromEvidence`).
       if (atHead && merging) {
         return evidence.unmerged > 0 ? { action: 'conflicts' } : { action: 'merged-clean' };
       }
@@ -150,6 +153,17 @@ export function decideFromEvidence(
     case 'conflicts':
       if (atHead && merging) {
         return { action: 'stay' };
+      }
+
+      if (atHead && noMerge && evidence.clean) {
+        return { action: 'aborted', outcome: 'aborted-outside' };
+      }
+
+      return concluded ? completed() : required('unexpected-state');
+    case 'staging':
+      // Continue was staging the reviewed files: whatever it staged, the owner reviews again.
+      if (atHead && merging) {
+        return { action: 'conflicts' };
       }
 
       if (atHead && noMerge && evidence.clean) {

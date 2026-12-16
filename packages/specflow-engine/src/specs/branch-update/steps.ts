@@ -24,6 +24,7 @@ import {
   workingFileHash,
 } from './git';
 import {
+  readAcceptedPaths,
   readConflictSet,
   readIncludedPaths,
   transitionBranchUpdateJournal,
@@ -45,6 +46,8 @@ export interface BranchUpdateHooks {
   readonly afterMergeInitiated?: () => Promise<void>;
   /** After `git merge` returned, before its evidence is read. */
   readonly afterMerge?: () => Promise<void>;
+  /** Continue: after `staging` was written and the reviewed files were staged. */
+  readonly afterStaged?: () => Promise<void>;
   readonly afterCommitInitiated?: () => Promise<void>;
   readonly afterAbortInitiated?: () => Promise<void>;
 }
@@ -156,14 +159,15 @@ export async function runMergeStep(
     await disabledIntegrationHooksDirectory(engine),
   );
   await hooks.afterMerge?.();
-  // A merge Git reports as failed is never committed without the owner, even with no unmerged
-  // entry left (`rerere.autoupdate` staged a recorded resolution).
+  // Only a merge Git reported as successful is committed without the owner. A failed one, or one
+  // whose status is unknown, waits for the owner even with no unmerged entry left
+  // (`rerere.autoupdate` staged a recorded resolution).
   const reported = typeof outcome.exitCode === 'number' && outcome.exitCode !== 0;
   const settled = await settleFromEvidence(
     engine,
     journal,
     hooks,
-    reported ? { mergeReported: true } : {},
+    reported ? { mergeReported: true } : outcome.exitCode === 0 ? { mergeSucceeded: true } : {},
   );
   if (reported && settled.stage === 'aborted' && settled.outcome === 'not-started') {
     const stderr = outcome.stderr.trim().slice(0, 2000);
@@ -224,11 +228,13 @@ export async function runConcludeStep(
 ): Promise<BranchUpdateJournal> {
   const conflicts = await readConflictSet(engine.context, journal);
   const included = await readIncludedPaths(engine.context, journal);
+  const accepted = await readAcceptedPaths(engine.context, journal);
   const message = branchUpdateMessage({
     plan: journal.plan,
     conflicts: conflicts.length,
     resolvers: journal.resolvers,
     included: included.length,
+    accepted,
   });
   await hooks.afterCommitInitiated?.();
   try {
@@ -344,6 +350,12 @@ export async function settleFromEvidence(
     readonly noRetry?: boolean;
     /** `git merge` exited non-zero: a merge without unmerged entries still waits for the owner. */
     readonly mergeReported?: boolean;
+    /**
+     * `git merge` exited zero, just now: the positive evidence of a clean merge. Without it (a
+     * recovery after a crash) a merge without unmerged entries is not committed: the owner reviews
+     * it, since `rerere.autoupdate` may have staged resolutions of a conflicted one.
+     */
+    readonly mergeSucceeded?: boolean;
   } = {},
 ): Promise<BranchUpdateJournal> {
   const evidence = await readMergeEvidence(
@@ -356,10 +368,18 @@ export async function settleFromEvidence(
     case 'stay':
       return journal;
     case 'conflicts':
-      return pinConflicts(engine, journal);
+      return pinConflicts(
+        engine,
+        journal,
+        journal.stage === 'staging' ? 'staging-interrupted' : undefined,
+      );
     case 'merged-clean': {
-      if (options.mergeReported === true) {
-        return pinConflicts(engine, journal, 'merge-reported-conflicts');
+      if (options.mergeSucceeded !== true) {
+        return pinConflicts(
+          engine,
+          journal,
+          options.mergeReported === true ? 'merge-reported-conflicts' : 'merge-unconfirmed',
+        );
       }
 
       const tree = await indexTreeWithout(journal.plan.root, []);

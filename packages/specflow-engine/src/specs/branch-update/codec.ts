@@ -213,10 +213,12 @@ export function parseBranchUpdateJournal(
     (value.commit !== undefined &&
       !(
         isRecord(value.commit) &&
-        exactKeys(value.commit, ['tree', 'included'], ['included']) &&
+        exactKeys(value.commit, ['tree', 'included', 'accepted'], ['included', 'accepted']) &&
         isObjectId(value.commit.tree) &&
         (value.commit.included === undefined ||
-          isEvidence(value.commit.included, BRANCH_UPDATE_MAX_INCLUDED))
+          isEvidence(value.commit.included, BRANCH_UPDATE_MAX_INCLUDED)) &&
+        (value.commit.accepted === undefined ||
+          isEvidence(value.commit.accepted, BRANCH_UPDATE_MAX_CONFLICTS))
       )) ||
     (value.outcome !== undefined &&
       !(
@@ -263,6 +265,7 @@ function stateIsCoherent(journal: BranchUpdateJournal): boolean {
     case 'merged-clean':
       return journal.mergedIndexTree !== undefined && journal.commit === undefined;
     case 'conflicts':
+    case 'staging':
       return (
         journal.conflicts !== undefined &&
         journal.mergedIndexTree !== undefined &&

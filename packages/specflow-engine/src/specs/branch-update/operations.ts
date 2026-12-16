@@ -227,7 +227,7 @@ export async function readBranchUpdateStatus(
     operation,
     ...(observed !== undefined ? { observed } : {}),
     ...(open.stage === 'conflicts' && observed === undefined
-      ? { readiness: await readinessOf(engine, open, []) }
+      ? { readiness: await readinessOf(engine, open, {}) }
       : {}),
   };
 }
@@ -689,10 +689,22 @@ function movedToRefusal(error: unknown): never {
 // ---------------------------------------------------------------------------------------------
 // Continue
 
+/**
+ * Where one conflict stands for Continue, the one rule every client renders:
+ * - `open`: a text file with a conflict marker line left;
+ * - `resolved`: a text file without markers (Continue stages it), or a conflict whose resolution
+ *   is in the index already (staged, or removed with `git rm`);
+ * - `choice-required`: a binary, delete/modify or rename conflict as Git left it. No marker can show
+ *   it resolved, so Continue refuses it until it is staged or the owner accepts it as it is;
+ * - `accepted`: such a conflict the owner accepts as it is (`acceptedAsIs`), recorded in the commit.
+ */
+export type ConflictResolution = 'open' | 'resolved' | 'choice-required' | 'accepted';
+
 /** One path of the pinned conflict set, as the Engine sees it now. */
 export interface ConflictPathState {
   readonly path: string;
   readonly kind: ConflictEntry['kind'];
+  readonly resolution: ConflictResolution;
   /** A text file that still has a conflict marker line (`<<<<<<<` or `>>>>>>>`). */
   readonly markers: boolean;
   /** Git still has unmerged index entries for it (the Engine stages it at Continue). */
@@ -722,6 +734,12 @@ export interface OutsideChange {
 export interface ContinueReadiness {
   readonly conflicts: readonly ConflictPathState[];
   readonly markersRemaining: readonly string[];
+  /** Conflicts no marker can show resolved, neither staged nor accepted: Continue refuses them. */
+  readonly choiceRequired: readonly string[];
+  /** The conflicts the owner accepts as Git left them. */
+  readonly acceptedAsIs: readonly string[];
+  /** Accepted paths that are not such a conflict waiting for a choice: the request is invalid. */
+  readonly invalidAccept: readonly string[];
   /** Changed paths outside C that are not included: Continue refuses them. */
   readonly outsideChanges: readonly OutsideChange[];
   /** Changed paths outside C the owner included. */
@@ -736,24 +754,33 @@ export interface ContinueReadiness {
    * cannot name them.
    */
   readonly rerereResolved?: readonly string[];
-  /** No marker, no outside change that is not included, no Turn: the Engine can conclude the merge. */
+  /**
+   * No marker, no conflict waiting for a choice, no outside change that is not included, no Turn:
+   * the Engine can conclude the merge.
+   */
   readonly ready: boolean;
   readonly reviewFingerprint: string;
+}
+
+/** What the owner chose for Continue: the paths outside C included, the conflicts accepted. */
+export interface ContinueChoice {
+  readonly include?: readonly string[];
+  readonly acceptedAsIs?: readonly string[];
 }
 
 async function readinessOf(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
-  include: readonly string[],
+  choice: ContinueChoice,
 ): Promise<ContinueReadiness> {
-  return (await assess(engine, journal, include)).readiness;
+  return (await assess(engine, journal, choice)).readiness;
 }
 
 /** The readiness, and the working file hash of every path its review fingerprint covers. */
 async function assess(
   engine: SpecFlowEngine,
   journal: BranchUpdateJournal,
-  include: readonly string[],
+  choice: ContinueChoice,
 ): Promise<{
   readonly readiness: ContinueReadiness;
   readonly reviewed: ReadonlyMap<string, string | null>;
@@ -762,6 +789,7 @@ async function assess(
   const conflicts = await readConflictSet(engine.context, journal);
   const inC = new Set(conflicts.map((entry) => entry.path));
   const unmergedNow = new Set(await unmergedPaths(root));
+  const acceptSet = new Set(choice.acceptedAsIs ?? []);
   const states: ConflictPathState[] = [];
   const hashes: [string, string | null][] = [];
   for (const entry of conflicts) {
@@ -774,10 +802,21 @@ async function assess(
 
     const hash = bytes !== undefined ? sha256Hex(bytes) : null;
     const unmerged = unmergedNow.has(entry.path);
+    const markers = bytes !== undefined && hasConflictMarkers(bytes);
     states.push({
       path: entry.path,
       kind: entry.kind,
-      markers: bytes !== undefined && hasConflictMarkers(bytes),
+      resolution:
+        entry.kind === 'content'
+          ? markers
+            ? 'open'
+            : 'resolved'
+          : !unmerged
+            ? 'resolved'
+            : acceptSet.has(entry.path)
+              ? 'accepted'
+              : 'choice-required',
+      markers,
       unmerged,
       present: bytes !== undefined,
       edited: hash !== entry.pinned || !unmerged,
@@ -805,7 +844,7 @@ async function assess(
     }
   }
 
-  const includeSet = new Set(include);
+  const includeSet = new Set(choice.include ?? []);
   const changes = [...outside]
     .map(([path, change]) => ({ path, change }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -817,7 +856,17 @@ async function assess(
     outsideHashes.push([entry.path, entry.change, await workingFileHash(root, entry.path)]);
   }
 
-  const markersRemaining = states.filter((state) => state.markers).map((state) => state.path);
+  const markersRemaining = states
+    .filter((state) => state.resolution === 'open')
+    .map((state) => state.path);
+  const choiceRequired = states
+    .filter((state) => state.resolution === 'choice-required')
+    .map((state) => state.path);
+  const acceptedAsIs = states
+    .filter((state) => state.resolution === 'accepted')
+    .map((state) => state.path);
+  const acceptable = new Set(acceptedAsIs);
+  const invalidAccept = [...acceptSet].filter((path) => !acceptable.has(path)).sort();
   const turnRunning = (await turnHolder(engine, journal.plan.workspaceId)) !== undefined;
   const rerereResolved = conflicts.length === 0 ? await rerereResolvedPaths(root) : undefined;
 
@@ -825,18 +874,30 @@ async function assess(
     readiness: {
       conflicts: states,
       markersRemaining,
+      choiceRequired,
+      acceptedAsIs,
+      invalidAccept,
       outsideChanges,
       included,
       invalidInclude,
       turnRunning,
       ...(rerereResolved !== undefined ? { rerereResolved } : {}),
-      ready: !turnRunning && markersRemaining.length === 0 && outsideChanges.length === 0,
+      ready:
+        !turnRunning &&
+        markersRemaining.length === 0 &&
+        choiceRequired.length === 0 &&
+        outsideChanges.length === 0,
       reviewFingerprint: sha256Hex(
         canonicalJson({
           operationId: journal.operationId,
+          // Every move of the record (a resolver recorded, a Continue that was interrupted or
+          // refused) asks for a fresh review.
+          revision: journal.updatedAt,
           conflicts: hashes,
+          unmerged: states.filter((state) => state.unmerged).map((state) => state.path),
           outside: outsideHashes,
           include: [...includeSet].sort(),
+          accepted: acceptedAsIs,
         }),
       ),
     },
@@ -885,8 +946,7 @@ export async function readContinueReadiness(
   input: {
     readonly specId: string;
     readonly operationId: string;
-    readonly include?: readonly string[];
-  },
+  } & ContinueChoice,
 ): Promise<ContinueReadiness> {
   const journal = await openJournal(engine, input.specId, input.operationId);
   if (journal.stage !== 'conflicts') {
@@ -899,7 +959,7 @@ export async function readContinueReadiness(
     );
   }
 
-  return readinessOf(engine, journal, input.include ?? []);
+  return readinessOf(engine, journal, input);
 }
 
 export interface ContinueRequest {
@@ -907,14 +967,20 @@ export interface ContinueRequest {
   readonly operationId: string;
   /** Changed paths outside the conflict set the owner includes in the merge commit (Q2). */
   readonly include?: readonly string[];
+  /**
+   * Binary, delete/modify or rename conflicts the owner keeps as Git left them in the working tree
+   * (a conflict whose resolution is staged needs none). Recorded in the merge commit.
+   */
+  readonly acceptedAsIs?: readonly string[];
   /** The owner's confirmation that the resolution is correct: the reviewed state's fingerprint. */
   readonly reviewFingerprint: string;
 }
 
 /**
  * Concludes the merge on the owner's Continue (design 2.4): checks the readiness, refuses with a
- * reason (`turn-running`, `markers-remaining`, `outside-changes`, `index-changed`,
- * `unmerged-remaining`, `review-stale`), stages exactly the pinned conflict set and the included
+ * reason (`turn-running`, `markers-remaining`, `choice-required`, `outside-changes`,
+ * `index-changed`, `unmerged-remaining`, `review-stale`), claims the update exclusively
+ * (`staging`) before it stages anything, stages exactly the pinned conflict set and the included
  * paths, and commits.
  */
 export async function continueBranchUpdate(
@@ -923,6 +989,7 @@ export async function continueBranchUpdate(
   hooks: BranchUpdateHooks = {},
 ): Promise<BranchUpdateOperationView> {
   const include = [...new Set(request.include ?? [])];
+  const acceptedAsIs = [...new Set(request.acceptedAsIs ?? [])];
   if (include.length > BRANCH_UPDATE_MAX_INCLUDED) {
     throw branchUpdateError('BRANCH_UPDATE_INVALID', 'Too many included paths.');
   }
@@ -953,7 +1020,7 @@ export async function continueBranchUpdate(
       );
     }
 
-    const { readiness, reviewed } = await assess(engine, journal, include);
+    const { readiness, reviewed } = await assess(engine, journal, { include, acceptedAsIs });
     if (readiness.invalidInclude.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
@@ -962,11 +1029,28 @@ export async function continueBranchUpdate(
       );
     }
 
+    if (readiness.invalidAccept.length > 0) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_INVALID',
+        'Only binary, delete/modify or rename conflicts Git left unresolved can be kept as they are.',
+        { paths: readiness.invalidAccept },
+      );
+    }
+
     if (readiness.markersRemaining.length > 0) {
       throw blockedContinue(
         'markers-remaining',
         `${String(readiness.markersRemaining.length)} files still contain conflict markers.`,
         readiness.markersRemaining,
+      );
+    }
+
+    if (readiness.choiceRequired.length > 0) {
+      throw blockedContinue(
+        'choice-required',
+        `${String(readiness.choiceRequired.length)} conflicts have no markers to show them resolved: ` +
+          'stage the version to keep, or keep the one Git left.',
+        readiness.choiceRequired,
       );
     }
 
@@ -996,35 +1080,19 @@ export async function continueBranchUpdate(
     }
 
     const conflicts = await readConflictSet(engine.context, journal);
-    const staging = [
-      ...conflicts.map((entry) => entry.path),
-      ...readiness.included.map((entry) => entry.path),
-    ];
-    await stageExactly(journal.plan.root, staging);
-    const unmerged = await unmergedPaths(journal.plan.root);
-    if (unmerged.length > 0) {
-      throw blockedContinue(
-        'unmerged-remaining',
-        `${String(unmerged.length)} paths still have unmerged index entries.`,
-        unmerged,
-      );
-    }
-
-    const tree = await writeIndexTree(journal.plan.root);
-    const committing = await transitionBranchUpdateJournal(
+    // The exclusive claim first, under the lock that admits a Turn: from here no resolver Turn is
+    // admitted and another process sees the update busy. Only then is anything staged.
+    const claimed = await transitionBranchUpdateJournal(
       engine.context,
       journal.operationId,
       ['conflicts'],
-      'commit-initiated',
-      { executor: await ownExecutorIdentity(), commit: { tree } },
+      'staging',
+      { executor: await ownExecutorIdentity() },
       nowIso(),
       {
         guard: (current) => current.updatedAt === journal.updatedAt,
-        payload: { conflicts, included: readiness.included.map((entry) => entry.path) },
-        beforePublish: async () => {
-          await assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED');
-          await assertStagedAsReviewed(journal.plan.root, tree, staging, reviewed);
-        },
+        beforePublish: () =>
+          assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED'),
       },
     ).catch((error: unknown) => {
       if (error instanceof BranchUpdateMovedError) {
@@ -1036,6 +1104,56 @@ export async function continueBranchUpdate(
 
       throw error;
     });
+
+    // A refusal while staging hands the update back to the owner, who reviews it again.
+    const refuse = async (error: unknown): Promise<never> => {
+      await transitionBranchUpdateJournal(
+        engine.context,
+        journal.operationId,
+        ['staging'],
+        'conflicts',
+        { reason: 'staging-refused' },
+        nowIso(),
+      );
+
+      throw error;
+    };
+
+    const staging = [
+      ...conflicts.map((entry) => entry.path),
+      ...readiness.included.map((entry) => entry.path),
+    ];
+    await stageExactly(journal.plan.root, staging).catch(refuse);
+    await hooks.afterStaged?.();
+    const unmerged = await unmergedPaths(journal.plan.root);
+    if (unmerged.length > 0) {
+      await refuse(
+        blockedContinue(
+          'unmerged-remaining',
+          `${String(unmerged.length)} paths still have unmerged index entries.`,
+          unmerged,
+        ),
+      );
+    }
+
+    const tree = await writeIndexTree(journal.plan.root);
+    const committing = await transitionBranchUpdateJournal(
+      engine.context,
+      journal.operationId,
+      ['staging'],
+      'commit-initiated',
+      { commit: { tree } },
+      nowIso(),
+      {
+        guard: (current) => current.updatedAt === claimed.updatedAt,
+        payload: {
+          conflicts,
+          included: readiness.included.map((entry) => entry.path),
+          accepted: readiness.acceptedAsIs,
+        },
+        beforePublish: () => assertStagedAsReviewed(journal.plan.root, tree, staging, reviewed),
+      },
+    ).catch(refuse);
 
     return viewOf(engine, await runConcludeStep(engine, committing, hooks));
   });
@@ -1114,7 +1232,7 @@ export async function abortBranchUpdate(
       throw indexLockedAbort();
     }
 
-    const readiness = await readinessOf(engine, journal, []);
+    const readiness = await readinessOf(engine, journal, {});
     const edits =
       readiness.conflicts.some((state) => state.edited) || readiness.outsideChanges.length > 0;
     if (edits && input.confirmDestructive !== true) {

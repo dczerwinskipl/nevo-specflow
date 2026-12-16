@@ -20,7 +20,12 @@ export interface BranchUpdateMessageInput {
   readonly resolvers: readonly ResolverRecord[];
   /** How many paths outside C the owner included. */
   readonly included: number;
+  /** The conflicts of C the owner accepted as Git left them (binary, delete/modify, rename). */
+  readonly accepted?: readonly string[];
 }
+
+/** Most accepted paths the body names one by one; the trailer counts them all. */
+const ACCEPTED_NAMED = 20;
 
 export interface BranchUpdateMessage {
   readonly subject: string;
@@ -53,6 +58,7 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
   const { plan } = input;
   const integration = plan.integration;
   const resolvers = resolversWithAgents(input.resolvers);
+  const accepted = input.accepted ?? [];
   const agents = resolvers.flatMap((resolver) =>
     resolver.agents.map((agent) => `${agentName(agent)} in Session ${resolver.sessionId}`),
   );
@@ -73,6 +79,14 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
               agents.length === 1 ? 'agent' : 'agents'
             } ${agents.join('; ')}, continued by the owner.`,
           ]),
+    ...(accepted.length > 0
+      ? [
+          `Kept as Git left them, confirmed by the owner: ${accepted.slice(0, ACCEPTED_NAMED).join(', ')}` +
+            (accepted.length > ACCEPTED_NAMED
+              ? ` and ${String(accepted.length - ACCEPTED_NAMED)} more.`
+              : '.'),
+        ]
+      : []),
     ...(input.included > 0
       ? [`Also includes ${String(input.included)} changed paths the owner included.`]
       : []),
@@ -90,6 +104,7 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
       ...(plan.bridge !== undefined ? [`Nevo-Assumes-Integrated: ${plan.bridge.startCommit}`] : []),
       ...(input.conflicts > 0 ? [`Nevo-Conflicts: ${String(input.conflicts)}`] : []),
       ...(input.included > 0 ? [`Nevo-Included: ${String(input.included)}`] : []),
+      ...(accepted.length > 0 ? [`Nevo-Accepted-As-Is: ${String(accepted.length)}`] : []),
       ...resolverTrailerLines(input.resolvers),
     ],
   };

@@ -174,6 +174,18 @@ describe('decideFromEvidence', () => {
     expect(decideFromEvidence(journal, atHead)).toMatchObject({ action: 'recovery-required' });
   });
 
+  it('hands an interrupted Continue back to the owner', () => {
+    const staged = { ...merging, unmerged: 0, indexMatches: [TREE] };
+    expect(decideFromEvidence(at('staging'), staged)).toEqual({ action: 'conflicts' });
+    expect(decideFromEvidence(at('staging'), atHead)).toEqual({
+      action: 'aborted',
+      outcome: 'aborted-outside',
+    });
+    expect(decideFromEvidence(at('staging'), concluded(false))).toMatchObject({
+      action: 'completed',
+    });
+  });
+
   it('reads plain Git work on a waiting update', () => {
     expect(decideFromEvidence(at('conflicts'), merging)).toEqual({ action: 'stay' });
     expect(decideFromEvidence(at('conflicts'), atHead)).toEqual({
@@ -313,12 +325,15 @@ describe('the update as a claim source', () => {
       branchUpdateAdmitsTurn(resolving, { operationId: 'other', sessionId: 'session-1' }),
     ).toBe(false);
     expect(branchUpdateAdmitsTurn(resolving, undefined)).toBe(false);
-    expect(
-      branchUpdateAdmitsTurn(
-        { ...resolving, stage: 'commit-initiated' },
-        { operationId: ID, sessionId: 'session-1' },
-      ),
-    ).toBe(false);
+    // Continue's claim (`staging`) ends the exemption before anything is staged.
+    for (const stage of ['staging', 'commit-initiated'] as const) {
+      expect(
+        branchUpdateAdmitsTurn(
+          { ...resolving, stage },
+          { operationId: ID, sessionId: 'session-1' },
+        ),
+      ).toBe(false);
+    }
   });
 
   it('refuses every other claim on the checkout and admits the resolver', () => {
@@ -356,8 +371,13 @@ describe('the update as a claim source', () => {
 
 describe('journal transitions', () => {
   it('drops what the next stage does not keep and parses back', () => {
+    expect(() =>
+      nextBranchUpdate(conflicts, 'commit-initiated', { commit: { tree: TREE } }, LATER),
+    ).toThrow(expect.objectContaining({ code: 'BRANCH_UPDATE_STATE_INVALID' }));
+    const staging = nextBranchUpdate(conflicts, 'staging', {}, LATER);
+    expect(parseBranchUpdateJournal(PROJECT, staging, ID)).toEqual(staging);
     const committing = nextBranchUpdate(
-      conflicts,
+      staging,
       'commit-initiated',
       { commit: { tree: TREE } },
       LATER,

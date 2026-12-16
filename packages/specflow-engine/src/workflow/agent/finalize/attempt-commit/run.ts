@@ -13,6 +13,7 @@ import { readProjectGitPolicy } from '../../../../version-control/worktrees/conf
 import type { PostActionResult } from '../../../operations/post-actions';
 import {
   agentPostActionRunId,
+  isSecuredWorkDisposition,
   workSnapshotOf,
   type AgentAttemptJournal,
   type AgentPostActionRecord,
@@ -129,13 +130,14 @@ export async function commitAgentAttempt(
       );
     }
 
-    // A discard's snapshot runs first; its commit never runs before the work is secured and clean.
+    // A set-aside's or discard's snapshot runs first; its commit never runs before the work is
+    // secured and clean.
     const marker = action.interrupted?.work ?? action.suspended?.work;
     const snapshot = journal.postActions?.find((entry) => entry.kind === 'work-snapshot');
-    if (marker === 'discard' && snapshot?.state !== 'done') {
+    if (isSecuredWorkDisposition(marker) && snapshot?.state !== 'done') {
       throw new AttemptCommitRefusal(
         'WORKFLOW_STATE_CORRUPT',
-        "The agent's discarded work is not secured yet; its commit waits for that.",
+        "The agent's set-aside or secured work is not secured yet; its commit waits for that.",
       );
     }
 
@@ -186,7 +188,7 @@ export async function commitAgentAttempt(
   }
 }
 
-/** How a work-in-progress commit came to be, with the snapshot of discarded work it names. */
+/** How a work-in-progress commit came to be, with the snapshot of secured work it names. */
 function wipOf(
   journal: AgentAttemptJournal,
   action: AgentPostActionRecord,
@@ -197,7 +199,9 @@ function wipOf(
       : action.suspended !== undefined
         ? { outcome: 'suspended' as const, ...action.suspended }
         : undefined;
-  const snapshot = marker?.work === 'discard' ? workSnapshotOf(journal)?.sha : undefined;
+  const snapshot = isSecuredWorkDisposition(marker?.work)
+    ? workSnapshotOf(journal)?.sha
+    : undefined;
 
   return marker === undefined ? undefined : { ...marker, ...(snapshot ? { snapshot } : {}) };
 }
@@ -236,7 +240,7 @@ function completed(result: ManualCommitCommandResult): readonly PostActionResult
 }
 
 /**
- * The post-action runner of an opened Engine, by the action's kind: the snapshot of discarded work
+ * The post-action runner of an opened Engine, by the action's kind: the snapshot of secured work
  * (ADR 0037) and the attempt commit.
  */
 export function attemptCommitRunner(

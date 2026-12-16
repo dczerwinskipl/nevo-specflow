@@ -1546,7 +1546,11 @@
       "heldDiscard": "Praca agenta nad tym dokumentem w kroku {{step}} nie jest jeszcze porzucona, więc do tego czasu nie można go edytować: agent i Ty nigdy nie dzielicie niezatwierdzonego pliku.",
       "pendingDiscard": "SpecFlow ją porzuca; jeśli to się nie zakończy, „Ponów porzucenie” wykona je teraz.",
       "failedDiscard": "Jej porzucenie się nie udało (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów porzucenie”.",
-      "retryFailedDiscard": "Porzucenie się nie wykonało; przyczynę pokazuje przebieg pracy specyfikacji."
+      "retryFailedDiscard": "Porzucenie się nie wykonało; przyczynę pokazuje przebieg pracy specyfikacji.",
+      "heldSetAside": "Praca agenta nad tym dokumentem w kroku {{step}} nie jest jeszcze odłożona, więc do tego czasu nie można go edytować: agent i Ty nigdy nie dzielicie niezatwierdzonego pliku.",
+      "failedSetAside": "Jej odłożenie się nie udało (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów odłożenie”.",
+      "pendingSetAside": "SpecFlow ją odkłada; jeśli to się nie zakończy, „Ponów odłożenie” wykona je teraz.",
+      "retryFailedSetAside": "Odłożenie się nie wykonało; przyczynę pokazuje przebieg pracy specyfikacji."
     },
     "commitRecovery": {
       "title": "Commit dokumentu się nie powiódł",
@@ -3290,10 +3294,10 @@
         "uncommittedGit": "Pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
         "agentCommitFailed": "Agent skończył pracę, ale jej commit się nie udał. Ponów commit poniżej i sprawdź ponownie.",
         "agentAndOthers": "Część plików w tym katalogu roboczym nie ma commita: praca agenta, której commit się nie udał, i pliki innych specyfikacji. Każda grupa poniżej mówi, jak zrobić commit jej plików; potem sprawdź ponownie.",
-        "documentsFailed": "Commity dokumentów w tym checkoucie się nie powiodły albo wymagają odzyskania. Rozwiąż każdy tam, gdzie wskazano, a potem sprawdź ponownie.",
         "documentsFailed": "Commit dokumentu się nie powiódł. Ponów go lub rozwiąż w Dokumentach, a potem sprawdź ponownie.",
-        "discardedWorkUnreadable": "Nie można odczytać porzuconej pracy agentów tej specyfikacji, więc nie da się nazwać tego, co Zamknięcie by usunęło, i nic nie zostaje usunięte. Sprawdź repozytorium, a potem sprawdź ponownie.",
-        "discardedWorkChanged": "Porzucona praca agentów zmieniła się od tego sprawdzenia, więc Zamknięcie nie usunęłoby dokładnie tego, co zostało nazwane. Nic się nie zmieniło. Sprawdź ponownie, aby zobaczyć ją w obecnym stanie."
+        "securedWorkUnreadable": "Nie można odczytać porzuconej pracy agentów tej specyfikacji, więc nie da się nazwać tego, co Zamknięcie by usunęło, i nic nie zostaje usunięte. Sprawdź repozytorium, a potem sprawdź ponownie.",
+        "securedWorkChanged": "Porzucona praca agentów zmieniła się od tego sprawdzenia, więc Zamknięcie nie usunęłoby dokładnie tego, co zostało nazwane. Nic się nie zmieniło. Sprawdź ponownie, aby zobaczyć ją w obecnym stanie.",
+        "setAsideWork": "Ta specyfikacja ma odłożoną pracę, a zamknięcie nigdy jej nie usuwa. Przywróć ją albo usuń w jej zadaniu, potem sprawdź ponownie."
       },
       "repository": {
         "checkout": {
@@ -3418,15 +3422,24 @@
         "unnamedSpecification": "o identyfikatorze {{id}}"
       },
       "refusedByCommits": "Nie można jeszcze zamknąć {{title}}",
-      "discardedWork_one": "Zamknięcie trwale usunie porzuconą pracę {{count}} próby agenta: {{list}}.",
-      "discardedWork_few": "Zamknięcie trwale usunie porzuconą pracę {{count}} prób agentów: {{list}}.",
-      "discardedWork_many": "Zamknięcie trwale usunie porzuconą pracę {{count}} prób agentów: {{list}}.",
-      "discardedWork_other": "Zamknięcie trwale usunie porzuconą pracę {{count}} próby agentów: {{list}}.",
-      "discardedWorkItem_one": "{{subject}}: {{step}} próba {{attempt}} ({{count}} plik)",
-      "discardedWorkItem_few": "{{subject}}: {{step}} próba {{attempt}} ({{count}} pliki)",
-      "discardedWorkItem_many": "{{subject}}: {{step}} próba {{attempt}} ({{count}} plików)",
-      "discardedWorkItem_other": "{{subject}}: {{step}} próba {{attempt}} ({{count}} pliku)",
-      "discardedWorkSpecification": "specyfikacja"
+      "securedWork_one": "Zamknięcie trwale usunie porzuconą pracę {{count}} próby agenta: {{list}}.",
+      "securedWork_few": "Zamknięcie trwale usunie porzuconą pracę {{count}} prób agentów: {{list}}.",
+      "securedWork_many": "Zamknięcie trwale usunie porzuconą pracę {{count}} prób agentów: {{list}}.",
+      "securedWork_other": "Zamknięcie trwale usunie porzuconą pracę {{count}} próby agentów: {{list}}.",
+      "securedWorkItem_one": "{{subject}}: {{step}} próba {{attempt}} ({{count}} plik)",
+      "securedWorkItem_few": "{{subject}}: {{step}} próba {{attempt}} ({{count}} pliki)",
+      "securedWorkItem_many": "{{subject}}: {{step}} próba {{attempt}} ({{count}} plików)",
+      "securedWorkItem_other": "{{subject}}: {{step}} próba {{attempt}} ({{count}} pliku)",
+      "securedWorkSpecification": "specyfikacja",
+      "setAsideTitle": "Odłożona praca blokuje zamknięcie",
+      "setAsideBody_one": "Zamknięcie nigdy nie usuwa odłożonej pracy. Najpierw ją przywróć albo usuń: odłożoną pracę ma {{count}} próba agenta.",
+      "setAsideBody_few": "Zamknięcie nigdy nie usuwa odłożonej pracy. Najpierw ją przywróć albo usuń: odłożoną pracę mają {{count}} próby agenta.",
+      "setAsideBody_many": "Zamknięcie nigdy nie usuwa odłożonej pracy. Najpierw ją przywróć albo usuń: odłożoną pracę ma {{count}} prób agenta.",
+      "setAsideBody_other": "Zamknięcie nigdy nie usuwa odłożonej pracy. Najpierw ją przywróć albo usuń: odłożoną pracę ma {{count}} próby agenta.",
+      "setAsideReason": "odłożoną pracę trzeba najpierw przywrócić albo usunąć",
+      "setAsideUnreadable": "{{ref}} nie da się odczytać jako odłożonej pracy (żaden zapis próby jej nie wskazuje). Sprawdź ją przez „git log {{ref}}”; gdy nic z niej nie będzie potrzebne, usuń ją przez „git update-ref -d {{ref}}”.",
+      "setAsideOpen": "Otwórz zadanie",
+      "setAsideOpenWorkflow": "Zobacz przepływ"
     },
     "abandon": {
       "action": "Porzuć specyfikację",
@@ -3471,9 +3484,9 @@
       "lockRecovery": "Proces SpecFlow, którego zatrzymania SpecFlow nie może potwierdzić, nadal trzyma blokadę projektu. Zatrzymaj wszystkie procesy SpecFlow tego projektu, a potem uruchom nevo-specflow specs documents recover --confirmed-stopped.",
       "suspensionHeld": "Agent zaproponował wstrzymanie swojego kroku w tym checkoucie i czeka na Twoją decyzję, więc nic innego tu nie wystartuje. Potwierdź albo odrzuć wstrzymanie w tamtym kroku i spróbuj ponownie.",
       "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana.",
-      "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie zostało porzucone. Zamiast tego zacommituj pracę.",
-      "workRestoreRefused": "Porzucona praca nie wróci bez scalania: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca pozostaje porzucona.",
-      "workNotFound": "Tej porzuconej pracy już nie ma: w międzyczasie została przywrócona albo usunięta."
+      "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie zostało odłożone ani porzucone. Zamiast tego zacommituj pracę.",
+      "workRestoreRefused": "Ta praca nie wróci bez scalania: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca jest nadal zachowana, dopóki jej nie przywrócisz albo nie usuniesz.",
+      "workNotFound": "Tej pracy już nie ma: w międzyczasie została przywrócona albo usunięta."
     },
     "time": {
       "today": "Dziś {{time}}",
@@ -3781,7 +3794,21 @@
       "recordsDiscard_one": "Dokument lub zapis SpecFlow z tej próby nie jest porzucany: zostanie zatwierdzony po porzuceniu.",
       "recordsDiscard_few": "{{count}} dokumenty i zapisy SpecFlow z tej próby nie są porzucane: zostaną zatwierdzone po porzuceniu.",
       "recordsDiscard_many": "{{count}} dokumentów i zapisów SpecFlow z tej próby nie jest porzucanych: zostaną zatwierdzone po porzuceniu.",
-      "recordsDiscard_other": "{{count}} dokumentu i zapisu SpecFlow z tej próby nie jest porzucane: zostaną zatwierdzone po porzuceniu."
+      "recordsDiscard_other": "{{count}} dokumentu i zapisu SpecFlow z tej próby nie jest porzucane: zostaną zatwierdzone po porzuceniu.",
+      "retrySetAside": "Ponów odłożenie",
+      "pendingSetAside": "SpecFlow odkłada pracę agenta w kroku {{step}}…",
+      "failedSetAside": "<strong>Odłożenie pracy agenta w kroku {{step}} się nie udało: {{reason}} (<code>{{code}}</code>).</strong>",
+      "staysSetAside_one": "Plik agenta do odłożenia pozostaje bez zmian, dopóki odłożenie się nie zakończy.",
+      "staysSetAside_few": "{{count}} pliki agenta do odłożenia pozostają bez zmian, dopóki odłożenie się nie zakończy.",
+      "staysSetAside_many": "{{count}} plików agenta do odłożenia pozostaje bez zmian, dopóki odłożenie się nie zakończy.",
+      "staysSetAside_other": "{{count}} pliku agenta do odłożenia pozostaje bez zmian, dopóki odłożenie się nie zakończy.",
+      "blocksWorkflowSetAside": "Dopóki praca nie zostanie odłożona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom z agentem czekają na to.",
+      "blocksWorkflowFailedSetAside": "Dopóki praca nie zostanie odłożona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom z agentem czekają na to. Usuń przyczynę, a potem ponów odłożenie.",
+      "stalledSetAside": "Odłożenie się nie zakończyło. Jeśli nie zakończy się samo, „Ponów odłożenie” wykona je teraz.",
+      "recordsSetAside_one": "Dokument lub zapis SpecFlow z tej próby nie jest odkładany: zostanie zatwierdzony po odłożeniu.",
+      "recordsSetAside_few": "{{count}} dokumenty i zapisy SpecFlow z tej próby nie są odkładane: zostaną zatwierdzone po odłożeniu.",
+      "recordsSetAside_many": "{{count}} dokumentów i zapisów SpecFlow z tej próby nie jest odkładanych: zostaną zatwierdzone po odłożeniu.",
+      "recordsSetAside_other": "{{count}} dokumentu i zapisu SpecFlow z tej próby nie jest odkładane: zostaną zatwierdzone po odłożeniu."
     },
     "checkoutHold": {
       "session": "Sesja:",
@@ -4057,7 +4084,8 @@
         "body_one": "Jej {{count}} plik zostanie trwale usunięty i nie da się go przywrócić.",
         "body_few": "Jej {{count}} pliki zostaną trwale usunięte i nie da się ich przywrócić.",
         "body_many": "Jej {{count}} plików zostanie trwale usuniętych i nie da się ich przywrócić.",
-        "body_other": "Jej {{count}} pliku zostanie trwale usunięte i nie da się ich przywrócić."
+        "body_other": "Jej {{count}} pliku zostanie trwale usunięte i nie da się ich przywrócić.",
+        "titleSetAside": "Usunąć odłożoną pracę kroku {{step}}, próba {{attempt}}?"
       },
       "restoreHint": {
         "files": "Pliki zmieniły się od tego czasu",
@@ -4066,17 +4094,60 @@
         "runUnreadable": "Nie można odczytać przebiegu"
       },
       "restoreRefused": {
-        "paths_one": "Nie można przywrócić: {{paths}} zmienił się od porzucenia albo ma niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
-        "paths_few": "Nie można przywrócić: {{paths}} zmieniły się od porzucenia albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
-        "paths_many": "Nie można przywrócić: {{paths}} zmieniły się od porzucenia albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
-        "paths_other": "Nie można przywrócić: {{paths}} zmieniły się od porzucenia albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
-        "body": "Nie można przywrócić: jej pliki zmieniły się od porzucenia. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "paths_one": "Nie można przywrócić: {{paths}} zmienił się od cofnięcia pracy albo ma niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "paths_few": "Nie można przywrócić: {{paths}} zmieniły się od cofnięcia pracy albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "paths_many": "Nie można przywrócić: {{paths}} zmieniły się od cofnięcia pracy albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "paths_other": "Nie można przywrócić: {{paths}} zmieniły się od cofnięcia pracy albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "body": "Nie można przywrócić: jej pliki zmieniły się od cofnięcia pracy. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
         "engine": "Nie można teraz przywrócić: {{message}}",
         "notNextStep": "Nie można teraz przywrócić: praca wraca przy starcie kroku {{step}}, a {{step}} nie jest krokiem, który przebieg uruchomi jako następny. Przywróć ją, gdy przebieg znów będzie gotowy do startu kroku {{step}}, albo ją usuń.",
-        "restoreWaiting": "Nie można teraz przywrócić: inna porzucona praca wraca już przy następnym starcie, a może wrócić tylko jedna. Usuń tamtą (albo pozwól jej najpierw wrócić), potem przywróć tę.",
-        "runUnreadable": "Nie można teraz przywrócić: SpecFlow nie może odczytać tego przebiegu, więc nie wie, kiedy praca by wróciła. Pozostaje porzucona; napraw zapis przebiegu w Repozytorium i spróbuj ponownie."
+        "restoreWaiting": "Nie można teraz przywrócić: inna praca wraca już przy następnym starcie, a może wrócić tylko jedna. Usuń tamtą (albo pozwól jej najpierw wrócić), potem przywróć tę.",
+        "runUnreadable": "Nie można teraz przywrócić: SpecFlow nie może odczytać tego przebiegu, więc nie wie, kiedy praca by wróciła. Pozostaje bez zmian; napraw zapis przebiegu w Repozytorium i spróbuj ponownie."
       },
-      "discardCheckFailed": "Nie udało się sprawdzić plików: otwórz menu ponownie, aby sprawdzić jeszcze raz."
+      "discardCheckFailed": "Nie udało się sprawdzić plików: otwórz menu ponownie, aby sprawdzić jeszcze raz.",
+      "setAsideAndSuspend": "Odłóż pracę i wstrzymaj…",
+      "setAsideUnavailable": {
+        "none": "Próba {{attempt}} zmieniła tylko dokumenty SpecFlow, które są zawsze commitowane: nie ma czego odłożyć.",
+        "git": "Odłożenie pracy wymaga włączonego Gita w tym projekcie: zamiast tego zacommituj pracę.",
+        "other": "Nie można teraz odłożyć tej pracy ({{code}})."
+      },
+      "setAsideDialog": {
+        "suspendTitle": "Odłożyć pracę i wstrzymać krok {{step}} ({{result}})?",
+        "body_one": "{{count}} zmieniony plik agenta wraca do stanu z ostatniego commitu i zostaje odłożony. Dokumenty SpecFlow są commitowane jak zwykle.",
+        "body_few": "{{count}} zmienione pliki agenta wracają do stanu z ostatniego commitu i zostają odłożone. Dokumenty SpecFlow są commitowane jak zwykle.",
+        "body_many": "{{count}} zmienionych plików agenta wraca do stanu z ostatniego commitu i zostaje odłożonych. Dokumenty SpecFlow są commitowane jak zwykle.",
+        "body_other": "{{count}} zmienionego pliku agenta wraca do stanu z ostatniego commitu i zostaje odłożone. Dokumenty SpecFlow są commitowane jak zwykle.",
+        "recoverable": "Nic nie ginie: „Przywróć” odda pliki przy następnym starcie kroku. Odłożona praca jest przechowywana, dopóki jej nie przywrócisz albo nie usuniesz, a Specyfikacji nie można zamknąć, dopóki istnieje.",
+        "suspendConfirm": "Odłóż i wstrzymaj"
+      },
+      "secured": {
+        "heading": "Odłożona i porzucona praca"
+      },
+      "setAside": {
+        "heading": "Odłożona praca",
+        "line_one": "{{step}} · próba {{attempt}} · {{count}} plik · odłożono {{ago}}",
+        "line_few": "{{step}} · próba {{attempt}} · {{count}} pliki · odłożono {{ago}}",
+        "line_many": "{{step}} · próba {{attempt}} · {{count}} plików · odłożono {{ago}}",
+        "line_other": "{{step}} · próba {{attempt}} · {{count}} pliku · odłożono {{ago}}",
+        "kept": "Przechowywana, dopóki jej nie przywrócisz albo nie usuniesz; Specyfikacji nie można zamknąć, dopóki praca jest odłożona."
+      },
+      "cancelKeeps_one": "Anulowanie zachowuje odłożoną pracę {{count}} próby agenta w tym zadaniu: {{list}}. Specyfikacji nie można zamknąć, dopóki nie zostanie przywrócona albo usunięta.",
+      "cancelKeeps_few": "Anulowanie zachowuje odłożoną pracę {{count}} prób agenta w tym zadaniu: {{list}}. Specyfikacji nie można zamknąć, dopóki nie zostanie przywrócona albo usunięta.",
+      "cancelKeeps_many": "Anulowanie zachowuje odłożoną pracę {{count}} prób agenta w tym zadaniu: {{list}}. Specyfikacji nie można zamknąć, dopóki nie zostanie przywrócona albo usunięta.",
+      "cancelKeeps_other": "Anulowanie zachowuje odłożoną pracę {{count}} próby agenta w tym zadaniu: {{list}}. Specyfikacji nie można zamknąć, dopóki nie zostanie przywrócona albo usunięta.",
+      "cancelKeepsItem_one": "{{step}}, próba {{attempt}} ({{count}} plik)",
+      "cancelKeepsItem_few": "{{step}}, próba {{attempt}} ({{count}} pliki)",
+      "cancelKeepsItem_many": "{{step}}, próba {{attempt}} ({{count}} plików)",
+      "cancelKeepsItem_other": "{{step}}, próba {{attempt}} ({{count}} pliku)",
+      "dropSetAsideAction": "Usuń odłożoną pracę…",
+      "dropSetAsideDialog": {
+        "title": "Usunąć odłożoną pracę zadania {{id}}?",
+        "body_one": "Odłożona praca {{count}} próby agenta zostanie trwale usunięta i nie da się jej przywrócić:",
+        "body_few": "Odłożona praca {{count}} prób agenta zostanie trwale usunięta i nie da się jej przywrócić:",
+        "body_many": "Odłożona praca {{count}} prób agenta zostanie trwale usunięta i nie da się jej przywrócić:",
+        "body_other": "Odłożona praca {{count}} próby agenta zostanie trwale usunięta i nie da się jej przywrócić:",
+        "confirm": "Usuń odłożoną pracę"
+      }
     }
   },
   "taskOverview": {
@@ -4859,7 +4930,8 @@
         "securing": "Kończenie próby {{attempt}} i commit jej pracy w toku",
         "securingNone": "Kończenie próby {{attempt}}",
         "starting": "Uruchamianie: {{agent}} w nowej sesji",
-        "securingDiscard": "Kończenie próby {{attempt}} i porzucanie jej pracy"
+        "securingDiscard": "Kończenie próby {{attempt}} i porzucanie jej pracy",
+        "securingSetAside": "Kończenie próby {{attempt}} i odkładanie jej pracy"
       },
       "cancelLocked": "Anulowanie czeka, aż próba {{attempt}} się zakończy: commit jej pracy zostanie dokończony. Jeśli następny agent potem nie wystartuje, praca pozostaje zacommitowana, a krok czeka gotowy do kontynuacji.",
       "workChangedTitle": "Części plików próby {{attempt}} nie można zacommitować jako jej pracy.",
@@ -4882,7 +4954,22 @@
       "discardUnavailableTitle": "Nie można teraz porzucić tej pracy.",
       "startFailedDiscarded": "Próba {{attempt}} zakończyła się, a jej praca jest porzucona (do odzyskania przez „Przywróć”), ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
       "discardFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, ale porzucenie jej pracy się nie udało ({{code}}): jej pliki pozostają bez zmian, więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów porzucenie” w kroku.",
-      "recordsFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, a jej praca jest porzucona, ale commit zapisów SpecFlow się nie udał ({{code}}), więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów commit” w kroku."
+      "recordsFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, a jej praca jest porzucona, ale commit zapisów SpecFlow się nie udał ({{code}}), więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów commit” w kroku.",
+      "consequenceSetAside_one": "Odłóż {{count}} zmieniony plik.",
+      "consequenceSetAside_few": "Odłóż {{count}} zmienione pliki.",
+      "consequenceSetAside_many": "Odłóż {{count}} zmienionych plików.",
+      "consequenceSetAside_other": "Odłóż {{count}} zmienionego pliku.",
+      "consequenceSetAsideBody": "Pliki próby {{attempt}} wracają do stanu z ostatniego commitu i zostają odłożone, dopóki ich nie przywrócisz albo nie usuniesz: „Przywróć” odda je przy następnym starcie kroku. Specyfikacji nie można zamknąć, dopóki są odłożone. Dokumenty SpecFlow są commitowane jak zwykle.",
+      "filesHeadingSetAside": "Pliki odłożone",
+      "setAsideWithoutStarting": "Odłóż bez uruchamiania",
+      "setAsideUnavailableTitle": "Nie można teraz odłożyć tej pracy.",
+      "startFailedSetAside": "Próba {{attempt}} zakończyła się, a jej praca jest odłożona („Przywróć” ją odda), ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
+      "setAsideFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, ale odłożenie jej pracy się nie udało ({{code}}): jej pliki pozostają bez zmian, więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów odłożenie” w kroku.",
+      "recordsFailedAfterSetAside": "Próba {{attempt}} zakończyła się, a jej praca jest odłożona, ale commit zapisów SpecFlow się nie udał ({{code}}), więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów commit” w kroku.",
+      "submitSetAside": "Odłóż i przełącz na {{agent}}",
+      "submitSetAsideNoAgent": "Odłóż i zmień agenta",
+      "submitDiscard": "Porzuć i przełącz na {{agent}}",
+      "submitDiscardNoAgent": "Porzuć i zmień agenta"
     },
     "ready": {
       "title": "Przerwano próbę {{attempt}} ({{agent}}); zakończyła się bez wyniku.",
@@ -4906,7 +4993,14 @@
       "retryDiscard": "Ponów porzucenie",
       "recordsPending": "Jej praca jest porzucona; SpecFlow commituje swoje zapisy.",
       "recordsCommitFailed": "Jej praca jest porzucona, ale commit zapisów SpecFlow się nie udał (<code>{{code}}</code>).",
-      "runWaitsRecords": "„Uruchom agenta” czeka, aż zapisy próby {{attempt}} zostaną zacommitowane: „Ponów commit” wykona commit ponownie po usunięciu przyczyny."
+      "runWaitsRecords": "„Uruchom agenta” czeka, aż zapisy próby {{attempt}} zostaną zacommitowane: „Ponów commit” wykona commit ponownie po usunięciu przyczyny.",
+      "setAside": "Jej praca jest odłożona; „Przywróć” ją odda, a Specyfikacji nie można zamknąć, dopóki nie zostanie przywrócona albo usunięta.",
+      "setAsidePending": "SpecFlow odkłada jej pracę.",
+      "setAsideFailed": "Odłożenie jej pracy się nie udało (<code>{{code}}</code>). Jej pliki pozostają bez zmian i żaden agent nie wystartuje w tym checkoucie, dopóki odłożenie się nie zakończy.",
+      "runWaitsSetAside": "„Uruchom agenta” czeka, aż praca próby {{attempt}} zostanie odłożona: „Ponów odłożenie” wykona je ponownie po usunięciu przyczyny.",
+      "retrySetAside": "Ponów odłożenie",
+      "recordsPendingSetAside": "Jej praca jest odłożona; SpecFlow commituje swoje zapisy.",
+      "recordsCommitFailedSetAside": "Jej praca jest odłożona, ale commit zapisów SpecFlow się nie udał (<code>{{code}}</code>)."
     },
     "history": {
       "continues": "Kontynuuje próbę {{attempt}}",
@@ -4919,12 +5013,14 @@
       "undelivered_many": "{{count}} Twoich wiadomości nie dotarło do agenta",
       "undelivered_other": "{{count}} Twojej wiadomości nie dotarło do agenta",
       "interrupted": "Przerwane przez Ciebie",
-      "workDiscarded": "Praca porzucona; do odzyskania, dopóki Specyfikacja się nie zamknie"
+      "workDiscarded": "Praca porzucona; do odzyskania, dopóki Specyfikacja się nie zamknie",
+      "workSetAside": "Praca odłożona; przechowywana do przywrócenia albo usunięcia"
     },
     "repository": {
       "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
     },
-    "discardAction": "Zmień agenta, porzuć pracę…"
+    "discardAction": "Zmień agenta, porzuć pracę…",
+    "setAsideAction": "Zmień agenta, odłóż pracę…"
   },
   "workspaceFileViewer": {
     "title": "Plik obszaru roboczego",

@@ -1,12 +1,17 @@
 import { Alert, Button, InlineNote, Typography } from '@nevo/ui';
-import type { AgentInterruptCheck, WorkDiscardOption } from '@nevo/specflow-contracts/workflow';
+import type { AgentInterruptCheck, WorkSecureOption } from '@nevo/specflow-contracts/workflow';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { productIcons } from '../../../../shared/product-icons';
 import { workflowRefusalOf } from '../refusal';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
-import { interruptUnavailableHint, type InterruptCommit, type SwitchFrom } from './switchAgent';
+import {
+  interruptUnavailableHint,
+  type InterruptCommit,
+  type SecureDisposition,
+  type SwitchFrom,
+} from './switchAgent';
 
 type InterruptOption = AgentInterruptCheck['interrupt'];
 
@@ -19,26 +24,33 @@ export function SwitchConsequence({
   option,
   attempt,
   agent,
-  discard = false,
+  secure,
 }: {
   readonly option: Extract<InterruptOption, { kind: 'available' }>;
   readonly attempt: number;
   readonly agent: string;
-  /** Switch agent, discard work… (ADR 0037): A's files are set back, recoverable until Close. */
-  readonly discard?: boolean;
+  /** Switch agent, set work aside… / discard work… (ADR 0037): A's files are set back, recoverable. */
+  readonly secure?: SecureDisposition | undefined;
 }) {
   const { t } = useTranslation();
   const withWork = option.work === 'commit';
-  if (discard && withWork) {
-    const count = option.discard?.kind === 'available' ? option.discard.count : option.count;
+  if (secure !== undefined && withWork) {
+    const count = option.secure?.kind === 'available' ? option.secure.count : option.count;
+    const setAside = secure === 'set-aside';
 
     return (
-      <InlineNote tone="attention" icon="trash">
+      <InlineNote tone={setAside ? 'info' : 'attention'} icon={setAside ? 'archive' : 'trash'}>
         <span className="grid gap-1">
           <span className="font-medium text-content-primary">
-            {t('switchAgent.dialog.consequenceDiscard', { count })}
+            {setAside
+              ? t('switchAgent.dialog.consequenceSetAside', { count })
+              : t('switchAgent.dialog.consequenceDiscard', { count })}
           </span>
-          <span>{t('switchAgent.dialog.consequenceDiscardBody', { attempt })}</span>
+          <span>
+            {setAside
+              ? t('switchAgent.dialog.consequenceSetAsideBody', { attempt })
+              : t('switchAgent.dialog.consequenceDiscardBody', { attempt })}
+          </span>
         </span>
       </InlineNote>
     );
@@ -71,21 +83,21 @@ const SHOWN_FILES = 50;
 export function SwitchDetails({
   option,
   notes,
-  discard = false,
+  secure,
 }: {
   readonly option: Extract<InterruptOption, { kind: 'available' }>;
   readonly notes: readonly string[];
-  readonly discard?: boolean;
+  readonly secure?: SecureDisposition | undefined;
 }) {
   const { t } = useTranslation();
-  // A discard sets back only the agent's own files (the check lists them); SpecFlow's documents
-  // are committed in any case, so they are never listed as discarded.
+  // A set-aside or discard sets back only the agent's own files (the check lists them); SpecFlow's
+  // documents are committed in any case, so they are never listed as set aside or discarded.
   const listed =
     option.work !== 'commit'
       ? undefined
-      : discard
-        ? option.discard?.kind === 'available'
-          ? { paths: option.discard.paths, count: option.discard.count }
+      : secure !== undefined
+        ? option.secure?.kind === 'available'
+          ? { paths: option.secure.paths, count: option.secure.count }
           : undefined
         : { paths: option.paths, count: option.count };
   const files = listed?.paths ?? [];
@@ -110,9 +122,11 @@ export function SwitchDetails({
         {files.length > 0 ? (
           <section className="grid gap-1">
             <Typography as="p" variant="label-sm">
-              {discard
-                ? t('switchAgent.dialog.filesHeadingDiscard')
-                : t('switchAgent.dialog.filesHeading')}
+              {secure === 'set-aside'
+                ? t('switchAgent.dialog.filesHeadingSetAside')
+                : secure === 'discard'
+                  ? t('switchAgent.dialog.filesHeadingDiscard')
+                  : t('switchAgent.dialog.filesHeading')}
             </Typography>
             <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
               {files.slice(0, SHOWN_FILES).map((path) => (
@@ -146,10 +160,10 @@ export function SwitchDetails({
   );
 }
 
-/** Why A's work cannot be discarded now, from the interrupt's check; `undefined`: it can. */
-export function discardRefusalOf(
+/** Why A's work cannot be set aside or discarded now, from the interrupt's check; `undefined`: it can. */
+export function secureRefusalOf(
   option: InterruptOption | undefined,
-): Extract<WorkDiscardOption, { kind: 'unavailable' }> | undefined {
+): Extract<WorkSecureOption, { kind: 'unavailable' }> | undefined {
   if (option?.kind !== 'available') {
     return undefined;
   }
@@ -158,21 +172,24 @@ export function discardRefusalOf(
     return { kind: 'unavailable', code: 'WORKFLOW_WORK_NOT_FOUND', message: '' };
   }
 
-  return option.discard?.kind === 'unavailable' ? option.discard : undefined;
+  return option.secure?.kind === 'unavailable' ? option.secure : undefined;
 }
 
 /**
- * Switch agent, discard work… that cannot run: A left nothing to discard, or a file of its work
- * cannot be secured exactly (named). Nothing was sent; Switch agent… still commits the work.
+ * Switch agent, set work aside… / discard work… that cannot run: A left nothing to secure, or a
+ * file of its work cannot be secured exactly (named). Nothing was sent; Switch agent… still commits
+ * the work.
  */
-export function SwitchDiscardRefusal({
+export function SwitchSecureRefusal({
+  secure,
   attempt,
   refusal,
   checking,
   onCheckAgain,
 }: {
+  readonly secure: SecureDisposition;
   readonly attempt: number;
-  readonly refusal: Extract<WorkDiscardOption, { kind: 'unavailable' }>;
+  readonly refusal: Extract<WorkSecureOption, { kind: 'unavailable' }>;
   readonly checking: boolean;
   readonly onCheckAgain: () => void;
 }) {
@@ -180,9 +197,17 @@ export function SwitchDiscardRefusal({
   const paths = refusal.paths ?? [];
 
   return (
-    <Alert role="alert" tone="attention" title={t('switchAgent.dialog.discardUnavailableTitle')}>
+    <Alert
+      role="alert"
+      tone="attention"
+      title={
+        secure === 'set-aside'
+          ? t('switchAgent.dialog.setAsideUnavailableTitle')
+          : t('switchAgent.dialog.discardUnavailableTitle')
+      }
+    >
       <div className="grid gap-2">
-        <p>{discardUnavailableText(t, refusal, attempt)}</p>
+        <p>{secureUnavailableText(t, refusal, attempt, secure)}</p>
         {paths.length > 0 ? (
           <ul className="grid gap-0.5 font-mono text-body-sm">
             {paths.slice(0, SHOWN_FILES).map((path) => (
@@ -208,24 +233,32 @@ export function SwitchDiscardRefusal({
   );
 }
 
-/** Why work cannot be discarded, by the refusal's code (ADR 0037), short. */
-export function discardUnavailableText(
+/** Why work cannot be set aside or discarded, by the refusal's code (ADR 0037), short. */
+export function secureUnavailableText(
   t: TFunction,
-  refusal: Pick<Extract<WorkDiscardOption, { kind: 'unavailable' }>, 'code' | 'paths'>,
+  refusal: Pick<Extract<WorkSecureOption, { kind: 'unavailable' }>, 'code' | 'paths'>,
   attempt: number,
+  secure: SecureDisposition,
 ): string {
+  const setAside = secure === 'set-aside';
   switch (refusal.code) {
     // Only SpecFlow's documents changed: they are committed in any case.
     case 'WORKFLOW_WORK_NOT_FOUND':
     case 'WORKFLOW_INPUT_INVALID':
-      return t('workflowExecution.work.discardUnavailable.none', { attempt });
+      return setAside
+        ? t('workflowExecution.work.setAsideUnavailable.none', { attempt })
+        : t('workflowExecution.work.discardUnavailable.none', { attempt });
     // Named files Git cannot secure exactly; without paths, Git is off for the project.
     case 'WORKFLOW_WORK_UNSUPPORTED':
       return (refusal.paths ?? []).length > 0
         ? t('workflowExecution.work.discardUnavailable.unsupported')
-        : t('workflowExecution.work.discardUnavailable.git');
+        : setAside
+          ? t('workflowExecution.work.setAsideUnavailable.git')
+          : t('workflowExecution.work.discardUnavailable.git');
     default:
-      return t('workflowExecution.work.discardUnavailable.other', { code: refusal.code });
+      return setAside
+        ? t('workflowExecution.work.setAsideUnavailable.other', { code: refusal.code })
+        : t('workflowExecution.work.discardUnavailable.other', { code: refusal.code });
   }
 }
 
@@ -369,15 +402,21 @@ export function SwitchState({
   const { attempt } = switchFrom;
   const option = check.data?.interrupt;
 
-  const discard = switchFrom.discard === true;
+  const secure = switchFrom.secure;
   if (interrupted && commit?.state === 'failed') {
+    const values = { attempt, code: commit.code };
+
     return (
       <InlineNote tone="danger" icon={productIcons.commit} role="alert">
-        {discard && commit.action === 'work-snapshot'
-          ? t('switchAgent.dialog.discardFailedAfterInterrupt', { attempt, code: commit.code })
-          : discard
-            ? t('switchAgent.dialog.recordsFailedAfterInterrupt', { attempt, code: commit.code })
-            : t('switchAgent.dialog.commitFailedAfterInterrupt', { attempt, code: commit.code })}
+        {secure === undefined
+          ? t('switchAgent.dialog.commitFailedAfterInterrupt', values)
+          : commit.action === 'work-snapshot'
+            ? secure === 'set-aside'
+              ? t('switchAgent.dialog.setAsideFailedAfterInterrupt', values)
+              : t('switchAgent.dialog.discardFailedAfterInterrupt', values)
+            : secure === 'set-aside'
+              ? t('switchAgent.dialog.recordsFailedAfterSetAside', values)
+              : t('switchAgent.dialog.recordsFailedAfterInterrupt', values)}
       </InlineNote>
     );
   }
@@ -393,11 +432,13 @@ export function SwitchState({
   if (interrupted) {
     return startFailed ? (
       <InlineNote tone="attention" icon={productIcons.commit}>
-        {discard
-          ? t('switchAgent.dialog.startFailedDiscarded', { attempt })
-          : option?.kind === 'available' && option.work === 'commit'
-            ? t('switchAgent.dialog.startFailedCommitted', { attempt })
-            : t('switchAgent.dialog.startFailedNone', { attempt })}
+        {secure === 'set-aside'
+          ? t('switchAgent.dialog.startFailedSetAside', { attempt })
+          : secure === 'discard'
+            ? t('switchAgent.dialog.startFailedDiscarded', { attempt })
+            : option?.kind === 'available' && option.work === 'commit'
+              ? t('switchAgent.dialog.startFailedCommitted', { attempt })
+              : t('switchAgent.dialog.startFailedNone', { attempt })}
       </InlineNote>
     ) : null;
   }

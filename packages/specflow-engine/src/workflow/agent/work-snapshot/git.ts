@@ -539,6 +539,13 @@ export async function updateRefs(
   await write(root, ['update-ref', '-m', reason, '--stdin'], { stdin });
 }
 
+/** Whether `root` is inside a Git repository (Git itself answers; a missing Git answers no). */
+export async function isGitRepository(root: string): Promise<boolean> {
+  const result = await executeGit(root, ['rev-parse', '--git-dir']).catch(() => undefined);
+
+  return result?.exitCode === 0;
+}
+
 export interface RefRow {
   readonly ref: string;
   readonly sha: string;

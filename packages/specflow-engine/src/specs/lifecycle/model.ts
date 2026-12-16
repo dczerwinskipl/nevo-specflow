@@ -4,6 +4,7 @@ import { validateOperationId } from '../create/journal';
 import { isValidSpecificationId } from '../model';
 import type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-guard';
 import type { UncommittedAttempt } from '../uncommitted/attempts';
+import type { SetAsideBlocker } from '../../workflow/agent/work-snapshot/located';
 
 export type CloseKind = 'worktree-close' | 'specification-close' | 'workspace-close';
 
@@ -192,14 +193,14 @@ export interface CloseJournal {
   /** Operator-proven removal of retained conflict scratch; original intent stays immutable. */
   readonly scratchRetired?: true;
   /**
-   * Specification Close with Git: the agents' discarded work the owner confirmed (ADR 0037), each
+   * Specification Close with Git: the agents' secured work the owner confirmed (ADR 0037), each
    * ref with the sha it held, verified equal to the current work at admission. Exactly these are
    * deleted once the Close succeeds, also when its recovery completes it; never what exists then.
    */
-  readonly discardedWork?: readonly ConfirmedWorkRef[];
+  readonly securedWork?: readonly ConfirmedWorkRef[];
 }
 
-/** One ref of discarded work with the value it held when confirmed. */
+/** One ref of secured work with the value it held when confirmed. */
 export interface ConfirmedWorkRef {
   readonly ref: string;
   readonly sha: string;
@@ -303,20 +304,26 @@ export type CloseOperationErrorCode =
   | 'CLOSE_BLOCKED'
   | 'CLOSE_SHARED_WORKTREE'
   /**
-   * The agents' discarded work of the Specification (ADR 0037) cannot be read, so a Close preview
+   * The agents' secured work of the Specification (ADR 0037) cannot be read, so a Close preview
    * cannot name what the Close would delete: refused before anything is written.
    */
-  | 'CLOSE_DISCARDED_WORK_UNREADABLE'
+  | 'CLOSE_SECURED_WORK_UNREADABLE'
   /**
-   * The discarded work is no longer exactly what the Close preview named (the snapshot commits the
+   * The secured work is no longer exactly what the Close preview named (the snapshot commits the
    * Close was sent with): refused before anything is written; preview again.
    */
-  | 'CLOSE_DISCARDED_WORK_CHANGED'
+  | 'CLOSE_SECURED_WORK_CHANGED'
   /**
-   * The Close could not delete the discarded work it recorded (a recorded ref at another sha, or Git
+   * The Specification has set-aside work (ADR 0037), or a `set-aside` ref that cannot be read: a
+   * Close never deletes it, so it is refused before anything is written until the owner restores
+   * or drops it; `setAside` names it.
+   */
+  | 'CLOSE_SET_ASIDE_WORK'
+  /**
+   * The Close could not delete the secured work it recorded (a recorded ref at another sha, or Git
    * refused the deletion): the Close stays in progress, not completed; run it again.
    */
-  | 'CLOSE_DISCARDED_WORK_DELETION_FAILED'
+  | 'CLOSE_SECURED_WORK_DELETION_FAILED'
   /** Finish after external merge (#157): the destination does not yet have the proven content. */
   | 'CLOSE_EXTERNAL_MERGE_MISMATCH'
   /**
@@ -462,6 +469,8 @@ export class CloseOperationError extends Error {
   readonly localConfig?: CloseLocalConfigRefusal;
   /** `CLOSE_PREFLIGHT`: the repository preconditions the owner can fix; empty otherwise. */
   readonly repository: readonly CloseRepositoryBlocker[];
+  /** `CLOSE_SET_ASIDE_WORK`: the set-aside work that blocks the Close; empty otherwise. */
+  readonly setAside: readonly SetAsideBlocker[];
 
   constructor(
     code: CloseOperationErrorCode,
@@ -471,6 +480,7 @@ export class CloseOperationError extends Error {
       readonly paths?: readonly string[];
       readonly localConfig?: CloseLocalConfigRefusal;
       readonly repository?: readonly CloseRepositoryBlocker[];
+      readonly setAside?: readonly SetAsideBlocker[];
     } = {},
   ) {
     super(message);
@@ -479,6 +489,7 @@ export class CloseOperationError extends Error {
     this.blockers = details.blockers ?? [];
     this.paths = details.paths ?? [];
     this.repository = details.repository ?? [];
+    this.setAside = details.setAside ?? [];
     if (details.localConfig) {
       this.localConfig = details.localConfig;
     }

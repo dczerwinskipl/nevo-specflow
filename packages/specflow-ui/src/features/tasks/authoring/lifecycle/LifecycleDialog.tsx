@@ -14,10 +14,13 @@ import {
   TextArea,
 } from '@nevo/ui';
 import { RefusalAlert } from '../RefusalAlert';
+import { CancelKeepsSetAside } from '../../execution/secured-work/CancelKeepsSetAside';
 
 export type LifecycleDecision = 'approve' | 'hold' | 'cancel' | 'remove';
 
 export interface LifecycleDialogProps {
+  /** The Task's Specification: a cancel names the set-aside work it keeps (ADR 0037). */
+  readonly specId: string;
   readonly taskId: string;
   /** Undefined: closed. */
   readonly decision: LifecycleDecision | undefined;
@@ -42,6 +45,7 @@ export function LifecycleDialog(props: LifecycleDialogProps) {
 }
 
 function DecisionForm({
+  specId,
   taskId,
   decision,
   missingContext,
@@ -96,6 +100,7 @@ function DecisionForm({
             {t('taskAuthoring.lifecycle.approveMissingBody')}
           </Alert>
         ) : null}
+        {decision === 'cancel' ? <CancelKeepsSetAside specId={specId} taskId={taskId} /> : null}
         {withReason ? (
           <Field>
             <Field.Label>{t('taskAuthoring.lifecycle.reasonLabel')}</Field.Label>

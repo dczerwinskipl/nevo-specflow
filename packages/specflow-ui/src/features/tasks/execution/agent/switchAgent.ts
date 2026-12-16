@@ -67,11 +67,14 @@ export interface SwitchFrom {
   /** A's provider cannot run now (its limit is still exhausted): another agent is preselected. */
   readonly providerBlocked?: boolean | undefined;
   /**
-   * Switch agent, discard work… (ADR 0037): A's files are discarded (secured on a private ref and
-   * set back), not committed; Restore brings them back until the Specification closes.
+   * Switch agent, set work aside… / discard work… (ADR 0037): A's files are set aside or discarded
+   * (secured on a private ref and set back), not committed; Restore brings them back.
    */
-  readonly discard?: boolean | undefined;
+  readonly secure?: SecureDisposition | undefined;
 }
+
+/** How the owner secures an agent's work instead of committing it (ADR 0037). */
+export type SecureDisposition = 'set-aside' | 'discard';
 
 /** Which of Resume agent and Switch agent… is a stopped attempt's one button. */
 export type StoppedLead = 'resume' | 'switch' | undefined;
@@ -208,7 +211,7 @@ export type InterruptCommit =
   | {
       readonly state: 'failed';
       readonly code: string;
-      /** The post action that failed: a discard's `work-snapshot`, or the `attempt-commit`. */
+      /** The post action that failed: a set-aside's or discard's `work-snapshot`, or the `attempt-commit`. */
       readonly action: 'work-snapshot' | 'attempt-commit' | 'commit-execution-state';
     };
 
@@ -219,9 +222,9 @@ export type InterruptCommit =
  */
 export function interruptCommitOf(
   result: Pick<InterruptAgentStepExecutionResult, 'postActions'>,
-  work: 'none' | 'commit' | 'discard',
+  work: 'none' | 'commit' | SecureDisposition,
 ): InterruptCommit {
-  // A discard secures the files first (`work-snapshot`), then commits SpecFlow's records.
+  // A set-aside or discard secures the files first (`work-snapshot`), then commits SpecFlow's records.
   const failed = result.postActions.find((action) => action.status === 'failed');
   if (failed?.status === 'failed') {
     return { state: 'failed', code: failed.code, action: failed.action };

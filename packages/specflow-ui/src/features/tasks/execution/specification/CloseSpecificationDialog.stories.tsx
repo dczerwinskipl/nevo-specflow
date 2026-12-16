@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import type { DiscardedWork } from '@nevo/specflow-contracts/workflow';
+import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
 import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
 import { SPEC } from '../projections.stories-support';
 
@@ -284,12 +284,13 @@ export const ReadyIntegrates: Story = {
   },
 };
 
-const discardedWork = (
+const securedWork = (
   taskId: string,
   attempt: number,
   count: number,
-  restore: DiscardedWork['restore'],
-): DiscardedWork => ({
+  restore: SecuredWork['restore'],
+): SecuredWork => ({
+  disposition: 'discard',
   attemptId: `0f1e2d3c-4b5a-4968-8778-${String(attempt).padStart(4, '0')}a1b2c3d4`,
   subject: { kind: 'task', specId: SPEC, taskId },
   step: 'implement',
@@ -308,13 +309,13 @@ const discardedWork = (
  * The agents' discarded work a Close deletes for good (ADR 0037), work waiting to be restored
  * included: one line with the count, named before the Close.
  */
-export const ReadyWithDiscardedWork: Story = {
+export const ReadyWithSecuredWork: Story = {
   args: {
     scenario: 'close-integrates',
     work: {
       discarded: [
-        discardedWork('t-04', 2, 3, { kind: 'available', tier: 'A' }),
-        discardedWork('t-02', 1, 1, { kind: 'requested' }),
+        securedWork('t-04', 2, 3, { kind: 'available', tier: 'A' }),
+        securedWork('t-02', 1, 1, { kind: 'requested' }),
       ],
     },
   },
@@ -330,10 +331,66 @@ export const ReadyWithDiscardedWork: Story = {
 };
 
 /**
+ * Set-aside work blocks the Close (ADR 0037): a Close never deletes it. Each item leads to its Task,
+ * where it is restored or dropped; a set-aside ref no attempt record names is shown by its ref with
+ * the manual remedy. Close is not offered; discarded work is not named in a deletion line.
+ */
+export const BlockedBySetAsideWork: Story = {
+  args: {
+    scenario: 'close-integrates',
+    work: {
+      discarded: [
+        {
+          ...securedWork('t-04', 2, 3, { kind: 'available', tier: 'A' }),
+          disposition: 'set-aside',
+        },
+        securedWork('t-02', 1, 1, { kind: 'available', tier: 'A' }),
+      ],
+      unreadableSetAside: [
+        `refs/nevo/set-aside/${SPEC}/task/t-03/7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d4e5`,
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(await dialog.findByText('Set-aside work blocks the Close')).toBeVisible();
+    await expect(dialog.getByText(/t-04: Implementation attempt 2 \(3 files\)/)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Open task' })).toBeVisible();
+    await expect(dialog.getByText(/git update-ref -d refs\/nevo\/set-aside\//)).toBeVisible();
+    await expect(dialog.queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    await expect(dialog.queryByText(/Close deletes the discarded work/)).toBeNull();
+  },
+};
+
+/** The same blocker in Polish. */
+export const BlockedBySetAsideWorkPolish: Story = {
+  args: {
+    scenario: 'close-integrates',
+    locale: 'pl',
+    work: {
+      discarded: [
+        {
+          ...securedWork('t-04', 2, 3, { kind: 'available', tier: 'A' }),
+          disposition: 'set-aside',
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Zamknij specyfikację' }, { timeout: 10000 }),
+    );
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await expect(await dialog.findByText('Odłożona praca blokuje zamknięcie')).toBeVisible();
+  },
+};
+
+/**
  * The discarded work cannot be read: Close cannot name what it would delete, so it is not offered
  * (Dismiss and Check again only), and nothing is deleted.
  */
-export const DiscardedWorkUnreadable: Story = {
+export const SecuredWorkUnreadable: Story = {
   args: { scenario: 'close-discarded-unreadable' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);

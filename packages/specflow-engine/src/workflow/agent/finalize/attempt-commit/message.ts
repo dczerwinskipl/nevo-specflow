@@ -5,10 +5,11 @@
  * carries `Nevo-Outcome: suspended` (with `Nevo-Work: commit` when it holds the agent's work, and
  * `Nevo-Delegated: definition` when the workflow definition, not the owner, decided to commit it), so
  * it never reads as a finished step; an interrupted attempt's commit (ADR 0036) says `work in
- * progress, interrupted` with `Nevo-Outcome: interrupted`, the same way. When the owner discarded
- * the agent's work (ADR 0037) the commit holds only SpecFlow's records and documents and says
- * `<outcome>, work discarded`, with `Nevo-Work: discard` and `Nevo-Snapshot` naming the commit that
- * secured the discarded files. An attempt whose start restored discarded work carries
+ * progress, interrupted` with `Nevo-Outcome: interrupted`, the same way. When the owner set the
+ * agent's work aside or discarded it (ADR 0037) the commit holds only SpecFlow's records and
+ * documents and says `<outcome>, work set aside` or `<outcome>, work discarded`, with `Nevo-Work:
+ * set-aside|discard` and `Nevo-Snapshot` naming the commit that secured the files. An attempt
+ * whose start restored set-aside or discarded work carries
  * `Nevo-Inherited: <attempt id>`, the attempt whose work it was, so its commit never reads as
  * the agent's own work alone. `Nevo-Action: attempt-commit` stays for every reader. Pure.
  */
@@ -19,9 +20,9 @@ import type { AgentAttemptJournal } from '../../journal/model';
 /** A commit of work in progress: how the attempt ended, and how its commit came to be. */
 export interface WorkInProgressCommit {
   readonly outcome: 'suspended' | 'interrupted';
-  readonly work?: 'commit' | 'discard';
+  readonly work?: 'commit' | 'set-aside' | 'discard';
   readonly by?: 'owner' | 'definition';
-  /** `work: discard`: the commit that secured the discarded files (absent: none differed). */
+  /** `work: set-aside|discard`: the commit that secured the files (absent: none differed). */
   readonly snapshot?: string;
 }
 
@@ -49,7 +50,9 @@ export function attemptCommitMessage(
       ? ''
       : wip.work === 'discard'
         ? ` ${wip.outcome}, work discarded`
-        : ` work in progress, ${wip.outcome}`;
+        : wip.work === 'set-aside'
+          ? ` ${wip.outcome}, work set aside`
+          : ` work in progress, ${wip.outcome}`;
   const candidates = [
     {
       subject: `${scope}${title}${label} (attempt ${n}) by agent in ${slug}`,

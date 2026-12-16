@@ -98,7 +98,7 @@ export interface AgentAttemptHistory {
   readonly interruption?: {
     readonly state: 'interrupting' | 'interrupted';
     readonly at: string;
-    readonly work: 'none' | 'commit' | 'discard';
+    readonly work: 'none' | 'commit' | 'set-aside' | 'discard';
     readonly undelivered: readonly string[];
   };
   /** The owner's attempt that took it over. */

@@ -14,7 +14,8 @@ describe('workspace Session section policy', () => {
     expect(workspaceSessionStatus('busy')).toBe('active');
     expect(workspaceSessionStatus('requiresAttention')).toBe('attention');
     expect(workspaceSessionStatus('ready')).toBe('quiet');
-    expect(workspaceSessionStatus('unavailable')).toBe('unknown');
+    expect(workspaceSessionStatus('unavailable')).toBe('unavailable');
+    expect(workspaceSessionStatus('unknown')).toBe('unknown');
     expect(workspaceSessionStatus('authenticationRequired')).toBe('authenticationRequired');
   });
 

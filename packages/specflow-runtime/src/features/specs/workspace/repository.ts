@@ -39,7 +39,8 @@ export interface WorkspaceSessionRecord {
   /** Absent for an untitled Session; the server never invents a title. */
   readonly title?: string;
   readonly taskIds: string[];
-  readonly status: 'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unknown';
+  readonly status:
+    'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unavailable' | 'unknown';
   readonly providerId: string;
   readonly providerTitle?: string;
   readonly modelId?: string;

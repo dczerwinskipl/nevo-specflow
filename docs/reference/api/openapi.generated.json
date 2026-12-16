@@ -8640,6 +8640,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "unknown"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "unavailable"
                     ]
                   },
@@ -32185,6 +32191,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "unknown"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "unavailable"
                                 ]
                               },
@@ -32805,6 +32817,12 @@
                               "type": "string",
                               "enum": [
                                 "requiresAttention"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unknown"
                               ]
                             },
                             {
@@ -108830,11 +108848,17 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "unavailable"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "unknown"
                                                 ]
                                               }
                                             ],
-                                            "description": "Effective Session provider readiness, not Task run status: active, attention, quiet, authenticationRequired or unknown."
+                                            "description": "Effective Session provider readiness, not Task run status: active, attention, quiet, authenticationRequired, unavailable or unknown."
                                           },
                                           "providerId": {
                                             "type": "string",

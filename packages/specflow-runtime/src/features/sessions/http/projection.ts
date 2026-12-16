@@ -31,7 +31,8 @@ function providerAvailable(
 
 /**
  * Effective readiness: the stored readiness, unless the provider cannot run a Turn and none is
- * active, which reads `authenticationRequired` or `unavailable`. Every Session read applies it.
+ * active, which reads `authenticationRequired`, `unknown` (provider not yet verified or still
+ * checking), or `unavailable` (confirmed unavailable provider or mode). Every Session read applies it.
  */
 export function effectiveReadiness(
   session: ProviderFacts & Pick<SessionInfo, 'readiness'>,
@@ -42,9 +43,15 @@ export function effectiveReadiness(
     return session.readiness;
   }
 
-  return provider?.readiness === 'authenticationRequired'
-    ? 'authenticationRequired'
-    : 'unavailable';
+  if (provider?.readiness === 'authenticationRequired') {
+    return 'authenticationRequired';
+  }
+
+  if (!provider || provider.readiness === 'unknown') {
+    return 'unknown';
+  }
+
+  return 'unavailable';
 }
 
 /**

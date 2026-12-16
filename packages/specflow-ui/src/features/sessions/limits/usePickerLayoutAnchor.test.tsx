@@ -10,7 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function prepare(readonly = false) {
+function prepare(readonly = false, capacity = false) {
   let top = 100;
   const observers = new Set<ResizeObserverCallback>();
   vi.stubGlobal(
@@ -32,7 +32,9 @@ function prepare(readonly = false) {
 
     return (
       <div data-testid="viewport" style={{ overflowY: 'auto' }}>
-        <div data-testid="above">Earlier content</div>
+        <div data-testid="above" data-start-scroll-content={capacity ? '' : undefined}>
+          Earlier content
+        </div>
         <section data-agent-configuration="">
           <div ref={root}>
             <div data-choice-card="">
@@ -228,4 +230,45 @@ it('keeps the menu-to-trigger focus return owned without a timed grace window', 
   expect(document.activeElement).toBe(fixture.owner);
   fireEvent.blur(window);
   expect(fixture.viewport.style.overflowAnchor).toBe('');
+});
+
+it('retains the requested position through a synchronous host-height clamp', () => {
+  const fixture = prepare(false, true);
+  const content = screen.getByTestId('above');
+  const measureMock = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+  const measure = measureMock.getMockImplementation()!;
+  measureMock.mockImplementation(function (this: HTMLElement) {
+    const rect = measure.call(this);
+
+    return this === content
+      ? { ...rect, height: Number.parseFloat(content.style.minHeight) || 32 }
+      : rect;
+  });
+  let height = 300;
+  let position = 0;
+  let settling = true;
+  Object.defineProperties(fixture.viewport, {
+    clientHeight: { configurable: true, get: () => height },
+    scrollHeight: {
+      configurable: true,
+      get: () => Math.max(height, (Number.parseFloat(content.style.minHeight) || 32) + 32),
+    },
+    scrollTop: {
+      configurable: true,
+      get: () => position,
+      set: (next: number) => {
+        if (settling && next > 0) {
+          height = 325;
+          settling = false;
+        }
+
+        position = Math.max(0, Math.min(next, fixture.viewport.scrollHeight - height));
+      },
+    },
+  });
+  fixture.change(32);
+  expect(position).toBe(7);
+  fixture.change(0);
+  expect(position).toBe(32);
+  expect(fixture.owner.getBoundingClientRect().top).toBe(100);
 });

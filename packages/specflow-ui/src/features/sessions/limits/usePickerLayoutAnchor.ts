@@ -127,7 +127,9 @@ export function usePickerLayoutAnchor(providerId: string) {
         const desired = anchor.viewport.scrollTop + delta;
         anchor.capacity?.ensure(desired);
         anchor.viewport.scrollTop = desired;
-        anchor.scrollTop = anchor.viewport.scrollTop;
+        // A flex host may settle after the setter and clamp its intermediate range. Keep the
+        // requested reader position for the next observed layout, rather than adopting that clamp.
+        anchor.scrollTop = anchor.capacity ? desired : anchor.viewport.scrollTop;
       }
 
       anchor.contentTop = anchor.visual.getBoundingClientRect().top + anchor.viewport.scrollTop;

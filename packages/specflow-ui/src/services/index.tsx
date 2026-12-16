@@ -1,3 +1,8 @@
+import {
+  branchUpdateReadOperation,
+  createRuntimeBranchUpdateApi,
+  type BranchUpdateApi,
+} from '../features/git/branch-update/api';
 import { createRuntimeOperationsApi, type OperationsApi } from '../shared/operations/operationsApi';
 import { createManagedSessionsApi, type ManagedSessionsApi } from '../features/sessions';
 import type { DemoCreationApi } from '../features/specs/creation/api/api.demo';
@@ -104,6 +109,8 @@ export interface SpecFlowAppServices {
   readonly operationsApi: OperationsApi;
   /** The Git state of a Specification's checkout and the owner's commit of chosen files. */
   readonly checkoutGitApi: CheckoutGitApi;
+  /** The update of a Specification branch from its integration branch, and its commit history. */
+  readonly branchUpdateApi: BranchUpdateApi;
   /** The agent notes of a Specification (read only, ADR 0031). */
   readonly agentNotesApi: AgentNotesApi;
 }
@@ -131,6 +138,7 @@ export interface SpecFlowServicesOptions {
   readonly projectCreationApi?: ProjectCreationApi;
   readonly operationsApi?: OperationsApi;
   readonly checkoutGitApi?: CheckoutGitApi;
+  readonly branchUpdateApi?: BranchUpdateApi;
   readonly agentNotesApi?: AgentNotesApi;
 }
 
@@ -208,6 +216,11 @@ export function createSpecFlowAppServices(
       options.checkoutGitApi ??
       createRuntimeCheckoutGitApi(
         createApiTransport(runtimeHttp, { operation: checkoutGitReadOperation }),
+      ),
+    branchUpdateApi:
+      options.branchUpdateApi ??
+      createRuntimeBranchUpdateApi(
+        createApiTransport(runtimeHttp, { operation: branchUpdateReadOperation }),
       ),
     agentNotesApi:
       options.agentNotesApi ??

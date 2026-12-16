@@ -250,6 +250,7 @@ export const BranchUpdateBlockerSchema = Type.Object(
   },
   closed,
 );
+export type BranchUpdateBlocker = Static<typeof BranchUpdateBlockerSchema>;
 
 /** A consequence the preview names before the update; `requiresConfirmation` ones are confirmed. */
 export const BranchUpdateConsequenceSchema = Type.Union([
@@ -321,6 +322,8 @@ export const BranchUpdateConsequenceSchema = Type.Union([
     closed,
   ),
 ]);
+
+export type BranchUpdateConsequence = Static<typeof BranchUpdateConsequenceSchema>;
 
 export const BranchUpdateStartPointSchema = Type.Union([
   Type.Object(

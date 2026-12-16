@@ -18,13 +18,13 @@ export interface RepositoryViewProps {
   readonly repoContext?: RepoContext;
   readonly onGoToChanges: () => void;
   /**
-   * The Branch status body (#264, mock only so far): ahead/behind, Update branch and its details,
+   * The Branch status body (#264): ahead/behind, Update branch and its details,
    * and an open or just-finished branch update in the same section. Without it the section says
    * the integration was not checked.
    */
   readonly branchStatus?: ReactNode;
   /**
-   * The branch's commit history (#264, mock only so far): a second column where the content is
+   * The branch's commit history (#264): a second column where the content is
    * wide enough (the work screens' Main + Secondary rule), else a closed section at the end.
    */
   readonly history?: {

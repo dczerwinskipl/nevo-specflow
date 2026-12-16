@@ -23,6 +23,10 @@ import { createSpecFlowQueryClient } from './queryClient';
 import { builtInUiModuleRegistry } from './ui-modules/builtInUiModules';
 import { UiModulesProvider } from './ui-modules/UiModulesProvider';
 import { createSpecFlowAppServices } from '../services';
+import {
+  branchUpdateScenarios,
+  fakeBranchUpdateApi,
+} from '../features/git/branch-update/BranchUpdate.stories-support';
 import { specificationKeys } from '../features/specs/read-model/queries';
 import { taskKeys } from '../features/tasks/queries';
 import { documentKeys } from '../features/documents/read-model/queries';
@@ -313,6 +317,8 @@ export function RoutedApplication({
     };
 
     return createSpecFlowAppServices({
+      // The Repository screen's Branch status: a branch behind its integration branch (#264).
+      branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios.behind()),
       demoDocumentsApi: documentsApi,
       projectDocumentsApi: documentsApi,
       http,

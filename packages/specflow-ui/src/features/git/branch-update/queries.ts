@@ -1,0 +1,201 @@
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
+import { useAppServices } from '../../../app/useAppServices';
+import { specificationKeys } from '../../specs/read-model';
+import { checkoutGitKey } from '../read-model/useCheckoutGitState';
+import type { BranchUpdateApi } from './api';
+
+export const branchUpdateKeys = {
+  all: (specId: string) => ['git', 'branch-update', specId] as const,
+  status: (specId: string) => ['git', 'branch-update', specId, 'status'] as const,
+  readiness: (specId: string, operationId: string, include: readonly string[]) =>
+    ['git', 'branch-update', specId, 'readiness', operationId, [...include].sort()] as const,
+  commits: (specId: string) => ['git', 'branch-update', specId, 'commits'] as const,
+  incoming: (specId: string) => ['git', 'branch-update', specId, 'incoming'] as const,
+};
+
+/** While an update runs or an agent resolves, how often a visible screen reads it again. */
+const ACTIVE_REFRESH_MS = 5_000;
+/** The newest commits the history shows before Show more. */
+export const COMMITS_PAGE = 50;
+
+/** Stages the Engine is changing Git in: they end on their own, so the screen follows them. */
+const TRANSIENT = new Set([
+  'reserved',
+  'merge-initiated',
+  'merged-clean',
+  'commit-initiated',
+  'abort-initiated',
+]);
+
+/** An update that changes without the owner: a stage in progress, or an agent's Turn running. */
+export function isActive(status: BranchUpdateStatusView | undefined): boolean {
+  return (
+    status?.kind === 'operation' &&
+    (TRANSIENT.has(status.operation.stage) || status.readiness?.turnRunning === true)
+  );
+}
+
+function useBranchUpdateApi(): BranchUpdateApi {
+  return useAppServices().branchUpdateApi;
+}
+
+/**
+ * The branch's status: the preview, or the open update. Read again on focus; polled only while
+ * the update is active and the tab is visible (TanStack Query skips background intervals).
+ */
+export function useBranchUpdateStatus(specId: string) {
+  const api = useBranchUpdateApi();
+
+  return useQuery({
+    queryKey: branchUpdateKeys.status(specId),
+    queryFn: ({ signal }) => api.status(specId, signal),
+    retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => (isActive(query.state.data) ? ACTIVE_REFRESH_MS : false),
+  });
+}
+
+/** What Continue checks, with the paths the owner includes; follows the agent while it works. */
+export function useContinueReadiness(
+  specId: string,
+  operationId: string | undefined,
+  include: readonly string[],
+  active: boolean,
+) {
+  const api = useBranchUpdateApi();
+
+  return useQuery({
+    queryKey: branchUpdateKeys.readiness(specId, operationId ?? '', include),
+    queryFn: ({ signal }) => api.readiness(specId, operationId!, include, signal),
+    enabled: operationId !== undefined,
+    retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: active ? ACTIVE_REFRESH_MS : false,
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** The branch's own commits (`main..HEAD`), newest first, a page at a time. Never polled. */
+export function useBranchCommits(specId: string) {
+  const api = useBranchUpdateApi();
+
+  return useInfiniteQuery({
+    queryKey: branchUpdateKeys.commits(specId),
+    queryFn: ({ signal, pageParam }) =>
+      api.commits(
+        specId,
+        {
+          range: 'branch',
+          limit: COMMITS_PAGE,
+          ...(pageParam !== undefined ? { cursor: pageParam } : {}),
+        },
+        signal,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor,
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** What an update brings in (`HEAD..T`), read when the owner opens the list. */
+export function useIncomingCommits(specId: string, enabled: boolean) {
+  const api = useBranchUpdateApi();
+
+  return useQuery({
+    queryKey: branchUpdateKeys.incoming(specId),
+    queryFn: ({ signal }) => api.commits(specId, { range: 'incoming', limit: 20 }, signal),
+    enabled,
+    retry: false,
+  });
+}
+
+/** After a change of the update: its reads, the checkout's Git state and the commit history. */
+export function invalidateAfterBranchUpdate(queryClient: QueryClient, specId: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: branchUpdateKeys.all(specId) }),
+    queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId) }),
+    queryClient.invalidateQueries({ queryKey: specificationKeys.spec(specId) }),
+  ]);
+}
+
+/** The update's commands, each followed by the invalidation of what it changed. */
+export function useBranchUpdateCommands(specId: string) {
+  const api = useBranchUpdateApi();
+  const queryClient = useQueryClient();
+  const onSettled = () => invalidateAfterBranchUpdate(queryClient, specId);
+
+  return {
+    update: useMutation({
+      mutationFn: (input: Parameters<BranchUpdateApi['update']>[1]) => api.update(specId, input),
+      onSettled,
+    }),
+    continue: useMutation({
+      mutationFn: (input: { operationId: string } & Parameters<BranchUpdateApi['continue']>[2]) =>
+        api.continue(specId, input.operationId, {
+          reviewFingerprint: input.reviewFingerprint,
+          include: input.include,
+        }),
+      onSettled,
+    }),
+    abort: useMutation({
+      mutationFn: (input: { operationId: string; confirmDestructive: boolean }) =>
+        api.abort(specId, input.operationId, { confirmDestructive: input.confirmDestructive }),
+      onSettled,
+    }),
+    recover: useMutation({
+      mutationFn: (input: { operationId: string }) => api.recover(specId, input.operationId),
+      onSettled,
+    }),
+    resolver: useMutation({
+      mutationFn: (input: { operationId: string } & Parameters<BranchUpdateApi['resolver']>[2]) => {
+        const { operationId, ...body } = input;
+
+        return api.resolver(specId, operationId, body);
+      },
+      onSettled,
+    }),
+    stopAndAbort: useMutation({
+      mutationFn: (input: {
+        operationId: string;
+        requestId: string;
+        confirmDestructive: boolean;
+      }) =>
+        api.stopAndAbort(specId, input.operationId, {
+          requestId: input.requestId,
+          confirmDestructive: input.confirmDestructive,
+        }),
+      onSettled,
+    }),
+  };
+}
+
+export type BranchUpdateCommands = ReturnType<typeof useBranchUpdateCommands>;
+
+/**
+ * The working tree while an update is open: a merge in progress is never Clean. The conflicted
+ * files and the other changes count; `undefined` when no update is open.
+ */
+export function useMergeWorkingTree(
+  specId: string,
+): { readonly state: 'merge'; readonly count: number } | undefined {
+  const status = useBranchUpdateStatus(specId).data;
+  if (status?.kind !== 'operation') {
+    return undefined;
+  }
+
+  return {
+    state: 'merge',
+    count:
+      status.operation.conflicts.length +
+      (status.readiness?.outsideChanges.length ?? 0) +
+      (status.readiness?.included.length ?? 0),
+  };
+}

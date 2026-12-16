@@ -267,6 +267,7 @@ export const Repository: Story = {
   args: { path: '/specs/admission/repository' },
   play: async ({ canvas }) => {
     await canvas.findByRole('heading', { name: 'Branch status' }, { timeout: 10000 });
+    await canvas.findByRole('button', { name: 'Update branch' }, { timeout: 10000 });
   },
 };
 

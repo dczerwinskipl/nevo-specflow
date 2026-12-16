@@ -48,3 +48,5 @@ export {
 export { OPEN_UP_TO, SupportSection } from './authoring/SupportSection';
 /** A changed path as the app shows it: file name, folder muted (also the branch update's lists). */
 export { PathLine, pathParts } from './execution/agent/AttemptChanges';
+/** The provider catalogue's titles of a Specification's agents (also the branch update's lines). */
+export { useAgentCatalogue } from './execution/agent/modelTitles';

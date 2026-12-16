@@ -1,0 +1,297 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { BranchUpdateFixture, branchUpdateScenarios } from './BranchUpdate.stories-support';
+
+/*
+ * Updating a Specification branch from its integration branch (#264) on the Repository screen: the
+ * real Branch status section and commit history against an in-memory Runtime. Default switches
+ * every status through Controls; one story per status, the dialogs opened the way the owner does.
+ */
+const meta = {
+  title: 'SpecFlow/Git/Branch update',
+  component: BranchUpdateFixture,
+  parameters: { layout: 'fullscreen' },
+  args: { scenario: 'behind', locale: 'en' },
+  argTypes: {
+    scenario: { control: 'select', options: Object.keys(branchUpdateScenarios) },
+    locale: { control: 'inline-radio', options: ['en', 'pl'] },
+    historyOpen: { control: 'boolean' },
+  },
+} satisfies Meta<typeof BranchUpdateFixture>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const phone = { viewport: { value: 'mobile1', isRotated: false } };
+
+/** The Branch status section, once the status is read. */
+async function section(canvasElement: HTMLElement) {
+  const body = await waitFor(() => {
+    const found = canvasElement.querySelector<HTMLElement>('[data-branch-status]');
+    if (!found || found.dataset.branchStatus === 'loading') {
+      throw new Error('Branch status not read yet');
+    }
+
+    return found;
+  });
+
+  return within(body);
+}
+
+const dialog = (role: 'dialog' | 'alertdialog' = 'dialog') =>
+  within(document.body).findByRole(role);
+
+export const Default: Story = {};
+
+export const UpToDate: Story = {
+  tags: ['contract'],
+  args: { scenario: 'up-to-date' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText(/Up to date with main/)).toBeVisible();
+    await expect(block.queryByRole('button', { name: 'Update branch' })).toBeNull();
+  },
+};
+
+export const Behind: Story = {
+  tags: ['contract'],
+  args: { scenario: 'behind' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByRole('button', { name: 'Update branch' })).toBeEnabled();
+    // Advanced only where the start point applies.
+    await expect(block.queryByRole('button', { name: 'Advanced' })).toBeNull();
+    await userEvent.click(block.getByRole('button', { name: 'View incoming commits' }));
+    await expect(
+      await block.findByText('fix(identity): keep the return URL after a session refresh (#409)'),
+    ).toBeVisible();
+  },
+};
+
+export const BehindPhonePolish: Story = {
+  tags: ['contract'],
+  args: { scenario: 'behind', locale: 'pl' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByRole('button', { name: 'Aktualizuj gałąź' })).toBeVisible();
+  },
+};
+
+export const BehindBlocked: Story = {
+  tags: ['contract'],
+  args: { scenario: 'behind-blocked' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByRole('button', { name: 'Update branch' })).toBeDisabled();
+    await expect(block.getByRole('button', { name: 'Open documents' })).toBeVisible();
+  },
+};
+
+export const Preview: Story = {
+  tags: ['contract'],
+  args: { scenario: 'behind' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Update branch' }));
+    const confirm = within(await dialog());
+    await expect(confirm.getByText('Merge main into feature/nevo-3-single-sign-on.')).toBeVisible();
+  },
+};
+
+export const PreviewWithWarnings: Story = {
+  tags: ['contract'],
+  args: { scenario: 'behind-warnings' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Update branch' }));
+    const confirm = await dialog();
+    await expect(confirm.querySelector('[data-branch-update-project-home]')).not.toBeNull();
+    await expect(
+      within(confirm).getByText('2 saved document changes are committed first.'),
+    ).toBeVisible();
+  },
+};
+
+export const PreviewPhone: Story = {
+  ...PreviewWithWarnings,
+  tags: ['contract'],
+  globals: phone,
+};
+
+export const StartPoint: Story = {
+  tags: ['contract'],
+  args: { scenario: 'behind-advanced' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Advanced' }));
+    await userEvent.click(block.getByRole('button', { name: 'Update from start point…' }));
+    const confirm = within(await dialog());
+    await expect(confirm.getByRole('button', { name: 'Update from start point' })).toBeDisabled();
+  },
+};
+
+export const RefusedNotConfigured: Story = {
+  tags: ['contract'],
+  args: { scenario: 'refused-not-configured' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('No integration branch is set.')).toBeVisible();
+  },
+};
+
+export const RefusedMissingBranch: Story = {
+  tags: ['contract'],
+  args: { scenario: 'refused-missing' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('There is no local branch main.')).toBeVisible();
+  },
+};
+
+export const Updating: Story = {
+  tags: ['contract'],
+  args: { scenario: 'updating' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('Updating…')).toBeVisible();
+  },
+};
+
+export const Conflicts: Story = {
+  tags: ['contract'],
+  args: { scenario: 'conflicts' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('6 merge conflicts')).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Resolve with agent' })).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Abort…' })).toBeVisible();
+  },
+};
+
+export const ConflictsPhone: Story = { ...Conflicts, tags: ['contract'], globals: phone };
+
+export const ResolveWithAgent: Story = {
+  tags: ['contract'],
+  args: { scenario: 'conflicts' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Resolve with agent' }));
+    const picker = within(await dialog());
+    await expect(picker.getByRole('button', { name: 'Start agent' })).toBeVisible();
+  },
+};
+
+export const ResolvingLocally: Story = {
+  tags: ['contract'],
+  args: { scenario: 'conflicts' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Resolve locally' }));
+    await expect(block.getByText('Edit the files in your IDE, then Continue.')).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  },
+};
+
+export const ResolvingWithAgent: Story = {
+  tags: ['contract'],
+  args: { scenario: 'resolving' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByRole('button', { name: 'Stop agent' })).toBeEnabled();
+    await expect(block.getByText(/Resolve conflicts with main/)).toBeVisible();
+  },
+};
+
+export const ManyConflicts: Story = {
+  tags: ['contract'],
+  args: { scenario: 'many-conflicts' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('412 merge conflicts')).toBeVisible();
+  },
+};
+
+export const Ready: Story = {
+  tags: ['contract'],
+  args: { scenario: 'ready' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    await userEvent.click(
+      block.getByRole('checkbox', {
+        name: 'Include src/Persistence/OutboxWriter.cs in the merge commit',
+      }),
+    );
+    await userEvent.click(block.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(() => expect(block.getByRole('button', { name: 'Continue' })).toBeEnabled());
+  },
+};
+
+export const BlockedMarkers: Story = {
+  tags: ['contract'],
+  args: { scenario: 'blocked-markers' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('Resolve the 2 remaining files to continue.')).toBeVisible();
+  },
+};
+
+export const BlockedIndex: Story = {
+  tags: ['contract'],
+  args: { scenario: 'blocked-index' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(
+      block.getByText('Unstage the changes outside the conflicts to continue.'),
+    ).toBeVisible();
+  },
+};
+
+export const Rerere: Story = {
+  tags: ['contract'],
+  args: { scenario: 'rerere' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByText('Git reported conflicts; review the merged files.')).toBeVisible();
+  },
+};
+
+export const Recovery: Story = {
+  tags: ['contract'],
+  args: { scenario: 'recovery' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await expect(block.getByRole('button', { name: 'Abort…' })).toBeDisabled();
+    await userEvent.click(block.getByRole('button', { name: 'Check again' }));
+    // Check again confirmed the merge is this update's: Abort is offered with the conflicts.
+    await waitFor(() => expect(block.getByRole('button', { name: 'Abort…' })).toBeEnabled());
+  },
+};
+
+export const Aborted: Story = {
+  tags: ['contract'],
+  args: { scenario: 'conflicts' },
+  play: async ({ canvasElement }) => {
+    const block = await section(canvasElement);
+    await userEvent.click(block.getByRole('button', { name: 'Abort…' }));
+    const confirm = within(await dialog('alertdialog'));
+    await userEvent.click(confirm.getByRole('button', { name: 'Abort update' }));
+    await expect(await within(canvasElement).findByText('Update aborted.')).toBeVisible();
+  },
+};
+
+export const HistoryNarrowOpen: Story = {
+  tags: ['contract'],
+  args: { scenario: 'behind', historyOpen: true },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    // The agent attempt and the update merge's resolver, each named by the catalogue.
+    const agents = await within(canvasElement).findAllByText(
+      'Agent: Claude Code · Opus 4.7',
+      undefined,
+      { timeout: 3000 },
+    );
+    await expect(agents).toHaveLength(2);
+    await expect(within(canvasElement).getByText('Task Enterprise sign-in')).toBeVisible();
+  },
+};

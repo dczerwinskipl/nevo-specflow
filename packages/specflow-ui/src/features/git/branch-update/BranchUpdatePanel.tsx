@@ -1,0 +1,546 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  BranchUpdatePreview,
+  BranchUpdateStatusView,
+  ContinueReadiness,
+} from '@nevo/specflow-contracts/specs';
+import { useTranslation } from 'react-i18next';
+import { useAppServices } from '../../../app/useAppServices';
+import { agentDisplayName } from '../../../shared/agents/agentDisplayName';
+import { TextAction } from '../../../shared/actions';
+import { newId } from '../../../shared/ids/newId';
+import { useAgentCatalogue } from '../../tasks';
+import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
+import {
+  BranchStatus,
+  Note,
+  type BranchStatusActions,
+  type BranchStatusView,
+  type ConflictFile,
+  type MergeView,
+} from './BranchStatus';
+import { BranchUpdatePreviewDialog, ConfirmDialog, StartPointDialog } from './BranchUpdateDialogs';
+import { PathList } from './paths';
+import {
+  isActive,
+  useBranchUpdateCommands,
+  useBranchUpdateStatus,
+  useContinueReadiness,
+  useIncomingCommits,
+} from './queries';
+import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
+
+type Dialog = 'preview' | 'start-point' | 'resolve' | 'abort' | 'stop-and-abort';
+type Operation = Extract<BranchUpdateStatusView, { kind: 'operation' }>['operation'];
+
+/** How long Stop agent waits for the Turn to end before it says it could not confirm the stop. */
+const STOP_CONFIRM_MS = 30_000;
+
+/** The Engine stages that change Git without the owner: the section shows Updating. */
+const WORKING = new Set([
+  'reserved',
+  'merge-initiated',
+  'merged-clean',
+  'commit-initiated',
+  'abort-initiated',
+]);
+
+/** A conflicted file is resolved once neither a marker nor an unmerged entry is left. */
+function conflictFiles(
+  operation: Operation,
+  readiness: ContinueReadiness | undefined,
+): ConflictFile[] {
+  return operation.conflicts.map((conflict) => {
+    const read = readiness?.conflicts.find((candidate) => candidate.path === conflict.path);
+
+    return {
+      path: conflict.path,
+      kind: conflict.kind,
+      resolved: read !== undefined && !read.markers && !read.unmerged,
+    };
+  });
+}
+
+/** The edits Abort discards: conflicted files changed since the merge stopped. */
+function editedPaths(readiness: ContinueReadiness | undefined): string[] {
+  return (readiness?.conflicts ?? []).filter((file) => file.edited).map((file) => file.path);
+}
+
+function previewView(preview: BranchUpdatePreview): BranchStatusView {
+  const missing = preview.blockers.find((blocker) => blocker.kind === 'integration-target-missing');
+  if (missing) {
+    const candidates =
+      missing.repository?.kind === 'integration-target-missing'
+        ? missing.repository.candidates.map((candidate) => candidate.branch)
+        : [];
+
+    return { kind: 'refused', reason: 'not-configured', candidates };
+  }
+
+  if (preview.blockers.some((blocker) => blocker.kind === 'integration-branch-not-found')) {
+    return { kind: 'refused', reason: 'missing-ref' };
+  }
+
+  if (!preview.relation || preview.relation.behind === 0) {
+    return { kind: 'up-to-date' };
+  }
+
+  return {
+    kind: 'behind',
+    bothSides: preview.relation.bothSides.count,
+    blockers: preview.blockers,
+    startPoint: preview.startPoint?.status === 'available',
+  };
+}
+
+/** What the section ended with in this screen: a merged update, or the facts Abort verified. */
+type Ended =
+  | { readonly kind: 'completed' }
+  | { readonly kind: 'aborted'; readonly report: BranchUpdateAbortReport };
+
+/**
+ * The Branch status section of the Repository screen (#264): the preview with Update branch, the
+ * open update with its resolution, review and conclusion, and how it just ended. Reads follow the
+ * TanStack conventions of the app: every command invalidates what it changed, the status is read
+ * again on focus and polled only while the update or its agent is active.
+ */
+export function BranchUpdatePanel({
+  specId,
+  sessions,
+  onOpenSession,
+  onViewChanges,
+  onOpenDocuments,
+}: {
+  readonly specId: string;
+  /** This Specification's Sessions: the ones Resolve with agent may continue in. */
+  readonly sessions: readonly ResolverSessionOption[];
+  readonly onOpenSession: (sessionId: string) => void;
+  readonly onViewChanges: () => void;
+  readonly onOpenDocuments: () => void;
+}) {
+  const { t } = useTranslation();
+  const { managedSessionsApi } = useAppServices();
+  const catalogue = useAgentCatalogue(specId);
+  const status = useBranchUpdateStatus(specId);
+  const commands = useBranchUpdateCommands(specId);
+  const [dialog, setDialog] = useState<Dialog | undefined>(undefined);
+  const [stale, setStale] = useState(false);
+  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const [resolveRefusal, setResolveRefusal] = useState<string | undefined>(undefined);
+  const [incomingOpen, setIncomingOpen] = useState(false);
+  const [local, setLocal] = useState<string | undefined>(undefined);
+  const [included, setIncluded] = useState<ReadonlySet<string>>(new Set());
+  const [reviewedFor, setReviewedFor] = useState<string | undefined>(undefined);
+  const [stop, setStop] = useState<'stopping' | 'failed' | undefined>(undefined);
+  const [stoppedFor, setStoppedFor] = useState<string | undefined>(undefined);
+  const [checking, setChecking] = useState(false);
+  const [ended, setEnded] = useState<Ended | undefined>(undefined);
+  // One id per update the owner confirms: a retry of the same confirmation replays it.
+  const updateId = useRef<string | undefined>(undefined);
+  // The counts of the last preview: an open update has no preview of its own.
+  const lastRelation = useRef<{ ahead: number; behind: number; integration: string }>({
+    ahead: 0,
+    behind: 0,
+    integration: '',
+  });
+
+  const data = status.data;
+  const operation = data?.kind === 'operation' ? data.operation : undefined;
+  const preview = data?.kind === 'preview' ? data.preview : undefined;
+  const merging =
+    operation !== undefined &&
+    data?.kind === 'operation' &&
+    operation.stage === 'conflicts' &&
+    data.observed === undefined;
+  const includeList = useMemo(() => [...included].sort(), [included]);
+  const readinessQuery = useContinueReadiness(
+    specId,
+    merging ? operation.operationId : undefined,
+    includeList,
+    isActive(data) || stop === 'stopping',
+  );
+  const readiness =
+    readinessQuery.data ?? (data?.kind === 'operation' ? data.readiness : undefined);
+  const incoming = useIncomingCommits(specId, incomingOpen);
+
+  if (preview?.relation) {
+    lastRelation.current = {
+      ahead: preview.relation.ahead,
+      behind: preview.relation.behind,
+      integration: preview.integration?.branch ?? '',
+    };
+  } else if (preview?.integration) {
+    lastRelation.current = { ...lastRelation.current, integration: preview.integration.branch };
+  }
+
+  const integration = operation?.integration.branch ?? lastRelation.current.integration;
+
+  // Stop agent: confirmed once the Turn no longer runs, reported as unconfirmed after a while.
+  useEffect(() => {
+    if (stop === undefined) {
+      return undefined;
+    }
+
+    if (readiness && !readiness.turnRunning) {
+      setStop(undefined);
+      setStoppedFor(operation?.operationId);
+
+      return undefined;
+    }
+
+    if (stop === 'failed') {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => setStop('failed'), STOP_CONFIRM_MS);
+
+    return () => clearTimeout(timer);
+  }, [stop, readiness, operation?.operationId]);
+
+  const fail = (error: unknown) => {
+    const body = branchUpdateRefusal(error);
+    setRefusal(body?.message ?? body?.error ?? t('git.branchUpdate.requestFailed'));
+  };
+
+  const operationId = operation?.operationId;
+  const resolver = operation?.resolvers.at(-1);
+  const resolverAgent = resolver?.agents.at(-1);
+  const resolverView = resolver
+    ? {
+        sessionId: resolver.sessionId,
+        sessionTitle:
+          sessions.find((session) => session.id === resolver.sessionId)?.title ??
+          resolver.sessionId.slice(0, 8),
+        agent: resolverAgent
+          ? agentDisplayName({
+              provider: resolverAgent.provider,
+              model: resolverAgent.model,
+              catalogue,
+            })
+          : undefined,
+      }
+    : undefined;
+
+  let view: BranchStatusView;
+  if (ended && data?.kind !== 'operation') {
+    view = ended;
+  } else if (status.isPending || data === undefined) {
+    view = { kind: 'loading' };
+  } else if (preview) {
+    view = previewView(preview);
+  } else if (operation && WORKING.has(operation.stage)) {
+    view = { kind: 'working' };
+  } else if (operation && merging) {
+    const files = conflictFiles(operation, readiness);
+    const ownLocal = local === operation.operationId;
+    const anyResolved = files.some((file) => file.resolved);
+    const turnRunning = readiness?.turnRunning === true;
+    const mode: MergeView['mode'] =
+      turnRunning || stop !== undefined
+        ? 'resolving'
+        : operation.resolvers.length > 0 ||
+            readiness?.rerereResolved !== undefined ||
+            files.length === 0 ||
+            (ownLocal && anyResolved)
+          ? 'review'
+          : 'conflicts';
+    view = {
+      kind: 'merge',
+      operationId: operation.operationId,
+      conflicts: files,
+      readiness,
+      mode,
+      resolver: resolverView,
+      stop,
+      stoppedByOwner: stoppedFor === operation.operationId,
+      local: ownLocal,
+      included,
+      reviewed: readiness !== undefined && reviewedFor === readiness.reviewFingerprint,
+      busy: commands.abort.isPending || commands.continue.isPending,
+    };
+  } else if (operation) {
+    view = { kind: 'recovery', operationId: operation.operationId, checking };
+  } else {
+    view = { kind: 'loading' };
+  }
+
+  const openDialog = (next: Dialog) => {
+    setRefusal(undefined);
+    setResolveRefusal(undefined);
+    if (next === 'preview' || next === 'start-point') {
+      updateId.current = newId();
+      setStale(false);
+    }
+
+    setDialog(next);
+  };
+
+  const update = (base: 'git' | 'start-point') => {
+    if (!preview) {
+      return;
+    }
+
+    const startCommit =
+      preview.startPoint?.status === 'available' ? preview.startPoint.startCommit : undefined;
+    const confirmations = preview.consequences.some(
+      (consequence) => consequence.requiresConfirmation,
+    );
+    commands.update.mutate(
+      {
+        operationId: updateId.current ?? newId(),
+        base,
+        previewFingerprint: preview.fingerprint,
+        ...(confirmations || base === 'start-point' ? { confirmConsequences: true } : {}),
+        ...(base === 'start-point' && startCommit
+          ? { confirmStartPointIntegrated: startCommit }
+          : {}),
+      },
+      {
+        onSuccess: (result) => {
+          setDialog(undefined);
+          setEnded(undefined);
+          setIncluded(new Set());
+          setLocal(undefined);
+          setStoppedFor(undefined);
+          if (result.kind === 'operation' && result.operation.stage === 'completed') {
+            setEnded({ kind: 'completed' });
+          }
+        },
+        onError: (error) => {
+          const body = branchUpdateRefusal(error);
+          if (body?.code === 'BRANCH_UPDATE_STALE') {
+            setStale(true);
+
+            return;
+          }
+
+          setDialog(undefined);
+          fail(error);
+        },
+      },
+    );
+  };
+
+  const abortReport = (report: BranchUpdateAbortReport) => {
+    setDialog(undefined);
+    setStop(undefined);
+    setEnded({ kind: 'aborted', report });
+  };
+
+  const actions: BranchStatusActions = {
+    onUpdate: () => openDialog('preview'),
+    onStartPoint: () => openDialog('start-point'),
+    onLoadIncoming: () => setIncomingOpen(true),
+    incoming: incoming.data?.commits,
+    onResolveWithAgent: () => openDialog('resolve'),
+    onResolveLocally: () => setLocal(operationId),
+    onContinue: () => {
+      if (!operationId || !readiness) {
+        return;
+      }
+
+      setRefusal(undefined);
+      commands.continue.mutate(
+        { operationId, reviewFingerprint: readiness.reviewFingerprint, include: includeList },
+        {
+          onSuccess: (result) => {
+            if (result.stage === 'completed') {
+              setEnded({ kind: 'completed' });
+            }
+          },
+          onError: fail,
+        },
+      );
+    },
+    onAbort: () => openDialog('abort'),
+    onStopAgent: () => {
+      const sessionId = resolver?.sessionId;
+      if (!sessionId) {
+        return;
+      }
+
+      setStop('stopping');
+      void managedSessionsApi
+        .snapshot(sessionId)
+        .then((snapshot) =>
+          snapshot.activeTurn
+            ? managedSessionsApi.cancel(sessionId, snapshot.activeTurn.turnId, newId())
+            : undefined,
+        )
+        .then(() => readinessQuery.refetch())
+        .catch(() => setStop('failed'));
+    },
+    onStopAndAbort: () => openDialog('stop-and-abort'),
+    onCheckAgain: () => {
+      if (!operationId) {
+        return;
+      }
+
+      setChecking(true);
+      setRefusal(undefined);
+      commands.recover.mutate(
+        { operationId },
+        { onError: fail, onSettled: () => setChecking(false) },
+      );
+    },
+    onOpenSession,
+    onViewChanges,
+    onOpenDocuments,
+    onInclude: (path, include) =>
+      setIncluded((current) => {
+        const next = new Set(current);
+        if (include) {
+          next.add(path);
+        } else {
+          next.delete(path);
+        }
+
+        return next;
+      }),
+    onReviewed: (reviewed) => setReviewedFor(reviewed ? readiness?.reviewFingerprint : undefined),
+  };
+
+  const edited = editedPaths(readiness);
+  const startPoint = preview?.startPoint?.status === 'available' ? preview.startPoint : undefined;
+
+  if (data === undefined && status.isError) {
+    const body = branchUpdateRefusal(status.error);
+
+    return (
+      <div className="grid gap-2" data-branch-status="unread" role="alert">
+        <Note tone="attention" title={t('git.branchUpdate.statusFailed')}>
+          {body?.message ?? body?.error}{' '}
+          <TextAction onClick={() => void status.refetch()}>
+            {t('git.branchUpdate.checkAgain')}
+          </TextAction>
+        </Note>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {refusal ? (
+        <div className="pb-3" role="alert">
+          <Note tone="danger" title={refusal} />
+        </div>
+      ) : null}
+      <BranchStatus
+        view={view}
+        ahead={lastRelation.current.ahead}
+        behind={lastRelation.current.behind}
+        integration={integration}
+        actions={actions}
+      />
+      {preview ? (
+        <BranchUpdatePreviewDialog
+          open={dialog === 'preview'}
+          preview={preview}
+          pending={commands.update.isPending}
+          stale={stale}
+          onCancel={() => setDialog(undefined)}
+          onConfirm={() => update('git')}
+          onRefresh={() => {
+            setStale(false);
+            updateId.current = newId();
+            void status.refetch();
+          }}
+        />
+      ) : null}
+      {preview && startPoint ? (
+        <StartPointDialog
+          open={dialog === 'start-point'}
+          preview={preview}
+          startPoint={startPoint}
+          pending={commands.update.isPending}
+          onCancel={() => setDialog(undefined)}
+          onConfirm={() => update('start-point')}
+        />
+      ) : null}
+      {operation ? (
+        <ResolveWithAgentDialog
+          open={dialog === 'resolve'}
+          specId={specId}
+          count={operation.conflicts.length}
+          sessions={sessions}
+          pending={commands.resolver.isPending}
+          refusal={resolveRefusal}
+          onCancel={() => setDialog(undefined)}
+          onStart={(input) =>
+            commands.resolver.mutate(
+              { operationId: operation.operationId, requestId: newId(), ...input },
+              {
+                onSuccess: () => {
+                  setDialog(undefined);
+                  setStoppedFor(undefined);
+                },
+                onError: (error) => {
+                  const body = branchUpdateRefusal(error);
+                  setResolveRefusal(
+                    body?.message ?? body?.error ?? t('git.branchUpdate.requestFailed'),
+                  );
+                },
+              },
+            )
+          }
+        />
+      ) : null}
+      <ConfirmDialog
+        open={dialog === 'abort'}
+        title={t('git.branchUpdate.abortTitle')}
+        body={
+          <>
+            <span>{t('git.branchUpdate.abortBody')}</span>
+            {edited.length > 0 ? (
+              <span className="grid gap-1" data-branch-update-abort-edits="">
+                <span className="font-medium text-content-primary">
+                  {t('git.branchUpdate.workLost', { count: edited.length })}
+                </span>
+                <PathList paths={edited} />
+              </span>
+            ) : null}
+          </>
+        }
+        confirm={t('git.branchUpdate.abortConfirm')}
+        pending={commands.abort.isPending}
+        onCancel={() => setDialog(undefined)}
+        onConfirm={() =>
+          operationId
+            ? commands.abort.mutate(
+                { operationId, confirmDestructive: edited.length > 0 },
+                {
+                  onSuccess: abortReport,
+                  onError: (error) => {
+                    setDialog(undefined);
+                    fail(error);
+                  },
+                },
+              )
+            : undefined
+        }
+      />
+      <ConfirmDialog
+        open={dialog === 'stop-and-abort'}
+        title={t('git.branchUpdate.stopAndAbortTitle')}
+        body={<span>{t('git.branchUpdate.stopAndAbortBody')}</span>}
+        confirm={t('git.branchUpdate.stopAndAbortConfirm')}
+        pending={commands.stopAndAbort.isPending}
+        onCancel={() => setDialog(undefined)}
+        onConfirm={() =>
+          operationId
+            ? commands.stopAndAbort.mutate(
+                { operationId, requestId: newId(), confirmDestructive: true },
+                {
+                  onSuccess: abortReport,
+                  onError: (error) => {
+                    setDialog(undefined);
+                    fail(error);
+                  },
+                },
+              )
+            : undefined
+        }
+      />
+    </>
+  );
+}

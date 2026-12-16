@@ -1,0 +1,121 @@
+import { isHttpClientError } from '@nevo/http-client';
+import type {
+  BranchCommitPage,
+  BranchUpdateAbortReport,
+  BranchUpdateErrorBody,
+  BranchUpdateOperation,
+  BranchUpdateResolverRequest,
+  BranchUpdateResolverResult,
+  BranchUpdateResultView,
+  BranchUpdateStatusView,
+  ContinueReadiness,
+} from '@nevo/specflow-contracts/specs';
+import { isApiError, type ApiTransport } from '../../../api';
+
+export type { BranchCommitPage, BranchUpdateAbortReport, BranchUpdateResolverResult };
+export type BranchUpdateResult = BranchUpdateResultView;
+export type BranchCommit = BranchCommitPage['commits'][number];
+
+/** Update a Specification branch from its integration branch (#264, `/api/specs/:specId/branch…`). */
+export interface BranchUpdateApi {
+  status(specId: string, signal?: AbortSignal): Promise<BranchUpdateStatusView>;
+  update(
+    specId: string,
+    input: {
+      readonly operationId: string;
+      readonly base: 'git' | 'start-point';
+      readonly previewFingerprint: string;
+      readonly confirmConsequences?: boolean;
+      readonly confirmStartPointIntegrated?: string;
+    },
+  ): Promise<BranchUpdateResult>;
+  readiness(
+    specId: string,
+    operationId: string,
+    include: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ContinueReadiness>;
+  continue(
+    specId: string,
+    operationId: string,
+    input: { readonly reviewFingerprint: string; readonly include: readonly string[] },
+  ): Promise<BranchUpdateOperation>;
+  abort(
+    specId: string,
+    operationId: string,
+    input: { readonly confirmDestructive: boolean },
+  ): Promise<BranchUpdateAbortReport>;
+  recover(specId: string, operationId: string): Promise<BranchUpdateOperation>;
+  resolver(
+    specId: string,
+    operationId: string,
+    input: BranchUpdateResolverRequest,
+  ): Promise<BranchUpdateResolverResult>;
+  stopAndAbort(
+    specId: string,
+    operationId: string,
+    input: { readonly requestId: string; readonly confirmDestructive: boolean },
+  ): Promise<BranchUpdateAbortReport>;
+  commits(
+    specId: string,
+    input: {
+      readonly range: 'branch' | 'incoming';
+      readonly cursor?: string;
+      readonly limit?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<BranchCommitPage>;
+}
+
+export const branchUpdateReadOperation = 'specs.branchUpdate';
+
+export function createRuntimeBranchUpdateApi(transport: ApiTransport): BranchUpdateApi {
+  const spec = (specId: string) => `/api/specs/${encodeURIComponent(specId)}`;
+  const base = (specId: string) => `${spec(specId)}/branch-update`;
+  const operation = (specId: string, operationId: string) =>
+    `${base(specId)}/${encodeURIComponent(operationId)}`;
+  const command = { operation: 'specs.branchUpdate.command' };
+
+  return {
+    status: (specId, signal) => transport.get(base(specId), { signal }),
+    update: (specId, input) => transport.post(base(specId), input, command),
+    readiness: (specId, operationId, include, signal) =>
+      transport.get(
+        `${operation(specId, operationId)}/readiness` +
+          (include.length > 0
+            ? '?' + include.map((path) => `include=${encodeURIComponent(path)}`).join('&')
+            : ''),
+        { signal },
+      ),
+    continue: (specId, operationId, input) =>
+      transport.post(`${operation(specId, operationId)}/continue`, input, command),
+    abort: (specId, operationId, input) =>
+      transport.post(`${operation(specId, operationId)}/abort`, input, command),
+    recover: (specId, operationId) =>
+      transport.post(`${operation(specId, operationId)}/recover`, {}, command),
+    resolver: (specId, operationId, input) =>
+      transport.post(`${operation(specId, operationId)}/resolver`, input, command),
+    stopAndAbort: (specId, operationId, input) =>
+      transport.post(`${operation(specId, operationId)}/stop-and-abort`, input, command),
+    commits: (specId, input, signal) =>
+      transport.get(
+        `${spec(specId)}/branch/commits?range=${input.range}` +
+          (input.cursor !== undefined ? `&cursor=${encodeURIComponent(input.cursor)}` : '') +
+          (input.limit !== undefined ? `&limit=${String(input.limit)}` : ''),
+        { signal, operation: 'specs.branchCommits' },
+      ),
+  };
+}
+
+/** The refusal body of a branch update request (`code`, `message`, `reason`, details), if any. */
+export function branchUpdateRefusal(error: unknown): BranchUpdateErrorBody | undefined {
+  if (!isApiError(error) || !isHttpClientError(error.cause)) {
+    return undefined;
+  }
+
+  const data: unknown = error.cause.data;
+
+  return typeof data === 'object' && data !== null && 'code' in data
+    ? (data as BranchUpdateErrorBody)
+    : undefined;
+}

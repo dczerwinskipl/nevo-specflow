@@ -575,4 +575,52 @@ describe('Codex MCP tool call and web search items', () => {
       }),
     ).rejects.toThrow();
   });
+
+  it('ignores only passive unknown notifications named in ignoredUnknownFrames and preserves diagnostics', async () => {
+    const facts: DriverFact[] = [];
+    const protocol = createCodexProtocol(
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
+      'thread-1',
+      false,
+      undefined,
+      false,
+      undefined,
+      new Set([
+        'thread/realtime/started',
+        'turn/unknown',
+        'item/unknown',
+        'custom/error',
+        'custom/approval',
+        'passive/with_error_payload',
+      ]),
+    );
+    await protocol.accept({
+      method: 'turn/started',
+      params: { threadId: 'thread-1', turn: { id: 't1', status: 'inProgress' } },
+    });
+    await protocol.accept({ method: 'thread/realtime/started', params: { threadId: 'thread-1' } });
+    await protocol.accept({ method: 'thread/realtime/started', params: { threadId: 'thread-1' } });
+    expect(facts.filter((f) => f.kind === 'text' && f.notice === 'warning')).toHaveLength(1);
+    expect(facts.find((f) => f.kind === 'text' && f.notice === 'warning')).toMatchObject({
+      text: 'Codex sent notification SpecFlow does not know (thread/realtime/started). Ignored by local compatibility override.',
+    });
+
+    for (const dangerous of [
+      { method: 'turn/unknown', params: { threadId: 'thread-1' } },
+      { method: 'item/unknown', params: { threadId: 'thread-1' } },
+      { method: 'custom/error', params: { threadId: 'thread-1' } },
+      { method: 'custom/approval', params: { threadId: 'thread-1' } },
+      {
+        method: 'passive/with_error_payload',
+        params: { threadId: 'thread-1', error: { message: 'boom' } },
+      },
+      { method: 'passive/with_error_payload', params: { threadId: 'thread-1', status: 'failed' } },
+    ]) {
+      await expect(protocol.accept(dangerous)).rejects.toThrow();
+    }
+  });
 });

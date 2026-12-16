@@ -8844,6 +8844,53 @@
                               "enum": [
                                 true
                               ]
+                            },
+                            "delegatedWork": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "set-aside"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "discard"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "implicitWork": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "set-aside"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "discard"
+                                  ]
+                                }
+                              ]
                             }
                           }
                         },
@@ -9577,6 +9624,53 @@
                                 "type": "boolean",
                                 "enum": [
                                   true
+                                ]
+                              },
+                              "delegatedWork": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "commit"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "set-aside"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "discard"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              },
+                              "implicitWork": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "set-aside"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "discard"
+                                    ]
+                                  }
                                 ]
                               }
                             }
@@ -12903,6 +12997,53 @@
                               "type": "boolean",
                               "enum": [
                                 true
+                              ]
+                            },
+                            "delegatedWork": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "set-aside"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "discard"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "implicitWork": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "set-aside"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "discard"
+                                  ]
+                                }
                               ]
                             }
                           }
@@ -19754,6 +19895,53 @@
                         "enum": [
                           true
                         ]
+                      },
+                      "delegatedWork": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "commit"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "set-aside"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "discard"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "implicitWork": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "commit"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "set-aside"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "discard"
+                            ]
+                          }
+                        ]
                       }
                     }
                   },
@@ -20184,6 +20372,28 @@
               "confirmsDigest": {
                 "type": "string",
                 "minLength": 1
+              },
+              "proposedWork": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "commit"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "set-aside"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "discard"
+                    ]
+                  }
+                ]
               }
             },
             "additionalProperties": false
@@ -26961,12 +27171,6 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "NOT_ALLOWED_BY_PROJECT"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
                                   "NOT_ENABLED_ON_WORKSTATION"
                                 ]
                               }
@@ -27174,6 +27378,30 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 128
+                              },
+                              "overrides": {
+                                "type": "object",
+                                "properties": {
+                                  "additionalBuiltinPlugins": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "maxItems": 32
+                                  },
+                                  "ignoreUnknownFrames": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    },
+                                    "maxItems": 32
+                                  }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false
@@ -73997,7 +74225,16 @@
         "tags": [
           "Workflow"
         ],
+        "description": "`all=true`: every subject's of the Specification (its Tasks' included), as a Specification's abandon confirmation names what it keeps.",
         "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "all",
+            "required": false
+          },
           {
             "schema": {
               "$ref": "#/components/schemas/SpecId"
@@ -85977,7 +86214,16 @@
         "tags": [
           "Workflow"
         ],
+        "description": "`all=true`: every subject's of the Specification (its Tasks' included), as a Specification's abandon confirmation names what it keeps.",
         "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "all",
+            "required": false
+          },
           {
             "schema": {
               "$ref": "#/components/schemas/SpecId"

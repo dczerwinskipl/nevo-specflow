@@ -26,6 +26,7 @@ import { codexMode, codexModes } from './modes';
 import { CodexRpcError } from './rpc';
 import { createCodexOperation } from './operation';
 import { createProviderAuthentication } from '../authentication';
+import type { ProviderCompatibilityOverrides } from '../../configuration';
 import { readCodexLimits } from './telemetry';
 
 export function createCodexDriver(
@@ -34,6 +35,7 @@ export function createCodexDriver(
     temporaryRoot: string;
     homeRoot: string;
     executable?: string;
+    compatibility?: ProviderCompatibilityOverrides;
     managedWrites?: boolean;
   },
   dependencies: {
@@ -234,6 +236,7 @@ export function createCodexDriver(
               classification: compatibility.classification,
               protocolProfile: 'codex-app-server-v2',
               ...(installation.version ? { version: installation.version } : {}),
+              ...(options.compatibility ? { overrides: options.compatibility } : {}),
             },
           };
           delete descriptor.reason;
@@ -517,6 +520,9 @@ export function createCodexDriver(
           // Codex's shell is POSIX sh on Linux/macOS; on Windows Codex does not confirm whether
           // `commandExecution/requestApproval` runs under PowerShell, cmd.exe or bash, so fail closed.
           ...(process.platform === 'win32' ? {} : { commandShell: 'posix' as const }),
+          ...(options.compatibility?.ignoreUnknownFrames?.length
+            ? { ignoredUnknownFrames: new Set(options.compatibility.ignoreUnknownFrames) }
+            : {}),
           productCli: () =>
             checkProductCli
               ? checkProductCli()

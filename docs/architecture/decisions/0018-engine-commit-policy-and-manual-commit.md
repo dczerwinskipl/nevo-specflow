@@ -38,9 +38,10 @@ extends decision 8: the owner's commit of checkout files takes chosen paths, not
 ## Context
 
 - `git.commits` (committed Project Home config, `parseCommitsPolicy`) holds `protectedBranches`, `allowedBranches` and
-  `auto`. The policy reader `readProjectGitPolicy` reads the committed file and the local file; the local file may set
-  only `git.worktreesRoot` and `git.commits.auto`. Protection is committed-only by ADR 0013 so a local file cannot
-  loosen it.
+  `auto`. The policy reader `readProjectGitPolicy` reads the committed file and the local file; local configuration
+  may override `git.enabled`, `git.integrationTargetBranch`, `git.worktrees.branchPattern`, `git.worktrees.baseRef`,
+  `git.worktreesRoot`, and `git.commits.auto`. Protection (`protectedBranches`, `allowedBranches`) is committed-only
+  by ADR 0013 so a local file cannot loosen it.
 - The document queue (ADR 0016) has the stages `queued`, `committing` and `commit-failed` and the per-checkout lease.
   Without a ledger nothing would know which uncommitted paths the Engine produced.
 - Close claims `checkout:<workspaceId>` and flushes first (`reserveCloseOperation`); `SPEC_MANIFEST_DIRTY` compares the

@@ -22,6 +22,7 @@ import {
   agentPostActionId,
   type AgentAttemptJournal,
   type AgentDeclaredPath,
+  type AgentJudgedSuspension,
   type AgentRefusal,
   type AgentSuspendedCommit,
   type AgentTurnBinding,
@@ -31,6 +32,8 @@ import { agentRefusalOf } from './refusal';
 
 export { agentRefusalOf } from './refusal';
 import { runAgentPostActions } from './post-actions';
+import { delegatedWorkOf } from '../../definitions/delegated-work';
+import { assertWorkSecurable, securePostActions } from '../work-snapshot/decide';
 
 export interface FinalizeAgentAttemptInput {
   /** The attempt's `attemptId` (its binding on the attempt record). */
@@ -361,10 +364,17 @@ async function publishStep(
     // recorded judgement is final: a finalize run again (a crash after the record, whether or not
     // the step state was published by then) takes exactly those hashes, never the checkout as it is
     // by then, so an edit made since is never attributed to the agent (the commit refuses it).
+    // A suspension's decision on the work (held for the owner, or the delegated disposition) is
+    // judged on the same checkout and recorded with it, so a finalize run again never decides it
+    // again on the checkout as it is by then.
     let judged = journal;
     let declared: readonly AgentDeclaredPath[];
+    let suspension: AgentJudgedSuspension | undefined;
     if (proposal.judged !== undefined) {
       declared = proposal.judged.declared;
+      suspension =
+        proposal.judged.suspension ??
+        (await suspensionOf(dependencies, journal, snapshot, plan.result.transition, declared));
     } else if (plan.kind !== 'replayed') {
       const facts = await assertAgentFinishAttribution(
         dependencies,
@@ -372,22 +382,35 @@ async function publishStep(
         proposal.changes,
       );
       declared = declaredPathsOf(proposal.changes?.paths ?? [], facts);
-      judged = { ...journal, proposal: { ...proposal, judged: { declared } } };
+      // A suspension with uncommitted work the definition does not let the agent commit waits for
+      // the owner inside the open attempt (#328 S3a): judged, held, nothing published or committed.
+      suspension = await suspensionOf(
+        dependencies,
+        journal,
+        snapshot,
+        plan.result.transition,
+        declared,
+      );
+      judged = {
+        ...journal,
+        proposal: {
+          ...proposal,
+          judged: { declared, ...(suspension !== undefined ? { suspension } : {}) },
+        },
+      };
       await dependencies.journal.publish(judged);
       await dependencies.finalize.faults?.('judged-recorded');
     } else {
       declared = unjudged(proposal.changes?.paths ?? []);
+      suspension = await suspensionOf(
+        dependencies,
+        journal,
+        snapshot,
+        plan.result.transition,
+        declared,
+      );
     }
 
-    // A suspension with uncommitted work the definition does not let the agent commit waits for the
-    // owner inside the open attempt (#328 S3a): judged, held, nothing published or committed.
-    const suspension = await suspensionOf(
-      dependencies,
-      journal,
-      snapshot,
-      plan.result.transition,
-      declared,
-    );
     // A published finish of this proposal was judged on the same recorded work, so it was held then
     // too and never published by a finalize (a Confirm publishes it, recording the decision). A
     // replay that would be held is a state no finalize writes: refused, not labelled by a guess.
@@ -421,22 +444,39 @@ async function publishStep(
     // same (owner decision 2026-11-21: commit at finish), so whatever the owner decides, nothing of
     // the agent's work is left uncommitted; Confirm only applies the transition, as the owner.
     const awaiting = plan.result.position.state === 'awaiting-confirmation';
+    const suspended: AgentSuspendedCommit | undefined =
+      suspension === undefined
+        ? undefined
+        : suspension.work === undefined
+          ? {}
+          : { work: suspension.work, by: 'definition' };
 
     return {
       journal: {
         ...judged,
         proposal: { ...finalized, state: 'finalized' },
         ...(awaiting ? { confirmation: { state: 'pending' as const } } : {}),
-        postActions: [
-          {
-            kind: 'attempt-commit',
-            operationId: agentPostActionId(journal.operationId, 'attempt-commit'),
-            stepTitle: plan.stepTitle,
-            state: 'pending',
-            declared,
-            ...(suspension?.kind === 'publish' ? { suspended: suspension.commit } : {}),
-          },
-        ],
+        postActions:
+          suspension?.work !== undefined && suspension.work !== 'commit'
+            ? // A delegated set-aside or discard: secured and cleaned, then SpecFlow's records committed.
+              securePostActions(
+                judged,
+                plan.stepTitle,
+                declared,
+                { suspended: suspended! },
+                isoNow(dependencies.workflow),
+                suspension.work,
+              )
+            : [
+                {
+                  kind: 'attempt-commit',
+                  operationId: agentPostActionId(journal.operationId, 'attempt-commit'),
+                  stepTitle: plan.stepTitle,
+                  state: 'pending',
+                  declared,
+                  ...(suspended !== undefined ? { suspended } : {}),
+                },
+              ],
       },
       outcome: {
         kind: awaiting ? ('awaiting-confirmation' as const) : ('finished' as const),
@@ -462,11 +502,15 @@ async function publishStep(
  * `undefined` for any other proposal:
  *
  * - `held`: the attempt has uncommitted work (declared files, or documents SpecFlow wrote for its
- *   Turns) and the transition does not delegate committing it (`work.delegated: [commit]`): the
- *   owner decides (Confirm commits it as work in progress, Reject continues the attempt);
+ *   Turns) and the transition does not delegate a disposition of it (`delegatedWorkOf`: the agent's
+ *   `--work` if delegated, else the set's only one of commit and set-aside; discard never
+ *   implicitly), or a delegated set-aside or discard fails its check: the owner decides (Confirm,
+ *   starting from the agent's proposal, or Reject, which continues the attempt);
  * - `publish`: no work to decide on (only SpecFlow's own records, or Git off: nothing is
- *   committed), or the definition delegated the commit: published now, its commit labelled
- *   suspended (`commit`).
+ *   committed), or the definition delegated the disposition (`work`): published now, its commit
+ *   labelled suspended, after the work is secured for a delegated set-aside or discard. With no file
+ *   of the agent's to secure (only documents SpecFlow wrote for its Turns) there is nothing to set
+ *   aside: the documents are committed, as with a delegated commit, and nobody decides more.
  */
 async function suspensionOf(
   dependencies: AgentAttemptDependencies,
@@ -474,11 +518,7 @@ async function suspensionOf(
   snapshot: ExecutionSnapshot,
   transitionId: string,
   declared: readonly AgentDeclaredPath[],
-): Promise<
-  | { readonly kind: 'held' }
-  | { readonly kind: 'publish'; readonly commit: AgentSuspendedCommit }
-  | undefined
-> {
+): Promise<AgentJudgedSuspension | undefined> {
   if (journal.subject.kind !== 'task') {
     return undefined;
   }
@@ -499,12 +539,31 @@ async function suspensionOf(
   const gitOn = (await dependencies.finalize.dirtySet(journal.workspaceId)) !== undefined;
   const work = gitOn && (declared.length > 0 || (await hasDocumentWork(dependencies, journal)));
   if (!work) {
-    return { kind: 'publish', commit: {} };
+    return { kind: 'publish' };
   }
 
-  return transition.annotations.work?.delegated.includes('commit')
-    ? { kind: 'publish', commit: { work: 'commit', by: 'definition' } }
-    : { kind: 'held' };
+  const applies = delegatedWorkOf(transition.annotations.work?.delegated, journal.proposal?.work);
+  if (applies === undefined) {
+    return { kind: 'held' };
+  }
+
+  if (applies === 'commit' || (applies === 'set-aside' && declared.length === 0)) {
+    return { kind: 'publish', work: 'commit' };
+  }
+
+  // Checked as the owner's set-aside or discard is: a check that fails never refuses the agent's
+  // finish, the suspension is held and the owner's Confirm shows why it cannot be applied now.
+  try {
+    await assertWorkSecurable(dependencies, journal.workspaceId, declared);
+  } catch (error) {
+    if (error instanceof WorkflowError) {
+      return { kind: 'held' };
+    }
+
+    throw error;
+  }
+
+  return { kind: 'publish', work: applies };
 }
 
 /**

@@ -270,7 +270,7 @@ live in `@nevo/specflow-contracts`.
 
 ### 7. Configuration and init
 
-- The `docs` namespace is project-only; a `docs` section in local configuration is rejected.
+- The `docs` namespace (`root`, `search.semantic`) may appear in project and local configuration; the local value wins over project config (`Local > Project > Product default`).
 - `ai.embeddings` may appear in project and local configuration; the local value wins per key. The
   embedding API key is never stored in either file: configuration names the environment variable
   that holds it.

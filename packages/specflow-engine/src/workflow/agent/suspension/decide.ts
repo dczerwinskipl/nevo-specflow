@@ -69,9 +69,10 @@ export interface ConfirmHeldSuspensionInput extends HeldSuspensionDecisionInput 
   /** The held suspension's digest as shown (`heldSuspension.confirmsDigest`). */
   readonly confirmsDigest: string;
   /**
-   * What happens to the agent's work (ADR 0037): `commit` (default) as work in progress,
-   * `set-aside` or `discard`: its files are secured on a private ref and cleaned from the checkout
-   * (recoverable), and only SpecFlow's records and documents are committed.
+   * What happens to the agent's work (ADR 0037): `commit` as work in progress, `set-aside` or
+   * `discard`: its files are secured on a private ref and cleaned from the checkout (recoverable),
+   * and only SpecFlow's records and documents are committed. Absent: what the agent proposed
+   * (`workflow finish --work`), else `commit`. The owner's choice is final.
    */
   readonly work?: 'commit' | 'set-aside' | 'discard';
   /** Required with `discard`: the owner confirmed it. */
@@ -388,6 +389,8 @@ export async function confirmHeldSuspension(
       const { journal } = found;
       const suspension = found.journal.suspension;
       const digest = decisionDigest('confirm-suspension', input);
+      // The owner's choice, else the agent's proposal (the default the owner was shown), else commit.
+      const work = input.work ?? journal.proposal?.work;
       if (suspension.state === 'confirmed') {
         if (suspension.decision?.requestDigest !== digest) {
           mismatch(`The suspension of ${named(input)} was confirmed already by another request.`);
@@ -417,6 +420,13 @@ export async function confirmHeldSuspension(
       }
 
       if (suspension.state === 'held') {
+        if (work === 'discard' && input.confirmDestructive !== true) {
+          throw new WorkflowError(
+            'WORKFLOW_INPUT_INVALID',
+            'The agent proposed to discard its work, which removes its files from the checkout: confirm it (`--yes`), or choose another disposition with `--work commit` or `--work set-aside`.',
+          );
+        }
+
         if (input.confirmsDigest !== heldSuspensionDigest(journal)) {
           throw new WorkflowError(
             'WORKFLOW_CONFIRMATION_CHANGED',
@@ -425,7 +435,7 @@ export async function confirmHeldSuspension(
         }
 
         await assertHeldWorkUnchanged(dependencies, journal);
-        if (isSecuredWorkDisposition(input.work)) {
+        if (isSecuredWorkDisposition(work)) {
           await assertWorkSecurable(dependencies, journal.workspaceId, heldDeclaredOf(journal));
         }
       }
@@ -443,7 +453,7 @@ export async function confirmHeldSuspension(
                   requestDigest: digest,
                   actor: input.actor,
                   at: isoNow(workflow),
-                  ...(isSecuredWorkDisposition(input.work) ? { work: input.work } : {}),
+                  ...(isSecuredWorkDisposition(work) ? { work } : {}),
                 },
               },
             };

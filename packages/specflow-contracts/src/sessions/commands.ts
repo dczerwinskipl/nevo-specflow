@@ -193,9 +193,7 @@ export const ProviderDescriptorSchema = Type.Object(
          * Runtime's own checkout, and that Specification works in its own worktree.
          */
         Type.Literal('SPECIFICATION_WORKTREE_UNSUPPORTED'),
-        /** The project's configuration does not allow the provider (`allowed` is not `true`). */
-        Type.Literal('NOT_ALLOWED_BY_PROJECT'),
-        /** The project allows the provider; this workstation's local configuration turns it off. */
+        /** The provider is not enabled (`enabled: true` is absent or `false`). */
         Type.Literal('NOT_ENABLED_ON_WORKSTATION'),
       ]),
     ),
@@ -247,6 +245,16 @@ export const ProviderDescriptorSchema = Type.Object(
           ]),
           protocolProfile: choice(128),
           version: Type.Optional(choice(128)),
+          /** Active workstation-local compatibility overrides (`sessions.providers.<id>.compatibility`). */
+          overrides: Type.Optional(
+            Type.Object(
+              {
+                additionalBuiltinPlugins: Type.Optional(Type.Array(choice(128), { maxItems: 32 })),
+                ignoreUnknownFrames: Type.Optional(Type.Array(choice(128), { maxItems: 32 })),
+              },
+              closed,
+            ),
+          ),
         },
         closed,
       ),

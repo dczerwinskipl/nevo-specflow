@@ -7,6 +7,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 
 import {
+  abandonKeepsLines,
   abandonLines,
   proposalLines,
   actionLines,
@@ -800,5 +801,61 @@ describe('proposalLines', () => {
     expect(lines.join(' ')).toContain('the Task is suspended and escalated to the Specification');
     expect(lines.join(' ')).toContain('nothing is committed yet');
     expect(lines.join(' ')).not.toContain('committed with this attempt');
+  });
+
+  it('names the proposed work and whether the workflow applies it without the owner', () => {
+    const owner = proposalLines({
+      kind: 'recorded',
+      transition: 'blocked-by-specification',
+      escalates: true,
+      work: { proposed: 'set-aside' },
+      changes,
+      notices: [],
+    }).join(' ');
+    expect(owner).toContain('Your proposal for the work: set-aside.');
+    expect(owner).toContain('starting from your proposal: sets the work aside');
+    const delegated = proposalLines({
+      kind: 'recorded',
+      transition: 'blocked-by-specification',
+      escalates: true,
+      work: { proposed: 'discard', applies: 'discard' },
+      changes,
+      notices: [],
+    }).join(' ');
+    expect(delegated).toContain('The workflow delegates it');
+    expect(delegated).toContain('discards the work');
+  });
+});
+
+describe('abandonKeepsLines', () => {
+  const item = {
+    attemptId: 'a1',
+    disposition: 'set-aside',
+    subject: { kind: 'task', specId: 'spec', taskId: 't-04' },
+    step: 'implement',
+    stepTitle: 'Implement',
+    attempt: 2,
+    ended: 'interrupted',
+    at: '2026-12-16T10:00:00Z',
+    sha: 'a'.repeat(40),
+    base: 'b'.repeat(40),
+    paths: ['src/a.ts', 'src/b.ts', 'src/c.ts'],
+    count: 3,
+  } as const;
+
+  it('lists the kept work with what it means for the Close', () => {
+    expect(
+      abandonKeepsLines([
+        item,
+        { ...item, attemptId: 'a2', disposition: 'discard', attempt: 1, count: 1 },
+      ]),
+    ).toEqual([
+      'Kept agent work of 2 attempts (abandon never deletes it):',
+      '- t-04: Implement attempt 2 (3 files), set aside',
+      '- t-04: Implement attempt 1 (1 file), discarded',
+      'Set-aside work keeps the Specification from closing until it is restored or dropped ("workflow work restore" or "work drop").',
+      'Discarded work is deleted for good when the Specification closes.',
+    ]);
+    expect(abandonKeepsLines([])).toEqual(['Kept agent work: none.']);
   });
 });

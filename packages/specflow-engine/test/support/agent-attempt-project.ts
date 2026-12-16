@@ -142,6 +142,8 @@ export interface AgentTurnOptions {
   }) => Promise<void>;
   readonly input?: FinishStepInput['input'];
   readonly declared?: readonly string[];
+  /** The proposal's `--work`: what the agent proposes for its work at a suspension. */
+  readonly disposition?: 'commit' | 'set-aside' | 'discard';
   readonly faults?: (boundary: FinalizeBoundary) => void | Promise<void>;
   /** The Turn ends without a proposal (`false`); it proposes by default. */
   readonly propose?: false;
@@ -198,6 +200,7 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
       },
       input: options.input ?? {},
       ...(options.declared ? { changes: { paths: [...options.declared] } } : {}),
+      ...(options.disposition ? { work: options.disposition } : {}),
     });
   }
 

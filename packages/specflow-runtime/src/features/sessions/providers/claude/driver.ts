@@ -43,6 +43,8 @@ import { createProviderAuthentication } from '../authentication';
 import { claudeRegistryPolicy } from './registry';
 import { ClaudeUsageUnsupported, readClaudeLimits } from './telemetry';
 
+import type { ProviderCompatibilityOverrides } from '../../configuration';
+
 /** How long a probe's answer is kept while the installation's identity stays the same. */
 export const CLAUDE_PROBE_REFRESH_MS = 15 * 60_000;
 /** How often a catalogue read starts a background check of the installation's identity. */
@@ -53,6 +55,7 @@ export function createClaudeDriver(
     workspace: string;
     temporaryRoot: string;
     executable?: string;
+    compatibility?: ProviderCompatibilityOverrides;
     environment?: ProviderEnvironment;
     managedWrites?: boolean;
     /** The Runtime log: why SpecFlow stopped a Claude process for output it does not support. */
@@ -386,6 +389,7 @@ export function createClaudeDriver(
               classification: compatibility.classification,
               protocolProfile: 'claude-stream-json-v1',
               ...(result.version ? { version: result.version } : {}),
+              ...(options.compatibility ? { overrides: options.compatibility } : {}),
             },
             // A mode that runs only some models names them, so a client offers no pair that
             // validate would refuse.
@@ -854,6 +858,9 @@ export function createClaudeDriver(
           },
           ...(options.logRejection ? { onRejected: options.logRejection } : {}),
           ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
+          ...(options.compatibility?.ignoreUnknownFrames?.length
+            ? { ignoredUnknownFrames: new Set(options.compatibility.ignoreUnknownFrames) }
+            : {}),
           productCli: productCliGuard({
             pathValue: Object.entries(environment.values).find(
               ([name]) => name.toUpperCase() === 'PATH',
@@ -872,7 +879,13 @@ export function createClaudeDriver(
                   return;
                 }
 
-                verifyClaudeInit(frame, workspace, expectedVersion, invocation.selection);
+                verifyClaudeInit(
+                  frame,
+                  workspace,
+                  expectedVersion,
+                  invocation.selection,
+                  options.compatibility?.additionalBuiltinPlugins,
+                );
               } catch (error) {
                 invalidate(
                   new ProviderUnavailableError(
@@ -890,7 +903,13 @@ export function createClaudeDriver(
             } else if (status) {
               verifyClaudeStatus(frame, invocation.selection, expectedVersion);
             } else if (frame.type === 'system' && frame.subtype === 'init') {
-              verifyClaudeInit(frame, workspace, expectedVersion, invocation.selection);
+              verifyClaudeInit(
+                frame,
+                workspace,
+                expectedVersion,
+                invocation.selection,
+                options.compatibility?.additionalBuiltinPlugins,
+              );
             }
           },
         },

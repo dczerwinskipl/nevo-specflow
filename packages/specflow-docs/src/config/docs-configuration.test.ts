@@ -73,7 +73,6 @@ describe('parseDocsConfiguration', () => {
   });
 
   it.each([
-    [{}, { docs: { root: 'mine' } }, /local\.yaml: documentation configuration is project-owned/],
     [
       { ai: { embeddings: { ...endpoint, apiKey: 'sk-live' } } },
       undefined,
@@ -128,6 +127,10 @@ describe('parseDocsConfiguration', () => {
   ])('rejects %j with local %j', (project, local, message) => {
     expect(() => parse(project, local)).toThrow(message);
   });
+
+  it('allows local docs.root override', () => {
+    expect(parse({ docs: { root: 'docs' } }, { docs: { root: 'mine' } }).docs.root).toBe('mine');
+  });
 });
 
 describe('ai.reranking configuration', () => {
@@ -169,8 +172,8 @@ describe('ai.reranking configuration', () => {
   it.each([
     // [projectSemantic, homeLocalSemantic, worktreeLocalSemantic, expectedEnabled, expectedSource]
     [false, undefined, undefined, false, 'project'],
-    [false, true, undefined, false, 'project'],
-    [false, true, true, false, 'project'],
+    [false, true, undefined, true, 'home-local'],
+    [false, true, true, true, 'worktree-local'],
     [undefined, undefined, undefined, false, 'default'],
     [undefined, true, undefined, true, 'home-local'],
     [undefined, false, undefined, false, 'home-local'],

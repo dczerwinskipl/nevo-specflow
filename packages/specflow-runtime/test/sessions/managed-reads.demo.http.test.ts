@@ -311,12 +311,8 @@ describe('demo isolation from the project Session configuration', () => {
     );
     expect(configured).toEqual(baseline);
     expect(configured.some((item) => item.providerId === 'mock')).toBe(false);
-    expect(
-      configured.filter(
-        (item) =>
-          item.reasonCode === 'NOT_ALLOWED_BY_PROJECT' ||
-          item.reasonCode === 'NOT_ENABLED_ON_WORKSTATION',
-      ),
-    ).toEqual([]);
+    expect(configured.filter((item) => item.reasonCode === 'NOT_ENABLED_ON_WORKSTATION')).toEqual(
+      [],
+    );
   });
 });

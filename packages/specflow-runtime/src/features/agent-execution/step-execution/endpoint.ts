@@ -458,14 +458,22 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
         schema: {
           tags,
           summary: `List the agents' set-aside and discarded work of a ${label}`,
+          description:
+            "`all=true`: every subject's of the Specification (its Tasks' included), as a Specification's abandon confirmation names what it keeps.",
           params,
+          querystring: Type.Object(
+            { all: Type.Optional(Type.Boolean()) },
+            { additionalProperties: false },
+          ),
           response: { 200: SecuredWorkListSchema, ...errors },
         },
       },
       refusing(async (request, reply) =>
         reply.code(200).send(
           toWire({
-            items: await execution().securedWork(subjectOf(request)),
+            items: await execution().securedWork(subjectOf(request), {
+              all: request.query.all === true,
+            }),
           }),
         ),
       ),

@@ -63,6 +63,8 @@ export interface HeldSuspensionFacts {
   readonly feedback?: string;
   readonly digest: string;
   readonly heldAt: string;
+  /** What the agent proposed for its work (`workflow finish --work`); the owner's Confirm starts from it. */
+  readonly work?: 'commit' | 'set-aside' | 'discard';
 }
 
 /**

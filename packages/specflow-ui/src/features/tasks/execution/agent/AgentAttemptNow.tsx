@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { ArrowLeftRight, CircleStop } from 'lucide-react';
-import { Button, InlineNote, Typography } from '@nevo/ui';
+import { Button, Collapsible, InlineNote, Typography } from '@nevo/ui';
 import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import type {
   AgentAttemptView,
@@ -805,6 +805,8 @@ function useAgentAttemptNowParts({
   // in progress and suspends the step, Reject continues the same attempt with the owner's reason.
   if (suspension && view.proposal?.state === 'held') {
     const { held } = suspension;
+    // What a proposed stash or discard takes, once checked; the unfinished work until then.
+    const files = suspension.proposalFiles;
 
     return {
       executor: row('awaiting-confirmation', view.turn.endedAt ?? view.turn.boundAt, view, {
@@ -819,36 +821,91 @@ function useAgentAttemptNowParts({
       }),
       note: (
         <div className="grid gap-2">
-          <InlineNote tone="attention" role="status">
-            <span className={STRONG}>
-              {t('workflowExecution.suspension.title', { result: suspension.result })}
-            </span>{' '}
-            {t('workflowExecution.suspension.body', { count: held.count })}
-            {held.feedback?.trim() ? (
-              <span className="mt-1 block">
-                {t('workflowExecution.suspension.reason', { reason: held.feedback.trim() })}
-              </span>
-            ) : null}
-          </InlineNote>
-          {held.paths.length > 0 ? (
-            <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {t('workflowExecution.suspension.files', { count: held.count })}{' '}
-              <span className={MONO}>{held.paths.slice(0, 3).join(', ')}</span>
-              {held.count > 3
-                ? ` ${t('workflowExecution.suspension.more', { count: held.count - 3 })}`
-                : null}
-              {links.attempt ? (
-                <>
-                  <span aria-hidden="true" className="text-content-muted">
-                    {' · '}
+          {suspension.proposed === 'commit' ? (
+            <>
+              <InlineNote tone="attention" role="status">
+                <span className={STRONG}>
+                  {t('workflowExecution.suspension.title', { result: suspension.result })}
+                </span>{' '}
+                {t('workflowExecution.suspension.body', { count: held.count })}
+                {held.feedback?.trim() ? (
+                  <span className="mt-1 block">
+                    {t('workflowExecution.suspension.reason', { reason: held.feedback.trim() })}
                   </span>
-                  <TextAction onClick={links.attempt}>
-                    {t('workflowExecution.agentAttempt.seeAttempt')}
-                  </TextAction>
-                </>
+                ) : null}
+              </InlineNote>
+              {held.paths.length > 0 ? (
+                <Typography as="p" variant="body-sm" className="text-content-secondary">
+                  {t('workflowExecution.suspension.files', { count: held.count })}{' '}
+                  <span className={MONO}>{held.paths.slice(0, 3).join(', ')}</span>
+                  {held.count > 3
+                    ? ` ${t('workflowExecution.suspension.more', { count: held.count - 3 })}`
+                    : null}
+                  {links.attempt ? (
+                    <>
+                      <span aria-hidden="true" className="text-content-muted">
+                        {' · '}
+                      </span>
+                      <TextAction onClick={links.attempt}>
+                        {t('workflowExecution.agentAttempt.seeAttempt')}
+                      </TextAction>
+                    </>
+                  ) : null}
+                </Typography>
               ) : null}
-            </Typography>
-          ) : null}
+            </>
+          ) : (
+            // The agent proposed to stash or discard (#328): its reason, then one line with the
+            // proposal (preselected as the primary, the others in `⋯`); the files folded.
+            <>
+              <InlineNote tone="attention" role="status">
+                <span className={STRONG}>
+                  {t('workflowExecution.suspension.title', { result: suspension.result })}
+                </span>
+                {held.feedback?.trim() ? ` ${held.feedback.trim()}` : null}
+                <span className="mt-1 block" data-proposed-work={suspension.proposed}>
+                  {suspension.proposed === 'set-aside'
+                    ? t('workflowExecution.suspension.proposedSetAside', { count: files.count })
+                    : t('workflowExecution.suspension.proposedDiscard', { count: files.count })}
+                </span>
+                {suspension.proposalUnavailable !== undefined ? (
+                  <span className="mt-1 block">
+                    {t('workflowExecution.suspension.proposalUnavailable', {
+                      reason: suspension.proposalUnavailable,
+                    })}
+                  </span>
+                ) : null}
+              </InlineNote>
+              {files.paths.length > 0 ? (
+                <Collapsible density="inline" className="text-body-sm text-content-secondary">
+                  <Collapsible.Trigger>
+                    {t('workflowExecution.work.viewFiles', { count: files.count })}
+                  </Collapsible.Trigger>
+                  <Collapsible.Content>
+                    <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
+                      {files.paths.slice(0, 10).map((path) => (
+                        <li key={path} className="break-all">
+                          {path}
+                        </li>
+                      ))}
+                      {files.count > Math.min(files.paths.length, 10) ? (
+                        <li className="font-sans text-content-muted">
+                          {t('workflowExecution.work.more', {
+                            count: files.count - Math.min(files.paths.length, 10),
+                          })}
+                        </li>
+                      ) : null}
+                    </ul>
+                    {links.attempt ? (
+                      <TextAction onClick={links.attempt}>
+                        {t('workflowExecution.agentAttempt.seeAttempt')}
+                      </TextAction>
+                    ) : null}
+                  </Collapsible.Content>
+                </Collapsible>
+              ) : null}
+            </>
+          )}
           {suspension.failed ? <WorkflowRefusalAlert error={suspension.failed} /> : null}
         </div>
       ),

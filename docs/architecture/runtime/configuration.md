@@ -85,11 +85,11 @@ specs:
 
 sessions:
   enabled: false # managed Sessions feature; default false
-  providers: # what the project allows; each workstation enables it locally
-    mock: { allowed: false } # test/demo only
-    claude: { allowed: false }
-    codex: { allowed: false }
-    antigravity: { allowed: false }
+  providers: # product default false; project recommends enabled, local may override
+    mock: { enabled: false } # test/demo only
+    claude: { enabled: false }
+    codex: { enabled: false }
+    antigravity: { enabled: false }
   maxConcurrentAgents: 3 # agents writing at once in different checkouts; 1 to 16, default 3
   agentInstructions: .nevo/agent-instructions.md # optional; default: AGENTS.md when present
 
@@ -171,75 +171,49 @@ key. Runtime config loading extracts only `runtime` before applying Runtime vali
 
 ## Project versus local
 
-`.nevo/config.yaml` contains source-controlled configuration that should follow the project.
+Effective configuration is composed from three layers:
 
-`.nevo/local/config.yaml` mirrors the same capability namespaces for workstation-specific values
-and secrets. It is **not** a general override layer. Provenance is validated before merge.
+1. **Product defaults** — built-in defaults provided by SpecFlow.
+2. **Project configuration (`.nevo/config.yaml`)** — source-controlled team defaults and project policy.
+3. **Local configuration (`.nevo/local/config.yaml`)** — git-ignored workstation overrides, local paths, and secrets.
 
-Current ownership is explicit:
+By default, **local configuration overrides project configuration** per key (while security-sensitive maps such as `password.accounts` replace rather than merge). Exceptions are limited to real project policy and safety guardrails:
 
-- `server`: project owns `host`, `port`, `publicOrigin`, and `tls.enabled`; local owns
-  `tls.certFile` and `tls.keyFile`.
-- `authentication`: project owns `mode`, `users`, provider `enabled`, and OIDC
-  `issuer`/`clientId`/`allowedEmails`; local owns `localUserId`, password `accounts`, and
-  OIDC `clientSecret`.
-- `authorization`: project-owned role assignments; workstation-local authorization is rejected.
-- `specs.overview.current.sections`: project-owned ordered Current Overview sections; local Specs
-  configuration is rejected.
-- `sessions`: the project owns policy, the workstation owns enablement. Project config holds
-  `enabled` (the managed Sessions feature), `providers.{mock,claude,codex,antigravity}.allowed` and
-  `maxConcurrentAgents` (how many agents may write at once in different checkouts, a whole number
-  from 1 to 16, default 3; see
-  [Workspace execution claims](workspace-execution-claims.md#the-checkout-is-the-claim)) and
-  `agentInstructions` (the repository's rules for agents, a file named by its path from the
-  repository root with `/` separators; every agent brief tells the agent to read it first, and
-  without it the brief points to `AGENTS.md` when there is one);
-  local config holds only `providers.<provider>.enabled` and, for real providers, an optional
-  absolute `executable`. A provider runs only when the project enables the feature and allows it,
-  the workstation does not turn it off, and its CLI is ready. Local config cannot widen policy: a
-  local `sessions.enabled`, a local `maxConcurrentAgents`, a local `allowed`, or a local `enabled: true` or `executable` for a provider the project
-  does not allow are refused, as are `executable` in project config and the former project
-  `providers.<provider>.enabled` (the refusal says to replace it with `allowed`). Unknown keys are
-  refused in both files. See
-  [Session providers: project and workstation](#session-providers-project-and-workstation) and the
-  [provider reference](../../reference/providers/README.md).
-- `git`: project owns everything shareable (`enabled`, `worktrees`, `integrationTargetBranch`,
-  `commits.protectedBranches`/`allowedBranches`/`auto`); local owns `worktreesRoot` and may override
-  `commits.auto.<capability>` (the local value wins; any other local `git.commits` key is rejected).
-- `docs`: project-owned (the documentation root and the `search.semantic` opt-in); local `docs`
-  configuration is rejected, both by Runtime config loading and by the `nevo-specflow docs`
-  command. The taxonomy and path prefixes are in `<docs.root>/docs.yaml`, which is committed with
-  the documentation and has no local counterpart.
-- `ai.embeddings`: allowed in both files; project config may hold a team default endpoint and local
-  config overrides it, the local value winning per key. The embedding API key is never stored in
-  either file: configuration holds only the name of the environment variable that contains it.
-  Either file may be absent; the local file alone may configure the endpoint.
-
-- `ai.reranking`: optional result-verification endpoint, allowed in both files and merged per key
-  like embeddings; API keys are named through environment variables. It changes neither index
-  identity nor embedding configuration. Runtime workspace searches use only the Runtime's trusted
-  settings, including for this endpoint.
-
-A local file that attempts to set project-owned policy is rejected before composition. Likewise,
-project config cannot contain local-owned credentials or workstation-specific TLS paths.
+- **Project-only policy (local override rejected):**
+  - `runtime.authentication` policy: `mode`, `users`, `providers.password.enabled`, and `providers.oidc.instances` (except `clientSecret`).
+  - `runtime.authorization.assignments`.
+  - `git.commits.protectedBranches` and `git.commits.allowedBranches`.
+- **Local-only (rejected in committed `.nevo/config.yaml`):**
+  - `runtime.server.tls.certFile` and `keyFile`.
+  - `runtime.authentication.localUserId`, `providers.password.accounts`, and `providers.oidc.instances.<id>.clientSecret`.
+  - `sessions.providers.<id>.executable` and `sessions.providers.<id>.compatibility` (`additionalBuiltinPlugins` for `claude`, `ignoreUnknownFrames` for native providers).
+  - `git.worktreesRoot`.
+  - Secrets in `ai.embeddings` / `ai.reranking` (only `apiKeyEnv` naming an environment variable is permitted).
+- **Overridable locally (`Local > Project > Product default`):**
+  - `runtime.server`: `host`, `port`, `publicOrigin`, `tls.enabled`, `rateLimit`. When `authentication.mode` is `none` and `host` or `publicOrigin` is non-loopback, Runtime logs a startup warning.
+  - `specs.overview.current.sections`.
+  - `sessions`: `enabled`, `maxConcurrentAgents`, `agentInstructions`, and `providers.<id>.enabled` (legacy project `allowed` is accepted during migration).
+  - `git`: `enabled`, `integrationTargetBranch`, `worktrees.branchPattern`, `worktrees.baseRef`, and `commits.auto.<capability>`.
+  - `docs` (`root`, `search.semantic`) and `ai.embeddings` / `ai.reranking`.
 
 ### Session providers: project and workstation
 
 ```yaml
-# .nevo/config.yaml (committed): what the team may use
+# .nevo/config.yaml (committed): project defaults
 sessions:
   enabled: true
   providers:
-    claude: { allowed: true }
-    codex: { allowed: true }
+    claude: { enabled: true }
+    codex: { enabled: true }
 ```
 
 ```yaml
-# .nevo/local/config.yaml (ignored): what this machine runs
+# .nevo/local/config.yaml (ignored): workstation overrides
 sessions:
   providers:
-    claude: { executable: /abs/path/claude } # enabled by default; a path only where it differs
-    codex: { enabled: false } # allowed, but not used on this machine
+    claude: { executable: /abs/path/claude } # inherits enabled: true; path only where it differs
+    codex: { enabled: false } # turned off on this machine
+    antigravity: { enabled: true } # enabled locally even if project omitted it
 ```
 
 Without `executable` the Runtime finds the CLI itself: on PATH, then in the vendor's install
@@ -248,21 +222,11 @@ only candidate and is never replaced by another copy: when it is missing or fail
 unavailable and says so. Changing it takes effect after a Runtime restart. The order, locations and
 trust rules are in [executable discovery](../../reference/providers/executable-discovery.md).
 
-**An allowed provider is enabled on a workstation unless its local config sets `enabled: false`.**
-Zero setup was chosen over an explicit local opt-in because enablement only starts the provider's
-own readiness check: a provider whose CLI is not installed, not signed in or incompatible is listed
-as unavailable with its reason, and Runtime and the other providers stay usable. An opt-in would add
-a second step to every clone of every project without any safety the project policy does not
-already give. The cost is that an allowed, installed CLI is probed at Runtime start on every
-workstation; `enabled: false` opts out, and the provider then inspects no login and launches no
-process.
-
-The mock follows the same model: a project allows it (`mock: { allowed: true }`, for test and demo
-setups only) and a workstation may turn it off; it has no `executable`, and a project that does not
-allow it never lists it. The provider catalogue lists every other provider the configuration
-withholds as unavailable, with reason code `NOT_ALLOWED_BY_PROJECT` or `NOT_ENABLED_ON_WORKSTATION`
-and what to change in which file, next to the readiness reasons of enabled providers
-([Sessions API](../../reference/api/sessions.md)).
+Product default for every provider is `enabled: false`. When `sessions.enabled` is `true`, each
+provider whose effective `enabled` is `true` is probed; any native provider with effective
+`enabled: false` is listed in the catalogue as unavailable with `NOT_ENABLED_ON_WORKSTATION`
+([Sessions API](../../reference/api/sessions.md)). The `mock` provider is test/demo only and is
+listed when enabled or when enabled in project config and disabled locally.
 
 `.nevo/local/state/` is reserved for persistent application-owned data that cannot be rebuilt, such as
 Session bindings, transcript and read-model records, workflow operation records, human-verification records, provider

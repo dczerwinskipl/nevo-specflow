@@ -14,15 +14,8 @@ export function withheldProviderDescriptor(withheld: WithheldSessionProvider): P
     providerId: withheld.providerId,
     title: ProviderTitles[withheld.providerId],
     readiness: 'unavailable',
-    ...(withheld.reason === 'not-allowed'
-      ? {
-          reasonCode: 'NOT_ALLOWED_BY_PROJECT' as const,
-          reason: `The project does not allow this provider. A maintainer allows it with ${key}.allowed: true in .nevo/config.yaml, then the Runtime is restarted.`,
-        }
-      : {
-          reasonCode: 'NOT_ENABLED_ON_WORKSTATION' as const,
-          reason: `This provider is turned off on this machine. Remove ${key}.enabled: false from .nevo/local/config.yaml, then restart the Runtime.`,
-        }),
+    reasonCode: 'NOT_ENABLED_ON_WORKSTATION' as const,
+    reason: `This provider is not enabled. Set ${key}.enabled: true in .nevo/config.yaml or .nevo/local/config.yaml, then restart the Runtime.`,
     capabilities: {
       questions: false,
       permissions: false,

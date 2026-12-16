@@ -165,9 +165,24 @@ export const AGENT_CHANGED_PATH_LENGTH_MAX = 1024;
  * (`WORKFLOW_UNDECLARED_CHANGES`); `paths: []` declares that the attempt changed no file. With Git
  * off nothing is detected or checked, so absent `changes` carries no file.
  */
+/**
+ * What an agent proposes for its uncommitted work when it suspends the step with an escalating
+ * result (#328): `commit` as work in progress, `set-aside` or `discard` (secured on a private ref
+ * and cleaned from the checkout, recoverable). Applied without the owner only when the transition
+ * delegates it (`work.delegated`); otherwise the owner's Confirm starts from it.
+ */
+export const AgentFinishWorkSchema = Type.Union([
+  Type.Literal('commit'),
+  Type.Literal('set-aside'),
+  Type.Literal('discard'),
+]);
+export type AgentFinishWork = Static<typeof AgentFinishWorkSchema>;
+
 export const AgentFinishProposalRequestSchema = Type.Object(
   {
     ...FinishWorkflowRequestSchema.properties,
+    /** An escalating result only: what the agent proposes for its uncommitted work. */
+    work: Type.Optional(AgentFinishWorkSchema),
     changes: Type.Optional(
       Type.Object(
         {

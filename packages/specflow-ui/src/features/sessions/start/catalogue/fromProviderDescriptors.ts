@@ -56,9 +56,20 @@ function startProvider(provider: ProviderDescriptor): StartProvider {
         message('sessionStart.provider.noMode'))
       : undefined;
   const assessment = startable ? undefined : assessUnavailable(provider, given, noMode);
-  // A caveat of an available provider (the mock provider's note when the Runtime gives none).
+  const overrides = provider.compatibility?.overrides;
+  const overrideItems = [
+    ...(overrides?.additionalBuiltinPlugins ?? []),
+    ...(overrides?.ignoreUnknownFrames ?? []),
+  ];
+  const overrideNote =
+    overrideItems.length > 0
+      ? message('managedSession.compatibilityOverridesNote', { items: overrideItems.join(', ') })
+      : undefined;
+  // A caveat of an available provider (the mock provider's note or active local overrides).
   const caveat = startable
-    ? (given ?? (provider.providerId === 'mock' ? message('managedSession.mockNote') : undefined))
+    ? (given ??
+      overrideNote ??
+      (provider.providerId === 'mock' ? message('managedSession.mockNote') : undefined))
     : undefined;
 
   return {

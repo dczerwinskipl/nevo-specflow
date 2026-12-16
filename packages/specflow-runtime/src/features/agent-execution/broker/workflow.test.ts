@@ -4,6 +4,7 @@ import {
   addAgentNote,
   changeAgentNote,
   deriveAgentScope,
+  proposeAgentFinish,
   type AgentAttemptDependencies,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
@@ -15,6 +16,7 @@ vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   addAgentNote: vi.fn(),
   changeAgentNote: vi.fn(),
+  proposeAgentFinish: vi.fn(),
 }));
 
 const NOTE_ID = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
@@ -193,5 +195,53 @@ describe('the broker’s note changes (ADR 0032)', () => {
       by: { attemptId: 'attempt-1', subject: { kind: 'task', specId: 'S1', taskId: 'api' } },
     });
     expect(noteCommit).not.toHaveBeenCalled();
+  });
+});
+
+describe('the broker’s finish proposal (#328)', () => {
+  it("routes the agent's proposed work as its own, never as finish input", async () => {
+    vi.mocked(proposeAgentFinish).mockResolvedValue({
+      kind: 'recorded',
+      proposal: { transition: 'blocked-by-specification' } as never,
+      changes: { source: 'detected', paths: ['src/a.ts'], gitEnabled: true },
+      notices: [],
+      escalates: true,
+      work: { proposed: 'set-aside', applies: 'set-aside' },
+    });
+    const { workflow } = broker();
+    const scope = deriveAgentScope({
+      kind: 'attempt',
+      specId: 'S1',
+      taskId: 'api',
+      attemptId: 'attempt-1',
+      step: 'implement',
+      attempt: 1,
+      producesTasks: false,
+      taskScopeEditable: false,
+    });
+
+    const result = await workflow.propose(binding(scope), {
+      step: 'implement',
+      attempt: 1,
+      result: 'needs-spec-change',
+      feedback: 'The contract is undecided.',
+      work: 'set-aside',
+    });
+    expect(vi.mocked(proposeAgentFinish).mock.calls[0]![1]).toEqual({
+      turn: {
+        attemptId: 'attempt-1',
+        invocationId: 'inv-1',
+        actor,
+        subject: { kind: 'task', specId: 'S1', taskId: 'api' },
+        step: 'implement',
+        attempt: 1,
+      },
+      input: { result: 'needs-spec-change', feedback: 'The contract is undecided.' },
+      work: 'set-aside',
+    });
+    expect(result).toMatchObject({
+      escalates: true,
+      work: { proposed: 'set-aside', applies: 'set-aside' },
+    });
   });
 });

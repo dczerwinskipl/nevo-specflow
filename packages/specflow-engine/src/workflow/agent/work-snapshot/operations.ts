@@ -257,9 +257,9 @@ export async function restoreDiscardedWork(
 
     const option = await restoreOptionOf(dependencies, entry, all);
     if (option.kind === 'requested') {
-      const plan = await planRestore(entry.root, entry.base, entry.manifest, true).catch(
-        () => undefined,
-      );
+      const plan = await planRestore(entry.root, entry.base, entry.manifest, {
+        index: entry.index,
+      }).catch(() => undefined);
 
       return {
         attemptId: input.attemptId,

@@ -671,6 +671,90 @@ it('works at the Git level: tier A with the staged state, a clean cut short, and
   }
 });
 
+it('resumes a restore only where it left the file and the index, never over staged changes', async () => {
+  const repo = await realpath(await mkdtemp(join(tmpdir(), 'nevo-work-resume-')));
+  try {
+    git(repo, 'init', '-q');
+    git(repo, 'config', '--local', 'core.autocrlf', 'false');
+    git(repo, 'config', '--local', 'gc.auto', '0');
+    for (const name of ['a.txt', 'b.txt']) {
+      await writeFile(join(repo, name), `${name} 0\n`);
+    }
+
+    git(repo, 'add', '-A');
+    commitStaged(repo, 'Base');
+    const base = git(repo, 'rev-parse', 'HEAD').trim();
+
+    // The secured work: a.txt changed and staged, b.txt changed unstaged.
+    await writeFile(join(repo, 'a.txt'), 'a secured\n');
+    git(repo, 'add', 'a.txt');
+    await writeFile(join(repo, 'b.txt'), 'b secured\n');
+    const judged = await Promise.all(
+      ['a.txt', 'b.txt'].map(async (path) => ({
+        path,
+        sha256: (await fileSha256(join(repo, path)))!,
+      })),
+    );
+    const attemptId = randomUUID();
+    const built = await buildWorkSnapshot(
+      repo,
+      {
+        version: 1,
+        disposition: 'discard',
+        specId: 's',
+        subject: { kind: 'task', taskId: 'a' },
+        step: 'implement',
+        stepTitle: 'Implementation',
+        attempt: 1,
+        attemptId,
+        ended: 'suspended',
+        at: '2026-12-16T10:00:00Z',
+      },
+      await preflightWorkSnapshot(repo, judged),
+    );
+    const ref = `refs/nevo/restore-requested/s/task/a/${attemptId}`;
+    await createRef(repo, ref, built.sha, 'test');
+    const own = await readOwnSnapshot(repo, built.sha, attemptId);
+    await cleanWorkPaths(repo, own.base, own.manifest.paths);
+    expect(git(repo, 'status', '--porcelain').trim()).toBe('');
+    const resumed = { index: own.index };
+
+    // (a) The owner staged other content of a.txt, then put the secured bytes back in the file:
+    // the file matches, the index does not. Refused, naming it; nothing changes and the ref stays.
+    await writeFile(join(repo, 'a.txt'), 'a staged by the owner\n');
+    git(repo, 'add', 'a.txt');
+    await writeFile(join(repo, 'a.txt'), 'a secured\n');
+    const refusal = await planRestore(repo, base, own.manifest, resumed).catch(
+      (error: unknown) => error as Error,
+    );
+    expect(refusal).toMatchObject({ code: 'WORKFLOW_WORK_RESTORE_REFUSED' });
+    expect((refusal as Error).message).toContain('a.txt (has uncommitted changes now)');
+    expect(git(repo, 'show', ':a.txt')).toBe('a staged by the owner');
+    expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a secured\n');
+    expect(git(repo, 'rev-parse', ref).trim()).toBe(built.sha.trim());
+    git(repo, 'reset', '-q', '--', 'a.txt');
+    git(repo, 'checkout', '--', 'a.txt');
+
+    // (b) A restore a crash cut short: the files written, the index not yet (HEAD's entries), and
+    // then the index too (the snapshot's entries). Either way the resumed restore completes.
+    await writeFile(join(repo, 'a.txt'), 'a secured\n');
+    await writeFile(join(repo, 'b.txt'), 'b secured\n');
+    await expect(planRestore(repo, base, own.manifest, resumed)).resolves.toMatchObject({
+      tier: 'A',
+    });
+    await applyRestore(repo, built.sha, own.index, own.manifest);
+    await expect(planRestore(repo, base, own.manifest, resumed)).resolves.toMatchObject({
+      tier: 'A',
+    });
+    await applyRestore(repo, built.sha, own.index, own.manifest);
+    expect(git(repo, 'diff', '--cached', '--name-only').trim()).toBe('a.txt');
+    expect(git(repo, 'diff', '--name-only').trim()).toBe('b.txt');
+    expect(await readFile(join(repo, 'b.txt'), 'utf8')).toBe('b secured\n');
+  } finally {
+    await rm(repo, { recursive: true, force: true }).catch(() => undefined);
+  }
+});
+
 /** The engine with the Specification's exit gate open, so a Close reaches its admission. */
 const closable = () =>
   ({ ...engine, specificationExit: () => Promise.resolve([]) }) as typeof engine;

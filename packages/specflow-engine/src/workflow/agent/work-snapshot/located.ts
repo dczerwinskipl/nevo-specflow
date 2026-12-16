@@ -44,6 +44,8 @@ export interface Located {
   readonly sha: string;
   readonly manifest: WorkSnapshotManifest;
   readonly base: string;
+  /** The snapshot's index commit (its staged state). */
+  readonly index: string;
 }
 
 /**
@@ -80,6 +82,7 @@ export async function listLocated(
           sha: row.sha,
           manifest: own.manifest,
           base: own.base,
+          index: own.index,
         });
       }
     }

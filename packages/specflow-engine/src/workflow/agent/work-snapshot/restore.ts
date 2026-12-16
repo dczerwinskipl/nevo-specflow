@@ -67,7 +67,7 @@ export async function pendingRestoreOf(
 
 /** Refuses a restore that would need a merge or touch a changed file; nothing is written. */
 export async function planPendingRestore(pending: PendingRestore): Promise<void> {
-  await planRestore(pending.root, pending.base, pending.manifest, true);
+  await planRestore(pending.root, pending.base, pending.manifest, { index: pending.index });
 }
 
 /** Applies the restore in the start's section; returns what the new attempt inherits. */
@@ -77,7 +77,9 @@ export async function applyPendingRestore(
   pending: PendingRestore,
 ): Promise<AgentInheritedWork> {
   return inSectionWithoutLease(dependencies.work!.home, workspaceId, async () => {
-    const plan = await planRestore(pending.root, pending.base, pending.manifest, true);
+    const plan = await planRestore(pending.root, pending.base, pending.manifest, {
+      index: pending.index,
+    });
     await applyRestore(pending.root, pending.sha, pending.index, pending.manifest);
 
     return {

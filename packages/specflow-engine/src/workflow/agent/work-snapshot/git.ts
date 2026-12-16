@@ -684,23 +684,26 @@ export interface RestorePlan {
  * file, so the staged state means what it meant when the work was secured.
  *
  * Each file must be clean now (`target-dirty`), and on a case-insensitive checkout none may collide
- * with another file by case. `resumed`: files already holding their restored bytes (a restore a crash
- * cut short) count as clean. Refused `WORKFLOW_WORK_RESTORE_REFUSED`, naming each path.
+ * with another file by case. `resumed` (the snapshot's index commit): a file a restore a crash cut
+ * short already wrote counts as clean, only when it is exactly as that restore leaves it: its
+ * restored bytes, and an index entry that is the snapshot's (already restored) or HEAD's (not
+ * written yet, so nothing is staged there). Any other index entry is the owner's staged change, which
+ * the restore would overwrite: refused. A clean file has HEAD's entry, so the non-resumed case loses
+ * nothing either. Refused `WORKFLOW_WORK_RESTORE_REFUSED`, naming each path.
  */
 export async function planRestore(
   root: string,
   base: string,
   manifest: WorkSnapshotManifest,
-  resumed = false,
+  resumed?: { readonly index: string },
 ): Promise<RestorePlan> {
   const names = manifest.paths.map((entry) => entry.path);
   const causes = new Map<string, WorkPathCause>();
   const dirty = await dirtyPaths(root, names);
+  const restored =
+    resumed === undefined ? undefined : await restoredPaths(root, resumed.index, manifest, dirty);
   for (const entry of manifest.paths) {
-    if (
-      dirty.has(entry.path) &&
-      !(resumed && (await fileSha256(join(root, entry.path))) === entry.sha256)
-    ) {
+    if (dirty.has(entry.path) && restored?.has(entry.path) !== true) {
       causes.set(entry.path, 'target-dirty');
     }
   }
@@ -752,6 +755,46 @@ export async function planRestore(
   }
 
   return { tier: head === base ? 'A' : 'B', head };
+}
+
+/**
+ * The dirty paths of `manifest` exactly as a restore a crash cut short leaves them: the restored
+ * bytes, and the index entry the snapshot's (`index` commit) or HEAD's.
+ */
+async function restoredPaths(
+  root: string,
+  index: string,
+  manifest: WorkSnapshotManifest,
+  dirty: ReadonlySet<string>,
+): Promise<Set<string>> {
+  const candidates = manifest.paths.filter((entry) => dirty.has(entry.path));
+  const names = candidates.map((entry) => entry.path);
+  const restored = new Set<string>();
+  if (names.length === 0) {
+    return restored;
+  }
+
+  const staged = await lsTree(root, index, names);
+  const atHead = await lsTree(root, 'HEAD', names);
+  const now = await lsFiles(root, names);
+  const same = (entries: readonly IndexEntry[] | undefined, wanted: TreeEntry | undefined) =>
+    entries === undefined || entries.length === 0
+      ? wanted === undefined
+      : entries.length === 1 &&
+        entries[0]!.stage === 0 &&
+        entries[0]!.oid === wanted?.oid &&
+        entries[0]!.mode === wanted.mode;
+  for (const entry of candidates) {
+    const entries = now.get(entry.path);
+    if (
+      (await fileSha256(join(root, entry.path))) === entry.sha256 &&
+      (same(entries, staged.get(entry.path)) || same(entries, atHead.get(entry.path)))
+    ) {
+      restored.add(entry.path);
+    }
+  }
+
+  return restored;
 }
 
 /**

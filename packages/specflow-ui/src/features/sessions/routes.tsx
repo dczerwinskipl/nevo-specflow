@@ -9,6 +9,7 @@ import type { SessionCollection } from './list/loadSessions';
 import { SpecificationSessionsList } from './list/SpecificationSessionsList';
 import { useSpecificationSessionList } from './list/useSpecificationSessionList';
 import { sessionsDisabled } from './navigation/summary';
+import { productIcons } from '../../shared/product-icons';
 
 /**
  * The Sessions collection of the list (`sessionCollection`; `collection` already names the
@@ -43,6 +44,8 @@ export const sessionsRoute = createRoute({
 
 function SessionsRouteScreen() {
   const { specId } = sessionsRoute.useParams();
+  const { collection, taskId } = sessionsRoute.useSearch();
+  const navigate = sessionsRoute.useNavigate();
   const { t } = useTranslation();
 
   return (
@@ -52,6 +55,26 @@ function SessionsRouteScreen() {
       section="sessions"
       // The list reads the Session list read; the workspace only gates New Session.
       ownSource
+      hideMobilePageTitle
+      headerActions={(data) =>
+        startSessionOffered(data?.startSession)
+          ? [
+              {
+                id: 'new-session',
+                label: t('sessions.list.newSession'),
+                icon: productIcons.startConversation,
+                primary: true,
+                direct: 'always',
+                onPress: () =>
+                  void navigate({
+                    to: '/specs/$specId/sessions/new',
+                    params: { specId },
+                    search: { collection, ...(taskId ? { taskId } : {}) },
+                  }),
+              },
+            ]
+          : undefined
+      }
       loading={<SessionsListScreen specId={specId} />}
     >
       {(data) => <SessionsListScreen specId={specId} data={data} />}
@@ -83,6 +106,7 @@ function SessionsListScreen({
     <SpecificationSessionsList
       state={state}
       collection={sessionCollection}
+      hideToolbarNewSession
       onCollectionChange={(next) =>
         void navigate({
           search: (previous) => ({

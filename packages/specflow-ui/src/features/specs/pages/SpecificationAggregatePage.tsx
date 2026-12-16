@@ -11,6 +11,7 @@ import {
   Button,
   Typography,
   WorkspaceHeader,
+  type WorkspaceHeaderAction,
 } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useSpecificationWorkspace } from '../read-model/useSpecificationWorkspace';
@@ -47,6 +48,8 @@ export function SpecificationAggregatePage({
   loading,
   loadingShape = 'list',
   ownSource = false,
+  headerActions,
+  hideMobilePageTitle = false,
 }: {
   loading?: ReactNode;
   /**
@@ -59,11 +62,17 @@ export function SpecificationAggregatePage({
   specId: string;
   title: string;
   section?: SpecificationSectionId;
+  headerActions?: (
+    data?: SpecificationWorkspaceData,
+  ) => readonly WorkspaceHeaderAction[] | undefined;
+  /** Keep the semantic `<h1>` for focus/a11y while hiding the visual duplicate on mobile where WorkspaceHeader shows the title. */
+  hideMobilePageTitle?: boolean;
   children: (data: SpecificationWorkspaceData) => ReactNode;
 }) {
   const { t } = useTranslation();
   const workspaceLabels = useWorkspaceLabels(title);
   const query = useSpecificationWorkspace(specId);
+  const resolvedActions = headerActions?.(query.data);
   const availability =
     section && !ownSource ? query.data?.sectionAvailability?.[section] : undefined;
   const accessDenied = query.errorStatus === 403;
@@ -107,6 +116,9 @@ export function SpecificationAggregatePage({
           <WorkspaceHeader
             title={title}
             as="span"
+            {...(resolvedActions && resolvedActions.length > 0
+              ? { actions: [...resolvedActions] }
+              : {})}
             identityContent={
               <ApplicationLocationIdentity
                 title={title}
@@ -120,7 +132,11 @@ export function SpecificationAggregatePage({
         <AppContent className="w-content-xwide max-w-full">
           <AppWorkspaceBody scroll="area" contentClassName="py-6">
             <AppContentContainer align="start" size="full">
-              <ViewPageTitle>{title}</ViewPageTitle>
+              <ViewPageTitle
+                className={hideMobilePageTitle ? 'sr-only md:not-sr-only md:mb-6' : 'mb-6'}
+              >
+                {title}
+              </ViewPageTitle>
               {query.isPending || (ownSource && query.isError && !query.data && !blockingError) ? (
                 loading !== undefined ? (
                   loading

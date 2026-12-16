@@ -161,40 +161,21 @@ export function OperationalRow({
       ·
     </span>
   );
-  const columnPlacement = (index: number, total: number) => {
-    if (!columns) {
+  const columnPlacement = (fact: CompactFactItem) => {
+    if (!columns || typeof fact !== 'object') {
       return undefined;
     }
 
-    if (total >= 3) {
-      if (index === 0) {
+    switch (fact.column) {
+      case 'subline':
         return '@min-[62rem]/app-content:col-start-1 @min-[62rem]/app-content:row-start-2';
-      }
-
-      if (index === 1) {
+      case 'secondary':
         return '@min-[62rem]/app-content:col-start-2 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:row-span-2 @min-[62rem]/app-content:self-center';
-      }
-
-      if (index === 2) {
+      case 'trailing':
         return '@min-[62rem]/app-content:col-start-4 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:row-span-2 @min-[62rem]/app-content:self-center @min-[62rem]/app-content:justify-self-end @min-[62rem]/app-content:tabular-nums';
-      }
+      default:
+        return undefined;
     }
-
-    if (total === 2) {
-      if (index === 0) {
-        return '@min-[62rem]/app-content:col-start-2 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:self-center';
-      }
-
-      if (index === 1) {
-        return '@min-[62rem]/app-content:col-start-4 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:self-center @min-[62rem]/app-content:justify-self-end @min-[62rem]/app-content:tabular-nums';
-      }
-    }
-
-    if (total === 1 && index === 0) {
-      return '@min-[62rem]/app-content:col-start-4 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:self-center @min-[62rem]/app-content:justify-self-end @min-[62rem]/app-content:tabular-nums';
-    }
-
-    return undefined;
   };
 
   const inlineSecondary =
@@ -218,10 +199,7 @@ export function OperationalRow({
           {populatedFacts.map((fact, index) => (
             <span
               key={index}
-              className={cn(
-                'flex min-w-0 max-w-full items-center gap-1.5',
-                columnPlacement(index, populatedFacts.length),
-              )}
+              className={cn('flex min-w-0 max-w-full items-center gap-1.5', columnPlacement(fact))}
               data-inline-fact
             >
               {separator}

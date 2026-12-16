@@ -148,16 +148,14 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Read the branch update status of a Specification',
         description:
-          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back. Queued document changes of the checkout are committed first (the queue's flush), so the preview shows the checkout the update would find." +
+          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back. A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here." +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         response: { 200: BranchUpdateStatusSchema, ...errors },
       },
     },
     (request, reply) =>
-      answer(reply, (current) =>
-        readBranchUpdateStatus(current, request.params.specId, { flushDocumentCommits: true }),
-      ),
+      answer(reply, (current) => readBranchUpdateStatus(current, request.params.specId)),
   );
 
   typed.post(

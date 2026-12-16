@@ -19,6 +19,7 @@ import { SharedResourceError, type ClaimHolder } from '../durable/claims';
 import {
   gitOperationState,
   indexChangesAgainst,
+  isAncestor,
   readMergeEvidence,
   resolveCommit,
   stageExactly,
@@ -177,39 +178,27 @@ export type BranchUpdateStatus =
       readonly readiness?: ContinueReadiness;
     };
 
-/** Options of the status read and the update. */
+/** Options of the update. */
 export interface BranchUpdateReadOptions {
   /**
    * Commit the checkout's queued document changes first (S7, the queue's own flush, ignoring the
-   * settle period): the preview then shows the checkout as the update would find it. A commit that
-   * stays pending or failed is the `uncommitted-changes` blocker.
+   * settle period) when the preview names them (`documents-pending`), then check the checkout
+   * again. The status read never commits: it names the queued changes instead.
    */
   readonly flushDocumentCommits?: boolean;
 }
 
-async function settleDocumentQueue(
-  engine: SpecFlowEngine,
-  target: BranchUpdateTarget,
-  options: BranchUpdateReadOptions,
-): Promise<void> {
-  if (options.flushDocumentCommits === true) {
-    await flushDocumentCommits(engine, {
-      workspaceId: target.workspace.workspaceId,
-      root: target.root,
-    });
-  }
-}
-
+/**
+ * A pure read: the open update with what Git shows against it, or the preview. Queued document
+ * changes are named (`documents-pending`), never committed here.
+ */
 export async function readBranchUpdateStatus(
   engine: SpecFlowEngine,
   specId: string,
-  options: BranchUpdateReadOptions = {},
 ): Promise<BranchUpdateStatus> {
   const target = await resolveBranchUpdateTarget(engine, specId);
   const open = await openBranchUpdateOf(engine.context, target.workspace.workspaceId);
   if (open === undefined) {
-    await settleDocumentQueue(engine, target, options);
-
     return { kind: 'preview', preview: await previewForTarget(engine, target) };
   }
 
@@ -288,26 +277,19 @@ export async function updateBranch(
   }
 
   const target = await resolveBranchUpdateTarget(engine, request.specId);
-  await settleDocumentQueue(engine, target, options);
-  const preview = await previewForTarget(engine, target);
-  if (preview.blockers.length > 0) {
-    throw branchUpdateError(
-      'BRANCH_UPDATE_BLOCKED',
-      preview.blockers.map((entry) => entry.summary).join(' '),
-      { blockers: preview.blockers },
-    );
-  }
-
-  if (preview.relation?.upToDate === true) {
+  const seen = await previewForTarget(engine, target);
+  assertUpdatable(seen);
+  if (seen.relation?.upToDate === true) {
     return { kind: 'up-to-date' };
   }
 
-  if (request.previewFingerprint !== preview.fingerprint) {
-    throw branchUpdateError(
-      'BRANCH_UPDATE_STALE',
-      'The branch, its integration branch or the checkout changed since the preview: review it again.',
-      { preview },
-    );
+  if (request.previewFingerprint !== seen.fingerprint) {
+    throw staleRefusal(seen);
+  }
+
+  const preview = await afterDocumentCommits(engine, target, seen, options);
+  if (preview.relation?.upToDate === true) {
+    return { kind: 'up-to-date' };
   }
 
   const head = preview.head!;
@@ -411,6 +393,60 @@ export async function updateBranch(
 
     return { kind: 'operation' as const, operation: await viewOf(engine, journal) };
   });
+}
+
+function assertUpdatable(preview: BranchUpdatePreview): void {
+  if (preview.blockers.length > 0) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_BLOCKED',
+      preview.blockers.map((entry) => entry.summary).join(' '),
+      { blockers: preview.blockers },
+    );
+  }
+}
+
+const staleRefusal = (preview: BranchUpdatePreview) =>
+  branchUpdateError(
+    'BRANCH_UPDATE_STALE',
+    'The branch, its integration branch or the checkout changed since the preview: review it again.',
+    { preview },
+  );
+
+/**
+ * The preview the update runs on (S7): the one the owner saw, or, when it named queued document
+ * changes and the caller asked, the preview after the queue's flush committed them. Those commits
+ * are the only change it accepts: the integration tip is the same and HEAD only moved forward from
+ * the HEAD the owner saw; the checkout is checked again (blockers, uncommitted files).
+ */
+async function afterDocumentCommits(
+  engine: SpecFlowEngine,
+  target: BranchUpdateTarget,
+  seen: BranchUpdatePreview,
+  options: BranchUpdateReadOptions,
+): Promise<BranchUpdatePreview> {
+  if (
+    options.flushDocumentCommits !== true ||
+    !seen.consequences.some((entry) => entry.kind === 'documents-pending')
+  ) {
+    return seen;
+  }
+
+  await flushDocumentCommits(engine, {
+    workspaceId: target.workspace.workspaceId,
+    root: target.root,
+  });
+  const after = await previewForTarget(engine, target);
+  assertUpdatable(after);
+  if (
+    after.integration?.commit !== seen.integration?.commit ||
+    after.head === undefined ||
+    seen.head === undefined ||
+    !(await isAncestor(target.root, seen.head, after.head))
+  ) {
+    throw staleRefusal(after);
+  }
+
+  return after;
 }
 
 /** Rechecks the facts the preview pinned and publishes `reserved`, all under the control lock. */

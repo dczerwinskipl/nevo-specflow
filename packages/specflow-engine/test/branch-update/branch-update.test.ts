@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { listDocumentChangeJournals } from '../../src/specs/documents/write/journal-store';
 
 import {
   abortBranchUpdate,
@@ -22,6 +24,13 @@ import {
   installDefinitionsForTesting,
 } from '../../src/testing';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
+
+// The document queue is read for real; one test names a queued document change of the checkout.
+vi.mock('../../src/specs/documents/write/journal-store', async (original) => {
+  const actual = await original<typeof import('../../src/specs/documents/write/journal-store')>();
+
+  return { ...actual, listDocumentChangeJournals: vi.fn(actual.listDocumentChangeJournals) };
+});
 
 /**
  * #264 against real Git: merge, each conflict kind, Continue staging, Abort, crash cuts, the start
@@ -126,6 +135,19 @@ describe('branch update against real Git', () => {
     expect((await readBranchCommits(f.engine, { specId: f.specId, range: 'incoming' })).total).toBe(
       1,
     );
+
+    // A saved document change waiting for its commit is named, never committed by the read, and
+    // any change of the queue makes the preview stale.
+    const queued = { workspaceId: preview.workspaceId, operationId: randomUUID(), stage: 'queued' };
+    vi.mocked(listDocumentChangeJournals).mockResolvedValueOnce([
+      queued as unknown as Awaited<ReturnType<typeof listDocumentChangeJournals>>[number],
+    ]);
+    const pending = await previewBranchUpdate(f.engine, f.specId);
+    expect(pending.consequences).toEqual([
+      expect.objectContaining({ kind: 'documents-pending', count: 1 }),
+    ]);
+    expect(pending.fingerprint).not.toBe(preview.fingerprint);
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
 
     await put(f.root, { 'main.txt': 'main 2\n' });
     await expect(

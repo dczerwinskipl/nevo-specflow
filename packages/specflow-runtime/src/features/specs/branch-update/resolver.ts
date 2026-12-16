@@ -317,7 +317,9 @@ export function createBranchUpdateResolver(dependencies: {
    * Stop agent & abort (§8.1, option C): the Session's own Turn stop, then positive evidence that
    * the Turn ended and its execution claim on the checkout was released, then the Engine's Abort.
    * Without that evidence within the wait it refuses (`turn-not-stopped`) and the update stays open:
-   * the Session's Check outcome settles the Turn, then Abort (or this again) runs.
+   * the Session's Check outcome settles the Turn, then Abort (or this again) runs. A Turn another
+   * Runtime process runs gives no in-process end signal (`turnEnded` is undefined): then only the
+   * claim is polled until the deadline, which is accepted (owner decision on #264 stage 2).
    */
   async function stopAndAbort(request: {
     readonly specId: string;

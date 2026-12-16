@@ -230,6 +230,7 @@ export const BranchUpdateBlockerSchema = Type.Object(
       Type.Literal('attempt-records-unreadable'),
       Type.Literal('branch-protected'),
       Type.Literal('spec-records-changed'),
+      Type.Literal('document-commits-failed'),
     ]),
     summary: Text,
     reason: Text,
@@ -239,6 +240,8 @@ export const BranchUpdateBlockerSchema = Type.Object(
     holder: Type.Optional(BranchUpdateHolderSchema),
     attempts: Type.Optional(Type.Array(WaitingAttemptSchema)),
     paths: Type.Optional(Paths),
+    /** `document-commits-failed`: how many document commits failed or need recovery. */
+    count: Type.Optional(Type.Integer({ minimum: 0 })),
   },
   closed,
 );
@@ -299,6 +302,16 @@ export const BranchUpdateConsequenceSchema = Type.Union([
           ),
         ),
       ),
+    },
+    closed,
+  ),
+  Type.Object(
+    {
+      /** Saved document changes wait for their commit: the update commits them first. */
+      kind: Type.Literal('documents-pending'),
+      requiresConfirmation: Type.Literal(false),
+      summary: Text,
+      count: Type.Integer({ minimum: 1 }),
     },
     closed,
   ),

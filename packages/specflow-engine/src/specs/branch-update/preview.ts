@@ -16,6 +16,8 @@ import { listLocated } from '../../workflow/agent/work-snapshot/located';
 import { assertSharedResourcesAvailable } from '../coordination/resources';
 import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
 import { DocumentError } from '../document-rules/errors';
+import { isPendingStage } from '../documents/changes/journal/stages';
+import { listDocumentChangeJournals } from '../documents/write/journal-store';
 import { SharedResourceError, type ClaimHolder } from '../durable/claims';
 import { CloseOperationError, type CloseRepositoryBlocker } from '../lifecycle/model';
 import { inspectCleanGitWorkspace } from '../lifecycle/preflight';
@@ -54,7 +56,8 @@ export type BranchUpdateBlockerKind =
   | 'attempt-waiting'
   | 'attempt-records-unreadable'
   | 'branch-protected'
-  | 'spec-records-changed';
+  | 'spec-records-changed'
+  | 'document-commits-failed';
 
 /** A precondition that does not hold: what it is, why it stops the update, what to do. */
 export interface BranchUpdateBlocker {
@@ -72,6 +75,8 @@ export interface BranchUpdateBlocker {
   readonly attempts?: readonly WaitingAttemptCommit[];
   /** `spec-records-changed`: the paths the integration side changed. */
   readonly paths?: readonly string[];
+  /** `document-commits-failed`: how many document commits failed or need recovery. */
+  readonly count?: number;
 }
 
 /** A consequence of the update, named before it. */
@@ -118,6 +123,17 @@ export type BranchUpdateConsequence =
        * owner decides. Absent when no workflow definition changes.
        */
       readonly pinnedRuns?: readonly PinnedRun[];
+    }
+  | {
+      /**
+       * Saved document changes of this checkout wait for their commit (the document queue): their
+       * files are in the checkout, uncommitted. The update commits them first (the queue's own
+       * flush), then checks the checkout again; the status read never commits.
+       */
+      readonly kind: 'documents-pending';
+      readonly requiresConfirmation: false;
+      readonly summary: string;
+      readonly count: number;
     };
 
 /** An open workflow run of a Specification or a Task, pinned to a workflow the update changes. */
@@ -575,7 +591,25 @@ export async function previewForTarget(
   const head = await resolveCommit(root, 'HEAD');
   const branch = await attachedBranch(root);
   const checkout = await checkoutBlockers(engine, target);
-  blockers.push(...checkout.blockers);
+  const documents = await documentQueueOf(engine, target.workspace.workspaceId);
+  blockers.push(
+    ...(documents.pending.length + documents.failed > 0
+      ? // Documents Nevo commits (or waits for) are never reported as files to commit by hand
+        // (as Close's preview): the update commits the queued ones first and checks again.
+        checkout.blockers.filter((entry) => entry.kind !== 'uncommitted-changes')
+      : checkout.blockers),
+  );
+  if (documents.failed > 0) {
+    blockers.push(
+      blocker(
+        'document-commits-failed',
+        `${String(documents.failed)} saved document ${documents.failed === 1 ? 'change' : 'changes'} could not be committed.`,
+        'Their files are in the checkout, uncommitted; an update would merge on top of them.',
+        'Retry or abandon those document commits from the Commit panel, then update.',
+        { count: documents.failed },
+      ),
+    );
+  }
 
   let integration: BranchUpdatePreview['integration'];
   if ('missing' in target.integration) {
@@ -679,6 +713,18 @@ export async function previewForTarget(
     }
   }
 
+  if (documents.pending.length > 0) {
+    consequences = [
+      {
+        kind: 'documents-pending',
+        requiresConfirmation: false,
+        summary: `${String(documents.pending.length)} saved document ${documents.pending.length === 1 ? 'change is' : 'changes are'} waiting to be committed: the update commits ${documents.pending.length === 1 ? 'it' : 'them'} first.`,
+        count: documents.pending.length,
+      },
+      ...consequences,
+    ];
+  }
+
   const preview = {
     specId: target.specId,
     workspaceId: target.workspace.workspaceId,
@@ -692,7 +738,32 @@ export async function previewForTarget(
     consequences,
   };
 
-  return { ...preview, fingerprint: sha256Hex(canonicalJson(preview)) };
+  // The queued operations themselves, not only their count: any change of the queue makes the
+  // preview stale.
+  return {
+    ...preview,
+    fingerprint: sha256Hex(canonicalJson({ preview, documents: documents.pending })),
+  };
+}
+
+/** The document-change journals of the checkout that wait for their commit, or failed. */
+async function documentQueueOf(
+  engine: SpecFlowEngine,
+  workspaceId: string,
+): Promise<{ readonly pending: readonly string[]; readonly failed: number }> {
+  const journals = (await listDocumentChangeJournals(engine.context)).filter(
+    (journal) => journal.workspaceId === workspaceId,
+  );
+
+  return {
+    pending: journals
+      .filter((journal) => isPendingStage(journal.stage))
+      .map((journal) => `${journal.operationId}:${journal.stage}`)
+      .sort(),
+    failed: journals.filter(
+      (journal) => journal.stage === 'commit-failed' || journal.stage === 'recovery-required',
+    ).length,
+  };
 }
 
 /** The preview of an update of `specId`'s branch (see {@link previewForTarget}). */

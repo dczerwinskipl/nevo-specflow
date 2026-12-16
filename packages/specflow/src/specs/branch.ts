@@ -229,9 +229,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
     .action(async (specId: string, options: CommonOptions) => {
       await reportingBranchRefusals(context, options.json, async () => {
         const engine = await engineAt(context.cwd, options.projectRoot);
-        const status = await readBranchUpdateStatus(engine, specId, {
-          flushDocumentCommits: true,
-        });
+        const status = await readBranchUpdateStatus(engine, specId);
         print(options.json, status, () => statusLines(status));
       });
     });
@@ -270,9 +268,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
           const engine = await engineAt(context.cwd, options.projectRoot);
           let fingerprint = options.fingerprint;
           if (fingerprint === undefined) {
-            const status = await readBranchUpdateStatus(engine, specId, {
-              flushDocumentCommits: true,
-            });
+            const status = await readBranchUpdateStatus(engine, specId);
             if (status.kind === 'operation') {
               print(options.json, status, () => [
                 ...statusLines(status),

@@ -51,8 +51,9 @@ nevo-specflow specs branch recover <spec-id> [--release] [--confirmed-stopped] [
 ```
 
 `specs branch` updates a Specification's branch from its integration branch (`readBranchUpdateStatus`,
-`updateBranch`, `continueBranchUpdate`, `abortBranchUpdate`, `recoverBranchUpdate`). `status` commits
-the checkout's queued document changes first, then shows the open update or the preview: blockers
+`updateBranch`, `continueBranchUpdate`, `abortBranchUpdate`, `recoverBranchUpdate`). `status` is a
+read: it shows the open update or the preview, with the checkout's queued document changes named
+(`update` commits them first) and failed document commits as a blocker; blockers
 (what, why, what to do), consequences (`--confirm` confirms the ones that need it, including the
 workflow runs a Project Home update stops) and the fingerprint. `update` without `--fingerprint`
 uses the preview as it is now; `--start-point --confirm-integrated <sha>` merges from the branch's

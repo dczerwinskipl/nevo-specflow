@@ -18,9 +18,11 @@ describe('Session row facts', () => {
       text: 'Opus 4.1',
       accessibleText: 'Claude, model Opus 4.1',
       maxWidth: '16rem',
+      column: 'secondary',
     });
     expect(sessionAgentFact(claude, en)).toMatchObject({
       accessibleText: 'Claude, model Opus 4.1',
+      column: 'secondary',
     });
   });
 
@@ -30,14 +32,17 @@ describe('Session row facts', () => {
       text: 'model-x',
       accessibleText: 'retired, model model-x',
       maxWidth: '16rem',
+      column: 'secondary',
     });
     expect(sessionAgentFact({ providerId: 'claude', providerTitle: 'Claude' }, pl)).toEqual({
       text: 'Claude',
       maxWidth: '16rem',
+      column: 'secondary',
     });
     expect(sessionAgentFact({ providerId: 'retired' }, pl)).toEqual({
       text: 'retired',
       maxWidth: '16rem',
+      column: 'secondary',
     });
   });
 
@@ -71,7 +76,7 @@ describe('Session row facts', () => {
     expect(text(ownSeveral)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
     expect(ownSeveral[0]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
     expect(sessionRowFacts({ agent: undefined, kind: 'Doraźna' }, pl, now, 'pl')).toEqual([
-      'Doraźna',
+      { text: 'Doraźna', column: 'subline' },
     ]);
   });
 });

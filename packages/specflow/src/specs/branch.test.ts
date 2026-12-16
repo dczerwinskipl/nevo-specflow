@@ -1,0 +1,117 @@
+import {
+  BranchUpdateError,
+  continueBranchUpdate,
+  readBranchUpdateStatus,
+  readContinueReadiness,
+  updateBranch,
+} from '@nevo/specflow-engine';
+import { describe, expect, it, vi } from 'vitest';
+
+import { ReportedFailure } from '../exit-code';
+import { createBranchCommand } from './branch';
+
+// The Engine operations are replaced: the command's options and refusal output are under test.
+vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
+  continueBranchUpdate: vi.fn(),
+  readBranchUpdateStatus: vi.fn(),
+  readContinueReadiness: vi.fn(),
+  updateBranch: vi.fn(),
+}));
+vi.mock('../engine-at', () => ({ engineAt: vi.fn(() => Promise.resolve({})) }));
+
+const SPEC = '00000000-0000-4000-8000-000000000001';
+const OPERATION = '00000000-0000-4000-8000-000000000002';
+
+function command() {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const branch = createBranchCommand({
+    cwd: '/project',
+    stdout: (line) => stdout.push(line),
+    stderr: (line) => stderr.push(line),
+  });
+  branch.exitOverride();
+
+  return { branch, stdout, stderr };
+}
+
+describe('specs branch', () => {
+  it('updates against the current preview, with the start point and its confirmations', async () => {
+    vi.mocked(readBranchUpdateStatus).mockResolvedValue({
+      kind: 'preview',
+      preview: { fingerprint: 'f'.repeat(64) },
+    } as Awaited<ReturnType<typeof readBranchUpdateStatus>>);
+    vi.mocked(updateBranch).mockResolvedValue({ kind: 'up-to-date' });
+    const { branch, stdout } = command();
+    await branch.parseAsync(
+      ['update', SPEC, '--start-point', '--confirm-integrated', 'a'.repeat(40), '--confirm'],
+      { from: 'user' },
+    );
+
+    expect(vi.mocked(updateBranch).mock.calls[0]![1]).toMatchObject({
+      specId: SPEC,
+      base: 'start-point',
+      previewFingerprint: 'f'.repeat(64),
+      confirmConsequences: true,
+      confirmStartPointIntegrated: 'a'.repeat(40),
+    });
+    expect(vi.mocked(updateBranch).mock.calls[0]![3]).toEqual({ flushDocumentCommits: true });
+    expect(stdout).toEqual(['Up to date: nothing to merge.']);
+  });
+
+  it('continues with the repeated --include paths and prints a refusal with its reason', async () => {
+    vi.mocked(readContinueReadiness).mockResolvedValue({
+      reviewFingerprint: 'r'.repeat(64),
+    } as Awaited<ReturnType<typeof readContinueReadiness>>);
+    vi.mocked(continueBranchUpdate).mockRejectedValue(
+      new BranchUpdateError('BRANCH_UPDATE_CONTINUE_BLOCKED', 'Markers remain in 1 file.', {
+        reason: 'markers-remaining',
+        paths: ['src/a.ts'],
+      }),
+    );
+    const { branch, stdout, stderr } = command();
+    const failure = await branch
+      .parseAsync(
+        [
+          'continue',
+          SPEC,
+          '--operation-id',
+          OPERATION,
+          '--include',
+          'a.txt',
+          '--include',
+          'b.txt',
+          '--confirm',
+          '--json',
+        ],
+        { from: 'user' },
+      )
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ReportedFailure);
+    expect(vi.mocked(continueBranchUpdate).mock.calls[0]![1]).toEqual({
+      specId: SPEC,
+      operationId: OPERATION,
+      include: ['a.txt', 'b.txt'],
+      reviewFingerprint: 'r'.repeat(64),
+    });
+    expect(stderr).toEqual([
+      'BRANCH_UPDATE_CONTINUE_BLOCKED: Markers remain in 1 file. (markers-remaining)',
+      '  src/a.ts',
+    ]);
+    expect(JSON.parse(stdout[0]!)).toMatchObject({
+      error: { code: 'BRANCH_UPDATE_CONTINUE_BLOCKED', details: { reason: 'markers-remaining' } },
+    });
+  });
+
+  it('refuses continue without a fingerprint or --confirm before opening the Engine', async () => {
+    const { branch, stderr } = command();
+    const failure = await branch
+      .parseAsync(['continue', SPEC], { from: 'user' })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ReportedFailure);
+    expect(stderr[0]).toMatch(/^BRANCH_UPDATE_INVALID: /u);
+  });
+});

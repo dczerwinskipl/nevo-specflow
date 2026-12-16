@@ -43,7 +43,24 @@ nevo-specflow specs close-recover <operation-id> --preview
 nevo-specflow specs close-recover <operation-id> --confirmed-stopped
 nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopped --yes
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
+nevo-specflow specs branch status <spec-id> [--json]
+nevo-specflow specs branch update <spec-id> [--fingerprint <hash>] [--confirm] [--start-point --confirm-integrated <sha>] [--operation-id <uuid>]
+nevo-specflow specs branch continue <spec-id> [--include <path>]... (--fingerprint <hash> | --confirm) [--operation-id <uuid>]
+nevo-specflow specs branch abort <spec-id> [--confirm] [--operation-id <uuid>]
+nevo-specflow specs branch recover <spec-id> [--release] [--confirmed-stopped] [--operation-id <uuid>]
 ```
+
+`specs branch` updates a Specification's branch from its integration branch (`readBranchUpdateStatus`,
+`updateBranch`, `continueBranchUpdate`, `abortBranchUpdate`, `recoverBranchUpdate`). `status` commits
+the checkout's queued document changes first, then shows the open update or the preview: blockers
+(what, why, what to do), consequences (`--confirm` confirms the ones that need it, including the
+workflow runs a Project Home update stops) and the fingerprint. `update` without `--fingerprint`
+uses the preview as it is now; `--start-point --confirm-integrated <sha>` merges from the branch's
+start point, confirming that the integration branch already contains that start commit. A merge
+with conflicts stops: resolve them, then `continue` (`--include` adds a changed path outside the
+conflicts; `--confirm` takes the checkout as it is now, `--fingerprint` the reviewed state) or
+`abort` (`--confirm` discards resolution edits). Without `--operation-id` the commands act on the
+Specification's open update. An agent never runs `specs branch`: the broker refuses every one.
 
 `specs close-reconcile-scratch` is the operator step after a Worktree Close archived the linked
 Specification but kept a conflicting integration scratch checkout: once the operator removed the

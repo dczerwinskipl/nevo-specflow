@@ -143,8 +143,15 @@ export interface WorkflowExecutionApi {
     attempt: { readonly step: string; readonly attempt: number },
     signal?: AbortSignal,
   ): Promise<WorkSecureOption>;
-  /** The subject's discarded work, newest first (`GET .../workflow/agent-execution/secured-work`). */
-  listSecuredWork(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<SecuredWorkList>;
+  /**
+   * The subject's set-aside and discarded work, newest first (`GET .../workflow/agent-execution/secured-work`);
+   * `all`: every subject's of the Specification.
+   */
+  listSecuredWork(
+    subject: WorkflowSubjectRef,
+    signal?: AbortSignal,
+    options?: { readonly all?: boolean },
+  ): Promise<SecuredWorkList>;
   /** Restore it at the next start of its step (`POST .../secured-work/restore`). */
   restoreSecuredWork(
     subject: WorkflowSubjectRef,
@@ -244,9 +251,10 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
         params: { step, attempt },
         operation: 'workflow.agent-execution-discard-check',
       }),
-    listSecuredWork: (subject, signal) =>
+    listSecuredWork: (subject, signal, options) =>
       transport.get(`${workflowBase(subject)}/agent-execution/secured-work`, {
         signal,
+        ...(options?.all === true ? { params: { all: true } } : {}),
         operation: 'workflow.secured-work',
       }),
     restoreSecuredWork: (subject, input) =>

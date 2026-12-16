@@ -190,7 +190,10 @@ export interface AgentStepEngine {
   /** Whether the Confirm of a held suspension can set its work aside or discard it now (ADR 0037). */
   secureCheck(input: HeldSuspensionSecureCheckInput): Promise<WorkSecureOption>;
   /** The subject's set-aside and discarded work (ADR 0037), newest first; `all`: every subject's of the Specification. */
-  securedWork(subject: WorkflowSubject): Promise<readonly SecuredWork[]>;
+  securedWork(
+    subject: WorkflowSubject,
+    options?: { readonly all?: boolean },
+  ): Promise<readonly SecuredWork[]>;
   /** Restore: the secured work comes back at the next start of its step. */
   restoreSecuredWork(input: SecuredWorkInput): Promise<RestoreSecuredWorkResult>;
   /** Drop: the secured work is deleted. */
@@ -590,8 +593,11 @@ export function createAgentStepEngine(dependencies: {
     interrupt: async (input) => interruptAgentAttempt(await dependencies.openAttempts(), input),
     secureCheck: async (input) =>
       checkHeldSuspensionSecure(await dependencies.openAttempts(), input),
-    async securedWork(subject) {
+    async securedWork(subject, options) {
       const all = await listSecuredWork(await dependencies.openAttempts(), subject.specId);
+      if (options?.all === true) {
+        return all;
+      }
 
       return all.filter(
         (entry) =>

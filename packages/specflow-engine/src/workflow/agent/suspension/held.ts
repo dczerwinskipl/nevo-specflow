@@ -21,6 +21,7 @@ import type { AgentAttemptJournal, AgentDeclaredPath } from '../journal/model';
  * Pure helpers over the journal; the operations are in `decide.ts`.
  */
 
+/** A disposition of the agent's work at a suspension. */
 /** The journal-only refusal code of a held proposal the owner rejected. */
 export const SUSPENSION_REJECTED_CODE = 'WORKFLOW_SUSPENSION_REJECTED';
 /** The journal-only refusal code of a held proposal whose attempt the owner took over. */
@@ -49,6 +50,7 @@ export function heldSuspensionDigest(journal: AgentAttemptJournal): string {
       heldAt: journal.suspension?.heldAt ?? '',
       requestDigest: proposal?.requestDigest ?? '',
       transition: proposal?.transition ?? '',
+      ...(proposal?.work !== undefined ? { work: proposal.work } : {}),
       declared: (proposal?.judged?.declared ?? []).map((entry) => ({
         path: entry.path,
         sha256: entry.sha256,
@@ -72,6 +74,7 @@ export function heldSuspensionFactsOf(
   return {
     transition: proposal.transition,
     ...(typeof feedback === 'string' && feedback.trim() !== '' ? { feedback } : {}),
+    ...(proposal.work !== undefined ? { work: proposal.work } : {}),
     digest: heldSuspensionDigest(journal),
     heldAt: journal.suspension.heldAt,
   };

@@ -30,7 +30,7 @@ in `packages/specflow-engine/definitions/`.
 
 | Kind                      | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [commit] }`, ADR 0035), and on a wait step `on`.                                               |
+| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [...] }`, see "Delegated work of a suspension"), and on a wait step `on`.                      |
 | `agent-archetype`         | Who works on a step: an optional agent `profile` (the repository-relative path of the profile's instructions file; refused at load when absolute, with a `..`, `.` or empty segment, a backslash, a `:` or glob characters, and resolved in the attempt's checkout at every agent start and Continue, where a missing file refuses the Turn), `instructions`, `sessionPolicy: any \| own \| fresh` (default `any`; ADR 0030), `preferredProvider`, and `providers[]` with an optional `model`, `effort` and `permissions.allow` (the provider allowlist of an agent step Turn, opaque to the Engine) each. An entry without a model means "known provider, model not chosen yet". |
 | `task-type`               | What a Task is (`description`, `useWhen`, `instructions`) and the Task `workflow` it runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `specification-archetype` | Gains an optional `execution: {workflow, taskTypes?}`. `taskTypes` defaults to `['*']`, meaning every task type is allowed. Resolved when execution starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -160,6 +160,44 @@ transition's `escalate`, never from a step, result or target name.
 For the shipped Task workflows this means `implement` finishes without `--result` as before (it
 takes `implemented`, result `done`), and its escalating `needs-spec-change` is taken only when named.
 `review` (`pass`, `fail` and the escalating `needs-spec-change`) still needs its result.
+
+### Delegated work of a suspension
+
+An escalating transition of a Task work step may delegate what happens to the agent's uncommitted
+work when an agent suspends the step with it ([ADR 0035](../decisions/0035-held-suspension-of-an-agent-attempt.md),
+[ADR 0037](../decisions/0037-discarded-work-snapshot.md)):
+
+```yaml
+- id: blocked-by-specification
+  result: needs-spec-change
+  to: { step: implement }
+  feedback: required
+  escalate: true
+  work: { delegated: [set-aside] }
+```
+
+`delegated` lists the dispositions SpecFlow applies without the owner: `commit` (as work in
+progress), `set-aside` and `discard` (secured on a private ref and cleaned from the checkout). Only an
+escalating transition of a work step may declare it; the Engine refuses it elsewhere when the
+definition loads. The agent proposes a disposition with `workflow finish --work`:
+
+- an explicit `--work` that the transition delegates is applied when the Turn ends;
+- without `--work`, a set that holds exactly one of `commit` and `set-aside` applies that one;
+- **discard is never implicit**: it is applied without the owner only when the transition delegates
+  `discard` and the agent names `--work discard`;
+- anything else, and a delegated set-aside or discard that cannot be carried out (a file Git cannot
+  secure exactly), is held for the owner; the agent's finish is not refused. The owner's Confirm
+  starts from the agent's proposal and the owner may choose another; the owner's choice is final;
+- with no file of the agent's to set aside (only documents SpecFlow wrote for its Turns), a delegated
+  set-aside sets nothing aside: the documents are committed, as with a delegated `commit`.
+
+The decision is judged once, with the declared files, and recorded in the attempt's journal before
+the step state is published; a finalize run again after a crash takes the recorded decision, never
+the checkout as it is by then.
+
+A disposition applied by delegation is labelled `Nevo-Delegated: definition` in the attempt commit.
+The shipped workflows delegate nothing, so every suspension with work waits for the owner. The agent
+brief lists, per escalating result, what is delegated and what waits for the owner.
 
 ### Idempotent finish
 

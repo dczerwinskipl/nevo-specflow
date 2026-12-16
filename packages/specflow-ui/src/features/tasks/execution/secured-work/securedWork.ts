@@ -10,6 +10,17 @@ import type { WorkflowSubjectRef } from '../api';
 export const securedWorkKey = ({ specId, taskId }: WorkflowSubjectRef) =>
   [...taskAuthoringKeys.all(specId), 'secured-work', taskId ?? null] as const;
 
+/** Every set-aside and discarded work of the Specification, its Tasks' included (newest first). */
+export function useSpecificationSecuredWork(specId: string) {
+  const { workflowExecutionApi } = useAppServices();
+
+  return useQuery({
+    queryKey: [...taskAuthoringKeys.all(specId), 'secured-work', 'all'] as const,
+    queryFn: ({ signal }) =>
+      workflowExecutionApi.listSecuredWork({ specId }, signal, { all: true }),
+  });
+}
+
 /** The subject's set-aside and discarded work, newest first, with Restore and Drop of one of them. */
 export function useSecuredWork(subject: WorkflowSubjectRef) {
   const { workflowExecutionApi } = useAppServices();

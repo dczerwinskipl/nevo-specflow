@@ -5,6 +5,8 @@ import {
   resumeInterruptedCreateOperation,
   projectCreatedSpecification,
   abandonSpecification,
+  listSecuredWork,
+  openAgentAttempts,
   closeSpecificationOperation,
   closeWorktreeOperation,
   closeWorkspaceOperation,
@@ -37,7 +39,12 @@ import {
 } from './close-preview';
 import { runExecution } from '../execution-session';
 import { localOwner } from '../local-actor';
-import { abandonLines, securedWorkCloseLines, setAsideCloseLines } from '../workflow/present';
+import {
+  abandonKeepsLines,
+  abandonLines,
+  securedWorkCloseLines,
+  setAsideCloseLines,
+} from '../workflow/present';
 
 export interface SpecsCommandContext extends Partial<
   Omit<DocumentsCommandContext, 'cwd' | 'stdout'>
@@ -446,17 +453,36 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       'End a Specification without realizing it: its unfinished work is abandoned or cancelled (final); archive it with "specs close" afterwards',
     )
     .argument('<spec-id>', 'Canonical Specification UUID')
-    .requiredOption('--reason <text>', 'Why the Specification is abandoned (recorded)')
+    .option(
+      '--reason <text>',
+      'Why the Specification is abandoned (recorded; required unless --preview)',
+    )
     .option('--project-root <path>', 'Require this verified Project Home root')
+    .option(
+      '--preview',
+      "Show the agents' secured work the abandon keeps and what it means, without writing",
+    )
     .option('--yes', 'Confirm the abandon, which is final')
     .option('--json', 'Output machine-readable result')
     .action(
       async (
         specId: string,
-        options: { reason: string; projectRoot?: string; yes?: boolean; json?: boolean },
+        options: {
+          reason?: string;
+          projectRoot?: string;
+          preview?: boolean;
+          yes?: boolean;
+          json?: boolean;
+        },
       ) => {
-        if (!options.yes) {
-          throw new Error('Abandoning a Specification is final and requires --yes.');
+        if (!options.preview && !options.yes) {
+          throw new Error(
+            'Abandoning a Specification is final and requires --yes (see what it keeps with --preview).',
+          );
+        }
+
+        if (!options.preview && options.reason === undefined) {
+          throw new Error('Say why the Specification is abandoned: --reason <text>.');
         }
 
         const refusalOutput = {
@@ -464,16 +490,31 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           stderr: context.stderr ?? ((line: string) => process.stderr.write(line + '\n')),
         };
         const executionContext = { ...refusalOutput, cwd: context.cwd };
-        await runExecution(executionContext, options, 'change', async ({ workflow }) => {
+        const mode = options.preview ? 'read' : 'change';
+        await runExecution(executionContext, options, mode, async ({ engine, workflow }) => {
+          // Read before: an abandon never changes the secured work, it keeps it.
+          const kept = await listSecuredWork(await openAgentAttempts(engine), specId);
+          if (options.preview) {
+            if (options.json) {
+              output(context, { keptSecuredWork: kept });
+            } else {
+              for (const line of abandonKeepsLines(kept)) {
+                context.stdout(line);
+              }
+            }
+
+            return;
+          }
+
           const result = await abandonSpecification(workflow, {
             specId,
-            reason: options.reason,
+            reason: options.reason!,
             actor: localOwner(context.osUser),
           });
           if (options.json) {
-            output(context, result);
+            output(context, { ...result, keptSecuredWork: kept });
           } else {
-            for (const line of abandonLines(result)) {
+            for (const line of [...abandonLines(result), ...abandonKeepsLines(kept)]) {
               context.stdout(line);
             }
           }

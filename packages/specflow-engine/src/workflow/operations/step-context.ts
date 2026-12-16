@@ -6,6 +6,7 @@ import {
   type WorkflowDefinition,
   type WorkflowStep,
 } from '../definitions/model';
+import { delegatedWorkOf, type SuspensionWork } from '../definitions/delegated-work';
 import { transitionWithoutResult } from '../definitions/finish-result';
 import {
   handoffOf,
@@ -59,6 +60,13 @@ export interface TransitionDescription {
    * Specification instead of moving on; it is taken only when its result is named.
    */
   readonly escalates?: true;
+  /**
+   * An escalating transition: the dispositions of the agent's work SpecFlow applies without the
+   * owner (`work.delegated`); the others wait for the owner. `discard` only when named explicitly.
+   */
+  readonly delegatedWork?: readonly SuspensionWork[];
+  /** The delegated disposition applied when the agent names none (`delegatedWorkOf`). */
+  readonly implicitWork?: SuspensionWork;
 }
 
 export function describeStep(step: WorkflowStep): StepDescription {
@@ -100,8 +108,23 @@ export function describeTransitions(
       feedback: transition.feedback,
       ...(transition === implicit ? { withoutResult: true as const } : {}),
       ...(transition.annotations.escalate ? { escalates: true as const } : {}),
+      ...(transition.annotations.escalate && transition.annotations.work !== undefined
+        ? delegationOf(transition.annotations.work.delegated)
+        : {}),
     };
   });
+}
+
+/** An escalating transition's delegation, with the disposition the Engine applies without `--work`. */
+function delegationOf(
+  delegated: readonly SuspensionWork[],
+): Pick<TransitionDescription, 'delegatedWork' | 'implicitWork'> {
+  const implicit = delegatedWorkOf(delegated, undefined);
+
+  return {
+    delegatedWork: [...delegated],
+    ...(implicit !== undefined ? { implicitWork: implicit } : {}),
+  };
 }
 
 /** A `drafts` exit gate of a step that produces Tasks, as the executor reads it before working. */

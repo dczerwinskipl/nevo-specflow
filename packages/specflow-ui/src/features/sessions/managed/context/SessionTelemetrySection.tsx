@@ -177,23 +177,35 @@ export function SessionTelemetrySection({
             {t('sessions.context.sessionDetails.usageTitle')}
           </Typography>
           {(costStat ?? tokensStat) && (
-            // Cost sizes to its (short) value; tokens take the rest, so neither column wraps.
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-8">
-              {costStat && (
-                <StatCell
-                  value={costStat.text}
-                  caption={t('sessions.context.sessionDetails.costLabel')}
-                  note={costStat.note}
-                  stale={costStat.stale}
-                />
+            <div className="grid gap-2">
+              {/* Cost sizes to its (short) value; tokens take the rest, so neither column wraps. */}
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-8">
+                {costStat && (
+                  <StatCell
+                    value={costStat.text}
+                    caption={costStat.caption}
+                    note={costStat.note}
+                    stale={costStat.stale}
+                  />
+                )}
+                {tokensStat && (
+                  <StatCell
+                    value={tokensStat.text}
+                    caption={t('sessions.context.sessionDetails.tokensStatLabel')}
+                    note={tokensStat.note}
+                    stale={tokensStat.stale}
+                  />
+                )}
+              </div>
+              {costStat?.helpText && (
+                <Typography variant="body-sm" className="text-content-muted">
+                  {costStat.helpText}
+                </Typography>
               )}
-              {tokensStat && (
-                <StatCell
-                  value={tokensStat.text}
-                  caption={t('sessions.context.sessionDetails.tokensStatLabel')}
-                  note={tokensStat.note}
-                  stale={tokensStat.stale}
-                />
+              {(Boolean(costStat?.incomplete) || Boolean(tokensStat?.incomplete)) && (
+                <Typography variant="body-sm" className="text-content-muted">
+                  {t('sessions.context.sessionDetails.incompleteDataHelp')}
+                </Typography>
               )}
             </div>
           )}
@@ -225,10 +237,20 @@ export function SessionTelemetrySection({
                 {t('sessions.context.sessionDetails.tokenBreakdownLabel')}
               </Collapsible.Trigger>
               <Collapsible.Content>
-                <div className="flex items-center gap-1.5">
-                  <Typography variant="body-sm" className="text-content-secondary">
-                    {tokenBreakdown.text}
-                  </Typography>
+                <div className="grid gap-1.5">
+                  <dl className="grid gap-1.5">
+                    {tokenBreakdown.rows.map((row) => (
+                      <div
+                        key={row.label}
+                        className="flex min-w-0 items-baseline justify-between gap-4"
+                      >
+                        <dt className="text-body-sm text-content-secondary">{row.label}</dt>
+                        <dd className="text-body-sm tabular-nums text-content-primary">
+                          {row.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
                   {tokenBreakdown.stale && <StaleMark />}
                 </div>
               </Collapsible.Content>
@@ -489,6 +511,22 @@ interface FormattedLine {
 /** A `StatCell` value with its optional qualifying note. */
 interface StatLine extends FormattedLine {
   note?: string;
+  incomplete?: boolean;
+}
+
+interface CostStatLine extends StatLine {
+  caption: string;
+  helpText?: string;
+}
+
+interface TokenBreakdownRow {
+  readonly label: string;
+  readonly value: string;
+}
+
+interface TokenBreakdown {
+  readonly rows: readonly TokenBreakdownRow[];
+  readonly stale: boolean;
 }
 
 /** Big-number stat cell for input/output tokens — locale-compact notation (`12.4K`/`12,4 tys.`),
@@ -518,6 +556,7 @@ function formatTokensStat(
   return {
     text: `${format(inputTokens)} / ${format(outputTokens)}`,
     note: coverageNote(reading, t),
+    incomplete: reading.status === 'partial',
     stale: reading.freshness === 'stale',
   };
 }
@@ -546,22 +585,22 @@ function formatTokenBreakdown(
   reading: TokenReading,
   t: TFunction,
   locale: string,
-): FormattedLine | undefined {
+): TokenBreakdown | undefined {
   if (reading.status === 'unavailable' || !reading.value) {
     return undefined;
   }
 
   const value = reading.value;
-  const parts: string[] = [];
+  const rows: TokenBreakdownRow[] = [];
   // All callers below use catalogue keys; i18next's typed overloads cannot prove this
   // for a variable key and reject a direct cast in v27. Keep the assertion local.
-  const translateDynamic = t as unknown as (
-    key: string,
-    options?: Record<string, string>,
-  ) => string;
+  const translateDynamic = t as unknown as (key: string) => string;
   const push = (amount: number | undefined, key: string) => {
     if (amount !== undefined) {
-      parts.push(translateDynamic(key, { value: new Intl.NumberFormat(locale).format(amount) }));
+      rows.push({
+        label: translateDynamic(key),
+        value: new Intl.NumberFormat(locale).format(amount),
+      });
     }
   };
 
@@ -570,14 +609,18 @@ function formatTokenBreakdown(
   push(value.cacheWriteTokens, 'sessions.context.sessionDetails.cacheWriteTokens');
   push(value.reasoningTokens, 'sessions.context.sessionDetails.reasoningTokens');
 
-  if (parts.length === 0) {
+  if (rows.length === 0) {
     return undefined;
   }
 
-  return { text: parts.join(' · '), stale: reading.freshness === 'stale' };
+  return { rows, stale: reading.freshness === 'stale' };
 }
 
-function formatCostStat(reading: MoneyReading, t: TFunction, locale: string): StatLine | undefined {
+function formatCostStat(
+  reading: MoneyReading,
+  t: TFunction,
+  locale: string,
+): CostStatLine | undefined {
   if (reading.status === 'unavailable' || !reading.value) {
     return undefined;
   }
@@ -595,25 +638,26 @@ function formatCostStat(reading: MoneyReading, t: TFunction, locale: string): St
     maximumFractionDigits: 4,
   }).format(numericAmount);
 
-  const notes: string[] = [];
-  const coverage = coverageNote(reading, t);
-  if (coverage) {
-    notes.push(coverage);
-  }
-
-  if (basis === 'estimated') {
-    notes.push(t('sessions.context.sessionDetails.costEstimatedSuffix'));
-  }
-
-  if (meaning === 'api-equivalent') {
-    notes.push(t('sessions.context.sessionDetails.costApiEquivalentSuffix'));
-  } else if (meaning === 'unknown') {
-    notes.push(t('sessions.context.sessionDetails.costUnconfirmedSuffix'));
-  }
+  const caption =
+    meaning === 'api-equivalent'
+      ? t('sessions.context.sessionDetails.costEstimatedApiLabel')
+      : meaning === 'billed'
+        ? basis === 'estimated'
+          ? t('sessions.context.sessionDetails.costEstimatedChargeLabel')
+          : t('sessions.context.sessionDetails.costBilledLabel')
+        : basis === 'estimated'
+          ? t('sessions.context.sessionDetails.costEstimatedUnconfirmedLabel')
+          : t('sessions.context.sessionDetails.costUnconfirmedLabel');
 
   return {
     text: formattedAmount,
-    note: notes.length > 0 ? notes.join(', ') : undefined,
+    caption,
+    note: coverageNote(reading, t),
+    helpText:
+      meaning === 'api-equivalent'
+        ? t('sessions.context.sessionDetails.costApiEquivalentHelp')
+        : undefined,
+    incomplete: reading.status === 'partial',
     stale: reading.freshness === 'stale',
   };
 }

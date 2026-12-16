@@ -1,3 +1,4 @@
+import type { WorkspaceCheckout } from '@nevo/specflow-contracts/specs/workspace';
 import { Collapsible, Icon, Typography } from '@nevo/ui';
 import { GitPullRequest } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -16,6 +17,15 @@ export interface RepositoryWorkingTree {
 export interface RepositoryViewProps {
   readonly showHeading?: boolean;
   readonly repoContext?: RepoContext;
+  /**
+   * The checkout as registered (main folder or worktree, the branch Create made for it, the
+   * configured integration branch): never presented as its current Git state.
+   */
+  readonly checkout?: WorkspaceCheckout;
+  /** The checkout's current branch as Git shows it, read on this screen (no repo context). */
+  readonly currentBranch?: string;
+  /** The integration branch the branch status compares with, read on this screen (no repo context). */
+  readonly integrationBranch?: string;
   readonly onGoToChanges: () => void;
   /**
    * The Branch status body (#264): ahead/behind, Update branch and its details,
@@ -84,6 +94,9 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
  */
 export function RepositoryView({
   repoContext,
+  checkout,
+  currentBranch,
+  integrationBranch,
   onGoToChanges,
   showHeading = true,
   branchStatus,
@@ -108,6 +121,14 @@ export function RepositoryView({
         }
       : undefined);
   const known = tree !== undefined && !unknown;
+  const branch = repoContext?.branch ?? currentBranch;
+  const integration =
+    repoContext?.baseBranch ?? integrationBranch ?? checkout?.integrationBranch?.branch;
+  // The branch Create made, as registered: named only where it is not the branch shown as current.
+  const specificationBranch =
+    checkout?.createdBranch !== undefined && checkout.createdBranch !== branch
+      ? checkout.createdBranch
+      : undefined;
   const pullRequests = [
     ...(repoContext?.linkedPr ? [{ ...repoContext.linkedPr, status: t('git.panel.prOpen') }] : []),
     ...(repoContext?.otherPrs ?? []),
@@ -144,20 +165,22 @@ export function RepositoryView({
                     {repoContext?.repositoryName ?? t('common.unknown')}
                   </span>
                   <span className="text-body-sm text-content-secondary">
-                    {t('git.panel.dedicatedWorktree')}
+                    {checkout?.kind === 'primary'
+                      ? t('git.panel.mainFolder')
+                      : t('git.panel.dedicatedWorktree')}
                   </span>
                 </div>
               </div>
               {/* Each value starts at its label: a wrapped branch name never moves its neighbour. */}
               <dl className="m-0 grid items-start gap-x-6 gap-y-3 sm:grid-cols-2">
-                <Fact
-                  label={t('git.panel.currentBranch')}
-                  value={repoContext?.branch ?? t('common.unknown')}
-                />
+                <Fact label={t('git.panel.currentBranch')} value={branch ?? t('common.unknown')} />
                 <Fact
                   label={t('git.panel.integrationBranch')}
-                  value={repoContext?.baseBranch ?? t('git.panel.integrationNotSet')}
+                  value={integration ?? t('git.panel.integrationNotSet')}
                 />
+                {specificationBranch ? (
+                  <Fact label={t('git.panel.specificationBranch')} value={specificationBranch} />
+                ) : null}
               </dl>
             </Section>
 

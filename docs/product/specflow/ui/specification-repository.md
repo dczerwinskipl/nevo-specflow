@@ -29,6 +29,13 @@ checkout and is where the owner updates its branch from the integration branch. 
 operation itself are in [ADR 0038](../../../architecture/decisions/0038-specification-branch-update.md);
 this page describes what the screen shows and offers.
 
+The page is reached from the Specification's navigation (**Repository**) and from the Overview's
+Repository block (**Open repository**) whenever the Specification has a Git checkout: the
+workspace read's `checkout` (Git on), or a repository projection where a Runtime has one. Without a
+checkout (Git off) neither is offered. The page reads its own Git facts (the branch update status,
+the checkout's Git state and the history), so a Runtime without a repository projection does not
+hide it.
+
 ## Layout
 
 One flat panel of sections with headings and separators, not cards:
@@ -43,6 +50,13 @@ One flat panel of sections with headings and separators, not cards:
 From 928 px of content width the page has two columns: the sections (560–760 px) and, 48 px apart,
 the commit history (320 px). Below that the history is a collapsed section after Pull requests.
 The page works down to 375 px; long dialogs scroll their body and keep their actions visible.
+
+Repository & checkout keeps what is registered apart from what Git shows. **Current branch** is
+read with Git (the branch update status, else the checkout's Git state) and is "Unknown" until it
+answers; the registration never stands in for it. **Specification branch** is the branch Create
+made for the worktree, as registered, named only when it differs from the current branch.
+**Integration branch** is the one the branch status compares with, else the configured one. The
+repository's name has no source in project mode and stays "Unknown".
 
 Facts always match the operation: while an update is open the Working tree says Merge in progress
 and Branch status shows the update instead of the preview.

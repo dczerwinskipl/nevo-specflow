@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -23,7 +23,7 @@ const state = (files: readonly File[]): CheckoutGitState => ({
   waits: { runWithAgent: false, close: true, confirm: false },
 });
 
-function renderBlock(git: CheckoutGitState) {
+function renderBlock(git: CheckoutGitState, onOpenRepository?: () => void) {
   const services = createSpecFlowAppServices({
     checkoutGitApi: { state: vi.fn(() => Promise.resolve(git)), commit: vi.fn() },
   });
@@ -32,7 +32,11 @@ function renderBlock(git: CheckoutGitState) {
     <QueryClientProvider client={createSpecFlowQueryClient()}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <RepositoryBlock specId="spec-1" onCommit={() => undefined} />
+          <RepositoryBlock
+            specId="spec-1"
+            onCommit={() => undefined}
+            {...(onOpenRepository ? { onOpenRepository } : {})}
+          />
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>,
@@ -65,5 +69,20 @@ describe('RepositoryBlock', () => {
 
     expect(await screen.findByText('1 uncommitted file')).toBeTruthy();
     expect(kinds()).toBe('1 saved by SpecFlow');
+  });
+
+  it('links to the Repository screen from its header where one is given', async () => {
+    const open = vi.fn();
+    renderBlock(state([]), open);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open repository' }));
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('offers no Repository link without a destination', async () => {
+    renderBlock(state([]));
+
+    expect(await screen.findByText('All changes committed')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open repository' })).toBeNull();
   });
 });

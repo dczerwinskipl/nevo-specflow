@@ -3,6 +3,10 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { SpecFlowEngine } from '../application';
+import { GitCapabilityError } from '../git/errors';
+import type { WorkspaceRegistry } from '../project/workspace/registry/types';
+import { readProjectGitPolicy } from '../version-control/worktrees/config';
+import type { GitWorktreePolicy } from '../version-control/worktrees/policy';
 import {
   discoverSpecifications,
   resolveSpecification,
@@ -10,6 +14,7 @@ import {
 } from './discovery';
 import { runReadRequest } from '../project/request-verification-memo';
 import { readBoundedBytes, readManifestTextBounded } from './bounded-read';
+import { integrationBranchOf, type IntegrationBranch } from './integration-branch';
 import { OVERVIEW_DOCUMENT_ID } from './documents';
 import { parseSpecificationManifestText, SpecificationError } from './model';
 
@@ -26,12 +31,38 @@ export type CanonicalSpecSource =
        * an overview problem never fails the manifest read.
        */
       readonly overviewPrefix?: string;
+      /** The Git checkout the Specification is in, when the caller asked (`checkout`) and Git is on. */
+      readonly checkout?: CanonicalSpecCheckout;
     });
+
+/**
+ * The Git checkout a Specification is registered in, as the registry and the Git policy describe it:
+ * facts of its registration and configuration (what Create made, what is configured), never the
+ * checkout's current Git state. Its current branch, HEAD and working tree are read with Git by the
+ * reads that need them.
+ */
+export interface CanonicalSpecCheckout {
+  /** `primary`: the Project Home checkout (the main folder); `linked`: a registered worktree. */
+  readonly kind: 'primary' | 'linked';
+  /**
+   * The branch Create made for this linked checkout; it may be on another branch or detached now.
+   * Absent on the primary checkout and on workspaces created before it was recorded.
+   */
+  readonly createdBranch?: string;
+  /** The integration branch it is configured with (`integrationBranchOf`); absent when none is. */
+  readonly integrationBranch?: IntegrationBranch;
+}
 
 /** Bounded extras read within the same canonical read (no second registry resolve). */
 export interface CanonicalSpecSourceReadOptions {
   /** Read at most this many bytes of each included Specification's overview, never the whole file. */
   readonly overviewPrefixBytes?: number;
+  /**
+   * Describe each included Specification's checkout (`CanonicalSpecCheckout`) from the registry this
+   * read already verified and the Git policy (configuration files; no Git process). Absent while Git
+   * is off, and while the policy is invalid (the reads that need Git refuse with its error).
+   */
+  readonly checkout?: boolean;
 }
 
 export type CanonicalDocumentRead =
@@ -66,8 +97,11 @@ async function readSourcesInRequest(
 ): Promise<readonly CanonicalSpecSource[]> {
   // Discovery validates a registry snapshot, but files are opened afterwards.
   // Detect a new binding/registration published during that second stage.
-  const revision = (await engine.readRegistry()).revision;
-  const discovered = await discoverSpecifications(engine, isIncluded);
+  const registry = await engine.readRegistry();
+  const [discovered, policy] = await Promise.all([
+    discoverSpecifications(engine, isIncluded),
+    options?.checkout ? readGitPolicyForCheckout(engine) : undefined,
+  ]);
   const sources = await Promise.all(
     discovered.map(async (item): Promise<CanonicalSpecSource> => {
       if (item.status !== 'available') {
@@ -109,6 +143,8 @@ async function readSourcesInRequest(
           ? await readOverviewPrefix(item, options.overviewPrefixBytes)
           : undefined;
 
+      const checkout = policy?.enabled ? checkoutOf(registry, item.workspaceId, policy) : undefined;
+
       return {
         ...item,
         specification: {
@@ -119,12 +155,54 @@ async function readSourcesInRequest(
         sourceUpdatedAt: source.updatedAt,
         sourceRevision: source.revision,
         ...(overviewPrefix !== undefined ? { overviewPrefix } : {}),
+        ...(checkout ? { checkout } : {}),
       };
     }),
   );
-  await assertRegistryRevision(engine, revision);
+  // The checkouts were described from this registry: it is still the current one.
+  await assertRegistryRevision(engine, registry.revision);
 
   return sources;
+}
+
+/** The Git policy, or `undefined` while it is invalid: nothing about a checkout is then claimed. */
+async function readGitPolicyForCheckout(
+  engine: SpecFlowEngine,
+): Promise<GitWorktreePolicy | undefined> {
+  try {
+    return (await readProjectGitPolicy(engine.context)).policy;
+  } catch (error) {
+    if (error instanceof GitCapabilityError && error.code === 'GIT_POLICY_INVALID') {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+function checkoutOf(
+  registry: WorkspaceRegistry,
+  workspaceId: string,
+  policy: GitWorktreePolicy,
+): CanonicalSpecCheckout {
+  const workspace = registry.workspaces.find((item) => item.workspaceId === workspaceId);
+  if (!workspace) {
+    // Discovery found the Specification in this workspace: the registry changed meanwhile.
+    throw new SpecificationError(
+      'SPEC_CONFLICT',
+      'Canonical Specification binding changed during read. Re-read the source.',
+    );
+  }
+
+  const integrationBranch = integrationBranchOf(workspace, policy);
+
+  return {
+    kind: workspace.kind,
+    ...(workspace.kind === 'linked' && workspace.branch !== undefined
+      ? { createdBranch: workspace.branch }
+      : {}),
+    ...(integrationBranch ? { integrationBranch } : {}),
+  };
 }
 
 /** Authorized callers select specId; filesystem paths never cross into Runtime. */

@@ -12,6 +12,7 @@ import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
 import { resolveSpecification } from '../discovery';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';
 import { targetMissingBlocker } from '../lifecycle/preflight';
+import { integrationBranchOf } from '../integration-branch';
 import { listWorkspaceSpecifications } from '../repository';
 import { branchUpdateError, type IntegrationSource } from './model';
 
@@ -109,13 +110,9 @@ export async function resolveBranchUpdateTarget(
     );
   }
 
-  const pinned = workspace.kind === 'linked' ? workspace.integrationDestination?.branch : undefined;
-  const integration =
-    pinned !== undefined
-      ? { branch: pinned, source: 'pinned' as const }
-      : policy.integrationTargetBranch !== undefined
-        ? { branch: policy.integrationTargetBranch, source: 'configured' as const }
-        : { missing: await targetMissingBlocker(registry, workspace, policy, undefined) };
+  const integration = integrationBranchOf(workspace, policy) ?? {
+    missing: await targetMissingBlocker(registry, workspace, policy, undefined),
+  };
 
   return {
     specId,

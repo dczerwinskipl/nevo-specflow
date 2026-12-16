@@ -392,6 +392,7 @@ export function createSpecificationWorkspaceFixture(
     isEmpty,
     isPreparing,
     hasGit,
+    hasCheckout: hasGit,
     attentionItems: attentionItems.filter((item) => item.kind === 'specification'),
     featureAttention: {
       tasks: {

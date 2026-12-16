@@ -79,10 +79,13 @@ export function RepositoryBlock({
   headingTag = 'h3',
   commitEmphasis = 'primary',
   commitHeld,
+  onOpenRepository,
 }: {
   readonly specId: string;
   readonly onCommit: () => void;
   readonly pullRequest?: RepositoryPullRequest;
+  /** Opens the Specification's Repository screen (the Overview's link to it, like All tasks). */
+  readonly onOpenRepository?: () => void;
   readonly headingTag?: 'h2' | 'h3';
   /**
    * Commit's weight (F7): `secondary` while NOW already leads with Commit changes… for the same
@@ -112,6 +115,9 @@ export function RepositoryBlock({
         title={t('git.repository.heading')}
         icon={productIcons.repository}
         headingTag={headingTag}
+        {...(onOpenRepository
+          ? { viewAll: { label: t('git.repository.openRepository'), onPress: onOpenRepository } }
+          : {})}
         actions={
           state && count === 0 && !state.incomplete ? (
             <span className="flex items-center gap-1.5 text-body-sm text-content-secondary">

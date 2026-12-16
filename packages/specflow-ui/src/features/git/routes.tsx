@@ -6,7 +6,8 @@ import { parseSpecificationCollection } from '../../app/router/search';
 
 import { BranchUpdatePanel } from './branch-update/BranchUpdatePanel';
 import { useCommitHistorySection } from './branch-update/CommitHistory';
-import { useMergeWorkingTree } from './branch-update/queries';
+import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
+import { useCheckoutGitState } from './read-model';
 import { ChangesView } from './views/ChangesView';
 import { RepositoryView } from './views/RepositoryView';
 import type { SpecificationWorkspaceData } from '../specs/read-model';
@@ -43,6 +44,9 @@ function RepositoryRouteScreen() {
       specId={specId}
       title={t('specification.repositoryHeading')}
       section="repository"
+      // The screen reads its own Git sources (the branch update status, the checkout's Git state,
+      // the history): a workspace without a repository projection (the Engine) does not gate it.
+      ownSource
       loadingShape="summary"
     >
       {(data) => <RepositoryScreen specId={specId} data={data} />}
@@ -67,7 +71,24 @@ function RepositoryScreen({
       search: { collection, source },
     });
   const tasks = data.taskGroups.flatMap((group) => group.tasks);
-  const workingTree = useMergeWorkingTree(specId);
+  // Current Git facts come from reads this screen makes anyway, never from the registration.
+  const status = useBranchUpdateStatus(specId).data;
+  const git = useCheckoutGitState(specId).state;
+  const currentBranch =
+    (status?.kind === 'operation' ? status.operation.branch : status?.preview.branch) ??
+    git?.branch;
+  const integrationBranch =
+    status?.kind === 'operation'
+      ? status.operation.integration.branch
+      : status?.preview.integration?.branch;
+  const workingTree =
+    useMergeWorkingTree(specId) ??
+    (git
+      ? {
+          state: git.files.length > 0 || git.incomplete ? ('dirty' as const) : ('clean' as const),
+          count: git.files.length,
+        }
+      : undefined);
   const history = useCommitHistorySection({
     specId,
     taskTitle: (taskId) => tasks.find((task) => task.id === taskId)?.title,
@@ -84,6 +105,9 @@ function RepositoryScreen({
     <RepositoryView
       showHeading={false}
       repoContext={data.repoContext}
+      {...(data.checkout ? { checkout: data.checkout } : {})}
+      {...(currentBranch ? { currentBranch } : {})}
+      {...(integrationBranch ? { integrationBranch } : {})}
       onGoToChanges={() => goToChanges('base')}
       branchStatus={
         <BranchUpdatePanel

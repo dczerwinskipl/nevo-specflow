@@ -15,6 +15,7 @@ export function presentWorkspace(
   return {
     revision: data.revision,
     workspaceId: data.workspaceId,
+    ...(data.checkout ? { checkout: data.checkout } : {}),
     specification: data.specification,
     ...(recommendedSessionId ? { recommendedSessionId } : {}),
     sections: {

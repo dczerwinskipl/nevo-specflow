@@ -594,10 +594,11 @@ export const HeldProposalOverride: Story = {
   args: { work: { proposedWork: 'set-aside' } },
   play: async ({ canvasElement }) => {
     const menu = await openRowMenu(canvasElement);
-    await expect(
-      await within(menu).findByRole('menuitem', { name: 'Commit & suspend' }),
-    ).toBeVisible();
-    await expect(within(menu).getByRole('menuitem', { name: 'Discard & suspend…' })).toBeVisible();
+    const commit = await within(menu).findByRole('menuitem', { name: 'Commit & suspend' });
+    const discard = within(menu).getByRole('menuitem', { name: 'Discard & suspend…' });
+    // The menu fades in; wait until it has finished opening.
+    await waitFor(() => expect(commit).toBeVisible(), wait);
+    await expect(discard).toBeVisible();
     await expect(within(menu).queryByRole('menuitem', { name: 'Stash & suspend…' })).toBeNull();
   },
 };

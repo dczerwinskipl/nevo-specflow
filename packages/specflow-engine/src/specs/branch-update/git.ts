@@ -275,6 +275,15 @@ export async function indexChangesAgainst(root: string, tree: string): Promise<s
   ];
 }
 
+/** The paths whose entries differ between two trees (no rename pairing). */
+export async function treeChanges(root: string, from: string, to: string): Promise<string[]> {
+  return [
+    ...new Set(
+      nul(await gitRead(root, ['diff-tree', '-r', '--name-only', '-z', '--no-renames', from, to])),
+    ),
+  ];
+}
+
 /** Whether the index equals `tree` exactly (no unmerged entry, every entry the same). */
 export async function indexEquals(root: string, tree: string): Promise<boolean> {
   const result = await executeGit(root, [

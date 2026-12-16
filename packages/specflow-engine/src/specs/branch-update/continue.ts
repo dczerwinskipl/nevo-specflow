@@ -6,6 +6,7 @@ import { ownExecutorIdentity } from '../durable';
 import {
   gitOperationState,
   stageExactly,
+  treeChanges,
   unmergedPaths,
   worktreeChanges,
   writeIndexTree,
@@ -29,16 +30,31 @@ import { assess } from './readiness';
 
 /**
  * Inside the commit-initiated publication: what is staged is what the owner reviewed. The index
- * is still the tree written after staging, and every staged path's working file is still the bytes
- * the review fingerprint covered and equals its staged entry (a resolver Turn admitted, or an
- * autosave, between the check and the staging would otherwise be committed unreviewed).
+ * is still the tree written after staging, the tree differs from the merge's own index only in the
+ * staged paths (a path staged in an IDE while the Engine staged would otherwise ride along), and
+ * every staged path's working file is still the bytes the review fingerprint covered and equals its
+ * staged entry (a resolver Turn admitted, or an autosave, between the check and the staging would
+ * otherwise be committed unreviewed).
  */
 async function assertStagedAsReviewed(
   root: string,
   tree: string,
+  mergedIndexTree: string,
   paths: readonly string[],
   reviewed: ReadonlyMap<string, string | null>,
 ): Promise<void> {
+  const allowed = new Set(paths);
+  const unexpected = (await treeChanges(root, mergedIndexTree, tree)).filter(
+    (path) => !allowed.has(path),
+  );
+  if (unexpected.length > 0) {
+    throw blockedContinue(
+      'index-changed',
+      `${String(unexpected.length)} files outside the conflicts were staged while the merge commit was prepared: include them, or unstage them.`,
+      unexpected,
+    );
+  }
+
   const worktree = await worktreeChanges(root);
   const changed = new Set([...worktree.modified, ...worktree.untracked]);
   for (const path of paths) {
@@ -251,7 +267,14 @@ export async function continueBranchUpdate(
           accepted: readiness.acceptedAsIs,
           kept,
         },
-        beforePublish: () => assertStagedAsReviewed(journal.plan.root, tree, staging, reviewed),
+        beforePublish: () =>
+          assertStagedAsReviewed(
+            journal.plan.root,
+            tree,
+            journal.mergedIndexTree!,
+            staging,
+            reviewed,
+          ),
       },
     ).catch(refuse);
 

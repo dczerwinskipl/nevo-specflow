@@ -101,7 +101,9 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    exclusively by writing `staging` under the lock that admits Turns, before it stages anything.
    It stages C, the paths the owner included explicitly and the conflicts the owner accepted as Git
    left them, with literal pathspecs, never `git add -A`. It requires no unmerged entry, pins the
-   tree, writes `commit-initiated` and commits. A refusal while staging, or a crash in `staging`,
+   tree, and refuses it (`index-changed`) when it differs from the merge's own index outside those
+   paths: a file staged in an IDE meanwhile never rides along. Then it writes `commit-initiated`
+   and commits. A refusal while staging, or a crash in `staging`,
    hands the update back to `conflicts` for another review; the owner's acceptances are kept
    across it, each with the working file's hash at acceptance, so an accepted file edited later is
    no longer accepted. A conflict without markers is settled either way: kept as Git left it (the

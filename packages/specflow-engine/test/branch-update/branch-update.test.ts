@@ -442,6 +442,29 @@ describe('branch update against real Git', () => {
     await expect(
       continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
     ).rejects.toMatchObject({ details: { reason: 'index-changed', paths: ['extra.txt'] } });
+
+    // A path staged in an IDE while Continue stages never rides along in the merge commit.
+    git(f.work, 'rm', '-q', '-f', '--', 'extra.txt');
+    const head = git(f.work, 'rev-parse', 'HEAD');
+    const clean = await readContinueReadiness(f.engine, id);
+    expect(clean).toMatchObject({ ready: true, outsideChanges: [] });
+    await expect(
+      continueBranchUpdate(
+        f.engine,
+        { ...id, reviewFingerprint: clean.reviewFingerprint },
+        {
+          afterStaged: async () => {
+            await writeFile(join(f.work, 'ide.txt'), 'staged elsewhere');
+            git(f.work, 'add', '--', 'ide.txt');
+          },
+        },
+      ),
+    ).rejects.toMatchObject({ details: { reason: 'index-changed', paths: ['ide.txt'] } });
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+    await expect(readContinueReadiness(f.engine, id)).resolves.toMatchObject({
+      ready: false,
+      outsideChanges: [{ path: 'ide.txt', change: 'staged' }],
+    });
   }, 150000);
 
   it('aborts after confirmation and reports the untracked files it left', async () => {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +34,7 @@ import {
   installDefinitionsForTesting,
 } from '../../src/testing';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
+import { awaitProcessMarker, reapVitestWorker, spawnVitestWorker } from '../support/process-worker';
 
 // The document queue is read for real; one test names a queued document change of the checkout.
 vi.mock('../../src/specs/documents/write/journal-store', async (original) => {
@@ -659,4 +661,138 @@ describe('branch update against real Git', () => {
     expect(git(f.work, 'show', 'HEAD:b.txt')).toBe('b work');
     expect(git(f.work, 'ls-tree', '--name-only', 'HEAD')).not.toContain('a2.txt');
   }, 150000);
+});
+
+/**
+ * The update across processes, on the same Project Home and state root: the Engine's own locks and
+ * journal decide, not the in-process guard. Another process runs `fixtures/branch-update-race-worker`.
+ */
+describe('branch update against another process', () => {
+  interface Other {
+    readonly outcome: 'done' | 'refused';
+    readonly stage?: string;
+    readonly code?: string;
+    readonly message?: string;
+  }
+
+  /** Starts the other process; it acts once `go` exists (at once without one). */
+  async function other(
+    f: Fixture,
+    mode: 'admit' | 'abort',
+    operationId: string,
+    workspaceId: string,
+    go?: string,
+  ) {
+    const dir = await mkdtemp(join(tmpdir(), 'branch-update-race-'));
+    cleanup.push(dir);
+    const marker = join(dir, 'outcome.json');
+    const worker = spawnVitestWorker(
+      'test/fixtures/branch-update-race-worker.test.ts',
+      {
+        NEVO_BRANCH_UPDATE_WORKER: '1',
+        NEVO_BRANCH_UPDATE_ROOT: f.root,
+        NEVO_BRANCH_UPDATE_MARKER: marker,
+        NEVO_BRANCH_UPDATE_INPUT: JSON.stringify({
+          mode,
+          specId: f.specId,
+          operationId,
+          workspaceId,
+          ...(go !== undefined ? { go } : {}),
+        }),
+      },
+      120000,
+    );
+    const ready = () => awaitProcessMarker(marker + '.ready', worker);
+    const outcome = async (): Promise<Other> => {
+      try {
+        await awaitProcessMarker(marker, worker);
+
+        return JSON.parse(await readFile(marker, 'utf8')) as Other;
+      } finally {
+        await worker.done.catch(() => undefined);
+        await reapVitestWorker(worker);
+      }
+    };
+
+    return { ready, outcome };
+  }
+
+  async function conflicted() {
+    const f = await fixture({ 'c.txt': 'line\n' });
+    await put(f.work, { 'c.txt': 'branch\n' });
+    await put(f.root, { 'c.txt': 'main\n' });
+    const head = git(f.work, 'rev-parse', 'HEAD');
+    const tip = git(f.root, 'rev-parse', 'main');
+    const { operationId, preview } = await start(f);
+    const id = { specId: f.specId, operationId };
+    await writeFile(join(f.work, 'c.txt'), 'resolved\n');
+    const { reviewFingerprint } = await readContinueReadiness(f.engine, id);
+
+    return { f, head, tip, id, workspaceId: preview.workspaceId, reviewFingerprint };
+  }
+
+  it('refuses the resolver Turn another process admits while Continue stages', async () => {
+    const { f, head, tip, id, workspaceId } = await conflicted();
+    await recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-1' });
+    const { reviewFingerprint } = await readContinueReadiness(f.engine, id);
+
+    let admission: Other | undefined;
+    const view = await continueBranchUpdate(
+      f.engine,
+      { ...id, reviewFingerprint },
+      {
+        afterStaged: async () => {
+          admission = await (await other(f, 'admit', id.operationId, workspaceId)).outcome();
+        },
+      },
+    );
+
+    expect(admission).toMatchObject({ outcome: 'refused', code: 'RESOURCE_CONFLICT' });
+    expect(view).toMatchObject({ stage: 'completed', outcome: 'merged' });
+    expect(view.resolvers[0]?.turnId).toBeUndefined();
+    expect(git(f.work, 'log', '-1', '--format=%P')).toBe(head + ' ' + tip);
+    expect(git(f.work, 'status', '--porcelain')).toBe('');
+  }, 240000);
+
+  it('lets exactly one of Continue and an Abort in another process win', async () => {
+    const { f, head, tip, id, workspaceId, reviewFingerprint } = await conflicted();
+    const go = join(await mkdtemp(join(tmpdir(), 'branch-update-go-')), 'go');
+    cleanup.push(dirname(go));
+    const abort = await other(f, 'abort', id.operationId, workspaceId, go);
+    await abort.ready();
+
+    await writeFile(go, '');
+    const continued = await continueBranchUpdate(f.engine, { ...id, reviewFingerprint }).then(
+      (view) => ({ won: true as const, stage: view.stage }),
+      (error: unknown) => ({ won: false as const, error }),
+    );
+    const aborted = await abort.outcome();
+
+    expect([continued.won, aborted.outcome === 'done']).toContain(true);
+    expect(continued.won).not.toBe(aborted.outcome === 'done');
+    const merged = git(f.work, 'log', '-1', '--format=%P');
+    const mergeHead = join(git(f.work, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD');
+    const mergeState = await readFile(mergeHead).then(
+      () => true,
+      () => false,
+    );
+    if (continued.won) {
+      expect(continued.stage).toBe('completed');
+      expect(merged).toBe(head + ' ' + tip);
+    } else {
+      expect(aborted).toMatchObject({ outcome: 'done', stage: 'aborted' });
+      expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+    }
+
+    expect(mergeState).toBe(false);
+    expect(git(f.work, 'status', '--porcelain')).toBe('');
+    expect(await readBranchUpdateStatus(f.engine, f.specId)).not.toMatchObject({
+      kind: 'operation',
+      operation: {
+        stage: expect.stringMatching(
+          /^(?:conflicts|staging|commit-initiated|abort-initiated|recovery-required)$/u,
+        ) as unknown,
+      },
+    });
+  }, 240000);
 });

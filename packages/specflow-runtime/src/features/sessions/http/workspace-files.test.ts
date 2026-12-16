@@ -68,15 +68,22 @@ async function setup() {
   const sessionStandalone = await createSession();
   const sessionLegacyPrimarySpec = await createSession('S-primary');
 
-  // Persist nativeWorkspaceIdentity on sessionWt1 in the actual SQLite store
+  // Persist nativeWorkspaceIdentity on sessionWt1, sessionWt2, and sessionStandalone in SQLite;
+  // leave sessionLegacyPrimarySpec without a recorded identity to verify fail-closed behavior.
   const db = new DatabaseSync(join(storageDir, 'sessions.sqlite'));
   try {
-    const row = db.prepare('SELECT data FROM sessions WHERE id=?').get(sessionWt1) as {
-      data: string;
+    const setRecordedIdentity = (sessionId: string, identity: string) => {
+      const row = db.prepare('SELECT data FROM sessions WHERE id=?').get(sessionId) as {
+        data: string;
+      };
+      const parsed = JSON.parse(row.data) as Record<string, unknown>;
+      parsed.nativeWorkspaceIdentity = identity;
+      db.prepare('UPDATE sessions SET data=? WHERE id=?').run(JSON.stringify(parsed), sessionId);
     };
-    const parsed = JSON.parse(row.data) as Record<string, unknown>;
-    parsed.nativeWorkspaceIdentity = 'id-wt-1';
-    db.prepare('UPDATE sessions SET data=? WHERE id=?').run(JSON.stringify(parsed), sessionWt1);
+
+    setRecordedIdentity(sessionWt1, 'id-wt-1');
+    setRecordedIdentity(sessionWt2, 'id-wt-2');
+    setRecordedIdentity(sessionStandalone, 'id-primary');
   } finally {
     db.close();
   }
@@ -193,16 +200,27 @@ describe('session workspace file routes', () => {
     expect(r3.json<{ text: string }>().text).toBe('// primary\n');
   });
 
-  it('uses persisted nativeWorkspaceIdentity over HTTP even when spec binding changes or disappears, and supports legacy primary specs', async () => {
+  it('fails closed for legacy sessions without nativeWorkspaceIdentity and never lets no-Engine fallback override a recorded identity', async () => {
     const ctx = await setup();
 
-    // Legacy spec session without explicit binding or recorded identity resolves to primary
+    // Legacy session without recorded nativeWorkspaceIdentity must return 409 WORKSPACE_UNAVAILABLE
+    // instead of guessing primary or current spec binding
     const legacyRes = await ctx.app.inject({
       method: 'GET',
       url: `/api/sessions/${ctx.sessionLegacyPrimarySpec}/workspace/file?path=${encodeURIComponent('src/OrderService.cs')}`,
     });
-    expect(legacyRes.statusCode).toBe(200);
-    expect(legacyRes.json<{ text: string }>().text).toBe('// primary\n');
+    expect(legacyRes.statusCode).toBe(409);
+    expect(legacyRes.json<{ code: string }>().code).toBe('WORKSPACE_UNAVAILABLE');
+
+    // No-Engine fallback must never override a recorded workspace identity
+    const noEngineWithRecorded = await resolveSessionWorkspaceRoot(
+      { projectId: 'project', sessionId: ctx.sessionWt1, specId: 'S1' },
+      {
+        fallbackWorkspace: ctx.primaryDir,
+        recordedWorkspaceIdentity: 'id-wt-1',
+      },
+    );
+    expect(noEngineWithRecorded).toMatchObject({ ok: false, code: 'WORKSPACE_UNAVAILABLE' });
 
     // Rebinding or removing S1's binding must NOT redirect sessionWt1 away from its persisted
     // nativeWorkspaceIdentity (wt-1)

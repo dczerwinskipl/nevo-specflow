@@ -61,7 +61,7 @@ function contentDispositionValue(disposition: 'inline' | 'attachment', filename:
 }
 
 export async function resolveSessionWorkspaceRoot(
-  identity: SessionIdentity,
+  _identity: SessionIdentity,
   options: {
     readonly engine?: SpecFlowEngine;
     readonly fallbackWorkspace?: string;
@@ -76,66 +76,63 @@ export async function resolveSessionWorkspaceRoot(
   | { readonly ok: true; readonly root: string }
   | { readonly ok: false; readonly code: 'WORKSPACE_UNAVAILABLE'; readonly message: string }
 > {
-  if (options.engine) {
-    try {
-      const registry = await readRegistrySnapshot(options.engine);
-      const inspect = options.inspectWorkspace ?? inspectWorkspaceForRead;
-      const identityOf = options.resolveRecordedIdentity ?? recordedIdentity;
+  if (!options.recordedWorkspaceIdentity) {
+    // Only a no-Engine standalone Runtime without a recorded workspace identity may use its
+    // configured workspace; with an Engine (or when no workspace is known), missing recorded
+    // execution identity fails closed instead of guessing primary or current spec binding.
+    if (!options.engine && options.fallbackWorkspace) {
+      return { ok: true, root: options.fallbackWorkspace };
+    }
 
-      let workspaceId: string | undefined;
-      if (options.recordedWorkspaceIdentity) {
-        // Authoritative execution workspace: never fall back to current spec binding or primary.
-        const matched = registry.workspaces.find(
-          (w) => identityOf(options.engine!, w) === options.recordedWorkspaceIdentity,
-        );
-        if (!matched) {
-          return {
-            ok: false,
-            code: 'WORKSPACE_UNAVAILABLE',
-            message: 'The session workspace is unavailable.',
-          };
-        }
+    return {
+      ok: false,
+      code: 'WORKSPACE_UNAVAILABLE',
+      message: 'The session workspace is unavailable.',
+    };
+  }
 
-        workspaceId = matched.workspaceId;
-      } else if (identity.specId) {
-        // Legacy session or pre-Turn session without a recorded execution identity: use the
-        // Specification's binding when present, or the primary checkout when the Specification
-        // legitimately runs there without an explicit binding (matching specification-workspace.ts).
-        workspaceId =
-          registry.specBindings.find((b) => b.specId === identity.specId)?.workspaceId ??
-          registry.primaryWorkspaceId;
-      } else {
-        workspaceId = registry.primaryWorkspaceId;
-      }
+  // A recorded workspace identity must never be overridden by a no-Engine fallback.
+  if (!options.engine) {
+    return {
+      ok: false,
+      code: 'WORKSPACE_UNAVAILABLE',
+      message: 'The session workspace is unavailable.',
+    };
+  }
 
-      const inspected = await inspect(options.engine, workspaceId);
-      if (inspected.status !== 'available') {
-        return {
-          ok: false,
-          code: 'WORKSPACE_UNAVAILABLE',
-          message: 'The session workspace is unavailable.',
-        };
-      }
+  try {
+    const registry = await readRegistrySnapshot(options.engine);
+    const inspect = options.inspectWorkspace ?? inspectWorkspaceForRead;
+    const identityOf = options.resolveRecordedIdentity ?? recordedIdentity;
 
-      return { ok: true, root: inspected.root };
-    } catch {
+    const matched = registry.workspaces.find(
+      (w) => identityOf(options.engine!, w) === options.recordedWorkspaceIdentity,
+    );
+    if (!matched) {
       return {
         ok: false,
         code: 'WORKSPACE_UNAVAILABLE',
         message: 'The session workspace is unavailable.',
       };
     }
-  }
 
-  if (options.fallbackWorkspace) {
-    return { ok: true, root: options.fallbackWorkspace };
-  }
+    const inspected = await inspect(options.engine, matched.workspaceId);
+    if (inspected.status !== 'available') {
+      return {
+        ok: false,
+        code: 'WORKSPACE_UNAVAILABLE',
+        message: 'The session workspace is unavailable.',
+      };
+    }
 
-  return {
-    ok: false,
-    code: 'WORKSPACE_UNAVAILABLE',
-    message: 'The session workspace is unavailable.',
-  };
+    return { ok: true, root: inspected.root };
+  } catch {
+    return {
+      ok: false,
+      code: 'WORKSPACE_UNAVAILABLE',
+      message: 'The session workspace is unavailable.',
+    };
+  }
 }
 
 const SessionParamsSchema = Type.Object(

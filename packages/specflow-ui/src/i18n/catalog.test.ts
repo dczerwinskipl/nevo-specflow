@@ -119,6 +119,12 @@ describe('message catalogues', () => {
       'sessions.limits.spokenGroupWindow',
       // "{{author}}, {{time}}": who changed an agent note and when.
       'agentNotes.page.byAt',
+      // Technical English token terminology intentionally kept in both locales (#294).
+      'sessions.context.sessionDetails.tokensStatLabel',
+      'sessions.context.sessionDetails.uncachedInputTokens',
+      'sessions.context.sessionDetails.cacheReadTokens',
+      'sessions.context.sessionDetails.cacheWriteTokens',
+      'sessions.context.sessionDetails.reasoningTokens',
     ]);
     const identical = plKeys.filter(
       (key) =>

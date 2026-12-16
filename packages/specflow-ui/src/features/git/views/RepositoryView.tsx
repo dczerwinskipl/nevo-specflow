@@ -1,4 +1,5 @@
 import { Button, Typography } from '@nevo/ui';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type RepoContext } from '../../specs/read-model';
 
@@ -6,16 +7,22 @@ export interface RepositoryViewProps {
   readonly showHeading?: boolean;
   readonly repoContext?: RepoContext;
   readonly onGoToChanges: () => void;
+  /**
+   * The branch update block (#264, mock only so far). When given it leads the page and replaces the
+   * Local conflicts and Integration facts, which it shows live.
+   */
+  readonly branchUpdate?: ReactNode;
 }
 
 export function RepositoryView({
   repoContext,
   onGoToChanges,
   showHeading = true,
+  branchUpdate,
 }: RepositoryViewProps) {
   const { t } = useTranslation();
 
-  const facts: [string, string][] = [
+  const allFacts: [string, string][] = [
     [
       t('specification.repoFactLastPr'),
       repoContext?.linkedPr
@@ -52,6 +59,11 @@ export function RepositoryView({
         : (repoContext?.syncStatus ?? t('common.unknown')),
     ],
   ];
+  const replaced = new Set([
+    t('specification.repoFactLocalConflicts'),
+    t('specification.repoFactIntegrationStatus'),
+  ]);
+  const facts = branchUpdate ? allFacts.filter(([label]) => !replaced.has(label)) : allFacts;
 
   return (
     <div className="grid max-w-content-standard gap-6 py-2">
@@ -60,6 +72,8 @@ export function RepositoryView({
           {t('specification.repositoryHeading')}
         </Typography>
       ) : null}
+
+      {branchUpdate}
 
       <div className="divide-y divide-border-subtle">
         {facts.map(([label, value], index) => (

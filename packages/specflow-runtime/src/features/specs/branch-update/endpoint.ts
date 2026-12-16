@@ -96,17 +96,18 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
   const engine = options.engine;
-  const projectId = engine?.context.project.projectId;
+  // Read per request, never at registration: a plugin must register with any Engine it is given.
+  const projectId = () => engine?.context.project.projectId;
   const specIdOf = (request: FastifyRequest) => (request.params as { specId: string }).specId;
   const viewHandler = requireCapability({
     resource: SpecCapabilities,
     capability: SpecCapabilities.capabilities.View,
-    scope: (request) => specScope(projectId, specIdOf(request)),
+    scope: (request) => specScope(projectId(), specIdOf(request)),
   });
   const preHandler = requireCapability({
     resource: SpecCapabilities,
     capability: SpecCapabilities.capabilities.UpdateBranch,
-    scope: (request) => specScope(projectId, specIdOf(request)),
+    scope: (request) => specScope(projectId(), specIdOf(request)),
   });
   const resolver =
     options.resolver ??
@@ -129,7 +130,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         request.authz.require({
           resource: SpecCapabilities,
           capability: SpecCapabilities.capabilities.UpdateBranch,
-          scope: specScope(projectId, occupant.specId),
+          scope: specScope(projectId(), occupant.specId),
         });
       }
     }
@@ -146,7 +147,8 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     session: { readonly kind: 'fresh' } | { readonly kind: 'reuse'; readonly sessionId: string },
   ): Promise<void> {
     const coordinator = options.sessions?.();
-    if (!coordinator || projectId === undefined) {
+    const project = projectId();
+    if (!coordinator || project === undefined) {
       // No Sessions: the resolver refuses before anything runs.
       return;
     }
@@ -163,8 +165,8 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
       return;
     }
 
-    requireStartSession(request.authz, projectId, specId);
-    authorizeSessionWrite(request, { projectId });
+    requireStartSession(request.authz, project, specId);
+    authorizeSessionWrite(request, { projectId: project });
   }
 
   /** Runs `action` with the Engine, answering a refusal with its status and body. */

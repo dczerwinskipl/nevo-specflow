@@ -1,0 +1,567 @@
+/**
+ * The Git steps of a branch update (#264) that are not an Engine commit: reads of the branch
+ * relation and of the merge state, the merge itself (`git merge --no-ff --no-commit`), staging the
+ * pinned paths, and `git merge --abort`. Commits go through the commit port. Every merge-changing
+ * step runs with the user's Git configuration (merge drivers, `autocrlf`) but with hooks off.
+ */
+import { copyFile, lstat, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+
+import { GitCapabilityError } from '../../git/errors';
+import { executeGitMutation, MUTATION_TERMINATED } from '../../git/mutation';
+import { executeGit, type GitCommandResult } from '../../git/process';
+import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
+import type { MergeEvidence } from './evidence';
+import { isBinaryContent } from './markers';
+import type { ConflictEntry, ConflictKind } from './model';
+
+const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u;
+/** Git state files whose presence means another Git operation owns the checkout. */
+const OTHER_OPERATIONS = [
+  'CHERRY_PICK_HEAD',
+  'REVERT_HEAD',
+  'REBASE_HEAD',
+  'rebase-merge',
+  'rebase-apply',
+  'sequencer',
+] as const;
+/** A merge of a large history can take longer than a commit. */
+const MERGE_TIMEOUT_MS = 120_000;
+
+function failed(args: readonly string[], result: GitCommandResult): GitCapabilityError {
+  return new GitCapabilityError(
+    'GIT_OPERATION_FAILED',
+    `git ${args.slice(0, 2).join(' ')} failed: ${result.stderr.trim().slice(0, 300)}`,
+  );
+}
+
+/** A read that must succeed. */
+export async function gitRead(root: string, args: readonly string[]): Promise<string> {
+  const result = await executeGit(root, args);
+  if (result.exitCode !== 0) {
+    throw failed(args, result);
+  }
+
+  return result.stdout;
+}
+
+const nul = (text: string): string[] => text.split('\0').filter((entry) => entry !== '');
+
+/** The commit `ref` names, or `undefined`. */
+export async function resolveCommit(root: string, ref: string): Promise<string | undefined> {
+  const result = await executeGit(root, ['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
+  const sha = result.stdout.trim();
+
+  return result.exitCode === 0 && OBJECT_ID.test(sha) ? sha : undefined;
+}
+
+export async function isAncestor(
+  root: string,
+  ancestor: string,
+  descendant: string,
+): Promise<boolean> {
+  const result = await executeGit(root, ['merge-base', '--is-ancestor', ancestor, descendant]);
+  if (result.exitCode === 0 || result.exitCode === 1) {
+    return result.exitCode === 0;
+  }
+
+  throw failed(['merge-base', '--is-ancestor'], result);
+}
+
+export async function mergeBase(
+  root: string,
+  left: string,
+  right: string,
+): Promise<string | undefined> {
+  const result = await executeGit(root, ['merge-base', left, right]);
+  const sha = result.stdout.trim();
+  if (result.exitCode === 1 && sha === '') {
+    return undefined;
+  }
+
+  if (result.exitCode !== 0 || !OBJECT_ID.test(sha)) {
+    throw failed(['merge-base'], result);
+  }
+
+  return sha;
+}
+
+/** Commits only on HEAD's side and only on `other`'s side. */
+export async function aheadBehind(
+  root: string,
+  head: string,
+  other: string,
+): Promise<{ readonly ahead: number; readonly behind: number }> {
+  const [ahead, behind] = (
+    await gitRead(root, ['rev-list', '--left-right', '--count', `${head}...${other}`])
+  )
+    .trim()
+    .split(/\s+/u)
+    .map(Number);
+
+  return { ahead: ahead ?? 0, behind: behind ?? 0 };
+}
+
+/** Paths that differ between two commits (no rename detection: a rename is two paths). */
+export async function changedPaths(root: string, from: string, to: string): Promise<string[]> {
+  return nul(
+    await gitRead(root, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', from, to]),
+  );
+}
+
+/** Paths that differ between two commits with Git's status letter (A, M, D, T). */
+export async function changedPathStatuses(
+  root: string,
+  from: string,
+  to: string,
+): Promise<Map<string, string>> {
+  const fields = nul(
+    await gitRead(root, ['diff', '--name-status', '-z', '--no-renames', '--no-ext-diff', from, to]),
+  );
+  const statuses = new Map<string, string>();
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    statuses.set(fields[index + 1]!, fields[index]!.slice(0, 1));
+  }
+
+  return statuses;
+}
+
+/** The tree of a commit. */
+export async function treeOf(root: string, commit: string): Promise<string> {
+  return (await gitRead(root, ['rev-parse', '--verify', commit + '^{tree}'])).trim();
+}
+
+/** Absolute locations of Git state files (correct for linked worktrees). */
+async function gitPaths(root: string, names: readonly string[]): Promise<string[]> {
+  const lines = (
+    await gitRead(root, ['rev-parse', ...names.flatMap((name) => ['--git-path', name])])
+  )
+    .split('\n')
+    .filter(Boolean);
+  if (lines.length !== names.length) {
+    throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Git state paths cannot be read.');
+  }
+
+  return lines.map((line) => (isAbsolute(line) ? line : join(root, line)));
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+
+    return true;
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+/** The branch HEAD is attached to, or `undefined` when detached. */
+export async function attachedBranch(root: string): Promise<string | undefined> {
+  const result = await executeGit(root, ['symbolic-ref', '--quiet', 'HEAD']);
+  const ref = result.stdout.trim();
+
+  return result.exitCode === 0 && ref.startsWith('refs/heads/')
+    ? ref.slice('refs/heads/'.length)
+    : undefined;
+}
+
+/** Whether a Git operation other than a merge, or a merge, or an index lock is in progress. */
+export async function gitOperationState(root: string): Promise<{
+  readonly mergeHead?: string;
+  readonly otherOperation?: string;
+  readonly indexLocked: boolean;
+}> {
+  const names = ['MERGE_HEAD', ...OTHER_OPERATIONS, 'index.lock'];
+  const paths = await gitPaths(root, names);
+  let otherOperation: string | undefined;
+  for (const [index, name] of OTHER_OPERATIONS.entries()) {
+    if (await exists(paths[index + 1]!)) {
+      otherOperation = name;
+      break;
+    }
+  }
+
+  const merge = await executeGit(root, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']);
+  const mergeHead = merge.exitCode === 0 ? merge.stdout.trim().split('\n')[0] : undefined;
+
+  return {
+    ...(mergeHead !== undefined && OBJECT_ID.test(mergeHead) ? { mergeHead } : {}),
+    ...(otherOperation !== undefined ? { otherOperation } : {}),
+    indexLocked: await exists(paths.at(-1)!),
+  };
+}
+
+/** Every path `git status` reports (staged, modified, removed, untracked), each with its XY code. */
+export async function statusEntries(
+  root: string,
+): Promise<readonly { readonly status: string; readonly path: string }[]> {
+  const fields = (
+    await gitRead(root, [
+      '-c',
+      'core.optionalLocks=false',
+      'status',
+      '--porcelain=v1',
+      '-z',
+      '--untracked-files=all',
+      '--no-renames',
+    ])
+  ).split('\0');
+  const entries: { status: string; path: string }[] = [];
+  for (const field of fields) {
+    if (field.length > 3) {
+      entries.push({ status: field.slice(0, 2), path: field.slice(3) });
+    }
+  }
+
+  return entries;
+}
+
+/** Paths whose working file differs from the index, and the untracked ones (ignored excepted). */
+export async function worktreeChanges(root: string): Promise<{
+  readonly modified: readonly string[];
+  readonly untracked: readonly string[];
+}> {
+  const modified = nul(
+    await gitRead(root, [
+      '-c',
+      'core.optionalLocks=false',
+      'diff',
+      '--name-only',
+      '-z',
+      '--no-renames',
+      '--no-ext-diff',
+    ]),
+  );
+  const untracked = nul(await gitRead(root, ['ls-files', '--others', '--exclude-standard', '-z']));
+
+  return { modified: [...new Set(modified)], untracked };
+}
+
+/** Paths whose index entry differs from `tree` (unmerged paths included). */
+export async function indexChangesAgainst(root: string, tree: string): Promise<string[]> {
+  return [
+    ...new Set(
+      nul(
+        await gitRead(root, ['diff-index', '--cached', '--name-only', '-z', '--no-renames', tree]),
+      ),
+    ),
+  ];
+}
+
+/** Whether the index equals `tree` exactly (no unmerged entry, every entry the same). */
+export async function indexEquals(root: string, tree: string): Promise<boolean> {
+  const result = await executeGit(root, [
+    'diff-index',
+    '--cached',
+    '--quiet',
+    '--no-renames',
+    tree,
+  ]);
+  if (result.exitCode === 0 || result.exitCode === 1) {
+    return result.exitCode === 0;
+  }
+
+  throw failed(['diff-index', '--cached'], result);
+}
+
+/** The paths that have unmerged index entries, sorted. */
+export async function unmergedPaths(root: string): Promise<string[]> {
+  return [
+    ...new Set(
+      nul(await gitRead(root, ['ls-files', '--unmerged', '-z'])).map((record) =>
+        record.slice(record.indexOf('	') + 1),
+      ),
+    ),
+  ].sort();
+}
+
+/**
+ * The unmerged paths of the index with their conflict kind, from their index stages: 1, 2 and 3, or
+ * 2 and 3 (both changed or both added) is `content` (`binary` when the working file is not text);
+ * the base and one side is `delete-modify`; one stage alone is a `rename` (a path one side renamed
+ * away or into, or the original of a rename on both sides).
+ */
+export async function readConflicts(root: string): Promise<ConflictEntry[]> {
+  const stages = new Map<string, Set<string>>();
+  for (const record of nul(await gitRead(root, ['ls-files', '--unmerged', '-z']))) {
+    const tab = record.indexOf('\t');
+    const stage = record.slice(0, tab).split(' ')[2] ?? '';
+    const path = record.slice(tab + 1);
+    stages.set(path, (stages.get(path) ?? new Set()).add(stage));
+  }
+
+  const entries: ConflictEntry[] = [];
+  for (const [path, set] of [...stages].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    let kind: ConflictKind;
+    if (set.has('2') && set.has('3')) {
+      kind = (await workingFileIsBinary(root, path)) ? 'binary' : 'content';
+    } else if (set.size === 2 && set.has('1')) {
+      kind = 'delete-modify';
+    } else {
+      kind = 'rename';
+    }
+
+    entries.push({ path, kind });
+  }
+
+  return entries;
+}
+
+async function workingFileIsBinary(root: string, path: string): Promise<boolean> {
+  try {
+    const handle = await open(join(root, path), 'r');
+    try {
+      const buffer = Buffer.alloc(8000);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+
+      return isBinaryContent(buffer.subarray(0, bytesRead));
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The tree of the index with `excluded` left out (the conflict set C: its unmerged entries cannot be
+ * written): built in a copy of the index, so the user's index is not touched. Writes tree objects.
+ */
+export async function indexTreeWithout(root: string, excluded: readonly string[]): Promise<string> {
+  const [indexPath] = await gitPaths(root, ['index']);
+  const directory = await mkdtemp(join(tmpdir(), 'nevo-branch-update-'));
+  try {
+    const copy = join(directory, 'index');
+    await copyFile(indexPath!, copy);
+    const env = { GIT_INDEX_FILE: copy };
+    if (excluded.length > 0) {
+      const removed = await executeGitMutation(
+        root,
+        ['update-index', '--force-remove', '-z', '--stdin'],
+        { env, stdin: excluded.map((path) => path + '\0').join('') },
+      );
+      if (removed.exitCode !== 0) {
+        throw failed(['update-index', '--force-remove'], removed);
+      }
+    }
+
+    const written = await executeGitMutation(root, ['write-tree'], { env });
+    const tree = written.stdout.trim();
+    if (written.exitCode !== 0 || !OBJECT_ID.test(tree)) {
+      throw failed(['write-tree'], written);
+    }
+
+    return tree;
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/** `git write-tree` of the index (no unmerged entry may be left). */
+export async function writeIndexTree(root: string): Promise<string> {
+  const written = await executeGitMutation(root, ['write-tree']);
+  const tree = written.stdout.trim();
+  if (written.exitCode !== 0 || !OBJECT_ID.test(tree)) {
+    throw failed(['write-tree'], written);
+  }
+
+  return tree;
+}
+
+/** HEAD's commit facts, with whether it is `operationId`'s Engine commit. */
+async function headCommitOf(
+  root: string,
+  operationId: string,
+): Promise<MergeEvidence['headCommit']> {
+  const result = await executeGit(root, [
+    'log',
+    '-1',
+    '--format=%P%x1f%T%x1f%ce%x1f%(trailers:key=Nevo-Operation,valueonly=true,unfold=true,separator=%x1d)',
+    'HEAD',
+  ]);
+  if (result.exitCode !== 0) {
+    return undefined;
+  }
+
+  const [parents, tree, committer, operations] = result.stdout.trim().split('\x1f');
+
+  return {
+    parents: (parents ?? '').split(' ').filter(Boolean),
+    tree: tree ?? '',
+    ours:
+      committer === ENGINE_EMAIL &&
+      (operations ?? '')
+        .split('\x1d')
+        .some((value) => value.trim().toLowerCase() === operationId.toLowerCase()),
+  };
+}
+
+/**
+ * Everything {@link MergeEvidence} holds, read from the checkout. `trees` are the trees the index is
+ * compared with (the pinned merged index, the pinned commit tree). Read-only.
+ */
+export async function readMergeEvidence(
+  root: string,
+  operationId: string,
+  trees: readonly string[],
+): Promise<MergeEvidence> {
+  const head = await resolveCommit(root, 'HEAD');
+  const branch = await attachedBranch(root);
+  const state = await gitOperationState(root);
+  const unmerged = new Set(
+    nul(await gitRead(root, ['ls-files', '--unmerged', '-z'])).map((record) =>
+      record.slice(record.indexOf('\t') + 1),
+    ),
+  ).size;
+  const status = await statusEntries(root);
+  const worktree = await worktreeChanges(root);
+  const indexMatches: string[] = [];
+  if (unmerged === 0) {
+    for (const tree of trees) {
+      if (await indexEquals(root, tree)) {
+        indexMatches.push(tree);
+      }
+    }
+  }
+
+  const headCommit = head !== undefined ? await headCommitOf(root, operationId) : undefined;
+
+  return {
+    ...(head !== undefined ? { head } : {}),
+    ...(branch !== undefined ? { branch } : {}),
+    ...state,
+    unmerged,
+    clean: status.length === 0,
+    worktreeMatchesIndex: worktree.modified.length === 0 && worktree.untracked.length === 0,
+    indexMatches,
+    ...(headCommit !== undefined ? { headCommit } : {}),
+  };
+}
+
+/** The outcome of a merge-changing step: what Git exited with, or that the process had to be killed. */
+export interface GitStepOutcome {
+  readonly exitCode: number | 'terminated';
+  readonly stderr: string;
+}
+
+async function mutationStep(
+  root: string,
+  args: readonly string[],
+  timeoutMs: number,
+): Promise<GitStepOutcome> {
+  try {
+    const result = await executeGitMutation(root, args, { timeoutMs });
+
+    return { exitCode: result.exitCode, stderr: result.stderr };
+  } catch (error) {
+    // A killed Git whose process tree is gone: the evidence read after it decides.
+    if (
+      error instanceof GitCapabilityError &&
+      error.code === 'GIT_OPERATION_UNCERTAIN' &&
+      error.reason === MUTATION_TERMINATED
+    ) {
+      return { exitCode: 'terminated', stderr: '' };
+    }
+
+    throw error;
+  }
+}
+
+/** `git merge --no-ff --no-commit <commit>` with hooks off; the evidence read after it decides. */
+export function runMerge(root: string, commit: string, hooks: string): Promise<GitStepOutcome> {
+  return mutationStep(
+    root,
+    [
+      '-c',
+      'core.hooksPath=' + hooks,
+      'merge',
+      '--no-ff',
+      '--no-commit',
+      '--no-autostash',
+      '--no-edit',
+      '--no-stat',
+      '--quiet',
+      commit,
+    ],
+    MERGE_TIMEOUT_MS,
+  );
+}
+
+/** `git merge --abort` with hooks off; the evidence read after it decides. */
+export function runMergeAbort(root: string, hooks: string): Promise<GitStepOutcome> {
+  return mutationStep(
+    root,
+    ['-c', 'core.hooksPath=' + hooks, 'merge', '--abort'],
+    MERGE_TIMEOUT_MS,
+  );
+}
+
+/**
+ * Stages exactly `paths` (deletions included) with literal pathspecs read from a file: never
+ * `git add -A` on the checkout.
+ */
+export async function stageExactly(root: string, paths: readonly string[]): Promise<void> {
+  if (paths.length === 0) {
+    return;
+  }
+
+  const directory = await mkdtemp(join(tmpdir(), 'nevo-branch-update-paths-'));
+  try {
+    const file = join(directory, 'paths');
+    await writeFile(file, paths.map((path) => path + '\0').join(''));
+    const args = [
+      '--literal-pathspecs',
+      'add',
+      '--all',
+      '--pathspec-from-file=' + file,
+      '--pathspec-file-nul',
+    ];
+    const result = await executeGitMutation(root, args);
+    if (result.exitCode !== 0) {
+      throw failed(args.slice(1), result);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/**
+ * The Create commit of `specId` on HEAD's first-parent history (the newest, committed by the Engine
+ * with `Nevo-Kind: specification-create` and `Nevo-Spec: <specId>`), and its first parent F.
+ */
+export async function findCreateCommit(
+  root: string,
+  specId: string,
+): Promise<{ readonly create?: string; readonly start?: string }> {
+  const out = await gitRead(root, [
+    'log',
+    '--first-parent',
+    '--fixed-strings',
+    '--grep=Nevo-Spec: ' + specId,
+    '--format=%H%x1f%P%x1f%ce%x1f%(trailers:only,unfold)%x1e',
+    'HEAD',
+  ]);
+  for (const record of out.split('\x1e')) {
+    const [sha, parents, committer, trailers] = record.trim().split('\x1f');
+    if (sha === undefined || committer !== ENGINE_EMAIL || trailers === undefined) {
+      continue;
+    }
+
+    const lines = trailers.split('\n').map((line) => line.trim());
+    if (
+      lines.includes('Nevo-Kind: specification-create') &&
+      lines.includes('Nevo-Spec: ' + specId)
+    ) {
+      const start = (parents ?? '').split(' ').find(Boolean);
+
+      return { create: sha, ...(start !== undefined ? { start } : {}) };
+    }
+  }
+
+  return {};
+}

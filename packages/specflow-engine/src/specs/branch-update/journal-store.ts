@@ -1,0 +1,323 @@
+import type { ResolvedProjectHome } from '../../project/home/home';
+import type { ExecutorIdentity } from '../../project/process/executor-identity';
+import { sha256Hex } from '../../hash';
+import {
+  OPERATION_ID_PATTERN,
+  listJournals,
+  publishJournal,
+  readJournal,
+  readPayload,
+  removeExpiredSettledJournals,
+  withJournalLock,
+  writePayload,
+  type JournalKind,
+  type PayloadEvidence,
+} from '../durable';
+import { invalidBranchUpdateJournal, parseBranchUpdateJournal } from './codec';
+import {
+  BRANCH_UPDATE_JOURNAL_MAX_BYTES,
+  BRANCH_UPDATE_JOURNAL_VERSION,
+  BRANCH_UPDATE_LISTING_MAX_FILES,
+  BRANCH_UPDATE_RELATIVE_DIR,
+  BRANCH_UPDATE_SETTLED_RETENTION_MS,
+  BRANCH_UPDATE_STAGE_FACTS,
+  CONFLICT_KINDS,
+  branchUpdateError,
+  canTransitionBranchUpdate,
+  type BranchUpdateJournal,
+  type BranchUpdateOutcome,
+  type BranchUpdateRecoveryFacts,
+  type BranchUpdateStage,
+  type ConflictEntry,
+  type ResolverRecord,
+} from './model';
+
+/** The branch update journal as one kind of the generic durable core. */
+export const BRANCH_UPDATE_JOURNAL_KIND: JournalKind<BranchUpdateJournal> = {
+  name: 'branch-update',
+  label: 'Branch update',
+  relativeDir: BRANCH_UPDATE_RELATIVE_DIR,
+  version: BRANCH_UPDATE_JOURNAL_VERSION,
+  maxBytes: BRANCH_UPDATE_JOURNAL_MAX_BYTES,
+  listingMaxFiles: BRANCH_UPDATE_LISTING_MAX_FILES,
+  parse: parseBranchUpdateJournal,
+  isSettled: (journal) => BRANCH_UPDATE_STAGE_FACTS[journal.stage].settled,
+  errors: {
+    invalid: invalidBranchUpdateJournal,
+    unsupported: invalidBranchUpdateJournal,
+    invalidOperationId: () =>
+      branchUpdateError('BRANCH_UPDATE_INVALID', 'A UUID operationId is required.'),
+    payloadUnprovable: (message) => branchUpdateError('BRANCH_UPDATE_JOURNAL_CORRUPT', message),
+  },
+};
+
+/** Runs `action` under the Project Home control lock with the journal directory chain verified. */
+export function withBranchUpdateLock<T>(
+  context: ResolvedProjectHome,
+  action: () => Promise<T>,
+): Promise<T> {
+  return withJournalLock(context, BRANCH_UPDATE_JOURNAL_KIND, action);
+}
+
+/**
+ * Every journal of the directory: the open ones, and the settled ones until retention removes them
+ * (they replay an `operationId`). Settled records stay in place, like Create's.
+ */
+export function listBranchUpdateJournals(
+  context: ResolvedProjectHome,
+): Promise<readonly BranchUpdateJournal[]> {
+  return listJournals(context, BRANCH_UPDATE_JOURNAL_KIND);
+}
+
+/** The journal of an operation, settled or not; `undefined` when there is none (or it was swept). */
+export async function findBranchUpdateJournal(
+  context: ResolvedProjectHome,
+  operationId: string,
+): Promise<BranchUpdateJournal | undefined> {
+  if (!OPERATION_ID_PATTERN.test(operationId)) {
+    return undefined;
+  }
+
+  return readJournal(context, BRANCH_UPDATE_JOURNAL_KIND, operationId);
+}
+
+/** The update of a checkout that has not settled (at most one: they exclude each other). */
+export async function openBranchUpdateOf(
+  context: ResolvedProjectHome,
+  workspaceId: string,
+): Promise<BranchUpdateJournal | undefined> {
+  return (await listBranchUpdateJournals(context)).find(
+    (journal) =>
+      journal.plan.workspaceId === workspaceId && !BRANCH_UPDATE_STAGE_FACTS[journal.stage].settled,
+  );
+}
+
+/** What a transition sets; what a stage does not keep is dropped. */
+export interface BranchUpdatePatch {
+  readonly executor?: ExecutorIdentity;
+  readonly conflicts?: PayloadEvidence & { readonly count: number };
+  readonly mergedIndexTree?: string;
+  readonly commit?: BranchUpdateJournal['commit'];
+  readonly resolvers?: readonly ResolverRecord[];
+  readonly outcome?: BranchUpdateOutcome;
+  readonly sha?: string;
+  readonly reason?: string;
+  readonly facts?: BranchUpdateRecoveryFacts;
+}
+
+/**
+ * The journal after moving to `to`: a pure function of the record, the stage and the patch. An
+ * illegal move throws `BRANCH_UPDATE_STATE_INVALID`. `executor` lives only in a mutating stage,
+ * `commit` only in `commit-initiated`, `facts` only in `recovery-required`, `outcome` and `sha`
+ * only in a settled stage; `reason` belongs to the stage that set it.
+ */
+export function nextBranchUpdate(
+  journal: BranchUpdateJournal,
+  to: BranchUpdateStage,
+  patch: BranchUpdatePatch,
+  now: string,
+): BranchUpdateJournal {
+  if (!canTransitionBranchUpdate(journal.stage, to)) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_STATE_INVALID',
+      `A branch update cannot move from ${journal.stage} to ${to}.`,
+    );
+  }
+
+  const facts = BRANCH_UPDATE_STAGE_FACTS[to];
+  const conflicts = patch.conflicts ?? journal.conflicts;
+  const mergedIndexTree = patch.mergedIndexTree ?? journal.mergedIndexTree;
+  const commit = to === 'commit-initiated' ? (patch.commit ?? journal.commit) : undefined;
+  const executor = facts.mutating ? (patch.executor ?? journal.executor) : undefined;
+
+  return {
+    version: journal.version,
+    projectId: journal.projectId,
+    operationId: journal.operationId,
+    stage: to,
+    plan: journal.plan,
+    resolvers: patch.resolvers ?? journal.resolvers,
+    createdAt: journal.createdAt,
+    updatedAt: now,
+    ...(executor !== undefined ? { executor } : {}),
+    ...(conflicts !== undefined ? { conflicts } : {}),
+    ...(mergedIndexTree !== undefined ? { mergedIndexTree } : {}),
+    ...(commit !== undefined ? { commit } : {}),
+    ...(facts.settled && patch.outcome !== undefined ? { outcome: patch.outcome } : {}),
+    ...(facts.settled && patch.sha !== undefined ? { sha: patch.sha } : {}),
+    ...(patch.reason !== undefined ? { reason: patch.reason } : {}),
+    ...(to === 'recovery-required' && patch.facts !== undefined ? { facts: patch.facts } : {}),
+    ...(facts.settled ? { settledAt: now } : {}),
+  };
+}
+
+/** Another process moved the journal first: what the transition expected is no longer true. */
+export class BranchUpdateMovedError extends Error {
+  readonly current: BranchUpdateJournal;
+
+  constructor(current: BranchUpdateJournal) {
+    super('The branch update moved to ' + current.stage + '.');
+    this.name = 'BranchUpdateMovedError';
+    this.current = current;
+  }
+}
+
+/** Payload files a transition writes before it publishes (the whole set: the store replaces it). */
+export interface BranchUpdatePayload {
+  readonly conflicts: readonly ConflictEntry[];
+  readonly included?: readonly string[];
+}
+
+/** The evidence of the payload files, and their content. */
+export function encodeBranchUpdatePayload(payload: BranchUpdatePayload): {
+  readonly files: readonly { readonly sha256: string; readonly content: string }[];
+  readonly conflicts: PayloadEvidence & { readonly count: number };
+  readonly included?: PayloadEvidence & { readonly count: number };
+} {
+  const encode = (value: unknown, count: number) => {
+    const content = JSON.stringify(value);
+
+    return {
+      file: { sha256: sha256Hex(content), content },
+      evidence: { sha256: sha256Hex(content), bytes: Buffer.byteLength(content, 'utf8'), count },
+    };
+  };
+
+  const conflicts = encode(
+    payload.conflicts.map((entry) => [entry.path, entry.kind]),
+    payload.conflicts.length,
+  );
+  const included =
+    payload.included !== undefined && payload.included.length > 0
+      ? encode(payload.included, payload.included.length)
+      : undefined;
+
+  return {
+    files: [conflicts.file, ...(included ? [included.file] : [])],
+    conflicts: conflicts.evidence,
+    ...(included ? { included: included.evidence } : {}),
+  };
+}
+
+/**
+ * Moves a stored journal to `to` as ONE read, compare and write under the Project Home control lock.
+ * `from` lists the stages the caller expects; any other stage (or a false `guard`) is a
+ * {@link BranchUpdateMovedError} carrying what is there now. `payload` is written before the record
+ * is published, and its evidence is set on the record.
+ */
+export function transitionBranchUpdateJournal(
+  context: ResolvedProjectHome,
+  operationId: string,
+  from: readonly BranchUpdateStage[],
+  to: BranchUpdateStage,
+  patch: BranchUpdatePatch | ((current: BranchUpdateJournal) => BranchUpdatePatch),
+  now: string,
+  options: {
+    readonly guard?: (current: BranchUpdateJournal) => boolean;
+    readonly payload?: BranchUpdatePayload;
+    /** Runs inside the lock before the record is published (the claim check of a reservation). */
+    readonly beforePublish?: () => Promise<void>;
+  } = {},
+): Promise<BranchUpdateJournal> {
+  return withBranchUpdateLock(context, async () => {
+    const current = await readJournal(context, BRANCH_UPDATE_JOURNAL_KIND, operationId);
+    if (current === undefined) {
+      throw branchUpdateError('BRANCH_UPDATE_NOT_FOUND', 'The branch update does not exist.');
+    }
+
+    if (!from.includes(current.stage) || options.guard?.(current) === false) {
+      throw new BranchUpdateMovedError(current);
+    }
+
+    let resolved = typeof patch === 'function' ? patch(current) : patch;
+    if (options.payload !== undefined) {
+      const encoded = encodeBranchUpdatePayload(options.payload);
+      await writePayload(context, BRANCH_UPDATE_JOURNAL_KIND, operationId, encoded.files);
+      resolved = {
+        ...resolved,
+        conflicts: encoded.conflicts,
+        ...(to === 'commit-initiated'
+          ? {
+              commit: {
+                tree: resolved.commit!.tree,
+                ...(encoded.included ? { included: encoded.included } : {}),
+              },
+            }
+          : {}),
+      };
+    }
+
+    const next = nextBranchUpdate(current, to, resolved, now);
+    await options.beforePublish?.();
+    await publishJournal(context, BRANCH_UPDATE_JOURNAL_KIND, next);
+    if (BRANCH_UPDATE_STAGE_FACTS[next.stage].settled) {
+      await removeExpiredSettledJournals(context, BRANCH_UPDATE_JOURNAL_KIND, {
+        retentionMs: BRANCH_UPDATE_SETTLED_RETENTION_MS,
+        keepOperationId: operationId,
+      }).catch(() => 0);
+    }
+
+    return next;
+  });
+}
+
+/** Publishes the first record of an update (`reserved`) inside the caller's lock section. */
+export async function publishReservedBranchUpdate(
+  context: ResolvedProjectHome,
+  journal: BranchUpdateJournal,
+): Promise<void> {
+  await publishJournal(context, BRANCH_UPDATE_JOURNAL_KIND, journal);
+}
+
+/** The verified conflict set C of a journal (empty before `conflicts`). */
+export async function readConflictSet(
+  context: ResolvedProjectHome,
+  journal: BranchUpdateJournal,
+): Promise<readonly ConflictEntry[]> {
+  if (journal.conflicts === undefined) {
+    return [];
+  }
+
+  const value: unknown = JSON.parse(
+    await readPayload(context, BRANCH_UPDATE_JOURNAL_KIND, journal.operationId, journal.conflicts),
+  );
+  if (
+    !Array.isArray(value) ||
+    value.length !== journal.conflicts.count ||
+    !value.every(
+      (entry) =>
+        Array.isArray(entry) &&
+        entry.length === 2 &&
+        typeof entry[0] === 'string' &&
+        (CONFLICT_KINDS as readonly unknown[]).includes(entry[1]),
+    )
+  ) {
+    throw invalidBranchUpdateJournal();
+  }
+
+  return (value as [string, ConflictEntry['kind']][]).map(([path, kind]) => ({ path, kind }));
+}
+
+/** The verified paths the owner included at Continue (`commit-initiated` and after). */
+export async function readIncludedPaths(
+  context: ResolvedProjectHome,
+  journal: BranchUpdateJournal,
+): Promise<readonly string[]> {
+  const evidence = journal.commit?.included;
+  if (evidence === undefined) {
+    return [];
+  }
+
+  const value: unknown = JSON.parse(
+    await readPayload(context, BRANCH_UPDATE_JOURNAL_KIND, journal.operationId, evidence),
+  );
+  if (
+    !Array.isArray(value) ||
+    value.length !== evidence.count ||
+    !value.every((path) => typeof path === 'string')
+  ) {
+    throw invalidBranchUpdateJournal();
+  }
+
+  return value;
+}

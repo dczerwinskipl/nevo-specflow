@@ -1,0 +1,1063 @@
+/**
+ * The owner's operations of a branch update (#264): Update, the resolver record, Continue, Abort,
+ * Recover and the resumption at Runtime start, plus the status read. Each acts on one checkout's
+ * one open update; the journal (stages written before every Git effect) is the claim and the record.
+ */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { canonicalJson } from '@nevo/workflow';
+
+import type { SpecFlowEngine } from '../../application';
+import { sha256Hex } from '../../hash';
+import { judgeExecutor, ownExecutorIdentity } from '../durable';
+import { readWorkspaceRegistry } from '../../project/workspace/registry/registry';
+import { openVersionControl } from '../../version-control';
+import { assertSharedResourcesAvailable } from '../coordination/resources';
+import { SharedResourceError } from '../durable/claims';
+import {
+  gitOperationState,
+  indexChangesAgainst,
+  readMergeEvidence,
+  resolveCommit,
+  stageExactly,
+  statusEntries,
+  treeOf,
+  unmergedPaths,
+  worktreeChanges,
+  writeIndexTree,
+  attachedBranch,
+} from './git';
+import {
+  BranchUpdateMovedError,
+  findBranchUpdateJournal,
+  listBranchUpdateJournals,
+  openBranchUpdateOf,
+  publishReservedBranchUpdate,
+  readConflictSet,
+  transitionBranchUpdateJournal,
+  withBranchUpdateLock,
+} from './journal-store';
+import { hasConflictMarkers } from './markers';
+import { bridgeMessage } from './message';
+import { decideFromEvidence } from './evidence';
+import {
+  BRANCH_UPDATE_JOURNAL_VERSION,
+  BRANCH_UPDATE_MAX_INCLUDED,
+  BRANCH_UPDATE_MAX_RESOLVER_AGENTS,
+  BRANCH_UPDATE_MAX_RESOLVERS,
+  BRANCH_UPDATE_STAGE_FACTS,
+  branchUpdateError,
+  currentResolver,
+  resourcesForBranchUpdate,
+  type BranchUpdateBase,
+  type BranchUpdateJournal,
+  type BranchUpdateOutcome,
+  type BranchUpdatePlan,
+  type BranchUpdateRecoveryFacts,
+  type BranchUpdateStage,
+  type ConflictEntry,
+  type ResolverRecord,
+} from './model';
+import { previewForTarget, type BranchUpdatePreview } from './preview';
+import {
+  assertNoTurn,
+  nowIso,
+  runAbortStep,
+  runConcludeStep,
+  runMergeStep,
+  runningInProcess,
+  settleFromEvidence,
+  turnHolder,
+  type BranchUpdateHooks,
+} from './steps';
+import { resolveBranchUpdateTarget } from './target';
+
+/** An update as the owner sees it. */
+export interface BranchUpdateOperationView {
+  readonly operationId: string;
+  readonly specId: string;
+  readonly occupants: readonly string[];
+  readonly stage: BranchUpdateStage;
+  readonly branch: string;
+  readonly head: string;
+  readonly integration: BranchUpdatePlan['integration'];
+  readonly base: BranchUpdateBase;
+  readonly bridge?: BranchUpdatePlan['bridge'];
+  /** The pinned conflict set C with each path's kind (from `conflicts` on). */
+  readonly conflicts: readonly ConflictEntry[];
+  readonly resolvers: readonly ResolverRecord[];
+  readonly outcome?: BranchUpdateOutcome;
+  /** `completed`: the merge commit. */
+  readonly sha?: string;
+  readonly reason?: string;
+  readonly facts?: BranchUpdateRecoveryFacts;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export async function viewOf(
+  engine: SpecFlowEngine,
+  journal: BranchUpdateJournal,
+): Promise<BranchUpdateOperationView> {
+  const { plan } = journal;
+
+  return {
+    operationId: journal.operationId,
+    specId: plan.specId,
+    occupants: plan.occupants,
+    stage: journal.stage,
+    branch: plan.branch,
+    head: plan.head,
+    integration: plan.integration,
+    base: plan.base,
+    ...(plan.bridge !== undefined ? { bridge: plan.bridge } : {}),
+    conflicts: await readConflictSet(engine.context, journal),
+    resolvers: journal.resolvers,
+    ...(journal.outcome !== undefined ? { outcome: journal.outcome } : {}),
+    ...(journal.sha !== undefined ? { sha: journal.sha } : {}),
+    ...(journal.reason !== undefined ? { reason: journal.reason } : {}),
+    ...(journal.facts !== undefined ? { facts: journal.facts } : {}),
+    createdAt: journal.createdAt,
+    updatedAt: journal.updatedAt,
+  };
+}
+
+async function inProcess<T>(operationId: string, action: () => Promise<T>): Promise<T> {
+  if (runningInProcess.has(operationId)) {
+    throw branchUpdateError('BRANCH_UPDATE_BUSY', 'This branch update is already running.');
+  }
+
+  runningInProcess.add(operationId);
+  try {
+    return await action();
+  } finally {
+    runningInProcess.delete(operationId);
+  }
+}
+
+/** The open journal `operationId` of `specId`, or a refusal. */
+async function openJournal(
+  engine: SpecFlowEngine,
+  specId: string,
+  operationId: string,
+): Promise<BranchUpdateJournal> {
+  const journal = await findBranchUpdateJournal(engine.context, operationId);
+  if (!journal?.plan.occupants.includes(specId)) {
+    throw branchUpdateError('BRANCH_UPDATE_NOT_FOUND', 'There is no such branch update.');
+  }
+
+  return journal;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Status
+
+/** The status of a Specification's branch: the open update when there is one, else the preview. */
+export type BranchUpdateStatus =
+  | { readonly kind: 'preview'; readonly preview: BranchUpdatePreview }
+  | {
+      readonly kind: 'operation';
+      readonly operation: BranchUpdateOperationView;
+      /**
+       * What Git shows against the stage, when it differs (someone committed or aborted the merge
+       * with plain Git, or the state is unexpected): Recover applies it.
+       */
+      readonly observed?: 'concluded-outside' | 'aborted-outside' | 'recovery-required' | 'changed';
+      /** `conflicts`: what the Engine checks before Continue, with nothing included. */
+      readonly readiness?: ContinueReadiness;
+    };
+
+export async function readBranchUpdateStatus(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<BranchUpdateStatus> {
+  const target = await resolveBranchUpdateTarget(engine, specId);
+  const open = await openBranchUpdateOf(engine.context, target.workspace.workspaceId);
+  if (open === undefined) {
+    return { kind: 'preview', preview: await previewForTarget(engine, target) };
+  }
+
+  const operation = await viewOf(engine, open);
+  if (BRANCH_UPDATE_STAGE_FACTS[open.stage].mutating) {
+    return { kind: 'operation', operation };
+  }
+
+  const evidence = await readMergeEvidence(open.plan.root, open.operationId, []);
+  const decision = decideFromEvidence(open, evidence);
+  const observed =
+    decision.action === 'stay'
+      ? undefined
+      : decision.action === 'completed'
+        ? ('concluded-outside' as const)
+        : decision.action === 'aborted'
+          ? ('aborted-outside' as const)
+          : decision.action === 'recovery-required'
+            ? ('recovery-required' as const)
+            : ('changed' as const);
+
+  return {
+    kind: 'operation',
+    operation,
+    ...(observed !== undefined ? { observed } : {}),
+    ...(open.stage === 'conflicts' && observed === undefined
+      ? { readiness: await readinessOf(engine, open, []) }
+      : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Update
+
+export interface BranchUpdateRequest {
+  readonly specId: string;
+  /** UUID chosen by the caller: the same id replays the same operation. */
+  readonly operationId: string;
+  readonly base: BranchUpdateBase;
+  /** The `fingerprint` of the preview the owner saw. */
+  readonly previewFingerprint: string;
+  /** The owner confirmed the consequences the preview named as needing confirmation. */
+  readonly confirmConsequences?: boolean;
+  /**
+   * `start-point` only: the owner's explicit assumption that the integration branch already
+   * contains the start commit's work, naming that commit (owner decision Q1).
+   */
+  readonly confirmStartPointIntegrated?: string;
+}
+
+export type BranchUpdateResult =
+  | { readonly kind: 'up-to-date' }
+  | { readonly kind: 'operation'; readonly operation: BranchUpdateOperationView };
+
+/**
+ * Updates the branch of `specId`'s checkout from its integration branch: rechecks the preview the
+ * owner saw, reserves the journal, merges, and commits a clean merge in the same request. A merge
+ * with conflicts stops in `conflicts` and waits for the owner (Continue or Abort).
+ */
+export async function updateBranch(
+  engine: SpecFlowEngine,
+  request: BranchUpdateRequest,
+  hooks: BranchUpdateHooks = {},
+): Promise<BranchUpdateResult> {
+  const replay = await findBranchUpdateJournal(engine.context, request.operationId);
+  if (replay !== undefined) {
+    if (replay.plan.specId !== request.specId || replay.plan.base !== request.base) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_INVALID',
+        'This operationId belongs to another branch update.',
+      );
+    }
+
+    return { kind: 'operation', operation: await viewOf(engine, replay) };
+  }
+
+  const target = await resolveBranchUpdateTarget(engine, request.specId);
+  const preview = await previewForTarget(engine, target);
+  if (preview.blockers.length > 0) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_BLOCKED',
+      preview.blockers.map((entry) => entry.summary).join(' '),
+      { blockers: preview.blockers },
+    );
+  }
+
+  if (preview.relation?.upToDate === true) {
+    return { kind: 'up-to-date' };
+  }
+
+  if (request.previewFingerprint !== preview.fingerprint) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_STALE',
+      'The branch, its integration branch or the checkout changed since the preview: review it again.',
+      { preview },
+    );
+  }
+
+  const head = preview.head!;
+  const integration = preview.integration!;
+  const integrationCommit = integration.commit!;
+  let bridge: BranchUpdatePlan['bridge'];
+  let consequences = preview.consequences;
+  if (request.base === 'start-point') {
+    const startPoint = preview.startPoint;
+    if (startPoint?.status !== 'available') {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_BLOCKED',
+        'Update from start point does not apply to this branch.',
+        { startPoint },
+      );
+    }
+
+    if (request.confirmStartPointIntegrated !== startPoint.startCommit) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
+        `Confirm that ${integration.branch} already contains the work of ${startPoint.startCommit.slice(0, 12)}: ` +
+          `the update takes ${integration.branch}'s version of ${String(startPoint.skipped.length)} files of it.`,
+        { startPoint },
+      );
+    }
+
+    if (startPoint.specRecordsChanged.length > 0) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_BLOCKED',
+        `${integration.branch} changed this checkout's own Specification records.`,
+        { paths: startPoint.specRecordsChanged },
+      );
+    }
+
+    consequences = startPoint.consequences;
+    const message = bridgeMessage(
+      { integration: { ...integration, commit: integrationCommit } },
+      startPoint.startCommit,
+    );
+    bridge = {
+      startCommit: startPoint.startCommit,
+      commit: await openVersionControl(engine).commits.writeCommitObject({
+        root: target.root,
+        operationId: request.operationId,
+        kind: 'branch-update-bridge',
+        subject: message.subject,
+        tree: await treeOf(target.root, integrationCommit),
+        parents: [integrationCommit, startPoint.startCommit],
+        trailers: message.trailers,
+      }),
+    };
+  }
+
+  if (
+    consequences.some((entry) => entry.requiresConfirmation) &&
+    request.confirmConsequences !== true
+  ) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
+      consequences
+        .filter((entry) => entry.requiresConfirmation)
+        .map((entry) => entry.summary)
+        .join(' '),
+      { consequences },
+    );
+  }
+
+  const plan: BranchUpdatePlan = {
+    specId: request.specId,
+    occupants: target.occupants.map((entry) => entry.specId),
+    workspaceId: target.workspace.workspaceId,
+    root: target.root,
+    ...(target.workspace.instanceId !== undefined
+      ? { instanceId: target.workspace.instanceId }
+      : {}),
+    primary: target.workspace.kind === 'primary',
+    branch: preview.branch!,
+    head,
+    integration: {
+      branch: integration.branch,
+      source: integration.source,
+      commit: integrationCommit,
+    },
+    base: request.base,
+    ...(bridge !== undefined ? { bridge } : {}),
+    mergeCommit: bridge?.commit ?? integrationCommit,
+    configRevision: target.configRevision,
+    registryRevision: target.registry.revision,
+  };
+
+  return inProcess(request.operationId, async () => {
+    const reserved = await reserve(engine, request.operationId, plan);
+    await hooks.afterReserved?.();
+    const journal = await runMergeStep(engine, reserved, hooks);
+
+    return { kind: 'operation' as const, operation: await viewOf(engine, journal) };
+  });
+}
+
+/** Rechecks the facts the preview pinned and publishes `reserved`, all under the control lock. */
+async function reserve(
+  engine: SpecFlowEngine,
+  operationId: string,
+  plan: BranchUpdatePlan,
+): Promise<BranchUpdateJournal> {
+  const executor = await ownExecutorIdentity();
+
+  return withBranchUpdateLock(engine.context, async () => {
+    const registry = await readWorkspaceRegistry(engine.context);
+    if (
+      registry.revision !== plan.registryRevision ||
+      (await resolveCommit(plan.root, 'HEAD')) !== plan.head ||
+      (await attachedBranch(plan.root)) !== plan.branch ||
+      (await resolveCommit(plan.root, 'refs/heads/' + plan.integration.branch)) !==
+        plan.integration.commit ||
+      (await statusEntries(plan.root)).length > 0 ||
+      (await gitOperationState(plan.root)).mergeHead !== undefined
+    ) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_STALE',
+        'The branch, its integration branch or the checkout changed since the preview: review it again.',
+      );
+    }
+
+    try {
+      await assertSharedResourcesAvailable(engine.context, resourcesForBranchUpdate(plan), {
+        kind: 'branch-update',
+        operationId,
+      });
+    } catch (error) {
+      if (error instanceof SharedResourceError && error.code === 'RESOURCE_CONFLICT') {
+        throw branchUpdateError('BRANCH_UPDATE_BLOCKED', error.message, {
+          holder: error.holder,
+        });
+      }
+
+      throw error;
+    }
+
+    const now = nowIso();
+    const journal: BranchUpdateJournal = {
+      version: BRANCH_UPDATE_JOURNAL_VERSION,
+      projectId: engine.context.project.projectId,
+      operationId,
+      stage: 'reserved',
+      plan,
+      resolvers: [],
+      createdAt: now,
+      updatedAt: now,
+      executor,
+    };
+    await publishReservedBranchUpdate(engine.context, journal);
+
+    return journal;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Resolver
+
+/**
+ * Records `sessionId` as the resolver of the update's conflicts (Resolve with agent): from now on
+ * its Turns bound to this operation are admitted in the checkout (`branchUpdateAdmitsTurn`).
+ * Choosing another Session adds a record: every resolver stays for the attribution. Refused while
+ * a Turn holds the checkout.
+ */
+export async function recordBranchUpdateResolver(
+  engine: SpecFlowEngine,
+  input: { readonly specId: string; readonly operationId: string; readonly sessionId: string },
+): Promise<BranchUpdateOperationView> {
+  if (input.sessionId.length === 0 || input.sessionId.length > 256) {
+    throw branchUpdateError('BRANCH_UPDATE_INVALID', 'A Session id is required.');
+  }
+
+  const journal = await openJournal(engine, input.specId, input.operationId);
+  const next = await transitionBranchUpdateJournal(
+    engine.context,
+    journal.operationId,
+    ['conflicts'],
+    'conflicts',
+    (current) => {
+      if (currentResolver(current)?.sessionId === input.sessionId) {
+        return {};
+      }
+
+      if (current.resolvers.length >= BRANCH_UPDATE_MAX_RESOLVERS) {
+        throw branchUpdateError(
+          'BRANCH_UPDATE_INVALID',
+          'This update has recorded the most resolver Sessions it can.',
+        );
+      }
+
+      return {
+        resolvers: [
+          ...current.resolvers,
+          { sessionId: input.sessionId, recordedAt: nowIso(), agents: [] },
+        ],
+      };
+    },
+    nowIso(),
+    {
+      beforePublish: () =>
+        assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED'),
+    },
+  ).catch(movedToRefusal);
+
+  return viewOf(engine, next);
+}
+
+/**
+ * Records the agent (provider and model) a Turn of the current resolver Session runs with, when the
+ * Turn runs (owner decision §8 Q0): never read back from the Session's configuration later.
+ */
+export async function recordBranchUpdateResolverAgent(
+  engine: SpecFlowEngine,
+  input: {
+    readonly operationId: string;
+    readonly sessionId: string;
+    readonly provider: string;
+    readonly model?: string;
+  },
+): Promise<void> {
+  if (
+    input.provider.length === 0 ||
+    input.provider.length > 128 ||
+    (input.model !== undefined && (input.model.length === 0 || input.model.length > 256))
+  ) {
+    throw branchUpdateError('BRANCH_UPDATE_INVALID', 'A provider (and a model) is required.');
+  }
+
+  await transitionBranchUpdateJournal(
+    engine.context,
+    input.operationId,
+    ['conflicts'],
+    'conflicts',
+    (current) => {
+      const resolver = currentResolver(current);
+      if (resolver?.sessionId !== input.sessionId) {
+        throw branchUpdateError(
+          'BRANCH_UPDATE_STATE_INVALID',
+          'The Session is not the resolver of this branch update.',
+        );
+      }
+
+      const agent = {
+        provider: input.provider,
+        ...(input.model !== undefined ? { model: input.model } : {}),
+      };
+      if (
+        resolver.agents.some(
+          (known) => known.provider === agent.provider && known.model === agent.model,
+        )
+      ) {
+        return {};
+      }
+
+      if (resolver.agents.length >= BRANCH_UPDATE_MAX_RESOLVER_AGENTS) {
+        throw branchUpdateError(
+          'BRANCH_UPDATE_INVALID',
+          'This resolver Session has recorded the most agents it can.',
+        );
+      }
+
+      return {
+        resolvers: [
+          ...current.resolvers.slice(0, -1),
+          { ...resolver, agents: [...resolver.agents, agent] },
+        ],
+      };
+    },
+    nowIso(),
+  ).catch(movedToRefusal);
+}
+
+function movedToRefusal(error: unknown): never {
+  if (error instanceof BranchUpdateMovedError) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_STATE_INVALID',
+      `The branch update is ${error.current.stage}, not waiting for its conflicts.`,
+      { stage: error.current.stage },
+    );
+  }
+
+  throw error;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Continue
+
+/** One path of the pinned conflict set, as the Engine sees it now. */
+export interface ConflictPathState {
+  readonly path: string;
+  readonly kind: ConflictEntry['kind'];
+  /** A text file that still has a conflict marker line (`<<<<<<<` or `>>>>>>>`). */
+  readonly markers: boolean;
+  /** Git still has unmerged index entries for it (the Engine stages it at Continue). */
+  readonly unmerged: boolean;
+  /** The working file exists (absent: deleted, as chosen or not). */
+  readonly present: boolean;
+}
+
+/** A path outside the conflict set that changed since the merge. */
+export interface OutsideChange {
+  readonly path: string;
+  /** `staged`: its index entry changed; `modified`: its working file; `untracked`: a new file. */
+  readonly change: 'staged' | 'modified' | 'untracked';
+}
+
+/**
+ * What the Engine checks before Continue (technical readiness): it says the merge CAN be concluded,
+ * never that it was resolved correctly. That is the owner's judgement, confirmed by naming
+ * `reviewFingerprint` (owner decision §8 Q3); the fingerprint changes whenever a file of the
+ * conflict set, a changed path outside it or the include set changes.
+ */
+export interface ContinueReadiness {
+  readonly conflicts: readonly ConflictPathState[];
+  readonly markersRemaining: readonly string[];
+  /** Changed paths outside C that are not included: Continue refuses them. */
+  readonly outsideChanges: readonly OutsideChange[];
+  /** Changed paths outside C the owner included. */
+  readonly included: readonly OutsideChange[];
+  /** Included paths that did not change, or are in C: the request is invalid. */
+  readonly invalidInclude: readonly string[];
+  /** An agent Turn holds the checkout. */
+  readonly turnRunning: boolean;
+  /** No marker, no outside change that is not included, no Turn: the Engine can conclude the merge. */
+  readonly ready: boolean;
+  readonly reviewFingerprint: string;
+}
+
+async function fileHash(root: string, path: string): Promise<string | null> {
+  try {
+    return sha256Hex(await readFile(join(root, path)));
+  } catch {
+    return null;
+  }
+}
+
+async function readinessOf(
+  engine: SpecFlowEngine,
+  journal: BranchUpdateJournal,
+  include: readonly string[],
+): Promise<ContinueReadiness> {
+  const root = journal.plan.root;
+  const conflicts = await readConflictSet(engine.context, journal);
+  const inC = new Set(conflicts.map((entry) => entry.path));
+  const unmergedNow = new Set(await unmergedPaths(root));
+  const states: ConflictPathState[] = [];
+  const hashes: [string, string | null][] = [];
+  for (const entry of conflicts) {
+    let bytes: Buffer | undefined;
+    try {
+      bytes = await readFile(join(root, entry.path));
+    } catch {
+      bytes = undefined;
+    }
+
+    states.push({
+      path: entry.path,
+      kind: entry.kind,
+      markers: bytes !== undefined && hasConflictMarkers(bytes),
+      unmerged: unmergedNow.has(entry.path),
+      present: bytes !== undefined,
+    });
+    hashes.push([entry.path, bytes !== undefined ? sha256Hex(bytes) : null]);
+  }
+
+  const outside = new Map<string, OutsideChange['change']>();
+  for (const path of await indexChangesAgainst(root, journal.mergedIndexTree!)) {
+    if (!inC.has(path)) {
+      outside.set(path, 'staged');
+    }
+  }
+
+  const worktree = await worktreeChanges(root);
+  for (const path of worktree.modified) {
+    if (!inC.has(path) && !outside.has(path)) {
+      outside.set(path, 'modified');
+    }
+  }
+
+  for (const path of worktree.untracked) {
+    if (!inC.has(path)) {
+      outside.set(path, 'untracked');
+    }
+  }
+
+  const includeSet = new Set(include);
+  const changes = [...outside]
+    .map(([path, change]) => ({ path, change }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const outsideChanges = changes.filter((entry) => !includeSet.has(entry.path));
+  const included = changes.filter((entry) => includeSet.has(entry.path));
+  const invalidInclude = [...includeSet].filter((path) => !outside.has(path)).sort();
+  const outsideHashes: [string, string, string | null][] = [];
+  for (const entry of changes) {
+    outsideHashes.push([entry.path, entry.change, await fileHash(root, entry.path)]);
+  }
+
+  const markersRemaining = states.filter((state) => state.markers).map((state) => state.path);
+  const turnRunning = (await turnHolder(engine, journal.plan.workspaceId)) !== undefined;
+
+  return {
+    conflicts: states,
+    markersRemaining,
+    outsideChanges,
+    included,
+    invalidInclude,
+    turnRunning,
+    ready: !turnRunning && markersRemaining.length === 0 && outsideChanges.length === 0,
+    reviewFingerprint: sha256Hex(
+      canonicalJson({
+        operationId: journal.operationId,
+        conflicts: hashes,
+        outside: outsideHashes,
+        include: [...includeSet].sort(),
+      }),
+    ),
+  };
+}
+
+/** The readiness of Continue for an include set (the UI asks it again when the include set changes). */
+export async function readContinueReadiness(
+  engine: SpecFlowEngine,
+  input: {
+    readonly specId: string;
+    readonly operationId: string;
+    readonly include?: readonly string[];
+  },
+): Promise<ContinueReadiness> {
+  const journal = await openJournal(engine, input.specId, input.operationId);
+  if (journal.stage !== 'conflicts') {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_STATE_INVALID',
+      'The update is not waiting for its conflicts.',
+      {
+        stage: journal.stage,
+      },
+    );
+  }
+
+  return readinessOf(engine, journal, input.include ?? []);
+}
+
+export interface ContinueRequest {
+  readonly specId: string;
+  readonly operationId: string;
+  /** Changed paths outside the conflict set the owner includes in the merge commit (Q2). */
+  readonly include?: readonly string[];
+  /** The owner's confirmation that the resolution is correct: the reviewed state's fingerprint. */
+  readonly reviewFingerprint: string;
+}
+
+/**
+ * Concludes the merge on the owner's Continue (design 2.4): checks the readiness, refuses with a
+ * reason (`turn-running`, `markers-remaining`, `outside-changes`, `index-changed`,
+ * `unmerged-remaining`, `review-stale`), stages exactly the pinned conflict set and the included
+ * paths, and commits.
+ */
+export async function continueBranchUpdate(
+  engine: SpecFlowEngine,
+  request: ContinueRequest,
+  hooks: BranchUpdateHooks = {},
+): Promise<BranchUpdateOperationView> {
+  const include = [...new Set(request.include ?? [])];
+  if (include.length > BRANCH_UPDATE_MAX_INCLUDED) {
+    throw branchUpdateError('BRANCH_UPDATE_INVALID', 'Too many included paths.');
+  }
+
+  const journal = await openJournal(engine, request.specId, request.operationId);
+  if (journal.stage !== 'conflicts') {
+    throw branchUpdateError(
+      journal.stage === 'recovery-required'
+        ? 'BRANCH_UPDATE_RECOVERY_REQUIRED'
+        : 'BRANCH_UPDATE_STATE_INVALID',
+      `The branch update is ${journal.stage}, not waiting for its conflicts.`,
+      { stage: journal.stage },
+    );
+  }
+
+  return inProcess(journal.operationId, async () => {
+    // Reconcile first: a merge committed or aborted with plain Git is not continued.
+    const reconciled = await settleFromEvidence(engine, journal);
+    if (reconciled.stage !== 'conflicts') {
+      return viewOf(engine, reconciled);
+    }
+
+    await assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED');
+    if ((await gitOperationState(journal.plan.root)).indexLocked) {
+      throw blockedContinue(
+        'index-locked',
+        'Git holds the index lock of this checkout: retry when it is released.',
+      );
+    }
+
+    const readiness = await readinessOf(engine, journal, include);
+    if (readiness.invalidInclude.length > 0) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_INVALID',
+        'Only changed paths outside the conflicts can be included.',
+        { paths: readiness.invalidInclude },
+      );
+    }
+
+    if (readiness.markersRemaining.length > 0) {
+      throw blockedContinue(
+        'markers-remaining',
+        `${String(readiness.markersRemaining.length)} files still contain conflict markers.`,
+        readiness.markersRemaining,
+      );
+    }
+
+    const staged = readiness.outsideChanges.filter((entry) => entry.change === 'staged');
+    const changed = readiness.outsideChanges.filter((entry) => entry.change !== 'staged');
+    if (changed.length > 0) {
+      throw blockedContinue(
+        'outside-changes',
+        `${String(changed.length)} files changed outside the conflicts: include them in the merge commit, or undo them.`,
+        changed.map((entry) => entry.path),
+      );
+    }
+
+    if (staged.length > 0) {
+      throw blockedContinue(
+        'index-changed',
+        `${String(staged.length)} files outside the conflicts were staged since the merge: include them, or unstage them.`,
+        staged.map((entry) => entry.path),
+      );
+    }
+
+    if (readiness.reviewFingerprint !== request.reviewFingerprint) {
+      throw blockedContinue(
+        'review-stale',
+        'The files or the included paths changed since you reviewed them: review them again.',
+      );
+    }
+
+    const conflicts = await readConflictSet(engine.context, journal);
+    await stageExactly(journal.plan.root, [
+      ...conflicts.map((entry) => entry.path),
+      ...readiness.included.map((entry) => entry.path),
+    ]);
+    const unmerged = await unmergedPaths(journal.plan.root);
+    if (unmerged.length > 0) {
+      throw blockedContinue(
+        'unmerged-remaining',
+        `${String(unmerged.length)} paths still have unmerged index entries.`,
+        unmerged,
+      );
+    }
+
+    const tree = await writeIndexTree(journal.plan.root);
+    const committing = await transitionBranchUpdateJournal(
+      engine.context,
+      journal.operationId,
+      ['conflicts'],
+      'commit-initiated',
+      { executor: await ownExecutorIdentity(), commit: { tree } },
+      nowIso(),
+      {
+        guard: (current) => current.updatedAt === journal.updatedAt,
+        payload: { conflicts, included: readiness.included.map((entry) => entry.path) },
+        beforePublish: () =>
+          assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_CONTINUE_BLOCKED'),
+      },
+    ).catch((error: unknown) => {
+      if (error instanceof BranchUpdateMovedError) {
+        throw blockedContinue(
+          'review-stale',
+          'The branch update changed meanwhile: review it again.',
+        );
+      }
+
+      throw error;
+    });
+
+    return viewOf(engine, await runConcludeStep(engine, committing, hooks));
+  });
+}
+
+function blockedContinue(reason: string, message: string, paths?: readonly string[]) {
+  return branchUpdateError('BRANCH_UPDATE_CONTINUE_BLOCKED', message, {
+    reason,
+    ...(paths !== undefined ? { paths } : {}),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Abort
+
+/** What Abort verified, and what it left in the checkout (never deleted). */
+export interface BranchUpdateAbortReport {
+  readonly operation: BranchUpdateOperationView;
+  /** HEAD is the commit the update started on. */
+  readonly headRestored: boolean;
+  /** No merge is in progress any more. */
+  readonly mergeStateCleared: boolean;
+  /** Untracked files left in the checkout (for example created while resolving). */
+  readonly untrackedLeft: readonly string[];
+  /** Tracked files that still differ from HEAD. */
+  readonly modifiedLeft: readonly string[];
+}
+
+/**
+ * Aborts the update (`git merge --abort`): allowed while no Turn holds the checkout. When resolution
+ * edits exist (a conflict file resolved or staged, a change outside the conflicts) it needs
+ * `confirmDestructive`. From `recovery-required` it is allowed only after a recheck confirms Git's
+ * own merge state of this update (it then goes back to `conflicts` first).
+ */
+export async function abortBranchUpdate(
+  engine: SpecFlowEngine,
+  input: {
+    readonly specId: string;
+    readonly operationId: string;
+    readonly confirmDestructive?: boolean;
+  },
+  hooks: BranchUpdateHooks = {},
+): Promise<BranchUpdateAbortReport> {
+  let journal = await openJournal(engine, input.specId, input.operationId);
+  if (journal.stage !== 'conflicts' && journal.stage !== 'recovery-required') {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_STATE_INVALID',
+      `The branch update is ${journal.stage}: it cannot be aborted.`,
+      { stage: journal.stage },
+    );
+  }
+
+  return inProcess(journal.operationId, async () => {
+    journal = await settleFromEvidence(engine, journal);
+    if (journal.stage === 'recovery-required') {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_ABORT_BLOCKED',
+        "The checkout is not in this update's merge state, so SpecFlow cannot abort it safely. Check the facts and recover it.",
+        { reason: 'recovery-unsafe', facts: journal.facts },
+      );
+    }
+
+    if (journal.stage !== 'conflicts') {
+      // Committed or aborted with plain Git meanwhile: nothing left to abort.
+      return reportOf(engine, journal);
+    }
+
+    await assertNoTurn(engine, journal.plan.workspaceId, 'BRANCH_UPDATE_ABORT_BLOCKED');
+    const readiness = await readinessOf(engine, journal, []);
+    const edits =
+      readiness.conflicts.some((state) => !state.unmerged || !state.markers) ||
+      readiness.outsideChanges.length > 0;
+    if (edits && input.confirmDestructive !== true) {
+      throw branchUpdateError(
+        'BRANCH_UPDATE_ABORT_BLOCKED',
+        'Abort discards the resolution of the conflicts and the changes staged since the merge; ' +
+          'untracked files stay. Confirm to abort.',
+        {
+          reason: 'confirmation-required',
+          resolved: readiness.conflicts
+            .filter((state) => !state.unmerged || !state.markers)
+            .map((state) => state.path),
+          outside: readiness.outsideChanges,
+        },
+      );
+    }
+
+    const settled = await runAbortStep(engine, journal, hooks);
+
+    return reportOf(engine, settled);
+  });
+}
+
+async function reportOf(
+  engine: SpecFlowEngine,
+  journal: BranchUpdateJournal,
+): Promise<BranchUpdateAbortReport> {
+  const root = journal.plan.root;
+  const state = await gitOperationState(root);
+  const status = await statusEntries(root);
+
+  return {
+    operation: await viewOf(engine, journal),
+    headRestored: (await resolveCommit(root, 'HEAD')) === journal.plan.head,
+    mergeStateCleared: state.mergeHead === undefined,
+    untrackedLeft: status.filter((entry) => entry.status === '??').map((entry) => entry.path),
+    modifiedLeft: status.filter((entry) => entry.status !== '??').map((entry) => entry.path),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Recover
+
+/**
+ * Check again: decides the update's stage from Git evidence (crash cuts, a merge committed or
+ * aborted with plain Git). A stage the Engine was changing Git in is taken over only when the
+ * process that ran it is provably gone (`confirmStopped` asserts it where that cannot be proven).
+ * `release` ends a `recovery-required` update without any Git effect (SpecFlow stops tracking it),
+ * only while no Git operation is in progress in the checkout.
+ */
+export async function recoverBranchUpdate(
+  engine: SpecFlowEngine,
+  input: {
+    readonly specId: string;
+    readonly operationId: string;
+    readonly release?: boolean;
+    readonly confirmStopped?: boolean;
+  },
+  hooks: BranchUpdateHooks = {},
+): Promise<BranchUpdateOperationView> {
+  const journal = await openJournal(engine, input.specId, input.operationId);
+  if (BRANCH_UPDATE_STAGE_FACTS[journal.stage].settled) {
+    return viewOf(engine, journal);
+  }
+
+  return inProcess(journal.operationId, async () => {
+    if (input.release === true) {
+      if (journal.stage !== 'recovery-required') {
+        throw branchUpdateError(
+          'BRANCH_UPDATE_STATE_INVALID',
+          'Only an update that needs recovery can be released.',
+        );
+      }
+
+      const state = await gitOperationState(journal.plan.root);
+      if (
+        state.mergeHead !== undefined ||
+        state.otherOperation !== undefined ||
+        state.indexLocked
+      ) {
+        throw branchUpdateError(
+          'BRANCH_UPDATE_RECOVERY_REQUIRED',
+          'A Git operation is still in progress in this checkout: finish or abort it with Git first.',
+          { facts: state },
+        );
+      }
+
+      const released = await transitionBranchUpdateJournal(
+        engine.context,
+        journal.operationId,
+        ['recovery-required'],
+        'aborted',
+        { outcome: 'released' },
+        nowIso(),
+      );
+
+      return viewOf(engine, released);
+    }
+
+    if (BRANCH_UPDATE_STAGE_FACTS[journal.stage].mutating && journal.executor !== undefined) {
+      const verdict = await judgeExecutor(journal.executor, await ownExecutorIdentity(), {
+        activeInProcess: false,
+        ...(input.confirmStopped === true ? { confirmStopped: true } : {}),
+      });
+      if (verdict.kind === 'held') {
+        throw branchUpdateError(
+          'BRANCH_UPDATE_BUSY',
+          'Another SpecFlow process may still be running this update. Retry when it has stopped, ' +
+            'or confirm that it has stopped.',
+          { executor: verdict.state },
+        );
+      }
+    }
+
+    return viewOf(engine, await settleFromEvidence(engine, journal, hooks));
+  });
+}
+
+/**
+ * At Runtime start: decides every update left in a stage the Engine was changing Git in, from Git
+ * evidence. `conflicts` and `recovery-required` wait for the owner. Never throws for one update.
+ */
+export async function resumeBranchUpdates(
+  engine: SpecFlowEngine,
+): Promise<readonly BranchUpdateOperationView[]> {
+  const resumed: BranchUpdateOperationView[] = [];
+  for (const journal of await listBranchUpdateJournals(engine.context)) {
+    if (!BRANCH_UPDATE_STAGE_FACTS[journal.stage].mutating) {
+      continue;
+    }
+
+    try {
+      resumed.push(
+        await recoverBranchUpdate(engine, {
+          specId: journal.plan.specId,
+          operationId: journal.operationId,
+        }),
+      );
+    } catch {
+      // Left for the owner's recovery.
+    }
+  }
+
+  return resumed;
+}

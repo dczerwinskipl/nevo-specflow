@@ -1,0 +1,254 @@
+/**
+ * The messages of a branch update (#264, design 2.5) and the SpecFlow trailers a commit list reads
+ * back. Pure.
+ *
+ * Agent attribution has one format for every Engine commit an agent's work went into: the attempt
+ * commit carries `Nevo-Model: <model id>` (`workflow/agent/finalize/attempt-commit/message.ts`); a
+ * merge commit whose conflicts agents resolved carries, for every resolver Session and every agent
+ * its Turns ran, `Nevo-Resolver-Session: <session id>`, then `Nevo-Provider: <provider id>` and
+ * `Nevo-Model: <model id>` of each agent, in that order. {@link parseSpecFlowTrailers} reads both.
+ */
+import type { BranchUpdatePlan, ResolverRecord } from './model';
+
+const short = (sha: string): string => sha.slice(0, 12);
+
+export interface BranchUpdateMessageInput {
+  readonly plan: BranchUpdatePlan;
+  /** How many paths the pinned conflict set C holds. */
+  readonly conflicts: number;
+  /** Every resolver Session recorded, in order. */
+  readonly resolvers: readonly ResolverRecord[];
+  /** How many paths outside C the owner included. */
+  readonly included: number;
+}
+
+export interface BranchUpdateMessage {
+  readonly subject: string;
+  readonly body: string;
+  /** The trailer lines (`Nevo-Key: value`) in order, the resolver attribution last. */
+  readonly trailers: readonly string[];
+}
+
+/** The resolver Sessions that ran at least one Turn: only they resolved anything. */
+function resolversWithAgents(resolvers: readonly ResolverRecord[]): readonly ResolverRecord[] {
+  return resolvers.filter((resolver) => resolver.agents.length > 0);
+}
+
+const agentName = (agent: { readonly provider: string; readonly model?: string }): string =>
+  agent.model !== undefined ? `${agent.provider} · ${agent.model}` : agent.provider;
+
+/** The resolver attribution as trailer lines, in order: each Session, then each of its agents. */
+export function resolverTrailerLines(resolvers: readonly ResolverRecord[]): readonly string[] {
+  return resolversWithAgents(resolvers).flatMap((resolver) => [
+    `Nevo-Resolver-Session: ${resolver.sessionId}`,
+    ...resolver.agents.flatMap((agent) => [
+      `Nevo-Provider: ${agent.provider}`,
+      ...(agent.model !== undefined ? [`Nevo-Model: ${agent.model}`] : []),
+    ]),
+  ]);
+}
+
+/** The merge commit's subject, body and trailers. */
+export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpdateMessage {
+  const { plan } = input;
+  const integration = plan.integration;
+  const resolvers = resolversWithAgents(input.resolvers);
+  const agents = resolvers.flatMap((resolver) =>
+    resolver.agents.map((agent) => `${agentName(agent)} in Session ${resolver.sessionId}`),
+  );
+  const lines = [
+    `Brings ${plan.branch} up to date with ${integration.branch} at ${short(integration.commit)}.`,
+    ...(plan.bridge !== undefined
+      ? [
+          `Merged from the start point ${short(plan.bridge.startCommit)}: the owner confirmed ` +
+            `${integration.branch} already contains its work.`,
+        ]
+      : []),
+    ...(input.conflicts === 0
+      ? []
+      : agents.length === 0
+        ? [`Conflicts: ${String(input.conflicts)}, resolved by the owner.`]
+        : [
+            `Conflicts: ${String(input.conflicts)}, resolved with ${
+              agents.length === 1 ? 'agent' : 'agents'
+            } ${agents.join('; ')}, continued by the owner.`,
+          ]),
+    ...(input.included > 0
+      ? [`Also includes ${String(input.included)} changed paths the owner included.`]
+      : []),
+  ];
+
+  return {
+    subject: `spec(update): merge ${integration.branch} into ${plan.branch}`,
+    body: lines.join('\n'),
+    trailers: [
+      'Nevo-Action: branch-update',
+      ...plan.occupants.map((specId) => `Nevo-Spec: ${specId}`),
+      `Nevo-Integration: ${integration.branch}`,
+      `Nevo-Integration-Commit: ${integration.commit}`,
+      `Nevo-Base: ${plan.base}`,
+      ...(plan.bridge !== undefined ? [`Nevo-Assumes-Integrated: ${plan.bridge.startCommit}`] : []),
+      ...(input.conflicts > 0 ? [`Nevo-Conflicts: ${String(input.conflicts)}`] : []),
+      ...(input.included > 0 ? [`Nevo-Included: ${String(input.included)}`] : []),
+      ...resolverTrailerLines(input.resolvers),
+    ],
+  };
+}
+
+/** The bridge commit's subject and trailers (design 1.1). */
+export function bridgeMessage(
+  plan: Pick<BranchUpdatePlan, 'integration'>,
+  startCommit: string,
+): { readonly subject: string; readonly trailers: Readonly<Record<string, string>> } {
+  return {
+    subject: `spec(update): treat ${plan.integration.branch} as containing ${short(startCommit)} (squash-merged)`,
+    trailers: { 'Nevo-Assumes-Integrated': startCommit },
+  };
+}
+
+/** An agent as a commit's trailers name it. */
+export interface TrailerAgent {
+  readonly provider?: string;
+  readonly model?: string;
+}
+
+/** The SpecFlow facts of one commit's trailer block. */
+export interface SpecFlowTrailers {
+  readonly kind?: string;
+  readonly action?: string;
+  readonly operationId?: string;
+  /** The agent attempt (`Nevo-Attempt`), with its step and number (`Nevo-Step: <step>#<n>`). */
+  readonly attempt?: {
+    readonly attemptId: string;
+    readonly step?: string;
+    readonly number?: number;
+  };
+  readonly taskId?: string;
+  /** `Nevo-Spec` values (a branch update names every occupant). */
+  readonly specIds: readonly string[];
+  /** The agent of an attempt commit (`Nevo-Model` outside a resolver group). */
+  readonly agent?: TrailerAgent;
+  /** The resolver Sessions of a branch update merge, each with its agents. */
+  readonly resolvers: readonly {
+    readonly sessionId: string;
+    readonly agents: readonly TrailerAgent[];
+  }[];
+  /** `Nevo-Integration` / `Nevo-Integration-Commit` of a branch update. */
+  readonly integration?: { readonly branch: string; readonly commit?: string };
+  readonly conflicts?: number;
+}
+
+/**
+ * Reads the SpecFlow facts of a commit from its trailer lines (`Key: value`, the real trailer block
+ * as `git log --format=%(trailers:only,unfold)` gives it), in order. Unknown keys are ignored.
+ */
+export function parseSpecFlowTrailers(lines: readonly string[]): SpecFlowTrailers {
+  let kind: string | undefined;
+  let action: string | undefined;
+  let operationId: string | undefined;
+  let attemptId: string | undefined;
+  let step: string | undefined;
+  let taskId: string | undefined;
+  let integrationBranch: string | undefined;
+  let integrationCommit: string | undefined;
+  let conflicts: number | undefined;
+  const specIds: string[] = [];
+  const resolvers: { sessionId: string; agents: TrailerAgent[] }[] = [];
+  const loose: TrailerAgent[] = [];
+  for (const line of lines) {
+    const colon = line.indexOf(':');
+    if (colon <= 0) {
+      continue;
+    }
+
+    const key = line.slice(0, colon).trim().toLowerCase();
+    const value = line.slice(colon + 1).trim();
+    if (value === '') {
+      continue;
+    }
+
+    const group = resolvers.at(-1);
+    switch (key) {
+      case 'nevo-kind':
+        kind ??= value;
+        break;
+      case 'nevo-action':
+        action ??= value;
+        break;
+      case 'nevo-operation':
+        operationId ??= value;
+        break;
+      case 'nevo-attempt':
+        attemptId ??= value;
+        break;
+      case 'nevo-step':
+        step ??= value;
+        break;
+      case 'nevo-task':
+        taskId ??= value;
+        break;
+      case 'nevo-spec':
+        specIds.push(value);
+        break;
+      case 'nevo-integration':
+        integrationBranch ??= value;
+        break;
+      case 'nevo-integration-commit':
+        integrationCommit ??= value;
+        break;
+      case 'nevo-conflicts':
+        conflicts ??= /^\d+$/u.test(value) ? Number(value) : undefined;
+        break;
+      case 'nevo-resolver-session':
+        resolvers.push({ sessionId: value, agents: [] });
+        break;
+      case 'nevo-provider':
+        (group ? group.agents : loose).push({ provider: value });
+        break;
+      case 'nevo-model': {
+        const agents = group ? group.agents : loose;
+        const last = agents.at(-1);
+        if (last !== undefined && last.model === undefined) {
+          agents[agents.length - 1] = { ...last, model: value };
+        } else {
+          agents.push({ model: value });
+        }
+
+        break;
+      }
+    }
+  }
+
+  const stepMatch = step !== undefined ? /^(.+)#(\d+)$/u.exec(step) : null;
+
+  return {
+    ...(kind !== undefined ? { kind } : {}),
+    ...(action !== undefined ? { action } : {}),
+    ...(operationId !== undefined ? { operationId } : {}),
+    ...(attemptId !== undefined
+      ? {
+          attempt: {
+            attemptId,
+            ...(stepMatch
+              ? { step: stepMatch[1]!, number: Number(stepMatch[2]) }
+              : step !== undefined
+                ? { step }
+                : {}),
+          },
+        }
+      : {}),
+    ...(taskId !== undefined ? { taskId } : {}),
+    specIds,
+    ...(loose[0] !== undefined ? { agent: loose[0] } : {}),
+    resolvers,
+    ...(integrationBranch !== undefined
+      ? {
+          integration: {
+            branch: integrationBranch,
+            ...(integrationCommit !== undefined ? { commit: integrationCommit } : {}),
+          },
+        }
+      : {}),
+    ...(conflicts !== undefined ? { conflicts } : {}),
+  };
+}

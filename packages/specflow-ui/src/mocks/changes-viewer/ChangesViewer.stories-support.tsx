@@ -74,6 +74,7 @@ import {
 import { createWorkspaceFileStack } from '../../features/sessions/managed/workspaceFiles/WorkspaceFileStack';
 import type { ManagedSessionsApi } from '../../features/sessions/managed/api';
 import { DiffPane } from './DiffPane.stories-support';
+import { useTreeFit, type FitRow } from './treeFit.stories-support';
 import {
   patchOf,
   type ChangeStatus,
@@ -292,17 +293,11 @@ function ChangesTree({
   tab,
   store,
   onSelect,
-  narrow = false,
 }: {
   readonly commit: CommitFixture;
   readonly tab: TabState;
   readonly store: ViewerStore;
   readonly onSelect: (path: string) => void;
-  /**
-   * The 200 px tree column: the row keeps the file name and the status letter; `+N −M` would leave
-   * the name a single letter (contract gap, reported). The counts stay spoken and in the file header.
-   */
-  readonly narrow?: boolean;
 }) {
   const copy = useCopy();
   const { selected, recordsOpen, model, expanded, recordsExpanded } = resolvedTab(commit, tab);
@@ -313,10 +308,17 @@ function ChangesTree({
     (file.previousPath?.toLowerCase().includes(filter) ?? false);
   const codeShown = model.code.filter(matches);
   const recordsShown = model.records.filter(matches);
-  const codeTree = buildCommitTree(asCheckout(codeShown));
+  const fullCodeTree = buildCommitTree(asCheckout(codeShown));
+  // The folder every changed file sits in ("examples/ExampleApp/") is named once above the tree,
+  // not as its first level: one indent less for every row.
+  const hoisted =
+    fullCodeTree.files.length === 0 && fullCodeTree.folders.length === 1
+      ? fullCodeTree.folders[0]!
+      : undefined;
+  const codeTree = hoisted ?? fullCodeTree;
   const recordsTree = buildCommitTree(asCheckout(recordsShown));
   // A filter opens every folder with matches, and the records group while it holds matches.
-  const codeOpen = filter ? new Set(folderPaths(codeTree)) : expanded;
+  const codeOpen = filter ? new Set(folderPaths(fullCodeTree)) : expanded;
   const recordsGroupOpen = filter ? recordsShown.length > 0 : recordsOpen;
   const recordsFoldersOpen = filter ? new Set(folderPaths(recordsTree)) : recordsExpanded;
 
@@ -370,6 +372,30 @@ function ChangesTree({
     onToggle: (id) => (id.startsWith('r:') ? toggleRecords(id.slice(2)) : toggleCode(id)),
   });
 
+  const treeRef = useRef<HTMLDivElement | null>(null);
+  const fitRows = (folder: CommitFolder, prefix: '' | 'r:'): FitRow[] => [
+    ...folder.folders.flatMap((child) => [
+      {
+        key: `${prefix}${folderKey(child.path)}`,
+        kind: 'folder' as const,
+        label: child.name,
+        path: child.path,
+      },
+      ...fitRows(child, prefix),
+    ]),
+    ...folder.files.map((checkout) => {
+      const file = fromCheckout(checkout);
+
+      return {
+        key: `${prefix}${fileKey(file.path)}`,
+        kind: 'file' as const,
+        label: nameOf(file.path),
+        counts: file.additions + file.deletions > 0,
+      };
+    }),
+  ];
+  const fit = useTreeFit(treeRef, [...fitRows(codeTree, ''), ...fitRows(recordsTree, 'r:')]);
+
   const level = (
     folder: CommitFolder,
     open: ReadonlySet<string>,
@@ -384,7 +410,7 @@ function ChangesTree({
         return (
           <TreeFolderRow
             key={child.path}
-            name={child.name}
+            name={fit.labels.get(`${prefix}${folderKey(child.path)}`) ?? child.name}
             expanded={isOpen}
             onToggle={() => toggle(child.path)}
             focus={rowFocus(`${prefix}${folderKey(child.path)}`)}
@@ -395,6 +421,7 @@ function ChangesTree({
       })}
       {folder.files.map((checkout) => {
         const file = fromCheckout(checkout);
+        const bare = fit.bare.has(`${prefix}${fileKey(file.path)}`);
         const moved = file.previousPath
           ? file.status === 'C'
             ? copy(`Copied from ${file.previousPath}`, `Skopiowany z ${file.previousPath}`)
@@ -426,8 +453,10 @@ function ChangesTree({
                 className="flex shrink-0 items-center gap-2 pe-2 text-body-sm"
                 data-change-summary=""
               >
-                {!narrow && file.additions + file.deletions > 0 ? (
-                  <Counts additions={file.additions} deletions={file.deletions} />
+                {!bare && file.additions + file.deletions > 0 ? (
+                  <span data-tree-counts="" className="inline-flex">
+                    <Counts additions={file.additions} deletions={file.deletions} />
+                  </span>
                 ) : null}
                 <StatusLetter status={file.status} />
               </span>
@@ -475,7 +504,17 @@ function ChangesTree({
           onClear={() => store.updateTab(commit.sha, (current) => ({ ...current, filter: '' }))}
         />
       ) : null}
+      {hoisted && codeShown.length > 0 ? (
+        <p
+          className={cn(treeHintClassName, treePaneTextClassName, 'truncate pt-2 font-mono')}
+          title={`${hoisted.path}/`}
+          data-changes-tree-root=""
+        >
+          {hoisted.name}/
+        </p>
+      ) : null}
       <div
+        ref={treeRef}
         className={cn(treePaneBlockClassName, 'empty:hidden')}
         role="tree"
         aria-label={copy('Changed files', 'Zmienione pliki')}
@@ -927,8 +966,56 @@ function useWidth<T extends HTMLElement>() {
 }
 
 const TWO_COLUMNS = 640;
-const WIDE_TREE = 800;
+const TREE_WIDTH = 240;
 const SPLIT_MIN = 720;
+
+/**
+ * O2 "Changes tab opens wide": when the viewer opens, the Secondary takes the widest share the
+ * workspace allows (the conversation or page keeps its minimum). DS gap: a Secondary screen cannot
+ * ask for that; the mock presses End on the workspace splitter (its own keyboard contract) once the
+ * splitter is there. No splitter (a phone, a stacked layout): nothing to widen.
+ */
+function useOpensWide(sha: string, store: ViewerStore): boolean {
+  const widened = store.tab(sha).widened === true;
+
+  useEffect(() => store.showViewer(), [store]);
+  useEffect(() => {
+    if (widened) {
+      return;
+    }
+
+    let frame = 0;
+    let waited = 0;
+    let settling = 0;
+    const done = () => store.updateTab(sha, (current) => ({ ...current, widened: true }));
+    const tick = () => {
+      const splitter = document.querySelector<HTMLElement>('[role="separator"][aria-valuemax]');
+      if (settling === 0 && splitter) {
+        splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+        settling = 1;
+      } else if (settling > 0) {
+        // A few frames for the new width to reach the viewer.
+        settling += 1;
+        if (settling > 4) {
+          return done();
+        }
+      } else if (++waited > 30) {
+        return done();
+      }
+
+      frame = requestAnimationFrame(tick);
+    };
+
+    frame = requestAnimationFrame(tick);
+
+    return () => cancelAnimationFrame(frame);
+  }, [sha, store, widened]);
+
+  return widened;
+}
+
+/** The file screen's title: the file it shows (the stacked header takes no parameter title). */
+let fileTitle: string | undefined;
 
 /** Unified / Split, with Split held back (still focusable) and its reason below 720 px. */
 function ModeControl({
@@ -1076,10 +1163,11 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
   const tab = store.tab(sha);
   const twoColumns = width >= TWO_COLUMNS;
   const treeHidden = twoColumns && store.prefs.treeHidden;
-  const treeWidth = treeHidden ? 0 : width >= WIDE_TREE ? 240 : 200;
+  const treeWidth = treeHidden ? 0 : TREE_WIDTH;
   const splitAllowed = width - treeWidth - 1 >= SPLIT_MIN;
   const resolved = commit ? resolvedTab(commit, tab) : undefined;
   const file = commit?.files.find((candidate) => candidate.path === resolved?.selected);
+  const widened = useOpensWide(sha, store);
 
   // Back from the file screen: focus the row of the file it showed.
   useEffect(() => {
@@ -1100,13 +1188,14 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
     store.updateTab(sha, (current) => ({ ...current, selected: path }));
     if (!twoColumns) {
       store.updateTab(sha, (current) => ({ ...current, returnFocus: path }));
+      fileTitle = nameOf(path);
       void nav.navTo('changes-file', { path });
     }
   };
 
-  // A story that starts at a later step opens its file once the viewer has its width.
+  // A story that starts at a later step opens its file once the viewer has its (wide) width.
   useEffect(() => {
-    if (width > 0 && commit) {
+    if (width > 0 && commit && widened) {
       const planned = takeAutopilot('file');
       if (planned) {
         select(planned);
@@ -1201,15 +1290,7 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
       );
     }
 
-    const tree = (
-      <ChangesTree
-        commit={commit}
-        tab={tab}
-        store={store}
-        onSelect={select}
-        narrow={twoColumns && treeWidth < 240}
-      />
-    );
+    const tree = <ChangesTree commit={commit} tab={tab} store={store} onSelect={select} />;
     if (!twoColumns) {
       return <div className="flex min-h-0 flex-1 flex-col">{tree}</div>;
     }
@@ -1300,8 +1381,11 @@ function FileScreen({ data, params }: SecondaryScreenProps<ChangesData, { path: 
   // Previous / Next replace the file in place: Back still returns to the tree.
   const stepTo = (path: string) => {
     store.updateTab(sha, (current) => ({ ...current, selected: path, returnFocus: path }));
+    fileTitle = nameOf(path);
     void nav.replace('changes-file', { path });
   };
+
+  useEffect(() => store.showViewer(), [store]);
 
   useEffect(() => {
     store.stepFile = stepTo;
@@ -1410,8 +1494,9 @@ export const changesStack = defineSecondaryStack<ChangesRoot, ChangesData, Chang
     },
     'changes-file': {
       get title() {
-        return copyNow('File', 'Plik');
+        return fileTitle ?? copyNow('File', 'Plik');
       },
+      breadcrumbLabel: ({ path }) => nameOf(path),
       detailHeader: FileDetailHeader,
       actions: ({ data }) => [wrapAction(data.store)],
       component: FileScreen,

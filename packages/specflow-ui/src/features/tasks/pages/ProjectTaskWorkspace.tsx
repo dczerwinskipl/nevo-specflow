@@ -20,6 +20,7 @@ import {
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { TaskDocumentEditorHost, taskDocumentStack } from '../../documents';
 import { useSpecificationWorkspace } from '../../specs/read-model';
+import { useChangesEntryPreview } from '../../../shared/changes-entry';
 import type { FullTaskData } from '../read-model/model';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateAfterTaskDocumentSave } from '../authoring/queries';
@@ -140,12 +141,14 @@ function Workspace({
     },
   ];
   const current = versionOf(task);
+  // #418's presentation mock only (no application provides it): the Changes viewer opens wide.
+  const previewSplit = useChangesEntryPreview().taskWorkspaceSplit;
 
   return (
     <>
       {/* Fills the width like the Overview: its Main + 320 px column reflow by container width, so
           sizing to content would collapse them beside the history or the Workflow inspector. */}
-      <AppWorkspace split="primary" fit="available" labels={workspaceLabels}>
+      <AppWorkspace split={previewSplit ?? 'primary'} fit="available" labels={workspaceLabels}>
         <AppWorkspace.Primary
           back={back}
           header={

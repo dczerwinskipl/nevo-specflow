@@ -20,7 +20,7 @@ import {
   ContextRelatedTasksSection,
 } from './ContextTaskSections';
 import { ContextWorkSection } from './ContextWorkSection';
-import type { PlaceholderRootTab } from './SessionContextPlaceholderTabs';
+import { placeholderRootTabs, type PlaceholderRootTab } from './SessionContextPlaceholderTabs';
 import { taskStack, tasksStack } from './SessionTasksInspector';
 import { SessionTelemetrySection } from './SessionTelemetrySection';
 import {
@@ -106,6 +106,12 @@ export function SessionContext({
   const navigation = useSecondaryNavigation();
   // #418's Changes section while it is a presentation mock: no application provides it.
   const changesSection = useChangesEntryPreview().sessionContextSection;
+  // A previewed Changes section stands in for the planned "Files / Changes" area.
+  const plannedAreas = changesSection
+    ? (value.plannedAreas ?? placeholderRootTabs.map((tab) => tab.id)).filter(
+        (id) => id !== 'files',
+      )
+    : value.plannedAreas;
 
   /**
    * Opens a Tasks surface (full-session.md "Secondary tabs" — see
@@ -195,7 +201,7 @@ export function SessionContext({
             }
           />
           {changesSection?.({ sessionId, open: openStack ?? navigation.openTab })}
-          <ContextPlannedAreasSection only={value.plannedAreas} onOpen={openPlaceholderTab} />
+          <ContextPlannedAreasSection only={plannedAreas} onOpen={openPlaceholderTab} />
           <SessionTelemetrySection
             telemetry={value.telemetry}
             runningTurnId={value.runningTurnId}

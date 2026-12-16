@@ -47,6 +47,8 @@ export interface TabState {
   readonly loaded: ReadonlySet<string>;
   /** The row to focus when the tree screen mounts again (Back from the file screen). */
   readonly returnFocus?: string;
+  /** The viewer already took the widest Secondary since it opened (O2). */
+  readonly widened?: boolean;
 }
 
 export interface Prefs {
@@ -70,6 +72,8 @@ export class ViewerStore {
    * workspace's detail header row renders outside the stack screen, where no navigation exists.
    */
   stepFile: ((path: string) => void) | undefined;
+  /** Viewer screens shown: the Full Task workspace splits dynamically while there is one. */
+  viewersShown = 0;
 
   constructor(seed: ViewerSeed = {}) {
     this.prefs = { split: false, treeHidden: false, wrap: false, ...seed.prefs };
@@ -98,6 +102,26 @@ export class ViewerStore {
   updatePrefs(change: (prefs: Prefs) => Prefs) {
     this.prefs = change(this.prefs);
     this.emit();
+  }
+
+  /** A viewer screen is shown until the returned call; the last one gone closes the viewer. */
+  showViewer(): () => void {
+    this.viewersShown += 1;
+    this.emit();
+
+    return () => {
+      this.viewersShown -= 1;
+      this.emit();
+      // A screen replacing another (tree ⇄ file) mounts right after: only a viewer that stays
+      // gone was closed, and opens wide again next time.
+      setTimeout(() => {
+        if (this.viewersShown === 0) {
+          for (const [sha, tab] of this.tabs) {
+            this.tabs.set(sha, { ...tab, widened: false });
+          }
+        }
+      }, 0);
+    };
   }
 
   private emit() {

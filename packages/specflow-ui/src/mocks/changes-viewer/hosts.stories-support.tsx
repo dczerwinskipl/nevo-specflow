@@ -1,21 +1,19 @@
 /*
- * PRESENTATION MOCK ONLY (#418, contract §3): the entry points inside the REAL Managed Session and
- * Full Task screens. They reach those screens through `ChangesEntryPreviewProvider`, an inert hook
- * the application never provides. The Session story environment mirrors
- * `ManagedSession.workflowNotice.stories.tsx` (Router dependencies, UI modules, the Task's history);
- * the Task one is `WorkflowExecutionFixture` (`finished-committed`).
+ * PRESENTATION MOCK ONLY (#418, contract §3): the entry points inside the REAL application, its
+ * Managed Session at `/sessions/:id` and its Full Task page, with the navigation as the app has it.
+ * They reach those screens through `ChangesEntryPreviewProvider`, an inert hook the application
+ * never provides. Both run on `WorkflowExecutionFixture` (`finished-committed`), the Session with
+ * its association, transcript and the Task's history.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { fn } from 'storybook/test';
-import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router';
 import { InformationList, useSecondaryNavigation, useSecondaryStack } from '@nevo/ui';
-import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import type {
+  SessionListItem,
+  SessionListPage,
+  SessionSnapshot,
+} from '@nevo/specflow-contracts/sessions';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { createSpecFlowRouter } from '../../app/router';
-import { builtInUiModuleRegistry } from '../../app/ui-modules/builtInUiModules';
-import { UiModulesProvider } from '../../app/ui-modules/UiModulesProvider';
-import { createSpecFlowAppServices } from '../../services';
-import { createWorkspaceIntegrationApi } from '../../../test-support/specs/workspace/api';
+import { createSpecFlowAppServices, type SpecFlowServicesOptions } from '../../services';
 import { TextAction } from '../../shared/actions';
 import {
   ChangesEntryPreviewProvider,
@@ -24,15 +22,10 @@ import {
   type OpenSecondaryStack,
 } from '../../shared/changes-entry';
 import { productIcons } from '../../shared/product-icons';
-import { ManagedSession } from '../../features/sessions/managed/ManagedSession';
 import { ContextNavigationRow } from '../../features/sessions/managed/context/ContextNavigationRow';
 import { ContextSection } from '../../features/sessions/managed/context/ContextSectionFrame';
-import type { SessionContextViewModel } from '../../features/sessions/managed/context/sessionContextTypes';
-import {
-  fixtureSessionId,
-  providerFixture,
-} from '../../features/sessions/managed/managedSession.stories-support';
-import { Environment } from '../../features/sessions/managed/managedSession.storyHelpers.stories-support';
+import { createFixtureAgentNotesApi } from '../../features/notes/page/noteEntries.stories-support';
+import { fixtureSessionId } from '../../features/sessions/managed/managedSession.stories-support';
 import {
   normalRunSnapshot,
   openAttemptId,
@@ -53,6 +46,7 @@ import {
   setAutopilot,
   takeAutopilot,
   useCopy,
+  useViewerStore,
   type Autopilot,
   type MockSourceOptions,
   type ViewerSeed,
@@ -135,8 +129,13 @@ function ContextChanges({ sha, open }: { sha: string; open: OpenSecondaryStack }
   );
 }
 
-function usePreview(sha?: string): ChangesEntryPreview {
-  return useMemo(
+/**
+ * The entry points, and the Full Task workspace's dynamic split while the viewer is shown there:
+ * the viewer opens wide (O2), which the Task page's fixed `primary` split cannot.
+ */
+function PreviewScope({ sha, children }: { sha?: string; children: ReactNode }) {
+  const viewerShown = useViewerStore().viewersShown > 0;
+  const preview = useMemo<ChangesEntryPreview>(
     () => ({
       commitAction: ({ sha: line, placement }) => <ViewChanges sha={line} placement={placement} />,
       ...(sha
@@ -144,9 +143,12 @@ function usePreview(sha?: string): ChangesEntryPreview {
             sessionContextSection: ({ open }) => <ContextChanges sha={sha} open={open} />,
           }
         : {}),
+      ...(viewerShown ? { taskWorkspaceSplit: 'dynamic' as const } : {}),
     }),
-    [sha],
+    [sha, viewerShown],
   );
+
+  return <ChangesEntryPreviewProvider value={preview}>{children}</ChangesEntryPreviewProvider>;
 }
 
 /** Arms the story's autopilot once, when the story mounts. */
@@ -165,26 +167,7 @@ function AutopilotScope({ plan, children }: { plan: Autopilot; children: ReactNo
  * ---------------------------------------------------------------------------------------------- */
 
 const TASK_TITLE = 'Move every service to transactional messaging';
-
-function sessionContext(): SessionContextViewModel {
-  return {
-    scope: { kind: 'task', taskCount: 1 },
-    specification: {
-      status: 'ready',
-      value: { id: SPEC, key: 'MSG', title: 'ExampleApp messaging' },
-    },
-    executionScope: {
-      status: 'ready',
-      value: {
-        kind: 'single-task',
-        role: 'Implementer',
-        task: { id: TASK, key: 'T-02', title: TASK_TITLE },
-      },
-    },
-    // O3: Planned areas no longer list Files / Changes (the real section replaces it).
-    plannedAreas: ['handovers', 'artifacts', 'instructions', 'environment'],
-  };
-}
+const SPEC_TITLE = 'Single sign-on';
 
 function finishedSession(title: string): SessionSnapshot {
   const served = normalRunSnapshot();
@@ -314,84 +297,120 @@ function sessionHistory(sha: string) {
   };
 }
 
-function SessionRouter({ sha, children }: { sha: string; children: ReactNode }) {
-  const [router] = useState(() => {
-    const defaults = createSpecFlowAppServices();
-    // Review already runs in its own Session: nothing waits here, so the conversation ends in the
-    // attempt's hand-off record (the record the commit line belongs to).
-    const finished = JSON.parse(
-      JSON.stringify(finishedAttemptProjection()).replaceAll(SESSION_ID, fixtureSessionId),
-    ) as WorkflowActionProjection;
-    const projection: WorkflowActionProjection = {
-      ...finished,
-      position: {
-        kind: 'active',
-        step: {
-          id: 'review',
-          title: 'Review',
-          kind: 'work',
-          purpose: 'Review of the change.',
-          executors: ['agent'],
-        },
-        attempt: {
-          number: 1,
-          startedAt: '2026-12-16T09:20:00Z',
-          actor: { ...agentActor, details: { ...agentActor.details, sessionId: 's-review-1' } },
-        },
-        exits: [],
-      },
-      agentAttempt: {
-        ...agentAttemptProjection('working').agentAttempt!,
-        step: 'review',
-        sessionId: 's-review-1',
-      },
-    };
+/** Review already runs in its own Session: nothing waits here, so the conversation ends in the
+ * attempt's hand-off record (the record the commit line belongs to). */
+function reviewProjection(): WorkflowActionProjection {
+  const finished = JSON.parse(
+    JSON.stringify(finishedAttemptProjection()).replaceAll(SESSION_ID, fixtureSessionId),
+  ) as WorkflowActionProjection;
 
-    return createSpecFlowRouter(
-      createMemoryHistory({ initialEntries: [`/sessions/${fixtureSessionId}`] }),
-      createSpecFlowAppServices({
-        specificationApi: {
-          getSpecificationWorkspace: async () => {
-            const dto =
-              await createWorkspaceIntegrationApi().getSpecificationWorkspace('api-integration');
+  return {
+    ...finished,
+    position: {
+      kind: 'active',
+      step: {
+        id: 'review',
+        title: 'Review',
+        kind: 'work',
+        purpose: 'Review of the change.',
+        executors: ['agent'],
+      },
+      attempt: {
+        number: 1,
+        startedAt: '2026-12-16T09:20:00Z',
+        actor: { ...agentActor, details: { ...agentActor.details, sessionId: 's-review-1' } },
+      },
+      exits: [],
+    },
+    agentAttempt: {
+      ...agentAttemptProjection('working').agentAttempt!,
+      step: 'review',
+      sessionId: 's-review-1',
+    },
+  };
+}
 
-            return {
-              ...dto,
-              specification: { ...dto.specification, title: 'ExampleApp messaging' },
-            };
-          },
-        },
-        taskAuthoringApi: {
-          ...defaults.taskAuthoringApi,
-          taskActions: () => Promise.resolve(projection),
-        },
-        managedSessionsApi: {
-          ...defaults.managedSessionsApi,
-          providers: () =>
-            Promise.resolve({
-              items: [
-                {
-                  ...providerFixture('claude'),
-                  title: 'Claude',
-                  models: [{ modelId: 'claude-opus-5-5', title: 'Opus 5.5', efforts: ['high'] }],
-                },
-              ],
-            }),
-          providerLimits: () => Promise.resolve({ items: [] }),
-        },
-        workflowExecutionApi: {
-          ...defaults.workflowExecutionApi,
-          history: () => Promise.resolve(sessionHistory(sha) as never),
-        },
-      }),
-    );
+/** The Task's Sessions, as the Task page and the Specification's Sessions list them. */
+function taskSessions(): SessionListPage {
+  const item = (sessionId: string, title: string, step: string, at: string): SessionListItem => ({
+    sessionId,
+    title,
+    providerId: 'claude',
+    providerTitle: 'Claude',
+    modelId: 'claude-opus-5-5',
+    modelTitle: 'Opus 5.5',
+    readiness: 'ready',
+    createdAt: at,
+    updatedAt: at,
+    lastActivityAt: at,
+    association: { kind: 'specification', specId: SPEC, taskIds: [TASK] },
+    agentStep: {
+      stepId: step,
+      stepTitle: step === 'review' ? 'Review' : 'Implementation',
+      attempt: step === 'review' ? 1 : 2,
+      taskId: TASK,
+    },
   });
 
-  return (
-    <RouterContextProvider router={router}>
-      <UiModulesProvider modules={builtInUiModuleRegistry}>{children}</UiModulesProvider>
-    </RouterContextProvider>
-  );
+  return {
+    items: [
+      item('s-review-1', 'Review · attempt 1', 'review', '2026-12-16T09:20:00Z'),
+      item(fixtureSessionId, 'Implementation · attempt 2', 'implement', '2026-12-16T09:10:00Z'),
+    ],
+  };
+}
+
+/** The Task page: its Sessions and (no) notes listed instead of the fixture's failed reads. */
+function taskServices(options: SpecFlowServicesOptions): SpecFlowServicesOptions {
+  const defaults = createSpecFlowAppServices();
+
+  return {
+    ...options,
+    agentNotesApi: options.agentNotesApi ?? createFixtureAgentNotesApi([]),
+    sessionAssociationsApi: {
+      ...(options.sessionAssociationsApi ?? defaults.sessionAssociationsApi),
+      list: () => Promise.resolve(taskSessions()),
+    },
+  };
+}
+
+/** The Session: the real app at `/sessions/:id`, its association, transcript and Task history. */
+function sessionServices(sha: string, title: string) {
+  return (options: SpecFlowServicesOptions): SpecFlowServicesOptions => {
+    const base = taskServices(options);
+    const transcript = transcriptApi(finishedSession(title));
+
+    return {
+      ...base,
+      sessionAssociationsApi: {
+        ...base.sessionAssociationsApi!,
+        association: (sessionId) =>
+          Promise.resolve({
+            sessionId,
+            association: {
+              kind: 'specification',
+              specification: {
+                state: 'available',
+                value: { specId: SPEC, title: SPEC_TITLE, collection: 'current' },
+              },
+              tasks: [{ state: 'available', value: { taskId: TASK, title: TASK_TITLE } }],
+            },
+          }),
+      },
+      managedSessionsApi: {
+        ...transcript,
+        providerLimits: () => Promise.resolve({ items: [] }),
+      },
+      taskAuthoringApi: {
+        ...base.taskAuthoringApi!,
+        taskActions: () => Promise.resolve(reviewProjection()),
+      },
+      workflowExecutionApi: {
+        ...base.workflowExecutionApi!,
+        history: () => Promise.resolve(sessionHistory(sha) as never),
+      },
+    };
+  };
 }
 
 export interface HostProps {
@@ -405,27 +424,21 @@ export interface HostProps {
 
 /** The real Managed Session of the Task's Implementation, with the #418 entry points. */
 export function SessionHost({ locale, sha, autopilot = {}, seed, source }: HostProps) {
-  const preview = usePreview(sha);
-  const [api] = useState(() => transcriptApi(finishedSession(copyTitle(locale))));
+  const [override] = useState(() => sessionServices(sha, copyTitle(locale)));
 
   return (
     <MockChangesProvider {...(seed ? { seed } : {})} {...(source ? { source } : {})}>
       <AutopilotScope plan={autopilot}>
-        <ChangesEntryPreviewProvider value={preview}>
-          <Environment locale={locale}>
-            <SessionRouter sha={sha}>
-              <ManagedSession
-                sessionId={fixtureSessionId}
-                owner="changes-viewer-mock"
-                api={api}
-                sessionContext={sessionContext()}
-                workflowSpecification={{ specId: SPEC, collection: 'current' }}
-                onOpenSpecification={fn()}
-                onOpenDocuments={fn()}
-              />
-            </SessionRouter>
-          </Environment>
-        </ChangesEntryPreviewProvider>
+        <PreviewScope sha={sha}>
+          <div className="h-dvh">
+            <WorkflowExecutionFixture
+              scenario="finished-committed"
+              locale={locale}
+              initialPath={`/sessions/${fixtureSessionId}`}
+              overrideServices={override}
+            />
+          </div>
+        </PreviewScope>
       </AutopilotScope>
     </MockChangesProvider>
   );
@@ -440,16 +453,18 @@ function copyTitle(locale: 'en' | 'pl') {
  * ---------------------------------------------------------------------------------------------- */
 
 export function TaskHost({ locale, autopilot = {}, seed, source }: Omit<HostProps, 'sha'>) {
-  const preview = usePreview();
-
   return (
     <MockChangesProvider {...(seed ? { seed } : {})} {...(source ? { source } : {})}>
       <AutopilotScope plan={autopilot}>
-        <ChangesEntryPreviewProvider value={preview}>
+        <PreviewScope>
           <div className="h-dvh">
-            <WorkflowExecutionFixture scenario="finished-committed" locale={locale} />
+            <WorkflowExecutionFixture
+              scenario="finished-committed"
+              locale={locale}
+              overrideServices={taskServices}
+            />
           </div>
-        </ChangesEntryPreviewProvider>
+        </PreviewScope>
       </AutopilotScope>
     </MockChangesProvider>
   );

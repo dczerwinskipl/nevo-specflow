@@ -64,21 +64,21 @@ reverting or editing from the viewer.
 
 ## 2. Decisions
 
-| #   | Decision                                                                                                                                         | Why                                                                                                                                                                 |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | One shared viewer, `ChangesViewer`, for every source; a host gives it a source and an identity.                                                  | One kind of information, one place of detailed presentation, any number of entry points.                                                                            |
-| D2  | The diff area shows **one selected file at a time**, with Previous file / Next file. No stacked all-files page.                                  | Lazy loading is per file by construction, tree selection equals what is shown, works in a 330 px pane and on a phone, and a 140-file commit costs one mounted diff. |
-| D3  | Layout follows the viewer's **own width** (container query), not the viewport: two columns from 640 px, one column below.                        | The viewer lives in a 330–780 px Secondary at 1440, in a full phone screen and in future full pages.                                                                |
-| D4  | Session: a **root tab per commit** (label "Changes · 37ca67b"); opening the same commit again activates its tab.                                 | Full Session rule: a root tab's identity is the object it shows (as Result and Work history tabs).                                                                  |
-| D5  | Task history and Activity history: **pushed onto the history stack** (Back to the history). From Now's Last hand-off: replaces the Secondary.    | Exactly the Feedback view's placement, the established precedent for evidence of one attempt ("dependent detail stays on its root's stack").                        |
-| D6  | Unified by default; Split is offered when the diff column is at least 720 px. The choice is remembered for the user across viewers.              | At 1440 a 50/50 tab gives the diff about 350 px: split would show about 20 characters a side. The owner still gets Split by widening the panel or hiding the tree.  |
-| D7  | The tree reuses the Documents tree rows and `commitTree` chain collapsing, with the commit dialog's status letters and tones, plus +N −M counts. | Same data, same component: the commit dialog and the Documents tree already define how changed paths look.                                                          |
-| D8  | SpecFlow records (`specification.yaml`, `.execution/**`, `tasks/index.yaml`, `tasks/<id>/task.yaml`) are one collapsed group at the bottom.      | Owner requirement: collapsed but reachable. The history never lists them; the viewer shows a real commit, so it cannot hide paths.                                  |
-| D9  | Paths are always repository-relative and never truncated; the file header shows the full folder path, wrapping at `/`.                           | Three `Program.cs` in different folders must read as three files.                                                                                                   |
-| D10 | No line cap. A file over the large-diff threshold shows "Load diff" before rendering; a binary file shows a line, not a diff.                    | Owner: no arbitrary limit. An explicit load keeps a 40 000-line lockfile from freezing the panel without hiding it.                                                 |
-| D11 | The diff renderer is `@git-diff-view/react` restyled to the CodeView look: mono tokens, gutter band, status tints, app theme.                    | The legacy renderer is proven; its look must be CodeView's, never its own hard-coded dark theme.                                                                    |
-| D12 | The conversation and history commit lines carry no file counts or +/−: "Committed · 37ca67b" and **View changes ›**.                             | The attempt's commit counts mix SpecFlow records with documents; exact counts need the manifest read, which belongs to the viewer, not to every conversation entry. |
-| D13 | No entry point exists where there is no commit (not committed, commit pending or failed, commit without a `sha`).                                | Prevent, don't recover: the viewer never opens onto "nothing to show".                                                                                              |
+| #   | Decision                                                                                                                                               | Why                                                                                                                                                                           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | One shared viewer, `ChangesViewer`, for every source; a host gives it a source and an identity.                                                        | One kind of information, one place of detailed presentation, any number of entry points.                                                                                      |
+| D2  | The diff area shows **one selected file at a time**, with Previous file / Next file. No stacked all-files page.                                        | Lazy loading is per file by construction, tree selection equals what is shown, works in a 330 px pane and on a phone, and a 140-file commit costs one mounted diff.           |
+| D3  | Layout follows the viewer's **own width** (container query), not the viewport: two columns from 640 px (a 240 px tree and the diff), one column below. | The viewer opens wide at 1440 (about 800 px, O2), can be narrowed to a 330 px Secondary, fills a phone screen and future full pages.                                          |
+| D4  | Session: a **root tab per commit** (label "Changes · 37ca67b"); opening the same commit again activates its tab.                                       | Full Session rule: a root tab's identity is the object it shows (as Result and Work history tabs).                                                                            |
+| D5  | Task history and Activity history: **pushed onto the history stack** (Back to the history). From Now's Last hand-off: replaces the Secondary.          | Exactly the Feedback view's placement, the established precedent for evidence of one attempt ("dependent detail stays on its root's stack").                                  |
+| D6  | Unified by default; Split is offered when the diff column is at least 720 px. The choice is remembered for the user across viewers.                    | At 1440 the wide viewer (O2) gives the diff about 560 px beside the tree: split would show about 35 characters a side. Hiding the tree gives the diff about 800 px and Split. |
+| D7  | The tree reuses the Documents tree rows and `commitTree` chain collapsing, with the commit dialog's status letters and tones, plus +N −M counts.       | Same data, same component: the commit dialog and the Documents tree already define how changed paths look.                                                                    |
+| D8  | SpecFlow records (`specification.yaml`, `.execution/**`, `tasks/index.yaml`, `tasks/<id>/task.yaml`) are one collapsed group at the bottom.            | Owner requirement: collapsed but reachable. The history never lists them; the viewer shows a real commit, so it cannot hide paths.                                            |
+| D9  | Paths are always repository-relative and never truncated; the file header shows the full folder path, wrapping at `/`.                                 | Three `Program.cs` in different folders must read as three files.                                                                                                             |
+| D10 | No line cap. A file over the large-diff threshold shows "Load diff" before rendering; a binary file shows a line, not a diff.                          | Owner: no arbitrary limit. An explicit load keeps a 40 000-line lockfile from freezing the panel without hiding it.                                                           |
+| D11 | The diff renderer is `@git-diff-view/react` restyled to the CodeView look: mono tokens, gutter band, status tints, app theme.                          | The legacy renderer is proven; its look must be CodeView's, never its own hard-coded dark theme.                                                                              |
+| D12 | The conversation and history commit lines carry no file counts or +/−: "Committed · 37ca67b" and **View changes ›**.                                   | The attempt's commit counts mix SpecFlow records with documents; exact counts need the manifest read, which belongs to the viewer, not to every conversation entry.           |
+| D13 | No entry point exists where there is no commit (not committed, commit pending or failed, commit without a `sha`).                                      | Prevent, don't recover: the viewer never opens onto "nothing to show".                                                                                                        |
 
 Rejected (history only): a standalone page of rounded cards or accordions with whole diffs and
 blue panels (the earlier proposal); all files stacked with sticky headers (D2: needs scroll sync,
@@ -189,8 +189,13 @@ The viewer heads itself (a root tab has no detail header row; pushed in a histor
 └─────────────────────────┴─────────────────────────────────────────────────────────┘
 ```
 
-- Tree column: 240 px from 800 px of viewer width, 200 px between 640 and 799; its own scroll; a
-  1 px `border-subtle` divider to the diff column. No inner splitter.
+- **Opening width (O2)**: opening the viewer (a Session's Changes tab; pushed in Task history or
+  Activity history; from Now) sets the Secondary to the widest share the workspace allows, the
+  conversation or page keeping its minimum (400 px). At 1440 that is about 800 px: two columns, the
+  first code file selected and its diff shown. Dragging the divider afterwards is the user's own
+  width; the next opening is wide again.
+- Tree column: 240 px at every two-column width; its own scroll; a 1 px `border-subtle` divider to
+  the diff column. No inner splitter.
 - Diff column: the file header (does not scroll), then the diff (scrolls both ways).
 - Hide file tree gives the diff the whole width; the file header's Previous / Next still step
   through files. The tree comes back with the same toggle; the choice is remembered.
@@ -222,6 +227,14 @@ touch targets. The floating ☰/⋯ overlap stays as decided (#208).
   file name, then trailing `+N −M` (mono `body-xs`, success and danger tones) and the status letter
   in its fixed column (A success, M attention, D danger, R info, the commit dialog's tones). The
   trailing parts need a trailing-slot extension of the tree row (component map).
+- **Names stay distinguishable at 240 px.** A file name is never truncated: when the name and its
+  `+N −M` do not both fit, the counts give way (the status letter always stays; the counts remain
+  in the file header and in the row's spoken text). A folder label that does not fit is shortened
+  in the **middle**, keeping its distinguishing tail ("NEvo.…Identity.Api",
+  "specs/…/single-sign-on/tasks/t-04"), with the full path in its tooltip. When every changed file
+  sits under one folder, that folder ("examples/ExampleApp/") is named once above the tree instead
+  of as its first level, saving one indent for every row. Middle truncation and a folder tooltip
+  need a tree-row extension (component map).
 - **Order**: folders before files, alphabetical, as the Documents tree. All changed files that are
   not SpecFlow records form one tree; registered documents sit in it under their folder.
 - **SpecFlow records** follow as one `DisclosureToggle` row "SpecFlow records (3)" / "Rekordy
@@ -363,18 +376,19 @@ facts, keyed by commit `sha` and path; the exact contract belongs in `docs/refer
 
 ## 12. Component and ownership map
 
-| Region                      | Decision                                                                                     | Owner                              | Blocks                      |
-| --------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------- |
-| Viewer composition          | product-owned composition, `features/git` capability (viewer, sources, stacks)               | specflow-ui                        | —                           |
-| Tree rows                   | reuse `TreeFolderRow` / `TreeDocumentRow`; extend them with a trailing change summary slot   | specflow-ui `shared/document-tree` | yes, for the tree           |
-| Tree building, status tones | reuse `commitTree` and the commit dialog's status tones, moved to a shared place             | specflow-ui `features/git`         | —                           |
-| Filter, empty filter        | reuse `TreeSearchBar`, `TreeSearchEmpty`                                                     | specflow-ui                        | —                           |
-| Unified / Split             | reuse `SegmentedControl`; add a reusable option state `aria-disabled` with a reason          | nevo-ui (DS extension)             | yes, for Split below 720 px |
-| Identity                    | `CopyableIdentifier`, typography tokens, Commit icon from `productIcons`                     | existing                           | —                           |
-| File header                 | WorkspaceFileViewer's header pattern (product)                                               | specflow-ui                        | —                           |
-| Diff                        | `@git-diff-view/react` + lowlight behind a `shared/diff-view` wrapper on CodeView tokens     | specflow-ui `shared`               | —                           |
-| States                      | `EmptyState`, `InlineNote`, `Skeleton`, `Button`                                             | nevo-ui                            | —                           |
-| Session tab, Task/Spec push | `defineSecondaryStack` screens `changes` and `changes-file`; history stacks get both screens | specflow-ui                        | —                           |
+| Region                      | Decision                                                                                                                                                  | Owner                                 | Blocks                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------- |
+| Viewer composition          | product-owned composition, `features/git` capability (viewer, sources, stacks)                                                                            | specflow-ui                           | —                           |
+| Tree rows                   | reuse `TreeFolderRow` / `TreeDocumentRow`; extend them with a trailing change summary slot, middle truncation of a folder label and a folder path tooltip | specflow-ui `shared/document-tree`    | yes, for the tree           |
+| Tree building, status tones | reuse `commitTree` and the commit dialog's status tones, moved to a shared place                                                                          | specflow-ui `features/git`            | —                           |
+| Filter, empty filter        | reuse `TreeSearchBar`, `TreeSearchEmpty`                                                                                                                  | specflow-ui                           | —                           |
+| Unified / Split             | reuse `SegmentedControl`; add a reusable option state `aria-disabled` with a reason                                                                       | nevo-ui (DS extension)                | yes, for Split below 720 px |
+| Identity                    | `CopyableIdentifier`, typography tokens, Commit icon from `productIcons`                                                                                  | existing                              | —                           |
+| File header                 | WorkspaceFileViewer's header pattern (product)                                                                                                            | specflow-ui                           | —                           |
+| Diff                        | `@git-diff-view/react` + lowlight behind a `shared/diff-view` wrapper on CodeView tokens                                                                  | specflow-ui `shared`                  | —                           |
+| States                      | `EmptyState`, `InlineNote`, `Skeleton`, `Button`                                                                                                          | nevo-ui                               | —                           |
+| Session tab, Task/Spec push | `defineSecondaryStack` screens `changes` and `changes-file`; history stacks get both screens                                                              | specflow-ui                           | —                           |
+| Opening width (O2)          | a Secondary screen asks for the widest presentation when it opens (dynamic split; the Task page's fixed split)                                            | nevo-ui `AppWorkspace` (DS extension) | yes, for O2                 |
 
 ## 13. Storybook story matrix (mock)
 
@@ -382,20 +396,20 @@ Title `SpecFlow/Screens/Changes viewer (mock)`, fixtures in a `*.stories-support
 `Program.cs` commit (3 code files, 2 records), a 140-file commit and a states commit. Interactive
 stories start in the real Managed Session and Full Task screens with fake services.
 
-| #   | Story                     | Viewport | Theme | Locale | Demonstrates                                                                                                                                                                                                                            |
-| --- | ------------------------- | -------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `SessionOpensChanges`     | 1440     | dark  | pl     | Managed Session; play clicks **Pokaż zmiany** in the hand-off record: tab "Zmiany · 37ca67b" at 50/50, tree + unified, first file selected; picks the second `Program.cs`; Context's Changes row activates the same tab (no duplicate). |
-| 2   | `SessionSplitWide`        | 1440     | light | en     | Story 1's tab with the splitter at its maximum and the tree hidden: Split; then the tree shown again: Split disabled with its reason.                                                                                                   |
-| 3   | `SessionPhone`            | 375      | dark  | pl     | Conversation → Pokaż zmiany → tree → file → Next file → Back to the tree (row focused) → Back to the conversation.                                                                                                                      |
-| 4   | `TaskHistoryOpensChanges` | 1440     | light | pl     | Full Task with Task history open; **Pokaż zmiany** on "Zacommitowane · 05f9d80" pushes the viewer; Back returns to the history at its scroll.                                                                                           |
-| 5   | `TaskPhone`               | 375      | light | en     | Task page → history toggle → View changes → tree → file; the Back labels along the way.                                                                                                                                                 |
-| 6   | `LastHandoffOpensChanges` | 1440     | dark  | en     | O1 preview: Now's Last hand-off commit line → viewer replaces the Secondary; Close returns to Now.                                                                                                                                      |
-| 7   | `NarrowPane`              | 1440     | dark  | en     | Viewer in a 480 px Secondary (one column): tree, pushed file screen with the detail header row; widening shows two columns with the file selected.                                                                                      |
-| 8   | `LargeCommit`             | 1440     | dark  | en     | 140 files: collapsed folders, counts, filter "Program" → three rows, then a filter without match.                                                                                                                                       |
-| 9   | `FileStates`              | 1440     | light | en     | One commit, a control to select: renamed only, binary, mode only, added, deleted, large (Load diff), per-file error with Retry, submodule.                                                                                              |
-| 10  | `Loading`                 | 1440     | dark  | en     | Manifest skeleton, then file diff skeleton (loaders held).                                                                                                                                                                              |
-| 11  | `CommitUnreadable`        | 1440     | light | pl     | Commit not in the repository; Git unavailable with Retry; empty commit; only SpecFlow records.                                                                                                                                          |
-| 12  | `PhoneStress`             | 375      | dark  | pl     | Long paths, a 120-character step title, a work-in-progress commit, Wrap lines on, a 20 000-character line.                                                                                                                              |
+| #   | Story                     | Viewport | Theme | Locale | Demonstrates                                                                                                                                                                                                                                    |
+| --- | ------------------------- | -------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `SessionOpensChanges`     | 1440     | dark  | pl     | Managed Session; play clicks **Pokaż zmiany** in the hand-off record: tab "Zmiany · 37ca67b" opened wide (O2), tree + unified, first file selected; picks the second `Program.cs`; Context's Changes row activates the same tab (no duplicate). |
+| 2   | `SessionSplitWide`        | 1440     | light | en     | Story 1's tab with the splitter at its maximum and the tree hidden: Split; then the tree shown again: Split disabled with its reason.                                                                                                           |
+| 3   | `SessionPhone`            | 375      | dark  | pl     | Conversation → Pokaż zmiany → tree → file → Next file → Back to the tree (row focused) → Back to the conversation.                                                                                                                              |
+| 4   | `TaskHistoryOpensChanges` | 1440     | light | pl     | Full Task with Task history open; **Pokaż zmiany** on "Zacommitowane · 3f9a1c7" pushes the viewer, opened wide; Back returns to the history at its scroll.                                                                                      |
+| 5   | `TaskPhone`               | 375      | light | en     | Task page → history toggle → View changes → tree → file; the Back labels along the way.                                                                                                                                                         |
+| 6   | `LastHandoffOpensChanges` | 1440     | dark  | en     | O1 preview: Now's Last hand-off commit line → viewer replaces the Secondary; Close returns to Now.                                                                                                                                              |
+| 7   | `NarrowPane`              | 1440     | dark  | en     | Viewer in a 480 px Secondary (one column): tree, pushed file screen with the detail header row; widening shows two columns with the file selected.                                                                                              |
+| 8   | `LargeCommit`             | 1440     | dark  | en     | 140 files: collapsed folders, counts, filter "Program" → three rows, then a filter without match.                                                                                                                                               |
+| 9   | `FileStates`              | 1440     | light | en     | One commit, a control to select: renamed only, binary, mode only, added, deleted, large (Load diff), per-file error with Retry, submodule.                                                                                                      |
+| 10  | `Loading`                 | 1440     | dark  | en     | Manifest skeleton, then file diff skeleton (loaders held).                                                                                                                                                                                      |
+| 11  | `CommitUnreadable`        | 1440     | light | pl     | Commit not in the repository; Git unavailable with Retry; empty commit; only SpecFlow records.                                                                                                                                                  |
+| 12  | `PhoneStress`             | 375      | dark  | pl     | Long paths, a 120-character step title, a work-in-progress commit, Wrap lines on, a 20 000-character line.                                                                                                                                      |
 
 Every story is reviewed in both themes for contrast of the added/removed tints and syntax colours
 before owner review; the matrix lists the theme each story is captured in.
@@ -405,9 +419,13 @@ before owner review; the matrix lists the theme each story is captured in.
 1. **O1 Last hand-off entry.** Add **View changes ›** to the Last hand-off's commit line (opens like
    View feedback). Recommendation: yes, amending "one chevron per block" to "one navigating action
    per kind of detail"; the latest commit is most often looked at from Now.
-2. **O2 Split at 1440.** Split needs a 720 px diff column, reached by dragging the divider and hiding
-   the tree; the alternative is a wider default ratio for Changes tabs (a design-system change to
-   the "new tab opens 50/50" rule). Recommendation: the threshold and the tree toggle, no DS change.
+2. **O2 Opening width — decided: "Changes tab opens wide".** Opening the viewer sets the Secondary
+   to the widest share the workspace allows (the conversation or page keeps its minimum), so at
+   1440 it shows two columns with the first code file's diff; Split is reached by hiding the tree.
+   This amends the "new tab opens 50/50" rule for Changes tabs and needs a DS hook: a Secondary
+   screen (root tab or pushed screen) asking for the widest presentation when it opens, on the
+   dynamic split and on the Task page's fixed split alike. The mock presses End on the splitter
+   and switches the Task page to the dynamic split while the viewer shows.
 3. **O3 Planned-area row.** Replace Context's planned "Files / Changes" with the real Changes section
    and drop the placeholder (browsing the Session's files stays reachable from file references).
    Recommendation: yes.

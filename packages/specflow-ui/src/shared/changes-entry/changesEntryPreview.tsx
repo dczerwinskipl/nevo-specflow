@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { SecondaryStackDefinition } from '@nevo/ui';
+import type { AppWorkspaceSplitMode, SecondaryStackDefinition } from '@nevo/ui';
 
 /**
  * Where a commit's entry point sits (docs/ideas/specflow-ui/changes-viewer.md §3): it decides how
@@ -34,6 +34,11 @@ export interface ChangesEntryPreview {
     readonly sessionId: string;
     readonly open: OpenSecondaryStack;
   }) => ReactNode;
+  /**
+   * The Full Task workspace's split while the viewer is shown there: it opens wide (O2), which the
+   * fixed `primary` split cannot. A Secondary screen asking for wide presentation is a DS gap.
+   */
+  readonly taskWorkspaceSplit?: AppWorkspaceSplitMode;
 }
 
 const ChangesEntryPreviewContext = createContext<ChangesEntryPreview>({});

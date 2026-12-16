@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { listDocumentChangeJournals } from '../../src/specs/documents/write/journal-store';
+import { readJournalPlanPaths } from '../../src/specs/documents/reads/commit-reader';
 import {
   abandonWorkspaceExecutionAdmission,
   admitWorkspaceExecution,
@@ -35,6 +36,11 @@ vi.mock('../../src/specs/documents/write/journal-store', async (original) => {
   const actual = await original<typeof import('../../src/specs/documents/write/journal-store')>();
 
   return { ...actual, listDocumentChangeJournals: vi.fn(actual.listDocumentChangeJournals) };
+});
+vi.mock('../../src/specs/documents/reads/commit-reader', async (original) => {
+  const actual = await original<typeof import('../../src/specs/documents/reads/commit-reader')>();
+
+  return { ...actual, readJournalPlanPaths: vi.fn(actual.readJournalPlanPaths) };
 });
 
 /**
@@ -153,6 +159,30 @@ describe('branch update against real Git', () => {
     ]);
     expect(pending.fingerprint).not.toBe(preview.fingerprint);
     expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+
+    // The queued change's own file is the queue's to commit; any other uncommitted file blocks.
+    await writeFile(join(f.work, 'doc.md'), 'saved\n');
+    vi.mocked(readJournalPlanPaths).mockResolvedValue(['doc.md']);
+    vi.mocked(listDocumentChangeJournals).mockResolvedValueOnce([
+      queued as unknown as Awaited<ReturnType<typeof listDocumentChangeJournals>>[number],
+    ]);
+    expect((await previewBranchUpdate(f.engine, f.specId)).blockers).toEqual([]);
+    await writeFile(join(f.work, 'notes.txt'), 'mine\n');
+    vi.mocked(listDocumentChangeJournals).mockResolvedValueOnce([
+      queued as unknown as Awaited<ReturnType<typeof listDocumentChangeJournals>>[number],
+    ]);
+    expect((await previewBranchUpdate(f.engine, f.specId)).blockers).toEqual([
+      expect.objectContaining({
+        kind: 'uncommitted-changes',
+        repository: expect.objectContaining({
+          count: 1,
+          paths: [expect.objectContaining({ path: 'notes.txt' })],
+        }) as unknown,
+      }),
+    ]);
+    vi.mocked(readJournalPlanPaths).mockReset();
+    await rm(join(f.work, 'doc.md'));
+    await rm(join(f.work, 'notes.txt'));
 
     await put(f.root, { 'main.txt': 'main 2\n' });
     await expect(

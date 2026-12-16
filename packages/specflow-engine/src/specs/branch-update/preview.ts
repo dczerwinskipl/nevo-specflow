@@ -18,6 +18,7 @@ import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
 import { DocumentError } from '../document-rules/errors';
 import { isPendingStage } from '../documents/changes/journal/stages';
 import { listDocumentChangeJournals } from '../documents/write/journal-store';
+import { readJournalPlanPaths } from '../documents/reads/commit-reader';
 import { SharedResourceError, type ClaimHolder } from '../durable/claims';
 import { CloseOperationError, type CloseRepositoryBlocker } from '../lifecycle/model';
 import { inspectCleanGitWorkspace } from '../lifecycle/preflight';
@@ -36,6 +37,7 @@ import {
   isAncestor,
   mergeBase,
   resolveCommit,
+  statusEntries,
 } from './git';
 import { resourcesForBranchUpdate, type IntegrationSource } from './model';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
@@ -592,13 +594,25 @@ export async function previewForTarget(
   const branch = await attachedBranch(root);
   const checkout = await checkoutBlockers(engine, target);
   const documents = await documentQueueOf(engine, target.workspace.workspaceId);
-  blockers.push(
-    ...(documents.pending.length + documents.failed > 0
-      ? // Documents Nevo commits (or waits for) are never reported as files to commit by hand
-        // (as Close's preview): the update commits the queued ones first and checks again.
-        checkout.blockers.filter((entry) => entry.kind !== 'uncommitted-changes')
-      : checkout.blockers),
-  );
+  // Documents Nevo commits (or waits for) are never reported as files to commit by hand (as
+  // Close's preview): the update commits the queued ones first and checks again. Only their own
+  // paths are left out; any other uncommitted file still blocks.
+  for (const entry of checkout.blockers) {
+    const owned =
+      entry.kind === 'uncommitted-changes'
+        ? await documentPaths(engine, documents.queued)
+        : undefined;
+    if (owned === undefined || owned.size === 0) {
+      blockers.push(entry);
+      continue;
+    }
+
+    const others = await uncommittedOutside(root, entry, owned);
+    if (others !== undefined) {
+      blockers.push(others);
+    }
+  }
+
   if (documents.failed > 0) {
     blockers.push(
       blocker(
@@ -747,23 +761,83 @@ export async function previewForTarget(
 }
 
 /** The document-change journals of the checkout that wait for their commit, or failed. */
+type DocumentJournal = Awaited<ReturnType<typeof listDocumentChangeJournals>>[number];
+
+/** The checkout's document queue: the changes waiting for their commit and the failed ones. */
 async function documentQueueOf(
   engine: SpecFlowEngine,
   workspaceId: string,
-): Promise<{ readonly pending: readonly string[]; readonly failed: number }> {
+): Promise<{
+  readonly pending: readonly string[];
+  readonly failed: number;
+  /** The pending and failed changes, whose files the update never reports as the owner's. */
+  readonly queued: readonly DocumentJournal[];
+}> {
   const journals = (await listDocumentChangeJournals(engine.context)).filter(
     (journal) => journal.workspaceId === workspaceId,
   );
+  const failed = journals.filter(
+    (journal) => journal.stage === 'commit-failed' || journal.stage === 'recovery-required',
+  );
+  const pending = journals.filter((journal) => isPendingStage(journal.stage));
 
-  return {
-    pending: journals
-      .filter((journal) => isPendingStage(journal.stage))
-      .map((journal) => `${journal.operationId}:${journal.stage}`)
-      .sort(),
-    failed: journals.filter(
-      (journal) => journal.stage === 'commit-failed' || journal.stage === 'recovery-required',
-    ).length,
-  };
+  return { pending: keys(pending), failed: failed.length, queued: [...pending, ...failed] };
+}
+
+/** The paths the queued document changes own; `undefined` when a plan cannot be read. */
+async function documentPaths(
+  engine: SpecFlowEngine,
+  queued: readonly DocumentJournal[],
+): Promise<ReadonlySet<string> | undefined> {
+  const paths = new Set<string>();
+  for (const journal of queued) {
+    const planned = await readJournalPlanPaths(engine.context, journal);
+    if (planned === undefined) {
+      return undefined;
+    }
+
+    for (const path of planned) {
+      paths.add(path);
+    }
+  }
+
+  return paths;
+}
+
+const keys = (journals: readonly { operationId: string; stage: string }[]): string[] =>
+  journals.map((journal) => `${journal.operationId}:${journal.stage}`).sort();
+
+/**
+ * The uncommitted-changes blocker without the paths the document queue owns, or `undefined` when
+ * only those are uncommitted.
+ */
+async function uncommittedOutside(
+  root: string,
+  entry: BranchUpdateBlocker,
+  owned: ReadonlySet<string>,
+): Promise<BranchUpdateBlocker | undefined> {
+  const others = (await statusEntries(root))
+    .map((status) => status.path)
+    .filter((path) => !owned.has(path));
+  const repository = entry.repository;
+  const attempts = repository?.kind === 'uncommitted-changes' ? (repository.attempts ?? []) : [];
+  if (others.length === 0 && attempts.length === 0) {
+    return undefined;
+  }
+
+  if (repository?.kind !== 'uncommitted-changes') {
+    return entry;
+  }
+
+  const attemptPaths = new Set(attempts.flatMap((attempt) => attempt.paths ?? []));
+  const count = others.filter((path) => !attemptPaths.has(path)).length;
+
+  return fromCloseBlocker({
+    ...repository,
+    paths: repository.paths.filter((path) => !owned.has(path.path)),
+    count,
+    specificationCount: Math.min(repository.specificationCount, count),
+  });
 }
 
 /** The preview of an update of `specId`'s branch (see {@link previewForTarget}). */

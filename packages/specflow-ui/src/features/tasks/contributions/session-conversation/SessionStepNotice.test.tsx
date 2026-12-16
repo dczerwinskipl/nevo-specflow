@@ -368,7 +368,10 @@ describe('the Session of a step whose agent stopped', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch agent…' }));
 
     expect(
-      await screen.findByRole('dialog', { name: /^Switch agent · .* Attempt 2 → Attempt 3$/ }),
+      await screen.findByRole('dialog', {
+        name: 'Switch agent',
+        description: /Attempt 2 → 3$/,
+      }),
     ).toBeTruthy();
   });
 

@@ -7,9 +7,11 @@ import { useApplicationCollection } from '../../../app/navigation/ApplicationLoc
 import { useAppServices } from '../../../app/useAppServices';
 import { useNotify } from '../../../shared/notifications/notifications';
 import { LifecycleDialog } from '../authoring/lifecycle/LifecycleDialog';
+import { useCancelTask } from '../authoring/lifecycle/useCancelTask';
 import { invalidateAfterTaskChange } from '../authoring/queries';
 import { useTaskActions, useTaskCommands } from '../authoring/useTaskAuthoring';
 import { StartTaskDialog } from '../execution/StartTaskDialog';
+import { stashDropFailedText } from '../execution/secured-work/stashDropFailed';
 import { useWorkflowCommands } from '../execution/useWorkflowCommands';
 import { isActionPending, setActionPending } from '../../../shared/state/pendingActions';
 import { subscribeTaskAttention, taskCommandKey } from './attentionRequests';
@@ -182,7 +184,10 @@ function CancelTask({
   readonly taskId: string;
   readonly onClose: () => void;
 }) {
+  const { t } = useTranslation();
+  const notify = useNotify();
   const commands = useTaskCommands(specId, taskId);
+  const cancelTask = useCancelTask(specId, taskId, commands.setStatus);
 
   return (
     <LifecycleDialog
@@ -190,13 +195,16 @@ function CancelTask({
       taskId={taskId}
       decision="cancel"
       missingContext={[]}
-      pending={commands.setStatus.isPending}
+      pending={cancelTask.pending}
       error={commands.setStatus.error}
-      onConfirm={(reason) =>
-        commands.setStatus.mutate(
-          { status: 'cancelled', ...(reason ? { reason } : {}) },
-          { onSuccess: onClose },
-        )
+      onConfirm={(reason, dropAttemptIds) =>
+        cancelTask.cancel(reason, dropAttemptIds, (dropFailed) => {
+          onClose();
+          // The Overview's surface for a failed command (the Task stays cancelled).
+          if (dropFailed) {
+            notify(stashDropFailedText(t, dropFailed));
+          }
+        })
       }
       onClose={onClose}
     />

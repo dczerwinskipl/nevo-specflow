@@ -757,16 +757,17 @@ describe('a suspension that waits for the owner', () => {
       document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
       { button: 0, pointerType: 'mouse' },
     );
-    const item = await screen.findByRole('menuitem', { name: 'Discard work and suspend…' });
+    const item = await screen.findByRole('menuitem', { name: 'Discard & suspend…' });
     await waitFor(() => expect(item.getAttribute('data-disabled')).toBeNull());
     fireEvent.click(item);
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).toContain('2 changed files are set back to the last commit');
+    expect(dialog.textContent).toContain('Deleted when the specification closes');
+    expect(within(dialog).getByRole('button', { name: 'View 2 files' })).toBeTruthy();
     // Only the files the discard sets back: never SpecFlow's documents, which are committed.
     expect(dialog.textContent).toContain('src/auth/state.ts');
     expect(dialog.textContent).not.toContain('task.md');
-    expect(dialog.textContent).toContain('Recoverable');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard and suspend' }));
+    expect(dialog.textContent).toContain('recoverable with Restore');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard & suspend' }));
 
     await waitFor(() =>
       expect(confirmResult).toHaveBeenCalledWith(
@@ -783,7 +784,7 @@ describe('a suspension that waits for the owner', () => {
     );
   });
 
-  it('keeps Discard work and suspend… disabled with why when the files cannot be secured', async () => {
+  it('keeps Discard & suspend… disabled with why when the files cannot be secured', async () => {
     renderNow('suspension-held', {
       checkHeldSuspensionSecure: vi.fn(() =>
         Promise.resolve({
@@ -800,7 +801,7 @@ describe('a suspension that waits for the owner', () => {
       document.querySelector('[data-now-executor] [data-now-row-commands] button[aria-label]')!,
       { button: 0, pointerType: 'mouse' },
     );
-    const item = await screen.findByRole('menuitem', { name: /Discard work and suspend/ });
+    const item = await screen.findByRole('menuitem', { name: /Discard & suspend/ });
     await waitFor(() => expect(item.textContent).toContain('Git cannot keep these files exactly'));
     expect(item.getAttribute('data-disabled')).not.toBeNull();
   });

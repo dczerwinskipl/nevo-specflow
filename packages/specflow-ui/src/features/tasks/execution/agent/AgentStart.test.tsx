@@ -1286,7 +1286,7 @@ const interrupted = (
     } as never),
   );
 
-const switchButton = async (dialog: HTMLElement, name = /^Switch to /) => {
+const switchButton = async (dialog: HTMLElement, name: string | RegExp = / & switch$/) => {
   const button = await within(dialog).findByRole<HTMLButtonElement>('button', { name });
   await waitFor(() => expect(button.disabled).toBe(false));
 
@@ -1317,9 +1317,9 @@ describe('Switch agent…', () => {
       'discard',
     );
 
-    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
-    expect(await within(dialog).findByText('Discard 2 changed files.')).toBeTruthy();
-    fireEvent.click(await switchButton(dialog, /^Discard and switch to /));
+    const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
+    expect(await within(dialog).findByText('Discard 2 files')).toBeTruthy();
+    fireEvent.click(await switchButton(dialog, 'Discard & switch'));
 
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     expect(interrupt).toHaveBeenCalledWith(
@@ -1351,9 +1351,9 @@ describe('Switch agent…', () => {
       'set-aside',
     );
 
-    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
-    expect(await within(dialog).findByText('Set aside 2 changed files.')).toBeTruthy();
-    fireEvent.click(await switchButton(dialog, /^Set aside and switch to /));
+    const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
+    expect(await within(dialog).findByText('Stash 2 files')).toBeTruthy();
+    fireEvent.click(await switchButton(dialog, 'Stash & switch'));
 
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     expect(interrupt).toHaveBeenCalledWith(
@@ -1393,12 +1393,12 @@ describe('Switch agent…', () => {
       'discard',
     );
 
-    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain('The work cannot be discarded now.');
     expect(alert.textContent).toContain('assets/big.bin');
     const button = await within(dialog).findByRole<HTMLButtonElement>('button', {
-      name: /^Discard and switch to /,
+      name: 'Discard & switch',
     });
     expect(button.disabled).toBe(true);
     expect(interrupt).not.toHaveBeenCalled();
@@ -1414,7 +1414,7 @@ describe('Switch agent…', () => {
       startAgentExecution: start,
     });
 
-    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
     fireEvent.click(await switchButton(dialog));
 
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
@@ -1443,7 +1443,7 @@ describe('Switch agent…', () => {
       startAgentExecution: start,
     });
 
-    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
     fireEvent.click(await switchButton(dialog));
 
     expect(
@@ -1475,7 +1475,7 @@ describe('Switch agent…', () => {
         startAgentExecution: start,
       });
 
-      const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+      const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
       fireEvent.click(await switchButton(dialog));
 
       expect(await within(dialog).findByText(says)).toBeTruthy();
@@ -1500,7 +1500,7 @@ describe('Switch agent…', () => {
       startAgentExecution: start,
     });
 
-    const dialog = await screen.findByRole('dialog', { name: /^Switch agent · / });
+    const dialog = await screen.findByRole('dialog', { name: 'Switch agent' });
     fireEvent.click(await switchButton(dialog));
 
     expect(

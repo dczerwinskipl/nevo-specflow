@@ -56,7 +56,9 @@ later without the risk that a Close deletes it.
 1. **Vocabulary.** The Task's or Specification's execution state (for example Suspended) is not
    changed by this decision. _Commit_, _Set aside_ and _Discard_ are dispositions of the agent's
    work; set-aside and discarded work together are _secured work_. _Restore_ and _Drop_ are
-   operations on secured work. Polish: Odłóż (set aside), Porzuć (discard); Odrzuć stays Reject.
+   operations on secured work. Polish: Porzuć (discard); Odrzuć stays Reject. The UI labels
+   set-aside work _Stash_ (set-aside work: _Stashed changes_) in both languages, as Polish keeps
+   _Commit_ (owner, 2026-12-16); contracts, journal, refs and the CLI keep `set-aside`.
 2. **Who and where.** Only the owner sets aside or discards: in the Confirm of a held suspension
    (HTTP `confirmation/confirm` with `work: set-aside | discard`, CLI
    `workflow confirm --work set-aside` or `--work discard --yes`) and in the interrupt (HTTP
@@ -172,8 +174,10 @@ later without the risk that a Close deletes it.
    (`CLOSE_SECURED_WORK_DELETION_FAILED`): the Close stays in progress and is not reported
    completed, so it never deletes less than was confirmed silently. A failed Close keeps them.
    Cancel and abandon have no Git effect on secured work (O1): a cancelled Task's set-aside work is
-   kept and still blocks Close. The Task's cancel confirmation names it and offers Drop set-aside
-   work…, a destructive confirmation that lists what it drops; only that explicit Drop deletes it. Refs whose attempt journal cannot be read are
+   kept and still blocks Close. The Task's cancel confirmation lists it with an unchecked
+   "Permanently delete stashed changes" box; when checked, the UI cancels the Task first and then
+   sends an explicit Drop for each listed attempt. A refused cancel drops nothing, and a refused
+   Drop leaves the Task cancelled with that work still listed. Only a Drop deletes it. Refs whose attempt journal cannot be read are
    never listed, dropped or deleted by the product; they stay until removed manually.
 
 10. **Refs.** Every move and deletion is one `git update-ref --stdin` transaction with the expected

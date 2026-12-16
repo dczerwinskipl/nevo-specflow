@@ -162,14 +162,8 @@ export function useHeldSuspension({
           }}
           title={
             securing === 'set-aside'
-              ? t('workflowExecution.work.setAsideDialog.suspendTitle', {
-                  step: held.stepTitle,
-                  result,
-                })
-              : t('workflowExecution.work.discardDialog.suspendTitle', {
-                  step: held.stepTitle,
-                  result,
-                })
+              ? t('workflowExecution.work.setAsideDialog.suspendTitle')
+              : t('workflowExecution.work.discardDialog.suspendTitle')
           }
           count={secureOption?.kind === 'available' ? secureOption.count : 0}
           paths={secureOption?.kind === 'available' ? secureOption.paths : []}

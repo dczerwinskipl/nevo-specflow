@@ -397,6 +397,58 @@ describe('agent context of a step', () => {
       required: true,
     });
     expect(first?.entries.map((entry) => entry.kind)).toEqual(['task-document', 'path']);
+    expect(first?.entries[1]).toEqual({
+      kind: 'path',
+      ref: 'packages/specflow-engine/src',
+      required: false,
+    });
     expect((await read('d'.repeat(64)))?.digest).not.toBe(first?.digest);
+  });
+
+  it('validates repository path references without hashing contents so source edits do not change contextDigest', async () => {
+    const references = fakeReferences();
+    const task = {
+      specId: SPEC,
+      taskId: 't',
+      documents: [{ id: 'task', path: 'task.md', type: 'task' }],
+      context: [
+        { kind: 'path', path: 'src/large-module', required: true },
+        { kind: 'path', path: 'src/missing-optional', required: false },
+      ],
+    } as unknown as ExecutionTask;
+    let checkoutFileCalls = 0;
+    const checkoutFile = () => {
+      checkoutFileCalls += 1;
+
+      return Promise.resolve(undefined);
+    };
+
+    const compiled = (
+      await gatherAgentContext(
+        {
+          references: {
+            ...references,
+            path: (_specId, path) => Promise.resolve(path === 'src/large-module'),
+          },
+        },
+        { ...source, checkoutFile },
+        { kind: 'task', specId: SPEC, taskId: 't' },
+        task,
+      )
+    ).taskContext;
+
+    expect(checkoutFileCalls).toBe(0);
+    expect(compiled?.entries).toEqual([
+      {
+        kind: 'task-document',
+        ref: 'task',
+        path: 'specs/a/b/overview.md',
+        bytes: 10,
+        sha256: 'a'.repeat(64),
+        required: true,
+      },
+      { kind: 'path', ref: 'src/large-module', required: true },
+      { kind: 'path', ref: 'src/missing-optional', required: false, missing: true },
+    ]);
   });
 });

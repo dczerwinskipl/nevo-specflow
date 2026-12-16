@@ -91,7 +91,5 @@ export const AGENT_CONTEXT_CATALOGUE_BYTES_MAX = 256 * 1024;
 export const AGENT_CONTEXT_REFERENCE_BYTES_MAX = 8 * 1024 * 1024;
 /** The entries of one Task context. */
 export const AGENT_CONTEXT_ENTRIES_MAX = 100;
-/** Every file of one context hashed together (references, folders and globs included). */
+/** Every process context file of one context hashed together. */
 export const AGENT_CONTEXT_HASHED_BYTES_MAX = 32 * 1024 * 1024;
-/** The files one folder or glob reference may name. */
-export const AGENT_CONTEXT_FOLDER_FILES_MAX = 200;

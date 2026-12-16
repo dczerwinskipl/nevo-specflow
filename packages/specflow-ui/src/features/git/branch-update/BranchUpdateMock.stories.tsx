@@ -19,6 +19,7 @@ const meta = {
   argTypes: {
     scenario: { control: 'select', options: branchUpdateScenarios },
     locale: { control: 'inline-radio', options: ['en', 'pl'] },
+    historyOpen: { control: 'boolean' },
   },
 } satisfies Meta<typeof BranchUpdateMockFixture>;
 export default meta;
@@ -254,7 +255,26 @@ export const Recovery = state('recovery', async ({ canvasElement }) => {
 export const Completed = state('completed', async ({ canvasElement }) => {
   const block = await card(canvasElement);
   await expect(block.getByText('Updated with main.')).toBeVisible();
+  // The commit history says what is in history; the result does not repeat it.
+  await expect(block.queryByText('In history')).toBeNull();
+  const history = within(canvasElement.querySelector<HTMLElement>('[data-repository-history]')!);
+  await expect(await history.findByText('Commits on this branch (13)')).toBeVisible();
+  await expect(
+    canvasElement.querySelector('[data-branch-commit]')?.getAttribute('data-branch-commit'),
+  ).toBe('update');
 });
+
+/** The history as a closed section after Pull requests where two columns do not fit. */
+export const HistoryPhonePolish: Story = {
+  tags: ['contract'],
+  args: { scenario: 'behind', locale: 'pl', historyOpen: true },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const history = within(canvasElement.querySelector<HTMLElement>('[data-repository-history]')!);
+    await expect(await history.findByText('Nie ma ich w historii main')).toBeVisible();
+    await expect(history.getAllByText(/wykonał Claude Code/).length).toBeGreaterThan(0);
+  },
+};
 
 export const Aborted = state('aborted', async ({ canvasElement }) => {
   const block = await card(canvasElement);

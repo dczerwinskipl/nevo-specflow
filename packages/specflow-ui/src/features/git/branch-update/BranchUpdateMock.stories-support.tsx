@@ -8,10 +8,12 @@ import { RepositoryView, type RepositoryWorkingTree } from '../views/RepositoryV
 import {
   AbortDialog,
   BranchStatus,
+  CommitHistory,
   BranchUpdatePreviewDialog,
   ResolveWithAgentDialog,
   StartPointDialog,
   StopAndAbortDialog,
+  type BranchCommit,
   type BranchUpdateMockState,
   type Commit,
   type ConflictFile,
@@ -120,6 +122,135 @@ const PARTIAL: readonly SkippedFile[] = SKIPPED.map((file) =>
         ? { ...file, dropped: 27 }
         : file,
 );
+
+const OWNER = 'Anna Nowak';
+const CLAUDE = { provider: 'claude', title: 'Claude Code · Opus 4.7' } as const;
+const CODEX = { provider: 'codex', title: 'Codex · GPT-5.5' } as const;
+
+/** A moment `days` before today, at a time of day. */
+function at(days: number, hours: number, minutes: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  date.setHours(hours, minutes, 0, 0);
+
+  return date.toISOString();
+}
+
+/**
+ * The branch's 12 commits not in main (`main..HEAD`) over three days: agent attempts committed
+ * under the owner's Git identity (their agent from the trailers), the owner's own commits, the
+ * Create and Finish records and an earlier Update from main.
+ */
+const BRANCH_COMMITS: readonly BranchCommit[] = [
+  {
+    sha: 'c4e91a7',
+    subject: 'feat(identity): map SAML groups to project roles',
+    author: OWNER,
+    at: at(0, 10, 42),
+    kind: 'agent',
+    task: 'T-05 · Implementation',
+    agent: CLAUDE,
+  },
+  {
+    sha: '8b20f3d',
+    subject: 'fix(identity): handle a missing email claim',
+    author: OWNER,
+    at: at(0, 9, 58),
+    kind: 'owner',
+  },
+  {
+    sha: '1f7c5e2',
+    subject: 'test(identity): cover SAML assertion replay',
+    author: OWNER,
+    at: at(0, 9, 15),
+    kind: 'agent',
+    task: 'T-05 · Review',
+    agent: CODEX,
+  },
+  {
+    sha: 'a93d0b6',
+    subject: 'spec(record): finish T-04 Implementation',
+    author: 'SpecFlow',
+    at: at(1, 17, 30),
+    kind: 'record',
+  },
+  {
+    sha: '6e1b8c4',
+    subject: 'feat(identity): add the enterprise SAML provider',
+    author: OWNER,
+    at: at(1, 17, 5),
+    kind: 'agent',
+    task: 'T-04 · Implementation',
+    agent: CLAUDE,
+  },
+  {
+    sha: 'd52a7f9',
+    subject: 'refactor(identity): extract the token store interface',
+    author: OWNER,
+    at: at(1, 15, 20),
+    kind: 'owner',
+  },
+  {
+    sha: '3c8e4a1',
+    subject: `Merge branch '${INTEGRATION}' into ${BRANCH}`,
+    author: OWNER,
+    at: at(1, 14, 2),
+    kind: 'update',
+  },
+  {
+    sha: '9f0d6b3',
+    subject: 'feat(identity): sign in with OIDC',
+    author: OWNER,
+    at: at(1, 11, 40),
+    kind: 'agent',
+    task: 'T-03 · Implementation',
+    agent: CODEX,
+  },
+  {
+    sha: 'b7a2e58',
+    subject: 'docs(identity): add the sign-in flow diagram',
+    author: OWNER,
+    at: at(2, 18, 10),
+    kind: 'owner',
+  },
+  {
+    sha: '2d4f9c0',
+    subject: 'feat(identity): add the session refresh endpoint',
+    author: OWNER,
+    at: at(2, 16, 45),
+    kind: 'agent',
+    task: 'T-02 · Implementation',
+    agent: CLAUDE,
+  },
+  {
+    sha: 'e6c13b7',
+    subject: 'feat(identity): add the sign-in page',
+    author: OWNER,
+    at: at(2, 13, 30),
+    kind: 'agent',
+    task: 'T-01 · Implementation',
+    agent: CLAUDE,
+  },
+  {
+    sha: '5a8b2d1',
+    subject: 'spec(record): create Single sign-on for project members',
+    author: 'SpecFlow',
+    at: at(2, 10, 5),
+    kind: 'record',
+  },
+];
+
+/** After Continue: the update's merge commit on top. */
+const COMPLETED_COMMITS: readonly BranchCommit[] = [
+  {
+    sha: '7f3a9c2',
+    subject: `Merge branch '${INTEGRATION}' into ${BRANCH}`,
+    author: OWNER,
+    at: at(0, 11, 20),
+    kind: 'update',
+  },
+  ...BRANCH_COMMITS,
+];
 
 /** Scenarios in the order the owner meets them. */
 export const branchUpdateScenarios = [
@@ -269,13 +400,7 @@ function stateOf(scenario: BranchUpdateScenario, agent: Resolver): BranchUpdateM
     case 'recovery':
       return { kind: 'recovery' };
     case 'completed':
-      return {
-        kind: 'completed',
-        sha: '7f3a9c2',
-        subject: `spec(update): merge ${INTEGRATION} into ${BRANCH}`,
-        conflicts: CONFLICTS.length,
-        resolver: agent,
-      };
+      return { kind: 'completed' };
     case 'aborted':
       return { kind: 'aborted', sha: '3e81b0d' };
   }
@@ -316,14 +441,18 @@ function screenOf(scenario: BranchUpdateScenario, state: BranchUpdateMockState) 
 function Screen({
   scenario,
   locale,
+  historyOpen,
 }: {
   readonly scenario: BranchUpdateScenario;
   readonly locale: Locale;
+  readonly historyOpen: boolean;
 }) {
   const { t } = useTranslation();
   const agent: Resolver = { agent: AGENT_NAME, session: sessionTitle[locale] };
   const state = stateOf(scenario, agent);
   const { repo, workingTree, counts } = screenOf(scenario, state);
+  // The history is Git's: unchanged while an update runs; the merge commit joins it on Continue.
+  const commits = state.kind === 'completed' ? COMPLETED_COMMITS : BRANCH_COMMITS;
   const startPoint =
     scenario === 'start-point' ||
     scenario === 'start-point-partial' ||
@@ -347,6 +476,12 @@ function Screen({
           />
         }
         {...(workingTree ? { workingTree } : {})}
+        history={{
+          title: t('git.history.heading', { count: commits.length }),
+          description: t('git.history.notInIntegration', { integration: INTEGRATION }),
+          content: <CommitHistory commits={commits} integration={INTEGRATION} />,
+        }}
+        historyOpen={historyOpen}
       />
       {scenario === 'stop-and-abort' ? <StopAndAbortDialog /> : null}
       {scenario === 'abort-confirm' ? <AbortDialog /> : null}
@@ -386,13 +521,16 @@ function Screen({
 export function BranchUpdateMockFixture({
   scenario,
   locale = 'en',
+  historyOpen = false,
 }: {
   readonly scenario: BranchUpdateScenario;
   readonly locale?: Locale;
+  /** The commit history open where it is a closed section (narrow). */
+  readonly historyOpen?: boolean;
 }) {
   return (
     <StoryLocalization locale={locale}>
-      <Screen scenario={scenario} locale={locale} />
+      <Screen scenario={scenario} locale={locale} historyOpen={historyOpen} />
     </StoryLocalization>
   );
 }

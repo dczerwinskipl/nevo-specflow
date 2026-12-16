@@ -21,14 +21,16 @@ import {
   Icon,
   InlineNote,
   Spinner,
+  Timeline,
   Typography,
+  type TimelineTone,
 } from '@nevo/ui';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, GitMerge, User, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
-import { AgentPicker } from '../../sessions';
-import { PathLine, pathParts } from '../../tasks';
+import { AgentPicker, SessionProviderIcon } from '../../sessions';
+import { historyDay, PathLine, pathParts } from '../../tasks';
 
 /*
  * TEMPORARY MOCK (#264): the branch update in the Repository screen, from static props only. No
@@ -113,13 +115,7 @@ export type BranchUpdateMockState =
       readonly indexChanged?: readonly string[];
     }
   | { readonly kind: 'recovery' }
-  | {
-      readonly kind: 'completed';
-      readonly sha: string;
-      readonly subject: string;
-      readonly conflicts: number;
-      readonly resolver?: Resolver;
-    }
+  | { readonly kind: 'completed' }
   | { readonly kind: 'aborted'; readonly sha: string };
 
 /** Up to this many conflicts the file list starts open; a longer one starts closed. */
@@ -834,26 +830,6 @@ export function BranchStatus({
             {t('git.branchUpdate.completed', { integration })}
           </p>
           <p className="text-body-sm text-content-secondary">{t('git.branchUpdate.pushHint')}</p>
-          <div className="grid gap-1 text-body-sm">
-            <Typography as="h3" variant="label-md" className="text-content-primary">
-              {t('git.branchUpdate.historyHeading')}
-            </Typography>
-            <p className="flex min-w-0 gap-2">
-              <span className="shrink-0 font-mono text-content-muted">{state.sha}</span>
-              <span className="min-w-0 break-words font-mono text-content-primary">
-                {state.subject}
-              </span>
-            </p>
-            {state.resolver ? (
-              <p className="text-content-secondary">
-                {t('git.branchUpdate.historyAgent', {
-                  count: state.conflicts,
-                  agent: state.resolver.agent,
-                  session: state.resolver.session,
-                })}
-              </p>
-            ) : null}
-          </div>
         </>
       ) : null}
       {state.kind === 'aborted' ? (
@@ -1281,5 +1257,137 @@ export function StartPointDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** A commit on the branch, as `main..HEAD` lists it, with what its SpecFlow trailers say. */
+export interface BranchCommit {
+  readonly sha: string;
+  readonly subject: string;
+  readonly author: string;
+  /** ISO date-time. */
+  readonly at: string;
+  /** Agent attempt, owner, SpecFlow record (Create/Finish), or an Update from the integration branch. */
+  readonly kind: 'agent' | 'owner' | 'record' | 'update';
+  /**
+   * Trailers of an agent attempt: its Task and the agent that did the work. Never the author: the
+   * Git author (often the owner) and the agent are separate facts.
+   */
+  readonly task?: string;
+  readonly agent?: { readonly provider: string; readonly title: string };
+}
+
+const COMMIT_MARK: Record<
+  BranchCommit['kind'],
+  { readonly icon: LucideIcon; readonly tone: TimelineTone }
+> = {
+  agent: { icon: productIcons.agent, tone: 'info' },
+  owner: { icon: User, tone: 'neutral' },
+  record: { icon: productIcons.specification.item, tone: 'success' },
+  update: { icon: GitMerge, tone: 'info' },
+};
+
+/** The newest commits shown before Show more. */
+const COMMITS_SHOWN = 50;
+
+/**
+ * The branch's own commits (`main..HEAD`), newest first, grouped by day like the workflow history:
+ * the day as the group's heading, the time of day, author and short SHA on each entry, and an
+ * agent attempt's Task and agent as the attempt history names them. Read-only.
+ */
+export function CommitHistory({
+  commits,
+  integration,
+  now = new Date(),
+}: {
+  readonly commits: readonly BranchCommit[];
+  readonly integration: string;
+  readonly now?: Date;
+}) {
+  const { t, i18n } = useTranslation();
+  const shown = commits.slice(0, COMMITS_SHOWN);
+  const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: 'short' });
+  const days: { key: string; day: Date; commits: BranchCommit[] }[] = [];
+  for (const commit of shown) {
+    const at = new Date(commit.at);
+    const key = at.toDateString();
+    const last = days.at(-1);
+    if (last?.key === key) {
+      last.commits.push(commit);
+    } else {
+      days.push({ key, day: at, commits: [commit] });
+    }
+  }
+
+  return (
+    <div className="grid min-w-0 gap-3" data-branch-commits="">
+      {days.map((group) => (
+        <div key={group.key} className="grid min-w-0 gap-2">
+          <Typography
+            as="p"
+            variant="label-sm"
+            className="uppercase tracking-wide text-content-muted"
+          >
+            {historyDay(t, group.day, i18n.language, now)}
+          </Typography>
+          <Timeline size="md">
+            {group.commits.map((commit) => {
+              const mark = COMMIT_MARK[commit.kind];
+
+              return (
+                <Timeline.Item key={commit.sha}>
+                  <Timeline.Marker icon={mark.icon} tone={mark.tone} />
+                  <Timeline.Content
+                    title={
+                      <span className="[overflow-wrap:anywhere]">
+                        {commit.kind === 'update'
+                          ? t('git.history.updateFrom', { integration })
+                          : commit.subject}
+                      </span>
+                    }
+                  >
+                    <div className="grid min-w-0 gap-1" data-branch-commit={commit.kind}>
+                      <Typography as="p" variant="body-sm" className="text-content-muted">
+                        {time.format(new Date(commit.at))} · {commit.author} ·{' '}
+                        <span className="font-mono">{commit.sha}</span>
+                      </Typography>
+                      {commit.kind === 'update' ? (
+                        <Typography
+                          as="p"
+                          variant="body-sm"
+                          className="text-content-muted [overflow-wrap:anywhere]"
+                        >
+                          {commit.subject}
+                        </Typography>
+                      ) : null}
+                      {commit.agent ? (
+                        <div className="flex min-w-0 items-center gap-2 text-body-sm">
+                          <SessionProviderIcon providerId={commit.agent.provider} />
+                          <span className="min-w-0 truncate text-content-secondary">
+                            {t('git.history.byAgent', { agent: commit.agent.title })}
+                          </span>
+                        </div>
+                      ) : null}
+                      {commit.task ? (
+                        <Typography as="p" variant="body-sm" className="text-content-secondary">
+                          {t('git.history.task', { task: commit.task })}
+                        </Typography>
+                      ) : null}
+                    </div>
+                  </Timeline.Content>
+                </Timeline.Item>
+              );
+            })}
+          </Timeline>
+        </div>
+      ))}
+      {commits.length > COMMITS_SHOWN ? (
+        <div>
+          <Button variant="secondary" size="sm">
+            {t('git.history.showMore')}
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }

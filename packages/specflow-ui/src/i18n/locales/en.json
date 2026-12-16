@@ -4683,11 +4683,6 @@
       "startPointConfirm": "Update from start point",
       "completed": "Updated with {{integration}}.",
       "pushHint": "Push the branch to update its pull request.",
-      "historyHeading": "In history",
-      "historyAgent_one": "{{count}} conflict, resolved with {{agent}} in Session {{session}}, continued by you.",
-      "historyAgent_few": "{{count}} conflicts, resolved with {{agent}} in Session {{session}}, continued by you.",
-      "historyAgent_many": "{{count}} conflicts, resolved with {{agent}} in Session {{session}}, continued by you.",
-      "historyAgent_other": "{{count}} conflicts, resolved with {{agent}} in Session {{session}}, continued by you.",
       "conflictsResolved_one": "{{count}} conflict resolved",
       "conflictsResolved_few": "{{count}} conflicts resolved",
       "conflictsResolved_many": "{{count}} conflicts resolved",
@@ -4788,6 +4783,17 @@
       "prOpen": "Open",
       "prNone": "No linked pull request",
       "localOnly": "Local only"
+    },
+    "history": {
+      "heading_one": "Commits on this branch ({{count}})",
+      "heading_few": "Commits on this branch ({{count}})",
+      "heading_many": "Commits on this branch ({{count}})",
+      "heading_other": "Commits on this branch ({{count}})",
+      "notInIntegration": "Not in {{integration}}’s history",
+      "updateFrom": "Update from {{integration}}",
+      "task": "Task {{task}}",
+      "byAgent": "by {{agent}}",
+      "showMore": "Show more"
     }
   },
   "agentNotes": {

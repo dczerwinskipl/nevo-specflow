@@ -4683,11 +4683,6 @@
       "startPointConfirm": "Aktualizuj od punktu startu",
       "completed": "Zaktualizowano względem {{integration}}.",
       "pushHint": "Wypchnij gałąź, aby zaktualizować jej pull request.",
-      "historyHeading": "W historii",
-      "historyAgent_one": "{{count}} konflikt, rozwiązany przez {{agent}} w sesji {{session}}, kontynuowany przez Ciebie.",
-      "historyAgent_few": "{{count}} konflikty, rozwiązane przez {{agent}} w sesji {{session}}, kontynuowane przez Ciebie.",
-      "historyAgent_many": "{{count}} konfliktów, rozwiązanych przez {{agent}} w sesji {{session}}, kontynuowanych przez Ciebie.",
-      "historyAgent_other": "{{count}} konfliktu, rozwiązanego przez {{agent}} w sesji {{session}}, kontynuowanego przez Ciebie.",
       "conflictsResolved_one": "{{count}} konflikt rozwiązany",
       "conflictsResolved_few": "{{count}} konflikty rozwiązane",
       "conflictsResolved_many": "{{count}} konfliktów rozwiązanych",
@@ -4788,6 +4783,17 @@
       "prOpen": "Otwarty",
       "prNone": "Brak powiązanego pull requesta",
       "localOnly": "Tylko lokalnie"
+    },
+    "history": {
+      "heading_one": "Commity na tej gałęzi ({{count}})",
+      "heading_few": "Commity na tej gałęzi ({{count}})",
+      "heading_many": "Commity na tej gałęzi ({{count}})",
+      "heading_other": "Commity na tej gałęzi ({{count}})",
+      "notInIntegration": "Nie ma ich w historii {{integration}}",
+      "updateFrom": "Aktualizacja z {{integration}}",
+      "task": "Zadanie {{task}}",
+      "byAgent": "wykonał {{agent}}",
+      "showMore": "Pokaż więcej"
     }
   },
   "agentNotes": {

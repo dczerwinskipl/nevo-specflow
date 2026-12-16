@@ -36,7 +36,8 @@ import { DocumentTypeRecovery } from '../type/DocumentTypeRecovery';
 import { DocumentTypeContext, useDocumentRetype } from '../type/useDocumentRetype';
 import { writeRetention } from '../writeRetention';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
-import { invalidateAfterTaskChange } from '../../tasks';
+import { invalidateSpecificationWorkspace } from '../../specs/read-model';
+import { taskAuthoringKeys } from '../../tasks/read-model';
 
 const STACK_ID = 'task-document';
 const TAB_PREFIX = `${STACK_ID}:`;
@@ -94,7 +95,14 @@ export function TaskDocumentEditorHost({
     async (targetDocumentId?: string) => {
       const targetId = targetDocumentId ?? lastRetypeDocumentId.current ?? documentId;
       await Promise.all([
-        invalidateAfterTaskChange(queryClient, specId),
+        queryClient.invalidateQueries({ queryKey: taskAuthoringKeys.all(specId) }),
+        queryClient.invalidateQueries({ queryKey: ['specifications', specId, 'task'] }),
+        queryClient.invalidateQueries({ queryKey: ['specifications', specId, 'task-list'] }),
+        queryClient.invalidateQueries({
+          queryKey: taskAuthoringKeys.specificationActions(specId),
+          exact: true,
+        }),
+        invalidateSpecificationWorkspace(queryClient, specId),
         ...(targetId
           ? [
               queryClient.invalidateQueries({

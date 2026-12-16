@@ -34,7 +34,7 @@ import {
 import { documentTreeKeys } from '../read-model/queries';
 import { useDocumentsApi } from '../useDocumentsApi';
 import type { DocumentEditorSession } from '../editor/DocumentEditorProvider';
-import { taskAuthoringKeys } from '../../tasks';
+import { taskAuthoringKeys } from '../../tasks/read-model';
 import { DocumentTypeContext } from './useDocumentRetype';
 
 function TypeMenuItem({ choice }: { choice: TypeChoice }) {

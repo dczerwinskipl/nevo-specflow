@@ -12,7 +12,7 @@ import {
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { runtimeKeys } from '../../../app/useRuntimeMode';
 import { createSpecFlowAppServices } from '../../../services';
-import { taskAuthoringKeys } from '../../tasks';
+import { taskAuthoringKeys } from '../../tasks/read-model';
 import { documentCatalogueKeys, documentTreeKeys } from '../read-model/queries';
 import type { DocumentTreeOperations } from '../workspace/useDocumentTreeOperations';
 import { DocumentTypeControl } from './DocumentTypeControl';

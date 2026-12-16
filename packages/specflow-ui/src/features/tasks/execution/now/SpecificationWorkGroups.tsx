@@ -447,10 +447,18 @@ function RowFailureNote({
 }) {
   const { t } = useTranslation();
   const refusal = workflowRefusalOf(error);
-  const text =
+  const baseText =
     error instanceof RowMovedOn
       ? t('workflowExecution.nowGrammar.movedOn')
       : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusal.openTasks) });
+  const text =
+    !(error instanceof RowMovedOn) &&
+    !refusal.outcomeUnknown &&
+    refusal.draftConflicts.length === 0 &&
+    refusal.code === 'WORKFLOW_INPUT_INVALID' &&
+    refusal.detail
+      ? `${baseText} ${refusal.detail}`
+      : baseText;
 
   return (
     <InlineNote tone="danger" icon="circle-alert" role="alert">

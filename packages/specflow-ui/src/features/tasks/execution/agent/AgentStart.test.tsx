@@ -1009,6 +1009,31 @@ describe('Run with agent dialog', () => {
     expect(within(alert).getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('shows the actionable server explanation alongside WORKFLOW_INPUT_INVALID', async () => {
+    const startAgent = vi.fn<WorkflowExecutionApi['startAgentExecution']>(() =>
+      Promise.reject(
+        refusal('WORKFLOW_INPUT_INVALID', {
+          message:
+            'The agent context is over its budget: the context reference "tests/MyTests" (over 40000000 bytes across 120 files) exceeds the context hash budget.',
+        }),
+      ),
+    );
+    renderNow(agentOptions.fresh, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+    fireEvent.click(footerOf(dialog)[1]!);
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('The workflow cannot accept this input.');
+    expect(alert.textContent).toContain(
+      'The agent context is over its budget: the context reference "tests/MyTests" (over 40000000 bytes across 120 files) exceeds the context hash budget.',
+    );
+  });
 });
 
 describe('Hand to agent', () => {

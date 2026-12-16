@@ -256,12 +256,14 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // writes through the local agent broker (D11).
   // Agent step execution: the Session coordinator is read at request time (the Sessions feature owns it).
   const sessionsHolder: { runtime?: SessionsRuntime } = {};
+  const sessionOwnersHolder: { owner?: SessionReferenceOwner } = {};
   const agentExecution =
     mode === 'project' && engine
       ? createAgentExecutionFeature({
           engine,
           projectDocument,
           coordinator: () => sessionsHolder.runtime?.coordinator,
+          sessionOwners: () => sessionOwnersHolder.owner,
           projectId: () => engine.context.project.projectId,
           maxConcurrentAgents:
             config.sessions?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
@@ -329,6 +331,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     createStoreSessionAssociations(sessionsFeature.runtime, associationTargets);
   const sessionReferences: SessionReferenceOwner =
     (demo ? undefined : dependencies.sessions?.references) ?? associations;
+  sessionOwnersHolder.owner = sessionReferences;
   // Demo mode serves the real document read routes from the demo directories, and the real Task
   // document routes from the demo Tasks.
   const documentReadSource = dependencies.documents?.readSource ?? demo?.documentReadSource;

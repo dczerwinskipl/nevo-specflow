@@ -159,4 +159,32 @@ describe('AgentBlocker', () => {
     expect(screen.getByText(sentence)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
+
+  it('shows no holder title or session link when the checkout holder is redacted (#257)', () => {
+    const { container } = renderBlocker({
+      kind: 'unavailable',
+      reason: 'checkout-busy',
+      detail:
+        "An agent is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+      holder: { kind: 'agent-working', redacted: true },
+    });
+
+    expect(screen.getByText(/An agent is already working in the checkout/)).toBeTruthy();
+    expect(container.querySelector('a')).toBeNull();
+    cleanup();
+
+    const unknown = renderBlocker({
+      kind: 'unavailable',
+      reason: 'checkout-busy',
+      detail:
+        'SpecFlow cannot tell whether an agent is still running; nothing can be saved in this checkout until that is known.',
+      holder: { kind: 'agent-outcome-unknown', redacted: true },
+    });
+    expect(
+      screen.getByText(
+        /SpecFlow cannot tell whether the agent that holds this checkout is still working/,
+      ),
+    ).toBeTruthy();
+    expect(unknown.container.querySelector('a')).toBeNull();
+  });
 });

@@ -9,6 +9,7 @@ import type {
 } from '@nevo/specflow-engine';
 
 import type { RuntimeFeature } from '../runtime-feature';
+import type { RequestAuthorization } from '../auth';
 import type { ProjectIdSource } from '../specs';
 import { createEngineWorkflowPort } from './engine-port';
 import type { WorkflowPort } from './port';
@@ -32,6 +33,7 @@ export interface WorkflowFeatureDependencies {
   readonly agentAvailability?: (
     subject: WorkflowSubject,
     projection: ActionProjection,
+    authz?: RequestAuthorization,
   ) => Promise<ActionProjection>;
   /**
    * The refused agent start of the first step Create was asked to run (the Specifications feature
@@ -66,8 +68,14 @@ export function createWorkflowFeature(
       const availability = dependencies.agentAvailability;
       const notStarted = dependencies.firstStepNotStarted;
       const agentReturn = dependencies.agentReturn;
-      const decorated = async (subject: WorkflowSubject, projection: ActionProjection) => {
-        const available = availability ? await availability(subject, projection) : projection;
+      const decorated = async (
+        subject: WorkflowSubject,
+        projection: ActionProjection,
+        authz?: RequestAuthorization,
+      ) => {
+        const available = availability
+          ? await availability(subject, projection, authz)
+          : projection;
         if (!notStarted || subject.kind !== 'specification') {
           return available;
         }
@@ -87,7 +95,10 @@ export function createWorkflowFeature(
         ? {
             ...base,
             ...(availability || notStarted
-              ? { actions: async (subject) => decorated(subject, await base.actions(subject)) }
+              ? {
+                  actions: async (subject, authz) =>
+                    decorated(subject, await base.actions(subject, authz), authz),
+                }
               : {}),
             ...(agentReturn ? { return: agentReturn } : {}),
           }

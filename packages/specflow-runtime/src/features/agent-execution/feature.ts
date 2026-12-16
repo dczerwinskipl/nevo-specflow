@@ -28,6 +28,7 @@ import {
   type AgentTurnAdmission,
   type InvocationCapabilities,
   type InvocationCapabilityBinding,
+  type SessionReferenceOwner,
   type SessionCoordinator,
   type SessionStepAttempts,
 } from '../sessions';
@@ -67,6 +68,8 @@ export interface AgentExecutionFeatureOptions {
   projectDocument?: () => OpenWorkflowOptions['projectDocument'];
   /** The managed Session coordinator, read at request time (absent while Sessions are off). */
   coordinator?: () => SessionCoordinator | undefined;
+  /** Resolves Session scope identities for `sessionTurn` checkout-hold authorization (#257). */
+  sessionOwners?: () => SessionReferenceOwner | undefined;
   projectId?: ProjectIdSource;
   /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
   maxConcurrentAgents?: number;
@@ -159,6 +162,8 @@ export function createAgentExecutionFeature(
         options.coordinator?.()?.turnEnding(sessionId, turnId) ?? Promise.resolve(undefined),
     }),
     sessions: () => options.coordinator?.(),
+    ...(options.projectId ? { projectId: options.projectId } : {}),
+    ...(options.sessionOwners ? { sessionOwners: options.sessionOwners } : {}),
     ...(options.maxConcurrentAgents !== undefined
       ? { maxConcurrentAgents: options.maxConcurrentAgents }
       : {}),
@@ -353,7 +358,8 @@ export function createAgentExecutionFeature(
         specId,
         sessionId,
       ),
-    agentAvailability: (subject, projection) => agentStepExecution.decorate(subject, projection),
+    agentAvailability: (subject, projection, authz) =>
+      agentStepExecution.decorate(subject, projection, authz),
     agentStepExecution,
     firstStepStarter,
     close: () => server.close(),

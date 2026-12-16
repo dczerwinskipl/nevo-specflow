@@ -259,6 +259,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
             {
               subject: subjectOf(request),
               principal: principal(request),
+              authz: request.authz,
               requestId,
               expected: {
                 step: expected.step,
@@ -297,7 +298,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
         },
       },
       refusing(async (request, reply) =>
-        reply.code(200).send(toWire(await execution().check(subjectOf(request)))),
+        reply.code(200).send(toWire(await execution().check(subjectOf(request), request.authz))),
       ),
     );
 

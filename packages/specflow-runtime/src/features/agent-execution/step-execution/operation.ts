@@ -31,7 +31,8 @@ import {
 import type { AgentStepExecutionStep } from '@nevo/specflow-contracts/operations';
 import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 
-import { SessionError, type SessionCoordinator } from '../../sessions';
+import type { RequestAuthorization } from '../../auth';
+import { SessionError, type SessionCoordinator, type SessionReferenceOwner } from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
 import { renderOwnerAnswers, renderOwnerMessages, type OwnerAnswer } from '../brief/owner-messages';
 import { incrementalBrief } from '../brief/incremental';
@@ -47,6 +48,7 @@ import {
   type AgentRuntimeFacts,
   type ReuseFacts,
 } from './availability';
+import { redactBusyWriter, redactCheckoutHold } from './checkout-hold';
 import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
 import { turnEndOf } from './turn-end';
 import {
@@ -105,12 +107,18 @@ export interface AgentStepExecutionDependencies {
    * action; the Session's claim admission enforces it. Absent: not judged here.
    */
   readonly maxConcurrentAgents?: number;
+  /** The Runtime's project id, used for `spec.view` checks on checkout holds (#257). */
+  readonly projectId?: () => string | undefined;
+  /** Resolves Session scope identities for `sessionTurn` checkout-hold authorization (#257). */
+  readonly sessionOwners?: () => SessionReferenceOwner | undefined;
 }
 
 export interface AgentStepExecutionRequest {
   readonly subject: WorkflowSubject;
   /** The caller's principal, as the Session routes name it. */
   readonly principal: string;
+  /** Caller authorization context for redacting checkout-hold details in refusals (#257). */
+  readonly authz?: RequestAuthorization;
   readonly requestId: string;
   readonly expected: ExpectedPosition;
   readonly provider?: string;
@@ -513,6 +521,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     expected: ExpectedPosition,
     checkout: boolean,
     start: { readonly continue: string } | { readonly session?: SessionSelection } = {},
+    authz?: RequestAuthorization,
   ): Promise<AgentOption> {
     if (given.kind === 'unavailable') {
       return given;
@@ -542,7 +551,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       sessions: dependencies.sessions() !== undefined,
       // No agent assigned yet (`providerRequired`): the owner's choice is judged at the start.
       ...(launchProvider && !freshBlocked ? { provider: launchProvider } : {}),
-      ...(workspaceId !== undefined ? { busy: await engine.busyWriter(workspaceId) } : {}),
+      ...(workspaceId !== undefined
+        ? {
+            busy: await redactBusyWriter(await engine.busyWriter(workspaceId), {
+              authz,
+              projectId: dependencies.projectId?.(),
+              sessionOwners: dependencies.sessionOwners?.(),
+            }),
+          }
+        : {}),
       ...(max !== undefined ? { agents: await agentSlots(max) } : {}),
     };
     const first = withRuntimeReasons(option, facts);
@@ -655,6 +672,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     subject: WorkflowSubject,
     state: AgentAttemptView['turn']['state'],
     checkout: boolean,
+    authz?: RequestAuthorization,
   ): Promise<AgentOption> {
     const launch = continueLaunch(active);
     // Interrupted by the owner (ADR 0036): no Turn of it runs again; the next attempt continues.
@@ -708,12 +726,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       { step: active.step, attempt: active.attempt },
       checkout,
       { continue: active.journal.actor.details.sessionId ?? '' },
+      authz,
     );
   }
 
   async function attemptView(
     active: ActiveAgentAttempt,
     subject: WorkflowSubject,
+    authz?: RequestAuthorization,
   ): Promise<AgentAttemptView> {
     const { journal } = active;
     const turn = journal.turns.at(-1)!;
@@ -758,7 +778,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             },
           }
         : {}),
-      continue: await continueOption(active, subject, state, false),
+      continue: await continueOption(active, subject, state, false, authz),
       ...(journal.returnRequest && journal.returnRequest.state !== 'applied'
         ? {
             returnRequest: {
@@ -892,30 +912,41 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   async function decorate(
     subject: WorkflowSubject,
     projection: ActionProjection,
+    authz?: RequestAuthorization,
   ): Promise<ActionProjection> {
     const workspaceId = await engine.workspaceIdOf(subject.specId);
-    const [own, hold] = await Promise.all([
-      decorateOwn(subject, projection),
+    const [own, rawHold] = await Promise.all([
+      decorateOwn(subject, projection, authz),
       workspaceId === undefined ? undefined : engine.checkoutHold(workspaceId, subject.specId),
     ]);
 
     // The subject's own agent is its `agentAttempt`; the hold names another subject's in the same
     // checkout (another Task of it, or a Specification sharing the checkout), or a Session's own Turn
     // (named as this Specification, and kept on its own projection too).
-    return hold && (hold.sessionTurn === true || !isSameSubject(hold.subject, subject))
-      ? { ...own, checkoutHold: hold }
-      : own;
+    const sameSubject = rawHold && 'subject' in rawHold && isSameSubject(rawHold.subject, subject);
+    const isTurn = rawHold && 'sessionTurn' in rawHold && rawHold.sessionTurn === true;
+    const hold =
+      rawHold && (isTurn || !sameSubject)
+        ? await redactCheckoutHold(rawHold, {
+            authz,
+            projectId: dependencies.projectId?.(),
+            sessionOwners: dependencies.sessionOwners?.(),
+          })
+        : undefined;
+
+    return hold ? { ...own, checkoutHold: hold } : own;
   }
 
   /** The projection with the Runtime's agent reasons and the subject's own agent attempt. */
   async function decorateOwn(
     subject: WorkflowSubject,
     projection: ActionProjection,
+    authz?: RequestAuthorization,
   ): Promise<ActionProjection> {
     const position = projection.position;
     if ((position.kind === 'not-started' || position.kind === 'ready') && position.next) {
       const next = position.next;
-      const agent = await judged(next.agent, subject, { step: next.step.id }, false);
+      const agent = await judged(next.agent, subject, { step: next.step.id }, false, {}, authz);
       const interrupted =
         position.kind === 'ready' ? await engine.interruptedAttempt(subject) : undefined;
 
@@ -941,6 +972,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         subject,
         { step: hand.step, attempt: hand.attempt, handOver: true },
         false,
+        {},
+        authz,
       );
 
       return { ...projection, actions: { ...projection.actions, handToAgent: { ...hand, agent } } };
@@ -950,7 +983,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       const active = await engine.activeAttempt(subject);
 
       return active
-        ? { ...projection, agentAttempt: await attemptView(active, subject) }
+        ? { ...projection, agentAttempt: await attemptView(active, subject, authz) }
         : projection;
     }
 
@@ -984,7 +1017,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * The explicit check the Run with agent dialog runs when it opens (explain before action): the full
    * availability of what a start would work on now, the checkout's baseline included.
    */
-  async function check(subject: WorkflowSubject): Promise<{
+  async function check(
+    subject: WorkflowSubject,
+    authz?: RequestAuthorization,
+  ): Promise<{
     readonly position: AgentStepExecutionCheck['position'];
     readonly agent: AgentOption;
   }> {
@@ -1004,13 +1040,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
         return {
           position: hand.expected,
-          agent: await judged(hand.agent, subject, hand.expected, true),
+          agent: await judged(hand.agent, subject, hand.expected, true, {}, authz),
         };
       }
 
       return {
         position: { step: active.step, attempt: active.attempt },
-        agent: await continueOption(active, subject, await turnState(active), true),
+        agent: await continueOption(active, subject, await turnState(active), true, authz),
       };
     }
 
@@ -1021,7 +1057,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     return {
       position: { step: next.step.id },
-      agent: await judged(next.agent, subject, { step: next.step.id }, true),
+      agent: await judged(next.agent, subject, { step: next.step.id }, true, {}, authz),
     };
   }
 
@@ -1715,7 +1751,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         invalid("Continue works in the attempt's own Session; it chooses none.");
       }
 
-      const option = await continueOption(active, subject, await turnState(active), true);
+      const option = await continueOption(
+        active,
+        subject,
+        await turnState(active),
+        true,
+        request.authz,
+      );
       if (option.kind === 'unavailable') {
         unavailable(option, 'The agent cannot continue this attempt now.');
       }
@@ -1775,6 +1817,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           {
             session: selection,
           },
+          request.authz,
         );
         if (option.kind === 'unavailable') {
           unavailable(option, 'An agent cannot do this step now.');
@@ -1798,9 +1841,16 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
         // Judged now, not when the dialog opened: the Session may have ended, become busy, or its
         // provider stopped meanwhile (ADR 0030). Never another Session in its place.
-        const option = await judged(next.agent, subject, next.expected, true, {
-          session: selection,
-        });
+        const option = await judged(
+          next.agent,
+          subject,
+          next.expected,
+          true,
+          {
+            session: selection,
+          },
+          request.authz,
+        );
         if (option.kind === 'unavailable') {
           unavailable(option, 'An agent cannot do this step now.');
         }

@@ -9861,57 +9861,92 @@
                                 "minimum": 0
                               },
                               "holder": {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "subject",
-                                  "sessionId"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "agent-working"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "agent-outcome-unknown"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "subject": {
+                                "anyOf": [
+                                  {
                                     "type": "object",
                                     "required": [
-                                      "specId",
-                                      "title"
+                                      "kind",
+                                      "subject",
+                                      "sessionId"
                                     ],
                                     "properties": {
-                                      "specId": {
-                                        "$ref": "#/components/schemas/SpecId"
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-working"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-outcome-unknown"
+                                            ]
+                                          }
+                                        ]
                                       },
-                                      "taskId": {
-                                        "$ref": "#/components/schemas/TaskId"
+                                      "subject": {
+                                        "type": "object",
+                                        "required": [
+                                          "specId",
+                                          "title"
+                                        ],
+                                        "properties": {
+                                          "specId": {
+                                            "$ref": "#/components/schemas/SpecId"
+                                          },
+                                          "taskId": {
+                                            "$ref": "#/components/schemas/TaskId"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        }
                                       },
-                                      "title": {
+                                      "sessionId": {
                                         "type": "string"
+                                      },
+                                      "sessionTurn": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       }
                                     }
                                   },
-                                  "sessionId": {
-                                    "type": "string"
-                                  },
-                                  "sessionTurn": {
-                                    "type": "boolean",
-                                    "enum": [
-                                      true
-                                    ]
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "redacted"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-working"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-outcome-unknown"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "redacted": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      }
+                                    }
                                   }
-                                }
+                                ]
                               },
                               "leftBy": {
                                 "type": "object",
@@ -11150,57 +11185,92 @@
                                 "minimum": 0
                               },
                               "holder": {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "subject",
-                                  "sessionId"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "agent-working"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "agent-outcome-unknown"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "subject": {
+                                "anyOf": [
+                                  {
                                     "type": "object",
                                     "required": [
-                                      "specId",
-                                      "title"
+                                      "kind",
+                                      "subject",
+                                      "sessionId"
                                     ],
                                     "properties": {
-                                      "specId": {
-                                        "$ref": "#/components/schemas/SpecId"
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-working"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-outcome-unknown"
+                                            ]
+                                          }
+                                        ]
                                       },
-                                      "taskId": {
-                                        "$ref": "#/components/schemas/TaskId"
+                                      "subject": {
+                                        "type": "object",
+                                        "required": [
+                                          "specId",
+                                          "title"
+                                        ],
+                                        "properties": {
+                                          "specId": {
+                                            "$ref": "#/components/schemas/SpecId"
+                                          },
+                                          "taskId": {
+                                            "$ref": "#/components/schemas/TaskId"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        }
                                       },
-                                      "title": {
+                                      "sessionId": {
                                         "type": "string"
+                                      },
+                                      "sessionTurn": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       }
                                     }
                                   },
-                                  "sessionId": {
-                                    "type": "string"
-                                  },
-                                  "sessionTurn": {
-                                    "type": "boolean",
-                                    "enum": [
-                                      true
-                                    ]
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "redacted"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-working"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-outcome-unknown"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "redacted": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      }
+                                    }
                                   }
-                                }
+                                ]
                               },
                               "leftBy": {
                                 "type": "object",
@@ -15157,57 +15227,92 @@
                                 "minimum": 0
                               },
                               "holder": {
-                                "type": "object",
-                                "required": [
-                                  "kind",
-                                  "subject",
-                                  "sessionId"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "agent-working"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "agent-outcome-unknown"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "subject": {
+                                "anyOf": [
+                                  {
                                     "type": "object",
                                     "required": [
-                                      "specId",
-                                      "title"
+                                      "kind",
+                                      "subject",
+                                      "sessionId"
                                     ],
                                     "properties": {
-                                      "specId": {
-                                        "$ref": "#/components/schemas/SpecId"
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-working"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-outcome-unknown"
+                                            ]
+                                          }
+                                        ]
                                       },
-                                      "taskId": {
-                                        "$ref": "#/components/schemas/TaskId"
+                                      "subject": {
+                                        "type": "object",
+                                        "required": [
+                                          "specId",
+                                          "title"
+                                        ],
+                                        "properties": {
+                                          "specId": {
+                                            "$ref": "#/components/schemas/SpecId"
+                                          },
+                                          "taskId": {
+                                            "$ref": "#/components/schemas/TaskId"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        }
                                       },
-                                      "title": {
+                                      "sessionId": {
                                         "type": "string"
+                                      },
+                                      "sessionTurn": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       }
                                     }
                                   },
-                                  "sessionId": {
-                                    "type": "string"
-                                  },
-                                  "sessionTurn": {
-                                    "type": "boolean",
-                                    "enum": [
-                                      true
-                                    ]
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "redacted"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-working"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-outcome-unknown"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "redacted": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      }
+                                    }
                                   }
-                                }
+                                ]
                               },
                               "leftBy": {
                                 "type": "object",
@@ -17655,57 +17760,92 @@
                             "minimum": 0
                           },
                           "holder": {
-                            "type": "object",
-                            "required": [
-                              "kind",
-                              "subject",
-                              "sessionId"
-                            ],
-                            "properties": {
-                              "kind": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "agent-working"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "agent-outcome-unknown"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "subject": {
+                            "anyOf": [
+                              {
                                 "type": "object",
                                 "required": [
-                                  "specId",
-                                  "title"
+                                  "kind",
+                                  "subject",
+                                  "sessionId"
                                 ],
                                 "properties": {
-                                  "specId": {
-                                    "$ref": "#/components/schemas/SpecId"
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-working"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-outcome-unknown"
+                                        ]
+                                      }
+                                    ]
                                   },
-                                  "taskId": {
-                                    "$ref": "#/components/schemas/TaskId"
+                                  "subject": {
+                                    "type": "object",
+                                    "required": [
+                                      "specId",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "specId": {
+                                        "$ref": "#/components/schemas/SpecId"
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    }
                                   },
-                                  "title": {
+                                  "sessionId": {
                                     "type": "string"
+                                  },
+                                  "sessionTurn": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   }
                                 }
                               },
-                              "sessionId": {
-                                "type": "string"
-                              },
-                              "sessionTurn": {
-                                "type": "boolean",
-                                "enum": [
-                                  true
-                                ]
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "redacted"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-working"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-outcome-unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "redacted": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                }
                               }
-                            }
+                            ]
                           },
                           "leftBy": {
                             "type": "object",
@@ -22164,57 +22304,92 @@
                         "minimum": 0
                       },
                       "holder": {
-                        "type": "object",
-                        "required": [
-                          "kind",
-                          "subject",
-                          "sessionId"
-                        ],
-                        "properties": {
-                          "kind": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "agent-working"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "agent-outcome-unknown"
-                                ]
-                              }
-                            ]
-                          },
-                          "subject": {
+                        "anyOf": [
+                          {
                             "type": "object",
                             "required": [
-                              "specId",
-                              "title"
+                              "kind",
+                              "subject",
+                              "sessionId"
                             ],
                             "properties": {
-                              "specId": {
-                                "$ref": "#/components/schemas/SpecId"
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-outcome-unknown"
+                                    ]
+                                  }
+                                ]
                               },
-                              "taskId": {
-                                "$ref": "#/components/schemas/TaskId"
+                              "subject": {
+                                "type": "object",
+                                "required": [
+                                  "specId",
+                                  "title"
+                                ],
+                                "properties": {
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                }
                               },
-                              "title": {
+                              "sessionId": {
                                 "type": "string"
+                              },
+                              "sessionTurn": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               }
                             }
                           },
-                          "sessionId": {
-                            "type": "string"
-                          },
-                          "sessionTurn": {
-                            "type": "boolean",
-                            "enum": [
-                              true
-                            ]
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "redacted"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-outcome-unknown"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "redacted": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              }
+                            }
                           }
-                        }
+                        ]
                       },
                       "leftBy": {
                         "type": "object",
@@ -23009,57 +23184,92 @@
             }
           },
           "checkoutHold": {
-            "type": "object",
-            "required": [
-              "kind",
-              "subject",
-              "sessionId"
-            ],
-            "properties": {
-              "kind": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "agent-working"
-                    ]
-                  },
-                  {
-                    "type": "string",
-                    "enum": [
-                      "agent-outcome-unknown"
-                    ]
-                  }
-                ]
-              },
-              "subject": {
+            "anyOf": [
+              {
                 "type": "object",
                 "required": [
-                  "specId",
-                  "title"
+                  "kind",
+                  "subject",
+                  "sessionId"
                 ],
                 "properties": {
-                  "specId": {
-                    "$ref": "#/components/schemas/SpecId"
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "agent-working"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "agent-outcome-unknown"
+                        ]
+                      }
+                    ]
                   },
-                  "taskId": {
-                    "$ref": "#/components/schemas/TaskId"
+                  "subject": {
+                    "type": "object",
+                    "required": [
+                      "specId",
+                      "title"
+                    ],
+                    "properties": {
+                      "specId": {
+                        "$ref": "#/components/schemas/SpecId"
+                      },
+                      "taskId": {
+                        "$ref": "#/components/schemas/TaskId"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    }
                   },
-                  "title": {
+                  "sessionId": {
                     "type": "string"
+                  },
+                  "sessionTurn": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
                   }
                 }
               },
-              "sessionId": {
-                "type": "string"
-              },
-              "sessionTurn": {
-                "type": "boolean",
-                "enum": [
-                  true
-                ]
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "redacted"
+                ],
+                "properties": {
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "agent-working"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "agent-outcome-unknown"
+                        ]
+                      }
+                    ]
+                  },
+                  "redacted": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
               }
-            }
+            ]
           },
           "attemptCommit": {
             "type": "object",
@@ -24405,57 +24615,92 @@
                         "minimum": 0
                       },
                       "holder": {
-                        "type": "object",
-                        "required": [
-                          "kind",
-                          "subject",
-                          "sessionId"
-                        ],
-                        "properties": {
-                          "kind": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "agent-working"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "agent-outcome-unknown"
-                                ]
-                              }
-                            ]
-                          },
-                          "subject": {
+                        "anyOf": [
+                          {
                             "type": "object",
                             "required": [
-                              "specId",
-                              "title"
+                              "kind",
+                              "subject",
+                              "sessionId"
                             ],
                             "properties": {
-                              "specId": {
-                                "$ref": "#/components/schemas/SpecId"
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-outcome-unknown"
+                                    ]
+                                  }
+                                ]
                               },
-                              "taskId": {
-                                "$ref": "#/components/schemas/TaskId"
+                              "subject": {
+                                "type": "object",
+                                "required": [
+                                  "specId",
+                                  "title"
+                                ],
+                                "properties": {
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                }
                               },
-                              "title": {
+                              "sessionId": {
                                 "type": "string"
+                              },
+                              "sessionTurn": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               }
                             }
                           },
-                          "sessionId": {
-                            "type": "string"
-                          },
-                          "sessionTurn": {
-                            "type": "boolean",
-                            "enum": [
-                              true
-                            ]
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "redacted"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-outcome-unknown"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "redacted": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              }
+                            }
                           }
-                        }
+                        ]
                       },
                       "leftBy": {
                         "type": "object",
@@ -26683,57 +26928,92 @@
                         "minimum": 0
                       },
                       "holder": {
-                        "type": "object",
-                        "required": [
-                          "kind",
-                          "subject",
-                          "sessionId"
-                        ],
-                        "properties": {
-                          "kind": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "agent-working"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "agent-outcome-unknown"
-                                ]
-                              }
-                            ]
-                          },
-                          "subject": {
+                        "anyOf": [
+                          {
                             "type": "object",
                             "required": [
-                              "specId",
-                              "title"
+                              "kind",
+                              "subject",
+                              "sessionId"
                             ],
                             "properties": {
-                              "specId": {
-                                "$ref": "#/components/schemas/SpecId"
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-outcome-unknown"
+                                    ]
+                                  }
+                                ]
                               },
-                              "taskId": {
-                                "$ref": "#/components/schemas/TaskId"
+                              "subject": {
+                                "type": "object",
+                                "required": [
+                                  "specId",
+                                  "title"
+                                ],
+                                "properties": {
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                }
                               },
-                              "title": {
+                              "sessionId": {
                                 "type": "string"
+                              },
+                              "sessionTurn": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               }
                             }
                           },
-                          "sessionId": {
-                            "type": "string"
-                          },
-                          "sessionTurn": {
-                            "type": "boolean",
-                            "enum": [
-                              true
-                            ]
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "redacted"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-outcome-unknown"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "redacted": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              }
+                            }
                           }
-                        }
+                        ]
                       },
                       "leftBy": {
                         "type": "object",
@@ -28710,57 +28990,92 @@
                           "minimum": 0
                         },
                         "holder": {
-                          "type": "object",
-                          "required": [
-                            "kind",
-                            "subject",
-                            "sessionId"
-                          ],
-                          "properties": {
-                            "kind": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "agent-working"
-                                  ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "agent-outcome-unknown"
-                                  ]
-                                }
-                              ]
-                            },
-                            "subject": {
+                          "anyOf": [
+                            {
                               "type": "object",
                               "required": [
-                                "specId",
-                                "title"
+                                "kind",
+                                "subject",
+                                "sessionId"
                               ],
                               "properties": {
-                                "specId": {
-                                  "$ref": "#/components/schemas/SpecId"
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-working"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-outcome-unknown"
+                                      ]
+                                    }
+                                  ]
                                 },
-                                "taskId": {
-                                  "$ref": "#/components/schemas/TaskId"
+                                "subject": {
+                                  "type": "object",
+                                  "required": [
+                                    "specId",
+                                    "title"
+                                  ],
+                                  "properties": {
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
+                                    },
+                                    "taskId": {
+                                      "$ref": "#/components/schemas/TaskId"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
                                 },
-                                "title": {
+                                "sessionId": {
                                   "type": "string"
+                                },
+                                "sessionTurn": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 }
                               }
                             },
-                            "sessionId": {
-                              "type": "string"
-                            },
-                            "sessionTurn": {
-                              "type": "boolean",
-                              "enum": [
-                                true
-                              ]
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "redacted"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-working"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-outcome-unknown"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "redacted": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                }
+                              }
                             }
-                          }
+                          ]
                         },
                         "leftBy": {
                           "type": "object",
@@ -43213,57 +43528,92 @@
                                       "minimum": 0
                                     },
                                     "holder": {
-                                      "type": "object",
-                                      "required": [
-                                        "kind",
-                                        "subject",
-                                        "sessionId"
-                                      ],
-                                      "properties": {
-                                        "kind": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string",
-                                              "enum": [
-                                                "agent-working"
-                                              ]
-                                            },
-                                            {
-                                              "type": "string",
-                                              "enum": [
-                                                "agent-outcome-unknown"
-                                              ]
-                                            }
-                                          ]
-                                        },
-                                        "subject": {
+                                      "anyOf": [
+                                        {
                                           "type": "object",
                                           "required": [
-                                            "specId",
-                                            "title"
+                                            "kind",
+                                            "subject",
+                                            "sessionId"
                                           ],
                                           "properties": {
-                                            "specId": {
-                                              "$ref": "#/components/schemas/SpecId"
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "agent-working"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "agent-outcome-unknown"
+                                                  ]
+                                                }
+                                              ]
                                             },
-                                            "taskId": {
-                                              "$ref": "#/components/schemas/TaskId"
+                                            "subject": {
+                                              "type": "object",
+                                              "required": [
+                                                "specId",
+                                                "title"
+                                              ],
+                                              "properties": {
+                                                "specId": {
+                                                  "$ref": "#/components/schemas/SpecId"
+                                                },
+                                                "taskId": {
+                                                  "$ref": "#/components/schemas/TaskId"
+                                                },
+                                                "title": {
+                                                  "type": "string"
+                                                }
+                                              }
                                             },
-                                            "title": {
+                                            "sessionId": {
                                               "type": "string"
+                                            },
+                                            "sessionTurn": {
+                                              "type": "boolean",
+                                              "enum": [
+                                                true
+                                              ]
                                             }
                                           }
                                         },
-                                        "sessionId": {
-                                          "type": "string"
-                                        },
-                                        "sessionTurn": {
-                                          "type": "boolean",
-                                          "enum": [
-                                            true
-                                          ]
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "redacted"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "agent-working"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "agent-outcome-unknown"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "redacted": {
+                                              "type": "boolean",
+                                              "enum": [
+                                                true
+                                              ]
+                                            }
+                                          }
                                         }
-                                      }
+                                      ]
                                     },
                                     "leftBy": {
                                       "type": "object",
@@ -45510,57 +45860,92 @@
                                           "minimum": 0
                                         },
                                         "holder": {
-                                          "type": "object",
-                                          "required": [
-                                            "kind",
-                                            "subject",
-                                            "sessionId"
-                                          ],
-                                          "properties": {
-                                            "kind": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "agent-working"
-                                                  ]
-                                                },
-                                                {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "agent-outcome-unknown"
-                                                  ]
-                                                }
-                                              ]
-                                            },
-                                            "subject": {
+                                          "anyOf": [
+                                            {
                                               "type": "object",
                                               "required": [
-                                                "specId",
-                                                "title"
+                                                "kind",
+                                                "subject",
+                                                "sessionId"
                                               ],
                                               "properties": {
-                                                "specId": {
-                                                  "$ref": "#/components/schemas/SpecId"
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "agent-working"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "agent-outcome-unknown"
+                                                      ]
+                                                    }
+                                                  ]
                                                 },
-                                                "taskId": {
-                                                  "$ref": "#/components/schemas/TaskId"
+                                                "subject": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "specId",
+                                                    "title"
+                                                  ],
+                                                  "properties": {
+                                                    "specId": {
+                                                      "$ref": "#/components/schemas/SpecId"
+                                                    },
+                                                    "taskId": {
+                                                      "$ref": "#/components/schemas/TaskId"
+                                                    },
+                                                    "title": {
+                                                      "type": "string"
+                                                    }
+                                                  }
                                                 },
-                                                "title": {
+                                                "sessionId": {
                                                   "type": "string"
+                                                },
+                                                "sessionTurn": {
+                                                  "type": "boolean",
+                                                  "enum": [
+                                                    true
+                                                  ]
                                                 }
                                               }
                                             },
-                                            "sessionId": {
-                                              "type": "string"
-                                            },
-                                            "sessionTurn": {
-                                              "type": "boolean",
-                                              "enum": [
-                                                true
-                                              ]
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "redacted"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "agent-working"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "agent-outcome-unknown"
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "redacted": {
+                                                  "type": "boolean",
+                                                  "enum": [
+                                                    true
+                                                  ]
+                                                }
+                                              }
                                             }
-                                          }
+                                          ]
                                         },
                                         "leftBy": {
                                           "type": "object",
@@ -80999,57 +81384,92 @@
                               "minimum": 0
                             },
                             "holder": {
-                              "type": "object",
-                              "required": [
-                                "kind",
-                                "subject",
-                                "sessionId"
-                              ],
-                              "properties": {
-                                "kind": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "agent-working"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "agent-outcome-unknown"
-                                      ]
-                                    }
-                                  ]
-                                },
-                                "subject": {
+                              "anyOf": [
+                                {
                                   "type": "object",
                                   "required": [
-                                    "specId",
-                                    "title"
+                                    "kind",
+                                    "subject",
+                                    "sessionId"
                                   ],
                                   "properties": {
-                                    "specId": {
-                                      "$ref": "#/components/schemas/SpecId"
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-working"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-outcome-unknown"
+                                          ]
+                                        }
+                                      ]
                                     },
-                                    "taskId": {
-                                      "$ref": "#/components/schemas/TaskId"
+                                    "subject": {
+                                      "type": "object",
+                                      "required": [
+                                        "specId",
+                                        "title"
+                                      ],
+                                      "properties": {
+                                        "specId": {
+                                          "$ref": "#/components/schemas/SpecId"
+                                        },
+                                        "taskId": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        }
+                                      }
                                     },
-                                    "title": {
+                                    "sessionId": {
                                       "type": "string"
+                                    },
+                                    "sessionTurn": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
                                     }
                                   }
                                 },
-                                "sessionId": {
-                                  "type": "string"
-                                },
-                                "sessionTurn": {
-                                  "type": "boolean",
-                                  "enum": [
-                                    true
-                                  ]
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "redacted"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-working"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-outcome-unknown"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "redacted": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    }
+                                  }
                                 }
-                              }
+                              ]
                             },
                             "leftBy": {
                               "type": "object",
@@ -82822,57 +83242,92 @@
                                   "minimum": 0
                                 },
                                 "holder": {
-                                  "type": "object",
-                                  "required": [
-                                    "kind",
-                                    "subject",
-                                    "sessionId"
-                                  ],
-                                  "properties": {
-                                    "kind": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "agent-working"
-                                          ]
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "agent-outcome-unknown"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "subject": {
+                                  "anyOf": [
+                                    {
                                       "type": "object",
                                       "required": [
-                                        "specId",
-                                        "title"
+                                        "kind",
+                                        "subject",
+                                        "sessionId"
                                       ],
                                       "properties": {
-                                        "specId": {
-                                          "$ref": "#/components/schemas/SpecId"
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-outcome-unknown"
+                                              ]
+                                            }
+                                          ]
                                         },
-                                        "taskId": {
-                                          "$ref": "#/components/schemas/TaskId"
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "specId",
+                                            "title"
+                                          ],
+                                          "properties": {
+                                            "specId": {
+                                              "$ref": "#/components/schemas/SpecId"
+                                            },
+                                            "taskId": {
+                                              "$ref": "#/components/schemas/TaskId"
+                                            },
+                                            "title": {
+                                              "type": "string"
+                                            }
+                                          }
                                         },
-                                        "title": {
+                                        "sessionId": {
                                           "type": "string"
+                                        },
+                                        "sessionTurn": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
                                         }
                                       }
                                     },
-                                    "sessionId": {
-                                      "type": "string"
-                                    },
-                                    "sessionTurn": {
-                                      "type": "boolean",
-                                      "enum": [
-                                        true
-                                      ]
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "redacted"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-outcome-unknown"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "redacted": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
+                                        }
+                                      }
                                     }
-                                  }
+                                  ]
                                 },
                                 "leftBy": {
                                   "type": "object",
@@ -93012,57 +93467,92 @@
                               "minimum": 0
                             },
                             "holder": {
-                              "type": "object",
-                              "required": [
-                                "kind",
-                                "subject",
-                                "sessionId"
-                              ],
-                              "properties": {
-                                "kind": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "agent-working"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "agent-outcome-unknown"
-                                      ]
-                                    }
-                                  ]
-                                },
-                                "subject": {
+                              "anyOf": [
+                                {
                                   "type": "object",
                                   "required": [
-                                    "specId",
-                                    "title"
+                                    "kind",
+                                    "subject",
+                                    "sessionId"
                                   ],
                                   "properties": {
-                                    "specId": {
-                                      "$ref": "#/components/schemas/SpecId"
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-working"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-outcome-unknown"
+                                          ]
+                                        }
+                                      ]
                                     },
-                                    "taskId": {
-                                      "$ref": "#/components/schemas/TaskId"
+                                    "subject": {
+                                      "type": "object",
+                                      "required": [
+                                        "specId",
+                                        "title"
+                                      ],
+                                      "properties": {
+                                        "specId": {
+                                          "$ref": "#/components/schemas/SpecId"
+                                        },
+                                        "taskId": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        }
+                                      }
                                     },
-                                    "title": {
+                                    "sessionId": {
                                       "type": "string"
+                                    },
+                                    "sessionTurn": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
                                     }
                                   }
                                 },
-                                "sessionId": {
-                                  "type": "string"
-                                },
-                                "sessionTurn": {
-                                  "type": "boolean",
-                                  "enum": [
-                                    true
-                                  ]
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "redacted"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-working"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-outcome-unknown"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "redacted": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    }
+                                  }
                                 }
-                              }
+                              ]
                             },
                             "leftBy": {
                               "type": "object",
@@ -94819,57 +95309,92 @@
                                   "minimum": 0
                                 },
                                 "holder": {
-                                  "type": "object",
-                                  "required": [
-                                    "kind",
-                                    "subject",
-                                    "sessionId"
-                                  ],
-                                  "properties": {
-                                    "kind": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "agent-working"
-                                          ]
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "agent-outcome-unknown"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "subject": {
+                                  "anyOf": [
+                                    {
                                       "type": "object",
                                       "required": [
-                                        "specId",
-                                        "title"
+                                        "kind",
+                                        "subject",
+                                        "sessionId"
                                       ],
                                       "properties": {
-                                        "specId": {
-                                          "$ref": "#/components/schemas/SpecId"
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-outcome-unknown"
+                                              ]
+                                            }
+                                          ]
                                         },
-                                        "taskId": {
-                                          "$ref": "#/components/schemas/TaskId"
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "specId",
+                                            "title"
+                                          ],
+                                          "properties": {
+                                            "specId": {
+                                              "$ref": "#/components/schemas/SpecId"
+                                            },
+                                            "taskId": {
+                                              "$ref": "#/components/schemas/TaskId"
+                                            },
+                                            "title": {
+                                              "type": "string"
+                                            }
+                                          }
                                         },
-                                        "title": {
+                                        "sessionId": {
                                           "type": "string"
+                                        },
+                                        "sessionTurn": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
                                         }
                                       }
                                     },
-                                    "sessionId": {
-                                      "type": "string"
-                                    },
-                                    "sessionTurn": {
-                                      "type": "boolean",
-                                      "enum": [
-                                        true
-                                      ]
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "redacted"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-outcome-unknown"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "redacted": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
+                                        }
+                                      }
                                     }
-                                  }
+                                  ]
                                 },
                                 "leftBy": {
                                   "type": "object",

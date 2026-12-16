@@ -401,7 +401,7 @@ function SpecificationNowBlock({
 
 function NowSkeleton({ label }: { readonly label: string }) {
   return (
-    <WorkspaceSection aria-label={label}>
+    <WorkspaceSection>
       <div
         role="status"
         aria-label={label}

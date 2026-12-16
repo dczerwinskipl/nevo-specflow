@@ -432,7 +432,7 @@ export const WorkflowInspector: Story = {
  * owner review; zero agents running and no animated spinners.
  */
 export const ReportedZeroDone: Story = {
-  tags: ['capture', 'contract'],
+  tags: ['contract'],
   args: { scenario: 'reportedZeroDone' },
   beforeEach: pinStoryClock,
   play: async ({ canvasElement }) => {

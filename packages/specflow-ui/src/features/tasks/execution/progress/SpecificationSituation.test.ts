@@ -255,3 +255,22 @@ function overviewLabel(item: AttentionItem) {
 
   return entry.action!.label;
 }
+
+describe('taskWorkOf', () => {
+  it('counts agent running separately from ownerWorking and started tasks', () => {
+    expect(
+      taskWorkOf({
+        kind: 'step',
+        state: 'waiting',
+        tasks: {
+          open: 5,
+          total: 6,
+          inProgress: 4,
+          readyToStart: 1,
+          running: 1,
+          ownerWorking: 2,
+        },
+      }),
+    ).toEqual({ running: 1, ownerWorking: 2, started: 1, ready: 1 });
+  });
+});

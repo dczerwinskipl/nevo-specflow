@@ -657,4 +657,33 @@ describe('SessionTelemetrySection', () => {
       expect(document.activeElement).toBe(screen.getByTestId('context'));
     });
   });
+
+  it('distinguishes estimated charge, unconfirmed, and estimated unconfirmed cost labels', () => {
+    const cost = fullTelemetrySnapshot.cost.session;
+    if (cost.status === 'unavailable') {
+      throw new Error('Expected an observed cost fixture.');
+    }
+
+    const renderCost = (basis: 'estimated' | 'provider-reported', meaning: 'billed' | 'unknown') =>
+      renderSection({
+        ...unavailableTelemetrySnapshot,
+        cost: {
+          session: {
+            ...cost,
+            value: { ...cost.value, basis, meaning },
+          },
+        },
+      });
+
+    renderCost('estimated', 'billed');
+    expect(screen.getByText('Estimated charge')).toBeTruthy();
+    cleanup();
+
+    renderCost('provider-reported', 'unknown');
+    expect(screen.getByText('Cost (unconfirmed)')).toBeTruthy();
+    cleanup();
+
+    renderCost('estimated', 'unknown');
+    expect(screen.getByText('Estimated cost (unconfirmed)')).toBeTruthy();
+  });
 });

@@ -576,9 +576,9 @@ function coverageNote(
     : undefined;
 }
 
-/** The detailed token breakdown (cache reads/writes, reasoning) that now lives behind the
- * collapsed "Pozostałe statystyki tokenów" disclosure instead of permanently occupying space next
- * to the input/output stat cell. `undefined` when none of these three dimensions were observed —
+/** The detailed token breakdown (uncached input, cache reads/writes, reasoning) that lives behind the
+ * collapsed "Token breakdown" disclosure instead of permanently occupying space next
+ * to the input/output stat cell. `undefined` when none of these dimensions were observed —
  * the disclosure itself then does not render at all, same "missing data hides the row" rule as
  * every other dimension here. */
 function formatTokenBreakdown(

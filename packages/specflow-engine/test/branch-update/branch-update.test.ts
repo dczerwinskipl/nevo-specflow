@@ -1,0 +1,395 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  abortBranchUpdate,
+  continueBranchUpdate,
+  previewBranchUpdate,
+  readBranchCommits,
+  readContinueReadiness,
+  recordBranchUpdateResolver,
+  recordBranchUpdateResolverAgent,
+  recoverBranchUpdate,
+  updateBranch,
+  type BranchUpdateHooks,
+} from '../../src/specs/branch-update';
+import {
+  bootstrapProjectHome,
+  createSpecificationForTesting,
+  installDefinitionsForTesting,
+} from '../../src/testing';
+import { commitStaged, createGitTestProject, git } from '../support/git-project';
+
+/**
+ * #264 against real Git: merge, each conflict kind, Continue staging, Abort, crash cuts, the start
+ * point of a partially squash-merged branch, a stale preview and the commit list. Small fixtures:
+ * one Specification in a linked worktree, a few one-line files.
+ */
+
+const cleanup: string[] = [];
+afterEach(async () => {
+  for (const root of cleanup.splice(0).reverse()) {
+    await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+  }
+});
+
+const crash = (): Promise<void> => Promise.reject(new Error('simulated crash'));
+
+async function put(root: string, files: Record<string, string | Buffer | null>): Promise<void> {
+  for (const [path, content] of Object.entries(files)) {
+    if (content === null) {
+      git(root, 'rm', '-q', '--', path);
+      continue;
+    }
+
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), content);
+    git(root, 'add', '--', path);
+  }
+
+  commitStaged(root, 'change ' + Object.keys(files).join(', '));
+}
+
+/**
+ * Project Home on `main` with `base` committed; `prepare` may check out another branch for the
+ * Specification's worktree to start from (Project Home goes back to `main` after Create).
+ */
+async function fixture(
+  base: Record<string, string | Buffer>,
+  prepare?: (root: string) => Promise<void>,
+) {
+  const root = await createGitTestProject('branch-update-', 'runtime: {}\n');
+  cleanup.push(root);
+  git(root, 'branch', '-M', 'main');
+  git(root, 'config', '--local', 'user.name', 'Owner');
+  git(root, 'config', '--local', 'user.email', 'owner@example.invalid');
+  await writeFile(
+    join(root, '.nevo/config.yaml'),
+    'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: main\n',
+  );
+  git(root, 'add', '.nevo/config.yaml');
+  await put(root, base);
+  const engine = await bootstrapProjectHome(root);
+  // Installed (and committed) on main up front, as in a project that has used SpecFlow before.
+  await installDefinitionsForTesting(engine);
+  await prepare?.(root);
+
+  const spec = await createSpecificationForTesting(engine, {
+    operationId: randomUUID(),
+    title: 'Branch update',
+    created: '2026-12-16',
+    archetype: { id: 'minimal', version: 1 },
+    target: { kind: 'new-worktree', baseRef: 'HEAD' },
+  });
+  cleanup.push(dirname(spec.workspaceRoot));
+  if (prepare !== undefined) {
+    git(root, 'checkout', '-q', 'main');
+  }
+
+  git(spec.workspaceRoot, 'add', '-A');
+  commitStaged(spec.workspaceRoot, 'spec records');
+
+  return { root, engine, spec, work: spec.workspaceRoot, specId: spec.specId };
+}
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+async function start(f: Fixture, hooks: BranchUpdateHooks = {}, operationId = randomUUID()) {
+  const preview = await previewBranchUpdate(f.engine, f.specId);
+  expect(preview.blockers).toEqual([]);
+  const result = await updateBranch(
+    f.engine,
+    { specId: f.specId, operationId, base: 'git', previewFingerprint: preview.fingerprint },
+    hooks,
+  );
+
+  return { operationId, preview, result };
+}
+
+describe('branch update against real Git', () => {
+  it('merges a clean update, refusing a stale preview first, and lists the commits', async () => {
+    const f = await fixture({ 'shared.txt': 'base\n' });
+    await put(f.work, { 'branch.txt': 'branch\n' });
+    await put(f.root, { 'main.txt': 'main 1\n' });
+    const head = git(f.work, 'rev-parse', 'HEAD');
+
+    const preview = await previewBranchUpdate(f.engine, f.specId);
+    expect(preview).toMatchObject({
+      branch: git(f.work, 'branch', '--show-current'),
+      integration: { branch: 'main', source: 'configured' },
+      relation: { behind: 1, upToDate: false, bothSides: { count: 0 } },
+      blockers: [],
+    });
+    expect((await readBranchCommits(f.engine, { specId: f.specId, range: 'incoming' })).total).toBe(
+      1,
+    );
+
+    await put(f.root, { 'main.txt': 'main 2\n' });
+    await expect(
+      updateBranch(f.engine, {
+        specId: f.specId,
+        operationId: randomUUID(),
+        base: 'git',
+        previewFingerprint: preview.fingerprint,
+      }),
+    ).rejects.toMatchObject({ code: 'BRANCH_UPDATE_STALE' });
+
+    const { result } = await start(f);
+    const tip = git(f.root, 'rev-parse', 'main');
+    expect(result).toMatchObject({
+      kind: 'operation',
+      operation: { stage: 'completed', outcome: 'merged', conflicts: [] },
+    });
+    const sha = git(f.work, 'rev-parse', 'HEAD');
+    expect(git(f.work, 'log', '-1', '--format=%P', sha)).toBe(head + ' ' + tip);
+    expect(git(f.work, 'log', '-1', '--format=%an <%ae>|%ce', sha)).toBe(
+      'Owner <owner@example.invalid>|engine@nevo.invalid',
+    );
+    expect(git(f.work, 'status', '--porcelain')).toBe('');
+
+    const page = await readBranchCommits(f.engine, { specId: f.specId, range: 'branch', limit: 1 });
+    expect(page.commits[0]).toMatchObject({
+      sha,
+      merge: true,
+      author: { name: 'Owner' },
+      specflow: {
+        action: 'branch-update',
+        integration: { branch: 'main', commit: tip },
+        resolvers: [],
+      },
+    });
+    expect(page.nextCursor).toBeDefined();
+    const next = await readBranchCommits(f.engine, {
+      specId: f.specId,
+      range: 'branch',
+      limit: 1,
+      cursor: page.nextCursor!,
+    });
+    expect(next.commits[0]?.sha).not.toBe(sha);
+    expect((await readBranchCommits(f.engine, { specId: f.specId, range: 'incoming' })).total).toBe(
+      0,
+    );
+    expect((await previewBranchUpdate(f.engine, f.specId)).relation?.upToDate).toBe(true);
+  }, 150000);
+
+  it('pins each conflict kind and continues with exactly C and the included paths', async () => {
+    const binary = (text: string) => Buffer.concat([Buffer.from(text), Buffer.from([0, 1, 2])]);
+    const f = await fixture({
+      'c.txt': 'line\n',
+      'bin.dat': binary('base'),
+      'dm.txt': 'keep\n',
+      'r.txt': 'rename me\n',
+    });
+    await put(f.work, { 'c.txt': 'branch\n', 'bin.dat': binary('branch'), 'dm.txt': null });
+    git(f.work, 'mv', 'r.txt', 'r-branch.txt');
+    commitStaged(f.work, 'rename on branch');
+    await put(f.root, { 'c.txt': 'main\n', 'bin.dat': binary('main'), 'dm.txt': 'changed\n' });
+    git(f.root, 'mv', 'r.txt', 'r-main.txt');
+    commitStaged(f.root, 'rename on main');
+
+    const { operationId, result } = await start(f);
+    expect(result).toMatchObject({
+      kind: 'operation',
+      operation: {
+        stage: 'conflicts',
+        conflicts: [
+          { path: 'bin.dat', kind: 'binary' },
+          { path: 'c.txt', kind: 'content' },
+          { path: 'dm.txt', kind: 'delete-modify' },
+          { path: 'r-branch.txt', kind: 'rename' },
+          { path: 'r-main.txt', kind: 'rename' },
+          { path: 'r.txt', kind: 'rename' },
+        ],
+      },
+    });
+    const id = { specId: f.specId, operationId };
+
+    // A Session id alone grants nothing; the resolver's agent is recorded at Turn time.
+    await recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-1' });
+    await recordBranchUpdateResolverAgent(f.engine, {
+      operationId,
+      sessionId: 'session-1',
+      provider: 'claude-code',
+      model: 'opus',
+    });
+
+    let readiness = await readContinueReadiness(f.engine, id);
+    expect(readiness).toMatchObject({ ready: false, markersRemaining: ['c.txt'] });
+    await expect(
+      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
+    ).rejects.toMatchObject({
+      code: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
+      details: { reason: 'markers-remaining' },
+    });
+
+    await writeFile(join(f.work, 'c.txt'), 'resolved\n');
+    await rm(join(f.work, 'r-main.txt'));
+    await writeFile(join(f.work, 'extra.txt'), 'outside\n');
+    readiness = await readContinueReadiness(f.engine, id);
+    expect(readiness.outsideChanges).toEqual([{ path: 'extra.txt', change: 'untracked' }]);
+    await expect(
+      continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
+    ).rejects.toMatchObject({ details: { reason: 'outside-changes' } });
+
+    // The confirmation is of the reviewed state: including a path invalidates it.
+    await expect(
+      continueBranchUpdate(f.engine, {
+        ...id,
+        include: ['extra.txt'],
+        reviewFingerprint: readiness.reviewFingerprint,
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'review-stale' } });
+    readiness = await readContinueReadiness(f.engine, { ...id, include: ['extra.txt'] });
+    expect(readiness.ready).toBe(true);
+
+    const done = await continueBranchUpdate(f.engine, {
+      ...id,
+      include: ['extra.txt'],
+      reviewFingerprint: readiness.reviewFingerprint,
+    });
+    expect(done).toMatchObject({ stage: 'completed', outcome: 'merged' });
+    expect(git(f.work, 'status', '--porcelain')).toBe('');
+    expect(git(f.work, 'ls-tree', '--name-only', 'HEAD').split('\n')).toEqual(
+      expect.arrayContaining(['bin.dat', 'c.txt', 'dm.txt', 'extra.txt', 'r-branch.txt']),
+    );
+    expect(git(f.work, 'ls-tree', '--name-only', 'HEAD')).not.toMatch(/r-main\.txt|^r\.txt$/mu);
+    const trailers = git(f.work, 'log', '-1', '--format=%(trailers:only,unfold)');
+    expect(trailers).toContain('Nevo-Conflicts: 6');
+    expect(trailers).toContain('Nevo-Included: 1');
+
+    const page = await readBranchCommits(f.engine, { specId: f.specId, range: 'branch', limit: 1 });
+    expect(page.commits[0]?.specflow).toMatchObject({
+      action: 'branch-update',
+      conflicts: 6,
+      resolvers: [{ sessionId: 'session-1', agents: [{ provider: 'claude-code', model: 'opus' }] }],
+    });
+  }, 150000);
+
+  it('aborts after confirmation and reports the untracked files it left', async () => {
+    const f = await fixture({ 'c.txt': 'line\n' });
+    await put(f.work, { 'c.txt': 'branch\n' });
+    await put(f.root, { 'c.txt': 'main\n' });
+    const head = git(f.work, 'rev-parse', 'HEAD');
+    const { operationId } = await start(f);
+    const id = { specId: f.specId, operationId };
+
+    await writeFile(join(f.work, 'c.txt'), 'resolved\n');
+    await writeFile(join(f.work, 'scratch.txt'), 'notes\n');
+    await expect(abortBranchUpdate(f.engine, id)).rejects.toMatchObject({
+      code: 'BRANCH_UPDATE_ABORT_BLOCKED',
+      details: { reason: 'confirmation-required' },
+    });
+
+    const report = await abortBranchUpdate(f.engine, { ...id, confirmDestructive: true });
+    expect(report).toMatchObject({
+      operation: { stage: 'aborted', outcome: 'aborted' },
+      headRestored: true,
+      mergeStateCleared: true,
+      untrackedLeft: ['scratch.txt'],
+      modifiedLeft: [],
+    });
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+  }, 150000);
+
+  it('recovers each crash cut from Git evidence', async () => {
+    const f = await fixture({ 'c.txt': 'line\n', 'other.txt': 'x\n' });
+    await put(f.work, { 'c.txt': 'branch\n' });
+    await put(f.root, { 'c.txt': 'main\n' });
+    const head = git(f.work, 'rev-parse', 'HEAD');
+    const cut = async (hooks: BranchUpdateHooks) => {
+      const operationId = randomUUID();
+      await expect(start(f, hooks, operationId)).rejects.toThrow('simulated crash');
+
+      return { specId: f.specId, operationId };
+    };
+
+    // Before `git merge` ran: nothing happened.
+    let id = await cut({ afterMergeInitiated: crash });
+    expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
+      stage: 'aborted',
+      outcome: 'not-started',
+    });
+
+    // `git merge` stopped on conflicts, before the journal said so.
+    id = await cut({ afterMerge: crash });
+    expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
+      stage: 'conflicts',
+      conflicts: [{ path: 'c.txt', kind: 'content' }],
+    });
+
+    // Abort cut before `git merge --abort` ran: Recover aborts again.
+    await expect(abortBranchUpdate(f.engine, id, { afterAbortInitiated: crash })).rejects.toThrow(
+      'simulated crash',
+    );
+    expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
+      stage: 'aborted',
+      outcome: 'aborted',
+    });
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(head);
+
+    // A clean merge cut before its commit: Recover commits the pinned tree.
+    await put(f.work, { 'c.txt': 'main\n' });
+    await put(f.root, { 'other.txt': 'y\n' });
+    id = await cut({ afterCommitInitiated: crash });
+    expect(await recoverBranchUpdate(f.engine, id)).toMatchObject({
+      stage: 'completed',
+      outcome: 'merged',
+    });
+    expect(git(f.work, 'log', '-1', '--format=%P')).toBe(
+      git(f.work, 'rev-parse', 'HEAD^1') + ' ' + git(f.root, 'rev-parse', 'main'),
+    );
+  }, 150000);
+
+  it('updates a partially squash-merged branch from its start point', async () => {
+    // The Specification started on top of feature/a; main squash-merged only part of feature/a.
+    const f = await fixture({ 'base.txt': 'base\n' }, async (root) => {
+      git(root, 'checkout', '-q', '-b', 'feature/a');
+      await put(root, { 'a.txt': 'a work\n', 'a2.txt': 'a extra\n' });
+    });
+    const startCommit = git(f.root, 'rev-parse', 'feature/a');
+    await put(f.work, { 'b.txt': 'b work\n' });
+    await put(f.root, { 'a.txt': 'a squashed\n' });
+    const tip = git(f.root, 'rev-parse', 'main');
+
+    const preview = await previewBranchUpdate(f.engine, f.specId);
+    expect(preview.relation?.bothSides).toMatchObject({ count: 1, paths: ['a.txt'] });
+    expect(preview.startPoint).toMatchObject({
+      status: 'available',
+      startCommit,
+      skipped: [
+        { path: 'a.txt', change: 'M', alsoChangedOnBranch: false },
+        { path: 'a2.txt', change: 'D', alsoChangedOnBranch: false },
+      ],
+      specRecordsChanged: [],
+    });
+    const request = {
+      specId: f.specId,
+      operationId: randomUUID(),
+      base: 'start-point' as const,
+      previewFingerprint: preview.fingerprint,
+    };
+    await expect(updateBranch(f.engine, request)).rejects.toMatchObject({
+      code: 'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
+    });
+
+    const result = await updateBranch(f.engine, {
+      ...request,
+      confirmStartPointIntegrated: startCommit,
+    });
+    expect(result).toMatchObject({
+      kind: 'operation',
+      operation: { stage: 'completed', outcome: 'merged', bridge: { startCommit } },
+    });
+    const bridge = git(f.work, 'rev-parse', 'HEAD^2');
+    expect(git(f.work, 'log', '-1', '--format=%P', bridge)).toBe(tip + ' ' + startCommit);
+    expect(git(f.work, 'log', '-1', '--format=%(trailers:only,unfold)', bridge)).toContain(
+      'Nevo-Assumes-Integrated: ' + startCommit,
+    );
+    expect(git(f.work, 'show', 'HEAD:a.txt')).toBe('a squashed');
+    expect(git(f.work, 'show', 'HEAD:b.txt')).toBe('b work');
+    expect(git(f.work, 'ls-tree', '--name-only', 'HEAD')).not.toContain('a2.txt');
+  }, 150000);
+});

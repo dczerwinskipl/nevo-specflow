@@ -21,6 +21,7 @@ export {
   type ShownDefinition,
 } from './inspect';
 export {
+  admitProjectWrite,
   assertDefinitionsCommittable,
   assertInitialDefinitionsCommittable,
   commitInstalledDefinitions,

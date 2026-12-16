@@ -229,6 +229,7 @@ export {
   type DefinitionsReport,
   type ListedDefinition,
   type ShownDefinition,
+  admitProjectWrite,
   assertDefinitionsCommittable,
   assertInitialDefinitionsCommittable,
   commitInstalledDefinitions,

@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 import {
+  admitProjectWrite,
   assertDefinitionsCommittable,
   commitInstalledDefinitions,
   locateSeedDirectory,
@@ -12,7 +13,7 @@ import {
 } from '@nevo/specflow-engine';
 import { parse, stringify } from 'yaml';
 
-import { resolveProjectLayout } from '../project/layout';
+import { isGitTracked, resolveProjectLayout } from '../project/layout';
 import {
   buildAgents,
   expectedFiles,
@@ -122,17 +123,42 @@ interface PlannedTextFile {
   readonly content: string;
 }
 
-async function planStarterProfileFiles(repoRoot: string): Promise<PlannedTextFile[]> {
+interface PlannedStarterProfiles {
+  readonly files: readonly PlannedTextFile[];
+  readonly existingPaths: readonly string[];
+}
+
+async function planStarterProfileFiles(
+  repoRoot: string,
+  force = false,
+): Promise<PlannedStarterProfiles> {
   const definitionsDir = join(repoRoot, '.nevo', 'agents', 'definitions');
   if (existsSync(definitionsDir)) {
-    return [];
+    const existingPaths: string[] = [];
+    for (const file of readdirSync(definitionsDir)) {
+      if (file.endsWith('.yaml') || file.endsWith('.yml')) {
+        existingPaths.push(`.nevo/agents/definitions/${file}`);
+      }
+    }
+
+    const instructionsDir = join(repoRoot, '.nevo', 'agents', 'instructions');
+    if (existsSync(instructionsDir)) {
+      for (const file of readdirSync(instructionsDir)) {
+        existingPaths.push(`.nevo/agents/instructions/${file}`);
+      }
+    }
+
+    return { files: [], existingPaths };
   }
 
   const seeds = await readStarterArchetypes();
   const planned: PlannedTextFile[] = [];
+  const existingPaths: string[] = [];
   for (const seed of seeds) {
     const instructionRel = `.nevo/agents/instructions/${seed.id}.md`;
     const definitionRel = `.nevo/agents/definitions/${seed.id}.yaml`;
+    const instructionAbs = join(repoRoot, instructionRel);
+    const definitionAbs = join(repoRoot, definitionRel);
     const definitionYaml = stringify(
       {
         version: 1,
@@ -155,21 +181,28 @@ async function planStarterProfileFiles(repoRoot: string): Promise<PlannedTextFil
       { lineWidth: 0 },
     );
 
-    planned.push(
-      {
-        path: join(repoRoot, instructionRel),
+    if (!existsSync(instructionAbs) || force) {
+      planned.push({
+        path: instructionAbs,
         relativePath: instructionRel,
         content: `${seed.instructions}\n`,
-      },
-      {
-        path: join(repoRoot, definitionRel),
+      });
+    } else {
+      existingPaths.push(instructionRel);
+    }
+
+    if (!existsSync(definitionAbs) || force) {
+      planned.push({
+        path: definitionAbs,
         relativePath: definitionRel,
         content: definitionYaml,
-      },
-    );
+      });
+    } else {
+      existingPaths.push(definitionRel);
+    }
   }
 
-  return planned;
+  return { files: planned, existingPaths };
 }
 
 export async function tryOpenEngineForAgents(
@@ -234,13 +267,16 @@ export async function installPortableSkill(
     await assertDefinitionsCommittable(engine, relativePaths);
   }
 
-  const result = writeManagedSkillFiles(root, files, {
-    ...(options.force ? { force: true } : {}),
-  });
+  const writeFiles = () =>
+    writeManagedSkillFiles(root, files, {
+      ...(options.force ? { force: true } : {}),
+    });
+  const result = engine ? await admitProjectWrite(engine, writeFiles) : writeFiles();
 
+  const committablePaths = [...result.written, ...result.unchanged];
   const commit =
-    engine && result.written.length > 0
-      ? await commitInstalledDefinitions(engine, result.written)
+    engine && committablePaths.length > 0
+      ? await commitInstalledDefinitions(engine, committablePaths)
       : undefined;
 
   return {
@@ -272,6 +308,7 @@ export async function bootstrapAgents(
 ): Promise<BootstrapAgentsResult> {
   const { root, engine } = await tryOpenEngineForAgents(options.cwd, options.projectRoot);
   const plannedFiles: PlannedTextFile[] = [];
+  const existingUnchangedPaths: string[] = [];
 
   const agentsMdPath = join(root, 'AGENTS.md');
   const existingAgentsMd = existsSync(agentsMdPath)
@@ -284,6 +321,8 @@ export async function bootstrapAgents(
       relativePath: 'AGENTS.md',
       content: mergedAgentsMd.content,
     });
+  } else if (existingAgentsMd !== undefined) {
+    existingUnchangedPaths.push('AGENTS.md');
   }
 
   const instructionsPath = join(root, '.nevo', 'agent-instructions.md');
@@ -293,17 +332,28 @@ export async function bootstrapAgents(
       relativePath: '.nevo/agent-instructions.md',
       content: STARTER_AGENT_INSTRUCTIONS,
     });
+  } else {
+    existingUnchangedPaths.push('.nevo/agent-instructions.md');
   }
 
-  const starterFiles = await planStarterProfileFiles(root);
-  plannedFiles.push(...starterFiles);
+  const starter = await planStarterProfileFiles(root, options.force === true);
+  plannedFiles.push(...starter.files);
+  existingUnchangedPaths.push(...starter.existingPaths);
 
   const portableFiles = expectedPortableSkillFiles(root, options.providers);
-  const existingAgentSkillPaths = existsSync(join(root, '.nevo', 'agents', 'definitions'))
+  const hasDefinitions = existsSync(join(root, '.nevo', 'agents', 'definitions'));
+  const dryRunBuild = hasDefinitions
+    ? buildAgents(root, options.providers, options.content, {
+        ...(options.force ? { force: true } : {}),
+        dryRun: true,
+        includePortableSkill: true,
+      })
+    : undefined;
+  const existingAgentSkillPaths = hasDefinitions
     ? expectedFiles(root, options.providers, options.content).map((file) =>
         relative(root, file.path).replaceAll('\\', '/'),
       )
-    : starterFiles
+    : starter.files
         .filter((file) => file.relativePath.endsWith('.yaml'))
         .flatMap((file) => {
           const id = file.relativePath
@@ -316,9 +366,13 @@ export async function bootstrapAgents(
           );
         });
   const candidateCommitPaths = [
-    ...plannedFiles.map((file) => file.relativePath),
-    ...existingAgentSkillPaths,
-    ...portableFiles.map((file) => relative(root, file.path).replaceAll('\\', '/')),
+    ...new Set([
+      ...plannedFiles.map((file) => file.relativePath),
+      ...existingUnchangedPaths,
+      ...existingAgentSkillPaths,
+      ...(dryRunBuild ? dryRunBuild.removed : []),
+      ...portableFiles.map((file) => relative(root, file.path).replaceAll('\\', '/')),
+    ]),
   ];
 
   if (options.dryRun) {
@@ -331,10 +385,11 @@ export async function bootstrapAgents(
       root,
       written: [
         ...plannedFiles.map((file) => file.relativePath),
-        ...existingAgentSkillPaths,
-        ...skillPreview.written,
+        ...(dryRunBuild
+          ? dryRunBuild.written
+          : [...existingAgentSkillPaths, ...skillPreview.written]),
       ],
-      skippedEdited: skillPreview.skippedEdited,
+      skippedEdited: dryRunBuild ? dryRunBuild.skippedEdited : skillPreview.skippedEdited,
     };
   }
 
@@ -342,22 +397,49 @@ export async function bootstrapAgents(
     await assertDefinitionsCommittable(engine, candidateCommitPaths);
   }
 
-  const written: string[] = [];
-  for (const file of plannedFiles) {
-    mkdirSync(dirname(file.path), { recursive: true });
-    writeFileSync(file.path, file.content, 'utf8');
-    written.push(file.relativePath);
+  const applyBootstrap = () => {
+    const writtenPaths: string[] = [];
+    for (const file of plannedFiles) {
+      mkdirSync(dirname(file.path), { recursive: true });
+      writeFileSync(file.path, file.content, 'utf8');
+      writtenPaths.push(file.relativePath);
+    }
+
+    const buildResult = buildAgents(root, options.providers, options.content, {
+      ...(options.force ? { force: true } : {}),
+      includePortableSkill: true,
+    });
+    writtenPaths.push(...buildResult.written);
+
+    return { written: writtenPaths, buildResult };
+  };
+
+  const { written, buildResult } =
+    engine && options.commit !== false
+      ? await admitProjectWrite(engine, applyBootstrap)
+      : applyBootstrap();
+
+  const trackedRemoved: string[] = [];
+  if (engine && options.commit !== false) {
+    for (const removedPath of buildResult.removed) {
+      if (await isGitTracked(root, removedPath)) {
+        trackedRemoved.push(removedPath);
+      }
+    }
   }
 
-  const buildResult = buildAgents(root, options.providers, options.content, {
-    ...(options.force ? { force: true } : {}),
-    includePortableSkill: true,
-  });
-  written.push(...buildResult.written);
+  const committablePaths = [
+    ...new Set([
+      ...written,
+      ...existingUnchangedPaths,
+      ...buildResult.unchanged,
+      ...trackedRemoved,
+    ]),
+  ];
 
   const commit =
-    engine && options.commit !== false && written.length > 0
-      ? await commitInstalledDefinitions(engine, written)
+    engine && options.commit !== false && committablePaths.length > 0
+      ? await commitInstalledDefinitions(engine, committablePaths)
       : undefined;
 
   return {

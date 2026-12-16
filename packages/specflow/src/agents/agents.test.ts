@@ -5,6 +5,9 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { bootstrapProjectHome } from '@nevo/specflow-engine';
+
+import { initializeProject } from '../init/initialize-project';
 import { createProgram } from '../program';
 import { bootstrapAgents, installPortableSkill, mergeAgentsMd } from './bootstrap';
 import { buildAgents, checkAgents, DEFAULT_PROVIDERS } from './generate';
@@ -312,6 +315,116 @@ describe('portable skill and bootstrap', () => {
     expect(dryRun.written).toContain('.agents/skills/nevo-agents-implementer/SKILL.md');
     expect(existsSync(join(repo, 'AGENTS.md'))).toBe(false);
   });
+
+  it('preserves existing .nevo/agents/instructions/<id>.md when definitions folder is absent unless --force is passed', async () => {
+    const repo = makeTempGitRepo();
+    const customInstructionPath = join(repo, '.nevo', 'agents', 'instructions', 'implementer.md');
+    mkdirSync(join(repo, '.nevo', 'agents', 'instructions'), { recursive: true });
+    writeFileSync(customInstructionPath, 'My custom implementer rules.\n', 'utf8');
+
+    await bootstrapAgents({
+      cwd: repo,
+      providers: DEFAULT_PROVIDERS,
+      content: 'embed',
+    });
+
+    expect(readFileSync(customInstructionPath, 'utf8')).toBe('My custom implementer rules.\n');
+    expect(
+      readFileSync(join(repo, '.agents', 'skills', 'nevo-agents-implementer', 'SKILL.md'), 'utf8'),
+    ).toContain('My custom implementer rules.');
+  });
+
+  it('commits bootstrap files, refuses protected branches, retries uncommitted files, and commits removed skills in an initialized project', async () => {
+    const repo = makeTempGitRepo();
+    execFileSync('git', ['branch', '-M', 'main'], { cwd: repo, stdio: 'ignore' });
+    await initializeProject({
+      layout: {
+        root: repo,
+        projectConfigPath: join(repo, '.nevo', 'config.yaml'),
+        localConfigPath: join(repo, '.nevo', 'local', 'config.yaml'),
+      },
+      installDefinitions: false,
+      contribution: {
+        projectConfig: {
+          runtime: { authentication: { mode: 'none' } },
+          git: {
+            enabled: true,
+            integrationTargetBranch: 'main',
+            worktrees: { branchPattern: 'feature/{slug}' },
+            commits: { protectedBranches: ['main'] },
+          },
+        },
+        localConfig: { runtime: {} },
+      },
+    });
+    await bootstrapProjectHome(repo);
+    execFileSync('git', ['add', '.gitignore', '.nevo/config.yaml'], { cwd: repo, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'init specflow'], { cwd: repo, stdio: 'ignore' });
+
+    // Protected branch 'main' refuses bootstrap before writing anything
+    await expect(
+      bootstrapAgents({
+        cwd: repo,
+        providers: DEFAULT_PROVIDERS,
+        content: 'embed',
+      }),
+    ).rejects.toThrow(/does not commit on this branch/i);
+    expect(existsSync(join(repo, 'AGENTS.md'))).toBe(false);
+
+    // Switch to allowed feature branch: simulate interrupted commit (commit: false) then retry
+    execFileSync('git', ['checkout', '-b', 'feature/bootstrap'], { cwd: repo, stdio: 'ignore' });
+    await bootstrapAgents({
+      cwd: repo,
+      providers: DEFAULT_PROVIDERS,
+      content: 'embed',
+      commit: false,
+    });
+    expect(existsSync(join(repo, 'AGENTS.md'))).toBe(true);
+    const statusBeforeRetry = execFileSync('git', ['status', '--porcelain'], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+    expect(statusBeforeRetry.trim().length).toBeGreaterThan(0);
+
+    // Re-running bootstrap retries and commits all previously uncommitted files
+    const retryResult = await bootstrapAgents({
+      cwd: repo,
+      providers: DEFAULT_PROVIDERS,
+      content: 'embed',
+    });
+    expect(retryResult.commit).toBeDefined();
+    const statusAfterRetry = execFileSync('git', ['status', '--porcelain'], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+    expect(statusAfterRetry.trim()).toBe('');
+
+    // Remove a definition and re-run bootstrap: stale skill deletion is committed
+    rmSync(join(repo, '.nevo', 'agents', 'definitions', 'task-planner.yaml'));
+    execFileSync('git', ['add', '.nevo/agents/definitions/task-planner.yaml'], {
+      cwd: repo,
+      stdio: 'ignore',
+    });
+    execFileSync('git', ['commit', '-m', 'remove task-planner def'], {
+      cwd: repo,
+      stdio: 'ignore',
+    });
+
+    const pruneBootstrap = await bootstrapAgents({
+      cwd: repo,
+      providers: DEFAULT_PROVIDERS,
+      content: 'embed',
+    });
+    expect(pruneBootstrap.commit).toBeDefined();
+    expect(
+      existsSync(join(repo, '.agents', 'skills', 'nevo-agents-task-planner', 'SKILL.md')),
+    ).toBe(false);
+    const statusAfterPrune = execFileSync('git', ['status', '--porcelain'], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+    expect(statusAfterPrune.trim()).toBe('');
+  }, 30_000);
 
   it('exposes agents skill show through the CLI program', async () => {
     const out: string[] = [];

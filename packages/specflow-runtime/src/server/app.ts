@@ -463,6 +463,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           }),
       sessions: sessionReferences,
       projectId,
+      // Branch update's Resolve with agent runs a Turn in a Session of the Specification (#264).
+      ...(mode === 'project' && engine
+        ? { branchUpdateSessions: () => sessionsFeature.runtime?.coordinator }
+        : {}),
       // Create's first-step intent: the Runtime starts the first step with an agent after Create.
       ...(firstStepStarter ? { firstStepStarter } : {}),
       // Close deletes a checkout only after the documentation index there is released (E9).

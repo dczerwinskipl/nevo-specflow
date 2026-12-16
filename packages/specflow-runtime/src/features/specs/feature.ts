@@ -14,6 +14,8 @@ import {
   type FirstStepStarter,
 } from './create/first-step';
 import { specsCloseEndpoint, type ReleaseWorkspace, type RunningSessions } from './close/endpoint';
+import { specsBranchUpdateEndpoint } from './branch-update/endpoint';
+import type { BranchUpdateSessions } from './branch-update/resolver';
 import { specsOverviewEndpoint } from './overview/endpoint';
 import type { SpecsOverviewRepository } from './overview/repository/read-repository';
 import {
@@ -50,6 +52,11 @@ export interface SpecsFeatureDependencies {
   readonly releaseWorkspace?: ReleaseWorkspace;
   /** The Sessions whose Turn runs in a workspace now; Close refuses to remove such a checkout. */
   readonly runningSessions?: RunningSessions;
+  /**
+   * The Session coordinator of branch update's Resolve with agent and Stop agent & abort (#264).
+   * Absent (or answering `undefined`): this Runtime runs no agent Session for an update.
+   */
+  readonly branchUpdateSessions?: () => BranchUpdateSessions | undefined;
   /**
    * The agent start of Create's first-step intents (agent step execution). Absent: this Runtime
    * runs no agent and a Create with `firstStep` is refused.
@@ -154,6 +161,12 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
           : {}),
         ...(options.dependencies?.runningSessions
           ? { runningSessions: options.dependencies.runningSessions }
+          : {}),
+      });
+      app.register(specsBranchUpdateEndpoint, {
+        engine: options.dependencies?.engine,
+        ...(options.dependencies?.branchUpdateSessions
+          ? { sessions: options.dependencies.branchUpdateSessions }
           : {}),
       });
       app.register(specsOverviewEndpoint, {

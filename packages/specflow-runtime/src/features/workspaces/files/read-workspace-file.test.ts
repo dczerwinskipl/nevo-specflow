@@ -34,6 +34,11 @@ describe('workspace file exclusions', () => {
     expect(isBuiltinExcluded('certs/app.p12')).toBe(true);
     expect(isBuiltinExcluded('.nevo/local/config.yaml')).toBe(true);
     expect(isBuiltinExcluded('.nevo/local/state/sessions.db')).toBe(true);
+    expect(isBuiltinExcluded('.nevo/local/other/internal.txt')).toBe(true);
+    expect(isBuiltinExcluded('.nevo/local/scratch/.env')).toBe(true);
+    expect(isBuiltinExcluded('.nevo/local/scratch/key.pem')).toBe(true);
+    expect(isBuiltinExcluded('.nevo/local/scratch/report.png')).toBe(false);
+    expect(isBuiltinExcluded('.nevo/local/scratch/sample.svg')).toBe(false);
   });
 
   it('allows legitimate .nevo project and specification files', () => {
@@ -216,6 +221,23 @@ describe('readWorkspaceFilePreview and readWorkspaceFileRaw', () => {
     expect(await readWorkspaceFilePreview(root, '.nevo/local/state.json')).toMatchObject({
       ok: false,
       code: 'WORKSPACE_FILE_ACCESS_DENIED',
+    });
+    await mkdir(join(root, '.nevo', 'local', 'scratch'), { recursive: true });
+    await writeFile(join(root, '.nevo', 'local', 'scratch', '.env'), 'SECRET=1');
+    await writeFile(join(root, '.nevo', 'local', 'scratch', 'report.png'), PNG_HEADER);
+    await writeFile(join(root, '.nevo', 'local', 'scratch', 'sample.svg'), '<svg></svg>');
+
+    expect(await readWorkspaceFilePreview(root, '.nevo/local/scratch/.env')).toMatchObject({
+      ok: false,
+      code: 'WORKSPACE_FILE_ACCESS_DENIED',
+    });
+    expect(await readWorkspaceFilePreview(root, '.nevo/local/scratch/report.png')).toMatchObject({
+      ok: true,
+      file: { kind: 'image', mediaType: 'image/png' },
+    });
+    expect(await readWorkspaceFilePreview(root, '.nevo/local/scratch/sample.svg')).toMatchObject({
+      ok: true,
+      file: { kind: 'text', mediaType: 'text/plain' },
     });
     expect(await readWorkspaceFilePreview(root, '.nevo/specs/doc.md')).toMatchObject({
       ok: true,

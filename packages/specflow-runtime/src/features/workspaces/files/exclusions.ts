@@ -75,7 +75,9 @@ export function isBuiltinExcluded(
     return false;
   }
 
-  if (target === '.nevo/local' || target.startsWith('.nevo/local/')) {
+  const isNevoLocalScratch =
+    target === '.nevo/local/scratch' || target.startsWith('.nevo/local/scratch/');
+  if (!isNevoLocalScratch && (target === '.nevo/local' || target.startsWith('.nevo/local/'))) {
     return true;
   }
 

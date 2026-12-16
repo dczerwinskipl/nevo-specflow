@@ -7,6 +7,11 @@ export interface RpcMessage {
   params: Record<string, unknown>;
   id?: RpcId;
 }
+/**
+ * A failed Codex request. A `remote` error keeps only the JSON-RPC error's structured `code`, so an
+ * adapter can classify by phase (ADR 0036: `-32600` answered by `thread/resume` is a refused
+ * resume); its `message` (the provider's English text) and its `data` are never kept.
+ */
 export class CodexRpcError extends Error {
   readonly kind: 'protocol' | 'transport' | 'timeout' | 'cancelled' | 'capacity' | 'remote';
   readonly remoteCode?: number;

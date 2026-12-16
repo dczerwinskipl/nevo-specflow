@@ -57,7 +57,13 @@ import { stopCauseText } from './stopCause';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../../shared/product-icons';
 import { RowCommands, type RowCommand } from '../now/TaskWorkRow';
-import { interruptUnavailableHint, limitHint, stoppedLead, useExhaustedLimit } from './switchAgent';
+import {
+  interruptUnavailableHint,
+  limitHint,
+  resumeRefused as refusedResume,
+  stoppedLead,
+  useExhaustedLimit,
+} from './switchAgent';
 import { useSwitchAgentDialog, type SwitchRequest } from './SwitchAgentDialog';
 
 const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
@@ -362,7 +368,7 @@ function useAgentAttemptNowParts({
   // Confirm and Reject, the same in the agent's Session (its notice reuses this owner).
   const confirmation = useResultConfirmation({ projection, commands, size: 'sm' });
   // A suspension the agent proposed with unfinished work waits for the same decision (#328).
-  const suspension = useHeldSuspension({ projection, commands });
+  const suspension = useHeldSuspension({ subject, projection, commands });
   /** When the owner opened the take-over dialog; `undefined` while it is closed. */
   const [takeOverOpenedAt, setTakeOverOpenedAt] = useState<number | undefined>();
   const setTakingOver = (open: boolean) => setTakeOverOpenedAt(open ? Date.now() : undefined);
@@ -529,38 +535,63 @@ function useAgentAttemptNowParts({
       agentOf(interruptedAttempt.provider, '', interruptedAttempt.model),
     ).provider;
     const sha = commit.sha?.slice(0, 7) ?? '';
-    const workLine =
-      commit.state === 'committed' && commit.by === 'owner' ? (
-        <Trans
-          i18nKey="switchAgent.ready.committedByOwner"
-          values={{ sha }}
-          components={{ code: CODE }}
-        />
-      ) : commit.state === 'committed' ? (
-        commit.files !== undefined ? (
-          <Trans
-            i18nKey="switchAgent.ready.committed"
-            values={{ sha, count: commit.files }}
-            components={{ code: CODE }}
-          />
-        ) : (
-          <Trans
-            i18nKey="switchAgent.ready.committedNoCount"
-            values={{ sha }}
-            components={{ code: CODE }}
-          />
-        )
-      ) : commit.state === 'pending' ? (
-        t('switchAgent.ready.pending')
+    // A discard (ADR 0037): the agent's files are discarded (recoverable), SpecFlow's records
+    // committed. Its snapshot runs first: while that waits, its retry discards again.
+    const discarded = interruptedAttempt.work === 'discard';
+    const discardWaits = discarded && commit.action === 'work-snapshot';
+    const workLine = discardWaits ? (
+      commit.state === 'pending' ? (
+        t('switchAgent.ready.discardPending')
       ) : commit.state === 'failed' ? (
         <Trans
-          i18nKey="switchAgent.ready.commitFailed"
+          i18nKey="switchAgent.ready.discardFailed"
           values={{ code: commit.code ?? '' }}
           components={{ code: CODE }}
         />
       ) : (
-        t('switchAgent.ready.none')
-      );
+        t('switchAgent.ready.discarded')
+      )
+    ) : discarded && commit.state === 'committed' ? (
+      t('switchAgent.ready.discarded')
+    ) : discarded && commit.state === 'failed' ? (
+      <Trans
+        i18nKey="switchAgent.ready.recordsCommitFailed"
+        values={{ code: commit.code ?? '' }}
+        components={{ code: CODE }}
+      />
+    ) : discarded && commit.state === 'pending' ? (
+      t('switchAgent.ready.recordsPending')
+    ) : commit.state === 'committed' && commit.by === 'owner' ? (
+      <Trans
+        i18nKey="switchAgent.ready.committedByOwner"
+        values={{ sha }}
+        components={{ code: CODE }}
+      />
+    ) : commit.state === 'committed' ? (
+      commit.files !== undefined ? (
+        <Trans
+          i18nKey="switchAgent.ready.committed"
+          values={{ sha, count: commit.files }}
+          components={{ code: CODE }}
+        />
+      ) : (
+        <Trans
+          i18nKey="switchAgent.ready.committedNoCount"
+          values={{ sha }}
+          components={{ code: CODE }}
+        />
+      )
+    ) : commit.state === 'pending' ? (
+      t('switchAgent.ready.pending')
+    ) : commit.state === 'failed' ? (
+      <Trans
+        i18nKey="switchAgent.ready.commitFailed"
+        values={{ code: commit.code ?? '' }}
+        components={{ code: CODE }}
+      />
+    ) : (
+      t('switchAgent.ready.none')
+    );
 
     return {
       note: (
@@ -575,7 +606,11 @@ function useAgentAttemptNowParts({
             </span>{' '}
             {workLine}{' '}
             {commit.state === 'failed' || commit.state === 'pending'
-              ? t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
+              ? discardWaits
+                ? t('switchAgent.ready.runWaitsDiscard', { attempt: interruptedAttempt.attempt })
+                : discarded
+                  ? t('switchAgent.ready.runWaitsRecords', { attempt: interruptedAttempt.attempt })
+                  : t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
               : t('switchAgent.ready.next')}
           </InlineNote>
           {/* Retry commit leads; the owner's own commit (ADR 0029's recovery) is in the ⋯. */}
@@ -585,7 +620,9 @@ function useAgentAttemptNowParts({
                 commands={[
                   {
                     id: 'retry-commit',
-                    label: t('switchAgent.ready.retryCommit'),
+                    label: discardWaits
+                      ? t('switchAgent.ready.retryDiscard')
+                      : t('switchAgent.ready.retryCommit'),
                     icon: productIcons.commit,
                     onPress: () =>
                       commands.retryCommit.mutate({
@@ -595,7 +632,8 @@ function useAgentAttemptNowParts({
                     act: true,
                     busy: commands.retryCommit.isPending,
                   },
-                  ...(openCommit
+                  // Committing the files yourself would contradict a discard: only its retry.
+                  ...(openCommit && !discarded
                     ? [
                         {
                           id: 'commit-as-owner',
@@ -749,6 +787,7 @@ function useAgentAttemptNowParts({
             {suspension.reject}
           </>
         ),
+        commands: [suspension.discard],
         sessionInMenu: true,
       }),
       note: (
@@ -890,11 +929,18 @@ function useAgentAttemptNowParts({
     // A provider the Runtime is still checking passes by itself: Resume agent keeps leading.
     const resumeRefused = shownRefusal !== undefined && !providerChecking(shownRefusal);
     const limitBlocks = !missing && exhausted !== undefined;
+    // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
+    // leads; Resume agent stays available in the ⋯ with why (owner, #218 PR 2 option a).
+    const nativeRefusal = !missing && refusedResume(view.turn.end);
     const lead = applying
       ? undefined
       : missing
         ? 'resume'
-        : stoppedLead({ resumeBlocked: resumeRefused || limitBlocks, interrupt: view.interrupt });
+        : stoppedLead({
+            resumeBlocked: resumeRefused || limitBlocks,
+            preferSwitch: nativeRefusal,
+            interrupt: view.interrupt,
+          });
     const agentName = agentNameParts(agentOf(view.provider, view.sessionId, view.model));
     const switchRequest: SwitchRequest = {
       step: view.step,
@@ -933,7 +979,10 @@ function useAgentAttemptNowParts({
             busy: continuing,
             ...(limitBlocks
               ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
-              : {}),
+              : // Why it is not the lead, when it waits in the ⋯ behind Switch agent….
+                nativeRefusal && lead === 'switch' && shownRefusal === undefined
+                ? { hint: t('switchAgent.resumeRefusedHint') }
+                : {}),
             ...(lead === 'resume' ? {} : { inMenu: true }),
           };
     const switchCommand: RowCommand | undefined = applying
@@ -949,6 +998,20 @@ function useAgentAttemptNowParts({
             : {}),
           ...(lead === 'switch' ? {} : { inMenu: true }),
         };
+    // Switch agent, discard work… (ADR 0037): the same switch, A's files set back and kept
+    // recoverable instead of committed; only when A left work. Why it cannot run is said in the
+    // dialog, read from the interrupt's check (the projection does not read the files).
+    const switchDiscardCommand: RowCommand | undefined =
+      applying || view.interrupt.kind !== 'available' || view.interrupt.work !== 'commit'
+        ? undefined
+        : {
+            id: 'switch-discard',
+            label: t('switchAgent.discardAction'),
+            icon: 'trash',
+            onPress: () => openSwitch({ ...switchRequest, discard: true }),
+            act: true,
+            inMenu: true,
+          };
     const checkAgainCommand: RowCommand | undefined =
       resumeRefused && lead !== 'resume'
         ? {
@@ -977,6 +1040,7 @@ function useAgentAttemptNowParts({
     const rowCommands = [
       leading,
       ...[resumeCommand, switchCommand].filter((command) => command !== leading),
+      switchDiscardCommand,
       checkAgainCommand,
       takeOverCommand,
     ].filter((command): command is RowCommand => command !== undefined);

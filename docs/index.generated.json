@@ -998,7 +998,7 @@
       "read_when": [
         "changing how an agent runs a workflow step (Run with agent), Continue, Stop, Return, Take over or Interrupt",
         "changing the agent broker, the invocation capability or what an agent Turn may write",
-        "adding a product CLI command (it must be placed as a read, a brokered write or refused)",
+        "adding a product CLI command (it must be placed as a read, a brokered write, a brokered read or refused)",
         "changing the finalize, the attempt commit or the recovery of an agent attempt",
         "diagnosing an AGENT_* broker refusal or a WORKFLOW_* attribution refusal"
       ],
@@ -3388,6 +3388,37 @@
         "continuation",
         "provider",
         "session"
+      ]
+    },
+    {
+      "id": "adr.0037-discarded-work-snapshot",
+      "type": "adr",
+      "title": "An agent attempt's uncommitted work is committed or discarded through one snapshot operation",
+      "status": "current",
+      "file": "docs/architecture/decisions/0037-discarded-work-snapshot.md",
+      "read_when": [],
+      "summary": "When the owner confirms a held suspension or interrupts an agent attempt, the agent's uncommitted work is either committed as work in progress (as before) or discarded. A discard secures the agent's files in a snapshot commit on a private ref (`refs/nevo/discarded/...`), sets the files back to HEAD, and then commits only SpecFlow's records and documents. The snapshot is a post action (`work-snapshot`) ordered before the attempt commit, so holds, recovery and Retry commit apply to it unchanged. Discarded work stays recoverable: the owner's Restore brings it back at the next start of its step, before the agent runs, only when nothing has to be merged; Drop deletes it; a successful Specification Close deletes what is left.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0029-owner-commit-of-checkout-files",
+        "adr.0035-held-suspension-of-an-agent-attempt",
+        "adr.0036-interrupted-agent-attempt",
+        "architecture.workflow.workflow-agent-attempts"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "agent",
+        "attempt-commit",
+        "discard",
+        "restore",
+        "snapshot",
+        "refs"
       ]
     },
     {

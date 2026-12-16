@@ -505,6 +505,26 @@ describe("the Composer of an open agent attempt's Session", () => {
     ).toBeTruthy();
   });
 
+  it('says a refused resume in its own words, not the Runtime message', async () => {
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      attemptSession(false, {
+        messages: [queued('Check the index.')],
+        continueRefusal: {
+          reason: 'native-resume-refused',
+          message: 'The provider refused to resume this conversation at the last attempt.',
+        },
+      }),
+    );
+    await settle();
+
+    expect(
+      screen.getByText(/did not continue: the provider refused to resume its conversation/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/at the last attempt/)).toBeNull();
+  });
+
   it.each([
     ['the agent is stopped and its provider cannot run a Turn', false, 'Resume with a message'],
     ['the outcome of its Turn is unknown', true, 'Send'],

@@ -38,7 +38,7 @@ function SaveState() {
   );
 }
 
-function renderHeld() {
+function renderHeld(held: DocumentAttemptCommit = hold) {
   const base = createSpecFlowAppServices();
   const retryAttemptCommit = vi.fn(() => Promise.resolve({ postActions: [] }));
   const services = {
@@ -60,7 +60,7 @@ function renderHeld() {
                 revision: '1',
               })}
               readOnlyReason="attempt-commit"
-              attemptCommit={hold}
+              attemptCommit={held}
             >
               <SaveState />
               <DocumentEditor />
@@ -103,6 +103,26 @@ describe('a document an agent attempt commit holds', () => {
     expect(screen.getByTestId('actions').textContent).not.toMatch(/edit|save/u);
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry commit' }));
+    await waitFor(() =>
+      expect(retryAttemptCommit).toHaveBeenCalledWith(
+        { specId: 'sso' },
+        { step: 'requirements', attempt: 1 },
+      ),
+    );
+  });
+
+  it('offers Retry discard, never Retry commit, while the discard of that work waits', async () => {
+    const { retryAttemptCommit } = renderHeld({ ...hold, action: 'work-snapshot' });
+
+    const note = screen.getByRole('alert').textContent;
+    expect(note).toContain(
+      "The agent's work on this document in Requirements is not discarded yet",
+    );
+    expect(note).toContain('Its discard failed');
+    expect(note).not.toMatch(/Retry commit|not committed|Its commit/u);
+    expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry discard' }));
     await waitFor(() =>
       expect(retryAttemptCommit).toHaveBeenCalledWith(
         { specId: 'sso' },

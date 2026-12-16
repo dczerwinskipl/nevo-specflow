@@ -4,12 +4,14 @@ import {
   type CreateDocumentsInput,
   type DocumentOperationInput,
   type DocumentOperationResult,
+  type DocumentOperationStatus,
   type DocumentTree,
   type SaveInput,
   type SaveResult,
 } from '@nevo/specflow-contracts/documents';
 import type { ApiTransport } from '../../api';
 import { isArchetypeCatalogue } from '../../shared/http/isArchetypeCatalogue';
+import { decodeOperationList } from '../../shared/operations/operationList';
 import { documentTreePath, scopePath, type CreateFolderInput, type DocumentsApi } from './api';
 
 const isObject = (data: unknown): data is Record<string, unknown> =>
@@ -17,6 +19,12 @@ const isObject = (data: unknown): data is Record<string, unknown> =>
 
 /** A Specification, or a Task's documents (`taskDocumentScope`): the same routes below it. */
 const specPath = scopePath;
+
+/** The operation list of document changes and manual commits, across Specifications. */
+const DOCUMENT_OPERATIONS_PATH = '/api/specs/document-operations';
+
+const operationPath = (specId: string, operationId: string) =>
+  `${specPath(specId)}/document-operations/${encodeURIComponent(operationId)}`;
 
 /**
  * Project-runtime adapter of {@link DocumentsApi}, the only module that knows the project routes:
@@ -57,5 +65,32 @@ export function createProjectDocumentsApi(
       http.post<DocumentOperationResult>(`${specPath(specId)}/folders`, input),
     operateDocument: (specId, input: DocumentOperationInput) =>
       http.post<DocumentOperationResult>(`${specPath(specId)}/document-operations`, input),
+    commits: {
+      failedOperations: async (specId, signal) => {
+        const query = new URLSearchParams({
+          specId,
+          status: 'failed,recovery-required',
+          limit: '50',
+        });
+        const list = decodeOperationList(
+          await http.get<unknown>(`${DOCUMENT_OPERATIONS_PATH}?${query.toString()}`, { signal }),
+        );
+        if (!list) {
+          throw new Error('The document operation list has an unexpected shape.');
+        }
+
+        return list;
+      },
+      status: (specId, operationId, signal) =>
+        http.get<DocumentOperationStatus>(operationPath(specId, operationId), { signal }),
+      retry: (specId, operationId) =>
+        http.post<DocumentOperationStatus>(`${operationPath(specId, operationId)}/retry`, {}),
+      abandon: (specId, operationId) =>
+        http.post<DocumentOperationStatus>(`${operationPath(specId, operationId)}/abandon`, {}),
+      recover: (specId, operationId, mode) =>
+        http.post<DocumentOperationStatus>(`${operationPath(specId, operationId)}/recover`, {
+          mode,
+        }),
+    },
   };
 }

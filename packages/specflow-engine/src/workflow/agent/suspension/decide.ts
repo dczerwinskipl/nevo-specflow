@@ -30,6 +30,7 @@ import {
   agentPostActionId,
   type AgentAttemptJournal,
 } from '../journal/model';
+import { assertWorkDiscardable, discardPostActions } from '../work-snapshot/decide';
 import { heldDeclaredOf, heldSuspensionDigest, SUSPENSION_REJECTED_CODE } from './held';
 
 /**
@@ -66,6 +67,14 @@ export interface HeldSuspensionDecisionInput {
 export interface ConfirmHeldSuspensionInput extends HeldSuspensionDecisionInput {
   /** The held suspension's digest as shown (`heldSuspension.confirmsDigest`). */
   readonly confirmsDigest: string;
+  /**
+   * What happens to the agent's work (ADR 0037): `commit` (default) as work in progress, or
+   * `discard`: its files are secured on a private ref and cleaned from the checkout (recoverable),
+   * and only SpecFlow's records and documents are committed.
+   */
+  readonly work?: 'commit' | 'discard';
+  /** Required with `discard`: the owner confirmed it. */
+  readonly confirmDestructive?: boolean;
 }
 
 export interface RejectHeldSuspensionInput extends HeldSuspensionDecisionInput {
@@ -109,6 +118,7 @@ function decisionDigest(
   input: HeldSuspensionDecisionInput & {
     readonly feedback?: string;
     readonly rejectsDigest?: string;
+    readonly work?: 'commit' | 'discard';
   },
 ): string {
   return sha256Hex(
@@ -117,6 +127,7 @@ function decisionDigest(
       step: input.step,
       attempt: input.attempt,
       requestId: input.requestId,
+      ...(input.work === 'discard' ? { work: 'discard' } : {}),
       ...(input.feedback !== undefined ? { feedback: input.feedback } : {}),
       ...(input.rejectsDigest !== undefined ? { rejectsDigest: input.rejectsDigest } : {}),
     }),
@@ -296,22 +307,33 @@ async function applyConfirm(
   }
 
   const awaiting = plan.result.position.state === 'awaiting-confirmation';
+  const decision = confirming.suspension!.decision!;
+  const declared = proposal.judged?.declared ?? [];
   const confirmed: AgentAttemptJournal = {
     ...confirming,
     proposal: { ...proposal, state: 'finalized' },
     suspension: { ...confirming.suspension!, state: 'confirmed' },
     // A transition that also needs the owner's own confirmation (D17) waits for it as ever.
     ...(awaiting ? { confirmation: { state: 'pending' as const } } : {}),
-    postActions: [
-      {
-        kind: 'attempt-commit',
-        operationId: agentPostActionId(confirming.operationId, 'attempt-commit'),
-        stepTitle: plan.stepTitle,
-        state: 'pending',
-        declared: proposal.judged?.declared ?? [],
-        suspended: { work: 'commit', by: 'owner' },
-      },
-    ],
+    postActions:
+      decision.work === 'discard'
+        ? discardPostActions(
+            confirming,
+            plan.stepTitle,
+            declared,
+            { suspended: { work: 'discard', by: 'owner' } },
+            decision.at,
+          )
+        : [
+            {
+              kind: 'attempt-commit',
+              operationId: agentPostActionId(confirming.operationId, 'attempt-commit'),
+              stepTitle: plan.stepTitle,
+              state: 'pending',
+              declared,
+              suspended: { work: 'commit', by: 'owner' },
+            },
+          ],
   };
   await dependencies.journal.publish(confirmed);
 
@@ -332,6 +354,20 @@ export async function confirmHeldSuspension(
   input: ConfirmHeldSuspensionInput,
 ): Promise<ConfirmHeldSuspensionResult> {
   assertRequest(input, 'confirms an agent’s suspension');
+  if (input.work !== undefined && input.work !== 'commit' && input.work !== 'discard') {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      'Say what happens to the work: commit or discard.',
+    );
+  }
+
+  if (input.work === 'discard' && input.confirmDestructive !== true) {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      "Discarding the agent's work removes its files from the checkout; confirm it (`--yes`).",
+    );
+  }
+
   const { workflow } = dependencies;
   const operation = workflow.operation ?? ((work) => work());
 
@@ -383,6 +419,9 @@ export async function confirmHeldSuspension(
         }
 
         await assertHeldWorkUnchanged(dependencies, journal);
+        if (input.work === 'discard') {
+          await assertWorkDiscardable(dependencies, journal.workspaceId, heldDeclaredOf(journal));
+        }
       }
 
       // Recorded before the publication: a crash after it completes this Confirm, never another.
@@ -394,7 +433,12 @@ export async function confirmHeldSuspension(
               suspension: {
                 ...suspension,
                 state: 'confirming',
-                decision: { requestDigest: digest, actor: input.actor, at: isoNow(workflow) },
+                decision: {
+                  requestDigest: digest,
+                  actor: input.actor,
+                  at: isoNow(workflow),
+                  ...(input.work === 'discard' ? { work: 'discard' as const } : {}),
+                },
               },
             };
       await dependencies.admission(undefined).admitWrite({ specId: input.subject.specId });

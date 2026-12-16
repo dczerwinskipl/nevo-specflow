@@ -30,7 +30,8 @@ related:
 
 ## Status
 
-Current once C1 PR 1 merges. Owner decisions of issue #218: round 1 (D5–D8) and round 2
+Current once C1 PR 1 merges. Amended by [ADR 0037](0037-discarded-work-snapshot.md): the
+interrupt's `work` gains `discard`. Owner decisions of issue #218: round 1 (D5–D8) and round 2
 (C1 O1–O6, Mock/UX), 2026-12-15. It **amends**:
 
 - ADR 0026 D19: a new owner action;
@@ -42,8 +43,8 @@ attempt.
 
 Delivered in steps. The first delivers decisions 1 to 8, 10 to 12 and the Engine, Runtime, CLI and
 HTTP surface of 9, the continuation brief with the end cause of the interrupted Turn included.
-`workflow previous` (9), the native-resume classification (13), the owner's UI and the renaming of
-the Specification NOW state follow in later steps of issue 218, as do: the successor check listing
+The third step delivered `workflow previous` (9). The native-resume classification (13), the owner's
+UI and the renaming of the Specification NOW state follow in other steps of issue 218, as do: the successor check listing
 dirty paths of other subjects, `interrupt/check` reporting `checkout-busy` through the lock-free
 holder read, and the display variants of an interrupted attempt's notes.
 
@@ -137,6 +138,16 @@ without the earlier work, because prior work counts only attempts that ended wit
    read a predecessor's conversation through the brokered `workflow previous`: only the Turns of
    that chain, bounded, with tool work as name and state only.
 
+   `workflow previous` is a read only the Runtime can serve (the Session store is the Runtime's),
+   so it is a brokered read (command placement `brokered-read`, operation `workflow.previous`) and
+   the offline CLI refuses it outside a Turn. The Runtime derives the chain from the run records of
+   the Turn's own attempt, never from the agent's arguments; `--attempt` only selects within it.
+   It shows only entries of the Turns each predecessor's journal bound, newest first: SpecFlow's
+   brief as one line, tool work as operation counts and failures, never a tool's input or output
+   or a content reference. A page holds at most 40 entries or 32 KiB, and a Turn reads at most 10
+   pages of each predecessor (then the Session view). What it shows is context, never
+   authorization: the Turn's own scope still decides every write.
+
 10. **Independent steps.** For an archetype whose `sessionPolicy` is `own` or `fresh` (Review),
     the successor gets no predecessor claims and no transcript. An interrupted Review produces no
     verdict, and the next Review judges independently. Independence is read from the definition,
@@ -147,13 +158,26 @@ without the earlier work, because prior work counts only attempts that ended wit
     attempt is marked where it is shown (Notes, history, the continuation brief and the Review
     brief), after the derived reopen and decision currency rules. Unsecured work never reads as a
     done resolution.
-13. **Native resume.** A resume the provider refused on a structured signal ends its Turn
-    `native-resume-refused`.
-    - Continue is then refused for that Turn, with Check again. The refused resume is not retried
-      automatically.
-    - Unknown is never read as lost.
-    - A permanent "native context lost" mark on a Session requires recorded real-CLI evidence per
-      provider. No provider has one yet.
+13. **Native resume.** A resume the provider refused ends its Turn `native-resume-refused` (Turn
+    error reason, `turn.end.cause`). The refusal is classified by the phase it happens in, never
+    by error text (owner, #218 PR 2):
+    - Codex: the `thread/resume` request itself answers a JSON-RPC error `-32600`, or it answers
+      a thread whose id is not the one asked for.
+    - Antigravity: on a resume, the run's first frame is a `result` of status `ERROR` with
+      `num_turns` 0 and no `init` before it. An `init` naming another conversation stays a
+      protocol error, not a refusal; the other conversation is never bound.
+    - Claude: no signal; a failed resume stays a provider error or unknown.
+    - Evidence, recorded 2026-12-15 with the real CLIs (Codex 0.167.0-alpha.3.2, Antigravity
+      1.5.25), is in the provider references. A missing, invalid or deleted conversation answers
+      in that phase; the providers give no finer code, so a refusal says that the provider did not
+      resume, never that the conversation is gone. No separate "native context lost" reason
+      exists.
+    - Switch agent is then the primary action while it can run. Resume agent stays available in
+      ⋯, with the reason on its second line: the provider may honour a later resume, so Continue
+      is never refused for it, and the refusal never marks the Session. When Switch agent cannot
+      run, Resume agent leads.
+    - The refused resume is not retried automatically: the automatic continuation with queued
+      messages stops at it (`continueRefusal`) and leaves the choice to the owner.
 
 ## Consequences
 

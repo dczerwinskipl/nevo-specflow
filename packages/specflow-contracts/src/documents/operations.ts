@@ -72,7 +72,7 @@ export const CommitInfoSchema = Type.Object(
     nextAttemptAt: Type.Optional(Type.String()),
     /** Pending longer than five minutes. */
     overdue: Type.Optional(Type.Boolean()),
-    /** `failed` and only the operator (CLI) can resolve it. */
+    /** `failed`, and only `recover` (the recover route or the CLI) can resolve it; `retry` cannot. */
     recoveryRequired: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
@@ -252,7 +252,11 @@ export const DocumentExecutorHintSchema = Type.Object(
 );
 export type DocumentExecutorHint = Static<typeof DocumentExecutorHintSchema>;
 
-/** `retry` and `abandon` resolve a failed commit without `recoveryRequired`; `recover` is the operator's (CLI) for the rest. */
+/**
+ * `retry` and `abandon` resolve a failed commit without `recoveryRequired`; `recover` resolves the
+ * rest (`recoveryRequired`). The status read reports each as unavailable with reason `not-permitted`
+ * to a caller who may not manage the Specification.
+ */
 export const DocumentOperationAvailableActionsSchema = Type.Object(
   { retry: ActionSchema, abandon: ActionSchema, recover: ActionSchema },
   { additionalProperties: false },
@@ -261,7 +265,22 @@ export type DocumentOperationAvailableActions = Static<
   typeof DocumentOperationAvailableActionsSchema
 >;
 
-/** `GET .../document-operations/:operationId`; also the result of `retry` and `abandon`. */
+/**
+ * How `recover` resolves an operation that needs recovery: `resume` looks the commit up and completes
+ * the operation, or queues it again when nothing was committed; `adopt` accepts a commit that already
+ * holds every path (a hand commit); `abandon` keeps the files and ends the operation uncommitted.
+ */
+export const DOCUMENT_RECOVER_MODES = ['resume', 'adopt', 'abandon'] as const;
+export type DocumentRecoverMode = (typeof DOCUMENT_RECOVER_MODES)[number];
+
+/** `POST .../document-operations/:operationId/recover`. */
+export const DocumentRecoverInputSchema = Type.Object(
+  { mode: closedUnion(DOCUMENT_RECOVER_MODES) },
+  { additionalProperties: false },
+);
+export type DocumentRecoverInput = Static<typeof DocumentRecoverInputSchema>;
+
+/** `GET .../document-operations/:operationId`; also the result of `retry`, `abandon` and `recover`. */
 export const DocumentOperationStatusSchema = Type.Object(
   {
     operationId: OperationIdSchema,

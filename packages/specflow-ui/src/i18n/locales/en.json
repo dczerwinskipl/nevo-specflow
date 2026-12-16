@@ -1487,7 +1487,9 @@
       "busy": "another change to this specification is in progress.",
       "notEditable": "this file type can be viewed but not edited here.",
       "dangling": "The file is missing; only its registration can be removed.",
-      "attemptCommit": "an agent's work here is not committed yet."
+      "attemptCommit": "an agent's work here is not committed yet.",
+      "notPermitted": "you may not manage this specification.",
+      "operatorTakeover": "the write was interrupted; save the document again, or an operator takes the queue over from the command line."
     },
     "remedy": {
       "branch": "To edit, open the specification in a workspace on an allowed branch.",
@@ -1540,7 +1542,56 @@
       "pending": "SpecFlow is committing it; if that does not finish, Retry commit makes it now.",
       "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
       "retryFailed": "The commit did not run; see why in the workflow of the specification.",
-      "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step."
+      "heldSuspension": "The agent proposes to suspend {{step}}, and this document is part of its unfinished work: it cannot be edited until you confirm or reject the suspension in that step.",
+      "heldDiscard": "The agent's work on this document in {{step}} is not discarded yet, so it cannot be edited until it is: the agent and you never share an uncommitted file.",
+      "pendingDiscard": "SpecFlow is discarding it; if that does not finish, Retry discard runs it now.",
+      "failedDiscard": "Its discard failed (<code>{{code}}</code>): fix the cause, then Retry discard.",
+      "retryFailedDiscard": "The discard did not run; see why in the workflow of the specification."
+    },
+    "commitRecovery": {
+      "title": "A document commit failed",
+      "titleRecovery": "A document commit needs recovery",
+      "titleInterrupted": "A document write was interrupted",
+      "lead_one": "{{count}} saved document is not committed:",
+      "lead_few": "{{count}} saved documents are not committed:",
+      "lead_many": "{{count}} saved documents are not committed:",
+      "lead_other": "{{count}} saved documents are not committed:",
+      "leadUnlisted": "The documents of this change are no longer in the tree: it deleted, moved or renamed them.",
+      "cause": "Git did not accept the commit (<code>{{reason}}</code>).",
+      "next": "Fix the cause, then Retry commit. Abandon commit keeps the files saved and stops committing them.",
+      "nextRecovery": "SpecFlow cannot tell whether this commit was made. Resume commit looks it up and finishes it, or commits again when nothing was committed. Adopt existing commit accepts a commit that already holds these files, for example one made by hand.",
+      "nextInterrupted": "SpecFlow stopped while it was writing this change, so nothing here can finish it. Make the change again, or, after stopping every SpecFlow process, run <code>nevo-specflow specs documents recover --confirmed-stopped</code>.",
+      "statusUnavailable": "What can be done with this commit cannot be read now.",
+      "listUnavailable": "Which document commits failed cannot be read now.",
+      "readAgain": "Read again",
+      "more": "More actions for this commit",
+      "notPermitted": "Needs permission to manage this specification",
+      "action": {
+        "retry": "Retry commit",
+        "resume": "Resume commit",
+        "adopt": "Adopt existing commit",
+        "abandon": "Abandon commit…"
+      },
+      "abandon": {
+        "title": "Abandon this commit?",
+        "files": "The files stay saved exactly as they are, but SpecFlow stops committing them:",
+        "shared_one": "{{count}} other change shares this commit and is abandoned with it.",
+        "shared_few": "{{count}} other changes share this commit and are abandoned with it.",
+        "shared_many": "{{count}} other changes share this commit and are abandoned with it.",
+        "shared_other": "{{count}} other changes share this commit and are abandoned with it.",
+        "close": "They are recorded as uncommitted, and closing the specification is refused until they are committed: with Commit changes in the specification's Repository, or with Git.",
+        "confirm": "Abandon commit"
+      },
+      "error": {
+        "unresolved": "The repository does not show whether this commit was made. Adopt a commit that holds these files, or abandon the commit.",
+        "record": "SpecFlow cannot use the record of this change (<code>{{cause}}</code>). Check it from the command line: <code>nevo-specflow specs documents status {{operationId}}</code>.",
+        "moved": "This commit is no longer in that state. The documents were read again.",
+        "forbidden": "You may not manage this specification.",
+        "busy": "Another change to this specification is in progress. Try again in a moment.",
+        "generic": "The action did not run (<code>{{code}}</code>). Try again, or check it from the command line: <code>nevo-specflow specs documents status {{operationId}}</code>."
+      },
+      "nextViewer": "Someone who may manage this specification can retry, recover or abandon this commit.",
+      "unlisted": "Not every failed commit of this specification is listed here. Inspect one from the command line with <code>nevo-specflow specs documents status</code> and its operation id."
     },
     "authoring": {
       "unspecified": "Not specified",
@@ -2178,6 +2229,7 @@
       "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
       "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
+      "native-resume-refused": "The provider refused to resume this conversation: it may be gone, or only not resumable now. Switch agent, resume the agent again or take over the step.",
       "TURN_CONFLICT": "Another agent or a specification change is still writing to this checkout. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
       "PROCESS_STOPPED": "The agent's process stopped unexpectedly.",
       "RUNTIME_STOPPED": "Stopped when SpecFlow shut down.",
@@ -2259,7 +2311,8 @@
         "delivered": "Given to the agent in this attempt. This does not show whether it acted on it.",
         "notDelivered": "The attempt ended before this message could be delivered."
       },
-      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue."
+      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue.",
+      "continueResumeRefused": "{{agent}} did not continue: the provider refused to resume its conversation. Switch agent, resume the agent again or take over the step."
     },
     "limitStop": {
       "usage": "Usage limit reached.",
@@ -3245,7 +3298,10 @@
         "uncommittedGit": "Files SpecFlow wrote in this checkout are not committed. Commit them with Git, then check again.",
         "agentCommitFailed": "An agent finished its work, but its commit failed. Retry the commit below, then check again.",
         "agentAndOthers": "Some files in this checkout are not committed: an agent's work whose commit failed, and files of other specifications. Each group below says how to commit its files, then check again.",
-        "documentsFailed": "A document commit failed. Retry or resolve it in Documents, then check again."
+        "documentsFailed": "Document commits of this checkout failed or need recovery. Resolve each one where it is listed, then check again.",
+        "documentsFailed": "A document commit failed. Retry or resolve it in Documents, then check again.",
+        "discardedWorkUnreadable": "The agents' discarded work of this specification cannot be read, so Close cannot name what it would delete, and nothing is deleted. Check the repository, then check again.",
+        "discardedWorkChanged": "The agents' discarded work changed since this check, so Close would not delete exactly what was named. Nothing changed. Check again to see it as it is now."
       },
       "repository": {
         "checkout": {
@@ -3352,7 +3408,33 @@
         "reason_many": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
         "reason_other": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
         "retryLabel": "Retry commit of {{step}}"
-      }
+      },
+      "openDocuments": "Open Documents",
+      "failedCommits": {
+        "label": "Failed document commits",
+        "thisSpecification_one": "{{count}} change of this specification: retry or recover it in its Documents.",
+        "thisSpecification_few": "{{count}} changes of this specification: retry or recover them in its Documents.",
+        "thisSpecification_many": "{{count}} changes of this specification: retry or recover them in its Documents.",
+        "thisSpecification_other": "{{count}} changes of this specification: retry or recover them in its Documents.",
+        "otherSpecification_one": "{{count}} change of {{name}} in the same checkout: retry or recover it in that specification's Documents.",
+        "otherSpecification_few": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
+        "otherSpecification_many": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
+        "otherSpecification_other": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
+        "openOtherDocuments": "Open its Documents",
+        "manualCommit": "A manual commit needs recovery. It is recovered from the command line: <code>{{command}}</code> (or <code>--adopt</code>, <code>--abandon</code>).",
+        "copyCommand": "Copy command",
+        "unnamedSpecification": "another specification ({{id}})"
+      },
+      "refusedByCommits": "{{title}} cannot close yet",
+      "discardedWork_one": "Close deletes the discarded work of {{count}} agent attempt for good: {{list}}.",
+      "discardedWork_few": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "discardedWork_many": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "discardedWork_other": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
+      "discardedWorkItem_one": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} file)",
+      "discardedWorkItem_few": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "discardedWorkItem_many": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "discardedWorkItem_other": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
+      "discardedWorkSpecification": "specification"
     },
     "abandon": {
       "action": "Abandon specification",
@@ -3396,7 +3478,10 @@
       "agentUnavailable": "The agent cannot continue now. Refresh the page to see why.",
       "lockRecovery": "A SpecFlow process that SpecFlow cannot prove stopped still holds the project lock. Stop every SpecFlow process of this project, then run nevo-specflow specs documents recover --confirmed-stopped.",
       "suspensionHeld": "An agent proposed to suspend its step in this checkout and waits for your decision, so nothing else starts here. Confirm or reject the suspension in that step, then try again.",
-      "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue."
+      "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue.",
+      "workUnsupported": "Git cannot keep the agent’s files exactly, so nothing was discarded. Commit the work instead.",
+      "workRestoreRefused": "The discarded work cannot come back without a merge: some of its files changed since, or have uncommitted changes. Nothing changed; it stays discarded.",
+      "workNotFound": "This discarded work is not there any more: it was restored or dropped meanwhile."
     },
     "time": {
       "today": "Today {{time}}",
@@ -3517,9 +3602,11 @@
       "provider-error": "The provider reported an error.",
       "failed": "The turn failed.",
       "no-result": "Finished without a result.",
+      "native-resume-refused": "The provider refused to resume the conversation.",
       "named": {
         "provider-auth": "{{provider}} required signing in again.",
-        "provider-error": "{{provider}} reported an error."
+        "provider-error": "{{provider}} reported an error.",
+        "native-resume-refused": "{{provider}} refused to resume the conversation."
       }
     },
     "sessionNotice": {
@@ -3688,7 +3775,21 @@
       "stalledWorkflow": "The commit has not finished. If it does not finish by itself, Retry commit makes it now.",
       "stepOfTask": "{{step}} of task {{task}}",
       "retry": "Retry commit",
-      "retrying": "Retrying…"
+      "retrying": "Retrying…",
+      "retryDiscard": "Retry discard",
+      "pendingDiscard": "SpecFlow is discarding the agent’s work of {{step}}…",
+      "failedDiscard": "<strong>Discarding the agent’s work of {{step}} failed: {{reason}} (<code>{{code}}</code>).</strong>",
+      "staysDiscard_one": "The agent's file to discard stays as it is until the discard is done.",
+      "staysDiscard_few": "The agent's {{count}} files to discard stay as they are until the discard is done.",
+      "staysDiscard_many": "The agent's {{count}} files to discard stay as they are until the discard is done.",
+      "staysDiscard_other": "The agent's {{count}} files to discard stay as they are until the discard is done.",
+      "blocksWorkflowDiscard": "Until it is discarded, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it.",
+      "blocksWorkflowFailedDiscard": "Until it is discarded, nothing in this specification’s workflow can change: Start, Finish step, Return and Run with agent wait for it. Fix the cause, then Retry discard.",
+      "stalledDiscard": "The discard has not finished. If it does not finish by itself, Retry discard runs it now.",
+      "recordsDiscard_one": "SpecFlow's document or record of the attempt is not discarded: it is committed after the discard.",
+      "recordsDiscard_few": "SpecFlow's {{count}} documents and records of the attempt are not discarded: they are committed after the discard.",
+      "recordsDiscard_many": "SpecFlow's {{count}} documents and records of the attempt are not discarded: they are committed after the discard.",
+      "recordsDiscard_other": "SpecFlow's {{count}} documents and records of the attempt are not discarded: they are committed after the discard."
     },
     "checkoutHold": {
       "session": "Session:",
@@ -3924,6 +4025,66 @@
       "feedbackHint": "What the agent should do instead. It reads this first when it continues.",
       "rejectAndContinue": "Reject and continue",
       "details": "What Confirm and Reject do"
+    },
+    "work": {
+      "discardAndSuspend": "Discard work and suspend…",
+      "discardChecking": "Checking the files…",
+      "discardUnavailable": {
+        "none": "Attempt {{attempt}} changed only SpecFlow’s documents, which are always committed: there is nothing to discard.",
+        "git": "Discarding needs Git on for this project: commit the work instead.",
+        "unsupported": "Git cannot keep these files exactly (too large, a link, a submodule, a conflict, or staged differently from the file). Commit the work instead, or tidy them and check again.",
+        "other": "The work cannot be discarded now ({{code}})."
+      },
+      "discardDialog": {
+        "suspendTitle": "Discard the work and suspend {{step}} ({{result}})?",
+        "body_one": "The agent’s {{count}} changed file is set back to the last commit. SpecFlow’s documents are committed as usual.",
+        "body_few": "The agent’s {{count}} changed files are set back to the last commit. SpecFlow’s documents are committed as usual.",
+        "body_many": "The agent’s {{count}} changed files are set back to the last commit. SpecFlow’s documents are committed as usual.",
+        "body_other": "The agent’s {{count}} changed files are set back to the last commit. SpecFlow’s documents are committed as usual.",
+        "recoverable": "Recoverable: Restore brings the files back when the step next starts, until you drop them or the Specification closes.",
+        "suspendConfirm": "Discard and suspend"
+      },
+      "more_one": "and {{count}} more",
+      "more_few": "and {{count}} more",
+      "more_many": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "discarded": {
+        "heading": "Discarded work",
+        "line_one": "{{step}} · attempt {{attempt}} · {{count}} file · discarded {{ago}}",
+        "line_few": "{{step}} · attempt {{attempt}} · {{count}} files · discarded {{ago}}",
+        "line_many": "{{step}} · attempt {{attempt}} · {{count}} files · discarded {{ago}}",
+        "line_other": "{{step}} · attempt {{attempt}} · {{count}} files · discarded {{ago}}",
+        "kept": "Kept until you drop it or the Specification closes.",
+        "requested": "Comes back when {{step}} next starts with an agent, before the agent runs."
+      },
+      "restore": "Restore",
+      "dropAction": "Drop…",
+      "drop": "Drop",
+      "dropDialog": {
+        "title": "Drop the discarded work of {{step}}, attempt {{attempt}}?",
+        "body_one": "Its {{count}} file is deleted for good and cannot be restored.",
+        "body_few": "Its {{count}} files are deleted for good and cannot be restored.",
+        "body_many": "Its {{count}} files are deleted for good and cannot be restored.",
+        "body_other": "Its {{count}} files are deleted for good and cannot be restored."
+      },
+      "restoreHint": {
+        "files": "Files changed since",
+        "notNextStep": "Not the step that starts next",
+        "restoreWaiting": "Another restore waits",
+        "runUnreadable": "The run cannot be read"
+      },
+      "restoreRefused": {
+        "paths_one": "Cannot restore: {{paths}} changed since the discard, or has uncommitted changes. Restore never merges: undo those changes, or drop the work.",
+        "paths_few": "Cannot restore: {{paths}} changed since the discard, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
+        "paths_many": "Cannot restore: {{paths}} changed since the discard, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
+        "paths_other": "Cannot restore: {{paths}} changed since the discard, or have uncommitted changes. Restore never merges: undo those changes, or drop the work.",
+        "body": "Cannot restore: its files changed since the discard. Restore never merges: undo those changes, or drop the work.",
+        "engine": "Cannot restore now: {{message}}",
+        "notNextStep": "Cannot restore now: the work comes back when {{step}} starts, and {{step}} is not the step the run starts next. Restore it once the run is ready to start {{step}} again, or drop it.",
+        "restoreWaiting": "Cannot restore now: other discarded work here already comes back at the next start, and only one can. Drop that one (or let it come back first), then restore this.",
+        "runUnreadable": "Cannot restore now: SpecFlow cannot read this run, so it cannot tell when the work would come back. It stays discarded; repair the run record from Repository, then try again."
+      },
+      "discardCheckFailed": "Could not check the files: reopen the menu to check again."
     }
   },
   "taskOverview": {
@@ -4647,6 +4808,7 @@
       "unspecified": "Provider limit"
     },
     "limitHintAt": "{{limit}} · {{time}}",
+    "resumeRefusedHint": "Provider refused to resume",
     "unavailable": {
       "agent-working": "Waits: stop the agent first.",
       "outcome-unknown": "Waits: check the outcome first.",
@@ -4704,7 +4866,8 @@
       "progress": {
         "securing": "Ending attempt {{attempt}} and committing its work in progress",
         "securingNone": "Ending attempt {{attempt}}",
-        "starting": "Starting {{agent}} in a new session"
+        "starting": "Starting {{agent}} in a new session",
+        "securingDiscard": "Ending attempt {{attempt}} and discarding its work"
       },
       "cancelLocked": "Cancel waits while attempt {{attempt}} ends: its work is committed to the end. If the next agent then does not start, the work stays committed and the step waits, ready to continue.",
       "workChangedTitle": "Some files of attempt {{attempt}} cannot be committed as its work.",
@@ -4716,7 +4879,18 @@
       "close": "Close",
       "successorGatesLead": "The new agent will not start:",
       "commitFailedAfterInterrupt": "Attempt {{attempt}} ended, but committing its work in progress failed ({{code}}): its work is not secured, so no agent starts. Close this and use Retry commit, or Commit as owner…, on the step.",
-      "commitPendingAfterInterrupt": "Attempt {{attempt}} ended; SpecFlow is still committing its work in progress. No agent starts until that commit is done: the step shows when it is."
+      "commitPendingAfterInterrupt": "Attempt {{attempt}} ended; SpecFlow is still committing its work in progress. No agent starts until that commit is done: the step shows when it is.",
+      "consequenceDiscard_one": "Discard {{count}} changed file.",
+      "consequenceDiscard_few": "Discard {{count}} changed files.",
+      "consequenceDiscard_many": "Discard {{count}} changed files.",
+      "consequenceDiscard_other": "Discard {{count}} changed files.",
+      "consequenceDiscardBody": "Attempt {{attempt}}’s files are set back to the last commit and discarded; recoverable until the Specification closes: Restore brings them back when the step next starts, unless you drop them. SpecFlow’s documents are committed as usual.",
+      "filesHeadingDiscard": "Files discarded (recoverable)",
+      "discardWithoutStarting": "Discard without starting",
+      "discardUnavailableTitle": "The work cannot be discarded now.",
+      "startFailedDiscarded": "Attempt {{attempt}} ended and its work is discarded (recoverable with Restore), but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
+      "discardFailedAfterInterrupt": "Attempt {{attempt}} ended, but discarding its work failed ({{code}}): its files stay as they were, so no agent starts. Close this and use Retry discard on the step.",
+      "recordsFailedAfterInterrupt": "Attempt {{attempt}} ended and its work is discarded, but committing SpecFlow’s records failed ({{code}}), so no agent starts. Close this and use Retry commit on the step."
     },
     "ready": {
       "title": "You interrupted attempt {{attempt}} by {{agent}}; it ended without a result.",
@@ -4732,7 +4906,15 @@
       "commitFailed": "Committing its work in progress failed (<code>{{code}}</code>). Its files stay uncommitted, and no agent starts in this checkout until they are committed.",
       "runWaits": "Run with agent waits until attempt {{attempt}}’s work is committed: Retry commit makes the commit again once you fix the cause; Commit as owner… commits the files yourself, as the recovery exception.",
       "retryCommit": "Retry commit",
-      "commitAsOwner": "Commit as owner…"
+      "commitAsOwner": "Commit as owner…",
+      "discarded": "Its work is discarded; recoverable with Restore until the Specification closes.",
+      "discardPending": "SpecFlow is discarding its work.",
+      "discardFailed": "Discarding its work failed (<code>{{code}}</code>). Its files stay as they were, and no agent starts in this checkout until the discard is done.",
+      "runWaitsDiscard": "Run with agent waits until attempt {{attempt}}’s work is discarded: Retry discard runs the discard again once you fix the cause.",
+      "retryDiscard": "Retry discard",
+      "recordsPending": "Its work is discarded; SpecFlow is committing its records.",
+      "recordsCommitFailed": "Its work is discarded, but committing SpecFlow’s records failed (<code>{{code}}</code>).",
+      "runWaitsRecords": "Run with agent waits until attempt {{attempt}}’s records are committed: Retry commit makes the commit again once you fix the cause."
     },
     "history": {
       "continues": "Continues attempt {{attempt}}",
@@ -4744,10 +4926,45 @@
       "undelivered_other": "{{count}} messages of yours had not reached the agent",
       "undelivered_few": "{{count}} messages of yours had not reached the agent",
       "undelivered_many": "{{count}} messages of yours had not reached the agent",
-      "interrupted": "Interrupted by you"
+      "interrupted": "Interrupted by you",
+      "workDiscarded": "Work discarded; recoverable until the Specification closes"
     },
     "repository": {
       "pending": "Attempt {{attempt}}’s work in progress is being committed. Commit waits for it."
+    },
+    "discardAction": "Switch agent, discard work…"
+  },
+  "workspaceFileViewer": {
+    "title": "Workspace file",
+    "sizeItem": "Size: {{size}}",
+    "copyPath": "Copy path",
+    "copyContent": "Copy content",
+    "copied": "Copied",
+    "copyFailed": "Could not copy to the clipboard.",
+    "sourceView": "Source",
+    "renderedView": "Rendered",
+    "wrapLines": "Wrap",
+    "actualSize": "Actual size",
+    "fitToScreen": "Fit",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "download": "Download",
+    "tooLargePreview": "This file exceeds the inline preview size limit. You can download it to view it locally.",
+    "binaryNoPreview": "Inline preview is not available for this binary file format.",
+    "pathLabel": "Path",
+    "sizeLabel": "Size",
+    "typeLabel": "Media type",
+    "error": {
+      "notFoundTitle": "File not found",
+      "notFoundBody": "This file no longer exists in the session's workspace.",
+      "workspaceUnavailableTitle": "Workspace unavailable",
+      "workspaceUnavailableBody": "The original workspace for this session is no longer available.",
+      "accessDeniedTitle": "Access denied",
+      "accessDeniedBody": "Access to this file is restricted by workspace security rules.",
+      "tooLargeTitle": "File too large",
+      "imageLoadFailedTitle": "Unable to load image",
+      "imageLoadFailedBody": "The image preview could not be loaded. The file may have been removed or is no longer accessible.",
+      "genericTitle": "Unable to open file"
     }
   }
 }

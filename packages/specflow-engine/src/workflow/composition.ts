@@ -262,6 +262,7 @@ function engineHolds(engine: SpecFlowEngine): ExecutionHolds {
         throw error;
       }
     },
+    closeInProgress: (specId) => closeInProgress(engine, specId),
     attemptCommit: (specId) => specificationAttemptCommitWait(engine, specId),
     heldSuspensions: (specId) => checkoutHeldSuspensions(engine, specId),
   };

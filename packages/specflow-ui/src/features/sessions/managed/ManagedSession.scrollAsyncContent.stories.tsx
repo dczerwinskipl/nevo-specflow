@@ -70,7 +70,7 @@ function imageAnswer(id: string, after: ConversationEntry): ConversationEntry {
     createdAt: after.createdAt,
     // Not resolvable by the story server: the image stays unloaded until the play delivers it.
     text: {
-      text: `${IMAGE_ANSWER_TEXT}\n\n![${IMAGE_ALT}](scroll-story-pending-diagram.svg)`,
+      text: `${IMAGE_ANSWER_TEXT}\n\n![${IMAGE_ALT}](https://127.0.0.1:0/scroll-story-pending-diagram.svg)`,
       complete: true,
     },
   };

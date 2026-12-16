@@ -4,6 +4,9 @@ import {
   agentInterruptFactsOf,
   confirmAgentResult,
   interruptAgentAttempt,
+  dropDiscardedWork,
+  listDiscardedWork,
+  restoreDiscardedWork,
   engineAgentContextSource,
   finishStep,
   inspectActions,
@@ -28,6 +31,7 @@ import { Command, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
 import { runBrokeredWrite } from '../agent-broker/routing';
+import { ReportedFailure } from '../exit-code';
 import { runExecution, type ExecutionOutput, type ExecutionSession } from '../execution-session';
 import { localOwner } from '../local-actor';
 import { projectDocumentLookup } from '../project-document-lookup';
@@ -35,10 +39,12 @@ import { parsePositiveInt, readStructuredFile } from '../structured-input';
 import {
   actionLines,
   confirmLines,
+  discardedWorkLines,
   contextLines,
   finishLines,
   interruptFactLines,
   interruptLines,
+  previousLines,
   proposalLines,
   rejectLines,
   retryCommitLines,
@@ -196,6 +202,55 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       }
     });
   });
+
+  workflow
+    .command('previous')
+    .description(
+      'Inside an agent Turn that continues interrupted work: read the conversation of the interrupted attempt it continues, newest first and bounded (tool work by name and state only). Served by the Runtime; outside an agent Turn, read it in the Session view (read-only)',
+    )
+    .argument('<spec-id>', 'Specification UUID')
+    .option('--task <task-id>', 'The Task subject of the attempt')
+    .option(
+      '--attempt <agent-attempt-id>',
+      'One of the interrupted attempts this attempt continues (default: the one just before it)',
+    )
+    .option('--before <cursor>', 'The cursor of an earlier page: read the next older page')
+    .option('--json', 'Print the page as JSON')
+    .action(
+      async (
+        specId: string,
+        options: { task?: string; attempt?: string; before?: string; json?: boolean },
+      ) => {
+        if (context.broker === undefined) {
+          const message =
+            'workflow previous runs only inside an agent Turn that continues interrupted work; read the previous conversation in the Session view.';
+          context.stderr(`AGENT_TURN_REQUIRED: ${message}`);
+          if (options.json) {
+            context.stdout(JSON.stringify({ error: { code: 'AGENT_TURN_REQUIRED', message } }));
+          }
+
+          throw new ReportedFailure(message, 1);
+        }
+
+        const command = `nevo-specflow workflow previous ${specId}${options.task !== undefined ? ` --task ${options.task}` : ''}`;
+        await runBrokeredWrite(
+          context,
+          context.broker,
+          options,
+          {
+            name: 'workflow.previous',
+            specId,
+            ...(options.task !== undefined ? { taskId: options.task } : {}),
+            ...(options.attempt !== undefined ? { agentAttemptId: options.attempt } : {}),
+            ...(options.before !== undefined ? { before: options.before } : {}),
+          },
+          (value) =>
+            value.operation === 'workflow.previous'
+              ? previousLines(value.result, command)
+              : [`Unexpected broker answer: ${value.operation}.`],
+        );
+      },
+    );
 
   common(
     workflow
@@ -364,8 +419,10 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
   common(
     workflow
       .command('retry-commit')
+      // A discard's snapshot (ADR 0037) waits before the commit: the same retry runs it.
+      .alias('retry-discard')
       .description(
-        "Retry the commit of a finished agent attempt that failed or an interruption left pending (one commit of the attempt's own files), or the commit of a confirmation an interruption left undone",
+        "Retry the commit of a finished agent attempt that failed or an interruption left pending (one commit of the attempt's own files), or the commit of a confirmation an interruption left undone; as retry-discard, the discard of its work that failed or is pending",
       )
       .requiredOption('--step <step-id>', 'The step the agent finished (see "workflow actions")')
       .requiredOption(
@@ -417,11 +474,12 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       .addOption(
         new Option(
           '--work <work>',
-          'commit: the attempt left work; none: it left nothing of its own',
+          "commit: the attempt left work, committed as work in progress; discard: its files are secured on a private ref and cleaned from the checkout (SpecFlow's documents are committed; Restore brings the files back); none: it left nothing of its own",
         )
-          .choices(['none', 'commit'])
+          .choices(['none', 'commit', 'discard'])
           .makeOptionMandatory(),
       )
+      .option('--yes', 'Confirm --work discard')
       .requiredOption(
         '--interrupts-digest <sha256>',
         'The digest "workflow actions" shows with the interrupt: you interrupt exactly what you read',
@@ -436,9 +494,10 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       options: CommonOptions & {
         step: string;
         attempt: number;
-        work: 'none' | 'commit';
+        work: 'none' | 'commit' | 'discard';
         interruptsDigest: string;
         requestId?: string;
+        yes?: boolean;
       },
     ) => {
       const requestId = options.requestId ?? randomUUID();
@@ -450,6 +509,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
           step: options.step,
           attempt: options.attempt,
           work: options.work,
+          ...(options.yes === true ? { confirmDestructive: true } : {}),
           interruptsDigest: options.interruptsDigest,
           requestId,
           actor: owner(),
@@ -471,6 +531,13 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         '--confirms-digest <sha256>',
         'The digest "workflow actions" shows with the result: Confirm applies exactly what you read',
       )
+      .addOption(
+        new Option(
+          '--work <work>',
+          'A held suspension only: commit (default) its work as work in progress, or discard it: its files are secured on a private ref and cleaned from the checkout (Restore brings them back)',
+        ).choices(['commit', 'discard']),
+      )
+      .option('--yes', 'Confirm --work discard')
       .option('--request-id <uuid>', 'Repeat an earlier confirm (idempotency key); new by default'),
   ).action(
     async (
@@ -479,6 +546,8 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         step: string;
         attempt: number;
         confirmsDigest: string;
+        work?: 'commit' | 'discard';
+        yes?: boolean;
         requestId?: string;
       },
     ) => {
@@ -491,6 +560,8 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
           step: options.step,
           attempt: options.attempt,
           confirmsDigest: options.confirmsDigest,
+          ...(options.work !== undefined ? { work: options.work } : {}),
+          ...(options.yes === true ? { confirmDestructive: true } : {}),
           requestId,
           actor: owner(),
         });
@@ -567,6 +638,78 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       });
     });
 
+  // The agents' discarded work (ADR 0037): list it, Restore it at the next start of its step, or
+  // Drop it. Only the owner restores or drops.
+  const work = workflow
+    .command('work')
+    .description("The agents' discarded work of a Specification or Task: list, restore, drop");
+
+  common(
+    work
+      .command('list')
+      .description("List the agents' discarded work, with whether Restore can apply now"),
+  ).action(async (specId: string, options: CommonOptions) => {
+    await run(options, 'read', async ({ engine }) => {
+      const subject = subjectOf(specId, options);
+      const items = (await listDiscardedWork(await openAgentAttempts(engine), specId)).filter(
+        (entry) =>
+          subject.kind === 'specification' ||
+          (entry.subject.kind === 'task' && entry.subject.taskId === subject.taskId),
+      );
+      emit(options, { items }, discardedWorkLines(items));
+    });
+  });
+
+  common(
+    work
+      .command('restore')
+      .description(
+        'Restore discarded work: its files come back at the next start of its step, before the agent runs (refused rather than merged when a file of it changed since)',
+      )
+      .requiredOption(
+        '--attempt-id <uuid>',
+        'The attempt whose discarded work it is (see "work list")',
+      ),
+  ).action(async (specId: string, options: CommonOptions & { attemptId: string }) => {
+    await run(options, 'change', async ({ engine }) => {
+      const result = await restoreDiscardedWork(await openAgentAttempts(engine), {
+        specId,
+        ...subjectFilter(subjectOf(specId, options)),
+        attemptId: options.attemptId,
+        actor: owner(),
+      });
+      emit(options, result, [
+        `${result.replayed ? 'Already marked' : 'Marked'}: the work of ${options.attemptId} comes back at the next start of ${result.step} (${result.tier === 'A' ? 'onto the same commit' : 'onto a later commit that left its files unchanged'})`,
+      ]);
+    });
+  });
+
+  common(
+    work
+      .command('drop')
+      .description('Drop discarded work: it is deleted and cannot be restored any more')
+      .requiredOption(
+        '--attempt-id <uuid>',
+        'The attempt whose discarded work it is (see "work list")',
+      )
+      .option('--yes', 'Confirm the drop'),
+  ).action(
+    async (specId: string, options: CommonOptions & { attemptId: string; yes?: boolean }) => {
+      await run(options, 'change', async ({ engine }) => {
+        const result = await dropDiscardedWork(await openAgentAttempts(engine), {
+          specId,
+          ...subjectFilter(subjectOf(specId, options)),
+          attemptId: options.attemptId,
+          actor: owner(),
+          ...(options.yes === true ? { confirmDestructive: true } : {}),
+        });
+        emit(options, result, [
+          `Dropped: the discarded work of ${result.attemptId} (${result.sha})`,
+        ]);
+      });
+    },
+  );
+
   return workflow;
 }
 
@@ -588,4 +731,9 @@ async function archetypeOf(
   }
 
   return found.specification.archetype.id;
+}
+
+/** `--task`: the work must be that Task's; without it, any subject of the Specification. */
+function subjectFilter(subject: WorkflowSubject): { readonly subject?: WorkflowSubject } {
+  return subject.kind === 'task' ? { subject } : {};
 }

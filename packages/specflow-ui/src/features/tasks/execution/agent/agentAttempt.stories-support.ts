@@ -35,6 +35,9 @@ export type AttemptCase =
   | 'stopped-limit'
   | 'refused'
   | 'continue-refused'
+  | 'resume-refused'
+  /** A refused resume whose interrupt cannot run (its facts unreadable): Resume agent leads. */
+  | 'resume-refused-no-switch'
   | 'session-gone'
   | 'return-requested'
   | 'return-stop-failed'
@@ -87,6 +90,14 @@ export function pinStoryClock(): () => void {
 /** Why a stopped agent stopped (#249): the provider's usage limit, with when it resets. */
 export function limitStop(): NonNullable<AgentAttemptView['turn']['end']> {
   return { cause: 'provider-limit', limit: storyUsageLimit };
+}
+
+/**
+ * The provider refused to resume the attempt's conversation at its last Turn (ADR 0036, C1 PR 2):
+ * Switch agent… leads; Resume agent stays possible.
+ */
+export function resumeRefusedStop(): NonNullable<AgentAttemptView['turn']['end']> {
+  return { cause: 'native-resume-refused' };
 }
 
 /** What the stopped agent left: two documents and three changed files, nothing committed. */
@@ -168,7 +179,9 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
                 ? { state: 'session-missing' as const }
                 : c === 'stopped-limit'
                   ? { ...ended, end: limitStop() }
-                  : ended),
+                  : c === 'resume-refused' || c === 'resume-refused-no-switch'
+                    ? { ...ended, end: resumeRefusedStop() }
+                    : ended),
   };
 
   return {
@@ -176,8 +189,10 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
     step: 'implement',
     attempt: 2,
     sessionId: SESSION_ID,
-    provider: 'claude',
-    model: 'claude-sonnet',
+    // Codex and Antigravity report a refused resume, Claude never: the story shows Codex.
+    ...(c === 'resume-refused' || c === 'resume-refused-no-switch'
+      ? { provider: 'codex', model: 'gpt-5-codex' }
+      : { provider: 'claude', model: 'claude-sonnet' }),
     turn,
     turns: 1,
     ...(c === 'suspension-held'
@@ -218,7 +233,12 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
         ? { kind: 'unavailable', reason: 'agent-working' }
         : c === 'unknown'
           ? { kind: 'unavailable', reason: 'outcome-unknown' }
-          : { kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) },
+          : c === 'resume-refused-no-switch'
+            ? { kind: 'unavailable', reason: 'facts-unreadable' }
+            : c === 'stopped-limit'
+              ? // Stopped at the limit with five changed files (the Switch agent… stories' check).
+                { kind: 'available', work: 'commit', count: 5, digest: 'f'.repeat(64) }
+              : { kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) },
     ...(c === 'return-requested' || c === 'return-stop-failed' || c === 'return-next-action'
       ? {
           returnRequest: {
@@ -370,6 +390,8 @@ export function finishedAttemptProjection(
   hold?:
     | { readonly reason: 'attempt-commit-pending' }
     | { readonly reason: 'attempt-commit-failed'; readonly code: string },
+  /** The post action that waits: `work-snapshot` is a discard's (Retry discard). */
+  action?: 'work-snapshot' | 'attempt-commit',
 ): WorkflowActionProjection {
   const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.review });
   // While the commit waits, the Engine shows every action that writes unavailable and names the
@@ -378,6 +400,7 @@ export function finishedAttemptProjection(
     ? {
         attemptCommit: {
           ...hold,
+          ...(action !== undefined ? { action } : {}),
           attemptId: ATTEMPT_ID,
           subject: { specId: SPEC, taskId: TASK },
           step: 'implement',

@@ -119,6 +119,42 @@ failed tool stays failed even if the Turn reports success. Bare numeric cost has
 and stays unavailable. Usage is conversation-cumulative: native input excludes cache reads, output
 includes thinking tokens (`total_tokens` = input + output) and no cache-write counter exists.
 
+### Resume of a missing conversation
+
+A resume the CLI refuses fails the Turn before anything is bound or sent: `PROVIDER_UNAVAILABLE`
+with reason `native-resume-refused` (Turn end cause `native-resume-refused`, ADR 0036). The adapter
+reads it from the phase, never from the `error` text: on a resume, the first frame is a `result`
+of status `ERROR` with `num_turns` 0 and no `init` before it. A missing, invalid or deleted
+conversation answers this way (the probe below); the CLI gives no finer code, so the refusal never
+says the conversation is gone. The same frame on a new conversation, or a `result` after a Turn
+ran, stays an unclassified provider error.
+
+An `init` of a resume that names another `conversation_id` than the persisted one is a protocol
+error (no reason), not a refusal; the other conversation is never bound. No probe produced it.
+
+The refusal never marks the Session: Resume agent stays possible, and Switch agent leads.
+
+Evidence (V2, 2026-12-15, Windows x64, Antigravity CLI `1.5.25`,
+`%LOCALAPPDATA%/agy/bin/agy.exe`): launched as the adapter does, `agy --input-format stream-json
+--output-format stream-json --disable-slash-commands --mode accept-edits [--conversation <id>]`, with
+`HOME`/`USERPROFILE` set to an empty private directory and an empty working directory. The probe
+closed stdin after the first frame and never wrote a user frame (no inference; all token counters
+0). Frames shortened (`tools` elided):
+
+```text
+# no --conversation: a new conversation
+<- {"event":"init","conversation_id":"07814028-31bb-4d6e-b4f5-2cdfdd76134f","init":{"cwd":"<cwd>","tools":[…],"permission_mode":"request-review"}}   exit 0
+# --conversation 07814028-… (it exists): the same id
+<- {"event":"init","conversation_id":"07814028-31bb-4d6e-b4f5-2cdfdd76134f",…}   exit 0
+# --conversation 11111111-2222-4333-8444-555555555555 (never existed); stderr: error: conversation "11111111-…" not found
+<- {"event":"result","result":{"conversation_id":"11111111-2222-4333-8444-555555555555","status":"ERROR","response":"","error":"conversation \"11111111-2222-4333-8444-555555555555\" not found","duration_seconds":0.0004108,"num_turns":0,"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0},"finished_reason":"error"}}   exit 1
+# --conversation not-a-uuid: the same frame and exit for that id
+# --conversation 07814028-… after deleting .gemini/antigravity-cli/conversations/07814028-….db: the same frame and exit
+```
+
+A conversation resumed from another working directory kept its id (`init` named the same
+conversation with the new `cwd`).
+
 ## Account limits
 
 Antigravity plans have a 5-hour and a weekly limit per model group (for example `Gemini Models`,

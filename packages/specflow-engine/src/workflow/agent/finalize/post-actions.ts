@@ -9,6 +9,7 @@ import {
   AGENT_COMMITTED_PATHS_CHARACTERS_MAX,
   AGENT_COMMITTED_PATHS_MAX,
   AGENT_DIRTY_PATH_LENGTH_MAX,
+  currentPostActionOf,
   isAttemptJournalSettled,
   isAttemptResolved,
   type AgentAttemptJournal,
@@ -65,6 +66,9 @@ function outcomesOf(
       action: result.action,
       status: result.status,
       ...(result.status === 'failed' ? { code: result.code.slice(0, 100) } : {}),
+      ...(result.status === 'completed' && result.snapshot !== undefined
+        ? { snapshot: result.snapshot }
+        : {}),
       ...(commit
         ? {
             commit: {
@@ -145,69 +149,89 @@ async function runSelectedNow(
   attemptId: string,
   selection: PostActionSelection,
 ): Promise<readonly PostActionResult[]> {
-  const journal = await dependencies.journal.read(attemptId);
-  // Only after the finalize section settled the claim: a crash inside it left the claim held, and
-  // the Runtime's finalize with the native-stop evidence completes the section first.
-  if (
-    !journal ||
-    !isAttemptResolved(journal) ||
-    !(await isLastTurnSettled(dependencies, journal))
-  ) {
-    return [];
-  }
-
   const results: PostActionResult[] = [];
-  const ran = new Map<string, readonly AgentPostActionOutcome[]>();
-  for (const action of journal.postActions ?? []) {
+  const ran = new Set<string>();
+  // In order: an action runs only once every one before it is done (a discard's snapshot before its
+  // commit, ADR 0037), and each run is recorded before the next one starts.
+  for (;;) {
+    const journal = await dependencies.journal.read(attemptId);
+    // Only after the finalize section settled the claim: a crash inside it left the claim held, and
+    // the Runtime's finalize with the native-stop evidence completes the section first.
     if (
-      action.state === 'pending' ||
-      (selection === 'pending-and-failed' && action.state === 'failed')
+      !journal ||
+      !isAttemptResolved(journal) ||
+      !(await isLastTurnSettled(dependencies, journal))
     ) {
-      const reported = await dependencies.finalize.postActions.run(journal, action);
-      results.push(...reported);
-      ran.set(action.operationId, outcomesOf(reported, action));
-    }
-  }
-
-  await dependencies.workflow.serialize(async () => {
-    const current = await dependencies.journal.read(attemptId);
-    if (!current) {
-      return;
+      return results;
     }
 
-    let next = current;
-    const recorded = (action: AgentPostActionRecord) =>
-      action.state !== 'done' && ran.has(action.operationId);
-    if (current.postActions?.some(recorded)) {
+    const action = currentPostActionOf(journal);
+    if (
+      action === undefined ||
+      ran.has(action.operationId) ||
+      (action.state === 'failed' && selection !== 'pending-and-failed')
+    ) {
+      await settleIfDone(dependencies, attemptId);
+
+      return results;
+    }
+
+    ran.add(action.operationId);
+    const reported = await dependencies.finalize.postActions.run(journal, action);
+    results.push(...reported);
+    const outcomes = outcomesOf(reported, action);
+    const settled = await dependencies.workflow.serialize(async () => {
+      const current = await dependencies.journal.read(attemptId);
+      const recorded = current?.postActions?.find(
+        (entry) => entry.operationId === action.operationId,
+      );
+      if (!current || recorded === undefined || recorded.state === 'done') {
+        return true;
+      }
+
+      const failed = outcomes.some((outcome) => outcome.status === 'failed');
       const ranAt = isoNow(dependencies.workflow);
-      next = {
+      const next: AgentAttemptJournal = {
         ...current,
-        postActions: current.postActions.map((action) => {
-          const outcomes = ran.get(action.operationId);
-          if (!recorded(action) || outcomes === undefined) {
-            return action;
-          }
-
-          const failed = outcomes.some((outcome) => outcome.status === 'failed');
-
-          return {
-            ...action,
-            state: failed ? ('failed' as const) : ('done' as const),
-            outcomes,
-            ranAt,
-            runs: (action.runs ?? 0) + 1,
-          };
-        }),
+        postActions: current.postActions!.map((entry) =>
+          entry === recorded
+            ? {
+                ...entry,
+                state: failed ? ('failed' as const) : ('done' as const),
+                outcomes,
+                ranAt,
+                runs: (entry.runs ?? 0) + 1,
+              }
+            : entry,
+        ),
       };
       await dependencies.journal.publish(next);
-    }
+      if (isAttemptJournalSettled(next)) {
+        await dependencies.journal.settle(attemptId);
 
-    if (isAttemptJournalSettled(next)) {
+        return true;
+      }
+
+      // A failed action stops the run: nothing after it runs.
+      return failed;
+    });
+    if (settled) {
+      return results;
+    }
+  }
+}
+
+/** Moves the journal of an attempt with nothing left to run to `settled/`. */
+async function settleIfDone(
+  dependencies: AgentAttemptDependencies,
+  attemptId: string,
+): Promise<void> {
+  await dependencies.workflow.serialize(async () => {
+    const current = await dependencies.journal.read(attemptId);
+    if (current && isAttemptJournalSettled(current)) {
       await dependencies.journal.settle(attemptId);
     }
   });
-
-  return results;
 }
 
 /**

@@ -22,6 +22,7 @@ import { useNowStale, useStaleReason } from './now/nowStale';
 import { AgentStartDialog } from './agent/AgentStartDialog';
 import { agentUnavailableWhy, blockerKeyOf } from './agent/agentBlockerKey';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
+import { DiscardedWorkNote } from './discarded-work/DiscardedWorkNote';
 import { CheckoutHoldNote } from './agent/CheckoutHoldNote';
 import { offersAgent } from './agent/agentOption';
 import type { AgentStartOutcome } from './agent/useAgentStart';
@@ -733,6 +734,7 @@ export function WorkflowNow({
         <CheckoutHoldNote hold={checkoutHold} hasAction={offeredActions !== undefined} />
       ) : null}
       {agentNow?.note}
+      <DiscardedWorkNote subject={subject} />
       {attemptedWait && commands.reevaluateWait.isError ? (
         <WorkflowRefusalAlert error={commands.reevaluateWait.error} />
       ) : null}

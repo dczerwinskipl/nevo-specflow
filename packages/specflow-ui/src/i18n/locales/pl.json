@@ -1487,7 +1487,9 @@
       "busy": "trwa inna zmiana tej specyfikacji.",
       "notEditable": "ten typ pliku można tu oglądać, ale nie edytować.",
       "dangling": "Brak pliku; można tylko usunąć jego rejestrację.",
-      "attemptCommit": "praca agenta tutaj nie jest jeszcze zatwierdzona."
+      "attemptCommit": "praca agenta tutaj nie jest jeszcze zatwierdzona.",
+      "notPermitted": "nie możesz zarządzać tą specyfikacją.",
+      "operatorTakeover": "zapis został przerwany; zapisz dokument ponownie albo operator przejmie kolejkę w wierszu poleceń."
     },
     "remedy": {
       "branch": "Aby edytować, otwórz specyfikację w środowisku pracy na dozwolonej gałęzi.",
@@ -1540,7 +1542,56 @@
       "pending": "SpecFlow ją zatwierdza; jeśli to się nie zakończy, „Ponów commit” zrobi to teraz.",
       "failed": "Jej commit się nie udał (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów commit”.",
       "retryFailed": "Commit się nie wykonał; przyczynę pokazuje przebieg pracy specyfikacji.",
-      "heldSuspension": "Agent proponuje wstrzymanie kroku {{step}}, a ten dokument jest częścią jego niedokończonej pracy: nie można go edytować, dopóki nie potwierdzisz albo nie odrzucisz wstrzymania w tamtym kroku."
+      "heldSuspension": "Agent proponuje wstrzymanie kroku {{step}}, a ten dokument jest częścią jego niedokończonej pracy: nie można go edytować, dopóki nie potwierdzisz albo nie odrzucisz wstrzymania w tamtym kroku.",
+      "heldDiscard": "Praca agenta nad tym dokumentem w kroku {{step}} nie jest jeszcze porzucona, więc do tego czasu nie można go edytować: agent i Ty nigdy nie dzielicie niezatwierdzonego pliku.",
+      "pendingDiscard": "SpecFlow ją porzuca; jeśli to się nie zakończy, „Ponów porzucenie” wykona je teraz.",
+      "failedDiscard": "Jej porzucenie się nie udało (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów porzucenie”.",
+      "retryFailedDiscard": "Porzucenie się nie wykonało; przyczynę pokazuje przebieg pracy specyfikacji."
+    },
+    "commitRecovery": {
+      "title": "Commit dokumentu się nie powiódł",
+      "titleRecovery": "Commit dokumentu wymaga odzyskania",
+      "titleInterrupted": "Zapis dokumentu został przerwany",
+      "lead_one": "{{count}} zapisany dokument nie ma commitu:",
+      "lead_few": "{{count}} zapisane dokumenty nie mają commitu:",
+      "lead_many": "{{count}} zapisanych dokumentów nie ma commitu:",
+      "lead_other": "{{count}} zapisanego dokumentu nie ma commitu:",
+      "leadUnlisted": "Dokumentów tej zmiany nie ma już w drzewie: zmiana je usunęła, przeniosła albo zmieniła ich nazwę.",
+      "cause": "Git nie przyjął commita (<code>{{reason}}</code>).",
+      "next": "Usuń przyczynę, a potem użyj „Ponów commit”. „Porzuć commit” zostawia pliki zapisane i przestaje robić ich commit.",
+      "nextRecovery": "SpecFlow nie wie, czy ten commit powstał. „Wznów commit” sprawdza to i go kończy albo robi commit ponownie, gdy nic nie zostało zatwierdzone. „Przyjmij istniejący commit” przyjmuje commit, który już zawiera te pliki, na przykład zrobiony ręcznie.",
+      "nextInterrupted": "SpecFlow zatrzymał się w trakcie zapisu tej zmiany, więc nic tutaj jej nie dokończy. Wprowadź zmianę ponownie albo, po zatrzymaniu wszystkich procesów SpecFlow, uruchom <code>nevo-specflow specs documents recover --confirmed-stopped</code>.",
+      "statusUnavailable": "Nie można teraz odczytać, co da się zrobić z tym commitem.",
+      "listUnavailable": "Nie można teraz odczytać, które commity dokumentów się nie powiodły.",
+      "readAgain": "Odczytaj ponownie",
+      "more": "Więcej działań dla tego commita",
+      "notPermitted": "Wymaga uprawnienia do zarządzania tą specyfikacją",
+      "action": {
+        "retry": "Ponów commit",
+        "resume": "Wznów commit",
+        "adopt": "Przyjmij istniejący commit",
+        "abandon": "Porzuć commit…"
+      },
+      "abandon": {
+        "title": "Porzucić ten commit?",
+        "files": "Pliki zostają zapisane dokładnie tak, jak są, ale SpecFlow przestaje robić ich commit:",
+        "shared_one": "{{count}} inna zmiana należy do tego commita i zostaje porzucona razem z nim.",
+        "shared_few": "{{count}} inne zmiany należą do tego commita i zostają porzucone razem z nim.",
+        "shared_many": "{{count}} innych zmian należy do tego commita i zostaje porzuconych razem z nim.",
+        "shared_other": "{{count}} innej zmiany należy do tego commita i zostaje porzucone razem z nim.",
+        "close": "Zostają zapisane jako pliki bez commitu, a zamknięcie specyfikacji jest odrzucane, dopóki nie dostaną commitu: przez „Zrób commit zmian” w Repozytorium specyfikacji albo w Git.",
+        "confirm": "Porzuć commit"
+      },
+      "error": {
+        "unresolved": "Repozytorium nie pokazuje, czy ten commit powstał. Przyjmij commit, który zawiera te pliki, albo porzuć commit.",
+        "record": "SpecFlow nie może użyć zapisu tej zmiany (<code>{{cause}}</code>). Sprawdź go w wierszu poleceń: <code>nevo-specflow specs documents status {{operationId}}</code>.",
+        "moved": "Ten commit nie jest już w tym stanie. Dokumenty zostały odczytane ponownie.",
+        "forbidden": "Nie możesz zarządzać tą specyfikacją.",
+        "busy": "Trwa inna zmiana tej specyfikacji. Spróbuj ponownie za chwilę.",
+        "generic": "Działanie się nie wykonało (<code>{{code}}</code>). Spróbuj ponownie albo sprawdź je w wierszu poleceń: <code>nevo-specflow specs documents status {{operationId}}</code>."
+      },
+      "nextViewer": "Osoba, która może zarządzać tą specyfikacją, może ponowić, odzyskać albo porzucić ten commit.",
+      "unlisted": "Nie wszystkie nieudane commity tej specyfikacji są tu wymienione. Sprawdź je w wierszu poleceń poleceniem <code>nevo-specflow specs documents status</code> z identyfikatorem operacji."
     },
     "authoring": {
       "unspecified": "Nie określono",
@@ -2178,6 +2229,7 @@
       "project-busy": "Agent nie wystartował: w tym momencie inna operacja SpecFlow zmieniała projekt. Nic nie zostało zapisane. Spróbuj ponownie.",
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
       "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
+      "native-resume-refused": "Dostawca odmówił wznowienia tej rozmowy: mogło jej już nie być albo nie da się jej teraz wznowić. Zmień agenta, wznów agenta ponownie albo przejmij krok.",
       "TURN_CONFLICT": "Inny agent lub zmiana specyfikacji wciąż zapisuje w tym checkoucie. Poczekaj, aż się zakończy, albo sprawdź wynik tury o nieznanym wyniku, a potem wyślij wiadomość ponownie.",
       "PROCESS_STOPPED": "Proces agenta nieoczekiwanie się zakończył.",
       "RUNTIME_STOPPED": "Przerwano przy wyłączeniu SpecFlow.",
@@ -2259,7 +2311,8 @@
         "delivered": "Przekazana agentowi w tej próbie. Nie pokazuje, czy ją uwzględnił.",
         "notDelivered": "Próba zakończyła się, zanim tę wiadomość udało się dostarczyć."
       },
-      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj."
+      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj.",
+      "continueResumeRefused": "{{agent}} nie kontynuuje: dostawca odmówił wznowienia rozmowy. Zmień agenta, wznów agenta ponownie albo przejmij krok."
     },
     "limitStop": {
       "usage": "Osiągnięto limit użycia.",
@@ -3245,7 +3298,10 @@
         "uncommittedGit": "Pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
         "agentCommitFailed": "Agent skończył pracę, ale jej commit się nie udał. Ponów commit poniżej i sprawdź ponownie.",
         "agentAndOthers": "Część plików w tym katalogu roboczym nie ma commita: praca agenta, której commit się nie udał, i pliki innych specyfikacji. Każda grupa poniżej mówi, jak zrobić commit jej plików; potem sprawdź ponownie.",
-        "documentsFailed": "Commit dokumentu się nie powiódł. Ponów go lub rozwiąż w Dokumentach, a potem sprawdź ponownie."
+        "documentsFailed": "Commity dokumentów w tym checkoucie się nie powiodły albo wymagają odzyskania. Rozwiąż każdy tam, gdzie wskazano, a potem sprawdź ponownie.",
+        "documentsFailed": "Commit dokumentu się nie powiódł. Ponów go lub rozwiąż w Dokumentach, a potem sprawdź ponownie.",
+        "discardedWorkUnreadable": "Nie można odczytać porzuconej pracy agentów tej specyfikacji, więc nie da się nazwać tego, co Zamknięcie by usunęło, i nic nie zostaje usunięte. Sprawdź repozytorium, a potem sprawdź ponownie.",
+        "discardedWorkChanged": "Porzucona praca agentów zmieniła się od tego sprawdzenia, więc Zamknięcie nie usunęłoby dokładnie tego, co zostało nazwane. Nic się nie zmieniło. Sprawdź ponownie, aby zobaczyć ją w obecnym stanie."
       },
       "repository": {
         "checkout": {
@@ -3352,7 +3408,33 @@
         "reason_many": "commit się nie udał: {{reason}} ({{code}}). {{count}} plików.",
         "reason_other": "commit się nie udał: {{reason}} ({{code}}). {{count}} pliku.",
         "retryLabel": "Ponów commit: {{step}}"
-      }
+      },
+      "openDocuments": "Otwórz Dokumenty",
+      "failedCommits": {
+        "label": "Nieudane commity dokumentów",
+        "thisSpecification_one": "{{count}} zmiana tej specyfikacji: ponów albo odzyskaj jej commit w jej Dokumentach.",
+        "thisSpecification_few": "{{count}} zmiany tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
+        "thisSpecification_many": "{{count}} zmian tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
+        "thisSpecification_other": "{{count}} zmiany tej specyfikacji: ponów albo odzyskaj ich commity w jej Dokumentach.",
+        "otherSpecification_one": "{{count}} zmiana specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj jej commit w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_few": "{{count}} zmiany specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_many": "{{count}} zmian specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "otherSpecification_other": "{{count}} zmiany specyfikacji {{name}} w tym samym checkoucie: ponów albo odzyskaj ich commity w Dokumentach tamtej specyfikacji.",
+        "openOtherDocuments": "Otwórz jej Dokumenty",
+        "manualCommit": "Commit ręczny wymaga odzyskania. Odzyskuje się go w wierszu poleceń: <code>{{command}}</code> (albo <code>--adopt</code>, <code>--abandon</code>).",
+        "copyCommand": "Kopiuj polecenie",
+        "unnamedSpecification": "o identyfikatorze {{id}}"
+      },
+      "refusedByCommits": "Nie można jeszcze zamknąć {{title}}",
+      "discardedWork_one": "Zamknięcie trwale usunie porzuconą pracę {{count}} próby agenta: {{list}}.",
+      "discardedWork_few": "Zamknięcie trwale usunie porzuconą pracę {{count}} prób agentów: {{list}}.",
+      "discardedWork_many": "Zamknięcie trwale usunie porzuconą pracę {{count}} prób agentów: {{list}}.",
+      "discardedWork_other": "Zamknięcie trwale usunie porzuconą pracę {{count}} próby agentów: {{list}}.",
+      "discardedWorkItem_one": "{{subject}}: {{step}} próba {{attempt}} ({{count}} plik)",
+      "discardedWorkItem_few": "{{subject}}: {{step}} próba {{attempt}} ({{count}} pliki)",
+      "discardedWorkItem_many": "{{subject}}: {{step}} próba {{attempt}} ({{count}} plików)",
+      "discardedWorkItem_other": "{{subject}}: {{step}} próba {{attempt}} ({{count}} pliku)",
+      "discardedWorkSpecification": "specyfikacja"
     },
     "abandon": {
       "action": "Porzuć specyfikację",
@@ -3396,7 +3478,10 @@
       "agentUnavailable": "Agent nie może teraz kontynuować. Odśwież stronę, aby zobaczyć dlaczego.",
       "lockRecovery": "Proces SpecFlow, którego zatrzymania SpecFlow nie może potwierdzić, nadal trzyma blokadę projektu. Zatrzymaj wszystkie procesy SpecFlow tego projektu, a potem uruchom nevo-specflow specs documents recover --confirmed-stopped.",
       "suspensionHeld": "Agent zaproponował wstrzymanie swojego kroku w tym checkoucie i czeka na Twoją decyzję, więc nic innego tu nie wystartuje. Potwierdź albo odrzuć wstrzymanie w tamtym kroku i spróbuj ponownie.",
-      "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana."
+      "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana.",
+      "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie zostało porzucone. Zamiast tego zacommituj pracę.",
+      "workRestoreRefused": "Porzucona praca nie wróci bez scalania: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca pozostaje porzucona.",
+      "workNotFound": "Tej porzuconej pracy już nie ma: w międzyczasie została przywrócona albo usunięta."
     },
     "time": {
       "today": "Dziś {{time}}",
@@ -3517,9 +3602,11 @@
       "provider-error": "Dostawca zgłosił błąd.",
       "failed": "Tura nie powiodła się.",
       "no-result": "Zakończono bez wyniku.",
+      "native-resume-refused": "Dostawca odmówił wznowienia rozmowy.",
       "named": {
         "provider-auth": "{{provider}} wymagał ponownego zalogowania.",
-        "provider-error": "{{provider}} zgłosił błąd."
+        "provider-error": "{{provider}} zgłosił błąd.",
+        "native-resume-refused": "{{provider}} odmówił wznowienia rozmowy."
       }
     },
     "sessionNotice": {
@@ -3688,7 +3775,21 @@
       "stalledWorkflow": "Commit się nie zakończył. Jeśli nie zakończy się sam, ponowienie commita wykona go teraz.",
       "stepOfTask": "{{step}} zadania {{task}}",
       "retry": "Ponów commit",
-      "retrying": "Ponawianie…"
+      "retrying": "Ponawianie…",
+      "retryDiscard": "Ponów porzucenie",
+      "pendingDiscard": "SpecFlow porzuca pracę agenta w kroku {{step}}…",
+      "failedDiscard": "<strong>Porzucenie pracy agenta w kroku {{step}} się nie udało: {{reason}} (<code>{{code}}</code>).</strong>",
+      "staysDiscard_one": "Plik agenta do porzucenia pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_few": "{{count}} pliki agenta do porzucenia pozostają bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_many": "{{count}} plików agenta do porzucenia pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "staysDiscard_other": "{{count}} pliku agenta do porzucenia pozostaje bez zmian, dopóki porzucenie się nie zakończy.",
+      "blocksWorkflowDiscard": "Dopóki praca nie zostanie porzucona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom z agentem czekają na to.",
+      "blocksWorkflowFailedDiscard": "Dopóki praca nie zostanie porzucona, w przepływie tej specyfikacji nic się nie zmieni: Rozpocznij, Zakończ krok, Wróć i Uruchom z agentem czekają na to. Usuń przyczynę, a potem ponów porzucenie.",
+      "stalledDiscard": "Porzucenie się nie zakończyło. Jeśli nie zakończy się samo, „Ponów porzucenie” wykona je teraz.",
+      "recordsDiscard_one": "Dokument lub zapis SpecFlow z tej próby nie jest porzucany: zostanie zatwierdzony po porzuceniu.",
+      "recordsDiscard_few": "{{count}} dokumenty i zapisy SpecFlow z tej próby nie są porzucane: zostaną zatwierdzone po porzuceniu.",
+      "recordsDiscard_many": "{{count}} dokumentów i zapisów SpecFlow z tej próby nie jest porzucanych: zostaną zatwierdzone po porzuceniu.",
+      "recordsDiscard_other": "{{count}} dokumentu i zapisu SpecFlow z tej próby nie jest porzucane: zostaną zatwierdzone po porzuceniu."
     },
     "checkoutHold": {
       "session": "Sesja:",
@@ -3924,6 +4025,66 @@
       "feedbackHint": "Co agent ma zrobić zamiast tego. Przeczyta to najpierw, gdy będzie kontynuował.",
       "rejectAndContinue": "Odrzuć i kontynuuj",
       "details": "Co robią Potwierdź i Odrzuć"
+    },
+    "work": {
+      "discardAndSuspend": "Porzuć pracę i wstrzymaj…",
+      "discardChecking": "Sprawdzanie plików…",
+      "discardUnavailable": {
+        "none": "Próba {{attempt}} zmieniła tylko dokumenty SpecFlow, które są zawsze commitowane: nie ma czego porzucić.",
+        "git": "Porzucenie pracy wymaga włączonego Gita w tym projekcie: zamiast tego zacommituj pracę.",
+        "unsupported": "Git nie zachowa tych plików dokładnie (za duże, dowiązanie, submoduł, konflikt albo stan w indeksie inny niż w pliku). Zacommituj pracę albo uporządkuj pliki i sprawdź ponownie.",
+        "other": "Nie można teraz porzucić tej pracy ({{code}})."
+      },
+      "discardDialog": {
+        "suspendTitle": "Porzucić pracę i wstrzymać krok {{step}} ({{result}})?",
+        "body_one": "{{count}} zmieniony plik agenta wraca do stanu z ostatniego commitu. Dokumenty SpecFlow są commitowane jak zwykle.",
+        "body_few": "{{count}} zmienione pliki agenta wracają do stanu z ostatniego commitu. Dokumenty SpecFlow są commitowane jak zwykle.",
+        "body_many": "{{count}} zmienionych plików agenta wraca do stanu z ostatniego commitu. Dokumenty SpecFlow są commitowane jak zwykle.",
+        "body_other": "{{count}} zmienionego pliku agenta wraca do stanu z ostatniego commitu. Dokumenty SpecFlow są commitowane jak zwykle.",
+        "recoverable": "Do odzyskania: „Przywróć” odda pliki przy następnym starcie kroku, dopóki ich nie usuniesz albo Specyfikacja się nie zamknie.",
+        "suspendConfirm": "Porzuć i wstrzymaj"
+      },
+      "more_one": "i {{count}} więcej",
+      "more_few": "i {{count}} więcej",
+      "more_many": "i {{count}} więcej",
+      "more_other": "i {{count}} więcej",
+      "discarded": {
+        "heading": "Porzucona praca",
+        "line_one": "{{step}} · próba {{attempt}} · {{count}} plik · porzucono {{ago}}",
+        "line_few": "{{step}} · próba {{attempt}} · {{count}} pliki · porzucono {{ago}}",
+        "line_many": "{{step}} · próba {{attempt}} · {{count}} plików · porzucono {{ago}}",
+        "line_other": "{{step}} · próba {{attempt}} · {{count}} pliku · porzucono {{ago}}",
+        "kept": "Przechowywana, dopóki jej nie usuniesz albo Specyfikacja się nie zamknie.",
+        "requested": "Wróci, gdy krok {{step}} wystartuje następnym razem z agentem, zanim agent zacznie pracę."
+      },
+      "restore": "Przywróć",
+      "dropAction": "Usuń…",
+      "drop": "Usuń",
+      "dropDialog": {
+        "title": "Usunąć porzuconą pracę kroku {{step}}, próba {{attempt}}?",
+        "body_one": "Jej {{count}} plik zostanie trwale usunięty i nie da się go przywrócić.",
+        "body_few": "Jej {{count}} pliki zostaną trwale usunięte i nie da się ich przywrócić.",
+        "body_many": "Jej {{count}} plików zostanie trwale usuniętych i nie da się ich przywrócić.",
+        "body_other": "Jej {{count}} pliku zostanie trwale usunięte i nie da się ich przywrócić."
+      },
+      "restoreHint": {
+        "files": "Pliki zmieniły się od tego czasu",
+        "notNextStep": "To nie jest następny krok do startu",
+        "restoreWaiting": "Czeka już inne przywrócenie",
+        "runUnreadable": "Nie można odczytać przebiegu"
+      },
+      "restoreRefused": {
+        "paths_one": "Nie można przywrócić: {{paths}} zmienił się od porzucenia albo ma niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "paths_few": "Nie można przywrócić: {{paths}} zmieniły się od porzucenia albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "paths_many": "Nie można przywrócić: {{paths}} zmieniły się od porzucenia albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "paths_other": "Nie można przywrócić: {{paths}} zmieniły się od porzucenia albo mają niezacommitowane zmiany. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "body": "Nie można przywrócić: jej pliki zmieniły się od porzucenia. Przywracanie nigdy nie scala: cofnij te zmiany albo usuń pracę.",
+        "engine": "Nie można teraz przywrócić: {{message}}",
+        "notNextStep": "Nie można teraz przywrócić: praca wraca przy starcie kroku {{step}}, a {{step}} nie jest krokiem, który przebieg uruchomi jako następny. Przywróć ją, gdy przebieg znów będzie gotowy do startu kroku {{step}}, albo ją usuń.",
+        "restoreWaiting": "Nie można teraz przywrócić: inna porzucona praca wraca już przy następnym starcie, a może wrócić tylko jedna. Usuń tamtą (albo pozwól jej najpierw wrócić), potem przywróć tę.",
+        "runUnreadable": "Nie można teraz przywrócić: SpecFlow nie może odczytać tego przebiegu, więc nie wie, kiedy praca by wróciła. Pozostaje porzucona; napraw zapis przebiegu w Repozytorium i spróbuj ponownie."
+      },
+      "discardCheckFailed": "Nie udało się sprawdzić plików: otwórz menu ponownie, aby sprawdzić jeszcze raz."
     }
   },
   "taskOverview": {
@@ -4647,6 +4808,7 @@
       "unspecified": "Limit dostawcy"
     },
     "limitHintAt": "{{limit}} · {{time}}",
+    "resumeRefusedHint": "Dostawca odmówił wznowienia",
     "unavailable": {
       "agent-working": "Czeka: najpierw zatrzymaj agenta.",
       "outcome-unknown": "Czeka: najpierw sprawdź wynik.",
@@ -4704,7 +4866,8 @@
       "progress": {
         "securing": "Kończenie próby {{attempt}} i commit jej pracy w toku",
         "securingNone": "Kończenie próby {{attempt}}",
-        "starting": "Uruchamianie: {{agent}} w nowej sesji"
+        "starting": "Uruchamianie: {{agent}} w nowej sesji",
+        "securingDiscard": "Kończenie próby {{attempt}} i porzucanie jej pracy"
       },
       "cancelLocked": "Anulowanie czeka, aż próba {{attempt}} się zakończy: commit jej pracy zostanie dokończony. Jeśli następny agent potem nie wystartuje, praca pozostaje zacommitowana, a krok czeka gotowy do kontynuacji.",
       "workChangedTitle": "Części plików próby {{attempt}} nie można zacommitować jako jej pracy.",
@@ -4716,7 +4879,18 @@
       "close": "Zamknij",
       "successorGatesLead": "Nowy agent nie wystartuje:",
       "commitFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, ale commit jej pracy w toku się nie udał ({{code}}): praca nie jest zabezpieczona, więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów commit” albo „Commit jako właściciel…” w kroku.",
-      "commitPendingAfterInterrupt": "Próba {{attempt}} zakończyła się; SpecFlow wciąż robi commit jej pracy w toku. Żaden agent nie wystartuje, dopóki commit się nie skończy: krok pokaże, kiedy to nastąpi."
+      "commitPendingAfterInterrupt": "Próba {{attempt}} zakończyła się; SpecFlow wciąż robi commit jej pracy w toku. Żaden agent nie wystartuje, dopóki commit się nie skończy: krok pokaże, kiedy to nastąpi.",
+      "consequenceDiscard_one": "Porzuć {{count}} zmieniony plik.",
+      "consequenceDiscard_few": "Porzuć {{count}} zmienione pliki.",
+      "consequenceDiscard_many": "Porzuć {{count}} zmienionych plików.",
+      "consequenceDiscard_other": "Porzuć {{count}} zmienionego pliku.",
+      "consequenceDiscardBody": "Pliki próby {{attempt}} wracają do stanu z ostatniego commitu i zostają porzucone; do odzyskania, dopóki Specyfikacja się nie zamknie: „Przywróć” odda je przy następnym starcie kroku, chyba że je usuniesz. Dokumenty SpecFlow są commitowane jak zwykle.",
+      "filesHeadingDiscard": "Pliki porzucone (do odzyskania)",
+      "discardWithoutStarting": "Porzuć bez uruchamiania",
+      "discardUnavailableTitle": "Nie można teraz porzucić tej pracy.",
+      "startFailedDiscarded": "Próba {{attempt}} zakończyła się, a jej praca jest porzucona (do odzyskania przez „Przywróć”), ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
+      "discardFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, ale porzucenie jej pracy się nie udało ({{code}}): jej pliki pozostają bez zmian, więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów porzucenie” w kroku.",
+      "recordsFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, a jej praca jest porzucona, ale commit zapisów SpecFlow się nie udał ({{code}}), więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów commit” w kroku."
     },
     "ready": {
       "title": "Przerwano próbę {{attempt}} ({{agent}}); zakończyła się bez wyniku.",
@@ -4732,7 +4906,15 @@
       "commitFailed": "Commit jej pracy w toku się nie udał (<code>{{code}}</code>). Jej pliki pozostają bez commitu i żaden agent nie wystartuje w tym checkoucie, dopóki nie zostaną zacommitowane.",
       "runWaits": "„Uruchom agenta” czeka na commit pracy próby {{attempt}}: „Ponów commit” wykona go ponownie po usunięciu przyczyny; „Commit jako właściciel…” to commit plików przez Ciebie, wyjątek ratunkowy.",
       "retryCommit": "Ponów commit",
-      "commitAsOwner": "Commit jako właściciel…"
+      "commitAsOwner": "Commit jako właściciel…",
+      "discarded": "Jej praca jest porzucona; do odzyskania przez „Przywróć”, dopóki Specyfikacja się nie zamknie.",
+      "discardPending": "SpecFlow porzuca jej pracę.",
+      "discardFailed": "Porzucenie jej pracy się nie udało (<code>{{code}}</code>). Jej pliki pozostają bez zmian i żaden agent nie wystartuje w tym checkoucie, dopóki porzucenie się nie zakończy.",
+      "runWaitsDiscard": "„Uruchom agenta” czeka, aż praca próby {{attempt}} zostanie porzucona: „Ponów porzucenie” wykona je ponownie po usunięciu przyczyny.",
+      "retryDiscard": "Ponów porzucenie",
+      "recordsPending": "Jej praca jest porzucona; SpecFlow commituje swoje zapisy.",
+      "recordsCommitFailed": "Jej praca jest porzucona, ale commit zapisów SpecFlow się nie udał (<code>{{code}}</code>).",
+      "runWaitsRecords": "„Uruchom agenta” czeka, aż zapisy próby {{attempt}} zostaną zacommitowane: „Ponów commit” wykona commit ponownie po usunięciu przyczyny."
     },
     "history": {
       "continues": "Kontynuuje próbę {{attempt}}",
@@ -4744,10 +4926,45 @@
       "undelivered_few": "{{count}} Twoje wiadomości nie dotarły do agenta",
       "undelivered_many": "{{count}} Twoich wiadomości nie dotarło do agenta",
       "undelivered_other": "{{count}} Twojej wiadomości nie dotarło do agenta",
-      "interrupted": "Przerwane przez Ciebie"
+      "interrupted": "Przerwane przez Ciebie",
+      "workDiscarded": "Praca porzucona; do odzyskania, dopóki Specyfikacja się nie zamknie"
     },
     "repository": {
       "pending": "Trwa commit pracy w toku próby {{attempt}}. Commit czeka na niego."
+    },
+    "discardAction": "Zmień agenta, porzuć pracę…"
+  },
+  "workspaceFileViewer": {
+    "title": "Plik obszaru roboczego",
+    "sizeItem": "Rozmiar: {{size}}",
+    "copyPath": "Kopiuj ścieżkę",
+    "copyContent": "Kopiuj zawartość",
+    "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować do schowka.",
+    "sourceView": "Źródło",
+    "renderedView": "Podgląd",
+    "wrapLines": "Zawijaj",
+    "actualSize": "Rozmiar oryginalny",
+    "fitToScreen": "Dopasuj",
+    "zoomIn": "Powiększ",
+    "zoomOut": "Pomniejsz",
+    "download": "Pobierz",
+    "tooLargePreview": "Ten plik przekracza limit rozmiaru podglądu w aplikacji. Możesz go pobrać, aby otworzyć lokalnie.",
+    "binaryNoPreview": "Podgląd w aplikacji nie jest dostępny dla tego formatu binarnego.",
+    "pathLabel": "Ścieżka",
+    "sizeLabel": "Rozmiar",
+    "typeLabel": "Typ zawartości",
+    "error": {
+      "notFoundTitle": "Nie znaleziono pliku",
+      "notFoundBody": "Ten plik nie istnieje już w obszarze roboczym tej sesji.",
+      "workspaceUnavailableTitle": "Obszar roboczy niedostępny",
+      "workspaceUnavailableBody": "Oryginalny obszar roboczy tej sesji nie jest już dostępny.",
+      "accessDeniedTitle": "Odmowa dostępu",
+      "accessDeniedBody": "Dostęp do tego pliku jest zablokowany przez zasady bezpieczeństwa obszaru roboczego.",
+      "tooLargeTitle": "Plik jest za duży",
+      "imageLoadFailedTitle": "Nie można wczytać obrazu",
+      "imageLoadFailedBody": "Podgląd obrazu nie mógł zostać załadowany. Plik mógł zostać usunięty lub nie jest już dostępny.",
+      "genericTitle": "Nie można otworzyć pliku"
     }
   }
 }

@@ -28,7 +28,13 @@ import { notesResolvedBy, useAgentNotes } from '../../../notes/read-model';
 import { StartBlockerLines, type NowLinks } from '../StartBlockerLines';
 import { useRequestKey } from './useAgentAttemptCommands';
 import { interruptCommitOf, type SwitchFrom } from './switchAgent';
-import { SwitchConsequence, SwitchDetails, SwitchState } from './SwitchAgentParts';
+import {
+  discardRefusalOf,
+  SwitchConsequence,
+  SwitchDetails,
+  SwitchDiscardRefusal,
+  SwitchState,
+} from './SwitchAgentParts';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import {
   agentCanStart,
@@ -224,12 +230,17 @@ export function AgentStartDialog({
   // Switch agent…: the interrupt of attempt A, then the start of the step's next attempt.
   const interruptKey = useRequestKey();
   const interrupt = useMutation({
-    mutationFn: (request: { readonly work: 'none' | 'commit'; readonly digest: string }) => {
+    mutationFn: (request: {
+      readonly work: 'none' | 'commit' | 'discard';
+      readonly digest: string;
+    }) => {
       const sent = {
         step: switchFrom?.step ?? step.id,
         attempt: switchFrom?.attempt ?? 0,
         work: request.work,
         interruptsDigest: request.digest,
+        // Discard (ADR 0037): this dialog is the owner's confirmation; the work stays recoverable.
+        ...(request.work === 'discard' ? { confirmDestructive: true as const } : {}),
       };
 
       return workflowExecutionApi.interruptAgentExecution(target, {
@@ -270,6 +281,10 @@ export function AgentStartDialog({
     refetchOnWindowFocus: false,
   });
   const interruptOption = interruptCheck.data?.interrupt;
+  // Switch agent, discard work… (ADR 0037): A's files are set back and kept recoverable instead of
+  // committed; refused before the click when the check says they cannot be secured exactly.
+  const discarding = switchFrom?.discard === true;
+  const discardRefusal = discarding ? discardRefusalOf(interruptOption) : undefined;
   const successor = interruptCheck.data?.successor;
   // What the start is doing while it runs: the Runtime's stages, not a bare "Starting…".
   const startProgress = useOperationProgress({
@@ -524,7 +539,10 @@ export function AgentStartDialog({
   const switchReady =
     !switching ||
     interrupted ||
-    (interruptOption?.kind === 'available' && !interrupt.isPending && !interrupt.isError);
+    (interruptOption?.kind === 'available' &&
+      discardRefusal === undefined &&
+      !interrupt.isPending &&
+      !interrupt.isError);
   // The next attempt's own readiness and entry gates: the new agent would not start, so the switch
   // that starts it waits (the interrupt alone stays available).
   const successorGates = switching && !interrupted ? (successor?.blockers ?? []) : [];
@@ -658,12 +676,10 @@ export function AgentStartDialog({
     }
 
     try {
-      const result = await interrupt.mutateAsync({
-        work: interruptOption.work,
-        digest: interruptOption.digest,
-      });
+      const work = discarding ? ('discard' as const) : interruptOption.work;
+      const result = await interrupt.mutateAsync({ work, digest: interruptOption.digest });
 
-      return interruptCommitOf(result, interruptOption.work).state === 'secured';
+      return interruptCommitOf(result, work).state === 'secured';
     } catch {
       return false;
     } finally {
@@ -700,7 +716,13 @@ export function AgentStartDialog({
                 ? message('switchAgent.dialog.progress.securingNone', {
                     attempt: switchFrom.attempt,
                   })
-                : message('switchAgent.dialog.progress.securing', { attempt: switchFrom.attempt }),
+                : discarding
+                  ? message('switchAgent.dialog.progress.securingDiscard', {
+                      attempt: switchFrom.attempt,
+                    })
+                  : message('switchAgent.dialog.progress.securing', {
+                      attempt: switchFrom.attempt,
+                    }),
             status: interrupt.isPending ? ('running' as const) : ('done' as const),
           },
           ...(startStages.length > 0
@@ -819,11 +841,19 @@ export function AgentStartDialog({
             ) : startStages.length > 0 ? (
               <OperationProgress steps={startStages} label={agentStartProgressLabel} />
             ) : null}
-            {switchFrom && interruptOption?.kind === 'available' && !interrupted ? (
+            {switchFrom && discardRefusal && !interrupted ? (
+              <SwitchDiscardRefusal
+                attempt={switchFrom.attempt}
+                refusal={discardRefusal}
+                checking={interruptCheck.isFetching}
+                onCheckAgain={checkInterruptAgain}
+              />
+            ) : switchFrom && interruptOption?.kind === 'available' && !interrupted ? (
               <SwitchConsequence
                 option={interruptOption}
                 attempt={switchFrom.attempt}
                 agent={switchFrom.agent}
+                discard={discarding}
               />
             ) : null}
             {switchFrom && successorBlocked && !interrupted ? (
@@ -982,7 +1012,11 @@ export function AgentStartDialog({
                   ) : null}
                 </div>
                 {interruptOption?.kind === 'available' && !interrupted ? (
-                  <SwitchDetails option={interruptOption} notes={resolvedNotes} />
+                  <SwitchDetails
+                    option={interruptOption}
+                    notes={resolvedNotes}
+                    discard={discarding}
+                  />
                 ) : null}
               </>
             ) : null}
@@ -1003,11 +1037,13 @@ export function AgentStartDialog({
               variant="secondary"
               onClick={() => void commitWithoutStarting()}
               // A refused or unanswered interrupt is read again (Check again), never sent again.
-              disabled={busy || interrupt.isError}
+              disabled={busy || interrupt.isError || discardRefusal !== undefined}
             >
-              {interruptOption.work === 'commit'
-                ? t('switchAgent.dialog.commitWithoutStarting')
-                : t('switchAgent.dialog.endWithoutStarting', { attempt: switchFrom.attempt })}
+              {discarding
+                ? t('switchAgent.dialog.discardWithoutStarting')
+                : interruptOption.work === 'commit'
+                  ? t('switchAgent.dialog.commitWithoutStarting')
+                  : t('switchAgent.dialog.endWithoutStarting', { attempt: switchFrom.attempt })}
             </Button>
           ) : null}
           <Button

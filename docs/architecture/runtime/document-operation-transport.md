@@ -60,10 +60,10 @@ Batch save admits 1–25 documents. Verify all paths/revisions before any write;
 
 ### Retry, abandon and recovery
 
-- Status GET is read-only with conditional ETag. Retry, Abandon and Flush require explicit Manage actions.
+- Status GET is read-only with conditional ETag. Retry, Abandon, Recover and Flush require explicit Manage actions; the status reports an action the caller may not run as unavailable with reason `not-permitted`.
 - Retry checks current bytes and Git policy; Abandon keeps files for manual commit, never rolls back Save.
 - `SPEC_BUSY` includes typed cause/owner and optional `retryAfterMs`; autosave backs off, preserving drafts.
-- `recoveryRequired:true` requires operator recovery, not blind UI retries.
+- `recoveryRequired:true` is resolved by `recover` (`resume`, `adopt` or `abandon`, the route or the CLI), never by Retry. The Engine checks the repository and refuses (`recovery-unresolved`) when it cannot tell; the assertion that a stopped process no longer runs (`--confirmed-stopped`) is the CLI's only. The route refuses a manual commit (`DOCUMENT_OPERATION_STATE_INVALID`, cause `manual-commit`); an interrupted write reports `recover` unavailable with reason `operator-takeover`.
 
 ### Manual commit admission
 

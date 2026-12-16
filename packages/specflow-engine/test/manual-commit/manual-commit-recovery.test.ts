@@ -330,7 +330,7 @@ describe('a manual commit whose outcome Git cannot prove', () => {
   });
 
   it('keeps Close out of a checkout it holds', async () => {
-    const { project } = await stuck();
+    const { project, operationId } = await stuck();
     const branch = git(project.root, 'symbolic-ref', '--short', 'HEAD');
     await writeFile(
       join(project.root, '.nevo/config.yaml'),
@@ -347,7 +347,14 @@ describe('a manual commit whose outcome Git cannot prove', () => {
           { flush: { queue: isolatedQueue() } },
         ),
       ),
-    ).toMatchObject({ code: 'DOCUMENT_COMMITS_PENDING', details: { cause: 'commit-failed' } });
+    ).toMatchObject({
+      code: 'DOCUMENT_COMMITS_PENDING',
+      // The refusal names the manual commit, so the person is led to its recovery command.
+      details: {
+        cause: 'commit-failed',
+        operations: [{ operationId, kind: 'manual-commit', specId: project.specId }],
+      },
+    });
   });
 
   it('--resume looks the commit up and, finding none, makes it once', async () => {

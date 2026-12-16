@@ -2,6 +2,7 @@ import { AGENT_BROKER_ENVIRONMENT } from '@nevo/specflow-contracts/runtime';
 import {
   admitAgentTurn,
   agentAttemptScope,
+  agentPreviousChain,
   assertAgentTurnAdmissible,
   settleAbandonedAgentTurn,
   deriveAgentScope,
@@ -46,6 +47,7 @@ import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
 import { sessionStepAttempts } from './step-execution/session-titles';
 import { createEngineBrokerWorkflow } from './broker/workflow';
+import { createBrokerPrevious } from './broker/previous';
 import { createCapabilityRegistry } from './capability/registry';
 import { redactCapabilities } from './capability/redaction';
 
@@ -136,6 +138,10 @@ export function createAgentExecutionFeature(
         },
       }),
     refusalOf: (error) => workflowFailure(error)?.body,
+    previous: createBrokerPrevious({
+      chain: async (attemptId) => agentPreviousChain(await openAttempts(), attemptId),
+      store: () => options.coordinator?.()?.store,
+    }),
   });
   const server = createBrokerServer({
     dispatcher,

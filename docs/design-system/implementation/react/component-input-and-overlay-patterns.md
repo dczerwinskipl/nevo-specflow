@@ -282,4 +282,6 @@ Nothing converts automatically; existing `Select` consumers stay as they are. AP
 - Width: fixed-action menus use `w-56` (`MenuContent`); header and overflow menus use `w-auto` with the
   floating `min-w-48` and the available-width cap. Items stay single-line with an ellipsis; add an opt-in
   wrap variant only when a real action label clips at 320 or 200% zoom. Danger actions go last behind a
-  `MenuSeparator`; an unavailable action is shown only together with a `MenuNote` that explains why.
+  `MenuSeparator`; an unavailable action is shown only together with a `MenuNote` that explains why,
+  or with its own reason on a short second line (`MenuItem description`, for example "Needs
+  permission to manage this specification"; a described disabled item does not fade).

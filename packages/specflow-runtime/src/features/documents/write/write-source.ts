@@ -5,6 +5,7 @@ import type {
   DocumentOperationInput,
   DocumentOperationResult,
   DocumentOperationStatus,
+  DocumentRecoverMode,
   FlushInput,
   FlushResult,
   FolderInput,
@@ -31,6 +32,16 @@ export interface DocumentWriteSource {
   status(specId: string, operationId: string): Promise<DocumentOperationStatus>;
   retry(specId: string, operationId: string): Promise<DocumentOperationStatus>;
   abandon(specId: string, operationId: string): Promise<DocumentOperationStatus>;
+  /**
+   * `recover` of an operation that needs recovery (`resume`, `adopt`, `abandon`), as the CLI's
+   * `specs documents recover <operation>`. Never with the operator's assertion that an executor
+   * stopped (`--confirmed-stopped`): that stays the command line's.
+   */
+  recover(
+    specId: string,
+    operationId: string,
+    mode: DocumentRecoverMode,
+  ): Promise<DocumentOperationStatus>;
   flush(specId: string, input: FlushInput): Promise<FlushResult>;
   /** The uncommitted-changes ledger of the Specification, the commit policy and the open queue work (ADR 0018). */
   uncommitted(specId: string): Promise<UncommittedView>;

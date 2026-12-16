@@ -28,6 +28,8 @@ related:
 ## Status
 
 Current. Owner decisions of issue 328, rounds 2 to 4 (2026-12-13 to 2026-12-15), slice S3a, option H.
+Amended by [ADR 0037](0037-discarded-work-snapshot.md): Confirm takes the work's disposition,
+`commit` (default) or `discard`.
 It amends [ADR 0026](0026-agent-step-execution.md) D15 for escalating finishes only. The ordinary
 finish and D17 are unchanged. Private refs, stash, discard and restore of suspended work (S3b, S3c)
 are not part of it.
@@ -122,9 +124,15 @@ attempt changes nothing, and the hold is read from the journal, not from the Tur
 - `workflow actions` shows the held suspension with its Confirm digest; `workflow confirm` and
   `workflow reject` decide it. A CLI `workflow stop` is not part of this decision: it is a known
   limitation of this slice, followed up in #377.
-- The Specifications list row does not show **Needs you** for a held suspension: the list reads no
-  agent journals, and showing it would need a journal read per Specification. The Task and the
-  start blockers in its checkout show it. This is a known limitation, followed up in #378.
+- The Specifications list row shows a held suspension as **Needs you**, with the Overview's own
+  item (#378). The row takes it from the per-row reading of its open attempts that the list already
+  makes for a row with an active agent attempt or a Task in progress (the same Engine reading as the
+  Overview's Tasks, `createEngineRowAttempts`); a held attempt is active, so that reading always
+  runs for it, and no read is added. The Specification's listing itself reads no attempt journal,
+  so the item is counted once. It is as current as that reading: a Confirm, Reject or Take over
+  made after it shows on the next read, as in the other views. If that reading fails (an attempt
+  journal that cannot be read), the list logs it and keeps that row with its workflow's facts; the
+  other rows are unaffected.
 
 ## Rejected
 

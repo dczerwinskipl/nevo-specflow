@@ -25,7 +25,12 @@ export function stopCauseText(
     };
   }
 
-  if (provider && (end.cause === 'provider-auth' || end.cause === 'provider-error')) {
+  if (
+    provider &&
+    (end.cause === 'provider-auth' ||
+      end.cause === 'provider-error' ||
+      end.cause === 'native-resume-refused')
+  ) {
     return { text: t(`workflowExecution.stopCause.named.${end.cause}`, { provider }) };
   }
 

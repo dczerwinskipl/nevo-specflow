@@ -30,7 +30,7 @@ export const OPERATION_LIST_QUERY_INVALID_CODE = 'OPERATION_LIST_QUERY_INVALID';
 /**
  * Wire form of `OperationListQuery`: the Runtime does not coerce query types, so `limit` arrives
  * as digits and is range checked here (1..50, default 20). `status` is validated against the
- * known statuses.
+ * known statuses. `specId` keeps the rows of one Specification (`subject.specId`).
  */
 export const OperationListQueryStringSchema = Type.Object(
   {
@@ -40,6 +40,14 @@ export const OperationListQueryStringSchema = Type.Object(
         maxLength: 200,
         description:
           'Optional comma-separated list of statuses, from in-progress,recovery-required,failed,completed,queued,scheduled. Omitted means all. Unknown/empty filter returns 400 OPERATION_LIST_QUERY_INVALID.',
+      }),
+    ),
+    specId: Type.Optional(
+      Type.String({
+        minLength: 1,
+        maxLength: 100,
+        description:
+          'Optional Specification: only rows whose subject is that Specification (counts included). The per-row view check still applies.',
       }),
     ),
     limit: Type.Optional(
@@ -131,7 +139,7 @@ export function registerOperationListRoute<RawServer extends RawServerBase>(
         });
       }
 
-      const { statuses, limit } = query;
+      const { statuses, limit, specId } = query;
       if (!route.sources) {
         return reply
           .code(503)
@@ -146,7 +154,9 @@ export function registerOperationListRoute<RawServer extends RawServerBase>(
           registry: route.registry,
           now: now(),
           ...(route.config ? { config: route.config } : {}),
-          admit: (row) => route.canView(authorization, row),
+          admit: (row) =>
+            (specId === undefined || row.subject?.specId === specId) &&
+            route.canView(authorization, row),
           ...(statuses ? { statuses } : {}),
           limit,
         });
@@ -175,14 +185,21 @@ export function registerOperationListRoute<RawServer extends RawServerBase>(
 export function parseOperationListQuery(query: {
   readonly status?: string | undefined;
   readonly limit?: string | undefined;
-}): { readonly statuses?: ReadonlySet<string>; readonly limit: number } | undefined {
+  readonly specId?: string | undefined;
+}):
+  | { readonly statuses?: ReadonlySet<string>; readonly limit: number; readonly specId?: string }
+  | undefined {
   const statuses = parseStatuses(query.status);
   const limit = query.limit === undefined ? OPERATION_LIST_DEFAULT_LIMIT : Number(query.limit);
   if (statuses === 'invalid' || !(limit >= 1 && limit <= OPERATION_LIST_MAX_LIMIT)) {
     return undefined;
   }
 
-  return { ...(statuses ? { statuses } : {}), limit };
+  return {
+    ...(statuses ? { statuses } : {}),
+    limit,
+    ...(query.specId !== undefined ? { specId: query.specId } : {}),
+  };
 }
 
 function parseStatuses(raw: string | undefined): ReadonlySet<string> | undefined | 'invalid' {

@@ -1,4 +1,4 @@
-import type { UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
+import type { HoldOperation, UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
 import type { CloseRefusalBlocker, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import { isHttpClientError } from '@nevo/http-client';
 import type {
@@ -28,6 +28,13 @@ export interface WorkflowRefusal {
   readonly documentCause?: string;
   /** `DOCUMENT_COMMITS_PENDING` (`commit-uncommitted`): whose files are uncommitted and why. */
   readonly uncommittedHold?: UncommittedHoldDetails;
+  /**
+   * `DOCUMENT_COMMITS_PENDING` (`commit-pending`, `commit-failed`): the operations that hold the
+   * checkout (`details.operations`), of this or another Specification, or manual commits.
+   */
+  readonly holdOperations?: readonly HoldOperation[];
+  /** `DOCUMENT_COMMITS_PENDING`: how many operations hold the checkout (`details.operationCount`). */
+  readonly holdOperationCount?: number;
   /** A producing finish kept drafts that depend on drafts it cancels (`details.draftConflicts`). */
   readonly draftConflicts: NonNullable<Details['draftConflicts']>;
   /** `WORKFLOW_TASKS_OPEN`: the open Tasks the Specification's completion waits for. */
@@ -53,11 +60,32 @@ function bodyOf(error: unknown): Record<string, unknown> | undefined {
   return source.data as Record<string, unknown>;
 }
 
+function isHoldOperation(value: unknown): value is HoldOperation {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const operation = value as Record<string, unknown>;
+
+  return (
+    typeof operation.operationId === 'string' &&
+    (operation.kind === 'document-change' || operation.kind === 'manual-commit') &&
+    (operation.specId === undefined || typeof operation.specId === 'string') &&
+    (operation.title === undefined || typeof operation.title === 'string')
+  );
+}
+
 export function workflowRefusalOf(error: unknown): WorkflowRefusal {
   const body = bodyOf(error);
   const details = body?.details as Details | undefined;
   const documentDetails = body?.details as
-    { cause?: unknown; uncommitted?: UncommittedHoldDetails } | undefined;
+    | {
+        cause?: unknown;
+        uncommitted?: UncommittedHoldDetails;
+        operations?: unknown;
+        operationCount?: unknown;
+      }
+    | undefined;
   const documentCause = documentDetails?.cause;
   const closeBlockers = Array.isArray(body?.blockers)
     ? (body.blockers as readonly CloseRefusalBlocker[])
@@ -73,6 +101,12 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
     ...(typeof documentCause === 'string' ? { documentCause } : {}),
     ...(typeof documentDetails?.uncommitted === 'object' && documentDetails.uncommitted !== null
       ? { uncommittedHold: documentDetails.uncommitted }
+      : {}),
+    ...(Array.isArray(documentDetails?.operations)
+      ? { holdOperations: documentDetails.operations.filter(isHoldOperation) }
+      : {}),
+    ...(typeof documentDetails?.operationCount === 'number'
+      ? { holdOperationCount: documentDetails.operationCount }
       : {}),
     ...(details?.agent ? { agent: details.agent } : {}),
     ...(details?.attribution ? { attribution: details.attribution } : {}),
@@ -109,6 +143,14 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
       return 'workflowExecution.refusal.suspensionHeld';
     case 'WORKFLOW_SUSPENDED_WORK_CHANGED':
       return 'workflowExecution.refusal.suspendedWorkChanged';
+    // The agent's work (ADR 0037): Git cannot secure it exactly, Restore would need a merge, or
+    // the discarded work is gone (restored or dropped meanwhile).
+    case 'WORKFLOW_WORK_UNSUPPORTED':
+      return 'workflowExecution.refusal.workUnsupported';
+    case 'WORKFLOW_WORK_RESTORE_REFUSED':
+      return 'workflowExecution.refusal.workRestoreRefused';
+    case 'WORKFLOW_WORK_NOT_FOUND':
+      return 'workflowExecution.refusal.workNotFound';
     case 'WORKFLOW_AGENT_UNAVAILABLE':
     case 'WORKFLOW_BASELINE_CHANGED':
     case 'WORKFLOW_OWNER_WORK_UNCOMMITTED':

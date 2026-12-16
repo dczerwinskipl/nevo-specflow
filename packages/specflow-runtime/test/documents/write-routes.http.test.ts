@@ -118,6 +118,7 @@ function fakeSource(calls: Calls): DocumentWriteSource {
     status: () => run('status', status),
     retry: () => run('retry', status),
     abandon: () => run('abandon', status),
+    recover: () => run('recover', status),
     flush: () => run('flush', { settled: true, pending: 0, failed: 0, committed: 1 }),
     uncommitted: () => run('uncommitted', uncommitted),
     commit: () =>
@@ -341,6 +342,16 @@ const ROUTES: readonly RouteCase[] = [
     schema: DocumentOperationResultSchema,
     limit: 256 * KIB,
   },
+  {
+    name: 'recover',
+    method: 'POST',
+    url: `${base}/document-operations/${OPERATION}/recover`,
+    body: { mode: 'resume' },
+    capability: 'manage',
+    call: 'recover',
+    schema: DocumentOperationStatusSchema,
+    limit: 256 * KIB,
+  },
 ];
 
 const send = (
@@ -359,6 +370,15 @@ const send = (
       ? {}
       : { headers: { ...fx.headers, ...overrides.headers, 'content-type': 'application/json' } }),
   });
+
+function routeNamed(name: string): RouteCase {
+  const route = ROUTES.find((entry) => entry.name === name);
+  if (route === undefined) {
+    throw new Error(`No route case named ${name}.`);
+  }
+
+  return route;
+}
 
 describe.each(ROUTES)('$method $url ($name)', (route) => {
   it('answers 200 with the contract shape and Cache-Control: no-store', async () => {
@@ -486,7 +506,7 @@ describe('errors of the write routes', () => {
     'maps %s to its status with the {error, code, details} body and no path',
     async (code: DocumentErrorCode) => {
       const response = await sendFailure(
-        ROUTES[0]!,
+        routeNamed('save'),
         new DocumentError(code, 'C:\\secret\\path /home/secret leaked', details),
       );
       expect(response.statusCode).toBe(statusForDocumentError(code));
@@ -509,19 +529,22 @@ describe('errors of the write routes', () => {
   it('tells a busy refusal when to retry in whole seconds (at least one)', async () => {
     const busy = (retryAfterMs: number) =>
       new DocumentError('SPEC_BUSY', 'x', { reason: 'busy', cause: 'queue-full', retryAfterMs });
-    const slow = await sendFailure(ROUTES[0]!, busy(1500));
+    const slow = await sendFailure(routeNamed('save'), busy(1500));
     expect(slow.statusCode).toBe(409);
     expect(slow.headers['retry-after']).toBe('2');
-    const quick = await sendFailure(ROUTES[0]!, busy(0));
+    const quick = await sendFailure(routeNamed('save'), busy(0));
     expect(quick.headers['retry-after']).toBe('1');
-    const other = await sendFailure(ROUTES[0]!, new DocumentError('DOCUMENT_PROTECTED', 'x'));
+    const other = await sendFailure(
+      routeNamed('save'),
+      new DocumentError('DOCUMENT_PROTECTED', 'x'),
+    );
     expect(other.headers['retry-after']).toBeUndefined();
   });
 
   it('carries the current revisions of a refused batch save', async () => {
     const conflicts = [{ documentId: 'notes', revision: 'current' }];
     const response = await sendFailure(
-      ROUTES[1]!,
+      routeNamed('batch save'),
       new DocumentError('DOCUMENT_REVISION_CONFLICT', 'x', { conflicts }),
     );
     expect(response.statusCode).toBe(409);
@@ -533,14 +556,14 @@ describe('errors of the write routes', () => {
   });
 
   it('answers a defect with the generic 500 and no detail', async () => {
-    const response = await sendFailure(ROUTES[0]!, new Error('EACCES /etc/secret'));
+    const response = await sendFailure(routeNamed('save'), new Error('EACCES /etc/secret'));
     expect(response.statusCode).toBe(500);
     expect(response.body).not.toContain('secret');
   });
 });
 
 describe('the manual commit request', () => {
-  const route = ROUTES.find((entry) => entry.name === 'manual commit')!;
+  const route = routeNamed('manual commit');
 
   it.each([
     ['an operationId that is not a UUID', { operationId: 'abc' }],
@@ -639,7 +662,7 @@ describe('request schemas', () => {
     ['a content that is not text', { content: 7 }],
   ])('refuses %s on save', async (_name, patch) => {
     const fx = await listen();
-    const route = ROUTES[0]!;
+    const route = routeNamed('save');
     const response = await send(fx, route, { body: { ...(route.body as object), ...patch } });
     expect(response.statusCode).toBe(400);
     expect(fx.calls.names).toEqual([]);
@@ -647,7 +670,7 @@ describe('request schemas', () => {
 
   it('refuses a batch of 26 documents and an empty batch', async () => {
     const fx = await listen();
-    const route = ROUTES[1]!;
+    const route = routeNamed('batch save');
     const entry = { documentId: 'notes', content: 'x', expectedRevision: 'r' };
     const many = Array.from({ length: 26 }, () => entry);
     expect(
@@ -661,7 +684,7 @@ describe('request schemas', () => {
 
   it('refuses a create entry with both a template and a content, and one with neither', async () => {
     const fx = await listen();
-    const route = ROUTES[2]!;
+    const route = routeNamed('create documents');
     for (const entry of [{ path: 'a.md', templateId: 't', content: 'x' }, { path: 'a.md' }]) {
       const response = await send(fx, route, {
         body: { operationId: OPERATION, documents: [entry] },
@@ -674,7 +697,7 @@ describe('request schemas', () => {
 
   it('refuses a flush wait above 30 seconds and takes an absent body as the default', async () => {
     const fx = await listen();
-    const route = ROUTES[8]!;
+    const route = routeNamed('flush');
     expect((await send(fx, route, { body: { waitMs: 30_001 } })).statusCode).toBe(400);
     const empty = await fx.app.inject({ method: 'POST', url: route.url, headers: fx.headers });
     expect(empty.statusCode).toBe(200);
@@ -683,12 +706,30 @@ describe('request schemas', () => {
 
   it('takes retry and abandon without a body', async () => {
     const fx = await listen();
-    for (const route of [ROUTES[6]!, ROUTES[7]!]) {
+    for (const route of [routeNamed('retry'), routeNamed('abandon')]) {
       const response = await fx.app.inject({ method: 'POST', url: route.url, headers: fx.headers });
       expect(response.statusCode).toBe(200);
     }
 
     expect(fx.calls.names).toEqual(['retry', 'abandon']);
+  });
+
+  it('takes only the recover modes of the contract, and passes the mode on', async () => {
+    const calls: Calls = { names: [] };
+    const modes: string[] = [];
+    const source = { ...fakeSource(calls) };
+    source.recover = (_specId, _operationId, mode) => {
+      modes.push(mode);
+
+      return Promise.resolve(status);
+    };
+
+    const fx = await listen({ source });
+    const route = routeNamed('recover');
+    expect((await send(fx, route, { body: { mode: 'adopt' } })).statusCode).toBe(200);
+    expect((await send(fx, route, { body: { mode: 'confirmed-stopped' } })).statusCode).toBe(400);
+    expect((await send(fx, route, { body: {} })).statusCode).toBe(400);
+    expect(modes).toEqual(['adopt']);
   });
 
   it('answers a malformed operation id of a status read with a not found from the source', async () => {
@@ -710,7 +751,7 @@ describe('request schemas', () => {
 describe('the operation status read', () => {
   it('has an ETag, answers 304 to a matching If-None-Match and serves HEAD', async () => {
     const fx = await listen();
-    const route = ROUTES[5]!;
+    const route = routeNamed('operation status');
     const first = await send(fx, route);
     const etag = first.headers.etag;
     expect(etag).toMatch(/^"/u);
@@ -729,7 +770,7 @@ describe('the operation status read', () => {
       (
         await anonymous.app.inject({
           method: 'HEAD',
-          url: ROUTES[5]!.url,
+          url: routeNamed('operation status').url,
           headers: anonymous.headers,
         })
       ).statusCode,
@@ -744,16 +785,45 @@ describe('the operation status read', () => {
       (
         await noAccess.app.inject({
           method: 'HEAD',
-          url: ROUTES[5]!.url,
+          url: routeNamed('operation status').url,
           headers: noAccess.headers,
         })
       ).statusCode,
     ).toBe(403);
   });
 
+  it('reports the available actions as not permitted to a caller who may not manage', async () => {
+    const failed: DocumentOperationStatus = {
+      ...status,
+      commit: { state: 'failed', reason: 'branch-changed' },
+      stage: 'commit-failed',
+      actions: {
+        retry: { available: true },
+        abandon: { available: true },
+        recover: { available: false },
+      },
+    };
+    const source = { ...fakeSource({ names: [] }), status: () => Promise.resolve(failed) };
+    const viewer = await listen({ assignments: [{ role: 'viewer', scope: {} }], source });
+    const read = await send(viewer, routeNamed('operation status'));
+    expect(read.statusCode).toBe(200);
+    expect(Value.Check(DocumentOperationStatusSchema, read.json())).toBe(true);
+    expect(read.json<DocumentOperationStatus>().actions).toEqual({
+      retry: { available: false, reason: 'not-permitted' },
+      abandon: { available: false, reason: 'not-permitted' },
+      recover: { available: false },
+    });
+
+    const developer = await listen({ source });
+    expect(
+      (await send(developer, routeNamed('operation status'))).json<DocumentOperationStatus>()
+        .actions,
+    ).toEqual(failed.actions);
+  });
+
   it('puts no ETag on a write', async () => {
     const fx = await listen();
-    expect((await send(fx, ROUTES[0]!)).headers.etag).toBeUndefined();
+    expect((await send(fx, routeNamed('save'))).headers.etag).toBeUndefined();
   });
 });
 
@@ -770,8 +840,8 @@ describe('body limits stay on the routes that set them', () => {
     expect(close.statusCode).toBe(413);
     expect(close.json()).not.toMatchObject({ code: 'DOCUMENT_TOO_LARGE' });
     // The same size is read by the save route (and judged by its schema).
-    const save = await send(fx, ROUTES[0]!, {
-      body: { ...(ROUTES[0]!.body as object), content: 'a'.repeat(1.5 * MIB) },
+    const save = await send(fx, routeNamed('save'), {
+      body: { ...(routeNamed('save').body as object), content: 'a'.repeat(1.5 * MIB) },
     });
     expect(save.statusCode).toBe(200);
   });

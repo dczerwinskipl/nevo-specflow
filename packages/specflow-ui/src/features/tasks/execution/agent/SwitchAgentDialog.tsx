@@ -37,7 +37,7 @@ export function useSwitchAgentDialog(subject: WorkflowSubjectRef): {
     open: setRequest,
     dialog: request ? (
       <AgentStartDialog
-        key={`${request.step}:${request.attempt}`}
+        key={`${request.step}:${request.attempt}:${request.discard === true ? 'discard' : 'commit'}`}
         subject={subject}
         step={{ id: request.step, title: request.stepTitle }}
         open

@@ -26,7 +26,7 @@ import {
   controlCenterWorkspace,
 } from '../../overview/controlCenter.stories-support';
 import { agentOptions } from '../agent/agentStart.stories-support';
-import { limitStop } from '../agent/agentAttempt.stories-support';
+import { limitStop, resumeRefusedStop } from '../agent/agentAttempt.stories-support';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 import { SPEC } from '../projections.stories-support';
 
@@ -593,6 +593,27 @@ export const SCENARIOS = {
         ...work('T-06', 'Session timeout warning', STEP.implement, 'stopped', 20),
         stop: limitStop(),
       },
+      {
+        ...work('T-07', 'Remember me on trusted devices', STEP.implement, 'stopped', 35),
+        stop: { cause: 'owner-stopped' as const },
+      },
+    ],
+  },
+  // A refused resume (ADR 0036, C1 PR 2) beside a stop at the usage limit and one the owner
+  // stopped: the refused and the limited rows lead with Switch agent…, the owner's with Resume agent.
+  stoppedRefused: {
+    works: () => [
+      {
+        ...work('T-08', 'Audit log for sign-ins', STEP.implement, 'stopped', 8),
+        actor: {
+          provider: 'antigravity',
+          providerTitle: 'Antigravity',
+          model: 'agy-1',
+          modelTitle: 'Gemini 1 Pro',
+        },
+        stop: resumeRefusedStop(),
+      },
+      { ...W.audit(), stop: limitStop() },
       {
         ...work('T-07', 'Remember me on trusted devices', STEP.implement, 'stopped', 35),
         stop: { cause: 'owner-stopped' as const },
@@ -1414,7 +1435,7 @@ export function SpecificationNowScreen({
         },
         agent: agentOptions['model-not-offered'],
       }),
-      ...(scenario === 'stoppedSwitch'
+      ...(scenario === 'stoppedSwitch' || scenario === 'stoppedRefused'
         ? { providerLimits: () => Promise.resolve(providerLimitsScenario('claudeAtLimit')) }
         : {}),
     };

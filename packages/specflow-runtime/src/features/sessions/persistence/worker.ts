@@ -815,6 +815,14 @@ export async function runSessionWorker(): Promise<void> {
       return catalogue.identity(c.sessionId);
     }
 
+    if (c.op === 'workspace-identity') {
+      const s = session(c.sessionId);
+
+      return s.nativeWorkspaceIdentity
+        ? { nativeWorkspaceIdentity: s.nativeWorkspaceIdentity }
+        : {};
+    }
+
     if (c.op === 'identities') {
       return catalogue.identities(c.sessionIds);
     }

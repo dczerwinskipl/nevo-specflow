@@ -110,10 +110,13 @@ export function UndeliveredAttemptMessages({
       ))}
       {attempt.open && attempt.continueRefusal ? (
         <InlineNote tone="attention" data-attempt-continue-refused="">
-          {t('managedSession.attemptMessage.continueRefused', {
-            agent,
-            reason: attempt.continueRefusal.message,
-          })}
+          {/* A refused resume (ADR 0036) has its own words; any other reason, the Runtime's. */}
+          {attempt.continueRefusal.reason === 'native-resume-refused'
+            ? t('managedSession.attemptMessage.continueResumeRefused', { agent })
+            : t('managedSession.attemptMessage.continueRefused', {
+                agent,
+                reason: attempt.continueRefusal.message,
+              })}
         </InlineNote>
       ) : null}
     </div>

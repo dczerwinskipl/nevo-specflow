@@ -98,16 +98,43 @@ describe('bounded Codex JSON RPC peer', () => {
     await expect(next).resolves.toEqual({ data: [] });
     await f.peer.close();
   });
-  it('exposes only structured remote error code, never private server messages or data', async () => {
+  it('keeps the structured remote error code, never the server message or data', async () => {
     const f = fixture();
     const request = f.peer.request('thread/start', {}, new AbortController().signal);
     await vi.waitFor(() => expect(f.sent).toHaveLength(1));
-    f.push({ id: 1, error: { code: 401, message: 'private-token', data: 'private-file' } });
-    await expect(request).rejects.toMatchObject({
+    f.push({
+      id: 1,
+      error: { code: 401, message: 'private-token', data: { kind: 'private-data' } },
+    });
+    const error: unknown = await request.catch((failure: unknown) => failure);
+    expect(error).toMatchObject({
       kind: 'remote',
       remoteCode: 401,
       message: 'Codex transport could not complete the requested operation.',
     });
+    expect(JSON.stringify(error)).not.toContain('private-token');
+    expect(JSON.stringify(error)).not.toContain('private-data');
+    await f.peer.close();
+  });
+  it('keeps a failed thread/resume of a missing thread as Codex 0.167 sends it (recorded V1)', async () => {
+    // `codex app-server` 0.167.0-alpha.3.2, `thread/resume` of a well-formed unknown thread id
+    // (docs/reference/providers/codex-provider.md): a generic -32600 with English text, no data.
+    const f = fixture();
+    const request = f.peer.request(
+      'thread/resume',
+      { threadId: '019b2f4e-1234-7abc-8def-0123456789ab', excludeTurns: true },
+      new AbortController().signal,
+    );
+    await vi.waitFor(() => expect(f.sent).toHaveLength(1));
+    f.push({
+      error: {
+        code: -32600,
+        message: 'no rollout found for thread id 019b2f4e-1234-7abc-8def-0123456789ab',
+      },
+      id: 1,
+    });
+    const error = (await request.catch((failure: unknown) => failure)) as Record<string, unknown>;
+    expect(error).toMatchObject({ kind: 'remote', remoteCode: -32600 });
     await f.peer.close();
   });
   it('rejects malformed response without stranding the request that received it', async () => {

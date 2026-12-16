@@ -62,6 +62,12 @@ Specification, worktree and workspace closure have distinct effects and authoriz
 | `/api/workspaces/{workspaceId}/close` | Close a complete workspace, including its bound Specifications |
 
 Each family has a `/preview` read and an operation-inspection route.
+A Specification Close preview names the agents' discarded work it deletes (`discardedWork`, ADR
+0037); the Close body confirms it (`discardedWork`: each `ref` with its `sha`), and the Engine
+refuses `CLOSE_DISCARDED_WORK_CHANGED` and deletes nothing unless the work is exactly that.
+While the Close is in progress, Drop and Restore of that work are refused
+(`WORKFLOW_SPECIFICATION_BUSY`); a deletion that fails keeps the Close in progress
+(`CLOSE_DISCARDED_WORK_DELETION_FAILED`, 503) instead of completing it.
 Specification Close also exposes `/occupancy`; recovery actions are available under
 the documented operation paths.
 

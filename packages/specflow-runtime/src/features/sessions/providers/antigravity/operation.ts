@@ -1,4 +1,7 @@
-import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
+import {
+  NATIVE_RESUME_REFUSED_REASON,
+  type RespondInteraction,
+} from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
 import { stoppedOutcome } from '../stop';
@@ -130,7 +133,16 @@ export function createAntigravityOperation(
         throw new AntigravityProtocolError();
       }
 
-      const init = parseAntigravityInit(parseAntigravityFrame(first.value));
+      const firstFrame = parseAntigravityFrame(first.value);
+      // A resume Antigravity refuses (ADR 0036), by phase, never by text: an `ERROR` result of no
+      // Turn instead of `init` (a missing or deleted conversation; recorded with CLI 1.5.25,
+      // docs/reference/providers/antigravity-provider.md). The Turn ends refused before anything
+      // is bound or sent. An `init` of another conversation is a protocol error, never bound.
+      if (context.resume && refusedResume(firstFrame)) {
+        throw resumeRefused();
+      }
+
+      const init = parseAntigravityInit(firstFrame);
       if (context.resume && context.nativeSessionId !== init.conversationId) {
         throw new AntigravityProtocolError();
       }
@@ -271,7 +283,13 @@ export function createAntigravityOperation(
               outcome: 'failed',
               error:
                 failure instanceof SessionError
-                  ? { code: failure.code, message: failure.message }
+                  ? {
+                      code: failure.code,
+                      message: failure.message,
+                      ...(failure.details?.reason === NATIVE_RESUME_REFUSED_REASON
+                        ? { reason: NATIVE_RESUME_REFUSED_REASON }
+                        : {}),
+                    }
                   : {
                       code: 'PROVIDER_UNAVAILABLE',
                       message: 'Antigravity could not initialize the requested operation.',
@@ -323,4 +341,23 @@ export function createAntigravityOperation(
       return interactions.respond(key, response);
     },
   };
+}
+
+function resumeRefused() {
+  return new SessionError(
+    'PROVIDER_UNAVAILABLE',
+    'Antigravity did not resume the conversation of this Session.',
+    { reason: NATIVE_RESUME_REFUSED_REASON },
+  );
+}
+
+/** The first frame of a resume is an `ERROR` result of no Turn: Antigravity refused the resume. */
+function refusedResume(frame: Record<string, unknown>): boolean {
+  if (frame.event !== 'result' || !frame.result || typeof frame.result !== 'object') {
+    return false;
+  }
+
+  const result = frame.result as Record<string, unknown>;
+
+  return result.status === 'ERROR' && result.num_turns === 0;
 }

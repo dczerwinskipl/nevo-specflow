@@ -393,6 +393,35 @@ export const ContinueRefusedFilesChanged: Story = {
   },
 };
 
+/**
+ * The provider refused to resume the conversation at the last Turn (ADR 0036, C1 PR 2): Switch
+ * agent… leads; Resume agent stays available in the `⋯`, its second line says why.
+ */
+export const ResumeRefused: Story = {
+  args: { scenario: 'attempt-resume-refused' },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await waitFor(() => expect(actionsOf(now)).toEqual(['Switch agent…']), wait);
+    await expect(await rowMenuOf(now)).toEqual([
+      'Resume agentProvider refused to resume',
+      'Take over…',
+      'Open session',
+    ]);
+  },
+};
+
+/**
+ * A refused resume whose interrupt cannot run (its facts are unreadable): Resume agent leads, as it
+ * can; Switch agent… waits in the `⋯`, disabled with why.
+ */
+export const ResumeRefusedSwitchUnavailable: Story = {
+  args: { scenario: 'attempt-resume-refused-no-switch' },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await waitFor(() => expect(actionsOf(now)).toEqual(['Resume agent']), wait);
+  },
+};
+
 /** The Session the attempt ran in no longer exists: Continue is refused and says why. */
 export const SessionGone: Story = {
   args: { scenario: 'attempt-session-gone' },

@@ -142,7 +142,14 @@ rate-limit event of the same Turn), never error text. `resetsAt` only when the p
 for that stop, or from the window of the bucket the Turn's error names. A limit stop never writes
 the account's limits store. Codex: its limit error (`codexErrorInfo`) does not name the rate-limit
 bucket (`limitId`) it hit, so no window can be tied to the stop and a Codex limit stop has no
-`resetsAt`. Any other provider failure keeps no reason.
+`resetsAt`. A resume the provider refused adds the reason `native-resume-refused` (code
+PROVIDER_UNAVAILABLE, ADR 0036), classified by the phase of the resume, never by error text: Codex's
+`thread/resume` answering JSON-RPC `-32600` or another thread's id
+([Codex](../providers/codex-provider.md#resume-of-a-missing-thread)); Antigravity's resumed run
+whose first frame is a `result` `ERROR` with `num_turns` 0 before any `init`
+([Antigravity](../providers/antigravity-provider.md#resume-of-a-missing-conversation)). It is a
+fact about that Turn, not proof the conversation is gone. Claude has no such signal. Any other
+provider failure keeps no reason.
 Before admission map unavailable/auth/invalid/unsupported into the corresponding API error;
 after admission store the error with truthful Turn terminal/unknown state.
 Native structured codes/status are preferred; arbitrary stderr prose is diagnostic evidence.

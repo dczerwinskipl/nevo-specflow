@@ -66,6 +66,12 @@ export interface ConfirmAgentResultInput extends AgentResultDecisionInput {
    * transition (the drafts it approves with their content revisions, the Task decisions).
    */
   readonly confirmsDigest: string;
+  /**
+   * A held suspension's work (ADR 0037): `commit` (default) or `discard`, which needs
+   * `confirmDestructive`. A result that waits for confirmation (D17) has its work committed already.
+   */
+  readonly work?: 'commit' | 'discard';
+  readonly confirmDestructive?: boolean;
 }
 
 export interface RejectAgentResultInput extends AgentResultDecisionInput {
@@ -317,6 +323,13 @@ export async function confirmAgentResult(
   // An agent's suspension held inside its open attempt (#328 S3a) is decided there.
   if (await decidesHeldSuspension(dependencies, input, 'confirm')) {
     return confirmHeldSuspension(dependencies, input);
+  }
+
+  if (input.work === 'discard') {
+    throw new WorkflowError(
+      'WORKFLOW_INPUT_INVALID',
+      "Only the work of a suspension held for you can be discarded; this result's work was committed when the agent finished.",
+    );
   }
 
   if (!/^[0-9a-f]{64}$/u.test(input.confirmsDigest)) {

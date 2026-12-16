@@ -38,6 +38,9 @@ export interface ConfirmRequest {
   readonly step: string;
   readonly attempt: number;
   readonly confirmsDigest: string;
+  /** A held suspension's work (ADR 0037): discarded instead of committed, confirmed in its dialog. */
+  readonly work?: 'commit' | 'discard';
+  readonly confirmDestructive?: true;
 }
 
 export interface RejectRequest {

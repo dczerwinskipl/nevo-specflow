@@ -668,7 +668,7 @@ describe('an agent result that waits for the owner (D17)', () => {
   });
 
   it('says once that the workflow waits for an agent attempt’s commit, and how to retry it', () => {
-    const waiting = (reason: string, code?: string) => {
+    const waiting = (reason: string, code?: string, action?: string) => {
       const unavailable = { reason, ...(code ? { code } : {}) };
 
       return {
@@ -690,6 +690,7 @@ describe('an agent result that waits for the owner (D17)', () => {
         },
         attemptCommit: {
           ...unavailable,
+          ...(action ? { action } : {}),
           attemptId: 'attempt-1',
           subject: { specId: spec.specId, taskId: 'api' },
           step: 'implement',
@@ -706,6 +707,12 @@ describe('an agent result that waits for the owner (D17)', () => {
     );
     expect(actionLines(waiting('attempt-commit-pending')).at(-1)).toBe(
       `Nothing of this Specification's workflow changes until the commit of the agent's work in implement#2 of Task api ran (attempt-commit-pending): it has not run (an interruption); retry it if it does not end by itself. Action: retry-commit ${spec.specId} --task api --step implement --attempt 2`,
+    );
+    // A discard's snapshot waits (ADR 0037): discard and retry-discard, never commit.
+    expect(
+      actionLines(waiting('attempt-commit-failed', 'COMMIT_BLOCKED', 'work-snapshot')).at(-1),
+    ).toBe(
+      `Nothing of this Specification's workflow changes until the discard of the agent's work in implement#2 of Task api ran (attempt-commit-failed, COMMIT_BLOCKED): it failed; fix the cause, then retry it. Action: retry-discard ${spec.specId} --task api --step implement --attempt 2`,
     );
   });
 

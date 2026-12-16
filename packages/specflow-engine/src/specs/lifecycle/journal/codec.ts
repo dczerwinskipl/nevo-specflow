@@ -26,6 +26,15 @@ export function isCloseJournal(
     return false;
   }
 
+  if (
+    value.discardedWork !== undefined &&
+    (plan.kind !== 'specification-close' ||
+      plan.gitOff !== undefined ||
+      !isConfirmedWork(value.discardedWork))
+  ) {
+    return false;
+  }
+
   if (plan.gitOff !== undefined || value.archiveMove !== undefined) {
     return isGitOffCloseJournal(context, value, plan, operationId);
   }
@@ -456,6 +465,26 @@ const MOVE_KEYS = ['sourcePath', 'destinationPath', 'files', 'archivedManifestSh
 const ARCHIVE_EVIDENCE_KEYS = [...MOVE_KEYS, 'sourceCommit', 'committedHead', 'committedTree'];
 
 /** Only `keys`, so a journal cannot carry evidence its plan does not have. */
+const WORK_REF = /^refs\/nevo\/(?:discarded|restore-requested)\/[^\s]+$/u;
+const OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
+
+/** The confirmed discarded work of a Specification Close: refs with the sha each held. */
+function isConfirmedWork(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length <= 1000 &&
+    value.every(
+      (item) =>
+        isRecord(item) &&
+        hasOnlyKeys(item, ['ref', 'sha']) &&
+        typeof item.ref === 'string' &&
+        WORK_REF.test(item.ref) &&
+        typeof item.sha === 'string' &&
+        OBJECT_ID.test(item.sha),
+    )
+  );
+}
+
 function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   return Object.keys(value).every((key) => keys.includes(key));
 }

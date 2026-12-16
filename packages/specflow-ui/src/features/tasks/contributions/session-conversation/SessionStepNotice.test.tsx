@@ -400,6 +400,35 @@ describe('Continue refused', () => {
     expect(resume()).toBeNull();
   });
 
+  it('after a refused resume: Resume agent leads when Switch agent… cannot run', async () => {
+    renderNotice(attempt('resume-refused-no-switch'));
+
+    const lead = await screen.findByRole('button', { name: 'Resume agent' });
+    expect(lead.className.split(' ')).toContain('bg-action-primary');
+    expect(lead.hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Switch agent…' })).toBeNull();
+    const trigger = lead.parentElement!.querySelector<HTMLElement>('button[aria-label]')!;
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const item = await screen.findByRole('menuitem', { name: /Switch agent/ });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('after a refused resume: Switch agent… leads, Resume agent stays available in the ⋯ with why', async () => {
+    const start = vi.fn(() => Promise.resolve(continued(SESSION_ID)));
+    renderNotice(attempt('resume-refused'), { startAgentExecution: start });
+
+    const lead = await screen.findByRole('button', { name: 'Switch agent…' });
+    expect(lead.className.split(' ')).toContain('bg-action-primary');
+    expect(resume()).toBeNull();
+    const trigger = lead.parentElement!.querySelector<HTMLElement>('button[aria-label]')!;
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const item = await screen.findByRole('menuitem', { name: /Resume agent/ });
+    expect(item.getAttribute('aria-disabled')).not.toBe('true');
+    expect(item.textContent).toContain('Provider refused to resume');
+    fireEvent.click(item);
+    await waitFor(() => expect(start).toHaveBeenCalled());
+  });
+
   it('folds only the files and what resolves it, without repeating the headline', async () => {
     renderNotice(attempt('continue-refused'));
 

@@ -146,6 +146,19 @@ describe('activeWorksOf', () => {
     expect(Value.Check(ActiveWorkSchema, work)).toBe(true);
   });
 
+  it('carries a refused resume of the last Turn, so the row sees Resume agent refused', () => {
+    const end = { cause: 'native-resume-refused' } as const;
+    const { works } = activeWorksOf({
+      attempts: [attempt('a')],
+      attention: [],
+      turns: new Map([['a', turn({ turn: 'ended', endedAt: '2026-12-01T10:30:00.000Z', end })]]),
+    });
+
+    expect(works[0]).toMatchObject({ state: 'stopped', stop: end });
+    const { sessionId: _sessionId, ...work } = works[0]!;
+    expect(Value.Check(ActiveWorkSchema, work)).toBe(true);
+  });
+
   it('reads a Turn whose process may still run as outcome unknown, never as stopped', () => {
     const { works, attention } = activeWorksOf({
       attempts: [attempt('a')],

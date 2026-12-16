@@ -64,6 +64,15 @@ describe('stoppedLead', () => {
     expect(stoppedLead({ resumeBlocked: true, interrupt: available })).toBe('switch');
     expect(stoppedLead({ resumeBlocked: true, interrupt: unavailable })).toBeUndefined();
   });
+
+  it('prefers Switch agent… after a refused resume only while it can run', () => {
+    expect(stoppedLead({ resumeBlocked: false, preferSwitch: true, interrupt: available })).toBe(
+      'switch',
+    );
+    expect(stoppedLead({ resumeBlocked: false, preferSwitch: true, interrupt: unavailable })).toBe(
+      'resume',
+    );
+  });
 });
 
 describe('limitHint', () => {

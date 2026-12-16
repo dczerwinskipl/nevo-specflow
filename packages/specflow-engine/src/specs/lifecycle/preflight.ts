@@ -65,6 +65,12 @@ export type CloseRequest =
       readonly integrateToTargetBranch?: boolean;
       /** Person-initiated: finish after the content was already merged externally (#157). */
       readonly finishAfterExternalMerge?: boolean;
+      /**
+       * The agents' discarded work the owner confirmed from the preview (ADR 0037): each ref with
+       * its sha. The admission refuses `CLOSE_DISCARDED_WORK_CHANGED` unless it equals the current
+       * work exactly; absent means none was confirmed (refused when there is work).
+       */
+      readonly discardedWork?: readonly { readonly ref: string; readonly sha: string }[];
     };
 
 const TARGET_MISSING =

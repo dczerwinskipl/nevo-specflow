@@ -17,7 +17,10 @@ import {
   Typography,
 } from '@nevo/ui';
 import type { CloseMerge } from '@nevo/specflow-contracts/specs';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  DiscardedWorkSummary,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { documentStateLabel } from '../../../documents';
 import { TextAction } from '../../../../shared/actions';
@@ -30,6 +33,7 @@ import { progressText, terminalSummary } from '../../overview/progress';
 import { taskKeys } from '../../queries';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { workflowRefusalOf } from '../refusal';
+import type { ClosePreviewResult } from '../api';
 import { focusInitial } from '../focusInitial';
 import {
   BlockerGroups,
@@ -45,6 +49,7 @@ import {
   waitsForDocumentCommits,
   type DocumentCommitRecheck,
 } from './closeDialogOutcome';
+import { FailedCommitHolds } from './FailedCommitHolds';
 import { RepositoryBlockers, UncommittedOwners } from './RepositoryBlockers';
 
 type Position = WorkflowActionProjection['position'];
@@ -74,6 +79,11 @@ export interface CloseSpecificationDialogProps {
   readonly onSeeWorkflow: () => void;
   readonly onSeeTasks: () => void;
   readonly onOpenTask: (taskId: string) => void;
+  /**
+   * Opens a Specification's Documents (this one or another in the same checkout), where a failed
+   * document commit that refuses the Close is retried or recovered. Omitted: the refusal only names it.
+   */
+  readonly onOpenDocuments?: (specId: string) => void;
   /** Opens another Specification's Overview (an owner of files that hold the Close). */
   readonly onOpenSpecification?: (specId: string) => void;
   readonly onClosed: () => void;
@@ -110,6 +120,7 @@ function CloseContent({
   onSeeTasks,
   onOpenTask,
   onOpenSpecification,
+  onOpenDocuments,
   onClosed,
   documentCommitRecheck = DOCUMENT_COMMIT_RECHECK,
 }: CloseSpecificationDialogProps) {
@@ -179,7 +190,16 @@ function CloseContent({
       )
     : tasks;
   const close = useMutation({
-    mutationFn: (operationId: string) => workflowExecutionApi.close(specId, operationId),
+    // Close deletes exactly the discarded work its preview named (ADR 0037); a preview that names
+    // none (Git off) confirms no set.
+    mutationFn: ({ operationId, discardedWork }: ClosePreviewResult) =>
+      discardedWork === undefined
+        ? workflowExecutionApi.close(specId, operationId)
+        : workflowExecutionApi.close(
+            specId,
+            operationId,
+            discardedWork.map(({ ref, sha }) => ({ ref, sha })),
+          ),
     // Whatever the answer, the Specification may have changed (closed, archived, partly done).
     onSettled: () =>
       Promise.all([
@@ -357,12 +377,25 @@ function CloseContent({
               role="alert"
               tone="danger"
               title={
-                outcome.kind === 'cannot-start'
-                  ? t('workflowExecution.close.checkFailed', { title: specTitle })
-                  : t('workflowExecution.close.failed')
+                // Failed document commits are a refusal the check made, not a check that failed.
+                outcome.reasonKey === 'workflowExecution.close.refusal.documentsFailed'
+                  ? t('workflowExecution.close.refusedByCommits', { title: specTitle })
+                  : outcome.kind === 'cannot-start'
+                    ? t('workflowExecution.close.checkFailed', { title: specTitle })
+                    : t('workflowExecution.close.failed')
               }
             >
               {t(outcome.reasonKey)}
+              {outcome.operations ? (
+                <FailedCommitHolds
+                  operations={outcome.operations}
+                  total={outcome.operationCount ?? outcome.operations.length}
+                  specId={specId}
+                  {...(onOpenDocuments
+                    ? { onOpenDocuments: (id: string) => go(() => onOpenDocuments(id))() }
+                    : {})}
+                />
+              ) : null}
             </Alert>
           ),
           footer: (
@@ -420,6 +453,8 @@ function CloseContent({
                 onSeeTasks={go(onSeeTasks)}
               />
               <InlineNote>{t('workflowExecution.close.archiveNote')}</InlineNote>
+              {/* Named by the preview itself: Close is offered only once it was read. */}
+              <DiscardedWorkDeleted items={preview.data?.discardedWork ?? []} />
             </>
           ),
           footer: (
@@ -435,7 +470,7 @@ function CloseContent({
               <Button
                 aria-busy={closing || undefined}
                 disabled={closing}
-                onClick={() => preview.data && close.mutate(preview.data.operationId)}
+                onClick={() => preview.data && close.mutate(preview.data)}
               >
                 {closing
                   ? t('workflowExecution.close.submitting')
@@ -661,5 +696,43 @@ function CloseFacts({
         </section>
       ) : null}
     </>
+  );
+}
+
+const DISCARDED_SHOWN = 3;
+
+/**
+ * The agents' discarded work a successful Close deletes for good (ADR 0037), restore requested
+ * included: one line, the first few named, the rest counted. Nothing when there is none.
+ */
+function DiscardedWorkDeleted({ items }: { readonly items: readonly DiscardedWorkSummary[] }) {
+  const { t } = useTranslation();
+  if (items.length === 0) {
+    return null;
+  }
+
+  const named = items.slice(0, DISCARDED_SHOWN).map((item) =>
+    t('workflowExecution.close.discardedWorkItem', {
+      subject:
+        item.subject.kind === 'task'
+          ? item.subject.taskId
+          : t('workflowExecution.close.discardedWorkSpecification'),
+      step: item.stepTitle,
+      attempt: item.attempt,
+      count: item.count,
+    }),
+  );
+  const more = items.length - named.length;
+
+  return (
+    <InlineNote tone="attention" icon="trash" data-close-discarded-work={items.length}>
+      {t('workflowExecution.close.discardedWork', {
+        count: items.length,
+        list: [
+          ...named,
+          ...(more > 0 ? [t('workflowExecution.work.more', { count: more })] : []),
+        ].join(', '),
+      })}
+    </InlineNote>
   );
 }

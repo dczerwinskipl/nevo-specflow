@@ -116,6 +116,41 @@ Codex assigns the persistent thread ID (`nativeContextMode: provider-assigned`).
 exact correlation before the durable dispatch barrier and the first user input; continuation uses
 that ID with no fallback to a new thread.
 
+### Resume of a missing thread
+
+A failed `thread/resume` fails the Turn before dispatch; no new thread is started. The adapter
+classifies it by the phase, never by the error text (ADR 0036): a JSON-RPC error `-32600` answered
+by the `thread/resume` request itself, or a resumed thread whose id is not the one asked for, is a
+refused resume (`PROVIDER_UNAVAILABLE` with reason `native-resume-refused`, Turn end cause
+`native-resume-refused`). Any other failure stays a provider error (`PROVIDER_UNAVAILABLE`, cause
+`provider-error`). The refusal never says the thread is gone, and it never marks the Session.
+`CodexRpcError` keeps only the JSON-RPC error's `code`, never its `message` or `data`.
+
+Evidence (V1, 2026-12-15, Windows x64, `codex-cli 0.167.0-alpha.3.2`, the Codex desktop app's
+bundled `%LOCALAPPDATA%/OpenAI/Codex/bin/<build>/codex.exe`, the one discovery picks):
+
+- `codex app-server generate-json-schema --experimental --out <dir>`: `JSONRPCErrorError` is
+  `{code: integer, message: string, data?: any}`; no error code, `data` shape or `CodexErrorInfo`
+  value names a missing thread or rollout (`CodexErrorInfo` lists `contextWindowExceeded`,
+  `usageLimitExceeded`, `modelNotFound`, `threadRollbackFailed`, `badRequest`, `other` and similar).
+- `CODEX_HOME=<empty private dir> codex.exe app-server` (stdio), `initialize` with
+  `capabilities.experimentalApi: true`, then `thread/resume` (no login, no inference):
+
+  ```text
+  -> {"id":2,"method":"thread/resume","params":{"threadId":"019b2f4e-1234-7abc-8def-0123456789ab","excludeTurns":true}}
+  <- {"error":{"code":-32600,"message":"no rollout found for thread id 019b2f4e-1234-7abc-8def-0123456789ab"},"id":2}
+  -> {"id":3,"method":"thread/resume","params":{"threadId":"not-a-uuid","excludeTurns":true}}
+  <- {"error":{"code":-32600,"message":"invalid session id: invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `n` at 1"},"id":3}
+  ```
+
+- A thread the same home knows but whose rollout does not exist (started with `thread/start`
+  `ephemeral: false` and no Turn, so no rollout was written, then resumed from a new process) answers
+  the same: `{"error":{"code":-32600,"message":"no rollout found for thread id <id>"}}`. Copying and
+  deleting a real rollout was not probed (it would copy a user's conversation).
+- `-32600` is JSON-RPC's generic invalid request, shared with every other refused request; only the
+  English `message` says why, and there is no `data`. Answered by `thread/resume` itself it is a
+  refused resume; nothing in it proves a lost conversation, so no sticky Session mark exists.
+
 ## Transcript
 
 Completed native items supply authoritative text, patches and command results; deltas are not

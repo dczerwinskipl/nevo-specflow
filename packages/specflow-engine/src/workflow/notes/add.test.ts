@@ -386,6 +386,7 @@ describe('addAgentNote', () => {
             pendingExecutionChange: (specId: string) =>
               hasPendingExecutionChange(stateRoot, specId),
             operationInProgress: () => Promise.resolve(false),
+            closeInProgress: () => Promise.resolve(false),
           },
         };
         const notes = () =>

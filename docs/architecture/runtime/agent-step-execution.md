@@ -10,7 +10,8 @@ read_when:
   - changing how an agent runs a workflow step (Run with agent), Continue, Stop, Return, Take over or
     Interrupt
   - changing the agent broker, the invocation capability or what an agent Turn may write
-  - adding a product CLI command (it must be placed as a read, a brokered write or refused)
+  - adding a product CLI command (it must be placed as a read, a brokered write, a brokered read or
+    refused)
   - changing the finalize, the attempt commit or the recovery of an agent attempt
   - diagnosing an AGENT_* broker refusal or a WORKFLOW_* attribution refusal
 summary: >
@@ -190,7 +191,8 @@ replay and the same request id under another invocation is another operation.
 
 **Operations** (`AGENT_BROKER_OPERATIONS`): `scope.describe` (always), `documents.create`,
 `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring`, `tasks.create`,
-`tasks.edit`, `tasks.remove`, `workflow.finish`. `documents.accept-initial` (`specs documents accept-initial`,
+`tasks.edit`, `tasks.remove`, `workflow.finish`, the agent note operations and the read
+`workflow.previous`. `documents.accept-initial` (`specs documents accept-initial`,
 issue 361) accepts a document's initial content as it is: the registry entry drops its recorded
 baseline, the file is unchanged, and a document past its initial content is left as it is. It is
 admitted like `documents.save` (same subject and draft rules, an optional `taskId`). A
@@ -199,16 +201,36 @@ carries (`changes`: `declared` or `detected`, `gitEnabled`) and informational `n
 (`whitespace-only`); it is applied only by the finalize, and another finish of the Turn replaces it
 until then. The CLI prints the list and the notices.
 
+**`workflow.previous`** (ADR 0036, `broker/previous.ts`) is the one brokered read: the command
+placement `brokered-read`, because only the Runtime holds the Session store. It reads the
+conversation of an interrupted attempt the Turn's attempt continues:
+
+- **Scope.** Admitted only for an attempt whose step's archetype has `sessionPolicy: any` (or no
+  archetype), a fact the Engine puts in the binding (`readsPredecessor`); an independent archetype
+  (`own`, `fresh`) and an ad-hoc Turn are refused. The Engine (`agentPreviousChain`) derives the
+  chain at request time from the run records of the Turn's own attempt (the chain its continuation
+  brief names, at most three) and each predecessor's journal; `agentAttemptId` only selects in it
+  (default: the immediate predecessor), any other id is refused (`not-in-chain`), and an attempt
+  that continues nothing is refused (`no-predecessor`).
+- **Content.** Only entries of the Turns the predecessor's journal bound, newest first, through the
+  Session store's `snapshot` and `history` reads (cursors bound to the Session and to this Turn).
+  SpecFlow's brief is one line; tool work is its operation counts and failures only; no text of a
+  tool's input or output, no content reference and no Work id is copied. The stored facts are
+  already redacted.
+- **Bounds.** At most 40 entries and 32 KiB per page (texts are cut to fit, marked `cut`), and 10
+  pages per predecessor per Turn (`page-limit`, then the Session view). One read looks through at
+  most 4 store pages for the attempt's own entries and returns the cursor to go on.
+
 **Refusals.** An Engine refusal of an admitted operation keeps its own code and details
 (`SPEC_BUSY`, `DOCUMENT_REVISION_CONFLICT`, `WORKFLOW_*`). The broker's own:
 
-| Code                       | Meaning                                                                                                                                                                          |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_REQUEST_INVALID`    | Not a request of this protocol: frame, UTF-8, JSON, shape or size.                                                                                                               |
-| `AGENT_REQUEST_REFUSED`    | The request names a field only the broker decides (`details.field`).                                                                                                             |
-| `AGENT_CAPABILITY_INVALID` | No capability, not this Runtime's, or its Turn is not running (`details.reason`: `unknown`, `not-dispatched`, `ended`).                                                          |
-| `AGENT_SCOPE_REFUSED`      | Outside the Turn's scope (`details.reason`: `operation-not-in-scope`, `other-specification`, `task-not-in-scope`, `task-scope-read-only`, `workspace-changed`, `other-attempt`). |
-| `AGENT_BROKER_UNAVAILABLE` | The broker could not run the operation (internal failure, or `busy`).                                                                                                            |
+| Code                       | Meaning                                                                                                                                                                                                                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_REQUEST_INVALID`    | Not a request of this protocol: frame, UTF-8, JSON, shape or size.                                                                                                                                                                                                           |
+| `AGENT_REQUEST_REFUSED`    | The request names a field only the broker decides (`details.field`).                                                                                                                                                                                                         |
+| `AGENT_CAPABILITY_INVALID` | No capability, not this Runtime's, or its Turn is not running (`details.reason`: `unknown`, `not-dispatched`, `ended`).                                                                                                                                                      |
+| `AGENT_SCOPE_REFUSED`      | Outside the Turn's scope (`details.reason`: `operation-not-in-scope`, `other-specification`, `task-not-in-scope`, `task-scope-read-only`, `workspace-changed`, `other-attempt`; for `workflow.previous` also `independent`, `no-predecessor`, `not-in-chain`, `page-limit`). |
+| `AGENT_BROKER_UNAVAILABLE` | The broker could not run the operation (internal failure, or `busy`).                                                                                                                                                                                                        |
 
 Every message says what the agent can do and never carries the capability or an absolute path.
 
@@ -216,10 +238,10 @@ Every message says what the agent can do and never carries the capability or an 
 
 Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
-| Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate`                                                                                                                                                     |
-| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate` (a Task subject: notes about its Task) |
+| Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate`                                                                                                                                                                                                                                           |
+| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate` (a Task subject: notes about its Task); the read `workflow.previous` only when the step's archetype has `sessionPolicy: any` |
 
 **Task scope** ([ADR 0026](../decisions/0026-agent-step-execution.md#scope-of-an-attempt), issue
 360). A Task subject's attempt may change its Task's main document `task.md` (the Task's scope, the
@@ -327,14 +349,19 @@ set, every command is placed before its action runs:
 - `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify|accept-initial|authoring`,
   `tasks create|edit|remove`, `workflow finish` (optionally `--changed <path>` or `--no-changes`;
   without either SpecFlow takes the changed files it detects), sent to the broker;
+- `BROKERED_READS` (from `AGENT_BROKERED_READ_COMMANDS`): `workflow previous`, a read only the
+  Runtime can serve, sent to the broker like a write (outside an agent Turn the command refuses
+  itself with `AGENT_TURN_REQUIRED`: the Session view shows that conversation);
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
   commands `workflow confirm|reject|retry-commit|take-over|interrupt|return|start`, `tasks status`,
   `specs close|abandon` and `commit`. A table test requires every registered command to be in
-  exactly one of `READS`, `BROKERED`, `READ_ONLY_FORMS` and `REFUSED`, so a new command is closed to
+  exactly one of `READS`, `BROKERED`, `BROKERED_READS`, `READ_ONLY_FORMS` and `REFUSED`, so a new command is closed to
   agents until it is placed.
 
 The brief (`brief/render.ts`, `operations.ts`) lists the writes the scope admits and the reads,
 with their exact forms, from the same table (`AGENT_COMMANDS`), so it never names a refused command.
+The brokered read `workflow previous` is not listed there: the `continuation` section names it,
+only when the scope admits it.
 Its "Finishing this step" section lists every result of the bound step (`--result` value, label,
 transition, target, feedback); the `workflow finish` form shows `--result (pass | fail)`, or no
 `--result` for a single-exit step. Its rules name the command size limit (7000 bytes; a longer Bash
@@ -435,7 +462,8 @@ records alone (`operations/prior-work.ts`, no stored data of its own); the brief
   count), then the previous agent's claims fenced as untrusted (its refused proposal and feedback;
   left out for an archetype whose `sessionPolicy` is `own` or `fresh`, which is told to judge the
   work itself), the owner messages it never read as context only (at most 5), the uncertainties
-  and how to read more. Each part has a budget, so the section stays within about 6 KiB.
+  and how to read more (`git show`, `workflow context`, and `workflow previous` when the scope
+  grants it, so never for an independent archetype). Each part has a budget, so the section stays within about 6 KiB.
 - A finished prior attempt after interrupted attempts of its step (`interruptedBefore`) adds, in
   `handoff` and `previous-attempt`, that the step's work spans their work-in-progress commits too.
 - In `handoff`: who handed over (`handoffAttempt`) and, for an agent attempt, its commit, so a
@@ -596,7 +624,11 @@ attempt commit made a commit, `work.commit` names its `sha` and counts its paths
 SpecFlow wrote, `files` the agent declared), from the post action's run record in the journal.
 `interrupt` is `unavailable` while the Turn is `working`, `stopping` or `unknown`, else the
 Engine's Git-free judgement (`interruptOptionOf`) with the `work`, the path `count` and the
-`digest` to send; `continue` is `unavailable` (`interrupted`) once the attempt is interrupted. A run
+`digest` to send; `continue` is `unavailable` (`interrupted`) once the attempt is interrupted. A
+last Turn that ended `native-resume-refused` (the provider refused to resume its conversation,
+ADR 0036) leaves `continue` available: the owner may resume again, and the refusal never marks
+the Session. Only the automatic continuation with queued messages stops at it (`continueRefusal`,
+reason `native-resume-refused`) instead of retrying the refused resume. A run
 that rests ready after an interrupt carries `interrupted` (the attempt, when, its `work` and where
 its commit stands).
 

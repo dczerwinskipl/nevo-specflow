@@ -1,5 +1,6 @@
 import {
   ProjectControlLockError,
+  WorkflowError,
   type AttentionItem,
   type SpecificationListing,
 } from '@nevo/specflow-engine';
@@ -9,8 +10,11 @@ import { Value } from 'typebox/value';
 import { describe, expect, it } from 'vitest';
 
 import type { TaskEngine } from '../engine/sources';
+import type { ActiveWork, WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
 import {
+  createEngineRowAttempts,
   createEngineWorkspaceTasks,
+  rowAttemptAttentionOf,
   overviewExecutionOf,
   overviewWorkflowOf,
   workspaceAttentionOf,
@@ -292,5 +296,80 @@ describe('createEngineWorkspaceTasks', () => {
       state: 'unavailable',
       reason: 'source_unavailable',
     });
+  });
+});
+
+describe('rowAttemptAttentionOf: the items a list row adds from the attempt rows (#378)', () => {
+  const work = (taskId: string, state: ActiveWork['state']): ActiveWork => ({
+    taskId,
+    taskTitle: taskId,
+    step: { id: 'implement', title: 'Implement' },
+    attempt: 1,
+    state,
+    needsOwner: ['awaiting-confirmation', 'stopped', 'outcome-unknown'].includes(state),
+    actor: { provider: 'claude' },
+    activityAt: '2026-12-01T10:00:00.000Z',
+  });
+  const taskItem = (taskId: string, code: string): WorkspaceAttention => ({
+    id: `task-attention.${taskId}`,
+    kind: 'task',
+    title: taskId,
+    targetId: taskId,
+    reason: code,
+    code,
+  });
+  const held = taskItem('held', 'awaiting-confirmation');
+  const result = taskItem('result', 'awaiting-confirmation');
+  const stopped = taskItem('stopped', 'attempt-interrupted');
+  const own: WorkspaceAttention = {
+    id: 'specification-attention.spec.attempt',
+    kind: 'specification',
+    title: 'Spec',
+    reason: 'stopped',
+    code: 'attempt-interrupted',
+  };
+
+  it("adds a held suspension's item in the Overview's order, never a result the listing has", () => {
+    const items = rowAttemptAttentionOf({
+      own,
+      works: [
+        work('result', 'awaiting-confirmation'),
+        work('stopped', 'stopped'),
+        work('working', 'working'),
+        work('held', 'awaiting-confirmation'),
+      ],
+      positions: new Map([
+        ['result', 'awaiting-confirmation'],
+        ['stopped', 'active'],
+        ['working', 'active'],
+        ['held', 'active'],
+      ]),
+      attention: [result, held, stopped],
+    });
+
+    // The held attempt is active (its run is not at awaiting-confirmation): the Specification's
+    // listing has no item for it, so the row adds it once. The result's item is the listing's own.
+    expect(items).toEqual([own, stopped, held]);
+  });
+
+  it('throws when the reading fails (an unreadable attempt journal), so the list logs that row', async () => {
+    const engine = (error: Error): TaskEngine => ({
+      openWorkflow: () => Promise.reject(error),
+      specification: () =>
+        Promise.resolve({ projectId: 'project-1', workspaceId: 'workspace-1', title: 'Spec' }),
+      mainDocument: () => Promise.resolve({ state: 'available', data: null }),
+    });
+
+    await expect(
+      createEngineRowAttempts(
+        engine(new WorkflowError('WORKFLOW_STATE_CORRUPT', 'An attempt record is unreadable.')),
+      )('spec-1'),
+    ).rejects.toBeInstanceOf(Error);
+    // A busy lock is the row's own read's to say: nothing to log.
+    await expect(
+      createEngineRowAttempts(engine(new ProjectControlLockError('CONTROL_LOCK_BUSY', 'Busy.')))(
+        'spec-1',
+      ),
+    ).resolves.toBeUndefined();
   });
 });

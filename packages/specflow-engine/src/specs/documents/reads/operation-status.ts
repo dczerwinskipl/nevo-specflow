@@ -33,6 +33,7 @@ export interface OperationStatusOptions extends CommitReadOptions {
 
 const NO: Action = { available: false };
 const YES: Action = { available: true };
+const OPERATOR_TAKEOVER: Action = { available: false, reason: 'operator-takeover' };
 
 /**
  * `GET .../document-operations/:operationId`. The active journal when there is one, otherwise the
@@ -183,20 +184,27 @@ async function executorHint(
   return { state };
 }
 
-/** What a person can do now; `retry` and `abandon` answer the HTTP routes, `recover` the operator's CLI. */
-function actionsOf(
+/**
+ * What a person can do now: `retry`, `abandon` and `recover` (the HTTP routes and the CLI). `recover`
+ * resolves only a commit that needs recovery (`recovery-required`, commit phase). An interrupted write
+ * (`recovery-required` in the write phase, or a writer that is provably gone) is not recovered per
+ * operation: it is replayed by the same save, or by the operator takeover (`specs documents recover
+ * --confirmed-stopped`), so `recover` is unavailable with the reason `operator-takeover`.
+ */
+export function actionsOf(
   journal: DocumentChangeJournal,
   executor: DocumentExecutorHint | undefined,
 ): DocumentOperationAvailableActions {
   const failed = journal.stage === 'commit-failed';
+  const recovery = journal.stage === 'recovery-required';
+  const interruptedWrite =
+    (recovery && journal.recoveryPhase !== 'commit') ||
+    (isWriting(journal) && executor?.state === 'dead');
 
   return {
     retry: failed ? YES : NO,
     abandon: failed ? YES : NO,
-    recover:
-      journal.stage === 'recovery-required' || (isWriting(journal) && executor?.state === 'dead')
-        ? YES
-        : NO,
+    recover: interruptedWrite ? OPERATOR_TAKEOVER : recovery ? YES : NO,
   };
 }
 

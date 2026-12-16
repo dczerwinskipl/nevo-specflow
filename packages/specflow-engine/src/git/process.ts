@@ -1,5 +1,6 @@
 import {
   BoundedGitOutput,
+  type GitProcessInput,
   onGitProcessEnd,
   spawnLocalGit,
   terminateGitProcessTree,
@@ -18,7 +19,7 @@ export interface GitCommandResult {
   readonly stderr: string;
 }
 
-export interface GitReadOptions {
+export interface GitReadOptions extends GitProcessInput {
   /** Deadline of this one process (default 10 s). */
   readonly timeoutMs?: number;
 }
@@ -36,7 +37,7 @@ export async function executeGit(
   options: GitReadOptions = {},
 ): Promise<GitCommandResult> {
   return new Promise((resolve, reject) => {
-    const child = spawnLocalGit(cwd, args);
+    const child = spawnLocalGit(cwd, args, options);
     let done = false;
     const output = new BoundedGitOutput(MAX_OUTPUT_BYTES);
 

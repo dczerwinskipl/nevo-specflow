@@ -288,6 +288,10 @@ function fakes(
     takeOver: () => Promise.reject(new Error('not used')),
     interrupt: () => Promise.reject(new Error('not used')),
     interruptCheck: () => Promise.reject(new Error('not used')),
+    discardCheck: () => Promise.reject(new Error('not used')),
+    discardedWork: () => Promise.resolve([]),
+    restoreDiscardedWork: () => Promise.reject(new Error('not used')),
+    dropDiscardedWork: () => Promise.reject(new Error('not used')),
     interruptOption: () =>
       Promise.resolve({ kind: 'available', work: 'none', count: 0, digest: 'f'.repeat(64) }),
     interruptedAttempt: () => Promise.resolve(undefined),
@@ -1338,6 +1342,24 @@ describe('Hand to agent', () => {
     });
   });
 
+  it('keeps Continue to the owner after a refused resume: the cause is said, Resume stays possible', async () => {
+    const f = fakes({
+      running: true,
+      turnEnding: {
+        outcome: 'failed',
+        error: { code: 'PROVIDER_UNAVAILABLE', message: 'm', reason: 'native-resume-refused' },
+      },
+    });
+    await f.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f7'));
+    await f.endTurn();
+
+    const projected = await f.execution.decorate(subject, active);
+    expect(projected.agentAttempt?.turn.end).toEqual({ cause: 'native-resume-refused' });
+    // The owner's explicit Resume agent may try again (owner decision, PR 2): only the automatic
+    // continuation stops at the refusal.
+    expect(projected.agentAttempt?.continue.kind).toBe('available');
+  });
+
   it('runs a fresh agent Session in auto when the provider runs its model in auto, and says so first', async () => {
     const auto = fakes({ autoFor: ['m'] });
     const projected = await auto.execution.decorate(subject, ready);
@@ -1691,6 +1713,29 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     const decorated = await f.execution.decorate(subject, awaiting);
 
     expect(decorated.position).toMatchObject({ notDelivered: ['Also log the rollback.'] });
+  });
+
+  it('stops the automatic continuation of a queued message after a refused resume', async () => {
+    const f = fakes({
+      running: true,
+      turnEnding: {
+        outcome: 'failed',
+        error: { code: 'PROVIDER_UNAVAILABLE', message: 'm', reason: 'native-resume-refused' },
+      },
+    });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Go on.'));
+    const turns = f.attempt()?.journal.turns.length;
+
+    await f.endTurn();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
+      messages: [{ text: 'Go on.', state: 'queued' }],
+      continueRefusal: { reason: 'native-resume-refused' },
+    });
+    // No Turn was bound for it: the refused resume is not retried by itself.
+    expect(f.attempt()?.journal.turns.length).toBe(turns);
   });
 
   it('says the agent limit stopped the continuation of a queued message', async () => {

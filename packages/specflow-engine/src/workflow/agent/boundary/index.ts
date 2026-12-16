@@ -53,6 +53,11 @@ export interface AgentTurnAdmissionInput {
    * agent, `handOver`) a new attempt after the owner's `step#attempt`.
    */
   readonly expected: ExpectedPosition;
+  /**
+   * A new attempt's start that restores discarded work (ADR 0037): the restored files with their
+   * content, which its baseline may hold.
+   */
+  readonly inherited?: readonly { readonly path: string; readonly sha256: string | null }[];
 }
 
 /**
@@ -91,7 +96,7 @@ export async function admitAgentTurn(
   }
 
   if (input.expected.attempt === undefined || input.expected.handOver === true) {
-    assertCleanBaseline(facts);
+    assertCleanBaseline(facts, input.inherited);
     const ownerState = await dependencies.ownerWorkflowState(
       input.workspaceId,
       input.subject.specId,
@@ -136,7 +141,7 @@ export async function admitAgentTurn(
   }
 
   if (!journal?.turns.some((turn) => turn.finalizedAt !== undefined)) {
-    assertCleanBaseline(facts);
+    assertCleanBaseline(facts, journal?.inherited?.paths);
 
     return facts;
   }

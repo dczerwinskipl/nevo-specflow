@@ -8,7 +8,9 @@ import {
   DocumentOperationInputSchema,
   DocumentOperationResultSchema,
   DocumentOperationStatusSchema,
+  DocumentRecoverInputSchema,
   FlushInputSchema,
+  type DocumentOperationStatus,
   FlushResultSchema,
   FolderInputSchema,
   ManualCommitInputSchema,
@@ -65,6 +67,30 @@ export interface DocumentWriteRoutesOptions {
 /** A route whose source is absent is an unavailable source, like an unreadable manifest. */
 function unavailable(): DocumentError {
   return new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'The document source is unavailable.');
+}
+
+const NOT_PERMITTED = { available: false, reason: 'not-permitted' } as const;
+
+/**
+ * The status as the caller may act on it: the Engine's actions need Manage, so a caller without it
+ * (a viewer) sees each available one as unavailable with reason `not-permitted`. The Engine's rules
+ * are not repeated: an action the Engine refuses stays refused as the Engine said.
+ */
+function forCaller(status: DocumentOperationStatus, canManage: boolean): DocumentOperationStatus {
+  if (canManage || status.actions === undefined) {
+    return status;
+  }
+
+  const { retry, abandon, recover } = status.actions;
+
+  return {
+    ...status,
+    actions: {
+      retry: retry.available ? NOT_PERMITTED : retry,
+      abandon: abandon.available ? NOT_PERMITTED : abandon,
+      recover: recover.available ? NOT_PERMITTED : recover,
+    },
+  };
 }
 
 /** Strong validator over the body of a status read: it changes when the operation does. */
@@ -217,7 +243,7 @@ export const documentWriteEndpoint: FastifyPluginCallback<DocumentWriteRoutesOpt
         tags: ['Documents'],
         summary: 'Read a document operation',
         description:
-          'Read status of one document change and its asynchronous commit without mutating or flushing the queue. A strong operation ETag supports If-None-Match/304. Pending, failed, recovery-required, uncommitted, committed and not-applicable carry typed causes and retry/abandon capabilities. Not the same as the generic Specification Create operation status.',
+          'Read status of one document change and its asynchronous commit without mutating or flushing the queue. A strong operation ETag supports If-None-Match/304. Pending, failed, recovery-required, uncommitted, committed and not-applicable carry typed causes and retry/abandon/recover actions; to a caller without spec.manage an available action reads unavailable with reason not-permitted. Not the same as the generic Specification Create operation status.',
         params: OperationParamsSchema,
         response: {
           200: contractRef(DocumentOperationStatusSchema),
@@ -228,7 +254,12 @@ export const documentWriteEndpoint: FastifyPluginCallback<DocumentWriteRoutesOpt
     },
     documentRoute(async (request, reply) => {
       const { specId, operationId } = request.params;
-      const status = await need().status(specId, operationId);
+      const canManage = request.authz.can({
+        resource: SpecCapabilities,
+        capability: SpecCapabilities.capabilities.Manage,
+        scope: specScope(options.projectId?.(), specId),
+      });
+      const status = forCaller(await need().status(specId, operationId), canManage);
       const etag = statusEtag(status);
       reply.header('ETag', etag);
       if (matchesEtag(request.headers['if-none-match'], etag)) {
@@ -335,6 +366,32 @@ export const documentWriteEndpoint: FastifyPluginCallback<DocumentWriteRoutesOpt
       }),
     );
   }
+
+  typed.post(
+    '/api/specs/:specId/document-operations/:operationId/recover',
+    {
+      onRequest: manageGuard(options.projectId),
+      bodyLimit: OPERATION_BODY_LIMIT_BYTES,
+      config: OVERSIZED_BODY,
+      schema: {
+        tags: ['Documents'],
+        summary: 'Recover a document operation',
+        description:
+          'Resolve an operation that needs recovery (recoveryRequired) under spec.manage, as the CLI recover command: resume looks the commit up and completes the operation, or queues it again when nothing was committed; adopt accepts a commit that already holds every path (for example a hand commit); abandon keeps the files and ends the operation uncommitted. The Engine checks the repository and refuses with DOCUMENT_RECOVERY_REQUIRED (recovery-unresolved) when it cannot tell. The operator assertion that a stopped process no longer runs (--confirmed-stopped) is not available here.',
+        params: OperationParamsSchema,
+        body: DocumentRecoverInputSchema,
+        response: {
+          200: contractRef(DocumentOperationStatusSchema),
+          ...documentWriteErrorResponses,
+        },
+      },
+    },
+    documentRoute(async (request, reply) => {
+      const { specId, operationId } = request.params;
+
+      return reply.code(200).send(await need().recover(specId, operationId, request.body.mode));
+    }),
+  );
 
   typed.post(
     '/api/specs/:specId/document-commits/flush',

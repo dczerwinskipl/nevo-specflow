@@ -66,6 +66,11 @@ export interface SwitchFrom {
   readonly limit?: 'usage' | 'rate' | 'budget' | 'unspecified' | undefined;
   /** A's provider cannot run now (its limit is still exhausted): another agent is preselected. */
   readonly providerBlocked?: boolean | undefined;
+  /**
+   * Switch agent, discard work… (ADR 0037): A's files are discarded (secured on a private ref and
+   * set back), not committed; Restore brings them back until the Specification closes.
+   */
+  readonly discard?: boolean | undefined;
 }
 
 /** Which of Resume agent and Switch agent… is a stopped attempt's one button. */
@@ -73,19 +78,22 @@ export type StoppedLead = 'resume' | 'switch' | undefined;
 
 /**
  * The one button of a stopped attempt (owner, 2026-12-15 round 4): Resume agent unless resuming is
- * blocked now (the provider limit is still exhausted, or the resume was refused); then Switch
- * agent… when the interrupt can run. When both are blocked neither leads: the caller shows what
- * removes the blocker, if anything does.
+ * blocked now (the provider limit is still exhausted, or Continue was refused); then Switch agent…
+ * when the interrupt can run. When both are blocked neither leads: the caller shows what removes
+ * the blocker, if anything does. `preferSwitch` (the provider refused to resume, ADR 0036) puts
+ * Switch agent… first while it can run; Resume agent still can, so it leads otherwise.
  */
 export function stoppedLead(input: {
   readonly resumeBlocked: boolean;
+  readonly preferSwitch?: boolean;
   readonly interrupt: AgentInterruptOption;
 }): StoppedLead {
-  if (!input.resumeBlocked) {
-    return 'resume';
+  const switchable = input.interrupt.kind === 'available';
+  if (input.resumeBlocked) {
+    return switchable ? 'switch' : undefined;
   }
 
-  return input.interrupt.kind === 'available' ? 'switch' : undefined;
+  return input.preferSwitch === true && switchable ? 'switch' : 'resume';
 }
 
 /** Why Switch agent… cannot run now, short, under its disabled `⋯` item. */
@@ -146,6 +154,13 @@ export function limitHint(
 }
 
 /**
+ * The provider refused to resume the attempt's conversation at its last Turn (ADR 0036): Switch
+ * agent… leads; Resume agent stays available in the ⋯ with the reason (owner, PR 2 option a).
+ */
+export const resumeRefused = (end: AgentTurnEnd | undefined) =>
+  end?.cause === 'native-resume-refused';
+
+/**
  * The Specification NOW's stopped rows: for each, the short reason Resume agent is blocked now (its
  * provider's limit is still exhausted), from one limits reading for the page, read only while a row
  * stopped at a provider limit.
@@ -190,7 +205,12 @@ export function useResumeBlockedByLimit(
 export type InterruptCommit =
   | { readonly state: 'secured' }
   | { readonly state: 'pending' }
-  | { readonly state: 'failed'; readonly code: string };
+  | {
+      readonly state: 'failed';
+      readonly code: string;
+      /** The post action that failed: a discard's `work-snapshot`, or the `attempt-commit`. */
+      readonly action: 'work-snapshot' | 'attempt-commit' | 'commit-execution-state';
+    };
 
 /**
  * Whether the interrupt secured attempt A's work (ADR 0036): the interrupt itself can succeed while
@@ -199,12 +219,15 @@ export type InterruptCommit =
  */
 export function interruptCommitOf(
   result: Pick<InterruptAgentStepExecutionResult, 'postActions'>,
-  work: 'none' | 'commit',
+  work: 'none' | 'commit' | 'discard',
 ): InterruptCommit {
-  const commit = result.postActions.find((action) => action.action === 'attempt-commit');
-  if (commit?.status === 'failed') {
-    return { state: 'failed', code: commit.code };
+  // A discard secures the files first (`work-snapshot`), then commits SpecFlow's records.
+  const failed = result.postActions.find((action) => action.status === 'failed');
+  if (failed?.status === 'failed') {
+    return { state: 'failed', code: failed.code, action: failed.action };
   }
 
-  return commit === undefined && work === 'commit' ? { state: 'pending' } : { state: 'secured' };
+  const commit = result.postActions.find((action) => action.action === 'attempt-commit');
+
+  return commit === undefined && work !== 'none' ? { state: 'pending' } : { state: 'secured' };
 }

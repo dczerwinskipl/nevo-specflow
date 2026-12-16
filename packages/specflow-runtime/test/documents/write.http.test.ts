@@ -961,7 +961,8 @@ describe('Close while document commits are not finished', () => {
   it('answers DOCUMENT_COMMITS_PENDING (409) with the cause for a failed commit', async () => {
     const fx = await project();
     const l = await listen(fx);
-    await save(l, fx, 'notes-1', 'blocked\n', sha256(notes(1)));
+    const saved = randomUUID();
+    await save(l, fx, 'notes-1', 'blocked\n', sha256(notes(1)), saved);
     git(fx.root, 'checkout', '-q', '--detach');
     await flush(l, fx);
 
@@ -972,7 +973,19 @@ describe('Close while document commits are not finished', () => {
     expect(close.json()).toEqual({
       error: 'DOCUMENT_COMMITS_PENDING',
       code: 'DOCUMENT_COMMITS_PENDING',
-      details: { cause: 'commit-failed' },
+      // The operations that hold the checkout, so the refusal leads to where each is resolved.
+      details: {
+        cause: 'commit-failed',
+        operations: [
+          {
+            operationId: saved,
+            kind: 'document-change',
+            specId: fx.specId,
+            title: expect.any(String) as string,
+          },
+        ],
+        operationCount: 1,
+      },
     });
     expect(close.headers['cache-control']).toBe('no-store');
   });
@@ -1159,6 +1172,21 @@ describe('manual commit (ADR 0018)', () => {
     expect(
       (await call(l, 'GET', '/api/specs/document-operations')).json<OperationListResponse>().items,
     ).toEqual([]);
+
+    // A manual commit is recovered with the CLI only: the HTTP recover route refuses it.
+    const recover = await call(
+      l,
+      'POST',
+      `${base(fx)}/document-operations/${operationId}/recover`,
+      {
+        mode: 'resume',
+      },
+    );
+    expect(recover.statusCode, recover.body).toBe(409);
+    expect(recover.json()).toMatchObject({
+      code: 'DOCUMENT_OPERATION_STATE_INVALID',
+      details: { cause: 'manual-commit' },
+    });
   });
 
   it('replays the stored result by operation id and refuses another body under it', async () => {

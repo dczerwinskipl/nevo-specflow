@@ -73,6 +73,13 @@ export const ACTION_REASONS = [
   'not-editable',
   'dangling',
   'attempt-commit',
+  /** The caller may not manage the Specification (a read that knows the caller, for example an operation status). */
+  'not-permitted',
+  /**
+   * `recover` of an interrupted write: not resolved per operation; the same save replays it, or the
+   * operator takeover (`specs documents recover --confirmed-stopped`) does.
+   */
+  'operator-takeover',
 ] as const;
 export const ActionReasonSchema = closedUnion(ACTION_REASONS);
 export type ActionReason = (typeof ACTION_REASONS)[number];

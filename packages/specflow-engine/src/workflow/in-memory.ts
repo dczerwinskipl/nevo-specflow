@@ -33,6 +33,7 @@ export interface InMemoryWorkflowOptions {
 const NO_HOLDS: ExecutionHolds = {
   pendingExecutionChange: () => Promise.resolve(false),
   operationInProgress: () => Promise.resolve(false),
+  closeInProgress: () => Promise.resolve(false),
 };
 
 /** Mutations run one at a time, in call order (the project control lock of `openWorkflow`). */

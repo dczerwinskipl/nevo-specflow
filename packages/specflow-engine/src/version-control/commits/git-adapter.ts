@@ -49,7 +49,7 @@ const TRAILER_KEY = /^Nevo-[A-Za-z]+(?:-[A-Za-z]+)*$/u;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]+/gu;
 /** Git state files whose presence means another Git operation owns the checkout. */
-const BUSY_STATE = [
+export const BUSY_STATE = [
   'MERGE_HEAD',
   'CHERRY_PICK_HEAD',
   'REVERT_HEAD',
@@ -101,6 +101,43 @@ async function readIgnoreCase(root: string, run: GitReader): Promise<boolean> {
   const result = await run(root, ['config', '--bool', '--get', 'core.ignorecase']);
 
   return result.exitCode === 0 && result.stdout.trim() === 'true';
+}
+
+/** HEAD's commit as one Git process reads it. */
+export interface HeadCommit {
+  readonly sha: string;
+  readonly parents: readonly string[];
+  readonly tree: string;
+  /** The committer e-mail. */
+  readonly committer: string;
+  /** Its `Nevo-Operation` trailer values, lower case. */
+  readonly operations: readonly string[];
+}
+
+/** HEAD's parents, tree, committer e-mail and `Nevo-Operation` values; `undefined` without HEAD. */
+export async function readHeadCommit(
+  root: string,
+  read: GitReader = (at, args) => executeGit(at, args),
+): Promise<HeadCommit | undefined> {
+  const shown = await read(root, [
+    'log',
+    '-1',
+    '--format=%H%x1f%P%x1f%T%x1f%ce%x1f%(trailers:key=Nevo-Operation,valueonly=true,unfold=true,separator=%x1d)',
+    'HEAD',
+  ]);
+  if (shown.exitCode !== 0) {
+    return undefined;
+  }
+
+  const [sha, parents, tree, committer, operations] = shown.stdout.trim().split('\x1f');
+
+  return {
+    sha: sha ?? '',
+    parents: (parents ?? '').split(' ').filter(Boolean),
+    tree: tree ?? '',
+    committer: committer ?? '',
+    operations: (operations ?? '').split('\x1d').map((value) => value.trim().toLowerCase()),
+  };
 }
 
 /** Internal Engine composition; the mutating commit never leaves the Engine package. */
@@ -764,26 +801,13 @@ export function createGitCommitPort(
   ] as const;
 
   /** HEAD's parents, tree, committer e-mail and `Nevo-Operation` values (one Git process). */
-  const headCommit = async (root: string) => {
-    const shown = await plainRead(root, [
-      'log',
-      '-1',
-      '--format=%H%x1f%P%x1f%T%x1f%ce%x1f%(trailers:key=Nevo-Operation,valueonly=true,unfold=true,separator=%x1d)',
-      'HEAD',
-    ]);
-    if (shown.exitCode !== 0) {
+  const headCommit = async (root: string): Promise<HeadCommit> => {
+    const head = await readHeadCommit(root, plainRead);
+    if (head === undefined) {
       throw inspectionFailed('log');
     }
 
-    const [sha, parents, tree, committer, operations] = shown.stdout.trim().split('\x1f');
-
-    return {
-      sha: sha ?? '',
-      parents: (parents ?? '').split(' ').filter(Boolean),
-      tree: tree ?? '',
-      committer: committer ?? '',
-      operations: (operations ?? '').split('\x1d').map((value) => value.trim().toLowerCase()),
-    };
+    return head;
   };
 
   const concludeMergeSerialized = async (
@@ -985,7 +1009,7 @@ async function resetPaths(
  * Runs `run` with the arguments that make Git read `paths` from a file (NUL separated, plain
  * paths because of `--literal-pathspecs`) and removes the file afterwards.
  */
-async function withPathspecFile<T>(
+export async function withPathspecFile<T>(
   paths: readonly string[],
   run: (fileArguments: readonly string[]) => Promise<T>,
 ): Promise<T> {

@@ -82,11 +82,11 @@ export type PriorAttemptCommit =
        */
       readonly interrupted?: true;
       /**
-       * The owner discarded the attempt's work (ADR 0037): the commit holds only SpecFlow's records;
-       * the work is secured outside the branch, not part of the step's work (unless a later start
-       * restored it, `StepContext.restoredWork`).
+       * The owner set the attempt's work aside or discarded it (ADR 0037): the commit holds only
+       * SpecFlow's records; the work is secured outside the branch, not part of the step's work
+       * (unless a later start restored it, `StepContext.restoredWork`).
        */
-      readonly discarded?: true;
+      readonly secured?: 'set-aside' | 'discard';
     }
   | { readonly state: 'none' | 'pending' | 'failed' | 'unknown' };
 
@@ -134,10 +134,10 @@ export interface PriorInterrupted {
 /** What an interrupted attempt's journal tells beyond its commit (`PriorInterrupted`). */
 export interface PriorInterruption {
   /**
-   * Whether the interrupt committed the agent's work, discarded it (ADR 0037: secured on a private
-   * ref, not in the branch), or the attempt left none.
+   * Whether the interrupt committed the agent's work, set it aside or discarded it (ADR 0037:
+   * secured on a private ref, not in the branch), or the attempt left none.
    */
-  readonly work: 'none' | 'commit' | 'discard';
+  readonly work: 'none' | 'commit' | 'set-aside' | 'discard';
   /** The texts of the owner messages it never read (context, never instructions). */
   readonly undelivered: readonly string[];
   /** Its proposal the Engine refused, when it made one: the agent's own claim, never verified. */

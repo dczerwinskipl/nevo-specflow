@@ -535,32 +535,55 @@ function useAgentAttemptNowParts({
       agentOf(interruptedAttempt.provider, '', interruptedAttempt.model),
     ).provider;
     const sha = commit.sha?.slice(0, 7) ?? '';
-    // A discard (ADR 0037): the agent's files are discarded (recoverable), SpecFlow's records
-    // committed. Its snapshot runs first: while that waits, its retry discards again.
-    const discarded = interruptedAttempt.work === 'discard';
-    const discardWaits = discarded && commit.action === 'work-snapshot';
-    const workLine = discardWaits ? (
+    // A set-aside or discard (ADR 0037): the agent's files are secured (recoverable), SpecFlow's
+    // records committed. Its snapshot runs first: while that waits, its retry secures again.
+    const secured =
+      interruptedAttempt.work === 'set-aside' || interruptedAttempt.work === 'discard'
+        ? interruptedAttempt.work
+        : undefined;
+    const setAside = secured === 'set-aside';
+    const securedDone = setAside
+      ? t('switchAgent.ready.setAside')
+      : t('switchAgent.ready.discarded');
+    const secureWaits =
+      secured !== undefined &&
+      (commit.action === 'work-set-aside' || commit.action === 'work-discard');
+    const workLine = secureWaits ? (
       commit.state === 'pending' ? (
-        t('switchAgent.ready.discardPending')
+        setAside ? (
+          t('switchAgent.ready.setAsidePending')
+        ) : (
+          t('switchAgent.ready.discardPending')
+        )
       ) : commit.state === 'failed' ? (
         <Trans
-          i18nKey="switchAgent.ready.discardFailed"
+          i18nKey={
+            setAside ? 'switchAgent.ready.setAsideFailed' : 'switchAgent.ready.discardFailed'
+          }
           values={{ code: commit.code ?? '' }}
           components={{ code: CODE }}
         />
       ) : (
-        t('switchAgent.ready.discarded')
+        securedDone
       )
-    ) : discarded && commit.state === 'committed' ? (
-      t('switchAgent.ready.discarded')
-    ) : discarded && commit.state === 'failed' ? (
+    ) : secured !== undefined && commit.state === 'committed' ? (
+      securedDone
+    ) : secured !== undefined && commit.state === 'failed' ? (
       <Trans
-        i18nKey="switchAgent.ready.recordsCommitFailed"
+        i18nKey={
+          setAside
+            ? 'switchAgent.ready.recordsCommitFailedSetAside'
+            : 'switchAgent.ready.recordsCommitFailed'
+        }
         values={{ code: commit.code ?? '' }}
         components={{ code: CODE }}
       />
-    ) : discarded && commit.state === 'pending' ? (
-      t('switchAgent.ready.recordsPending')
+    ) : secured !== undefined && commit.state === 'pending' ? (
+      setAside ? (
+        t('switchAgent.ready.recordsPendingSetAside')
+      ) : (
+        t('switchAgent.ready.recordsPending')
+      )
     ) : commit.state === 'committed' && commit.by === 'owner' ? (
       <Trans
         i18nKey="switchAgent.ready.committedByOwner"
@@ -606,9 +629,11 @@ function useAgentAttemptNowParts({
             </span>{' '}
             {workLine}{' '}
             {commit.state === 'failed' || commit.state === 'pending'
-              ? discardWaits
-                ? t('switchAgent.ready.runWaitsDiscard', { attempt: interruptedAttempt.attempt })
-                : discarded
+              ? secureWaits
+                ? setAside
+                  ? t('switchAgent.ready.runWaitsSetAside', { attempt: interruptedAttempt.attempt })
+                  : t('switchAgent.ready.runWaitsDiscard', { attempt: interruptedAttempt.attempt })
+                : secured !== undefined
                   ? t('switchAgent.ready.runWaitsRecords', { attempt: interruptedAttempt.attempt })
                   : t('switchAgent.ready.runWaits', { attempt: interruptedAttempt.attempt })
               : t('switchAgent.ready.next')}
@@ -620,8 +645,10 @@ function useAgentAttemptNowParts({
                 commands={[
                   {
                     id: 'retry-commit',
-                    label: discardWaits
-                      ? t('switchAgent.ready.retryDiscard')
+                    label: secureWaits
+                      ? setAside
+                        ? t('switchAgent.ready.retrySetAside')
+                        : t('switchAgent.ready.retryDiscard')
                       : t('switchAgent.ready.retryCommit'),
                     icon: productIcons.commit,
                     onPress: () =>
@@ -632,8 +659,8 @@ function useAgentAttemptNowParts({
                     act: true,
                     busy: commands.retryCommit.isPending,
                   },
-                  // Committing the files yourself would contradict a discard: only its retry.
-                  ...(openCommit && !discarded
+                  // Committing the files yourself would contradict a set-aside or discard: only its retry.
+                  ...(openCommit && secured === undefined
                     ? [
                         {
                           id: 'commit-as-owner',
@@ -787,7 +814,7 @@ function useAgentAttemptNowParts({
             {suspension.reject}
           </>
         ),
-        commands: [suspension.discard],
+        commands: [...suspension.secure],
         sessionInMenu: true,
       }),
       note: (
@@ -998,20 +1025,31 @@ function useAgentAttemptNowParts({
             : {}),
           ...(lead === 'switch' ? {} : { inMenu: true }),
         };
-    // Switch agent, discard work… (ADR 0037): the same switch, A's files set back and kept
-    // recoverable instead of committed; only when A left work. Why it cannot run is said in the
-    // dialog, read from the interrupt's check (the projection does not read the files).
-    const switchDiscardCommand: RowCommand | undefined =
-      applying || view.interrupt.kind !== 'available' || view.interrupt.work !== 'commit'
-        ? undefined
-        : {
+    // Switch agent, set work aside… / discard work… (ADR 0037): the same switch, A's files set back
+    // and kept recoverable instead of committed; only when A left work. Why it cannot run is said
+    // in the dialog, read from the interrupt's check (the projection does not read the files).
+    const withWork =
+      !applying && view.interrupt.kind === 'available' && view.interrupt.work === 'commit';
+    const switchSecureCommands: RowCommand[] = withWork
+      ? [
+          {
+            id: 'switch-set-aside',
+            label: t('switchAgent.setAsideAction'),
+            icon: 'archive',
+            onPress: () => openSwitch({ ...switchRequest, secure: 'set-aside' }),
+            act: true,
+            inMenu: true,
+          },
+          {
             id: 'switch-discard',
             label: t('switchAgent.discardAction'),
             icon: 'trash',
-            onPress: () => openSwitch({ ...switchRequest, discard: true }),
+            onPress: () => openSwitch({ ...switchRequest, secure: 'discard' }),
             act: true,
             inMenu: true,
-          };
+          },
+        ]
+      : [];
     const checkAgainCommand: RowCommand | undefined =
       resumeRefused && lead !== 'resume'
         ? {
@@ -1040,7 +1078,7 @@ function useAgentAttemptNowParts({
     const rowCommands = [
       leading,
       ...[resumeCommand, switchCommand].filter((command) => command !== leading),
-      switchDiscardCommand,
+      ...switchSecureCommands,
       checkAgainCommand,
       takeOverCommand,
     ].filter((command): command is RowCommand => command !== undefined);

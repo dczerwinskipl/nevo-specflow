@@ -97,10 +97,10 @@ async function renderAt(
         takeOverAgentExecution: vi.fn(),
         checkAgentInterrupt: vi.fn(),
         interruptAgentExecution: vi.fn(),
-        checkHeldSuspensionDiscard: vi.fn(),
-        listDiscardedWork: vi.fn(() => Promise.resolve({ items: [] })),
-        restoreDiscardedWork: vi.fn(),
-        dropDiscardedWork: vi.fn(),
+        checkHeldSuspensionSecure: vi.fn(),
+        listSecuredWork: vi.fn(() => Promise.resolve({ items: [] })),
+        restoreSecuredWork: vi.fn(),
+        dropSecuredWork: vi.fn(),
         // An empty history: nothing completed yet (a read must never resolve to nothing).
         history: vi.fn(() =>
           Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),

@@ -6,15 +6,27 @@ import type { WorkflowSubject } from '../../state/model';
  * never `git stash` (whose stack every worktree shares). Refs live in the common directory, so every
  * checkout of the repository sees them; the attempt id keeps two checkouts apart.
  *
+ * - `set-aside`: work the owner set aside, to resume later (Restore);
  * - `discarded`: work the owner discarded; recoverable (Restore) until it is dropped or the
  *   Specification closes;
- * - `restore-requested`: discarded work the owner asked to restore; the next start of its step
- *   restores it.
+ * - `restore-requested`: set-aside or discarded work the owner asked to restore (its manifest keeps
+ *   which); the next start of its step restores it.
+ *
+ * Set-aside and discarded work alike stay until the owner drops them or the Specification closes.
  */
-export type WorkRefState = 'discarded' | 'restore-requested';
+export type WorkRefState = 'set-aside' | 'discarded' | 'restore-requested';
 
 export const WORK_REF_ROOT = 'refs/nevo';
-const STATES: readonly WorkRefState[] = ['discarded', 'restore-requested'];
+export const WORK_REF_STATES: readonly WorkRefState[] = [
+  'set-aside',
+  'discarded',
+  'restore-requested',
+];
+const STATES = WORK_REF_STATES;
+
+/** The ref state that holds work secured with `disposition`. */
+export const securedRefState = (disposition: 'set-aside' | 'discard'): WorkRefState =>
+  disposition === 'discard' ? 'discarded' : 'set-aside';
 
 /** An id as a ref component: the id patterns of Specifications and Tasks, with Git's own limits. */
 function component(id: string, what: string): string {

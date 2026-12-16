@@ -309,20 +309,22 @@ export interface StepContext extends PriorWork {
    */
   readonly notes?: StepNotes;
   /**
-   * An agent attempt whose start restored discarded work (ADR 0037): the work it starts with. Set by
-   * the agent start, never by the compile.
+   * An agent attempt whose start restored set-aside or discarded work (ADR 0037): the work it starts
+   * with. Set by the agent start, never by the compile.
    */
   readonly restoredWork?: RestoredWork;
 }
 
 /**
- * Discarded work an agent attempt's start restored into the checkout (ADR 0037): the attempt that
- * left it and how that attempt ended, the snapshot commit it came from, the tier (`A`: on the commit
- * it was secured on; `B`: HEAD moved since, without touching its files) and its files (`removed`:
- * the work removed it). Unfinished and unverified: nobody reviewed it.
+ * Set-aside or discarded work an agent attempt's start restored into the checkout (ADR 0037): the
+ * attempt that left it and how that attempt ended, how the owner had secured it (`disposition`), the
+ * snapshot commit it came from, the tier (`A`: on the commit it was secured on; `B`: HEAD moved
+ * since, without touching its files) and its files (`removed`: the work removed it). Unfinished and
+ * unverified: nobody reviewed it.
  */
 export interface RestoredWork {
   readonly fromAttemptId: string;
+  readonly disposition: 'set-aside' | 'discard';
   readonly step?: string;
   readonly attempt?: number;
   readonly ended: 'suspended' | 'interrupted';

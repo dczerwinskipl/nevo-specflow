@@ -7,7 +7,7 @@ import type {
   PriorInterruption,
 } from '../../operations/prior-work';
 import { isSpecFlowRecord } from '../history/records';
-import { workSnapshotOf, type AgentAttemptJournal } from '../journal/model';
+import { securedDispositionOf, type AgentAttemptJournal } from '../journal/model';
 import type { AgentContextSource } from './gather';
 
 /**
@@ -48,7 +48,9 @@ export function attemptCommitOf(
     ...(made?.by === 'owner' ? { byOwner: true as const } : {}),
     ...(action.suspended ? { suspended: true as const } : {}),
     ...(action.interrupted ? { interrupted: true as const } : {}),
-    ...(workSnapshotOf(journal) !== undefined ? { discarded: true as const } : {}),
+    ...(securedDispositionOf(journal) !== undefined
+      ? { secured: securedDispositionOf(journal)! }
+      : {}),
   };
 }
 

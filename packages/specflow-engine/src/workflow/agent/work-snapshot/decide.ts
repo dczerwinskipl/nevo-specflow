@@ -8,21 +8,23 @@ import {
   type AgentAttemptJournal,
   type AgentDeclaredPath,
   type AgentPostActionRecord,
+  type SecuredWorkDisposition,
 } from '../journal/model';
 import { preflightWorkSnapshot } from './git';
 
 /**
- * The owner's decision to discard an agent's work (ADR 0037), as the interrupt and the Confirm of a
- * held suspension record it: checked in their section before anything is recorded, then two post
- * actions in order, the snapshot of the agent's files and the commit of SpecFlow's records.
+ * The owner's decision to set aside or discard an agent's work (ADR 0037), as the interrupt and the
+ * Confirm of a held suspension record it: checked in their section before anything is recorded,
+ * then two post actions in order, the snapshot of the agent's files and the commit of SpecFlow's
+ * records. Both dispositions secure the work the same way; only the ref and the words differ.
  */
 
 /**
- * Refuses a discard the checkout cannot carry out exactly, before anything is recorded: Git off
- * (`WORKFLOW_WORK_UNSUPPORTED`), no file of the agent's to discard (`WORKFLOW_INPUT_INVALID`), or a
- * file Git cannot secure and restore exactly (`preflightWorkSnapshot`, naming each path).
+ * Refuses a set-aside or discard the checkout cannot carry out exactly, before anything is recorded:
+ * Git off (`WORKFLOW_WORK_UNSUPPORTED`), no file of the agent's to secure (`WORKFLOW_INPUT_INVALID`),
+ * or a file Git cannot secure and restore exactly (`preflightWorkSnapshot`, naming each path).
  */
-export async function assertWorkDiscardable(
+export async function assertWorkSecurable(
   dependencies: Pick<AgentAttemptDependencies, 'work'>,
   workspaceId: string,
   declared: readonly AgentDeclaredPath[],
@@ -31,14 +33,14 @@ export async function assertWorkDiscardable(
   if (root === undefined) {
     throw new WorkflowError(
       'WORKFLOW_WORK_UNSUPPORTED',
-      "SpecFlow discards an agent's work only with Git on; commit it instead.",
+      "SpecFlow sets aside or discards an agent's work only with Git on; commit it instead.",
     );
   }
 
   if (declared.length === 0) {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
-      "The agent changed no files besides SpecFlow's documents, which are always committed; there is nothing to discard.",
+      "The agent changed no files besides SpecFlow's documents, which are always committed; there is nothing to set aside or discard.",
     );
   }
 
@@ -46,16 +48,17 @@ export async function assertWorkDiscardable(
 }
 
 /**
- * The post actions of a discard: `work-snapshot` with the files it secures and the decision's date
- * (the snapshot commit's, so a repeated run builds the same commit), then the `attempt-commit` of
- * SpecFlow's records and documents only, marked `discard`.
+ * The post actions of a set-aside or a discard: `work-snapshot` with the files it secures and the
+ * decision's date (the snapshot commit's, so a repeated run builds the same commit), then the
+ * `attempt-commit` of SpecFlow's records and documents only, marked with the same disposition.
  */
-export function discardPostActions(
+export function securePostActions(
   journal: AgentAttemptJournal,
   stepTitle: string,
   declared: readonly AgentDeclaredPath[],
   marker: Pick<AgentPostActionRecord, 'interrupted' | 'suspended'>,
   at: string,
+  disposition: SecuredWorkDisposition,
 ): readonly AgentPostActionRecord[] {
   return [
     {
@@ -64,7 +67,7 @@ export function discardPostActions(
       stepTitle,
       state: 'pending',
       declared,
-      snapshot: { disposition: 'discard', at },
+      snapshot: { disposition, at },
     },
     {
       kind: 'attempt-commit',
@@ -77,8 +80,11 @@ export function discardPostActions(
   ];
 }
 
-/** Whether the work can be discarded now, as the interrupt check and the Confirm dialog show it. */
-export type WorkDiscardOption =
+/**
+ * Whether the work can be secured now (set aside or discarded: the same check), as the interrupt
+ * check and the Confirm dialog show it.
+ */
+export type WorkSecureOption =
   | {
       readonly kind: 'available';
       readonly count: number;
@@ -92,16 +98,16 @@ export type WorkDiscardOption =
       readonly paths?: readonly string[];
     };
 
-const DISCARD_PATHS_SHOWN = 50;
+const SECURE_PATHS_SHOWN = 50;
 
-/** {@link assertWorkDiscardable} as an option to show before the click (Git reads, no lock). */
-export async function workDiscardOptionOf(
+/** {@link assertWorkSecurable} as an option to show before the click (Git reads, no lock). */
+export async function workSecureOptionOf(
   dependencies: Pick<AgentAttemptDependencies, 'work'>,
   workspaceId: string,
   declared: readonly AgentDeclaredPath[],
-): Promise<WorkDiscardOption> {
+): Promise<WorkSecureOption> {
   try {
-    const kept = await assertWorkDiscardable(dependencies, workspaceId, declared);
+    const kept = await assertWorkSecurable(dependencies, workspaceId, declared);
 
     return {
       kind: 'available',
@@ -109,7 +115,7 @@ export async function workDiscardOptionOf(
       paths: kept
         .map((entry) => entry.path)
         .sort()
-        .slice(0, DISCARD_PATHS_SHOWN),
+        .slice(0, SECURE_PATHS_SHOWN),
     };
   } catch (error) {
     if (!(error instanceof WorkflowError)) {
@@ -130,21 +136,21 @@ export async function workDiscardOptionOf(
   }
 }
 
-export interface HeldSuspensionDiscardCheckInput {
+export interface HeldSuspensionSecureCheckInput {
   readonly subject: WorkflowSubject;
   readonly step: string;
   readonly attempt: number;
 }
 
 /**
- * Whether the Confirm of the suspension held for the owner at `step#attempt` can discard its work
- * now (the Confirm dialog's option, explained before the click). Lock-free; Git reads only.
+ * Whether the Confirm of the suspension held for the owner at `step#attempt` can set its work aside
+ * or discard it now (the Confirm dialog's option, explained before the click). Lock-free; Git reads only.
  * `WORKFLOW_ATTEMPT_MISMATCH` when no suspension of that attempt waits for the owner.
  */
-export async function checkHeldSuspensionDiscard(
+export async function checkHeldSuspensionSecure(
   dependencies: AgentAttemptDependencies,
-  input: HeldSuspensionDiscardCheckInput,
-): Promise<WorkDiscardOption> {
+  input: HeldSuspensionSecureCheckInput,
+): Promise<WorkSecureOption> {
   const snapshot = await dependencies.workflow.store.read(input.subject.specId);
   const record = loadSubject(
     dependencies.workflow.catalogue,
@@ -160,5 +166,5 @@ export async function checkHeldSuspensionDiscard(
     );
   }
 
-  return workDiscardOptionOf(dependencies, journal.workspaceId, heldDeclaredOf(journal));
+  return workSecureOptionOf(dependencies, journal.workspaceId, heldDeclaredOf(journal));
 }

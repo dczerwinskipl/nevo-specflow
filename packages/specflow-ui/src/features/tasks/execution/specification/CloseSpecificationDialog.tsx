@@ -18,7 +18,8 @@ import {
 } from '@nevo/ui';
 import type { CloseMerge } from '@nevo/specflow-contracts/specs';
 import type {
-  DiscardedWorkSummary,
+  SecuredWorkSummary,
+  SetAsideBlocker,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -192,13 +193,13 @@ function CloseContent({
   const close = useMutation({
     // Close deletes exactly the discarded work its preview named (ADR 0037); a preview that names
     // none (Git off) confirms no set.
-    mutationFn: ({ operationId, discardedWork }: ClosePreviewResult) =>
-      discardedWork === undefined
+    mutationFn: ({ operationId, securedWork }: ClosePreviewResult) =>
+      securedWork === undefined
         ? workflowExecutionApi.close(specId, operationId)
         : workflowExecutionApi.close(
             specId,
             operationId,
-            discardedWork.map(({ ref, sha }) => ({ ref, sha })),
+            securedWork.map(({ ref, sha }) => ({ ref, sha })),
           ),
     // Whatever the answer, the Specification may have changed (closed, archived, partly done).
     onSettled: () =>
@@ -255,7 +256,34 @@ function CloseContent({
 
   const title = t('workflowExecution.close.title', { title: specTitle });
 
+  // Set-aside work blocks the Close (ADR 0037): a Close never deletes it, so the owner restores or
+  // drops it first, from its Task (or the Specification's workflow).
+  const setAsideWork = outcome.kind === 'ready' ? (preview.data?.setAsideWork ?? []) : [];
   const view = ((): { description?: string; body: ReactNode; footer: ReactNode } => {
+    if (setAsideWork.length > 0) {
+      return {
+        description: t('workflowExecution.close.blocked', {
+          title: specTitle,
+          reasons: t('workflowExecution.close.setAsideReason'),
+        }),
+        body: (
+          <SetAsideBlockers
+            items={setAsideWork}
+            onOpenTask={(id) => go(() => onOpenTask(id))()}
+            onSeeWorkflow={go(onSeeWorkflow)}
+          />
+        ),
+        footer: (
+          <>
+            <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+              {t('workflowExecution.exit.dismiss')}
+            </Button>
+            <Button onClick={checkAgain}>{t('workflowExecution.close.checkAgain')}</Button>
+          </>
+        ),
+      };
+    }
+
     switch (outcome.kind) {
       case 'blocked': {
         const { blockers, repository } = outcome;
@@ -454,7 +482,7 @@ function CloseContent({
               />
               <InlineNote>{t('workflowExecution.close.archiveNote')}</InlineNote>
               {/* Named by the preview itself: Close is offered only once it was read. */}
-              <DiscardedWorkDeleted items={preview.data?.discardedWork ?? []} />
+              <SecuredWorkDeleted items={preview.data?.securedWork ?? []} />
             </>
           ),
           footer: (
@@ -699,24 +727,87 @@ function CloseFacts({
   );
 }
 
+/**
+ * The set-aside work that blocks the Close (ADR 0037), each leading to where it is restored or
+ * dropped: its Task, or the Specification's workflow. A set-aside ref no attempt record names is
+ * listed by its ref with the manual remedy, since nothing else shows it.
+ */
+function SetAsideBlockers({
+  items,
+  onOpenTask,
+  onSeeWorkflow,
+}: {
+  readonly items: readonly SetAsideBlocker[];
+  readonly onOpenTask: (taskId: string) => void;
+  readonly onSeeWorkflow: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Alert tone="attention" title={t('workflowExecution.close.setAsideTitle')}>
+      <div className="grid gap-2" data-close-set-aside-work={items.length}>
+        <p>{t('workflowExecution.close.setAsideBody', { count: items.length })}</p>
+        <ul className="grid gap-1">
+          {items.map((item) =>
+            item.kind === 'unreadable' ? (
+              <li key={item.ref} className="break-all">
+                {t('workflowExecution.close.setAsideUnreadable', { ref: item.ref })}
+              </li>
+            ) : (
+              <li key={item.work.ref} className="flex flex-wrap items-baseline gap-x-2">
+                <span>
+                  {t('workflowExecution.close.securedWorkItem', {
+                    subject:
+                      item.work.subject.kind === 'task'
+                        ? item.work.subject.taskId
+                        : t('workflowExecution.close.securedWorkSpecification'),
+                    step: item.work.stepTitle,
+                    attempt: item.work.attempt,
+                    count: item.work.count,
+                  })}
+                </span>
+                {item.work.subject.kind === 'task' ? (
+                  <TextAction
+                    onClick={() => {
+                      if (item.work.subject.kind === 'task') {
+                        onOpenTask(item.work.subject.taskId);
+                      }
+                    }}
+                  >
+                    {t('workflowExecution.close.setAsideOpen')}
+                  </TextAction>
+                ) : (
+                  <TextAction onClick={onSeeWorkflow}>
+                    {t('workflowExecution.close.setAsideOpenWorkflow')}
+                  </TextAction>
+                )}
+              </li>
+            ),
+          )}
+        </ul>
+      </div>
+    </Alert>
+  );
+}
+
 const DISCARDED_SHOWN = 3;
 
 /**
  * The agents' discarded work a successful Close deletes for good (ADR 0037), restore requested
  * included: one line, the first few named, the rest counted. Nothing when there is none.
  */
-function DiscardedWorkDeleted({ items }: { readonly items: readonly DiscardedWorkSummary[] }) {
+function SecuredWorkDeleted({ items }: { readonly items: readonly SecuredWorkSummary[] }) {
   const { t } = useTranslation();
   if (items.length === 0) {
     return null;
   }
 
   const named = items.slice(0, DISCARDED_SHOWN).map((item) =>
-    t('workflowExecution.close.discardedWorkItem', {
+    t('workflowExecution.close.securedWorkItem', {
       subject:
         item.subject.kind === 'task'
           ? item.subject.taskId
-          : t('workflowExecution.close.discardedWorkSpecification'),
+          : t('workflowExecution.close.securedWorkSpecification'),
       step: item.stepTitle,
       attempt: item.attempt,
       count: item.count,
@@ -725,8 +816,8 @@ function DiscardedWorkDeleted({ items }: { readonly items: readonly DiscardedWor
   const more = items.length - named.length;
 
   return (
-    <InlineNote tone="attention" icon="trash" data-close-discarded-work={items.length}>
-      {t('workflowExecution.close.discardedWork', {
+    <InlineNote tone="attention" icon="trash" data-close-secured-work={items.length}>
+      {t('workflowExecution.close.securedWork', {
         count: items.length,
         list: [
           ...named,

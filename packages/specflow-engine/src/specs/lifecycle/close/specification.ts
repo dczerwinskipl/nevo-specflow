@@ -78,10 +78,10 @@ async function settleArchiveWithoutIntegration(
   }
 
   await assertArchivedAt(journal.plan.source.root, journal.plan.specId);
-  // The agents' discarded work goes as the last step before `completed` (ADR 0037): exactly the set
+  // The agents' secured work goes as the last step before `completed` (ADR 0037): exactly the set
   // the admission recorded, while the unsettled journal still holds the Specification.
   if (journal.plan.kind === 'specification-close') {
-    await deleteConfirmedWork(journal.plan.source.root, journal.discardedWork ?? []);
+    await deleteConfirmedWork(journal.plan.source.root, journal.securedWork ?? []);
   }
 
   const next: CloseJournal = {
@@ -116,11 +116,11 @@ export async function closeSpecification(
     /** Person-initiated: finish after the content was already merged externally (#157). */
     readonly finishAfterExternalMerge?: boolean;
     /**
-     * The agents' discarded work the owner confirmed from the Close preview (ADR 0037), each ref
-     * with its sha: the admission refuses `CLOSE_DISCARDED_WORK_CHANGED` unless the current work
+     * The agents' secured work the owner confirmed from the Close preview (ADR 0037), each ref
+     * with its sha: the admission refuses `CLOSE_SECURED_WORK_CHANGED` unless the current work
      * equals it exactly (absent: only when there is none), and records it; exactly it is deleted.
      */
-    readonly discardedWork?: readonly ConfirmedWorkRef[];
+    readonly securedWork?: readonly ConfirmedWorkRef[];
   },
 ): Promise<CloseSpecificationResult> {
   // Refused before any mutation, and before admission even starts (owner decision 2026-11-20): do

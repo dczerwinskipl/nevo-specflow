@@ -226,10 +226,17 @@ export function useHeldAttemptCommit(
   }
 
   const title = stepTitle(hold);
-  // A discard's snapshot waits (ADR 0037): its retry discards again, so the note says so.
-  const discard = hold.action === 'work-snapshot' ? { discard: true as const } : {};
+  // A set-aside's or discard's snapshot waits (ADR 0037): its retry secures again, so the note
+  // says so.
+  const disposition =
+    hold.action === 'work-set-aside'
+      ? ('set-aside' as const)
+      : hold.action === 'work-discard'
+        ? ('discard' as const)
+        : undefined;
+  const secure = disposition !== undefined ? { secure: disposition } : {};
   if (hold.reason === 'attempt-commit-pending') {
-    return { hold, view: { state: 'pending', stepTitle: title, waits: 'workflow', ...discard } };
+    return { hold, view: { state: 'pending', stepTitle: title, waits: 'workflow', ...secure } };
   }
 
   const item = history.data?.items.find(
@@ -248,16 +255,16 @@ export function useHeldAttemptCommit(
     ...(branch ? { branch } : {}),
   });
 
-  if (view?.state === 'failed' && hold.action === 'work-snapshot') {
-    // The discard sets back the agent's own files only (its declared work, as the Switch and
-    // Confirm dialogs count them); SpecFlow's documents and records are committed, never discarded.
+  if (view?.state === 'failed' && disposition !== undefined) {
+    // A set-aside or discard sets back the agent's own files only (its declared work, as the Switch
+    // and Confirm dialogs count them); SpecFlow's documents and records are always committed.
     const records = work ? new Set([...work.documents, ...work.mixed]).size : 0;
 
     return {
       hold,
       view: {
         ...view,
-        discard: true,
+        secure: disposition,
         paths: work?.declared ?? [],
         ...(records > 0 ? { records } : {}),
       },

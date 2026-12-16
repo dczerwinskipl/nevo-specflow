@@ -110,7 +110,7 @@ function holdOf(
   const ledger = [...new Set([...selected.paths, ...selected.mixed])].sort();
   // A held suspension holds the work its proposal was judged on (what Confirm commits); an
   // interrupt being applied, the work it was judged on (what its commit takes); post actions, the
-  // files of every one not done yet (a discard's snapshot holds the agent's files until they are
+  // files of every one not done yet (a set-aside's or discard's snapshot holds the agent's files until they are
   // secured and cleaned, ADR 0037).
   const interrupting =
     journal.interruption?.state === 'interrupting' ? journal.interruption : undefined;

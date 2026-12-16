@@ -302,7 +302,7 @@ async function startInOperation(
           // commit does not take (`WORKFLOW_OWNER_STATE_UNCOMMITTED`).
           admit: async (step, before) => {
             assertSessionAllowed(workflow.catalogue, step, before, input);
-            // Discarded work the owner asked to restore (ADR 0037) must restore cleanly, or the
+            // Secured work the owner asked to restore (ADR 0037) must restore cleanly, or the
             // start is refused before the owner's commit, with the work still secured.
             const pending = handOver
               ? undefined
@@ -363,7 +363,7 @@ async function startInOperation(
           assertSessionAllowed(workflow.catalogue, step, before, input);
         }
 
-        // The discarded work the owner asked to restore comes back before the agent runs (ADR
+        // The secured work the owner asked to restore comes back before the agent runs (ADR
         // 0037); a start that recorded it already (a crash before its ref was deleted) only
         // deletes the ref. Every refusal of the start runs first, with the restore planned and
         // nothing written (the baseline judged with the files as they come back, the owner's
@@ -447,7 +447,7 @@ async function startInOperation(
       started.context,
       PRIOR_WORK_BRIEF_LIMITS,
     );
-    // The discarded work this attempt started with (ADR 0037), on every Turn of it: its brief names
+    // The secured work this attempt started with (ADR 0037), on every Turn of it: its brief names
     // the files, the tier and that nobody verified them.
     const inherited =
       restored?.inherited ?? (await dependencies.journal.read(binding.attemptId))?.inherited;

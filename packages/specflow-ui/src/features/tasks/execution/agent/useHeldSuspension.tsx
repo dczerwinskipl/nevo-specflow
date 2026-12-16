@@ -5,12 +5,13 @@ import { Button } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import type { WorkflowSubjectRef } from '../api';
-import { DiscardWorkDialog } from '../discarded-work/DiscardWorkDialog';
+import { SecureWorkDialog } from '../secured-work/SecureWorkDialog';
 import type { RowCommand } from '../now/TaskWorkRow';
 import { transitionLabel } from '../presentation';
 import { RejectResultDialog } from './ConfirmationParts';
 import { useNowStale, useStaleReason } from '../now/nowStale';
-import { discardUnavailableText } from './SwitchAgentParts';
+import { secureUnavailableText } from './SwitchAgentParts';
+import type { SecureDisposition } from './switchAgent';
 import type { useAgentAttemptCommands } from './useAgentAttemptCommands';
 
 /** Confirm and Reject of a suspension the agent proposed with unfinished work (#328). */
@@ -23,10 +24,11 @@ export interface HeldSuspensionDecision {
   readonly confirm: ReactNode;
   readonly reject: ReactNode;
   /**
-   * Discard work and suspend… (ADR 0037), the row's `⋯` item: the agent's files are set back and
-   * kept recoverable instead of committed; disabled with why when the check says they cannot be.
+   * Set aside work and suspend… and Discard work and suspend… (ADR 0037), the row's `⋯` items: the
+   * agent's files are set back and kept recoverable instead of committed; disabled with why when
+   * the check says they cannot be.
    */
-  readonly discard: RowCommand;
+  readonly secure: readonly RowCommand[];
   readonly dialog: ReactNode;
 }
 
@@ -49,15 +51,15 @@ export function useHeldSuspension({
   const { t } = useTranslation();
   const { workflowExecutionApi } = useAppServices();
   const [rejecting, setRejecting] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
+  const [securing, setSecuring] = useState<SecureDisposition | undefined>();
   const stale = useNowStale();
   const staleReason = useStaleReason();
   const held = projection?.heldSuspension;
-  // Whether the work can be discarded, read before the click (explain before action).
-  const discardCheck = useQuery({
+  // Whether the work can be set aside or discarded, read before the click (explain before action).
+  const secureCheck = useQuery({
     queryKey: [
       'workflow',
-      'discard-check',
+      'secure-check',
       subject.specId,
       subject.taskId ?? null,
       held?.step ?? null,
@@ -65,7 +67,7 @@ export function useHeldSuspension({
       held?.confirmsDigest ?? null,
     ],
     queryFn: ({ signal }) =>
-      workflowExecutionApi.checkHeldSuspensionDiscard(
+      workflowExecutionApi.checkHeldSuspensionSecure(
         subject,
         { step: held!.step, attempt: held!.attempt },
         signal,
@@ -79,16 +81,41 @@ export function useHeldSuspension({
   const result = transitionLabel(held.transition);
   const sent = { step: held.step, attempt: held.attempt };
   const busy = commands.confirm.isPending || commands.reject.isPending;
-  const discardOption = discardCheck.data;
-  const discardingNow =
-    commands.confirm.isPending && commands.confirm.variables?.work === 'discard';
-  const failed = discarding
-    ? undefined
-    : commands.confirm.isError
-      ? commands.confirm.error
-      : commands.reject.isError
-        ? commands.reject.error
-        : undefined;
+  const secureOption = secureCheck.data;
+  const securingNow =
+    commands.confirm.isPending &&
+    (commands.confirm.variables?.work === 'set-aside' ||
+      commands.confirm.variables?.work === 'discard');
+  const secureCommand = (disposition: SecureDisposition): RowCommand => ({
+    id: disposition,
+    label:
+      disposition === 'set-aside'
+        ? t('workflowExecution.work.setAsideAndSuspend')
+        : t('workflowExecution.work.discardAndSuspend'),
+    icon: disposition === 'set-aside' ? 'archive' : 'trash',
+    onPress: () => {
+      commands.confirm.reset();
+      setSecuring(disposition);
+    },
+    act: true,
+    inMenu: true,
+    disabled: busy || secureOption?.kind !== 'available',
+    ...(secureOption?.kind === 'unavailable'
+      ? { hint: secureUnavailableText(t, secureOption, held.attempt, disposition) }
+      : secureCheck.isError
+        ? { hint: t('workflowExecution.work.discardCheckFailed') }
+        : secureOption === undefined
+          ? { hint: t('workflowExecution.work.discardChecking') }
+          : {}),
+  });
+  const failed =
+    securing !== undefined
+      ? undefined
+      : commands.confirm.isError
+        ? commands.confirm.error
+        : commands.reject.isError
+          ? commands.reject.error
+          : undefined;
 
   return {
     held,
@@ -108,25 +135,7 @@ export function useHeldSuspension({
           : t('workflowExecution.suspension.confirm')}
       </Button>
     ),
-    discard: {
-      id: 'discard',
-      label: t('workflowExecution.work.discardAndSuspend'),
-      icon: 'trash',
-      onPress: () => {
-        commands.confirm.reset();
-        setDiscarding(true);
-      },
-      act: true,
-      inMenu: true,
-      disabled: busy || discardOption?.kind !== 'available',
-      ...(discardOption?.kind === 'unavailable'
-        ? { hint: discardUnavailableText(t, discardOption, held.attempt) }
-        : discardCheck.isError
-          ? { hint: t('workflowExecution.work.discardCheckFailed') }
-          : discardOption === undefined
-            ? { hint: t('workflowExecution.work.discardChecking') }
-            : {}),
-    },
+    secure: [secureCommand('set-aside'), secureCommand('discard')],
     reject: (
       <Button
         size="sm"
@@ -143,27 +152,44 @@ export function useHeldSuspension({
     ),
     dialog: (
       <>
-        <DiscardWorkDialog
-          open={discarding}
-          onOpenChange={setDiscarding}
-          title={t('workflowExecution.work.discardDialog.suspendTitle', {
-            step: held.stepTitle,
-            result,
-          })}
-          count={discardOption?.kind === 'available' ? discardOption.count : 0}
-          paths={discardOption?.kind === 'available' ? discardOption.paths : []}
-          confirmLabel={t('workflowExecution.work.discardDialog.suspendConfirm')}
-          pending={discardingNow}
+        <SecureWorkDialog
+          disposition={securing ?? 'discard'}
+          open={securing !== undefined}
+          onOpenChange={(open) => {
+            if (!open) {
+              setSecuring(undefined);
+            }
+          }}
+          title={
+            securing === 'set-aside'
+              ? t('workflowExecution.work.setAsideDialog.suspendTitle', {
+                  step: held.stepTitle,
+                  result,
+                })
+              : t('workflowExecution.work.discardDialog.suspendTitle', {
+                  step: held.stepTitle,
+                  result,
+                })
+          }
+          count={secureOption?.kind === 'available' ? secureOption.count : 0}
+          paths={secureOption?.kind === 'available' ? secureOption.paths : []}
+          confirmLabel={
+            securing === 'set-aside'
+              ? t('workflowExecution.work.setAsideDialog.suspendConfirm')
+              : t('workflowExecution.work.discardDialog.suspendConfirm')
+          }
+          pending={securingNow}
           error={commands.confirm.isError ? commands.confirm.error : undefined}
           onConfirm={() =>
             commands.confirm.mutate(
               {
                 ...sent,
                 confirmsDigest: held.confirmsDigest,
-                work: 'discard',
-                confirmDestructive: true,
+                work: securing ?? 'discard',
+                // Only a discard is destructive; a set-aside loses nothing.
+                ...(securing === 'set-aside' ? {} : { confirmDestructive: true }),
               },
-              { onSuccess: () => setDiscarding(false) },
+              { onSuccess: () => setSecuring(undefined) },
             )
           }
         />

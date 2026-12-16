@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { POLL_MS } from './usePolling';
+import type { SecureDisposition } from './switchAgent';
 import { productIcons } from '../../../../shared/product-icons';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
@@ -32,12 +33,12 @@ function useStalled(afterMs: number): boolean {
 function RetryButton({
   retrying,
   onRetry,
-  discard = false,
+  secure,
 }: {
   readonly retrying: boolean;
   readonly onRetry: () => void;
-  /** The discard's snapshot waits (ADR 0037): the retry discards again, never "commits". */
-  readonly discard?: boolean;
+  /** The set-aside's or discard's snapshot waits (ADR 0037): the retry secures again, never "commits". */
+  readonly secure?: SecureDisposition | undefined;
 }) {
   const { t } = useTranslation();
 
@@ -52,9 +53,11 @@ function RetryButton({
     >
       {retrying
         ? t('workflowExecution.attemptCommit.retrying')
-        : discard
-          ? t('workflowExecution.attemptCommit.retryDiscard')
-          : t('workflowExecution.attemptCommit.retry')}
+        : secure === 'set-aside'
+          ? t('workflowExecution.attemptCommit.retrySetAside')
+          : secure === 'discard'
+            ? t('workflowExecution.attemptCommit.retryDiscard')
+            : t('workflowExecution.attemptCommit.retry')}
     </Button>
   );
 }
@@ -79,8 +82,8 @@ export type AttemptCommitView =
       readonly state: 'pending';
       readonly stepTitle: string;
       readonly waits?: 'workflow';
-      /** A discard's snapshot is what waits (ADR 0037), not the commit. */
-      readonly discard?: true;
+      /** A set-aside's or discard's snapshot is what waits (ADR 0037), not the commit. */
+      readonly secure?: SecureDisposition;
     }
   | {
       readonly state: 'failed';
@@ -96,11 +99,12 @@ export type AttemptCommitView =
       readonly paths: readonly string[];
       readonly count?: number;
       /**
-       * A discard's snapshot is what failed (ADR 0037), not the commit: Retry discard. `paths` are
-       * then the agent's files the discard sets back; `records`, SpecFlow's documents and records
-       * of the attempt, which are committed after it and never discarded.
+       * A set-aside's or discard's snapshot is what failed (ADR 0037), not the commit: Retry set
+       * aside or Retry discard. `paths` are then the agent's files it sets back; `records`,
+       * SpecFlow's documents and records of the attempt, which are committed after it and never
+       * set aside or discarded.
        */
-      readonly discard?: true;
+      readonly secure?: SecureDisposition;
       readonly records?: number;
     };
 
@@ -173,31 +177,33 @@ function Pending({
   return (
     <div className="grid gap-2" data-now-attempt-commit="pending">
       <InlineNote tone="info" icon={productIcons.commit} role="status">
-        {commit.discard
-          ? t('workflowExecution.attemptCommit.pendingDiscard', { step: commit.stepTitle })
-          : t('workflowExecution.attemptCommit.pending', { step: commit.stepTitle })}
+        {commit.secure === 'set-aside'
+          ? t('workflowExecution.attemptCommit.pendingSetAside', { step: commit.stepTitle })
+          : commit.secure === 'discard'
+            ? t('workflowExecution.attemptCommit.pendingDiscard', { step: commit.stepTitle })
+            : t('workflowExecution.attemptCommit.pending', { step: commit.stepTitle })}
         {commit.waits === 'workflow' ? (
           <>
             {' '}
-            {commit.discard
-              ? t('workflowExecution.attemptCommit.blocksWorkflowDiscard')
-              : t('workflowExecution.attemptCommit.blocksWorkflow')}
+            {commit.secure === 'set-aside'
+              ? t('workflowExecution.attemptCommit.blocksWorkflowSetAside')
+              : commit.secure === 'discard'
+                ? t('workflowExecution.attemptCommit.blocksWorkflowDiscard')
+                : t('workflowExecution.attemptCommit.blocksWorkflow')}
           </>
         ) : null}
         {stalled || retrying ? (
           <>
             {' '}
-            {commit.discard
-              ? t('workflowExecution.attemptCommit.stalledDiscard')
-              : commit.waits === 'workflow'
-                ? t('workflowExecution.attemptCommit.stalledWorkflow')
-                : t('workflowExecution.attemptCommit.stalled')}
+            {commit.secure === 'set-aside'
+              ? t('workflowExecution.attemptCommit.stalledSetAside')
+              : commit.secure === 'discard'
+                ? t('workflowExecution.attemptCommit.stalledDiscard')
+                : commit.waits === 'workflow'
+                  ? t('workflowExecution.attemptCommit.stalledWorkflow')
+                  : t('workflowExecution.attemptCommit.stalled')}
             <div className="mt-2">
-              <RetryButton
-                retrying={retrying}
-                onRetry={onRetry}
-                discard={commit.discard === true}
-              />
+              <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
             </div>
           </>
         ) : null}
@@ -229,34 +235,44 @@ function Failed({
       <InlineNote tone="attention" role="alert">
         <Trans
           i18nKey={
-            commit.discard
-              ? 'workflowExecution.attemptCommit.failedDiscard'
-              : 'workflowExecution.attemptCommit.failed'
+            commit.secure === 'set-aside'
+              ? 'workflowExecution.attemptCommit.failedSetAside'
+              : commit.secure === 'discard'
+                ? 'workflowExecution.attemptCommit.failedDiscard'
+                : 'workflowExecution.attemptCommit.failed'
           }
           values={{ step: commit.stepTitle, reason, code: commit.code }}
           components={{ strong: STRONG, code: CODE }}
         />{' '}
         <Trans
           i18nKey={
-            commit.discard
-              ? 'workflowExecution.attemptCommit.staysDiscard'
-              : commit.branch
-                ? 'workflowExecution.attemptCommit.staysOn'
-                : 'workflowExecution.attemptCommit.stays'
+            commit.secure === 'set-aside'
+              ? 'workflowExecution.attemptCommit.staysSetAside'
+              : commit.secure === 'discard'
+                ? 'workflowExecution.attemptCommit.staysDiscard'
+                : commit.branch
+                  ? 'workflowExecution.attemptCommit.staysOn'
+                  : 'workflowExecution.attemptCommit.stays'
           }
           count={count}
           values={{ branch: commit.branch }}
           components={{ code: CODE }}
         />{' '}
-        {commit.discard && commit.records !== undefined ? (
-          <>{t('workflowExecution.attemptCommit.recordsDiscard', { count: commit.records })} </>
+        {commit.secure !== undefined && commit.records !== undefined ? (
+          <>
+            {commit.secure === 'set-aside'
+              ? t('workflowExecution.attemptCommit.recordsSetAside', { count: commit.records })
+              : t('workflowExecution.attemptCommit.recordsDiscard', { count: commit.records })}{' '}
+          </>
         ) : null}
         {commit.waits === 'confirm'
           ? t('workflowExecution.attemptCommit.blocksConfirm')
           : commit.waits === 'workflow'
-            ? commit.discard
-              ? t('workflowExecution.attemptCommit.blocksWorkflowFailedDiscard')
-              : t('workflowExecution.attemptCommit.blocksWorkflowFailed')
+            ? commit.secure === 'set-aside'
+              ? t('workflowExecution.attemptCommit.blocksWorkflowFailedSetAside')
+              : commit.secure === 'discard'
+                ? t('workflowExecution.attemptCommit.blocksWorkflowFailedDiscard')
+                : t('workflowExecution.attemptCommit.blocksWorkflowFailed')
             : commit.nextTitle
               ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
               : t('workflowExecution.attemptCommit.blocksAgent')}
@@ -273,7 +289,7 @@ function Failed({
           ) : null}
         </ul>
         <div className="mt-2">
-          <RetryButton retrying={retrying} onRetry={onRetry} discard={commit.discard === true} />
+          <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
         </div>
       </InlineNote>
       {error ? <WorkflowRefusalAlert error={error} /> : null}

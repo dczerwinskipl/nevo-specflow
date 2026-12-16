@@ -12,40 +12,47 @@ import {
   Button,
   Typography,
 } from '@nevo/ui';
-import type { DiscardedWork } from '@nevo/specflow-contracts/workflow';
+import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
 import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
 import type { WorkflowSubjectRef } from '../api';
 import { useNowStale } from '../now/nowStale';
 import { RowCommands, type RowCommand } from '../now/TaskWorkRow';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
-import { useDiscardedWork } from './discardedWork';
+import { useSecuredWork } from './securedWork';
 
 const MONO = 'font-mono text-body-sm';
 const SHOWN = 3;
 
 /**
- * The subject's discarded work (ADR 0037) under the Now block: each attempt's work the owner
- * discarded, kept recoverable until it is dropped or the Specification closes. One button: Restore
+ * The subject's set-aside and discarded work (ADR 0037) under the Now block: each attempt's work the
+ * owner set aside (kept until it is restored or dropped; it blocks Close) or discarded (kept until
+ * it is dropped or the Specification closes). One button: Restore
  * (its files come back when the step next starts with an agent, before the agent runs); Drop… and a
  * Restore that cannot apply (with why) in the row's `⋯`. Nothing while there is none.
  */
-export function DiscardedWorkNote({ subject }: { readonly subject: WorkflowSubjectRef }) {
+export function SecuredWorkNote({ subject }: { readonly subject: WorkflowSubjectRef }) {
   const { t } = useTranslation();
-  const { list, restore, drop } = useDiscardedWork(subject);
-  const [dropping, setDropping] = useState<DiscardedWork>();
+  const { list, restore, drop } = useSecuredWork(subject);
+  const [dropping, setDropping] = useState<SecuredWork>();
   const items = list.data?.items ?? [];
   if (items.length === 0) {
     return null;
   }
 
+  const setAside = items.filter((item) => item.disposition === 'set-aside').length;
+
   return (
-    <section className="grid gap-2" aria-labelledby="discarded-work-heading" data-discarded-work="">
-      <Typography as="h3" variant="label-sm" id="discarded-work-heading">
-        {t('workflowExecution.work.discarded.heading')}
+    <section className="grid gap-2" aria-labelledby="secured-work-heading" data-secured-work="">
+      <Typography as="h3" variant="label-sm" id="secured-work-heading">
+        {setAside === items.length
+          ? t('workflowExecution.work.setAside.heading')
+          : setAside === 0
+            ? t('workflowExecution.work.discarded.heading')
+            : t('workflowExecution.work.secured.heading')}
       </Typography>
       <ul className="grid gap-3">
         {items.map((item) => (
-          <DiscardedWorkRow
+          <SecuredWorkRow
             key={item.attemptId}
             item={item}
             restoring={restore.isPending && restore.variables === item.attemptId}
@@ -66,10 +73,15 @@ export function DiscardedWorkNote({ subject }: { readonly subject: WorkflowSubje
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t('workflowExecution.work.dropDialog.title', {
-                step: dropping?.stepTitle ?? '',
-                attempt: dropping?.attempt ?? 0,
-              })}
+              {dropping?.disposition === 'set-aside'
+                ? t('workflowExecution.work.dropDialog.titleSetAside', {
+                    step: dropping.stepTitle,
+                    attempt: dropping.attempt,
+                  })
+                : t('workflowExecution.work.dropDialog.title', {
+                    step: dropping?.stepTitle ?? '',
+                    attempt: dropping?.attempt ?? 0,
+                  })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t('workflowExecution.work.dropDialog.body', { count: dropping?.count ?? 0 })}
@@ -100,14 +112,14 @@ export function DiscardedWorkNote({ subject }: { readonly subject: WorkflowSubje
   );
 }
 
-function DiscardedWorkRow({
+function SecuredWorkRow({
   item,
   restoring,
   busy,
   onRestore,
   onDrop,
 }: {
-  readonly item: DiscardedWork;
+  readonly item: SecuredWork;
   readonly restoring: boolean;
   readonly busy: boolean;
   readonly onRestore: () => void;
@@ -148,15 +160,26 @@ function DiscardedWorkRow({
   const ago = formatRelativeTime(item.at, now, i18n.language) ?? '';
 
   return (
-    <li className="grid gap-1" data-discarded-work-item={restore.kind}>
+    <li
+      className="grid gap-1"
+      data-secured-work-item={restore.kind}
+      data-secured-work-disposition={item.disposition}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <Typography as="p" variant="body-sm" className="min-w-0 text-content-primary">
-          {t('workflowExecution.work.discarded.line', {
-            step: item.stepTitle,
-            attempt: item.attempt,
-            count: item.count,
-            ago,
-          })}
+          {item.disposition === 'set-aside'
+            ? t('workflowExecution.work.setAside.line', {
+                step: item.stepTitle,
+                attempt: item.attempt,
+                count: item.count,
+                ago,
+              })
+            : t('workflowExecution.work.discarded.line', {
+                step: item.stepTitle,
+                attempt: item.attempt,
+                count: item.count,
+                ago,
+              })}
         </Typography>
         <div className="flex shrink-0 items-center gap-2">
           <RowCommands commands={commands} primary={false} stale={stale} />
@@ -175,13 +198,15 @@ function DiscardedWorkRow({
           ? t('workflowExecution.work.discarded.requested', { step: item.stepTitle })
           : restore.kind === 'unavailable'
             ? restoreUnavailableText(t, restore, item.stepTitle)
-            : t('workflowExecution.work.discarded.kept')}
+            : item.disposition === 'set-aside'
+              ? t('workflowExecution.work.setAside.kept')
+              : t('workflowExecution.work.discarded.kept')}
       </Typography>
     </li>
   );
 }
 
-type Unavailable = Extract<DiscardedWork['restore'], { kind: 'unavailable' }>;
+type Unavailable = Extract<SecuredWork['restore'], { kind: 'unavailable' }>;
 type T = TFunction;
 
 /** Why Restore cannot apply now, short, on the disabled `⋯` item's second line. */

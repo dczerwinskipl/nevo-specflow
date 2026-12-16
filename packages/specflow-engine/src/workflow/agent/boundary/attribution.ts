@@ -146,7 +146,7 @@ export function assertCleanBaseline(
     );
   }
 
-  // Discarded work the attempt's start restored (ADR 0037) is its baseline while it is as restored.
+  // Secured work the attempt's start restored (ADR 0037) is its baseline while it is as restored.
   const restored = new Map(inherited.map((entry) => [entry.path, entry.sha256]));
   const foreign = facts.paths
     .filter(

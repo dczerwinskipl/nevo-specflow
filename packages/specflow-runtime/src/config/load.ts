@@ -58,11 +58,9 @@ export async function loadRuntimeConfig(
   const projectSpecs = isRecord(projectDocument) ? projectDocument.specs : undefined;
   const localSpecs = isRecord(localDocument) ? localDocument.specs : undefined;
   const specs = parseSpecsFeatureConfig(
-    localSpecs === undefined
-      ? projectSpecs
-      : projectSpecs === undefined
-        ? localSpecs
-        : mergeRuntimeConfigValues(projectSpecs, localSpecs),
+    projectSpecs !== undefined && localSpecs !== undefined
+      ? mergeRuntimeConfigValues(projectSpecs, localSpecs)
+      : (localSpecs ?? projectSpecs),
   );
 
   const sessions = parseSessionsFeatureConfig({

@@ -883,17 +883,16 @@ export function createClaudeProtocol(
         // deduplication, no effect. An unknown one is said once per kind in the Turn and logged.
         const skipped = ignoredClaudeFrame(frame);
         if (skipped) {
-          if (
-            !skipped.harmless &&
-            !(ignoredUnknownFrames?.has(skipped.kind) ?? false) &&
-            !ignored.has(skipped.kind)
-          ) {
+          if (!skipped.harmless && !ignored.has(skipped.kind)) {
             ignored.add(skipped.kind);
             onIgnored?.(skipped.kind);
+            const byOverride = ignoredUnknownFrames?.has(skipped.kind) ?? false;
             await text(
               `ignored-frame:${skipped.kind}${suffix()}`,
               'commentary',
-              `Claude sent output SpecFlow does not know (${skipped.kind}). SpecFlow ignored it and the Turn went on.`,
+              byOverride
+                ? `Claude sent output SpecFlow does not know (${skipped.kind}). Ignored by local compatibility override.`
+                : `Claude sent output SpecFlow does not know (${skipped.kind}). SpecFlow ignored it and the Turn went on.`,
               'warning',
             );
           }

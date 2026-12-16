@@ -25,46 +25,51 @@ export function effectiveWorktreesRoot(
   );
 }
 
-/** Effective Project Home Git policy, including exact bytes of project and local config pinned by lifecycle. */
+/** Effective Project Home Git policy, pinning project config and any local Git overrides. */
 export async function readProjectGitPolicy(
   context: ResolvedProjectHome,
 ): Promise<{ readonly policy: GitWorktreePolicy; readonly revision: string }> {
   const raw = await readVerifiedConfig(context.project.projectConfigPath);
   const project = parseConfig(raw);
-  const localFile = await readOptionalVerifiedConfig(context.project.localConfigPath);
-  const local = localFile === undefined ? undefined : parseYamlOrThrow(localFile);
+  const local = await readYaml(context.project.localConfigPath, true);
+  const policy = parseGitWorktreePolicy(project, local);
 
   const hasher = createHash('sha256').update(raw, 'utf8');
-  if (localFile !== undefined) {
-    hasher.update('\0', 'utf8').update(localFile, 'utf8');
+  const localGit = isRecord(local) && isRecord(local.git) ? local.git : undefined;
+  if (localGit && Object.keys(localGit).length > 0) {
+    hasher.update('\0', 'utf8').update(canonicalJson(localGit), 'utf8');
   }
 
   return {
-    policy: parseGitWorktreePolicy(project, local),
+    policy,
     revision: hasher.digest('hex'),
   };
 }
 
-async function readOptionalVerifiedConfig(path: string): Promise<string | undefined> {
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(',')}]`;
+  }
+
+  if (isRecord(value)) {
+    const entries = Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
+
+    return `{${entries.join(',')}}`;
+  }
+
+  return JSON.stringify(value);
+}
+
+async function readYaml(path: string, optional: boolean): Promise<unknown> {
   try {
-    return await readVerifiedConfig(path);
+    return parseConfig(await readVerifiedConfig(path));
   } catch (error) {
-    if (isMissing(error)) {
+    if (optional && isMissing(error)) {
       return undefined;
     }
 
-    if (error instanceof GitCapabilityError) {
-      throw error;
-    }
-
-    throw invalid('Project Home configuration is unavailable or invalid.');
-  }
-}
-
-function parseYamlOrThrow(raw: string): unknown {
-  try {
-    return parseConfig(raw);
-  } catch (error) {
     if (error instanceof GitCapabilityError) {
       throw error;
     }

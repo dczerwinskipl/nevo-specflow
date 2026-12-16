@@ -483,11 +483,11 @@ describe('Claude full-message protocol', () => {
     expect(facts.some((fact) => fact.kind === 'correlation')).toBe(false);
     expect(protocol.terminal).toBe(false);
 
-    // Explicitly ignored passive frames produce no warning commentary.
-    const silentFacts: DriverFact[] = [];
-    const silentProtocol = createClaudeProtocol(
+    // Explicitly ignored passive frames still emit a diagnostic warning once per kind.
+    const overrideFacts: DriverFact[] = [];
+    const overrideProtocol = createClaudeProtocol(
       (fact) => {
-        silentFacts.push(fact);
+        overrideFacts.push(fact);
 
         return Promise.resolve();
       },
@@ -498,10 +498,21 @@ describe('Claude full-message protocol', () => {
       undefined,
       new Set(['system/future_system_event']),
     );
-    await silentProtocol.accept(
+    await overrideProtocol.accept(
       JSON.stringify({ type: 'system', subtype: 'future_system_event', session_id: sessionId }),
     );
-    expect(silentFacts).toEqual([]);
+    await overrideProtocol.accept(
+      JSON.stringify({ type: 'system', subtype: 'future_system_event', session_id: sessionId }),
+    );
+    expect(overrideFacts).toEqual([
+      {
+        kind: 'text',
+        key: 'ignored-frame:system/future_system_event',
+        channel: 'commentary',
+        text: 'Claude sent output SpecFlow does not know (system/future_system_event). Ignored by local compatibility override.',
+        notice: 'warning',
+      },
+    ]);
   });
   it('still refuses a malformed frame it acts on, and invalid JSON', async () => {
     await expect(

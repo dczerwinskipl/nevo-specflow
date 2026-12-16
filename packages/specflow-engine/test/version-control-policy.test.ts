@@ -1,6 +1,11 @@
+import { createHash } from 'node:crypto';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+
+import { readProjectGitPolicy } from '../src/version-control/worktrees/config';
 
 import {
   DEFAULT_BASE_REF,
@@ -358,5 +363,45 @@ describe('git.commits.auto (commit policy per capability)', () => {
     expect(() => parseGitWorktreePolicy({ git: { enabled: true } }, { git: { commits } })).toThrow(
       expect.objectContaining({ code: 'GIT_POLICY_INVALID' }),
     );
+  });
+
+  it('pins local Git overrides in revision without invalidating on unrelated local config changes', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'specflow-git-rev-'));
+    await mkdir(join(home, '.nevo/local'), { recursive: true });
+    const projectBytes = 'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: main\n';
+    const projectPath = join(home, '.nevo/config.yaml');
+    const localPath = join(home, '.nevo/local/config.yaml');
+    await writeFile(projectPath, projectBytes, 'utf8');
+
+    const context = {
+      project: {
+        homeRoot: home,
+        gitCommonDir: join(home, '.git'),
+        projectConfigPath: projectPath,
+        localConfigPath: localPath,
+      },
+    } as Parameters<typeof readProjectGitPolicy>[0];
+
+    const baseline = await readProjectGitPolicy(context);
+    const legacyProjectHash = createHash('sha256').update(projectBytes, 'utf8').digest('hex');
+    expect(baseline.revision).toBe(legacyProjectHash);
+
+    // Changing unrelated local settings (port, embeddings, sessions, comments) keeps revision identical.
+    await writeFile(
+      localPath,
+      '# local comment\nruntime:\n  server:\n    port: 4399\nsessions:\n  maxConcurrentAgents: 8\n',
+      'utf8',
+    );
+    expect((await readProjectGitPolicy(context)).revision).toBe(baseline.revision);
+
+    // Changing local Git overrides changes the pinned policy revision.
+    await writeFile(
+      localPath,
+      'runtime:\n  server:\n    port: 4399\ngit:\n  integrationTargetBranch: develop\n',
+      'utf8',
+    );
+    const overridden = await readProjectGitPolicy(context);
+    expect(overridden.revision).not.toBe(baseline.revision);
+    expect(overridden.policy.integrationTargetBranch).toBe('develop');
   });
 });

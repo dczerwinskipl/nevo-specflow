@@ -270,6 +270,30 @@ describe('Session configuration: product defaults, project config, and local ove
         project: enableAll,
         local: { providers: { claude: { compatibility: { additionalBuiltinPlugins: [''] } } } },
       },
+      {
+        project: enableAll,
+        local: {
+          providers: { claude: { compatibility: { ignoreUnknownFrames: ['turn/completed'] } } },
+        },
+      },
+      {
+        project: enableAll,
+        local: {
+          providers: { codex: { compatibility: { ignoreUnknownFrames: ['item/started'] } } },
+        },
+      },
+      {
+        project: enableAll,
+        local: {
+          providers: { antigravity: { compatibility: { ignoreUnknownFrames: ['step_update'] } } },
+        },
+      },
+      {
+        project: enableAll,
+        local: {
+          providers: { codex: { compatibility: { ignoreUnknownFrames: ['custom/approval'] } } },
+        },
+      },
     ]) {
       expect(() => parseSessionsFeatureConfig(invalid)).toThrow();
     }

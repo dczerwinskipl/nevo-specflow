@@ -333,6 +333,7 @@ function parseCompatibilityOverrides(
     compat.ignoreUnknownFrames,
     `${path}.ignoreUnknownFrames`,
     /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u,
+    NON_PASSIVE_FRAME_PATTERN,
   );
 
   if (!additionalBuiltinPlugins?.length && !ignoreUnknownFrames?.length) {
@@ -345,10 +346,14 @@ function parseCompatibilityOverrides(
   };
 }
 
+const NON_PASSIVE_FRAME_PATTERN =
+  /^(?:turn\/|item\/|step_update$|result$|assistant$|user$|control_request$|control_response$)|(?:approval|permission|request|error|tool)/iu;
+
 function exactCompatibilityNames(
   value: unknown,
   path: string,
   pattern: RegExp,
+  disallowed?: RegExp,
 ): string[] | undefined {
   if (value === undefined) {
     return undefined;
@@ -367,6 +372,12 @@ function exactCompatibilityNames(
   for (const item of value) {
     if (typeof item !== 'string' || !pattern.test(item)) {
       throw new RuntimeConfigError(`${path} entries must be valid exact names.`);
+    }
+
+    if (disallowed?.test(item)) {
+      throw new RuntimeConfigError(
+        `${path} entry '${item}' cannot ignore execution, error, approval, or terminal frames.`,
+      );
     }
 
     if (!seen.has(item)) {

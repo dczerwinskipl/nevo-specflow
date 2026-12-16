@@ -123,6 +123,7 @@ export function createCodexProtocol(
   const searches = new Map<string, string>();
   const tools = new Map<string, string>();
   const seen = new Map<string, string>();
+  const ignoredFrames = new Set<string>();
   let turnId: string | undefined;
   let terminal = false;
   let pending: { id: string; text: string; final: boolean } | undefined;
@@ -136,6 +137,7 @@ export function createCodexProtocol(
     key: string,
     channel: Extract<DriverFact, { kind: 'text' }>['channel'],
     value: string,
+    notice?: Extract<DriverFact, { kind: 'text' }>['notice'],
   ) {
     const bytes = Buffer.from(value);
     for (let offset = 0; offset < bytes.length;) {
@@ -149,6 +151,7 @@ export function createCodexProtocol(
         key,
         channel,
         text: bytes.subarray(offset, end).toString('utf8'),
+        ...(notice ? { notice } : {}),
       });
       offset = end;
     }
@@ -656,7 +659,17 @@ export function createCodexProtocol(
       }
 
       if (method !== 'turn/completed') {
-        if (ignoredUnknownFrames?.has(method)) {
+        if (isPassiveCodexNotification(method, params) && ignoredUnknownFrames?.has(method)) {
+          if (!ignoredFrames.has(method)) {
+            ignoredFrames.add(method);
+            await text(
+              `ignored-frame:${method}`,
+              'commentary',
+              `Codex sent notification SpecFlow does not know (${method}). Ignored by local compatibility override.`,
+              'warning',
+            );
+          }
+
           return;
         }
 
@@ -733,4 +746,17 @@ export function createCodexProtocol(
       terminal = true;
     },
   };
+}
+
+function isPassiveCodexNotification(method: string, params: Record<string, unknown>): boolean {
+  if (
+    method.startsWith('turn/') ||
+    method.startsWith('item/') ||
+    method.startsWith('error') ||
+    /approval|permission|request|error|tool/iu.test(method)
+  ) {
+    return false;
+  }
+
+  return params.error === undefined && params.status !== 'failed' && params.status !== 'error';
 }

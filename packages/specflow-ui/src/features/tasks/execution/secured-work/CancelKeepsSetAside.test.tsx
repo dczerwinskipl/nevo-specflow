@@ -64,12 +64,18 @@ describe('CancelKeepsSetAside', () => {
     expect(state.drop.mock.calls.map(([id]) => id)).toEqual(['a-1', 'a-2']);
   });
 
-  it('Keep returns to the note without dropping anything', () => {
+  it('focuses Back when the confirmation opens, and returns focus to its trigger on Back', () => {
     state.items = [work('a-1', 1)];
     renderNote();
     fireEvent.click(screen.getByText('Drop stashed changes…'));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
-    expect(screen.getByText(/Stashed changes stay/)).toBeTruthy();
+    const back = screen.getByRole('button', { name: 'Back' });
+    expect(document.activeElement).toBe(back);
+    expect(
+      screen.getByRole('group', { name: 'These stashed changes are deleted for good:' }),
+    ).toBeTruthy();
+
+    fireEvent.click(back);
+    expect(document.activeElement).toBe(screen.getByText('Drop stashed changes…'));
     expect(state.drop).not.toHaveBeenCalled();
   });
 });

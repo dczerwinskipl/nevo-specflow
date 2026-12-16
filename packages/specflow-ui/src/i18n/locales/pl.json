@@ -4141,7 +4141,7 @@
       "dropSetAsideConfirm": {
         "body": "Te zmiany w stashu zostaną trwale usunięte:",
         "confirm": "Usuń zmiany w stashu",
-        "keep": "Zachowaj"
+        "back": "Wstecz"
       }
     }
   },

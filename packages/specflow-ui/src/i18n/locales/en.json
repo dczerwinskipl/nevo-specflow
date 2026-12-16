@@ -4141,7 +4141,7 @@
       "dropSetAsideConfirm": {
         "body": "These stashed changes are deleted for good:",
         "confirm": "Drop stashed changes",
-        "keep": "Keep"
+        "back": "Back"
       }
     }
   },

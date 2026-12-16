@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
 import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
@@ -11,13 +11,17 @@ import { useSecuredWork } from './securedWork';
  * work, which then blocks the Specification's Close until it is restored or dropped. Drop stashed
  * changes… is the explicit way to delete it: a destructive confirmation in place of the note (never
  * a dialog over the cancel dialog) that lists what it drops. Nothing while the Task has none.
+ * `onBusyChange` tells the cancel dialog while the confirmation is open or a drop runs: it then
+ * neither cancels the Task nor closes, so a drop is never sent beside the cancel or cut off.
  */
 export function CancelKeepsSetAside({
   specId,
   taskId,
+  onBusyChange,
 }: {
   readonly specId: string;
   readonly taskId: string;
+  readonly onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useTranslation();
   const { list, drop } = useSecuredWork({ specId, taskId });
@@ -26,6 +30,23 @@ export function CancelKeepsSetAside({
   const [confirmed, setConfirmed] = useState<readonly SecuredWork[]>();
   const [dropFailed, setDropFailed] = useState<unknown>();
   const [dropping, setDropping] = useState(false);
+  const labelId = useId();
+  const backRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // Where focus goes once the note or its confirmation renders: none on the first render.
+  const focusTo = useRef<'back' | 'trigger' | undefined>(undefined);
+  const busy = confirmed !== undefined || dropping;
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+  useEffect(() => {
+    const target = focusTo.current === 'back' ? backRef : triggerRef;
+    if (focusTo.current !== undefined) {
+      target.current?.focus();
+      focusTo.current = undefined;
+    }
+  }, [confirmed]);
   const items = (list.data?.items ?? []).filter((item) => item.disposition === 'set-aside');
   // While the confirmation is open, the note names the same captured items as the dialog.
   const shown = confirmed ?? items;
@@ -58,9 +79,14 @@ export function CancelKeepsSetAside({
 
   if (confirmed !== undefined) {
     return (
-      <div className="grid gap-2" data-cancel-drop-set-aside={confirmed.length}>
+      <div
+        className="grid gap-2"
+        role="group"
+        aria-labelledby={labelId}
+        data-cancel-drop-set-aside={confirmed.length}
+      >
         <InlineNote tone="attention" icon="trash">
-          <span className="font-medium text-content-primary">
+          <span id={labelId} className="font-medium text-content-primary">
             {t('workflowExecution.work.dropSetAsideConfirm.body')}
           </span>
         </InlineNote>
@@ -73,12 +99,16 @@ export function CancelKeepsSetAside({
           {dropFailed !== undefined ? <WorkflowRefusalAlert error={dropFailed} /> : null}
           <div className="flex flex-wrap gap-2">
             <Button
+              ref={backRef}
               size="sm"
               variant="secondary"
               disabled={dropping}
-              onClick={() => setConfirmed(undefined)}
+              onClick={() => {
+                focusTo.current = 'trigger';
+                setConfirmed(undefined);
+              }}
             >
-              {t('workflowExecution.work.dropSetAsideConfirm.keep')}
+              {t('workflowExecution.work.dropSetAsideConfirm.back')}
             </Button>
             <Button
               size="sm"
@@ -103,7 +133,9 @@ export function CancelKeepsSetAside({
         </span>
         <span>
           <TextAction
+            ref={triggerRef}
             onClick={() => {
+              focusTo.current = 'back';
               setDropFailed(undefined);
               setConfirmed(items);
             }}

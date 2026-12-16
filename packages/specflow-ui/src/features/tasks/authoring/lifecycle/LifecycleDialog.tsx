@@ -34,11 +34,23 @@ export interface LifecycleDialogProps {
 /** The confirmation of a lifecycle decision: its consequence, a reason where one is recorded. */
 export function LifecycleDialog(props: LifecycleDialogProps) {
   const { t } = useTranslation();
+  // A cancel's drop of set-aside work is being confirmed or runs: the dialog stays open.
+  const [locked, setLocked] = useState(false);
 
   return (
-    <Dialog open={props.decision !== undefined} onOpenChange={(open) => !open && props.onClose()}>
+    <Dialog
+      open={props.decision !== undefined}
+      onOpenChange={(open) => !open && !locked && props.onClose()}
+    >
       <DialogContent closeLabel={t('common.close')}>
-        {props.decision ? <DecisionForm {...props} decision={props.decision} /> : null}
+        {props.decision ? (
+          <DecisionForm
+            {...props}
+            decision={props.decision}
+            locked={locked}
+            onLockedChange={setLocked}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
@@ -53,7 +65,14 @@ function DecisionForm({
   error,
   onConfirm,
   onClose,
-}: LifecycleDialogProps & { decision: LifecycleDecision }) {
+  locked,
+  onLockedChange,
+}: LifecycleDialogProps & {
+  decision: LifecycleDecision;
+  /** Neither confirm nor close while set-aside work is being dropped (or its drop confirmed). */
+  locked: boolean;
+  onLockedChange: (locked: boolean) => void;
+}) {
   const { t } = useTranslation();
   const [reason, setReason] = useState('');
   const copy = {
@@ -100,7 +119,9 @@ function DecisionForm({
             {t('taskAuthoring.lifecycle.approveMissingBody')}
           </Alert>
         ) : null}
-        {decision === 'cancel' ? <CancelKeepsSetAside specId={specId} taskId={taskId} /> : null}
+        {decision === 'cancel' ? (
+          <CancelKeepsSetAside specId={specId} taskId={taskId} onBusyChange={onLockedChange} />
+        ) : null}
         {withReason ? (
           <Field>
             <Field.Label>{t('taskAuthoring.lifecycle.reasonLabel')}</Field.Label>
@@ -109,12 +130,12 @@ function DecisionForm({
         ) : null}
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="secondary" onClick={onClose} disabled={locked}>
           {destructive ? t('taskAuthoring.lifecycle.keep') : t('common.cancel')}
         </Button>
         <Button
           variant={destructive ? 'destructive' : 'primary'}
-          disabled={pending}
+          disabled={pending || locked}
           onClick={() => onConfirm(reason.trim())}
         >
           {copy.confirm}

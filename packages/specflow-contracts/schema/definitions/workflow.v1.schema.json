@@ -214,11 +214,23 @@
                         "delegated": {
                           "type": "array",
                           "items": {
-                            "type": "string",
-                            "const": "commit"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "commit"
+                              },
+                              {
+                                "type": "string",
+                                "const": "set-aside"
+                              },
+                              {
+                                "type": "string",
+                                "const": "discard"
+                              }
+                            ]
                           },
                           "minItems": 1,
-                          "maxItems": 1,
+                          "maxItems": 3,
                           "uniqueItems": true
                         }
                       },
@@ -675,11 +687,23 @@
                         "delegated": {
                           "type": "array",
                           "items": {
-                            "type": "string",
-                            "const": "commit"
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "const": "commit"
+                              },
+                              {
+                                "type": "string",
+                                "const": "set-aside"
+                              },
+                              {
+                                "type": "string",
+                                "const": "discard"
+                              }
+                            ]
                           },
                           "minItems": 1,
-                          "maxItems": 1,
+                          "maxItems": 3,
                           "uniqueItems": true
                         }
                       },

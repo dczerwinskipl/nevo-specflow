@@ -126,6 +126,10 @@ export const WorkflowTransitionSchema = Type.Object({
       Type.Union([Type.Literal('commit'), Type.Literal('set-aside'), Type.Literal('discard')]),
     ),
   ),
+  /** The delegated disposition SpecFlow applies when the agent names none (never `discard`). */
+  implicitWork: Type.Optional(
+    Type.Union([Type.Literal('commit'), Type.Literal('set-aside'), Type.Literal('discard')]),
+  ),
 });
 
 const WorkflowPinSchema = Type.Object({

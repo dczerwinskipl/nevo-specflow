@@ -16,7 +16,7 @@ import {
 import { whitespaceCandidates, whitespaceOnlyMessage } from '../boundary/whitespace';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { sameAttempt, type AgentAttemptJournal, type AgentFinishProposal } from '../journal/model';
-import { delegatedWorkOf, type SuspensionWork } from '../suspension/held';
+import { delegatedWorkOf, type SuspensionWork } from '../../definitions/delegated-work';
 
 /**
  * Who submits a proposal: the binding of the running Turn, built by the trusted Runtime from the

@@ -187,7 +187,13 @@ definition loads. The agent proposes a disposition with `workflow finish --work`
   `discard` and the agent names `--work discard`;
 - anything else, and a delegated set-aside or discard that cannot be carried out (a file Git cannot
   secure exactly), is held for the owner; the agent's finish is not refused. The owner's Confirm
-  starts from the agent's proposal and the owner may choose another; the owner's choice is final.
+  starts from the agent's proposal and the owner may choose another; the owner's choice is final;
+- with no file of the agent's to set aside (only documents SpecFlow wrote for its Turns), a delegated
+  set-aside sets nothing aside: the documents are committed, as with a delegated `commit`.
+
+The decision is judged once, with the declared files, and recorded in the attempt's journal before
+the step state is published; a finalize run again after a crash takes the recorded decision, never
+the checkout as it is by then.
 
 A disposition applied by delegation is labelled `Nevo-Delegated: definition` in the attempt commit.
 The shipped workflows delegate nothing, so every suspension with work waits for the owner. The agent

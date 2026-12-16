@@ -416,6 +416,16 @@ export interface AgentSuspendedCommit {
 export type AgentProposalState = 'pending' | 'refused' | 'held' | 'finalized';
 
 /**
+ * What the finalize decided about an escalating proposal's work (#328), recorded with its judgement
+ * so a finalize run again never decides it again on the checkout as it is by then: `held` for the
+ * owner, or `publish`ed with the disposition the definition delegated (`work`; absent when there was
+ * no work to decide on).
+ */
+export type AgentJudgedSuspension =
+  | { readonly kind: 'held' }
+  | { readonly kind: 'publish'; readonly work?: 'commit' | SecuredWorkDisposition };
+
+/**
  * The agent's finish proposal: the same finish input a person submits, validated with the owner's
  * finish rules when it was submitted. `requestDigest` is the finish digest (`finishDigest` of
  * step, attempt and input), the one the published attempt records, so publishing it again is a replay.
@@ -447,8 +457,12 @@ export interface AgentFinishProposal {
    * A finalize run again after a crash past that publication (a replay) takes exactly these hashes
    * for the attempt commit, never the checkout as it is then, so a later edit by someone else is
    * never attributed to the agent (the commit refuses a path whose content no longer matches).
+   * `suspension`: an escalating proposal's decision on its work, judged with the same checkout.
    */
-  readonly judged?: { readonly declared: readonly AgentDeclaredPath[] };
+  readonly judged?: {
+    readonly declared: readonly AgentDeclaredPath[];
+    readonly suspension?: AgentJudgedSuspension;
+  };
   readonly state: AgentProposalState;
   /** Why the finalize re-validation refused it (`state: refused` only). */
   readonly refusal?: AgentRefusal;
@@ -737,7 +751,26 @@ const JournalSchema = Type.Object(
           ),
           transition: text(200),
           submittedAt: timestamp,
-          judged: Type.Optional(Type.Object({ declared: declaredPaths }, closed)),
+          judged: Type.Optional(
+            Type.Object(
+              {
+                declared: declaredPaths,
+                suspension: Type.Optional(
+                  Type.Union([
+                    Type.Object({ kind: Type.Literal('held') }, closed),
+                    Type.Object(
+                      {
+                        kind: Type.Literal('publish'),
+                        work: Type.Optional(Type.Union([Type.Literal('commit'), securedWork])),
+                      },
+                      closed,
+                    ),
+                  ]),
+                ),
+              },
+              closed,
+            ),
+          ),
           state: Type.Union([
             Type.Literal('pending'),
             Type.Literal('refused'),

@@ -547,7 +547,7 @@ describe('agent brief', () => {
         ...context.finish,
         transitions: context.finish.transitions.map((transition) =>
           transition.escalates
-            ? { ...transition, delegatedWork: ['set-aside', 'discard'] }
+            ? { ...transition, delegatedWork: ['set-aside', 'discard'], implicitWork: 'set-aside' }
             : transition,
         ),
       },

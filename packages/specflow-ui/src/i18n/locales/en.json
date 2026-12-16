@@ -4066,7 +4066,7 @@
       "bodyProposed_few": "{{count}} files of unfinished work. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
       "bodyProposed_many": "{{count}} files of unfinished work. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
       "bodyProposed_other": "{{count}} files of unfinished work. Reject sends your reason to the agent and the same attempt continues. Nothing else starts in this checkout until you decide.",
-      "proposedSetAside": "The agent proposes to set its work aside: its files are kept on a private ref and the checkout goes back to the last commit. That is preselected; commit or discard it instead from ⋯.",
+      "proposedSetAside": "The agent proposes to set its work aside: its files are kept on a private ref and removed from the checkout. That is preselected; commit or discard it instead from ⋯.",
       "proposedDiscard": "The agent proposes to discard its work: its files are kept on a private ref until the specification closes, then deleted. That is preselected; commit or set it aside instead from ⋯.",
       "proposedCommit": "The agent proposes to commit its work as work in progress.",
       "proposalUnavailable": "The agent’s proposal cannot be applied now: {{reason}}",

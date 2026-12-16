@@ -344,12 +344,10 @@ function delegatedWorkLine(transition: StepContext['finish']['transitions'][numb
     return `${name}: the workflow delegates nothing; with changed files the owner decides every time.`;
   }
 
-  const implicit = delegated.filter((work) => work !== 'discard');
-
   return (
     `${name}: the workflow lets SpecFlow apply ${delegated.map((work) => `\`${work}\``).join(', ')} without the owner when you name it with \`--work\`` +
-    (implicit.length === 1
-      ? `; without \`--work\`, \`${implicit[0]!}\` is applied.`
+    (transition.implicitWork !== undefined
+      ? `; without \`--work\`, \`${transition.implicitWork}\` is applied.`
       : '; without `--work`, the owner decides.') +
     ' Any other choice waits for the owner.'
   );

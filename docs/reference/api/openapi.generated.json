@@ -8869,6 +8869,28 @@
                                   }
                                 ]
                               }
+                            },
+                            "implicitWork": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "set-aside"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "discard"
+                                  ]
+                                }
+                              ]
                             }
                           }
                         },
@@ -9628,6 +9650,28 @@
                                     }
                                   ]
                                 }
+                              },
+                              "implicitWork": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "set-aside"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "discard"
+                                    ]
+                                  }
+                                ]
                               }
                             }
                           },
@@ -12979,6 +13023,28 @@
                                   }
                                 ]
                               }
+                            },
+                            "implicitWork": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "commit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "set-aside"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "discard"
+                                  ]
+                                }
+                              ]
                             }
                           }
                         },
@@ -19854,6 +19920,28 @@
                             }
                           ]
                         }
+                      },
+                      "implicitWork": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "commit"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "set-aside"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "discard"
+                            ]
+                          }
+                        ]
                       }
                     }
                   },

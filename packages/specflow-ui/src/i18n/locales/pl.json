@@ -4066,7 +4066,7 @@
       "bodyProposed_few": "{{count}} pliki niedokończonej pracy. Odrzucenie przekazuje agentowi Twój powód, a ta sama próba trwa dalej. Dopóki nie zdecydujesz, nic innego nie wystartuje w tym checkoucie.",
       "bodyProposed_many": "{{count}} plików niedokończonej pracy. Odrzucenie przekazuje agentowi Twój powód, a ta sama próba trwa dalej. Dopóki nie zdecydujesz, nic innego nie wystartuje w tym checkoucie.",
       "bodyProposed_other": "{{count}} pliku niedokończonej pracy. Odrzucenie przekazuje agentowi Twój powód, a ta sama próba trwa dalej. Dopóki nie zdecydujesz, nic innego nie wystartuje w tym checkoucie.",
-      "proposedSetAside": "Agent proponuje odłożyć swoją pracę: jej pliki zostają zachowane w prywatnej referencji, a checkout wraca do ostatniego commitu. To jest wybrane domyślnie; zamiast tego możesz ją zacommitować albo porzucić z menu ⋯.",
+      "proposedSetAside": "Agent proponuje odłożyć swoją pracę: jej pliki zostają zachowane w prywatnej referencji i usunięte z checkoutu. To jest wybrane domyślnie; zamiast tego możesz ją zacommitować albo porzucić z menu ⋯.",
       "proposedDiscard": "Agent proponuje porzucić swoją pracę: jej pliki zostają zachowane w prywatnej referencji do zamknięcia specyfikacji, a potem usunięte. To jest wybrane domyślnie; zamiast tego możesz ją zacommitować albo odłożyć z menu ⋯.",
       "proposedCommit": "Agent proponuje zacommitować swoją pracę jako pracę w toku.",
       "proposalUnavailable": "Propozycji agenta nie można teraz zastosować: {{reason}}",

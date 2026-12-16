@@ -155,7 +155,12 @@ delegation extends the existing `work.delegated`.
   (`assertWorkSecurable`); a check that fails holds the suspension for the owner instead of refusing
   the finish, and the Confirm's own check shows why. Applied by delegation, the attempt's post
   actions are the owner's (`work-snapshot`, then the records commit), labelled
-  `Nevo-Delegated: definition`. The shipped workflows delegate nothing.
+  `Nevo-Delegated: definition`. With no file of the agent's to secure (only documents SpecFlow
+  wrote), a delegated set-aside sets nothing aside and the documents are committed, as with
+  `commit`. The decision (held, or the disposition applied) is recorded with the finish's judgement
+  (`proposal.judged.suspension`) before the step state is published, so a finalize run again after
+  a crash never decides it again on the checkout as it is by then. The shipped workflows delegate
+  nothing.
 - **Owner's Confirm.** A held suspension shows the proposal (`heldSuspension.proposedWork`).
   `workflow confirm` without `--work` applies it (a proposed discard still needs `--yes`); the UI
   makes it the primary action and offers the others in the row's `⋯`. The owner's choice is final.

@@ -540,20 +540,40 @@ export function refusal(code: string, data: Record<string, unknown> = {}) {
 const never = () => new Promise<never>(() => undefined);
 
 /** The Tasks page read, as far as the blocked Close story uses it: the held Task's reason. */
-const heldTaskList = {
-  specId: SPEC,
-  groups: [
-    {
-      id: 'held',
-      name: 'On hold or cancelled',
-      summary: 'compact',
-      collapsed: true,
-      tasks: [
-        { id: 't-03', holdReason: 'Waiting for the identity provider sandbox account from IT.' },
-      ],
-    },
-  ],
-};
+/**
+ * The blocked Specification's held Task (t-03) as the Tasks list delivers it, with its hold reason:
+ * the same row the workspace lists, so every section reading the list renders it.
+ */
+async function heldTaskList(specId: string) {
+  const workspace = await specificationWorkspace('close-blocked');
+  const tasks = workspace.sections.tasks;
+  const held =
+    tasks.state === 'available'
+      ? tasks.data.groups.flatMap((group) => group.tasks).find((task) => task.id === 't-03')
+      : undefined;
+
+  return {
+    specId,
+    groups: [
+      {
+        id: 'held',
+        name: 'On hold or cancelled',
+        summary: 'compact' as const,
+        collapsed: true,
+        tasks: held
+          ? [
+              {
+                ...listEntryOf(held),
+                holdReason: 'Waiting for the identity provider sandbox account from IT.',
+              },
+            ]
+          : [],
+      },
+    ],
+    progress: { completed: 0, total: 0, cancelled: 0, ended: 0, onHold: 0 },
+    attention: [],
+  };
+}
 
 /** The projection of a subject while the agent of another subject (t-07) holds its checkout. */
 function withHold(
@@ -1002,7 +1022,7 @@ function services(
       // The blocked story reads its held Task's hold reason; an open Overview group reads its Tasks.
       getTaskList: (specId, query) =>
         scenario === 'close-blocked'
-          ? Promise.resolve(heldTaskList as never)
+          ? heldTaskList(specId)
           : query.group
             ? groupTaskList(scenario, specId, query.group)
             : never(),

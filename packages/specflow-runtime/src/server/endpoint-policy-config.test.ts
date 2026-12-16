@@ -7,11 +7,11 @@ import {
 import { parseRuntimeConfig } from '../config/parse';
 import { passwordConfig } from '../../test/auth/support/config';
 describe('Endpoint policy configuration', () => {
-  it('defaults and merges project tuning, without accepting a local weakening or disable flag', () => {
+  it('defaults and merges project and local rateLimit tuning', () => {
     expect(parseEndpointRateLimit(undefined)).toEqual({ max: 300, timeWindowMs: 60_000 });
     expect(parseEndpointRateLimit({ max: 60 })).toEqual({ max: 60, timeWindowMs: 60_000 });
     expect(() => assertProjectServerConfigOwnership({ rateLimit: { max: 60 } })).not.toThrow();
-    expect(() => assertLocalServerConfigOwnership({ rateLimit: { max: 999999 } })).toThrow();
+    expect(() => assertLocalServerConfigOwnership({ rateLimit: { max: 999999 } })).not.toThrow();
     const config = passwordConfig();
     expect(
       parseRuntimeConfig({ ...config, server: { ...config.server, rateLimit: { max: 60 } } }).server

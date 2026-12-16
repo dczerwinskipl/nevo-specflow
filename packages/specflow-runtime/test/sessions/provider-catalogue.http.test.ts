@@ -279,20 +279,19 @@ describe('GET /api/session-providers under project policy and workstation enable
       parseSessionsFeatureConfig({
         project: {
           enabled: true,
-          providers: { mock: { allowed: true }, codex: { allowed: true } },
+          providers: { mock: { enabled: true }, codex: { enabled: true } },
         },
-        // A provider the project does not allow stays not allowed, whatever the workstation says.
         local: { providers: { codex: { enabled: false }, claude: { enabled: false } } },
       }),
     );
     const listed = await items(server);
     expect(listed.map((item) => [item.providerId, item.readiness, item.reasonCode])).toEqual([
       ['mock', 'ready', undefined],
-      ['claude', 'unavailable', 'NOT_ALLOWED_BY_PROJECT'],
+      ['claude', 'unavailable', 'NOT_ENABLED_ON_WORKSTATION'],
       ['codex', 'unavailable', 'NOT_ENABLED_ON_WORKSTATION'],
-      ['antigravity', 'unavailable', 'NOT_ALLOWED_BY_PROJECT'],
+      ['antigravity', 'unavailable', 'NOT_ENABLED_ON_WORKSTATION'],
     ]);
-    expect(listed[1]!.reason).toContain('sessions.providers.claude.allowed: true');
+    expect(listed[1]!.reason).toContain('sessions.providers.claude.enabled: true');
     expect(listed[2]!.reason).toContain('.nevo/local/config.yaml');
     for (const providerId of ['claude', 'codex', 'antigravity']) {
       const created = await createIn(server, 'S', providerId);
@@ -302,22 +301,25 @@ describe('GET /api/session-providers under project policy and workstation enable
 
     // Read for a Specification the withheld entries keep their configuration reason.
     expect((await items(server, '?specId=S')).slice(1).map((item) => item.reasonCode)).toEqual([
-      'NOT_ALLOWED_BY_PROJECT',
       'NOT_ENABLED_ON_WORKSTATION',
-      'NOT_ALLOWED_BY_PROJECT',
+      'NOT_ENABLED_ON_WORKSTATION',
+      'NOT_ENABLED_ON_WORKSTATION',
     ]);
   });
 
-  it('serves no catalogue and starts nothing while the project disables Sessions, whatever is local', async () => {
+  it('serves no catalogue and starts nothing while Sessions are disabled', async () => {
     const server = await open(
       'developer',
       { projectId: 'project' },
       parseSessionsFeatureConfig({
         project: {
           enabled: false,
-          providers: { mock: { allowed: true }, claude: { allowed: true } },
+          providers: { mock: { enabled: true }, claude: { enabled: true } },
         },
-        local: { providers: { mock: { enabled: true }, claude: { enabled: true } } },
+        local: {
+          enabled: false,
+          providers: { mock: { enabled: true }, claude: { enabled: true } },
+        },
       }),
     );
     for (const response of [await catalogue(server), await createIn(server, 'S')]) {

@@ -10,26 +10,41 @@ export type NativeSessionProviderId = (typeof NATIVE_PROVIDERS)[number];
 export type SessionProviderId = (typeof PROVIDERS)[number];
 
 /**
- * Why a provider the Runtime knows runs no driver while managed Sessions are enabled: the project
- * does not allow it, or this workstation turned an allowed provider off.
+ * Why a provider the Runtime knows runs no driver while managed Sessions are enabled:
+ * it is disabled by configuration (`enabled: false` or omitted).
  */
 export interface WithheldSessionProvider {
   readonly providerId: SessionProviderId;
-  readonly reason: 'not-allowed' | 'not-enabled';
+  readonly reason: 'not-enabled';
+}
+
+export interface ProviderCompatibilityOverrides {
+  readonly additionalBuiltinPlugins?: string[];
+  readonly ignoreUnknownFrames?: string[];
 }
 
 /**
- * The effective Session configuration: project policy (`.nevo/config.yaml`) composed with the
- * workstation's enablement (`.nevo/local/config.yaml`). A provider's `enabled` is effective: the
- * feature is enabled, the project allows the provider and the workstation did not turn it off.
+ * The effective Session configuration: Product defaults -> Project config -> Local overrides.
  */
 export interface SessionsFeatureConfig {
   enabled: boolean;
   providers: {
     mock: { enabled: boolean };
-    claude?: { enabled: boolean; executable?: string };
-    codex?: { enabled: boolean; executable?: string };
-    antigravity?: { enabled: boolean; executable?: string };
+    claude?: {
+      enabled: boolean;
+      executable?: string;
+      compatibility?: ProviderCompatibilityOverrides;
+    };
+    codex?: {
+      enabled: boolean;
+      executable?: string;
+      compatibility?: ProviderCompatibilityOverrides;
+    };
+    antigravity?: {
+      enabled: boolean;
+      executable?: string;
+      compatibility?: ProviderCompatibilityOverrides;
+    };
   };
   /** Known providers that run no driver, listed in the catalogue with the reason. */
   withheld?: readonly WithheldSessionProvider[];
@@ -63,35 +78,24 @@ const PROJECT_FILE = '.nevo/config.yaml';
 const LOCAL_FILE = '.nevo/local/config.yaml';
 
 /**
- * The project allows providers (`sessions.enabled`, `providers.<id>.allowed`); the workstation
- * enables them (`providers.<id>.enabled`, native `executable`). An allowed provider is enabled
- * unless the workstation sets `enabled: false`. Every value that would let one file decide what
- * the other owns is refused here, before composition.
+ * Product defaults -> Project config (`.nevo/config.yaml`) -> Local config (`.nevo/local/config.yaml`).
+ * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, and per-provider
+ * `enabled`. `executable` is workstation-local only. Legacy project `providers.<id>.allowed` is
+ * accepted as an alias for `enabled` during migration.
  */
 export function parseSessionsFeatureConfig(
   documents: SessionsConfigurationDocuments,
 ): SessionsFeatureConfig {
-  const project = parseProject(documents.project);
-  const local = parseLocal(documents.local);
-  for (const providerId of PROVIDERS) {
-    if (local[providerId]?.enabled === true && !project.allowed.has(providerId)) {
-      throw new RuntimeConfigError(
-        `sessions.providers.${providerId}.enabled in ${LOCAL_FILE} enables a provider the project does not allow. ` +
-          `Remove it, or ask a maintainer to set sessions.providers.${providerId}.allowed: true in ${PROJECT_FILE}.`,
-      );
-    }
+  const project = parseLayer(documents.project, 'project');
+  const local = parseLayer(documents.local, 'local');
 
-    if (local[providerId]?.executable !== undefined && !project.allowed.has(providerId)) {
-      throw new RuntimeConfigError(
-        `sessions.providers.${providerId}.executable in ${LOCAL_FILE} configures a provider the project does not allow. ` +
-          `Remove it, or ask a maintainer to set sessions.providers.${providerId}.allowed: true in ${PROJECT_FILE}.`,
-      );
-    }
-  }
-
-  const { maxConcurrentAgents, agentInstructions } = project;
+  const enabled = local.enabled ?? project.enabled ?? false;
+  const maxConcurrentAgents =
+    local.maxConcurrentAgents ?? project.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS;
+  const agentInstructions = local.agentInstructions ?? project.agentInstructions;
   const instructions = agentInstructions === undefined ? {} : { agentInstructions };
-  if (!project.enabled) {
+
+  if (!enabled) {
     return {
       enabled: false,
       providers: { mock: { enabled: false } },
@@ -100,31 +104,27 @@ export function parseSessionsFeatureConfig(
     };
   }
 
-  const effective = (providerId: SessionProviderId) =>
-    project.allowed.has(providerId) && local[providerId]?.enabled !== false;
+  const effectiveEnabled = (providerId: SessionProviderId): boolean =>
+    local.providers[providerId]?.enabled ?? project.providers[providerId]?.enabled ?? false;
+
   const withheld: WithheldSessionProvider[] = [];
   for (const providerId of PROVIDERS) {
-    if (!project.allowed.has(providerId)) {
-      // The test-only mock is never advertised to a project that does not allow it.
-      if (providerId !== 'mock') {
-        withheld.push({ providerId, reason: 'not-allowed' });
+    if (!effectiveEnabled(providerId)) {
+      if (providerId !== 'mock' || project.providers.mock?.enabled === true) {
+        withheld.push({ providerId, reason: 'not-enabled' });
       }
-    } else if (!effective(providerId)) {
-      withheld.push({ providerId, reason: 'not-enabled' });
     }
   }
 
   const native = (providerId: NativeSessionProviderId) => {
-    if (!project.allowed.has(providerId)) {
-      return {};
-    }
-
-    const executable = local[providerId]?.executable;
+    const executable = local.providers[providerId]?.executable;
+    const compatibility = local.providers[providerId]?.compatibility;
 
     return {
       [providerId]: {
-        enabled: effective(providerId),
+        enabled: effectiveEnabled(providerId),
         ...(executable === undefined ? {} : { executable }),
+        ...(compatibility === undefined ? {} : { compatibility }),
       },
     };
   };
@@ -132,7 +132,7 @@ export function parseSessionsFeatureConfig(
   return {
     enabled: true,
     providers: {
-      mock: { enabled: effective('mock') },
+      mock: { enabled: effectiveEnabled('mock') },
       ...native('claude'),
       ...native('codex'),
       ...native('antigravity'),
@@ -143,18 +143,22 @@ export function parseSessionsFeatureConfig(
   };
 }
 
-function parseProject(value: unknown): {
-  enabled: boolean;
-  allowed: ReadonlySet<SessionProviderId>;
-  maxConcurrentAgents: number;
-  agentInstructions?: string;
-} {
+interface ParsedProviderLayer {
+  readonly enabled?: boolean;
+  readonly executable?: string;
+  readonly compatibility?: ProviderCompatibilityOverrides;
+}
+
+interface ParsedSessionsLayer {
+  readonly enabled?: boolean;
+  readonly maxConcurrentAgents?: number;
+  readonly agentInstructions?: string;
+  readonly providers: Partial<Record<SessionProviderId, ParsedProviderLayer>>;
+}
+
+function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessionsLayer {
   if (value === undefined) {
-    return {
-      enabled: false,
-      allowed: new Set(),
-      maxConcurrentAgents: DEFAULT_MAX_CONCURRENT_AGENTS,
-    };
+    return { providers: {} };
   }
 
   const sessions = record(value, 'sessions');
@@ -163,51 +167,99 @@ function parseProject(value: unknown): {
     new Set(['enabled', 'providers', 'maxConcurrentAgents', 'agentInstructions']),
     'sessions',
   );
+  const enabled = boolean(sessions.enabled, 'sessions.enabled');
   const agentInstructions = repositoryPath(
     sessions.agentInstructions,
     'sessions.agentInstructions',
   );
-  boolean(sessions.enabled, 'sessions.enabled');
-  const limit = sessions.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS;
-  if (
-    typeof limit !== 'number' ||
-    !Number.isInteger(limit) ||
-    limit < 1 ||
-    limit > MAX_CONCURRENT_AGENTS_CEILING
-  ) {
-    throw new RuntimeConfigError(
-      `sessions.maxConcurrentAgents must be a whole number from 1 to ${String(MAX_CONCURRENT_AGENTS_CEILING)}.`,
-    );
+
+  let maxConcurrentAgents: number | undefined;
+  if (sessions.maxConcurrentAgents !== undefined) {
+    const limit = sessions.maxConcurrentAgents;
+    if (
+      typeof limit !== 'number' ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > MAX_CONCURRENT_AGENTS_CEILING
+    ) {
+      throw new RuntimeConfigError(
+        `sessions.maxConcurrentAgents must be a whole number from 1 to ${String(MAX_CONCURRENT_AGENTS_CEILING)}.`,
+      );
+    }
+
+    maxConcurrentAgents = limit;
   }
 
-  const allowed = new Set<SessionProviderId>();
+  const providers: Partial<Record<SessionProviderId, ParsedProviderLayer>> = {};
   for (const [providerId, entry] of providerEntries(sessions.providers)) {
     const path = `sessions.providers.${providerId}`;
-    if ('enabled' in entry) {
-      throw new RuntimeConfigError(
-        `${path}.enabled is no longer a project setting. In ${PROJECT_FILE} the project allows a provider ` +
-          `(${path}.allowed: true); each workstation enables it in ${LOCAL_FILE}, where an allowed provider is ` +
-          `enabled unless it sets ${path}.enabled: false. Replace 'enabled' with 'allowed'.`,
-      );
-    }
+    if (source === 'project') {
+      if ('executable' in entry) {
+        throw new RuntimeConfigError(
+          `${path}.executable is a workstation path and cannot be set in ${PROJECT_FILE}. Move it to ${path}.executable in ${LOCAL_FILE}.`,
+        );
+      }
 
-    if ('executable' in entry) {
-      throw new RuntimeConfigError(
-        `${path}.executable is a workstation path and cannot be set in ${PROJECT_FILE}. Move it to ${path}.executable in ${LOCAL_FILE}.`,
-      );
-    }
+      if ('compatibility' in entry) {
+        throw new RuntimeConfigError(
+          `${path}.compatibility is a workstation-local override and cannot be set in ${PROJECT_FILE}. Move it to ${path}.compatibility in ${LOCAL_FILE}.`,
+        );
+      }
 
-    onlyKeys(entry, new Set(['allowed']), path);
-    if (boolean(entry.allowed, `${path}.allowed`) === true) {
-      allowed.add(providerId);
+      onlyKeys(entry, new Set(['enabled', 'allowed']), path);
+      const explicitEnabled = boolean(entry.enabled, `${path}.enabled`);
+      const legacyAllowed = boolean(entry.allowed, `${path}.allowed`);
+      if (explicitEnabled !== undefined && legacyAllowed !== undefined) {
+        throw new RuntimeConfigError(
+          `${path}: specify either 'enabled' or legacy 'allowed', not both.`,
+        );
+      }
+
+      const providerEnabled = explicitEnabled ?? legacyAllowed;
+      providers[providerId] = {
+        ...(providerEnabled === undefined ? {} : { enabled: providerEnabled }),
+      };
+    } else {
+      if ('allowed' in entry) {
+        throw new RuntimeConfigError(
+          `${path}.allowed is deprecated; use ${path}.enabled in ${LOCAL_FILE}.`,
+        );
+      }
+
+      onlyKeys(
+        entry,
+        new Set(providerId === 'mock' ? ['enabled'] : ['enabled', 'executable', 'compatibility']),
+        path,
+      );
+      const providerEnabled = boolean(entry.enabled, `${path}.enabled`);
+      const executable = entry.executable;
+      if (
+        executable !== undefined &&
+        (typeof executable !== 'string' || !isAbsolute(executable) || executable.includes('\0'))
+      ) {
+        throw new RuntimeConfigError(
+          `${path}.executable must be an absolute native executable path.`,
+        );
+      }
+
+      const compatibility =
+        providerId === 'mock'
+          ? undefined
+          : parseCompatibilityOverrides(entry.compatibility, providerId, `${path}.compatibility`);
+
+      providers[providerId] = {
+        ...(providerEnabled === undefined ? {} : { enabled: providerEnabled }),
+        ...(executable === undefined ? {} : { executable }),
+        ...(compatibility === undefined ? {} : { compatibility }),
+      };
     }
   }
 
   return {
-    enabled: sessions.enabled === true,
-    allowed,
-    maxConcurrentAgents: limit,
+    ...(enabled === undefined ? {} : { enabled }),
+    ...(maxConcurrentAgents === undefined ? {} : { maxConcurrentAgents }),
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
+    providers,
   };
 }
 
@@ -235,56 +287,6 @@ function repositoryPath(value: unknown, path: string): string | undefined {
   return value;
 }
 
-function parseLocal(
-  value: unknown,
-): Partial<Record<SessionProviderId, { enabled?: boolean; executable?: string }>> {
-  if (value === undefined) {
-    return {};
-  }
-
-  const sessions = record(value, 'sessions');
-  for (const key of Object.keys(sessions)) {
-    if (key !== 'providers') {
-      throw new RuntimeConfigError(
-        key === 'enabled'
-          ? `sessions.enabled is project policy and cannot be set in ${LOCAL_FILE}. A workstation turns off a provider with sessions.providers.<provider>.enabled: false.`
-          : key === 'maxConcurrentAgents'
-            ? `sessions.maxConcurrentAgents is project policy and cannot be set in ${LOCAL_FILE}; it belongs in ${PROJECT_FILE}.`
-            : `Unknown configuration key 'sessions.${key}' in ${LOCAL_FILE}.`,
-      );
-    }
-  }
-
-  const result: Partial<Record<SessionProviderId, { enabled?: boolean; executable?: string }>> = {};
-  for (const [providerId, entry] of providerEntries(sessions.providers)) {
-    const path = `sessions.providers.${providerId}`;
-    if ('allowed' in entry) {
-      throw new RuntimeConfigError(
-        `${path}.allowed is project policy and cannot be set in ${LOCAL_FILE}; it belongs in ${PROJECT_FILE}.`,
-      );
-    }
-
-    onlyKeys(entry, new Set(providerId === 'mock' ? ['enabled'] : ['enabled', 'executable']), path);
-    const enabled = boolean(entry.enabled, `${path}.enabled`);
-    const executable = entry.executable;
-    if (
-      executable !== undefined &&
-      (typeof executable !== 'string' || !isAbsolute(executable) || executable.includes('\0'))
-    ) {
-      throw new RuntimeConfigError(
-        `${path}.executable must be an absolute native executable path.`,
-      );
-    }
-
-    result[providerId] = {
-      ...(enabled === undefined ? {} : { enabled }),
-      ...(executable === undefined ? {} : { executable }),
-    };
-  }
-
-  return result;
-}
-
 function providerEntries(value: unknown): [SessionProviderId, Record<string, unknown>][] {
   if (value === undefined) {
     return [];
@@ -297,6 +299,83 @@ function providerEntries(value: unknown): [SessionProviderId, Record<string, unk
     providerId as SessionProviderId,
     record(entry, `sessions.providers.${providerId}`),
   ]);
+}
+
+function parseCompatibilityOverrides(
+  value: unknown,
+  providerId: NativeSessionProviderId,
+  path: string,
+): ProviderCompatibilityOverrides | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const compat = record(value, path);
+  onlyKeys(
+    compat,
+    new Set(
+      providerId === 'claude'
+        ? ['additionalBuiltinPlugins', 'ignoreUnknownFrames']
+        : ['ignoreUnknownFrames'],
+    ),
+    path,
+  );
+
+  const additionalBuiltinPlugins =
+    providerId === 'claude'
+      ? exactCompatibilityNames(
+          compat.additionalBuiltinPlugins,
+          `${path}.additionalBuiltinPlugins`,
+          /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u,
+        )
+      : undefined;
+  const ignoreUnknownFrames = exactCompatibilityNames(
+    compat.ignoreUnknownFrames,
+    `${path}.ignoreUnknownFrames`,
+    /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u,
+  );
+
+  if (!additionalBuiltinPlugins?.length && !ignoreUnknownFrames?.length) {
+    return undefined;
+  }
+
+  return {
+    ...(additionalBuiltinPlugins?.length ? { additionalBuiltinPlugins } : {}),
+    ...(ignoreUnknownFrames?.length ? { ignoreUnknownFrames } : {}),
+  };
+}
+
+function exactCompatibilityNames(
+  value: unknown,
+  path: string,
+  pattern: RegExp,
+): string[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!Array.isArray(value)) {
+    throw new RuntimeConfigError(`${path} must be an array of exact names.`);
+  }
+
+  if (value.length > 32) {
+    throw new RuntimeConfigError(`${path} may contain at most 32 entries.`);
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !pattern.test(item)) {
+      throw new RuntimeConfigError(`${path} entries must be valid exact names.`);
+    }
+
+    if (!seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  }
+
+  return result;
 }
 
 function boolean(value: unknown, path: string): boolean | undefined {

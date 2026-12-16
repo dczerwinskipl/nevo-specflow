@@ -482,6 +482,26 @@ describe('Claude full-message protocol', () => {
     // Never interpreted: no correlation from the foreign session id, no terminal state.
     expect(facts.some((fact) => fact.kind === 'correlation')).toBe(false);
     expect(protocol.terminal).toBe(false);
+
+    // Explicitly ignored passive frames produce no warning commentary.
+    const silentFacts: DriverFact[] = [];
+    const silentProtocol = createClaudeProtocol(
+      (fact) => {
+        silentFacts.push(fact);
+
+        return Promise.resolve();
+      },
+      sessionId,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      new Set(['system/future_system_event']),
+    );
+    await silentProtocol.accept(
+      JSON.stringify({ type: 'system', subtype: 'future_system_event', session_id: sessionId }),
+    );
+    expect(silentFacts).toEqual([]);
   });
   it('still refuses a malformed frame it acts on, and invalid JSON', async () => {
     await expect(

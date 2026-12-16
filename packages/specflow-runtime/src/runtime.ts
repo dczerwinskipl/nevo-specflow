@@ -12,6 +12,7 @@ import {
 import Fastify, { type FastifyInstance, type RawServerBase } from 'fastify';
 
 import { loadRuntimeConfig, type LoadRuntimeConfigOptions } from './config/index';
+import { isLoopbackHost } from './features/auth/authentication/configuration/runtime-policy';
 import { windowsProcessCreation } from './features/sessions/providers/process/windows-process';
 import type { RuntimeConfig } from './config/types';
 import {
@@ -87,6 +88,23 @@ export async function startRuntime(options: RuntimeStartOptions): Promise<Runtim
       host: loaded.config.server.host,
       port: loaded.config.server.port,
     });
+    if (
+      loaded.config.authentication.mode === 'none' &&
+      (!isLoopbackHost(loaded.config.server.host) ||
+        (loaded.config.server.publicOrigin !== undefined &&
+          !isLoopbackHost(new URL(loaded.config.server.publicOrigin).hostname)))
+    ) {
+      app.log.warn(
+        {
+          host: loaded.config.server.host,
+          ...(loaded.config.server.publicOrigin
+            ? { publicOrigin: loaded.config.server.publicOrigin }
+            : {}),
+        },
+        'Runtime is exposed beyond loopback with authentication.mode=none; ensure network access is restricted (e.g. Tailscale or VPN).',
+      );
+    }
+
     // The startup pass resumes interrupted work in the background; it never delays the listener.
     void scheduler.start();
 

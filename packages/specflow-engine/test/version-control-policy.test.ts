@@ -149,9 +149,29 @@ describe('Version Control worktree policy (VC01)', () => {
     }
 
     expect(() => parseGitWorktreePolicy({ git: { enabled: true } }, { git: {} })).not.toThrow();
+    expect(
+      parseGitWorktreePolicy(
+        { git: { enabled: true, integrationTargetBranch: 'main' } },
+        {
+          git: {
+            enabled: false,
+            integrationTargetBranch: 'develop',
+            worktrees: { branchPattern: 'dom/{key}-{slug}', baseRef: 'main' },
+          },
+        },
+      ),
+    ).toMatchObject({
+      enabled: false,
+      integrationTargetBranch: 'develop',
+      branchPattern: 'dom/{key}-{slug}',
+      baseRef: 'main',
+    });
     for (const local of [
-      { git: { enabled: true } },
+      { git: { enabled: 'yes' } },
       { git: { branchPattern: 'x/{slug}' } },
+      { git: { worktrees: { branchPattern: 'static-only' } } },
+      { git: { worktrees: { baseRef: '-bad' } } },
+      { git: { integrationTargetBranch: 'HEAD' } },
       { git: { worktreesRoot: 17 } },
       { git: { worktreesRoot: '' } },
       { git: 'nope' },

@@ -174,6 +174,7 @@ export function verifyClaudeInit(
   workspace: string,
   expectedVersion?: string,
   selection?: Invocation['selection'],
+  additionalBuiltinPlugins?: readonly string[],
 ) {
   const mode = claudeMode(selection);
   const requiredTools = toolsForClaudeMode(mode);
@@ -232,10 +233,12 @@ export function verifyClaudeInit(
 
   for (const value of frame.plugins as unknown[]) {
     const plugin = object(value);
+    const pluginName = String(plugin.name);
     if (
-      !builtinPlugins.includes(String(plugin.name)) ||
+      (!builtinPlugins.includes(pluginName) &&
+        !(additionalBuiltinPlugins?.includes(pluginName) ?? false)) ||
       plugin.path !== 'builtin' ||
-      plugin.source !== String(plugin.name) + '@builtin'
+      plugin.source !== pluginName + '@builtin'
     ) {
       throw new ClaudeRestrictionError(
         `Claude ${version} loaded the plugin ${shown(plugin.name)}, which is not allowed.`,

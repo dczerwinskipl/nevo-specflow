@@ -217,6 +217,8 @@ export function createClaudeProtocol(
   workspace?: string,
   /** The Runtime log: a frame SpecFlow does not know was ignored (once per kind and Turn). */
   onIgnored?: (kind: string) => void,
+  /** Workstation-local exact passive frame kinds explicitly ignored without warning. */
+  ignoredUnknownFrames?: ReadonlySet<string>,
 ) {
   identifier(expectedSessionId);
   /** The kinds of unknown frames this Turn ignored (each said once). */
@@ -881,7 +883,11 @@ export function createClaudeProtocol(
         // deduplication, no effect. An unknown one is said once per kind in the Turn and logged.
         const skipped = ignoredClaudeFrame(frame);
         if (skipped) {
-          if (!skipped.harmless && !ignored.has(skipped.kind)) {
+          if (
+            !skipped.harmless &&
+            !(ignoredUnknownFrames?.has(skipped.kind) ?? false) &&
+            !ignored.has(skipped.kind)
+          ) {
             ignored.add(skipped.kind);
             onIgnored?.(skipped.kind);
             await text(

@@ -149,6 +149,35 @@ describe('Claude native launch contract', () => {
     ]) {
       expect(() => verifyClaudeInit({ ...frame, ...changed }, workspace)).toThrow();
     }
+
+    expect(() =>
+      verifyClaudeInit(
+        {
+          ...frame,
+          plugins: [
+            { name: 'cc-plugin-future', path: 'builtin', source: 'cc-plugin-future@builtin' },
+          ],
+        },
+        workspace,
+        undefined,
+        undefined,
+        ['cc-plugin-future'],
+      ),
+    ).not.toThrow();
+    expect(() =>
+      verifyClaudeInit(
+        {
+          ...frame,
+          plugins: [
+            { name: 'cc-plugin-future', path: '/external', source: 'cc-plugin-future@builtin' },
+          ],
+        },
+        workspace,
+        undefined,
+        undefined,
+        ['cc-plugin-future'],
+      ),
+    ).toThrow();
   });
   describe('Claude Code 2.1.312 (captured frames, paths and ids redacted)', () => {
     const workspace = resolve('workspace');

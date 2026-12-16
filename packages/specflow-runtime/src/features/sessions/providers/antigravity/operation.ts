@@ -46,6 +46,7 @@ export interface AntigravityOperationOptions {
   beforeInput(init: AntigravityInit, signal: AbortSignal): Promise<void>;
   beforeDispatch?(signal: AbortSignal): Promise<void>;
   onRejected?: (reason: string) => void;
+  ignoredUnknownFrames?: ReadonlySet<string>;
 }
 
 /** One native invocation. CLI outcomes and stopped-tree receipts remain separate;
@@ -160,7 +161,12 @@ export function createAntigravityOperation(
       ]);
       controller.signal.throwIfAborted();
       interactions?.activate();
-      const protocol = createAntigravityProtocol(publish, init.conversationId, !context.resume);
+      const protocol = createAntigravityProtocol(
+        publish,
+        init.conversationId,
+        !context.resume,
+        options.ignoredUnknownFrames,
+      );
       dispatched = true;
       await owner.write(
         JSON.stringify({ event: 'user', message: { content: invocation.request.message } }) + '\n',

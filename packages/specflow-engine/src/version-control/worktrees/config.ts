@@ -25,28 +25,46 @@ export function effectiveWorktreesRoot(
   );
 }
 
-/** One committed Project Home authority, including exact bytes pinned by lifecycle. */
+/** Effective Project Home Git policy, including exact bytes of project and local config pinned by lifecycle. */
 export async function readProjectGitPolicy(
   context: ResolvedProjectHome,
 ): Promise<{ readonly policy: GitWorktreePolicy; readonly revision: string }> {
   const raw = await readVerifiedConfig(context.project.projectConfigPath);
   const project = parseConfig(raw);
-  const local = await readYaml(context.project.localConfigPath, true);
+  const localFile = await readOptionalVerifiedConfig(context.project.localConfigPath);
+  const local = localFile === undefined ? undefined : parseYamlOrThrow(localFile);
+
+  const hasher = createHash('sha256').update(raw, 'utf8');
+  if (localFile !== undefined) {
+    hasher.update('\0', 'utf8').update(localFile, 'utf8');
+  }
 
   return {
     policy: parseGitWorktreePolicy(project, local),
-    revision: createHash('sha256').update(raw, 'utf8').digest('hex'),
+    revision: hasher.digest('hex'),
   };
 }
 
-async function readYaml(path: string, optional: boolean): Promise<unknown> {
+async function readOptionalVerifiedConfig(path: string): Promise<string | undefined> {
   try {
-    return parseConfig(await readVerifiedConfig(path));
+    return await readVerifiedConfig(path);
   } catch (error) {
-    if (optional && isMissing(error)) {
+    if (isMissing(error)) {
       return undefined;
     }
 
+    if (error instanceof GitCapabilityError) {
+      throw error;
+    }
+
+    throw invalid('Project Home configuration is unavailable or invalid.');
+  }
+}
+
+function parseYamlOrThrow(raw: string): unknown {
+  try {
+    return parseConfig(raw);
+  } catch (error) {
     if (error instanceof GitCapabilityError) {
       throw error;
     }

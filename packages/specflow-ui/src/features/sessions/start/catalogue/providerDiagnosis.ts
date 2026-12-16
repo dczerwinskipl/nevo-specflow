@@ -94,8 +94,6 @@ type DiagnosisText =
   | 'signInAgain'
   | 'notChecked'
   | 'checkInTerminal'
-  | 'notAllowed'
-  | 'notAllowedFix'
   | 'notEnabled'
   | 'notEnabledFix'
   | 'worktree'
@@ -271,14 +269,6 @@ export function assessUnavailable(
   }
 
   switch (provider.reasonCode) {
-    case 'NOT_ALLOWED_BY_PROJECT':
-      return {
-        status: status('turnedOff'),
-        diagnosis: {
-          found: diagnosis('notAllowed', { provider: name, key }),
-          fixes: [{ applies: 'restart', text: diagnosis('notAllowedFix') }],
-        },
-      };
     case 'NOT_ENABLED_ON_WORKSTATION':
       return {
         status: status('turnedOff'),

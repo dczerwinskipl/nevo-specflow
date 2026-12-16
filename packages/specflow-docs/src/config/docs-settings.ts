@@ -27,7 +27,6 @@ export const DEFAULT_DOCS_SETTINGS: DocsSettings = {
 };
 
 const DOCS_KEYS = new Set(['root', 'search']);
-const LOCAL_DOCS_KEYS = new Set(['search']);
 const SEARCH_KEYS = new Set(['semantic']);
 
 export interface ParsedProjectDocsConfig {
@@ -76,54 +75,51 @@ export function parseDocsConfig(value: unknown): DocsSettings {
 
 /**
  * Parse the optional `docs` namespace of a local configuration file (`.nevo/local/config.yaml`).
- * Only `docs.search.semantic` is permitted locally; any other `docs` key (such as `docs.root`) is
- * rejected as project-owned.
  */
-export function parseLocalDocsSemantic(value: unknown): boolean | undefined {
+export function parseLocalDocsConfig(value: unknown): {
+  readonly root?: string;
+  readonly semantic?: boolean;
+} {
   if (value === undefined) {
-    return undefined;
+    return {};
   }
 
   const docs = record(value, 'docs');
-  for (const key of Object.keys(docs)) {
-    if (!LOCAL_DOCS_KEYS.has(key)) {
-      throw new DocsConfigError(
-        `documentation configuration is project-owned; only 'docs.search.semantic' can be set locally (found 'docs.${key}').`,
-      );
+  onlyKeys(docs, DOCS_KEYS, 'docs');
+  const root = docs.root === undefined ? undefined : relativeDirectory(docs.root, 'docs.root');
+
+  let semantic: boolean | undefined;
+  if (docs.search !== undefined) {
+    const declared = record(docs.search, 'docs.search');
+    onlyKeys(declared, SEARCH_KEYS, 'docs.search');
+    if (declared.semantic !== undefined && typeof declared.semantic !== 'boolean') {
+      throw new DocsConfigError('docs.search.semantic must be true or false.');
     }
+
+    semantic = declared.semantic;
   }
 
-  if (docs.search === undefined) {
-    return undefined;
-  }
+  return {
+    ...(root === undefined ? {} : { root }),
+    ...(semantic === undefined ? {} : { semantic }),
+  };
+}
 
-  const declared = record(docs.search, 'docs.search');
-  onlyKeys(declared, SEARCH_KEYS, 'docs.search');
-  if (declared.semantic !== undefined && typeof declared.semantic !== 'boolean') {
-    throw new DocsConfigError('docs.search.semantic must be true or false.');
-  }
-
-  return declared.semantic;
+export function parseLocalDocsSemantic(value: unknown): boolean | undefined {
+  return parseLocalDocsConfig(value).semantic;
 }
 
 export type DocsSemanticSource = 'project' | 'home-local' | 'worktree-local' | 'default';
 
 /**
  * Resolve effective `docs.search.semantic` across checkout project config, Project Home local
- * config, and optional worktree local config (CLI only).
- *
- * An explicit `false` in the checkout's project config is a prohibition that local configuration
- * cannot override.
+ * config, and optional worktree local config (CLI only): Local overrides Project.
  */
 export function resolveSemanticEnabled(
   projectDeclared: boolean | undefined,
   homeLocal: boolean | undefined,
   worktreeLocal?: boolean,
 ): { readonly enabled: boolean; readonly source: DocsSemanticSource } {
-  if (projectDeclared === false) {
-    return { enabled: false, source: 'project' };
-  }
-
   if (worktreeLocal !== undefined) {
     return { enabled: worktreeLocal, source: 'worktree-local' };
   }
@@ -132,8 +128,8 @@ export function resolveSemanticEnabled(
     return { enabled: homeLocal, source: 'home-local' };
   }
 
-  if (projectDeclared === true) {
-    return { enabled: true, source: 'project' };
+  if (projectDeclared !== undefined) {
+    return { enabled: projectDeclared, source: 'project' };
   }
 
   return { enabled: false, source: 'default' };

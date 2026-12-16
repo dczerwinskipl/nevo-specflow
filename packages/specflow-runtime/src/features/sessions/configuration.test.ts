@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { parseSessionsFeatureConfig } from './configuration';
 
-const allowAll = {
+const enableAll = {
   enabled: true,
   providers: {
-    mock: { allowed: true },
-    claude: { allowed: true },
-    codex: { allowed: true },
-    antigravity: { allowed: true },
+    mock: { enabled: true },
+    claude: { enabled: true },
+    codex: { enabled: true },
+    antigravity: { enabled: true },
   },
 };
 
-describe('Session configuration: project policy and workstation enablement', () => {
-  it('is disabled without a project section or project enablement', () => {
+describe('Session configuration: product defaults, project config, and local overrides', () => {
+  it('is disabled by default without project or local enablement', () => {
     const disabled = {
       enabled: false,
       providers: { mock: { enabled: false } },
@@ -21,32 +21,37 @@ describe('Session configuration: project policy and workstation enablement', () 
     expect(parseSessionsFeatureConfig({ project: undefined })).toEqual(disabled);
     expect(
       parseSessionsFeatureConfig({
-        project: { providers: { claude: { allowed: true } } },
+        project: { providers: { claude: { enabled: true } } },
         local: { providers: { claude: { enabled: true } } },
       }),
     ).toEqual(disabled);
   });
 
-  it('enables an allowed provider when the workstation says nothing, and lists the rest', () => {
+  it('defaults providers to false and enables those turned on in project or local', () => {
     expect(
       parseSessionsFeatureConfig({
-        project: { enabled: true, providers: { claude: { allowed: true } } },
+        project: { enabled: true, providers: { claude: { enabled: true } } },
       }),
     ).toEqual({
       enabled: true,
-      providers: { mock: { enabled: false }, claude: { enabled: true } },
+      providers: {
+        mock: { enabled: false },
+        claude: { enabled: true },
+        codex: { enabled: false },
+        antigravity: { enabled: false },
+      },
       withheld: [
-        { providerId: 'codex', reason: 'not-allowed' },
-        { providerId: 'antigravity', reason: 'not-allowed' },
+        { providerId: 'codex', reason: 'not-enabled' },
+        { providerId: 'antigravity', reason: 'not-enabled' },
       ],
       maxConcurrentAgents: 3,
     });
   });
 
-  it('composes the workstation opt-out and executable with project policy', () => {
+  it('allows local config to override feature enablement, provider enablement, and executable', () => {
     expect(
       parseSessionsFeatureConfig({
-        project: allowAll,
+        project: enableAll,
         local: {
           providers: {
             mock: { enabled: false },
@@ -69,67 +74,52 @@ describe('Session configuration: project policy and workstation enablement', () 
       ],
       maxConcurrentAgents: 3,
     });
-  });
 
-  it('loads disabled while the project disables Sessions, with local opt-outs and paths', () => {
     expect(
       parseSessionsFeatureConfig({
-        project: { enabled: false, providers: { claude: { allowed: true } } },
-        local: { providers: { claude: { enabled: false, executable: '/opt/claude/claude' } } },
+        project: { enabled: false },
+        local: { enabled: true, providers: { codex: { enabled: true } } },
       }),
-    ).toEqual({ enabled: false, providers: { mock: { enabled: false } }, maxConcurrentAgents: 3 });
+    ).toEqual({
+      enabled: true,
+      providers: {
+        mock: { enabled: false },
+        claude: { enabled: false },
+        codex: { enabled: true },
+        antigravity: { enabled: false },
+      },
+      withheld: [
+        { providerId: 'claude', reason: 'not-enabled' },
+        { providerId: 'antigravity', reason: 'not-enabled' },
+      ],
+      maxConcurrentAgents: 3,
+    });
   });
 
-  it('reports a provider the project does not allow as not allowed, even when turned off locally', () => {
+  it('supports transitional legacy allowed in project config and rejects conflicting allowed+enabled', () => {
     expect(
       parseSessionsFeatureConfig({
         project: { enabled: true, providers: { claude: { allowed: true } } },
-        local: { providers: { codex: { enabled: false } } },
-      }).withheld,
-    ).toContainEqual({ providerId: 'codex', reason: 'not-allowed' });
+      }).providers.claude,
+    ).toEqual({ enabled: true });
+
+    expect(() =>
+      parseSessionsFeatureConfig({
+        project: { enabled: true, providers: { claude: { allowed: true, enabled: false } } },
+      }),
+    ).toThrow(/specify either 'enabled' or legacy 'allowed', not both/u);
   });
 
   it.each([
     [
-      'a local executable of a provider the project does not allow',
-      {
-        project: { enabled: true, providers: { claude: { allowed: true } } },
-        local: { providers: { codex: { executable: '/opt/codex/codex' } } },
-      },
-      /sessions\.providers\.codex\.executable in \.nevo\/local\/config\.yaml configures a provider the project does not allow/u,
-    ],
-    [
-      'the former project enablement, with how to migrate',
-      { project: { enabled: true, providers: { claude: { enabled: true } } } },
-      /sessions\.providers\.claude\.enabled is no longer a project setting.*Replace 'enabled' with 'allowed'/u,
-    ],
-    [
       'an executable in project config',
-      { project: { enabled: true, providers: { codex: { allowed: true, executable: '/x' } } } },
+      { project: { enabled: true, providers: { codex: { enabled: true, executable: '/x' } } } },
       /sessions\.providers\.codex\.executable is a workstation path.*\.nevo\/local\/config\.yaml/u,
     ],
     [
-      'local feature enablement',
-      { project: allowAll, local: { enabled: true } },
-      /sessions\.enabled is project policy/u,
-    ],
-    [
-      'local provider policy',
-      { project: allowAll, local: { providers: { claude: { allowed: true } } } },
-      /sessions\.providers\.claude\.allowed is project policy/u,
-    ],
-    [
-      'a local enablement of a provider the project does not allow',
-      {
-        project: { enabled: true, providers: { claude: { allowed: true } } },
-        local: { providers: { codex: { enabled: true } } },
-      },
-      /enables a provider the project does not allow/u,
-    ],
-    [
-      'a local mock enablement the project does not allow',
-      { project: { enabled: true }, local: { providers: { mock: { enabled: true } } } },
-      /enables a provider the project does not allow/u,
+      'allowed in local config',
+      { project: enableAll, local: { providers: { claude: { allowed: true } } } },
+      /sessions\.providers\.claude\.allowed is deprecated/u,
     ],
   ])('refuses %s', (_name, documents, error) => {
     expect(() => parseSessionsFeatureConfig(documents)).toThrow(error);
@@ -139,77 +129,49 @@ describe('Session configuration: project policy and workstation enablement', () 
     for (const documents of [
       { project: { enable: true } },
       { project: { enabled: 'true' } },
-      { project: { providers: { cluade: { allowed: true } } } },
-      { project: { providers: { claude: { allowed: 'true' } } } },
+      { project: { providers: { cluade: { enabled: true } } } },
+      { project: { providers: { claude: { enabled: 'true' } } } },
       { project: { providers: { claude: { allowUnsafe: true } } } },
-      { project: allowAll, local: { providers: { claude: { enabled: 'true' } } } },
-      { project: allowAll, local: { providers: { claude: { executable: 'claude' } } } },
-      { project: allowAll, local: { providers: { mock: { executable: '/x' } } } },
-      { project: allowAll, local: { providers: { codex: { allowUnsafe: true } } } },
-      { project: allowAll, local: { providerz: {} } },
+      { project: enableAll, local: { providers: { claude: { enabled: 'true' } } } },
+      { project: enableAll, local: { providers: { claude: { executable: 'claude' } } } },
+      { project: enableAll, local: { providers: { mock: { executable: '/x' } } } },
+      { project: enableAll, local: { providers: { codex: { allowUnsafe: true } } } },
+      { project: enableAll, local: { providerz: {} } },
     ]) {
       expect(() => parseSessionsFeatureConfig(documents)).toThrow();
     }
   });
 
-  it('never lets local configuration widen project policy', () => {
-    const choices = [true, false, undefined] as const;
-    for (const providerId of ['mock', 'claude', 'codex', 'antigravity'] as const) {
-      for (const feature of choices) {
-        for (const allowed of choices) {
-          for (const enabled of choices) {
-            const documents = {
-              project: {
-                ...(feature === undefined ? {} : { enabled: feature }),
-                providers: { [providerId]: allowed === undefined ? {} : { allowed } },
-              },
-              local: {
-                providers: { [providerId]: enabled === undefined ? {} : { enabled } },
-              },
-            };
-            if (enabled === true && allowed !== true) {
-              expect(() => parseSessionsFeatureConfig(documents)).toThrow(/does not allow/u);
-              continue;
-            }
-
-            const config = parseSessionsFeatureConfig(documents);
-            const effective = config.providers[providerId]?.enabled === true;
-            expect(effective).toBe(feature === true && allowed === true && enabled !== false);
-            // A provider is either run or withheld, never both (one reason per catalogue entry).
-            const withheld = config.withheld?.some((entry) => entry.providerId === providerId);
-            expect(effective && withheld).toBe(false);
-          }
-        }
-      }
-    }
-  });
-
   it('keeps the test-only mock apart from the real providers', () => {
-    // Allowing the mock grants no real provider; a real provider grants no mock.
     expect(
       parseSessionsFeatureConfig({
-        project: { enabled: true, providers: { mock: { allowed: true } } },
+        project: { enabled: true, providers: { mock: { enabled: true } } },
       }),
     ).toEqual({
       enabled: true,
-      providers: { mock: { enabled: true } },
+      providers: {
+        mock: { enabled: true },
+        claude: { enabled: false },
+        codex: { enabled: false },
+        antigravity: { enabled: false },
+      },
       withheld: [
-        { providerId: 'claude', reason: 'not-allowed' },
-        { providerId: 'codex', reason: 'not-allowed' },
-        { providerId: 'antigravity', reason: 'not-allowed' },
+        { providerId: 'claude', reason: 'not-enabled' },
+        { providerId: 'codex', reason: 'not-enabled' },
+        { providerId: 'antigravity', reason: 'not-enabled' },
       ],
       maxConcurrentAgents: 3,
     });
     const realOnly = parseSessionsFeatureConfig({
-      project: { enabled: true, providers: { claude: { allowed: true } } },
+      project: { enabled: true, providers: { claude: { enabled: true } } },
     });
     expect(realOnly.providers.mock).toEqual({ enabled: false });
     expect(realOnly.withheld?.map((entry) => entry.providerId)).not.toContain('mock');
   });
 
-  it('limits the agents at once by project policy only, 3 unless the project says otherwise', () => {
+  it('limits concurrent agents with local override, defaulting to 3', () => {
     const limit = (maxConcurrentAgents: unknown) =>
-      parseSessionsFeatureConfig({ project: { ...allowAll, maxConcurrentAgents } })
+      parseSessionsFeatureConfig({ project: { ...enableAll, maxConcurrentAgents } })
         .maxConcurrentAgents;
     expect(limit(undefined)).toBe(3);
     expect(limit(1)).toBe(1);
@@ -218,29 +180,98 @@ describe('Session configuration: project policy and workstation enablement', () 
       expect(() => limit(invalid)).toThrow('sessions.maxConcurrentAgents must be a whole number');
     }
 
-    expect(() =>
-      parseSessionsFeatureConfig({ project: allowAll, local: { maxConcurrentAgents: 6 } }),
-    ).toThrow('sessions.maxConcurrentAgents is project policy');
+    expect(
+      parseSessionsFeatureConfig({ project: enableAll, local: { maxConcurrentAgents: 6 } })
+        .maxConcurrentAgents,
+    ).toBe(6);
   });
 
-  it("names the repository's instructions for agents as a repository file, else nothing", () => {
+  it("names the repository's instructions for agents as a repository file, with local override", () => {
     expect(
       parseSessionsFeatureConfig({
-        project: { ...allowAll, agentInstructions: '.nevo/agent-instructions.md' },
+        project: { ...enableAll, agentInstructions: '.nevo/agent-instructions.md' },
       }).agentInstructions,
     ).toBe('.nevo/agent-instructions.md');
-    expect(parseSessionsFeatureConfig({ project: allowAll }).agentInstructions).toBeUndefined();
-    for (const path of [
-      '/etc/rules.md',
-      'C:/rules.md',
-      '../rules.md',
-      'docs//a.md',
-      'a\\b.md',
-      '',
-    ]) {
+    expect(
+      parseSessionsFeatureConfig({
+        project: { ...enableAll, agentInstructions: '.nevo/agent-instructions.md' },
+        local: { agentInstructions: 'docs/agents.md' },
+      }).agentInstructions,
+    ).toBe('docs/agents.md');
+    expect(parseSessionsFeatureConfig({ project: enableAll }).agentInstructions).toBeUndefined();
+    for (const invalid of ['', '/etc/passwd', '../AGENTS.md', 'a\\b.md', 'C:/AGENTS.md']) {
       expect(() =>
-        parseSessionsFeatureConfig({ project: { ...allowAll, agentInstructions: path } }),
-      ).toThrow(/sessions.agentInstructions must be a file of the repository/);
+        parseSessionsFeatureConfig({ project: { ...enableAll, agentInstructions: invalid } }),
+      ).toThrow('sessions.agentInstructions must be a file of the repository');
+    }
+  });
+
+  it('validates local per-provider compatibility overrides and rejects them in project config or on mock', () => {
+    const parsed = parseSessionsFeatureConfig({
+      project: enableAll,
+      local: {
+        providers: {
+          claude: {
+            compatibility: {
+              additionalBuiltinPlugins: ['cc-plugin-new'],
+              ignoreUnknownFrames: ['system/new_notice'],
+            },
+          },
+          codex: {
+            compatibility: {
+              ignoreUnknownFrames: ['thread/realtime/started'],
+            },
+          },
+          antigravity: {
+            compatibility: {
+              ignoreUnknownFrames: ['custom_telemetry'],
+            },
+          },
+        },
+      },
+    });
+    expect(parsed.providers.claude?.compatibility).toEqual({
+      additionalBuiltinPlugins: ['cc-plugin-new'],
+      ignoreUnknownFrames: ['system/new_notice'],
+    });
+    expect(parsed.providers.codex?.compatibility).toEqual({
+      ignoreUnknownFrames: ['thread/realtime/started'],
+    });
+    expect(parsed.providers.antigravity?.compatibility).toEqual({
+      ignoreUnknownFrames: ['custom_telemetry'],
+    });
+
+    for (const invalid of [
+      {
+        project: {
+          enabled: true,
+          providers: {
+            claude: { enabled: true, compatibility: { additionalBuiltinPlugins: ['x'] } },
+          },
+        },
+      },
+      {
+        project: enableAll,
+        local: { providers: { mock: { compatibility: { ignoreUnknownFrames: ['x'] } } } },
+      },
+      {
+        project: enableAll,
+        local: { providers: { codex: { compatibility: { additionalBuiltinPlugins: ['x'] } } } },
+      },
+      {
+        project: enableAll,
+        local: { providers: { claude: { compatibility: { relaxed: true } } } },
+      },
+      {
+        project: enableAll,
+        local: { providers: { claude: { compatibility: { env: { FOO: '1' } } } } },
+      },
+      {
+        project: enableAll,
+        local: { providers: { claude: { compatibility: { additionalBuiltinPlugins: [''] } } } },
+      },
+    ]) {
+      expect(() => parseSessionsFeatureConfig(invalid)).toThrow();
     }
   });
 });

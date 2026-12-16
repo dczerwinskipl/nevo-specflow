@@ -326,8 +326,8 @@ export const ManagedRestartRequired: Story = {
       {
         ...antigravityDescriptor,
         readiness: 'unavailable' as const,
-        reasonCode: 'NOT_ALLOWED_BY_PROJECT' as const,
-        reason: 'The project does not allow this provider.',
+        reasonCode: 'NOT_ENABLED_ON_WORKSTATION' as const,
+        reason: 'This provider is not enabled.',
       },
     ],
   },

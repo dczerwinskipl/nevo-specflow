@@ -45,6 +45,7 @@ export function createCodexOperation(
     beforeInput?(signal: AbortSignal): Promise<void>;
     commandShell?: AgentShellFlavour;
     productCli?: () => Promise<ProductCliTrust>;
+    ignoredUnknownFrames?: ReadonlySet<string>;
   },
 ): ProviderOperation {
   const context = invocation.providerContext;
@@ -474,6 +475,7 @@ export function createCodexOperation(
         options.workspace,
         mode.mode === 'workspace-write',
         { turnId: invocation.turnId, modelId: model.modelId },
+        options.ignoredUnknownFrames,
       );
       await options.beforeInput?.(operationSignal);
       signal.throwIfAborted();

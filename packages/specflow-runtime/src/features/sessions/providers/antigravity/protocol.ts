@@ -113,6 +113,7 @@ export function createAntigravityProtocol(
   emit: EmitFact,
   conversationId: string,
   freshContext = false,
+  ignoredUnknownFrames?: ReadonlySet<string>,
 ) {
   identifier(conversationId);
   const steps = new Map<
@@ -276,6 +277,10 @@ export function createAntigravityProtocol(
       }
 
       if (value.event !== 'step_update') {
+        if (typeof value.event === 'string' && ignoredUnknownFrames?.has(value.event)) {
+          return;
+        }
+
         throw new AntigravityProtocolError();
       }
 
@@ -306,6 +311,13 @@ export function createAntigravityProtocol(
           'error_message',
         ].includes(kind)
       ) {
+        if (
+          ['ACTIVE', 'DONE', 'ERROR'].includes(String(step.state)) &&
+          ignoredUnknownFrames?.has(kind)
+        ) {
+          return;
+        }
+
         throw new AntigravityProtocolError();
       }
 

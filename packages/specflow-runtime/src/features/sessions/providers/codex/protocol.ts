@@ -115,6 +115,7 @@ export function createCodexProtocol(
   workspace?: string,
   writable = false,
   telemetryContext?: { turnId: string; modelId: string },
+  ignoredUnknownFrames?: ReadonlySet<string>,
 ) {
   identifier(threadId);
   const active = new Map<string, string>();
@@ -655,6 +656,10 @@ export function createCodexProtocol(
       }
 
       if (method !== 'turn/completed') {
+        if (ignoredUnknownFrames?.has(method)) {
+          return;
+        }
+
         throw new CodexRpcError('protocol');
       }
 

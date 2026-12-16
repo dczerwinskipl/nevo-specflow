@@ -36,9 +36,6 @@ export async function loadRuntimeConfig(
 
   const projectDocument = await readRequiredConfig(projectPath);
   const projectSource = runtimeSection(projectDocument, projectPath, true);
-  const specs = parseSpecsFeatureConfig(
-    isRecord(projectDocument) ? projectDocument.specs : undefined,
-  );
   assertProjectRuntimeConfigOwnership(projectSource);
   validateProjectAuthorizationSource(projectSource);
 
@@ -50,12 +47,6 @@ export async function loadRuntimeConfig(
     localExists = await fileExists(localPath);
     if (localExists) {
       localDocument = await readRequiredConfig(localPath);
-      if (isRecord(localDocument) && localDocument.specs !== undefined) {
-        throw new RuntimeConfigError(
-          'Specs Overview configuration is project-owned and cannot be set locally.',
-        );
-      }
-
       localSource = runtimeSection(localDocument, localPath, false);
       if (localSource) {
         assertNoLocalAuthorization(localSource);
@@ -63,6 +54,16 @@ export async function loadRuntimeConfig(
       }
     }
   }
+
+  const projectSpecs = isRecord(projectDocument) ? projectDocument.specs : undefined;
+  const localSpecs = isRecord(localDocument) ? localDocument.specs : undefined;
+  const specs = parseSpecsFeatureConfig(
+    localSpecs === undefined
+      ? projectSpecs
+      : projectSpecs === undefined
+        ? localSpecs
+        : mergeRuntimeConfigValues(projectSpecs, localSpecs),
+  );
 
   const sessions = parseSessionsFeatureConfig({
     project: isRecord(projectDocument) ? projectDocument.sessions : undefined,

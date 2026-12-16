@@ -105,12 +105,9 @@ describe('loadDocsSettings', () => {
     expect(loadDocsSettings(paths).docs.root).toBe('handbook');
   });
 
-  it('rejects project-owned docs keys in local config while allowing docs.search.semantic', () => {
+  it('allows local docs.root and docs.search.semantic overrides', () => {
     const paths = project({ '.nevo/local/config.yaml': 'docs:\n  root: mine\n' });
-    expect(() => loadDocsSettings(paths)).toThrow(DocsConfigError);
-    expect(() => loadDocsSettings(paths)).toThrow(
-      /only 'docs\.search\.semantic' can be set locally/,
-    );
+    expect(loadDocsSettings(paths).docs.root).toBe('mine');
 
     const enabledLocally = project({
       '.nevo/local/config.yaml': 'docs:\n  search:\n    semantic: true\n',

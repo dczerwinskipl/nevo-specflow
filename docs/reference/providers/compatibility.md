@@ -89,6 +89,10 @@ A record holds provider, platform, architecture, version, SHA-256, protocol prof
 `tested | unsupported`, capabilities, authentication modes, execution modes, evidence ID and
 `revoked`.
 
+Workstation-local `.nevo/local/config.yaml` MAY declare explicit `sessions.providers.<id>.compatibility`
+overrides (`additionalBuiltinPlugins` for Claude, `ignoreUnknownFrames` for native providers). Active
+overrides are surfaced in `ProviderDescriptor.compatibility.overrides` and in the UI provider status.
+
 - A valid known-incompatible or revoked record wins over optimistic classification.
 - Several matching records, or an invalid one, cannot grant Tested and leave the build Provisional;
   they do not create an incompatibility.

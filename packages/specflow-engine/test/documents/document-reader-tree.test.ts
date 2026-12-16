@@ -378,6 +378,7 @@ describe('archived Specifications', () => {
       acceptInitial: archived,
       save: archived,
       rename: archived,
+      retype: archived,
       move: archived,
       delete: archived,
       classify: archived,

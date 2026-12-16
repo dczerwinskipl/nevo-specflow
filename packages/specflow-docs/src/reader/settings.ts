@@ -39,8 +39,8 @@ export interface ReadCheckoutDocsSettingsOptions {
   readonly rejectLinks: boolean;
   /**
    * Optional workstation-local `docs.search.semantic` read from Project Home's
-   * `.nevo/local/config.yaml`. Applies unless the checkout's project config explicitly sets
-   * `docs.search.semantic: false`.
+   * `.nevo/local/config.yaml`. Overrides the checkout's project config, like every overridable key
+   * (Local > Project > Product default, docs/architecture/runtime/configuration.md).
    */
   readonly homeLocalSemantic?: boolean | undefined;
 }

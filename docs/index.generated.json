@@ -3423,6 +3423,41 @@
       ]
     },
     {
+      "id": "adr.0038-specification-branch-update",
+      "type": "adr",
+      "title": "A Specification branch is updated from its integration branch by a merge the Engine journals and concludes",
+      "status": "current",
+      "file": "docs/architecture/decisions/0038-specification-branch-update.md",
+      "read_when": [],
+      "summary": "Update branch merges the local integration branch into the branch of a Specification's checkout with `git merge --no-ff --no-commit` and the Engine commits the result; SHAs are preserved and nothing is rebased, fetched or pushed. A durable journal (reserved, merge-initiated, merged-clean, conflicts, staging, commit-initiated, abort-initiated, completed, aborted, recovery-required) is written before every Git effect and recovered only from positive evidence. With conflicts the checkout stays in Git's own mid-merge state; Continue stages only the pinned conflict set, the paths the owner includes and the conflicts the owner accepts as Git left them, under one readiness semantics shared by the Engine, the CLI and the UI. An agent resolves conflicts in an ordinary Session Turn bound to the operation, the only Turn the update's claim admits. Update from start point merges through a bridge commit the owner consents to.",
+      "related": [
+        "adr.0013-engine-owned-commits-and-protected-branches",
+        "adr.0026-agent-step-execution",
+        "adr.0027-locks-released-only-on-positive-evidence",
+        "adr.0028-agent-executions-scoped-to-their-checkout",
+        "adr.0037-discarded-work-snapshot",
+        "reference.cli.specflow-specification-commands",
+        "product.specflow.ui.specification-repository"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "branch-update",
+        "merge",
+        "conflicts",
+        "resolver",
+        "start-point",
+        "bridge-commit",
+        "recovery",
+        "journal"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",
@@ -7304,6 +7339,38 @@
         "activity-history",
         "responsive",
         "focus"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.specification-repository",
+      "type": "product",
+      "title": "Specification Repository page and branch update",
+      "status": "current",
+      "file": "docs/product/specflow/ui/specification-repository.md",
+      "read_when": [
+        "changing the Repository page of a Specification at /specs/:specId/repository",
+        "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
+      ],
+      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Working tree, Pull requests) and the branch commit history column, and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
+      "related": [
+        "adr.0038-specification-branch-update",
+        "reference.cli.specflow-specification-commands",
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.specification-sessions"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui"
+      ],
+      "tags": [
+        "repository",
+        "git",
+        "branch-update",
+        "merge",
+        "conflicts",
+        "resolver",
+        "start-point",
+        "commit-history"
       ]
     },
     {

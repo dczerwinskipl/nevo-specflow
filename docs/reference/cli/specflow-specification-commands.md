@@ -60,7 +60,11 @@ uses the preview as it is now; `--start-point --confirm-integrated <sha>` merges
 start point, confirming that the integration branch already contains that start commit. A merge
 with conflicts stops: resolve them, then `continue` (`--include` adds a changed path outside the
 conflicts; `--confirm` takes the checkout as it is now, `--fingerprint` the reviewed state) or
-`abort` (`--confirm` discards resolution edits). Without `--operation-id` the commands act on the
+`abort` (`--confirm` discards resolution edits). A binary, delete/modify or rename conflict has no
+markers to show it resolved: stage the version to keep with Git before `continue` (keeping it as Git
+left it is a choice of the Repository page only). `recover` checks the open update again from Git
+evidence; `--release` ends a `recovery-required` update without any Git effect, and
+`--confirmed-stopped` confirms that the process that ran it has stopped where that cannot be proven. Without `--operation-id` the commands act on the
 Specification's open update. An agent never runs `specs branch`: the broker refuses every one.
 
 `specs close-reconcile-scratch` is the operator step after a Worktree Close archived the linked

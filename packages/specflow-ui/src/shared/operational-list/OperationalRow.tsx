@@ -36,7 +36,8 @@ export function OperationalRow({
   dataAttributes = {},
 }: OperationalRowProps) {
   const list = useOptionalInformationListContext();
-  const inline = factsLayout === 'inline';
+  const inline = factsLayout === 'inline' || factsLayout === 'columns';
+  const columns = factsLayout === 'columns';
   const isRowInteractive =
     interactive || Boolean(primaryLink) || Boolean(primaryHref) || Boolean(onPrimaryClick);
   const fallbackPrimary = primaryHref ? (
@@ -152,24 +153,75 @@ export function OperationalRow({
   // shifted left by both and clipped, so the separator that opens any line, wrapped or not, is
   // hidden: a line never starts with `·`.
   const separator = (
-    <span aria-hidden="true" className="w-1.5 shrink-0 text-center" data-inline-separator>
+    <span
+      aria-hidden="true"
+      className={cn('w-1.5 shrink-0 text-center', columns && '@min-[62rem]/app-content:hidden')}
+      data-inline-separator
+    >
       ·
     </span>
   );
+  const columnPlacement = (index: number, total: number) => {
+    if (!columns) {
+      return undefined;
+    }
+
+    if (total >= 3) {
+      if (index === 0) {
+        return '@min-[62rem]/app-content:col-start-1 @min-[62rem]/app-content:row-start-2';
+      }
+
+      if (index === 1) {
+        return '@min-[62rem]/app-content:col-start-2 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:row-span-2 @min-[62rem]/app-content:self-center';
+      }
+
+      if (index === 2) {
+        return '@min-[62rem]/app-content:col-start-4 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:row-span-2 @min-[62rem]/app-content:self-center @min-[62rem]/app-content:justify-self-end @min-[62rem]/app-content:tabular-nums';
+      }
+    }
+
+    if (total === 2) {
+      if (index === 0) {
+        return '@min-[62rem]/app-content:col-start-2 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:self-center';
+      }
+
+      if (index === 1) {
+        return '@min-[62rem]/app-content:col-start-4 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:self-center @min-[62rem]/app-content:justify-self-end @min-[62rem]/app-content:tabular-nums';
+      }
+    }
+
+    if (total === 1 && index === 0) {
+      return '@min-[62rem]/app-content:col-start-4 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:self-center @min-[62rem]/app-content:justify-self-end @min-[62rem]/app-content:tabular-nums';
+    }
+
+    return undefined;
+  };
+
   const inlineSecondary =
     populatedFacts.length > 0 || supportingContent ? (
       <Typography
         as="div"
         variant="body-sm"
-        className="min-w-0 overflow-hidden text-content-muted"
+        className={cn(
+          'min-w-0 overflow-hidden text-content-muted',
+          columns && '@min-[62rem]/app-content:contents',
+        )}
         data-spec-secondary="true"
-        data-facts-layout="inline"
+        data-facts-layout={factsLayout}
       >
-        <div className="-ml-3 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <div
+          className={cn(
+            '-ml-3 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5',
+            columns && '@min-[62rem]/app-content:contents',
+          )}
+        >
           {populatedFacts.map((fact, index) => (
             <span
               key={index}
-              className="flex min-w-0 max-w-full items-center gap-1.5"
+              className={cn(
+                'flex min-w-0 max-w-full items-center gap-1.5',
+                columnPlacement(index, populatedFacts.length),
+              )}
               data-inline-fact
             >
               {separator}
@@ -177,9 +229,13 @@ export function OperationalRow({
             </span>
           ))}
           {supportingContent ? (
-            // Narrow: the status takes its own line; Wide: the last inline item.
+            // Narrow: the status takes its own line; Wide: the last inline item (or column 3 in columns layout).
             <span
-              className="flex min-w-0 max-w-full basis-full items-center gap-1.5 @min-[40rem]/info-row:basis-auto"
+              className={cn(
+                'flex min-w-0 max-w-full basis-full items-center gap-1.5 @min-[40rem]/info-row:basis-auto',
+                columns &&
+                  '@min-[62rem]/app-content:col-start-3 @min-[62rem]/app-content:row-start-1 @min-[62rem]/app-content:row-span-2 @min-[62rem]/app-content:self-center',
+              )}
               data-inline-status
             >
               {separator}
@@ -216,16 +272,22 @@ export function OperationalRow({
         <div
           className={cn(
             'pointer-events-none grid min-w-0 gap-x-4 gap-y-1',
+            columns &&
+              '@min-[62rem]/app-content:grid-cols-[minmax(0,1fr)_minmax(9rem,12.5rem)_minmax(6.5rem,9rem)_6rem] @min-[62rem]/app-content:items-center @min-[62rem]/app-content:gap-x-3',
             metadata &&
               '@3xl/info-row:grid-cols-[minmax(0,1fr)_fit-content(18rem)] @3xl/info-row:items-center',
           )}
         >
-          <div className="min-w-0 flex-1">
+          <div className={cn('min-w-0 flex-1', columns && '@min-[62rem]/app-content:contents')}>
             {/* Primary title follows the available row width. */}
             <Typography
               as={titleAs}
               variant="title-sm"
-              className="flex min-w-0 text-content-primary"
+              className={cn(
+                'flex min-w-0 text-content-primary',
+                columns &&
+                  '@min-[62rem]/app-content:col-start-1 @min-[62rem]/app-content:row-start-1',
+              )}
               data-spec-title="true"
             >
               {primaryContent}
@@ -275,7 +337,13 @@ export function OperationalRow({
             ) : null}
             {details ? (
               // Under the row's lines at every width, and clickable (the row's content is not).
-              <div className="pointer-events-auto mt-1 min-w-0" data-row-details="true">
+              <div
+                className={cn(
+                  'pointer-events-auto mt-1 min-w-0',
+                  columns && '@min-[62rem]/app-content:col-span-full',
+                )}
+                data-row-details="true"
+              >
                 {details}
               </div>
             ) : null}

@@ -62,7 +62,7 @@ interface OperationalRowBaseProps {
 export type OperationalRowProps = OperationalRowBaseProps &
   (
     | { readonly factsLayout?: 'tracked'; readonly compactFacts?: CompactFacts }
-    | { readonly factsLayout: 'inline'; readonly compactFacts?: InlineFacts }
+    | { readonly factsLayout: 'inline' | 'columns'; readonly compactFacts?: InlineFacts }
   ) &
   (
     | { readonly details?: undefined }

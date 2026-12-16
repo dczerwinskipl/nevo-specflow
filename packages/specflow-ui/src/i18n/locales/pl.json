@@ -162,7 +162,7 @@
     "tasksEmptyDescription": "Zadania pojawią się tutaj, gdy specyfikacja zostanie przygotowana do realizacji.",
     "tasksAppearAfter": "Zadania tworzy krok {{step}} ({{position}} z {{total}}).",
     "documentsEmptyTitle": "Nie ma jeszcze dokumentów",
-    "documentsHeading": "Dokumenty",
+    "documentsHeading": "Dokumenty specyfikacji",
     "allDocumentsLink": "Wszystkie dokumenty",
     "openFullDocument": "Otwórz pełny dokument",
     "changesHeading": "Zmiany",
@@ -4488,7 +4488,7 @@
     },
     "entry": {
       "specification": {
-        "label": "Dokumentacja",
+        "label": "Obszar dokumentacji",
         "open": "Otwórz dokumentację"
       }
     }

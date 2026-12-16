@@ -162,7 +162,7 @@
     "tasksEmptyDescription": "Tasks appear here once the specification is prepared for work.",
     "tasksAppearAfter": "The \"{{step}}\" step ({{position}} of {{total}}) creates the tasks.",
     "documentsEmptyTitle": "No documents yet",
-    "documentsHeading": "Documents",
+    "documentsHeading": "Specification documents",
     "allDocumentsLink": "All documents",
     "openFullDocument": "Open full document",
     "changesHeading": "Changes",
@@ -4488,7 +4488,7 @@
     },
     "entry": {
       "specification": {
-        "label": "Documentation",
+        "label": "Documentation workspace",
         "open": "Open the documentation"
       }
     }

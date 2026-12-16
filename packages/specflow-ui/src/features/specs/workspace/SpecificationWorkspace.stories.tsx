@@ -192,7 +192,7 @@ export const ProjectModeNoSession: Story = {
     // One start only: the preparation block's, never a second New session under Sessions.
     await expect(canvas.queryByRole('button', { name: 'New session' })).toBeNull();
     await expect(canvas.getByText(/Utrzymać kontekst pracy/u)).toBeVisible();
-    await expect(canvas.getByRole('heading', { name: /Documents/u })).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: /Specification documents/u })).toBeVisible();
     await expectNothingUnavailable(canvasElement);
     await expect(historyPanel(canvasElement)).toBeUndefined();
 

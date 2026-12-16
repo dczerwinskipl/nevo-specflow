@@ -113,7 +113,7 @@ function columns(container: HTMLElement) {
 function headingOrder(container: HTMLElement) {
   return [...container.querySelectorAll('h2, h3')]
     .map((heading) => heading.textContent ?? '')
-    .filter((text) => /Requires attention|Sessions|Tasks|Documents/.test(text))
+    .filter((text) => /Requires attention|Sessions|Tasks|Specification documents/.test(text))
     .map((text) => text.replace(/\d.*$/, '').trim());
 }
 
@@ -156,7 +156,7 @@ describe('Specification Overview columns', () => {
 
   it('reads Main (Sessions, Tasks) before Secondary (Documents) in both arrangements', () => {
     const { container } = renderWorkView(1000);
-    const order = ['Requires attention', 'Sessions', 'Tasks', 'Documents'];
+    const order = ['Requires attention', 'Sessions', 'Tasks', 'Specification documents'];
     expect(headingOrder(container)).toEqual(order);
 
     resizeTo(1600);
@@ -305,7 +305,7 @@ describe('Specification Overview without Tasks', () => {
     expect(screen.getByText('This specification has no sessions yet.')).not.toBeNull();
     // The preparation block's Start session is the only start: Sessions offers no second one.
     expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
-    expect(headingOrder(container)).toEqual(['Sessions', 'Tasks', 'Documents']);
+    expect(headingOrder(container)).toEqual(['Sessions', 'Tasks', 'Specification documents']);
   });
 
   it.each([

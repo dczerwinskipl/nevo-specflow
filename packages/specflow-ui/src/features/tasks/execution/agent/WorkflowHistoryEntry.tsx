@@ -154,7 +154,7 @@ function OutcomeLine({ outcome }: { readonly outcome: AttemptOutcomeView }) {
     <Typography
       as="p"
       variant="body-sm"
-      className={outcomeTextClass(outcome)}
+      className={`${outcomeTextClass(outcome)} font-medium`}
       data-attempt-outcome=""
     >
       {outcome.label}

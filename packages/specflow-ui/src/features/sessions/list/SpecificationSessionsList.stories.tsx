@@ -3,11 +3,25 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HttpClientError } from '@nevo/http-client';
+import {
+  AppContent,
+  AppContentContainer,
+  AppShell,
+  AppWorkspace,
+  AppWorkspaceBody,
+  AppWorkspaceProvider,
+  WorkspaceHeader,
+} from '@nevo/ui';
 import type { SessionListItem, SessionListPage } from '@nevo/specflow-contracts/sessions';
-import { withLocale } from '../../../i18n/StoryLocalization';
+import { StoryLocalization, withLocale } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
-import { ViewPageTitle } from '../../../app/navigation/ApplicationLocation';
+import {
+  ApplicationLocationIdentity,
+  ViewPageTitle,
+} from '../../../app/navigation/ApplicationLocation';
+import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
+import { productIcons } from '../../../shared/product-icons';
 import type { SessionAssociationsApi } from '../associations/api';
 import type { SessionCollection } from './loadSessions';
 import { SpecificationSessionsList } from './SpecificationSessionsList';
@@ -754,4 +768,107 @@ export const WrappedFactsAt390: Story = {
     await expectMarksCentred(canvasElement);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   },
+};
+
+function RoutedSessionsPage({ locale = 'en' }: { readonly locale?: 'en' | 'pl' }) {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  const [collection, setCollection] = useState<SessionCollection>('current');
+  const services = useMemo(
+    () =>
+      createSpecFlowAppServices({
+        sessionAssociationsApi: {
+          association: () => Promise.reject(new Error('unused')),
+          createInSpecification: () => Promise.reject(new Error('unused')),
+          list: pagedApi({
+            current: [{ items: currentRows }],
+            archive: [{ items: currentRows.slice(-2) }],
+          }).list,
+        },
+      }),
+    [],
+  );
+
+  return (
+    <QueryClientProvider client={client}>
+      <TestServicesRouterContext services={services}>
+        <StoryLocalization locale={locale}>
+          <AppWorkspaceProvider scopeKey="routed-sessions">
+            <div className="h-dvh">
+              <AppShell
+                navigation={
+                  <div className="p-4 text-body-sm text-content-muted">
+                    Single sign-on · Navigation
+                  </div>
+                }
+              >
+                <RoutedSessionsShell collection={collection} onCollectionChange={setCollection} />
+              </AppShell>
+            </div>
+          </AppWorkspaceProvider>
+        </StoryLocalization>
+      </TestServicesRouterContext>
+    </QueryClientProvider>
+  );
+}
+
+function RoutedSessionsShell({
+  collection,
+  onCollectionChange,
+}: {
+  readonly collection: SessionCollection;
+  readonly onCollectionChange: (next: SessionCollection) => void;
+}) {
+  const state = useSpecificationSessionList('auth', collection, false);
+  const labels = useWorkspaceLabels('Sessions');
+
+  return (
+    <AppWorkspace labels={labels} split="primary">
+      <AppWorkspace.Primary
+        header={
+          <WorkspaceHeader
+            title="Sessions"
+            as="span"
+            actions={[
+              {
+                id: 'new-session',
+                label: 'New session',
+                icon: productIcons.startConversation,
+                primary: true,
+                direct: 'always',
+                onPress: onNewSession,
+              },
+            ]}
+            identityContent={
+              <ApplicationLocationIdentity title="Sessions" specId="auth" view="sessions" />
+            }
+          />
+        }
+      >
+        <AppContent className="w-content-xwide max-w-full">
+          <AppWorkspaceBody scroll="area" contentClassName="py-6">
+            <AppContentContainer align="start" size="full">
+              <ViewPageTitle className="sr-only md:not-sr-only md:mb-6">Sessions</ViewPageTitle>
+              <SpecificationSessionsList
+                state={state}
+                collection={collection}
+                hideToolbarNewSession
+                onCollectionChange={onCollectionChange}
+                onNewSession={onNewSession}
+                onOpenSession={onOpenSession}
+              />
+            </AppContentContainer>
+          </AppWorkspaceBody>
+        </AppContent>
+      </AppWorkspace.Primary>
+    </AppWorkspace>
+  );
+}
+
+/** Full routed Sessions page with WorkspaceHeader New session, adaptive columns at >=62rem, and single mobile heading. */
+export const RoutedPage: Story = {
+  tags: ['!autodocs'],
+  args: { pages: { current: [{ items: currentRows }], archive: [] } },
+  render: () => <RoutedSessionsPage locale="en" />,
 };

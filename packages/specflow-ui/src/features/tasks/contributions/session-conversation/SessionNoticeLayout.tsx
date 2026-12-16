@@ -10,6 +10,7 @@ import { Collapsible, cn, useWorkspaceCapabilities } from '@nevo/ui';
 export function SessionNoticeLayout({
   label,
   lead,
+  afterLead,
   title,
   meta = [],
   actions,
@@ -21,6 +22,8 @@ export function SessionNoticeLayout({
   readonly label: string;
   /** A quiet line above the title: what already happened, before what comes next. */
   readonly lead?: ReactNode;
+  /** A quiet line right under the lead (an attempt's commit); absent: nothing is rendered. */
+  readonly afterLead?: ReactNode;
   /** Absent for a notice of quiet lines only. */
   readonly title?: ReactNode;
   readonly meta?: readonly ReactNode[];
@@ -73,6 +76,7 @@ export function SessionNoticeLayout({
               {lead}
             </p>
           ) : null}
+          {afterLead ? <p className="text-body-sm text-content-muted">{afterLead}</p> : null}
           {title ? (
             <p
               className={cn(

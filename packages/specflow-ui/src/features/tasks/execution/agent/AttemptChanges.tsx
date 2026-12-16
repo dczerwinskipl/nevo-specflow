@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Collapsible, Icon, Typography, type IconGlyph } from '@nevo/ui';
+import { Collapsible, Icon, Typography, cn, type IconGlyph } from '@nevo/ui';
 import type { AgentAttemptChanges } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
+import { useChangesEntryPreview } from '../../../../shared/changes-entry';
 import { productIcons } from '../../../../shared/product-icons';
 import { pathParts } from '../../../../shared/paths/pathParts';
 
@@ -230,12 +231,15 @@ export function CommittedRow({
   readonly suspended?: boolean;
 }) {
   const { t } = useTranslation();
+  // #418's "View changes" while it is a presentation mock: absent in the application.
+  const { commitAction } = useChangesEntryPreview();
+  const action = sha ? commitAction?.({ sha, placement: 'history' }) : undefined;
 
   return (
     <Typography
       as="p"
       variant="body-sm"
-      className="flex items-center gap-2 text-content-secondary"
+      className={cn('flex items-center gap-2 text-content-secondary', action && 'flex-wrap')}
       data-attempt-committed=""
     >
       <productIcons.commit aria-hidden="true" className="size-4 shrink-0 text-content-muted" />
@@ -252,6 +256,7 @@ export function CommittedRow({
           </>
         ) : null}
       </span>
+      {action ? <span className="ml-auto">{action}</span> : null}
     </Typography>
   );
 }

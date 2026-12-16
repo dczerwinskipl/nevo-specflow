@@ -6156,6 +6156,41 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.changes-viewer",
+      "type": "product",
+      "title": "Changes viewer UX contract (#418)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/changes-viewer.md",
+      "read_when": [
+        "implementing or reviewing the Changes viewer of an agent attempt commit (#418)",
+        "adding an entry point that shows what a commit, branch or checkout changed",
+        "building the Storybook mock of the Changes viewer",
+        "planning the Runtime read of a commit's changed files and patches"
+      ],
+      "summary": "Proposal: UX contract for one shared Changes viewer (file tree plus one file's unified or split diff, lazy per file), first opened for a managed attempt's commit from the Session and from Task and Activity history; hosts, entry points and copy (en/pl), anatomy by pane width, tree and diff rules, states, keyboard, future sources, data the UI needs and the Storybook story matrix.",
+      "related": [
+        "ideas.specflow-ui",
+        "product.specflow.ui.full-session",
+        "product.specflow.ui.workflow-execution",
+        "product.specflow.ui.interaction-model",
+        "design-system.implementation.react.secondary-navigation",
+        "ideas.specflow-ui.navigation-route-model"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "diff",
+        "changes",
+        "commit",
+        "attempt",
+        "secondary",
+        "storybook"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.components.session-chat-v10-design",
       "type": "product",
       "title": "Session Chat V10 — open directions",

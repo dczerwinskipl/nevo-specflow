@@ -8,6 +8,7 @@ import {
   type SecondaryStackDefinition,
 } from '@nevo/ui';
 import { translateNow } from '../../../../i18n/message';
+import { useChangesEntryPreview } from '../../../../shared/changes-entry';
 import { ContextExecutorSection } from './ContextExecutorSection';
 import { ContextPlannedAreasSection } from './ContextPlannedAreasSection';
 import { ContextNote } from './ContextSectionFrame';
@@ -103,6 +104,8 @@ export function SessionContext({
 }) {
   const { t } = useTranslation();
   const navigation = useSecondaryNavigation();
+  // #418's Changes section while it is a presentation mock: no application provides it.
+  const changesSection = useChangesEntryPreview().sessionContextSection;
 
   /**
    * Opens a Tasks surface (full-session.md "Secondary tabs" — see
@@ -191,6 +194,7 @@ export function SessionContext({
               isSectionPresent('specification', scope) ? undefined : onOpenDocumentation
             }
           />
+          {changesSection?.({ sessionId, open: openStack ?? navigation.openTab })}
           <ContextPlannedAreasSection only={value.plannedAreas} onOpen={openPlaceholderTab} />
           <SessionTelemetrySection
             telemetry={value.telemetry}

@@ -1,4 +1,5 @@
 import { Icon, InformationList, Typography, type IconName } from '@nevo/ui';
+import { useChangesEntryPreview } from '../../../../shared/changes-entry';
 import { OperationalRow } from '../../../../shared/operational-list';
 import { productIcons } from '../../../../shared/product-icons';
 import { FeedbackLink } from '../feedback/FeedbackParts';
@@ -45,6 +46,11 @@ export function LastHandoff({
   readonly onOpenFeedback?: (() => void) | undefined;
 }) {
   const icon = ICONS[tone];
+  // #418's "View changes" (owner decision O1) while it is a presentation mock: no application
+  // provides `commitAction`; the line ends in the commit's short id ("Work committed · 3ca401a").
+  const { commitAction } = useChangesEntryPreview();
+  const sha = commit ? /[0-9a-f]{7,40}$/.exec(commit)?.[0] : undefined;
+  const changesAction = sha ? commitAction?.({ sha, placement: 'now' }) : undefined;
 
   return (
     <section
@@ -89,6 +95,7 @@ export function LastHandoff({
             <Icon name={productIcons.commit} size="sm" aria-hidden="true" />
           </span>
           <span className="min-w-0 [overflow-wrap:anywhere]">{commit}</span>
+          {changesAction ? <span className="ml-auto shrink-0">{changesAction}</span> : null}
         </Typography>
       ) : null}
       {onOpenFeedback ? <FeedbackLink onOpen={onOpenFeedback} /> : null}

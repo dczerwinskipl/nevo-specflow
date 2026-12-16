@@ -6,6 +6,7 @@ import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { useAppServices } from '../../../../app/useAppServices';
 import { TextAction } from '../../../../shared/actions';
+import { useChangesEntryPreview } from '../../../../shared/changes-entry';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { archetypeTitle } from '../../execution/agent/agentOption';
 import { useAgentTitles } from '../../execution/agent/modelTitles';
@@ -71,6 +72,7 @@ export function AttemptHandoffEntry({
   const viewer = useViewer();
   const { sessionId, specId, collection, canManage } = context;
   const titles = useAgentTitles(specId);
+  const { commitAction } = useChangesEntryPreview();
   const { taskId } = attempt;
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // The subject's history (shared with the result's commit line): the facts of the record.
@@ -237,6 +239,24 @@ export function AttemptHandoffEntry({
   };
 
   const { title, meta = [] } = record();
+  // #418's commit line (Committed · sha, View changes) while it is a presentation mock: no
+  // application provides `commitAction`, so the record stays as it is there.
+  const commit = item?.agent?.work.commit;
+  const committed =
+    commitAction && commit?.state === 'committed' && commit.sha
+      ? withLink(
+          <>
+            {commit.suspended !== undefined || commit.interrupted !== undefined
+              ? t('workflowExecution.attemptHistory.committedSuspended')
+              : commit.by === 'owner'
+                ? t('workflowExecution.attemptHistory.committedByOwner')
+                : t('workflowExecution.attemptHistory.committed')}
+            {' · '}
+            <span className="font-mono">{commit.sha.slice(0, 7)}</span>
+          </>,
+          commitAction({ sha: commit.sha, placement: 'session-conversation' }),
+        )
+      : undefined;
   // The Session's last attempt handed its work to the next step and nothing waits here (the notice
   // above the Composer would hold an action): the Specification leads, its Task is a link.
   const routes =
@@ -259,6 +279,7 @@ export function AttemptHandoffEntry({
         attempt: attempt.attempt,
       })}
       lead={<StepLead step={attempt.stepTitle} what={result} />}
+      afterLead={committed}
       title={routes ? withLink(title, routes) : title}
       meta={meta}
     />

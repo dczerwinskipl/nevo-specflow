@@ -1,0 +1,124 @@
+/*
+ * PRESENTATION MOCK ONLY (#418, contract §6 and D11): @git-diff-view restyled to CodeView's look.
+ * Every colour is a DS token: the code surface and its gutter band (codeViewTheme.ts), added and
+ * removed lines as status tints (10 %, changed words 25 %), CodeView's code highlight for syntax.
+ * Scoped to `.nevo-diff`; the library's own light and dark palettes are replaced, not extended.
+ */
+
+.nevo-diff {
+  /* The code surface, opaque under Glass: the field fill over the panel material. */
+  --nevo-diff-surface: var(--color-workspace-material);
+  --nevo-diff-band: linear-gradient(var(--color-surface-subtle), var(--color-surface-subtle));
+  --nevo-diff-field: linear-gradient(var(--color-surface-control), var(--color-surface-control));
+  --nevo-diff-add: color-mix(in srgb, var(--color-status-success) 10%, transparent);
+  --nevo-diff-del: color-mix(in srgb, var(--color-status-danger) 10%, transparent);
+  --nevo-diff-add-word: color-mix(in srgb, var(--color-status-success) 25%, transparent);
+  --nevo-diff-del-word: color-mix(in srgb, var(--color-status-danger) 25%, transparent);
+
+  background: var(--nevo-diff-field), var(--nevo-diff-surface);
+  color: var(--color-content-primary);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-style-root {
+  --diff-border--: var(--color-border-subtle);
+  --diff-plain-content--: transparent;
+  --diff-expand-content--: transparent;
+  --diff-empty-content--: var(--color-surface-subtle);
+  --diff-add-content--: var(--nevo-diff-add);
+  --diff-del-content--: var(--nevo-diff-del);
+  --diff-add-content-highlight--: var(--nevo-diff-add-word);
+  --diff-del-content-highlight--: var(--nevo-diff-del-word);
+  /* Line numbers: the band itself is painted below (opaque, so code scrolled sideways passes
+     under the pinned numbers); the tints of added and removed rows lie over it. */
+  --diff-plain-lineNumber--: transparent;
+  --diff-expand-lineNumber--: transparent;
+  --diff-add-lineNumber--: var(--nevo-diff-add);
+  --diff-del-lineNumber--: var(--nevo-diff-del);
+  --diff-plain-lineNumber-color--: var(--color-content-muted);
+  --diff-expand-lineNumber-color--: var(--color-content-muted);
+  --diff-hunk-content--: var(--color-surface-subtle);
+  --diff-hunk-lineNumber--: var(--color-surface-subtle);
+  --diff-hunk-lineNumber-hover--: var(--color-surface-hover);
+  --diff-hunk-content-color--: var(--color-content-muted);
+
+  background: transparent;
+  color: var(--color-content-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-code-md);
+  line-height: var(--text-code-md--line-height);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root,
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root * {
+  font-family: var(--font-mono);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root td,
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root .diff-line-content-raw,
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root .diff-line-syntax-raw {
+  font-size: var(--text-code-md);
+  line-height: var(--text-code-md--line-height);
+}
+
+/* The gutter band: CodeView's surface-subtle over the code surface, opaque. */
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-num,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-old-num,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-new-num {
+  background-image: var(--nevo-diff-band), var(--nevo-diff-field);
+  background-color: var(--nevo-diff-surface);
+  color: var(--color-content-muted);
+  border-color: transparent;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [data-state='diff'] .diff-line-num,
+.nevo-diff .diff-tailwindcss-wrapper [data-state='diff'] .diff-line-old-num,
+.nevo-diff .diff-tailwindcss-wrapper [data-state='diff'] .diff-line-new-num {
+  color: var(--color-content-secondary);
+}
+
+/* Hunk headers: one quiet row, mono, muted. */
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] td,
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content {
+  color: var(--color-content-muted);
+}
+
+/* Syntax: CodeView's code highlight (codeLanguages.ts) in both themes. */
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw * {
+  color: inherit;
+  background: transparent;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-keyword,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-built_in,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-type,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-name,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-selector-tag,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-meta .hljs-keyword {
+  color: var(--color-content-link);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-attr,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-attribute,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-property {
+  color: var(--color-content-link-hover);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-string,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-regexp,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-template-string {
+  color: var(--color-status-success);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-number,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-literal,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-symbol {
+  color: var(--color-status-attention);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-comment,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-quote,
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-doctag {
+  color: var(--color-content-muted);
+  font-style: italic;
+}

@@ -5,7 +5,7 @@ import type {
   ClosePlan,
   CloseKind,
 } from '../lifecycle';
-import type { DiscardedWorkSummary } from '../../workflow/agent/work-snapshot/operations';
+import type { DiscardedWorkSummary } from '../../workflow/agent/work-snapshot/located';
 
 export type PublicCloseStatus =
   'completed' | 'in-progress' | 'requires-resolution' | 'recovery-required';

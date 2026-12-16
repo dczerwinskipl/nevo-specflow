@@ -2,7 +2,7 @@ import type { SpecFlowEngine } from '../../../application';
 import { CloseOperationError, type ConfirmedWorkRef } from '../../../specs/lifecycle/model';
 import { filesystemAgentAttemptJournal } from '../journal/store';
 import { readRef, updateRefs } from './git';
-import { listClosingWork, type DiscardedWorkSummary } from './operations';
+import { listClosingWork, type DiscardedWorkSummary } from './located';
 import { workCheckoutRoot } from './runner';
 
 /**

@@ -3,11 +3,16 @@ import { assertOwner } from '../../operations/actors';
 import { loadSubject, ofSubject } from '../../operations/loaded-execution';
 import type { OwnerActor, WorkflowSubject } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
-import { workSnapshotOf } from '../journal/model';
-import { listRefs, planRestore, readRef, updateRefs } from './git';
-import { workflowSubjectOf, type WorkSnapshotManifest } from './manifest';
-import { readOwnSnapshot } from './runner';
-import { parseWorkRef, workRefName, WORK_REF_ROOT, type WorkRefState } from './refs';
+import { planRestore, readRef, updateRefs } from './git';
+import { workflowSubjectOf } from './manifest';
+import {
+  listLocated,
+  newestFirst,
+  summaryOf,
+  type DiscardedWorkSummary,
+  type Located,
+} from './located';
+import { workRefName } from './refs';
 
 /**
  * The owner's operations on discarded work (ADR 0037), the only ones that touch its refs besides the
@@ -23,7 +28,6 @@ import { parseWorkRef, workRefName, WORK_REF_ROOT, type WorkRefState } from './r
  * repeated or concurrent request never moves or deletes another value.
  */
 
-const LISTED_PATHS_MAX = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 export type DiscardedWorkRestore =
@@ -43,41 +47,6 @@ export type DiscardedWorkRestore =
       readonly paths?: readonly string[];
     };
 
-/**
- * Discarded work as a Specification's Close names it (ADR 0037): what it is and its ref, without
- * whether Restore could apply (Close deletes it either way). The owner confirms `ref` and `sha`.
- */
-export type DiscardedWorkSummary = Omit<DiscardedWork, 'restore'> & { readonly ref: string };
-
-export interface DiscardedWork {
-  readonly attemptId: string;
-  readonly subject: WorkflowSubject;
-  readonly step: string;
-  readonly stepTitle: string;
-  readonly attempt: number;
-  /** How the attempt ended when its work was discarded. */
-  readonly ended: 'suspended' | 'interrupted';
-  /** When the owner discarded it. */
-  readonly at: string;
-  /** The snapshot commit and the commit it was taken on. */
-  readonly sha: string;
-  readonly base: string;
-  /** The first files of it (sorted) and how many there are. */
-  readonly paths: readonly string[];
-  readonly count: number;
-  /** `requested`: it is restored at the next start of its step. */
-  readonly restore: DiscardedWorkRestore;
-}
-
-export interface Located {
-  readonly root: string;
-  readonly ref: string;
-  readonly state: WorkRefState;
-  readonly sha: string;
-  readonly manifest: WorkSnapshotManifest;
-  readonly base: string;
-}
-
 async function rootOf(
   dependencies: Pick<AgentAttemptDependencies, 'work'>,
   specId: string,
@@ -85,48 +54,6 @@ async function rootOf(
   const workspaceId = await dependencies.work?.workspaceOf(specId);
 
   return workspaceId === undefined ? undefined : dependencies.work!.root(workspaceId);
-}
-
-/**
- * The refs of a Specification's discarded work whose discard finished: the discarding attempt's
- * `work-snapshot` post action is `done` and names this snapshot. A ref published by a discard that
- * has not cleaned its files yet (or whose clean failed and waits for a retry) is not discarded work
- * yet: its files are still in the checkout and held, so it is neither listed nor restored nor
- * dropped.
- */
-export async function listLocated(
-  dependencies: Pick<AgentAttemptDependencies, 'journal'>,
-  root: string,
-  specId: string,
-): Promise<readonly Located[]> {
-  const located: Located[] = [];
-  for (const state of ['discarded', 'restore-requested'] as const) {
-    for (const row of await listRefs(root, `${WORK_REF_ROOT}/${state}/${specId}/`)) {
-      const parsed = parseWorkRef(row.ref);
-      if (parsed === undefined) {
-        continue;
-      }
-
-      const journal = await dependencies.journal.read(parsed.attemptId).catch(() => undefined);
-      if (journal === undefined || workSnapshotOf(journal)?.sha !== row.sha) {
-        continue;
-      }
-
-      const own = await readOwnSnapshot(root, row.sha, parsed.attemptId).catch(() => undefined);
-      if (own?.manifest.specId === specId) {
-        located.push({
-          root,
-          ref: row.ref,
-          state,
-          sha: row.sha,
-          manifest: own.manifest,
-          base: own.base,
-        });
-      }
-    }
-  }
-
-  return located;
 }
 
 /**
@@ -204,43 +131,11 @@ async function restoreOptionOf(
   }
 }
 
-/** What a located ref holds, as a listing names it. */
-export function summaryOf(entry: Located): DiscardedWorkSummary {
-  const paths = entry.manifest.paths.map((path) => path.path).sort();
-
-  return {
-    ref: entry.ref,
-    attemptId: entry.manifest.attemptId,
-    subject: workflowSubjectOf(entry.manifest),
-    step: entry.manifest.step,
-    stepTitle: entry.manifest.stepTitle,
-    attempt: entry.manifest.attempt,
-    ended: entry.manifest.ended,
-    at: entry.manifest.at,
-    sha: entry.sha,
-    base: entry.base,
-    paths: paths.slice(0, LISTED_PATHS_MAX),
-    count: paths.length,
-  };
-}
-
-/** Newest first. */
-function newestFirst<T extends { readonly at: string }>(items: T[]): T[] {
-  return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-}
-
-/**
- * The discarded work a Close of the Specification deletes, named before it (ADR 0037): exactly the
- * refs {@link listLocated} finds in `root`, the same set the Close deletes, without judging Restore.
- * Throws when the refs cannot be read: a Close never deletes what was not named.
- */
-export async function listClosingWork(
-  dependencies: Pick<AgentAttemptDependencies, 'journal'>,
-  root: string,
-  specId: string,
-): Promise<readonly DiscardedWorkSummary[]> {
-  return newestFirst((await listLocated(dependencies, root, specId)).map(summaryOf));
-}
+/** Discarded work as the owner's listing names it: with whether Restore can apply now. */
+export type DiscardedWork = Omit<DiscardedWorkSummary, 'ref'> & {
+  /** `requested`: it is restored at the next start of its step. */
+  readonly restore: DiscardedWorkRestore;
+};
 
 /** The discarded work of a Specification, newest first; none with Git off. Lock-free. */
 export async function listDiscardedWork(

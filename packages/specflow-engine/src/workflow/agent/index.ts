@@ -44,10 +44,10 @@ export {
   type DiscardedWork,
   type DiscardedWorkInput,
   type DiscardedWorkRestore,
-  type DiscardedWorkSummary,
   type DropDiscardedWorkInput,
   type RestoreDiscardedWorkResult,
 } from './work-snapshot/operations';
+export type { DiscardedWorkSummary } from './work-snapshot/located';
 export {
   openAgentAttempts,
   type AgentAttemptDependencies,

@@ -13,6 +13,9 @@ import { terminalSummary } from '../../overview/progress';
 import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/TaskProgress';
 import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
+import { useWorkflowHistory } from '../agent/useWorkflowHistory';
+import { attemptChangesIn, type OpenCommitChanges } from '../changes/commitChanges';
+import { useChangesViewerOffered } from '../changes/ViewChangesAction';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { documentGateFix, draftsGateFix, notesGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
@@ -71,6 +74,8 @@ export interface SpecificationNowProps {
   readonly onOpenNotes?: (noteId?: string) => void;
   /** A note's address, so an unmet `notes` gate links each note it names. */
   readonly noteHref?: (noteId: string) => string;
+  /** Opens an attempt commit's Changes viewer (the last hand-off's and a result's View changes). */
+  readonly onViewChanges?: OpenCommitChanges;
 }
 
 /**
@@ -155,6 +160,7 @@ function SpecificationNowBlock({
   onOpenFeedback,
   onOpenNotes,
   noteHref,
+  onViewChanges,
   documentName,
   projection,
 }: SpecificationNowProps & { readonly projection: WorkflowActionProjection }) {
@@ -203,6 +209,14 @@ function SpecificationNowBlock({
       { step: item.step.id, attempt: item.attempt },
       item.subject.kind === 'task' ? item.subject.taskId : undefined,
     );
+  // The Specification's history, read only for its own committed results in Last completed.
+  const changesOffered = useChangesViewerOffered();
+  const specHistory = useWorkflowHistory(
+    { specId },
+    changesOffered &&
+      onViewChanges !== undefined &&
+      recentResults.some((item) => item.subject.kind === 'specification'),
+  );
   // An unknown outcome holds every agent start in the checkout, the step's own too (SD5).
   const heldBy = activeWorks.find((work) => work.state === 'outcome-unknown')?.taskTitle;
 
@@ -317,6 +331,14 @@ function SpecificationNowBlock({
         taskHref={fullTaskHref}
         onOpenTask={onOpenTask}
         onOpenFeedback={openFeedback}
+        // The Specification's own results: their commit from its history (one read). A Task's result
+        // carries no commit and would need that Task's history: none is read for it here.
+        changesOf={(item) =>
+          item.subject.kind === 'specification'
+            ? attemptChangesIn(specId, specHistory.data, item.step.id, item.attempt)
+            : undefined
+        }
+        {...(onViewChanges ? { onViewChanges } : {})}
       />
     ) : undefined;
 
@@ -329,6 +351,7 @@ function SpecificationNowBlock({
         tasks: () => workflow.openTasks(),
         attempt: onOpenHistory,
         feedback: (ref) => onOpenFeedback(ref),
+        ...(onViewChanges ? { changes: onViewChanges } : {}),
       }}
       primaryAction={
         terminal && projection.specification?.exit ? (

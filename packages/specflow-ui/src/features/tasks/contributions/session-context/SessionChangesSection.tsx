@@ -7,6 +7,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { attemptTitle, changesStack } from '../../../git';
 import {
   ContextNavigationRow,
+  ContextNote,
   ContextSection,
   ContextSkeletonRows,
   type SessionWorkflowContextSectionProps,
@@ -41,8 +42,9 @@ export function sessionCommits(
  * Session Context's "Changes" (changes-viewer.md §3.2, O3): one row per committed attempt of this
  * Session, newest first ("Implementation · attempt 1", a work-in-progress commit's secondary line),
  * each opening the commit's Changes viewer, the same tab as the conversation's View changes. One
- * skeleton row while the histories load; omitted without a committed attempt, in the demo (no
- * checkout) and for an archived Specification (its workflow is not read).
+ * skeleton row while the histories load; a warning note (with the commits that could be read) when
+ * a history cannot be read; omitted without a committed attempt, in the demo (no checkout) and for
+ * an archived Specification (its workflow is not read).
  */
 export function SessionChangesSection({
   specId,
@@ -86,30 +88,34 @@ export function SessionChangesSection({
     attempts,
     (taskId) => histories[subjects.indexOf(taskId)]?.data,
   );
-  if (commits.length === 0) {
+  const unreadable = histories.some((history) => history.isError);
+  if (commits.length === 0 && !unreadable) {
     return null;
   }
 
   return (
     <ContextSection title={title}>
-      <InformationList>
-        {commits.map((target) => (
-          <ContextNavigationRow
-            key={target.source.sha}
-            icon={productIcons.commit}
-            label={attemptTitle(target.identity)}
-            {...(target.identity.workInProgress
-              ? { secondary: t('git.changes.workInProgress') }
-              : {})}
-            onClick={() =>
-              void open(changesStack, {
-                ...target,
-                ...(openWorkspaceFile ? { onOpenCurrentVersion: openWorkspaceFile } : {}),
-              })
-            }
-          />
-        ))}
-      </InformationList>
+      {unreadable && <ContextNote kind="warning">{t('git.changes.sessionUnreadable')}</ContextNote>}
+      {commits.length > 0 && (
+        <InformationList>
+          {commits.map((target) => (
+            <ContextNavigationRow
+              key={target.source.sha}
+              icon={productIcons.commit}
+              label={attemptTitle(target.identity)}
+              {...(target.identity.workInProgress
+                ? { secondary: t('git.changes.workInProgress') }
+                : {})}
+              onClick={() =>
+                void open(changesStack, {
+                  ...target,
+                  ...(openWorkspaceFile ? { onOpenCurrentVersion: openWorkspaceFile } : {}),
+                })
+              }
+            />
+          ))}
+        </InformationList>
+      )}
     </ContextSection>
   );
 }

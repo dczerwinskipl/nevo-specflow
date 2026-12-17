@@ -3735,7 +3735,6 @@
         "archived": "Specyfikacja zarchiwizowana",
         "commitWorkInProgress": "Praca w toku, niezweryfikowana",
         "commitRecordsOnly": "Tylko rekordy SpecFlow",
-        "viewChanges": "Pokaż zmiany",
         "specification": "Specyfikacja"
       },
       "result": {
@@ -4867,6 +4866,7 @@
       "title": "Zmiany",
       "tabLabel": "Zmiany · {{sha}}",
       "viewChanges": "Pokaż zmiany",
+      "sessionUnreadable": "Nie udało się wczytać commitów tej sesji.",
       "attemptTitle": "{{step}} · próba {{attempt}}",
       "toolbar": "Akcje diffu",
       "filesChanged_one": "Zmieniono {{count}} plik",

@@ -255,7 +255,7 @@ function hostServices(options: SpecFlowServicesOptions, at: string): SpecFlowSer
 }
 
 /** The Session: its association, transcript and the Task's history with the attempt's commit. */
-function sessionServices(sha: string | undefined, title: string) {
+function sessionServices(sha: string | undefined, title: string, historyUnreadable = false) {
   return (options: SpecFlowServicesOptions): SpecFlowServicesOptions => {
     const base = hostServices(options, '2026-12-16T09:20:00Z');
     const transcript = transcriptApi(finishedSession(title, sha ?? ''));
@@ -287,7 +287,10 @@ function sessionServices(sha: string | undefined, title: string) {
       },
       workflowExecutionApi: {
         ...base.workflowExecutionApi!,
-        history: () => Promise.resolve(sessionHistory(sha) as never),
+        history: () =>
+          historyUnreadable
+            ? Promise.reject(new Error('The workflow history cannot be read'))
+            : Promise.resolve(sessionHistory(sha) as never),
       },
     };
   };
@@ -359,13 +362,15 @@ export interface EntryHostProps {
   readonly locale: 'en' | 'pl';
   /** The commit the Session's attempt made (a fixture's sha); absent: the attempt committed nothing. */
   readonly sha?: string;
+  /** The Task's workflow history cannot be read (Context's Changes warns). */
+  readonly historyUnreadable?: boolean;
 }
 
 /** The real Managed Session of the Task's Implementation, after its agent committed. */
-export function SessionEntryHost({ locale, sha }: EntryHostProps) {
+export function SessionEntryHost({ locale, sha, historyUnreadable }: EntryHostProps) {
   const step = attemptOf(sha ?? '');
   const title = `${step.title} · ${locale === 'pl' ? 'próba' : 'attempt'} ${step.attempt}`;
-  const [override] = useState(() => sessionServices(sha, title));
+  const [override] = useState(() => sessionServices(sha, title, historyUnreadable));
 
   return (
     <div className="h-dvh">

@@ -18,13 +18,19 @@ interface Args {
   readonly locale: 'en' | 'pl';
   /** Session host: the attempt's commit; `none` when it committed nothing. */
   readonly sha?: string;
+  /** Session host: the Task's workflow history cannot be read. */
+  readonly historyUnreadable?: boolean;
 }
 
-function EntryPoints({ host, locale, sha }: Args) {
+function EntryPoints({ host, locale, sha, historyUnreadable }: Args) {
   return host === 'task' ? (
     <TaskEntryHost locale={locale} />
   ) : (
-    <SessionEntryHost locale={locale} {...(sha && sha !== 'none' ? { sha } : {})} />
+    <SessionEntryHost
+      locale={locale}
+      {...(sha && sha !== 'none' ? { sha } : {})}
+      {...(historyUnreadable ? { historyUnreadable } : {})}
+    />
   );
 }
 
@@ -69,6 +75,9 @@ async function pressViewChanges(canvasElement: HTMLElement, index = 0) {
 
 /** The Session after its agent committed: the record ends in "View changes ›"; Context lists it. */
 export const SessionConversation: Story = {};
+
+/** The Task's history cannot be read: Context's Changes warns instead of disappearing. */
+export const SessionHistoryUnreadable: Story = { args: { historyUnreadable: true } };
 
 /** The Full Task page: Now's Last completed and Last hand-off offer View changes. */
 export const TaskPage: Story = { args: { host: 'task' } };

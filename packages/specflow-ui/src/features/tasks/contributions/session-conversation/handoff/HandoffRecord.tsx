@@ -156,7 +156,7 @@ export function HandoffRecord({
                     variant="body-md"
                     className="shrink-0 whitespace-nowrap text-content-link"
                   >
-                    {t('workflowExecution.sessionNotice.history.viewChanges')}
+                    {t('git.changes.viewChanges')}
                   </Typography>
                 </>
               ) : null}

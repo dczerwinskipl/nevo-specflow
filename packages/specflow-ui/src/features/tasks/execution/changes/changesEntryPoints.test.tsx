@@ -49,7 +49,8 @@ function Providers({
   children,
 }: {
   readonly mode: 'project' | 'demo';
-  readonly history?: WorkflowHistory;
+  /** An `Error` is a history the Runtime cannot read. */
+  readonly history?: WorkflowHistory | Error;
   readonly children: ReactNode;
 }) {
   const defaults = createSpecFlowAppServices();
@@ -59,7 +60,11 @@ function Providers({
     workflowExecutionApi: {
       ...defaults.workflowExecutionApi,
       history: () =>
-        history ? Promise.resolve(history) : new Promise<WorkflowHistory>(() => undefined),
+        history instanceof Error
+          ? Promise.reject(history)
+          : history
+            ? Promise.resolve(history)
+            : new Promise<WorkflowHistory>(() => undefined),
     },
   });
 
@@ -161,7 +166,7 @@ describe('CommittedRow', () => {
 });
 
 describe('Session Context Changes', () => {
-  const renderSection = (history: WorkflowHistory | undefined, open = vi.fn()) =>
+  const renderSection = (history: WorkflowHistory | Error | undefined, open = vi.fn()) =>
     render(
       <Providers mode="project" {...(history ? { history } : {})}>
         <SessionChangesSection
@@ -178,6 +183,13 @@ describe('Session Context Changes', () => {
     const { container } = renderSection(historyWith({ state: 'none', runs: 0 }));
     await waitFor(() => expect(container.querySelector('[aria-busy]')).toBeNull());
     expect(screen.queryByText('Changes')).toBeNull();
+  });
+
+  it('warns when the history cannot be read, never as if nothing was committed', async () => {
+    renderSection(new Error('git did not answer'));
+    expect(await screen.findByText('Couldn’t load this session’s commits.')).toBeTruthy();
+    expect(screen.getByText('Changes')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Implementation · attempt 2/ })).toBeNull();
   });
 
   it('shows one skeleton row while the history loads, then the attempt that opens the viewer', async () => {

@@ -3735,7 +3735,6 @@
         "archived": "Specification archived",
         "commitWorkInProgress": "Work in progress, not verified",
         "commitRecordsOnly": "Only SpecFlow records",
-        "viewChanges": "View changes",
         "specification": "Specification"
       },
       "result": {
@@ -4867,6 +4866,7 @@
       "title": "Changes",
       "tabLabel": "Changes · {{sha}}",
       "viewChanges": "View changes",
+      "sessionUnreadable": "Couldn’t load this session’s commits.",
       "attemptTitle": "{{step}} · attempt {{attempt}}",
       "toolbar": "Diff actions",
       "filesChanged_one": "{{count}} file changed",

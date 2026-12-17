@@ -134,6 +134,7 @@ export function ChoiceTile({
         className={cn(choiceSurfaceClassName, 'grid content-start p-0')}
       >
         <label
+          data-choice-summary=""
           className={cn(
             'grid min-w-0 cursor-inherit content-start gap-2.5 p-3.5',
             configuration && 'pb-1',

@@ -14,7 +14,7 @@ import {
   providerLimitsSource,
 } from '../../limits/providerLimits.stories-support';
 import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
-import { AgentPicker } from './AgentPicker';
+import { AgentConfiguration as AgentPicker } from './AgentConfiguration';
 
 afterEach(() => {
   cleanup();

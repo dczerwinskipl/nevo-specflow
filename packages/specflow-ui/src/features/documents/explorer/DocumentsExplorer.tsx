@@ -29,7 +29,7 @@ import { createTreeIndex, treeRows } from './tree/documentTreePolicy';
 import { ExplorerTree } from './tree/ExplorerTree';
 import { filterTreeRows, noTreeFilter, type TreeFilter } from './tree/treeFilter';
 import { useTreeFocus } from './tree/useTreeFocus';
-import { useDelayedFlag } from './useDelayedFlag';
+import { useDelayedFlag } from '../../../shared/state/useDelayedFlag';
 import { useDialogFocus } from './useDialogFocus';
 import {
   useDocumentOperations,

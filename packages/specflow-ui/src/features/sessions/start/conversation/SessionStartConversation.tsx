@@ -92,6 +92,7 @@ export function SessionStartConversation({
     <>
       <div
         ref={setContent}
+        data-start-scroll-content={localScroll ? '' : undefined}
         className="mx-auto flex w-full max-w-content-standard flex-1 flex-col px-5 py-5"
       >
         {children}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** How long an operation runs before the tree shows that it is working. */
+/** How long an operation runs before its control shows that it is working. */
 export const BUSY_INDICATOR_DELAY_MS = 400;
 
 /**

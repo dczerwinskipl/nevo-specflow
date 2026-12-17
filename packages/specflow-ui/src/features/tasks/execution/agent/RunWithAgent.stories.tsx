@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { readControlledLimits } from '../../../sessions/limits/controlledLimits.stories-support';
 import {
   WorkflowExecutionFixture,
   findNowBlock,
@@ -345,5 +346,43 @@ export const ReviewAgentUnassigned: Story = {
     ).toBeVisible();
     await expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
     await expectFooter(dialog, false);
+  },
+};
+
+/** Diagnostic fixture only: real Run dialog with a gated quota response. */
+export const ColdLimitsHostProbe: Story = {
+  tags: ['!contract'],
+  args: {
+    scenario: 'agent-fresh',
+    readProviderLimits: readControlledLimits,
+  },
+};
+
+/** A delayed reading must leave the active decision, dialog and footer at their measured positions. */
+export const QuotaDeliveryKeepsActiveControls: Story = {
+  args: { scenario: 'agent-fresh', readProviderLimits: readControlledLimits },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    const radio = await within(dialog).findByRole('radio', { name: /^Antigravity$/ }, wait);
+    await userEvent.click(radio);
+    const card = radio.closest<HTMLElement>('[data-choice-card]')!;
+    const trigger = within(card).getByRole('button', { name: /Model:|Choose a model/ });
+    trigger.scrollIntoView({ block: 'center' });
+    const footer = within(dialog).getByRole('button', { name: 'Cancel' }).parentElement!;
+    await userEvent.click(trigger);
+    await within(document.body).findByRole('menu', {}, wait);
+    const before = [trigger, dialog, footer].map((element) => element.getBoundingClientRect());
+    window.dispatchEvent(new Event('nevo-probe-resolve-limits'));
+    await within(card).findByText('45%', {}, wait);
+    await waitFor(async () => {
+      for (const [index, element] of [trigger, dialog, footer].entries()) {
+        const after = element.getBoundingClientRect();
+        await expect(Math.abs(after.top - before[index]!.top)).toBeLessThan(1);
+        await expect(Math.abs(after.left - before[index]!.left)).toBeLessThan(1);
+      }
+    }, wait);
+    await userEvent.keyboard('{Escape}');
+    await expect(trigger).toHaveFocus();
+    await expectFooter(dialog, true);
   },
 };

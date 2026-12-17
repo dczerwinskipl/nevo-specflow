@@ -1,7 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { AppWorkspaceSplitMode, SecondaryStackDefinition } from '@nevo/ui';
-import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
-import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 
 /**
  * Where a commit's entry point sits (docs/ideas/specflow-ui/changes-viewer.md §3): it decides how
@@ -41,24 +39,6 @@ export interface ChangesEntryPreview {
    * fixed `primary` split cannot. A Secondary screen asking for wide presentation is a DS gap.
    */
   readonly taskWorkspaceSplit?: AppWorkspaceSplitMode;
-  /**
-   * The redesigned hand-off record of the Session conversation (changes-viewer.md §11), rendered
-   * from the facts the record already read, in place of today's record.
-   */
-  readonly handoffRecord?: (record: HandoffRecordInput) => ReactNode;
-}
-
-/** What the Session's hand-off record knows of one ended attempt (its subject's history). */
-export interface HandoffRecordInput {
-  readonly sessionId: string;
-  readonly specId: string;
-  readonly taskId: string | undefined;
-  readonly collection: 'current' | 'archive';
-  readonly attempt: SessionStepAttempt;
-  /** The Session's latest attempt. */
-  readonly latest: boolean;
-  /** The subject's workflow history; absent when it could not be read (or is not read). */
-  readonly history: WorkflowHistory | undefined;
 }
 
 const ChangesEntryPreviewContext = createContext<ChangesEntryPreview>({});

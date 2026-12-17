@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { InformationList, InlineNote, Skeleton, Typography } from '@nevo/ui';
-import { contextRowGridClassName } from './ContextNavigationRow';
+import { navigationRowGridClassName } from '../../../../shared/navigation-row';
 
 /**
  * The frame every fact-backed Context section shares: its label, then one slot that holds exactly
@@ -43,7 +43,7 @@ export function ContextSkeletonRows({ rows }: { rows: readonly ContextSkeletonSh
     <InformationList>
       {rows.map((shape, index) => (
         <li key={index} className="min-w-0" data-context-skeleton-row="">
-          <div className={contextRowGridClassName}>
+          <div className={navigationRowGridClassName}>
             <Skeleton className="size-[var(--spacing-icon-md)] justify-self-center" />
             <span className="grid min-w-0 gap-0.5">
               <Skeleton className="my-0.5 h-4 w-2/3" />

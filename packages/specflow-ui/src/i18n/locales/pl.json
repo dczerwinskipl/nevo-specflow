@@ -3721,11 +3721,23 @@
       "history": {
         "label": "{{step}}, próba {{attempt}}",
         "ended": "Próba {{attempt}} zakończona",
+        "attempt": "próba {{attempt}}",
+        "handedToLabel": "Przekazano do",
         "handedTo": "Przekazano do: {{step}}",
         "handedToYou": "Przekazano Tobie: {{step}}",
-        "goesOnElsewhere": "Ta próba trwa w innej sesji.",
+        "handedThenReturned": "Przekazano do: {{step}}, potem cofnięte",
+        "proposed": "Proponowany wynik: {{result}}",
+        "goesOnElsewhere": "Ta próba trwa w innej sesji",
         "inThisSession": "W tej sesji",
-        "openSession": "Otwórz sesję"
+        "noResult": "Zakończona bez wyniku",
+        "suspended": "Wstrzymana przed wynikiem",
+        "historyUnread": "Nie udało się odczytać historii",
+        "notInHistory": "Tej próby nie ma w historii",
+        "archived": "Specyfikacja zarchiwizowana",
+        "commitWorkInProgress": "Praca w toku, niezweryfikowana",
+        "commitRecordsOnly": "Tylko rekordy SpecFlow",
+        "viewChanges": "Pokaż zmiany",
+        "specification": "Specyfikacja"
       },
       "result": {
         "title": "Wynik",

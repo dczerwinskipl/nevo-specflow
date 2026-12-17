@@ -248,5 +248,5 @@ export function SessionStepHistoryEntry(made: SessionWorkflowHistoryContext) {
     return null;
   }
 
-  return <AttemptHandoffEntry context={context} attempt={own} latest />;
+  return <AttemptHandoffEntry context={context} attempt={own} />;
 }

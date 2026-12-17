@@ -311,6 +311,18 @@ function sessionAttempt(overrides: Partial<SessionStepAttempt> = {}): SessionSte
 
 const resume = () => screen.queryByRole('button', { name: 'Resume agent' });
 
+/** The innermost element whose whole text, across its child elements, is `text`. */
+const wholeText = (text: string) => (_content: string, element: Element | null) =>
+  element?.textContent === text &&
+  Array.from(element.children).every((child) => child.textContent !== text);
+
+/** Opens a hand-off record's ⋯ menu: its items' names. */
+function recordMenu(entry: HTMLElement): string[] {
+  fireEvent.keyDown(within(entry).getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+
+  return screen.getAllByRole('menuitem').map((item) => item.textContent ?? '');
+}
+
 describe('the Session of a step whose agent stopped', () => {
   it('resumes the attempt the owner was shown, and stays in this Session', async () => {
     const start = vi.fn(() => Promise.resolve(continued(SESSION_ID)));
@@ -583,11 +595,14 @@ describe('a step that goes on in another Session', () => {
 
     const entry = history()[0]!;
     // From the attempt's own record: it is open, and its Session is another one.
-    expect(await within(entry).findByText('This attempt goes on in another session.')).toBeTruthy();
+    expect(await within(entry).findByText('This attempt goes on in another session')).toBeTruthy();
+    // The attempt did not end: never said as ended.
+    expect(within(entry).getByTitle('Implementation · attempt 2')).toBeTruthy();
+    expect(entry.textContent).not.toMatch(/ended/i);
     // Nothing to do here: not above the Composer, whose placeholder says what a message does.
     expect(composer().textContent).toBe('');
     expect(resume()).toBeNull();
-    fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
+    fireEvent.click(within(entry).getByRole('button', { name: /^Implementation Claude/ }));
 
     await waitFor(() => expect(pushed).toEqual([`/sessions/${SESSION_ID}?collection=current`]));
   });
@@ -598,7 +613,7 @@ describe('a step that goes on in another Session', () => {
       sessionId: 's-earlier',
       history: goesOnInItsSession,
     });
-    await screen.findByText('This attempt goes on in another session.');
+    await screen.findByText('This attempt goes on in another session');
     await read();
     await settle();
     const reads = taskActions.mock.calls.length;
@@ -777,7 +792,11 @@ const implementCompleted = historyOf(
 
 const runWithAgent = () => screen.queryByRole('button', { name: 'Run in a new session' });
 const previewLink = () => screen.queryByRole('button', { name: 'Review – preview the next step' });
-const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
+const buttons = () =>
+  screen
+    .queryAllByRole('button')
+    // An icon button (the record's ⋯) by its name.
+    .map((button) => button.textContent || button.getAttribute('aria-label'));
 const TASK_NOW = `/specs/${SPEC}/tasks/${TASK}?collection=current#task-workflow-heading`;
 
 describe('after this Session’s attempt ended', () => {
@@ -839,9 +858,11 @@ describe('after this Session’s attempt ended', () => {
   it('leaves a step only the owner does to the step: no Run with agent, only the hand-off', async () => {
     const { history } = renderNotice(nextWith({ kind: 'unavailable', reason: 'not-an-executor' }));
 
-    expect(await within(history()[0]!).findByText('Handed off to: Review')).toBeTruthy();
-    // Nothing to do here: the record leads on, the Specification first.
-    expect(buttons()).toEqual(['Open the Specification', 'Open the Task']);
+    const entry = history()[0]!;
+    expect(await within(entry).findByText(wholeText('Handed off to Review'))).toBeTruthy();
+    // Nothing to do here: the record's ⋯ leads on, the Specification first.
+    expect(buttons()).toEqual(['More actions']);
+    expect(recordMenu(entry)).toEqual(['Open the Specification', 'Open the Task']);
   });
 
   it('keeps Run with agent when no agent is chosen for the role: its dialog lets the owner choose', async () => {
@@ -1043,10 +1064,13 @@ describe('after this Session’s attempt ended', () => {
     const { pushed, history } = renderNotice(reviewActiveElsewhere(), { history: reviewStarted });
 
     const entry = history()[0]!;
-    expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
-    // The agent that really runs it, never the step's default option.
-    expect(within(entry).getByText(/^Reviewer · Claude/)).toBeTruthy();
-    fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
+    expect(await within(entry).findByText(wholeText('Handed off to Review'))).toBeTruthy();
+    // The agent that really runs it, never the step's default option, and never its role (O9).
+    expect(within(entry).getByText(/^Claude/)).toBeTruthy();
+    expect(entry.textContent).not.toMatch(/Reviewer/);
+    // The next step is named once: row 1 says what happened only.
+    expect(entry.textContent?.match(/Review(?!er)/g)).toHaveLength(1);
+    fireEvent.click(within(entry).getByRole('button', { name: /^Handed off to Review Claude/ }));
 
     await waitFor(() => expect(pushed).toEqual(['/sessions/s-review?collection=current']));
   });
@@ -1056,12 +1080,13 @@ describe('after this Session’s attempt ended', () => {
     const { history } = renderNotice(finished(), { canManage: false });
 
     const entry = history()[0]!;
-    expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
+    expect(await within(entry).findByText(wholeText('Handed off to Review'))).toBeTruthy();
     expect(within(entry).getByTitle('Implementation · Done')).toBeTruthy();
     // No recipient line: never the step's default provider or model.
     expect(entry.textContent).not.toMatch(/Reviewer|Claude|session/i);
-    // A viewer's ways on are links.
-    expect(buttons()).toEqual(['Open the Specification', 'Open the Task']);
+    // A viewer gets the same ways on, in the record's ⋯.
+    expect(buttons()).toEqual(['More actions']);
+    expect(recordMenu(entry)).toEqual(['Open the Specification', 'Open the Task']);
   });
 
   it('says the attempt completed the workflow, with the ways to the Specification and the Task, only where it did', async () => {
@@ -1073,14 +1098,15 @@ describe('after this Session’s attempt ended', () => {
     const entry = history()[0]!;
     expect(await within(entry).findByText('Task workflow completed')).toBeTruthy();
     expect(within(entry).getByTitle('Implementation · Done')).toBeTruthy();
-    // Nothing waits here: the Specification leads (button-styled, first), the Task is a link.
+    // Nothing waits here: the Specification is the way on (row 3), the Task is in ⋯.
     expect(
       within(entry)
         .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['Open the Specification', 'Open the Task']);
-    fireEvent.click(within(entry).getByRole('button', { name: 'Open the Specification' }));
-    fireEvent.click(within(entry).getByRole('button', { name: 'Open the Task' }));
+        .map((button) => button.textContent || button.getAttribute('aria-label')),
+    ).toEqual(['More actions', 'Specification']);
+    fireEvent.click(within(entry).getByRole('button', { name: 'Specification' }));
+    expect(recordMenu(entry)).toEqual(['Open the Task']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open the Task' }));
 
     await waitFor(() =>
       expect(pushed).toEqual([`/specs/${SPEC}?collection=current#spec-workflow-heading`, TASK_NOW]),
@@ -1154,7 +1180,7 @@ describe('after this Session’s attempt ended', () => {
       history: reviewStarted,
     });
 
-    expect(await within(history()[0]!).findByText('Handed off to: Review')).toBeTruthy();
+    expect(await within(history()[0]!).findByText(wholeText('Handed off to Review'))).toBeTruthy();
     const reads = taskActions.mock.calls.length;
     act(() => {
       vi.advanceTimersByTime(LONG_MS);
@@ -1173,7 +1199,7 @@ describe('after this Session’s attempt ended', () => {
     ownerComesBack();
 
     await waitFor(() => expect(runWithAgent()).toBeNull());
-    expect(await screen.findByText('Handed off to: Review')).toBeTruthy();
+    expect(await screen.findByText(wholeText('Handed off to Review'))).toBeTruthy();
   });
 
   it('keeps the start dialog and its Session intent when the workflow moves on meanwhile', async () => {
@@ -1217,7 +1243,7 @@ describe('after this Session’s attempt ended', () => {
     await act(() =>
       client.invalidateQueries({ queryKey: taskAuthoringKeys.taskActions(SPEC, TASK) }),
     );
-    expect(await screen.findByText('Handed off to: Review')).toBeTruthy();
+    expect(await screen.findByText(wholeText('Handed off to Review'))).toBeTruthy();
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(within(dialog).getByRole('heading', { name: /Review/ })).toBeTruthy();
 
@@ -1353,9 +1379,14 @@ describe('where the Session’s notice shows', () => {
     expect(history()).toHaveLength(1);
     const entry = history()[0]!;
     expect(await within(entry).findByTitle('Implementation · Done')).toBeTruthy();
-    expect(within(entry).getByText('Handed off to: Review')).toBeTruthy();
-    expect(within(entry).getByText('Implementer · In this session')).toBeTruthy();
-    expect(within(entry).queryByRole('button')).toBeNull();
+    expect(within(entry).getByText(wholeText('Handed off to Review'))).toBeTruthy();
+    expect(within(entry).getByText('In this session')).toBeTruthy();
+    // Only the ⋯: the row of this Session opens nothing.
+    expect(
+      within(entry)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['More actions']);
   });
 
   it('names the step it was handed off to in another Session, its role and the way there', async () => {
@@ -1367,9 +1398,11 @@ describe('where the Session’s notice shows', () => {
     );
 
     const entry = history()[0]!;
-    expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
-    expect(within(entry).getByText(/^Solution designer · Claude/)).toBeTruthy();
-    fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
+    expect(await within(entry).findByText(wholeText('Handed off to Review'))).toBeTruthy();
+    // Its executor, never its role (O9).
+    expect(within(entry).getByText(/^Claude/)).toBeTruthy();
+    expect(entry.textContent).not.toMatch(/Solution designer/);
+    fireEvent.click(within(entry).getByRole('button', { name: /^Handed off to Review Claude/ }));
 
     await waitFor(() => expect(pushed).toEqual(['/sessions/s-other?collection=current']));
   });
@@ -1381,7 +1414,11 @@ describe('where the Session’s notice shows', () => {
 
     const entry = history()[0]!;
     expect(await within(entry).findByText('Handed back to you: Review')).toBeTruthy();
-    expect(within(entry).queryByRole('button')).toBeNull();
+    expect(
+      within(entry)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['More actions']);
     cleanup();
 
     // Someone else took it: handed off, and who.
@@ -1390,7 +1427,7 @@ describe('where the Session’s notice shows', () => {
     );
 
     const theirs = other()[0]!;
-    expect(await within(theirs).findByText('Handed off to: Review')).toBeTruthy();
+    expect(await within(theirs).findByText(wholeText('Handed off to Review'))).toBeTruthy();
     expect(within(theirs).getByText('ola')).toBeTruthy();
   });
 
@@ -1402,7 +1439,7 @@ describe('where the Session’s notice shows', () => {
     });
 
     const entry = history()[0]!;
-    expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
+    expect(await within(entry).findByText('Handed off to Review, then returned')).toBeTruthy();
     expect(within(entry).getByText('Returned to Implementation')).toBeTruthy();
   });
 });
@@ -1677,8 +1714,10 @@ describe('a Session reused for a later step', () => {
 
     const latest = history()[1]!;
     expect(await within(latest).findByTitle('Review · Changes requested')).toBeTruthy();
-    expect(within(latest).getByText('Handed off to: Implementation')).toBeTruthy();
-    expect(within(latest).getByRole('button', { name: 'Open session' })).toBeTruthy();
+    expect(within(latest).getByText(wholeText('Handed off to Implementation'))).toBeTruthy();
+    expect(
+      within(latest).getByRole('button', { name: /^Handed off to Implementation Claude/ }),
+    ).toBeTruthy();
   });
 });
 
@@ -1782,12 +1821,12 @@ describe('an attempt’s record, wherever the workflow is now', () => {
       const { history, pushed } = renderNotice(projection, { history: reworked });
 
       const entry = history()[0]!;
-      expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
+      expect(await within(entry).findByText(wholeText('Handed off to Review'))).toBeTruthy();
       expect(entry.textContent?.replace(/\s+/g, ' ')).toBe(
-        'Implementation · DoneHanded off to: ReviewOpen the SpecificationOpen the TaskReviewer · Claude · opusOpen session',
+        'Implementation · DoneHanded off to Review Claude · opus',
       );
       expect(screen.queryByText(/Saving|not saved|moved on|in progress|waits/)).toBeNull();
-      fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
+      fireEvent.click(within(entry).getByRole('button', { name: /^Handed off to Review Claude/ }));
 
       await waitFor(() => expect(pushed).toEqual(['/sessions/s-review?collection=current']));
     },
@@ -1798,8 +1837,8 @@ describe('a record’s facts as they change', () => {
   it('reads the history again when the subject’s execution changes, and names who took over', async () => {
     const history = vi.fn(historyOf(implementDone()));
     const { client, taskActions } = renderNotice(finished(), { canManage: false, history });
-    expect(await screen.findByText('Handed off to: Review')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Open session' })).toBeNull();
+    expect(await screen.findByText(wholeText('Handed off to Review'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Handed off to/ })).toBeNull();
     const reads = history.mock.calls.length;
 
     // Review started in another tab: the projection read on return shows it, the history has it.
@@ -1809,8 +1848,10 @@ describe('a record’s facts as they change', () => {
       client.invalidateQueries({ queryKey: taskAuthoringKeys.taskActions(SPEC, TASK) }),
     );
 
-    expect(await screen.findByRole('button', { name: 'Open session' })).toBeTruthy();
-    expect(screen.getByText(/^Reviewer · Claude/)).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /^Handed off to Review Claude/ }),
+    ).toBeTruthy();
+    expect(screen.getByText(/^Claude/)).toBeTruthy();
     expect(history.mock.calls.length).toBeGreaterThan(reads);
   });
 
@@ -1836,19 +1877,33 @@ describe('a record’s facts as they change', () => {
   };
 
   it.each([
-    ['rejected', 'Implementation · Done · Result rejected'],
-    ['still waiting for the owner', 'Implementation · Done · Waiting for your confirmation'],
-  ] as const)('says a result %s was not taken, and hands nothing off', async (decided, lead) => {
-    const { history } = renderNotice(finished(), {
-      canManage: false,
-      history: held(decided === 'rejected' ? 'rejected' : undefined),
-    });
+    ['rejected', 'Implementation · Result rejected', 'Proposed: Done'],
+    [
+      'still waiting for the owner',
+      'Implementation · Proposed: Done',
+      'Waiting for your confirmation',
+    ],
+  ] as const)(
+    'says a result %s was not taken, and hands nothing off',
+    async (decided, title, secondary) => {
+      const { history } = renderNotice(finished(), {
+        canManage: false,
+        history: held(decided === 'rejected' ? 'rejected' : undefined),
+      });
 
-    const entry = history()[0]!;
-    expect(await within(entry).findByTitle(lead)).toBeTruthy();
-    expect(entry.textContent).not.toMatch(/Handed|completed|session/i);
-    expect(within(entry).queryByRole('button')).toBeNull();
-  });
+      const entry = history()[0]!;
+      expect(await within(entry).findByTitle(title)).toBeTruthy();
+      expect(within(entry).getByText(secondary)).toBeTruthy();
+      // Never as if accepted.
+      expect(within(entry).queryByTitle('Implementation · Done')).toBeNull();
+      expect(entry.textContent).not.toMatch(/Handed|completed|session/i);
+      expect(
+        within(entry)
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['More actions']);
+    },
+  );
 });
 
 describe('the records of a reworked step', () => {
@@ -1910,8 +1965,10 @@ describe('the records of a reworked step', () => {
 
       const entry = history()[0]!;
       expect(await within(entry).findByTitle(`${stepTitle} · ${result}`)).toBeTruthy();
-      expect(within(entry).getByText(`Handed off to: ${to}`)).toBeTruthy();
-      fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
+      expect(within(entry).getByText(wholeText(`Handed off to ${to}`))).toBeTruthy();
+      fireEvent.click(
+        within(entry).getByRole('button', { name: new RegExp(`^Handed off to ${to} Claude`) }),
+      );
 
       await waitFor(() => expect(pushed).toEqual([`/sessions/${successor}?collection=current`]));
     },
@@ -1928,7 +1985,8 @@ describe('the records of a reworked step', () => {
     const entry = history()[0]!;
     expect(await within(entry).findByTitle('Review · Approved')).toBeTruthy();
     expect(within(entry).getByText('Task workflow completed')).toBeTruthy();
-    expect(within(entry).getByRole('button', { name: 'Open the Task' })).toBeTruthy();
+    expect(within(entry).getByRole('button', { name: 'Specification' })).toBeTruthy();
+    expect(recordMenu(entry)).toEqual(['Open the Task']);
   });
 });
 

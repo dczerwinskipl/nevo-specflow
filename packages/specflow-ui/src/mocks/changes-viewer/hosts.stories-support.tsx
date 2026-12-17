@@ -19,7 +19,6 @@ import {
   ChangesEntryPreviewProvider,
   type ChangesEntryPreview,
   type CommitEntryPlacement,
-  type HandoffRecordInput,
   type OpenSecondaryStack,
 } from '../../shared/changes-entry';
 import { productIcons } from '../../shared/product-icons';
@@ -41,7 +40,6 @@ import {
 import { SESSION_ID } from '../../features/tasks/execution/agent/agentStart.stories-support';
 import { WorkflowExecutionFixture } from '../../features/tasks/execution/ProjectWorkflowExecution.stories-support';
 import { changesStack, showChangesTitle, type ChangesHost } from './ChangesViewer.stories-support';
-import { SessionHandoffRecord } from './HandoffRecord.stories-support';
 import { commitFixture } from './fixtures.stories-support';
 import {
   MockChangesProvider,
@@ -105,25 +103,6 @@ function ViewChanges({ sha, placement }: { sha: string; placement: CommitEntryPl
   );
 }
 
-/** The redesigned hand-off record in the real conversation; its commit row opens the viewer. */
-function HandoffEntry({ input }: { input: HandoffRecordInput }) {
-  const open = useOpenChanges('session-conversation');
-  const commit = input.history?.items.find(
-    (item) =>
-      item.kind === 'attempt' &&
-      item.step === input.attempt.stepId &&
-      item.attempt === input.attempt.attempt,
-  );
-  const sha = commit?.kind === 'attempt' ? commit.agent?.work.commit.sha : undefined;
-  useEffect(() => {
-    if (sha && takeAutopilot('open', 'session-conversation')) {
-      open(sha);
-    }
-  });
-
-  return <SessionHandoffRecord input={input} onViewChanges={open} />;
-}
-
 /** Context "Changes": one row per committed attempt of the Session, newest first (§3.2). */
 function ContextChanges({ sha, open }: { sha: string; open: OpenSecondaryStack }) {
   const copy = useCopy();
@@ -166,7 +145,6 @@ function PreviewScope({ sha, children }: { sha?: string; children: ReactNode }) 
       ...(sha
         ? {
             sessionContextSection: ({ open }) => <ContextChanges sha={sha} open={open} />,
-            handoffRecord: (input) => <HandoffEntry input={input} />,
           }
         : {}),
       ...(viewerShown ? { taskWorkspaceSplit: 'dynamic' as const } : {}),

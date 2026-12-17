@@ -9,7 +9,7 @@ import {
   type AgentTitles,
   type Viewer,
 } from '../presentation';
-import type { HandoffTone } from './LastHandoff';
+import type { HandoffTone } from './handoffMarks';
 
 type Handoff = NonNullable<WorkflowActionProjection['handoff']>;
 

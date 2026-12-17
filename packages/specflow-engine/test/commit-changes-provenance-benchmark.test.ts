@@ -1,5 +1,5 @@
 // Opt-in benchmark of the Changes viewer's provenance check (#429, item 2) on the real Engine: a
-// Specification with 120 Tasks, each implemented by one settled agent attempt whose commit changed
+// Specification with 60 Tasks, each implemented by one settled agent attempt whose commit changed
 // 15 files. It times `isAttemptCommitOf` for the newest and the oldest attempt commit against a
 // whole patches batch of 15 files (`readCommitPatches`, provenance included). Not part of CI: run
 // it on Linux with
@@ -25,7 +25,8 @@ if (bench) {
   useAttemptProject('specflow-commit-changes-bench-');
 }
 
-const TASKS = 120;
+// One finish drafts every Task, and its write holds at most DOCUMENT_BATCH_MAX_PATHS (200) paths.
+const TASKS = 60;
 const FILES = 15;
 const id = (index: number) => `t${String(index).padStart(3, '0')}`;
 const median = (values: number[]) =>
@@ -44,7 +45,7 @@ async function measure(read: () => Promise<unknown>): Promise<number> {
   return median(times);
 }
 
-describe.skipIf(!bench)('provenance of an attempt commit among 120 settled attempts', () => {
+describe.skipIf(!bench)('provenance of an attempt commit among 60 settled attempts', () => {
   it('times the check for the newest and the oldest commit against a batch', async () => {
     await autoCommitDocuments(false);
     const spec = await newSpecification('Provenance benchmark');

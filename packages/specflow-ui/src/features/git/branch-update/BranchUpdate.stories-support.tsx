@@ -200,10 +200,11 @@ const commit = (
 
 const BRANCH_COMMITS: readonly BranchCommit[] = [
   commit(1, 'feat(identity): enterprise SAML sign-in', {
-    kind: 'attempt-commit',
+    // An attempt commit's trailers as the Engine writes them: the action and the model alone.
+    action: 'attempt-commit',
     // A Task of the shared Specification fixture, so the app shell story names it too.
     task: { taskId: 'TASK-04' },
-    agent: { provider: 'claude', model: 'claude-opus-4-7' },
+    agent: { model: 'claude-opus-4-7' },
     resolvers: [],
   }),
   commit(2, 'Update the sign-in flow diagram'),
@@ -243,9 +244,9 @@ const LONG_COMMITS: readonly BranchCommit[] = [
     1,
     'feat(identity): validate every enterprise tenant SAML configuration before the first sign-in attempt reaches the provider',
     {
-      kind: 'attempt-commit',
+      action: 'attempt-commit',
       task: { taskId: 'TASK-03' },
-      agent: { provider: 'claude', model: LONG_MODEL },
+      agent: { model: LONG_MODEL },
       resolvers: [],
     },
   ),

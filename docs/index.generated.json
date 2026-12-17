@@ -6167,7 +6167,7 @@
         "deciding the deferred Changes viewer items (hidden context, opening a file from the history)",
         "fixing a known limitation of the shipped Changes viewer"
       ],
-      "summary": "Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred hidden-context expansion and per-file history links, design-system gaps (root tab description, app navigation collapse), the commit-wording cleanup, Task results in the Specification's Now without a commit, and the known limitations of scroll anchoring, patch caching and Windows paths.",
+      "summary": "Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred hidden-context expansion and per-file history links, design-system gaps (root tab description, app navigation collapse), the commit-wording cleanup, and the known limitations of scroll anchoring, patch caching and Windows paths.",
       "related": [
         "ideas.specflow-ui",
         "product.specflow.ui.changes-viewer",

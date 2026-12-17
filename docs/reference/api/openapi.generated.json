@@ -109886,6 +109886,25 @@
                                               "sessionId": {
                                                 "$ref": "#/components/schemas/SessionId"
                                               },
+                                              "commit": {
+                                                "type": "object",
+                                                "required": [
+                                                  "sha"
+                                                ],
+                                                "properties": {
+                                                  "sha": {
+                                                    "type": "string",
+                                                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                                                  },
+                                                  "workInProgress": {
+                                                    "type": "boolean",
+                                                    "enum": [
+                                                      true
+                                                    ]
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              },
                                               "hasFeedback": {
                                                 "type": "boolean"
                                               }

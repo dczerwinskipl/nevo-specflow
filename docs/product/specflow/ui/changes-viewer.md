@@ -79,7 +79,8 @@ its top, 44 px on every pointer:
 - **Left:** the attempt ("Implementation · attempt 2" / "Implementation · próba 2"); it truncates
   first, with the whole title as its tooltip. A work-in-progress commit adds the attention icon
   ("Work in progress, not verified" as its tooltip and spoken name); a host that does not name the
-  Task adds "Task: …", muted. Where no tab names the commit (the viewer is pushed onto a Task or
+  Task adds "Task: …", muted (the Specification's Now passes it for a Task's result in Last
+  completed). Where no tab names the commit (the viewer is pushed onto a Task or
   Activity history, replaces Now, or is a Session's only root tab, so the screen header reads just
   "Changes"), the short sha follows the title, muted and monospaced; it truncates and disappears
   before the title does.

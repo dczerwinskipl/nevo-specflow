@@ -39,7 +39,7 @@ export function NowLastCompleted({
   readonly onOpenTask?: (taskId: string) => void;
   /** View feedback of a result that has feedback. */
   readonly onOpenFeedback?: (item: RecentResult) => void;
-  /** The result's committed attempt (its full sha, from the subject's history); none: no commit. */
+  /** The result's committed attempt (its full sha); none: no commit. */
   readonly changesOf?: (item: RecentResult) => CommitChangesTarget | undefined;
   /** Opens a result's changes ("View changes", the row's first link). */
   readonly onViewChanges?: OpenCommitChanges;

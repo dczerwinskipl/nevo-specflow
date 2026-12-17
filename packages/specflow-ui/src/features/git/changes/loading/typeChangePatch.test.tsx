@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@nevo/ui';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { DiffPane } from '../diff/DiffPane';
-import { ZWSP } from '../diff/wrapBreaks';
 import { typeChangeAsOneSection } from './typeChangePatch';
 
 /** Git's patch of a three-line text file that became a symbolic link to `target.txt`. */
@@ -84,9 +83,7 @@ describe('typeChangeAsOneSection', () => {
           />
         </ThemeProvider>,
       );
-      const text = screen
-        .getByRole('region', { name: `Diff ${mode}` })
-        .textContent?.replaceAll(ZWSP, '');
+      const text = screen.getByRole('region', { name: `Diff ${mode}` }).textContent;
       expect(text).toContain('gamma line');
       expect(text).toContain('target.txt');
     }
